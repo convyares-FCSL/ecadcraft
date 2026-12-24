@@ -1,4 +1,4 @@
-//! The `App` struct: the app's state around CADCraft's [`CadApp`], its start-up, per-frame logic and window
+//! The `App` struct: the app's state around the page view's [`CadApp`], its start-up, per-frame logic and window
 //! title, with the small types that belong to it (status, branch info, name box, file dialog, held close).
 
 use crate::AppError;
@@ -25,7 +25,7 @@ use serde_json::json;
 /// The start-up marks [`App::start`] sets as it goes; ecad-desktop's start-up timing implements
 /// them (its steps Shell and Project).
 pub trait StartMarks {
-    /// CADCraft's app is built.
+    /// the page view is built.
     fn shell_built(&mut self);
     /// The project is open.
     fn project_open(&mut self);
@@ -55,12 +55,11 @@ pub fn status_line(s: &Status) -> String {
 pub(crate) const INTRO: &[&str] = &[
     "ECAD: the PROJECT panel on the left lists the pages (click one to show it) and has \
 New, Open, Save and Save As.",
-    "ECAD tools are in Tool Sets > ECAD: Convert to Device, Add Connection Point, Place Symbol, Wire, Connect and \
-Disconnect work by clicking (follow the prompts at the command line; Enter finishes, Esc cancels).",
-    "JSON forms go in the ECAD command field (PROJECT panel > Developer, at the top; the command line below takes \
-a space as Enter), for example:  wire {\"points\":[[0,0],[40,0]]}",
+    "Wire, Connect, Disconnect, Place Symbol, Convert to Device and Add Connection Point work by clicking (follow the \
+prompts; Enter finishes, Esc cancels).",
+    "JSON forms go in the ECAD command field (PROJECT panel > Developer, at the top), for example:  wire {\"points\":[[0,0],[40,0]]}",
     "ECAD commands: convertcomponent, addconnectionpoint, wire, connect, disconnect, ecaddelete, setprop, cableadd, place, \
-newpage, openpage, ecadinspect. CADCraft drawing commands work as usual.",
+newpage, openpage, ecadinspect. Drawing commands work as usual.",
 ];
 
 /// What the page name box does on OK.
@@ -72,7 +71,7 @@ pub enum NameBoxKind {
     Rename(PageId),
 }
 
-/// The small page name box opened by Tool Sets' New Page and Rename Page and the Project
+/// The small page name box opened by the New Page tool and Rename Page and the Project
 /// panel's **+**: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,7 +123,7 @@ pub(crate) struct FileDialog {
 
 /// A close of a project with unsaved changes, held until the user answers.
 pub(crate) struct Held {
-    /// CADCraft's close request, taken out of `CadApp` so its "Save changes?" prompt never shows.
+    /// The page view's close request, taken out of `CadApp` so its "Save changes?" prompt never shows.
     pub(crate) closing: Closing,
     pub(crate) title: String,
     pub(crate) changes: u64,
@@ -168,10 +167,10 @@ pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String 
     }
 }
 
-/// What ECAD's style depends on: CADCraft re-applies its own fonts and style when one changes.
+/// What ECAD's style depends on: it is installed again when one changes.
 type EcadStyleKey = (&'static str, ecad_canvas::view::theme::ThemePref, Option<egui::Theme>, ecad_widgets::Theme);
 
-/// The app's state around CADCraft's [`CadApp`].
+/// The app's state around the page view's [`CadApp`].
 pub struct App {
     pub cad: CadApp,
     pub(crate) project: Option<ProjectHandle>,
@@ -196,7 +195,7 @@ pub struct App {
     pub library: library::Library,
     /// The Release workspace.
     pub publish: publish::Publish,
-    /// The ECAD section of CADCraft's Properties palette, shared with its closure.
+    /// What the inspector's property rows show and ask for.
     pub props: crate::settings::sheets::Shared,
     /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
     pub settings: settings::Settings,
@@ -224,7 +223,7 @@ pub struct Files {
     pub(crate) snapshot_count: u32,
     pub(crate) held: Option<Held>,
     pub(crate) dialog: Option<FileDialog>,
-    /// Set by CADCraft's Save As (menu, Ctrl+Shift+S, or Save of a project with no file).
+    /// Set by the page view's Save As (Ctrl+Shift+S, or Save of a project with no file).
     pub(crate) save_as_requested: Arc<AtomicBool>,
     /// A Save As that a close waits for is being confirmed (the close goes on after it).
     pub(crate) confirming_close: bool,
@@ -270,7 +269,7 @@ pub enum AfterClose {
 pub struct CommandField {
     /// The ECAD command field's field (whole lines, spaces included).
     pub text: String,
-    /// What to fill in, after an ECAD Tool Sets button put a template in the command field.
+    /// What to fill in, after a tool put a template in the command field.
     pub(crate) hint: Option<&'static str>,
     /// Give the command field keyboard focus on the next frame.
     pub(crate) focus: bool,
@@ -322,7 +321,7 @@ pub struct Seen {
     pub props_rebuilds: u64,
     /// The selection last checked for frame objects.
     pub(crate) frame_checked: Vec<Handle>,
-    /// What ECAD's fonts and style were last installed for (CADCraft's interface
+    /// What ECAD's fonts and style were last installed for (the page view's interface
     /// language, theme choice and the system theme), and whether the style is applied once more
     /// in the next pass, when ECAD's fonts are in.
     pub(crate) ecad_style: Option<EcadStyleKey>,
@@ -371,7 +370,7 @@ pub(crate) enum Hovered {
     ConnectionPoint(ecad_model::ConnectionPointId),
     /// A cable reference end (its point or its text) within the pick box.
     Reference(ecad_model::RepresentationId),
-    /// The object CADCraft's rollover highlights.
+    /// The object the page view's rollover highlights.
     Object(Handle),
 }
 
@@ -410,7 +409,7 @@ impl App {
 
     /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows
     /// (after offering unsaved work of an untitled project a session left). Marks
-    /// [`StartMarks::shell_built`] after CADCraft's app is built and [`StartMarks::project_open`]
+    /// [`StartMarks::shell_built`] after the page view is built and [`StartMarks::project_open`]
     /// after the project is open when `timing` is given (ecad-desktop's start-up timing).
     ///
     /// # Errors
@@ -442,14 +441,12 @@ impl App {
         // CadApp's own control channel is fed only by the app's agent drain, with
         // the allowlisted reads; the port's requests never reach it directly.
         let (cad_tx, cad_rx) = std::sync::mpsc::sync_channel(64);
-        let mut cad = CadApp::new(Session::empty(), Services::default()).with_control(cad_rx);
+        let cad = CadApp::new(Session::empty(), Services::default()).with_control(cad_rx);
         let mut agent = agent::Agent::from_settings(shell::host::host().settings.clone());
         agent.set_cad_channel(cad_tx);
-        // ECAD's translations for the words CADCraft draws (prompts, command labels).
+        // ECAD's translations for the words the page view draws (prompts, command labels).
         crate::text::install();
-        cad.extra_tool_tabs = vec![crate::commands::tools::tab()];
         let props: crate::settings::sheets::Shared = Arc::default();
-        cad.owner_properties = Some(crate::settings::sheets::section(Arc::clone(&props)));
         let mut shell = shell::Shell::new(Arc::clone(&props));
         shell.notes.extend(shell::keymap::load(&shell::host::host().settings));
         App {
@@ -525,7 +522,7 @@ impl App {
         }
     }
 
-    /// The flag CADCraft's Save As request sets; ecad-desktop's services hook raises it.
+    /// The flag the page view's Save As request sets; ecad-desktop's services hook raises it.
     pub fn save_as_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.files.save_as_requested)
     }
@@ -571,13 +568,12 @@ impl App {
         .ok()
     }
 
-    /// The app's own work after CADCraft's logic, each frame and after every command the app runs
-    /// (so it may run more than once in a frame; each step does nothing when nothing waits): act on
-    /// Tool Sets clicks, drop a selection that is only the sheet frame, hold a close of an edited
+    /// The app's own work after the page view's logic, each frame and after every command the app runs
+    /// (so it may run more than once in a frame; each step does nothing when nothing waits): drop a
+    /// selection that is only the sheet frame, hold a close of an edited
     /// ECAD project for the app's dialog and follow it, keep the keep-open flag in step, open the
-    /// Save As dialog when CADCraft asked for a file name, and report saves.
+    /// Save As dialog when the page view asked for a file name, and report saves.
     pub fn after_logic(&mut self) {
-        self.handle_tools();
         self.drop_frame_selection();
         self.hold_close();
         self.sync_keep_open();
@@ -589,7 +585,7 @@ impl App {
                     self.request_save_as();
                 }
             } else {
-                self.cad.session.echo(tr!("shell.app.plain_cadcraft_drawings_cannot_be_saved"));
+                self.cad.session.echo(tr!("shell.app.a_drawing_without_a_project_cannot_be_saved"));
             }
         }
         self.report_saves();
@@ -632,10 +628,10 @@ impl App {
     }
 
     /// The language chosen in the shell state, resolved against the computer's languages and handed to
-    /// CADCraft, so its chrome and ECAD's panels show the same language.
+    /// the page view, so its chrome and ECAD's panels show the same language.
     pub(crate) fn sync_language(&mut self) {
         let shown = self.shell.state.language.resolve(&self.cad.system_languages);
-        self.cad.ui.interface_language = shown.preference();
+        self.cad.ui.language = shown.preference();
     }
 
     /// Per-frame logic (before layout), in the interface language: text made here (notices, replies)
@@ -670,7 +666,7 @@ impl App {
         embed::logic(ctx, || if self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
-    /// Files dropped on the window are taken before CADCraft's frame, which would open a drawing in place of the
+    /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
     /// page shown; the command line says they were not opened.
     fn take_drops(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
@@ -680,9 +676,9 @@ impl App {
     }
 
     /// Lay out the app's dialogs, the debugger (when open), the shell with
-    /// CADCraft's drawing in its main view, the floating windows and the hover tooltip.
+    /// the page view's drawing in its main view, the floating windows and the hover tooltip.
     ///
-    /// Everything is drawn in the interface language ([`App::sync_language`]); CADCraft's own
+    /// Everything is drawn in the interface language ([`App::sync_language`]); the page view's own
     /// lookup sets it only around its drawing area.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.sync_language();
@@ -692,7 +688,7 @@ impl App {
 
     fn ui_in(&mut self, ui: &mut egui::Ui) {
         // ECAD's fonts and style first: on the first frame nothing is laid out yet, so egui takes
-        // the fonts at once (CADCraft no longer installs its own; `Embedding::style` is off).
+        // the fonts at once.
         self.ecad_style(ui.ctx());
         self.sync_branch();
         self.dialogs(ui.ctx());
@@ -706,7 +702,6 @@ impl App {
         self.shell_ui(ui);
         self.agent_undo_window(ui.ctx());
         self.drop_frame_selection();
-        self.handle_tools();
         self.sheet_windows(ui.ctx());
         self.host_windows();
         self.report_windows(ui.ctx());
@@ -717,7 +712,7 @@ impl App {
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
         if std::mem::take(&mut self.command.focus_drawing) {
-            // Keys go to CADCraft's command line when no text field has the keyboard.
+            // Keys go to the command line when no text field has the keyboard.
             ui.ctx().memory_mut(|m| {
                 if let Some(id) = m.focused() {
                     m.surrender_focus(id);
@@ -728,9 +723,7 @@ impl App {
     }
 
     /// ECAD's fonts (IBM Plex Sans for the interface, Barlow Semi Condensed for the
-    /// sheet) on top of CADCraft's font set for the language, the widgets' translator, and ECAD's style
-    /// from the tokens. Runs after CADCraft's frame start, which installs its own fonts and style
-    /// when the language or theme changes; ECAD's then replace them, in the same pass. The style
+    /// sheet) on top of the shared font set, the widgets' translator, and ECAD's style from the tokens. The style
     /// is applied again in the next pass, once ECAD's font families exist.
     pub(crate) fn ecad_style(&mut self, ctx: &egui::Context) {
         // The person's light or dark interface, read by every
@@ -740,10 +733,10 @@ impl App {
         self.shell.state.long_lists.widget().install(ctx);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
-            ecad_widgets::fonts::install_with(ctx, ecad_canvas::view::theme::font_definitions(key.0), craft_ui::fonts::load);
+            ecad_widgets::fonts::install_with(ctx, ecad_canvas::view::theme::font_definitions(), ecad_canvas::view::theme::load_fonts);
             // The widgets' words (their own, and the column titles the app hands them) through ECAD's
             // catalog alone, held in this context: a word already in the language shown is not taken for
-            // a CADCraft English word ("Last", the load, is not CADCraft's "Last").
+            // an English word of the page view's.
             ecad_widgets::i18n::install(ctx, crate::text::label, crate::text::count_label);
             // The widgets' Escape as the shell reads it: egui's key or the window's cancel.
             ecad_widgets::keys::install(ctx, crate::shell::keys::escape_pressed, crate::shell::keys::take_escape);
@@ -979,8 +972,8 @@ impl App {
     }
 
     /// Keep the interface scale with the shell's remembered state: the first frame applies the
-    /// stored scale through CADCraft's own (its Options scale, which the UI runtime applies); after
-    /// that a change made with Ctrl+= or Ctrl+- (CADCraft's keyboard zoom) or in CADCraft's Options
+    /// stored scale through the page view's option, which the UI runtime applies; after
+    /// that a change made with Ctrl+= or Ctrl+- (its keyboard zoom)
     /// is stored.
     fn sync_interface_scale(&mut self) {
         let stored = crate::shell::state::usable_scale(self.shell.state.interface_scale);

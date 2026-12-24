@@ -38,7 +38,7 @@ impl Drawn {
                 let letters = placed.shaped.glyphs.iter().flat_map(|g| g.outlines()).flatten();
                 let ink: Vec<Vec2> = placed.shaped.strokes.iter().flatten().copied().chain(letters).filter(|p| p.is_finite()).collect();
                 if !ink.is_empty() {
-                    out = Drawn { areas: vec![placed.corners.to_vec()], ink: Some(ink), ..out };
+                    out = Drawn { areas: vec![placed.click.to_vec()], ink: Some(ink), ..out };
                 }
             }
             EntityKind::Insert(_) => {

@@ -13,8 +13,8 @@ both ways: a row without a constant, a constant without a row, or a different va
 palette). Change the constant and the row together. The canvas tokens (`ecad.*`) after them are not checked.
 
 Design notes refer to a token by its name here (`shell.text_2`, `sheet.connection_point`, `size.control`).
-CADCraft's own theme (`theme::Tokens` in CADCraft's `ui-egui` crate) is referred to as `cad.<token>` where a
-note draws inside CADCraft's chrome.
+The page view's own colours (`view/theme.rs` in `ecad-canvas`) are referred to as `cad.<token>` where a note draws
+over the page.
 
 # Tokens
 
@@ -357,19 +357,19 @@ Canvas lines in mm on paper, scaling with zoom with a floor of `line.screen_floo
 
 # Canvas tokens (`ecad.*`)
 
-What ECAD draws through CADCraft's entities (computed drawing, overlays, generated pages) uses AutoCAD Color
+What ECAD draws through drawing entities (computed drawing, overlays, generated pages) uses AutoCAD Color
 Index (ACI) colours and the sizes below. Code names each value by its token in a doc comment next to the
 constant. These rows are not checked by a test; the sheet colours, markers and line weights under "Drawing
 style" are the checked set. A row stays here only while code names its token.
 
 ## Canvas colours
 
-Colours on the drawing are ACI colours so that they read as CAD and survive CADCraft's own colour handling.
+Colours on the drawing are ACI colours so that they read as CAD and survive the canvas's own colour handling.
 Values are for the dark canvas.
 
 | Token | ACI | RGB | Used for |
 | --- | --- | --- | --- |
-| `ecad.terminal` | 4 (cyan) | `#00FFFF` | Connection point markers on CADCraft's canvas (kept: the `ecad-widgets` doc-sync test names this row) |
+| `ecad.terminal` | 4 (cyan) | `#00FFFF` | Connection point markers on the canvas (kept: the `ecad-widgets` doc-sync test names this row) |
 | `ecad.attach-preview` | 3 (green) | `#00FF00` | "Will attach" ring and name while a command runs; the preview text that says what will happen |
 | `ecad.cable` | 6 (magenta) | `#FF00FF` | Cables: crossing dots where a slash crosses its members, the reserved layer `ECAD-CABLES` and everything computed on it: label box, trunk, spine, bends, tails, core labels, wire numbers and reference flags |
 | `ecad.refuse-preview` | 1 (red) | `#FF0000` | "Will be refused" ring and text while a command runs (a slash across a wire already in a cable) |
@@ -389,7 +389,7 @@ so it reads as a view, not as editable geometry.
 ## Sizes and line weights
 
 Glyph sizes are in **screen pixels** at 100 % UI scale and do not change with zoom (a glyph is the same size at
-every zoom). They scale with the UI scale like CADCraft's own snap markers.
+every zoom). They scale with the UI scale like the page view's snap markers.
 
 | Token | Value | Used for |
 | --- | --- | --- |
@@ -444,7 +444,7 @@ Entity lineweights, always carried to plots and exports. Thick is the cable sect
 ## Light theme
 
 The shell has a light set (Shell colours above). The sheet's colour is chosen apart from it (Paper, Follow,
-Dark: the bottom bar's sheet colour menu), so the canvas tokens are unchanged. CADCraft's own ACI colours are not
+Dark: the bottom bar's sheet colour menu), so the canvas tokens are unchanged. The canvas's ACI colours are not
 themed: on a light interface ACI cyan and green keep their poor contrast, a known limitation.
 
 ## History graph

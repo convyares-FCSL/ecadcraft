@@ -1,5 +1,4 @@
-//! The app's main window: size, placement, and remembering them between sessions, as CADCraft 0.17.0's
-//! desktop app does.
+//! The app's main window: size, placement, and remembering them between sessions.
 //!
 //! eframe saves the window's size, position and maximized state in its storage file (`app.ron`,
 //! under [`APP_ID`]) and restores them at the next launch. The first launch opens centred; a later
@@ -15,13 +14,13 @@ use craft_host::target::Backend;
 use craft_window::policy::{self, Decision, Frame, TitleBarPref};
 use eframe::egui;
 
-/// The id eframe stores the app's window state under (its own, apart from CADCraft's).
+/// The id eframe stores the app's window state under.
 pub const APP_ID: &str = "ecad-desktop";
 
 /// The key eframe saves the main window state under in its storage.
 pub const WINDOW_KEY: &str = "window";
 
-/// Stencil bits of the window's render pass, as in CADCraft's desktop app (the canvas needs them).
+/// Stencil bits of the window's render pass.
 pub const STENCIL_BITS: u8 = 8;
 
 /// The first launch's inner size before it is fitted to the monitor (and when the monitor's size
@@ -111,9 +110,9 @@ pub fn restores_window() -> bool {
 }
 
 /// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it
-/// only where the desktop draws none (GNOME on Wayland) or `CADCRAFT_TITLEBAR` asks.
+/// only where the desktop draws none (GNOME on Wayland) or `ECADCRAFT_TITLEBAR` asks.
 pub fn frame() -> Option<Decision> {
-    let decision = policy::decide_for(craft_window::Prefix::new("CADCRAFT"), Backend::from_env(), TitleBarPref::Integrated);
+    let decision = policy::decide_for(craft_window::Prefix::new("ECADCRAFT"), Backend::from_env(), TitleBarPref::Integrated);
     (decision.desktop.ssd == Some(false) || decision.overridden.is_some()).then_some(decision)
 }
 

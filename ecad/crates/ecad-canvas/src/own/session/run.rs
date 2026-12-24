@@ -346,6 +346,11 @@ impl Session {
         self.running.as_ref().map(|r| r.prompt(self))
     }
 
+    /// Whether a command runs, which clicks and typed text answer. With none, clicks select.
+    pub fn prompting(&self) -> bool {
+        self.running.is_some()
+    }
+
     /// What is asked now.
     pub fn current_prompt(&self) -> Option<Prompt> {
         let prompt = self.command_prompt()?;

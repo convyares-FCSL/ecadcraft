@@ -1451,7 +1451,7 @@ impl ProjectPanel {
         }
         if resp.lost_focus() {
             let esc = crate::shell::keys::escape_pressed(ui.ctx());
-            // The key that ended the edit is the field's: CADCraft's command line, laid out after
+            // The key that ended the edit is the field's: the command line, laid out after
             // the panel, must not take it too (Enter there repeats the last command).
             ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
             crate::shell::keys::take_escape(ui.ctx());
@@ -1468,7 +1468,7 @@ impl ProjectPanel {
         }
     }
 
-    /// The keys the armed panel takes before CADCraft's command line sees them.
+    /// The keys the armed panel takes before the command line sees them.
     fn keyboard(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
         if !self.armed || self.rename.is_some() || self.rows.is_empty() {
             return;
@@ -1514,7 +1514,7 @@ impl ProjectPanel {
         } else if crate::shell::keys::take_escape(ui.ctx()) {
             self.armed = false;
         } else if take(Key::Space, Modifiers::NONE) {
-            // Space also arrives as text, which CADCraft's command line takes as Enter.
+            // Space also arrives as text, which the command line takes as Enter.
             ui.ctx().input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t == " ")));
             if let Some(r) = self.rows.get(cur) {
                 out.push(Action::Preview(r.id));

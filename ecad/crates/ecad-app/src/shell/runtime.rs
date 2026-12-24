@@ -4,7 +4,7 @@
 //! so ECAD's own keys read Escape here. The other per-frame hooks are craft-ui's own (`craft_ui::shell::embed`):
 //! `before_ui` in the desktop program, and `logic`, the window's closing, in [`crate::shell::app`].
 //!
-//! Follows CADCraft's `framework` module. CADCraft's drawing view runs on the same runtime.
+//! The page view runs on the same runtime.
 //!
 //! Excluded: who draws the window's frame (the desktop program decides it before the window opens).
 

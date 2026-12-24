@@ -1,9 +1,6 @@
-//! ECAD's own canvas, built beside CADCraft's until ECAD switches to it.
+//! The canvas: a page's shapes, how they are found, changed and drawn.
 //!
-//! # Semantics
-//! The modules and types carry the names the doorway already uses ([`crate::doc`], [`crate::geom`]), so the switch
-//! takes the doorway's list away and moves these up one level. Nothing outside this crate's tests and
-//! the comparison tests uses them before that.
+//! The rest of ECAD uses it by the names on the crate's list ([`crate::doc`], [`crate::geom`]).
 //!
 //! - [`geom`]: points, boxes, transforms, lines, arcs, circles and where they cross.
 //! - [`doc`]: a page's drawing: its shapes, layers, line types, text styles, blocks and groups.

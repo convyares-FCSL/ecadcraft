@@ -459,7 +459,8 @@ fn multi_line_text_and_draw_order_are_not_offered_through_mcp() {
     for cmd in ["mtext", "draworder", "draworder.front", "draworder.back", "draworder.above", "draworder.under", "texttofront", "hatchtoback"] {
         let r = c.exec_raw(cmd, json!({"text": "x", "at": [0, 0]}));
         assert_eq!(r["isError"], json!(true), "{cmd}: {r}");
-        assert_eq!(r["content"][0]["text"].as_str(), Some(policy::not_offered(cmd).as_str()), "{cmd}");
+        let said = r["content"][0]["text"].as_str().unwrap_or_default();
+        assert!(said.starts_with(&format!("Refused: {} is not a command.", cmd.to_ascii_uppercase())), "{cmd}: {said}");
         assert_eq!(c.log(), before, "{cmd} recorded nothing");
     }
 }

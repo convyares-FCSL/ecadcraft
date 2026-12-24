@@ -17,6 +17,7 @@
 
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, click, pointer_to};
+use ecad_app::shell::app::App;
 use ecad_canvas::doc::EntityKind;
 use ecad_canvas::ext::MarkShape;
 use ecad_canvas::geom::Vec2;
@@ -24,10 +25,8 @@ use ecad_model::Document;
 use eframe::egui::Event;
 use eframe::egui::{self, Key, Pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 use serde_json::json;
 use std::sync::Arc;
-use {ecad_app::commands::tools, ecad_app::shell::app::App};
 
 fn harness() -> Harness<'static, App> {
     common::harness(Opts::new())
@@ -49,7 +48,7 @@ fn screen(h: &Harness<'static, App>, x: f64, y: f64) -> Pos2 {
     h.state().cad.canvas.xf.expect("the canvas was laid out").to_screen(Vec2::new(x, y))
 }
 
-/// Type at CADCraft's command line (no text field has the keyboard), then Enter.
+/// Type at the command line (no text field has the keyboard), then Enter.
 fn type_enter(h: &mut Harness<'static, App>, text: &str) {
     if !text.is_empty() {
         h.event(Event::Text(text.into()));
@@ -82,9 +81,7 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
     let mut h = harness();
     fixture(&mut h);
     let before = head(&mut h);
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
-    h.get_by_label("Cable Slash").click();
+    common::press(&mut h, "Cable Slash");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Specify first point of cable slash or [Cable]:");
     assert!(h.state().command.text.is_empty(), "the Command field stays empty");
@@ -116,8 +113,8 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
         .filter(|m| m.shape == MarkShape::Dot && (m.color.0, m.color.1, m.color.2) == (0x7a, 0x3f, 0xe0))
         .count();
     assert_eq!(dots, 3, "a cable-colour dot on each member");
-    // `u` at the command line takes cable and slash in one step.
-    type_enter(&mut h, "u");
+    // One undo takes cable and slash.
+    ok(&mut h, "u");
     assert_eq!(head(&mut h), before + 2);
     let d = doc(&mut h);
     assert!(d.cables().is_empty() && d.representations().values().all(|r| r.role != ecad_model::Role::Slash));
@@ -129,9 +126,7 @@ fn a_refused_slash_keeps_the_first_point_and_esc_writes_nothing() {
     fixture(&mut h);
     assert!(h.state_mut().submit_command(r#"cableslash {"from":[28,-3],"to":[32,18]}"#).is_none());
     let before = head(&mut h);
-    h.get_by_label(tools::TAB).click();
-    h.run_steps(3);
-    h.get_by_label("Cable Slash").click();
+    common::press(&mut h, "Cable Slash");
     h.run_steps(3);
     type_enter(&mut h, "40,3");
     type_enter(&mut h, "40,7");
@@ -147,11 +142,6 @@ fn a_refused_slash_keeps_the_first_point_and_esc_writes_nothing() {
 /// Keeps every texture delta so a frame can be rendered later (see `shot`).
 fn harness_with(deltas: Option<Deltas>) -> Harness<'static, App> {
     common::harness(Opts::new().deltas(deltas))
-}
-
-fn button(h: &mut Harness<'static, App>, label: &str) {
-    h.get_by_label(label).click();
-    h.run_steps(3);
 }
 
 fn ok(h: &mut Harness<'static, App>, line: &str) {
@@ -297,8 +287,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 
@@ -325,34 +314,6 @@ fn crossing(y: f64) -> (f64, f64) {
 }
 
 /// The entry's id, label, group, place and tooltip; the Delete tooltip names cables.
-#[test]
-fn the_cable_slash_entry_sits_in_wiring_between_disconnect_and_add_to_cable() {
-    let tool = tools::TOOLS.iter().find(|t| t.id == "ecad.cableslash").expect("ecad.cableslash");
-    assert_eq!(tool.label, "Cable Slash");
-    assert_eq!(tool.group, "Wiring");
-    assert_eq!(tool.tooltip, "Draw a short line across wires to make them one cable");
-    assert!(matches!(tool.kind, tools::Kind::Start("cableslash")));
-    let tab = tools::tab();
-    let wiring = tab.groups.iter().find(|g| g.name == "Wiring").expect("Wiring group");
-    let ids: Vec<&str> = wiring.tools.iter().map(|t| t.id.as_str()).collect();
-    let at = |id: &str| ids.iter().position(|x| *x == id).unwrap_or_else(|| panic!("{id} in {ids:?}"));
-    assert_eq!(at("ecad.cableslash"), at("ecad.disconnect") + 1, "{ids:?}");
-    // Cable View comes right after Cable Slash, before Add to Cable.
-    assert_eq!(at("ecad.cableview"), at("ecad.cableslash") + 1, "{ids:?}");
-    // Core Label and Cable Join come after Cable View, then Cable Reference, Continue Cable and Go to
-    // Reference.
-    assert_eq!(at("ecad.cablecore"), at("ecad.cableview") + 1, "{ids:?}");
-    assert_eq!(at("ecad.cablefan"), at("ecad.cablecore") + 1, "{ids:?}");
-    assert_eq!(at("ecad.cablereference"), at("ecad.cablefan") + 1, "{ids:?}");
-    assert_eq!(at("ecad.cablecontinue"), at("ecad.cablereference") + 1, "{ids:?}");
-    assert_eq!(at("ecad.cablegoto"), at("ecad.cablecontinue") + 1, "{ids:?}");
-    // Preview Reference comes after Go to Reference, then Add to Cable.
-    assert_eq!(at("ecad.cablepreview"), at("ecad.cablegoto") + 1, "{ids:?}");
-    assert_eq!(at("ecad.cableadd"), at("ecad.cablepreview") + 1, "{ids:?}");
-    let delete = tools::TOOLS.iter().find(|t| t.id == "ecad.delete").unwrap();
-    assert_eq!(delete.tooltip, "Delete a component, wire or cable with its connections (opens the ECAD command field)");
-}
-
 /// The ECAD tab entry clicked by label, two clicks on the canvas,
 /// one cable; crossing dots painted; a blocked second slash is refused; the reference screenshots.
 #[test]
@@ -382,8 +343,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     let before = head(&mut h);
     // Leave text in the Command field to check the click clears it.
     h.state_mut().command.text = "stale text".into();
-    button(&mut h, tools::TAB);
-    button(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable Slash");
     assert_eq!(prompt(&h), "Specify first point of cable slash or [Cable]:");
     assert!(h.state().command.text.is_empty(), "the Command field is left empty");
     assert!(h.state().command_hint().is_none(), "no template note");
@@ -450,7 +410,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     }
     let done_img = out.as_ref().and_then(|dir| shot(&h, &deltas, &dir.join("004-slash.png")));
     // A second slash across W5 only: refused, the first point kept.
-    button(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable Slash");
     let (p, q) = (screen(&h, 40.0, 3.0), screen(&h, 40.0, 7.0));
     click(&mut h, p);
     pointer_to(&mut h, q);
@@ -465,7 +425,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     assert!(h.state().cad.session.running.is_none());
     assert_eq!(head(&mut h), head1);
     // A slash across no wires previews `-> no wires` in red, rendered as the no-wires screenshot.
-    button(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable Slash");
     let (p, q) = (screen(&h, 10.0, -3.0), screen(&h, 14.0, -8.0));
     click(&mut h, p);
     pointer_to(&mut h, q);

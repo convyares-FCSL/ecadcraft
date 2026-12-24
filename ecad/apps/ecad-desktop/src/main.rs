@@ -1,7 +1,7 @@
 //! `ecad-desktop`: the ECAD desktop program. It runs ecad-app's [`ecad_app::shell::app::App`] in an
 //! eframe window.
 //!
-//! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [--cad-ui] [<project.ecad>]` (see
+//! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecad>]` (see
 //! [`ecad_desktop::args`]).
 //!
 //! With a project file, the app opens it; otherwise it starts a new, unsaved project.
@@ -12,7 +12,7 @@
 //! `ECAD_STARTUP_TIMING=1` prints start-up timing marks on stderr and writes them to
 //! `ecad-startup-<time>.json` in the snapshots folder (or the temp folder); see [`ecad_desktop::startup`].
 //!
-//! Release builds on Windows open no console window beside the app, as CADCraft's desktop app;
+//! Release builds on Windows open no console window beside the app;
 //! their `--help`, `--version` and usage errors are then not shown (use a debug build).
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -50,7 +50,7 @@ impl eframe::App for Desktop {
         self.0.cad.system_animations = self.3.read().reduced_motion.map(|reduced| !reduced);
         self.0.logic(ctx);
     }
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw: &mut egui::RawInput) {
         // Called at the start of every frame, logic-only ones (minimised or occluded) included. A
         // full `ui` pass is painted and presented in the same frame, so the first call after it
         // follows the first present.
@@ -61,8 +61,7 @@ impl eframe::App for Desktop {
             t.marks.finish(t.dir.as_deref());
             self.1 = None;
         }
-        self.0.cad.raw_input_hook(ctx, raw);
-        // CADCraft's part of the craft-ui runtime: what it gathered since the last frame, and
+        // The page view's part of the craft-ui runtime: what it gathered since the last frame, and
         // this frame's root values.
         self.0.cad.before_input(ctx);
     }
@@ -120,14 +119,14 @@ fn main() -> eframe::Result {
         std::env::var_os("ECAD_VERIFY_INVARIANTS").as_deref(),
     ));
     let mut timing = StartupTiming::from_env();
-    let (snapshots, project, control, cad_ui) = match parse_args(std::env::args_os().skip(1)) {
-        Ok(Invocation::Run { snapshots, project, control, cad_ui }) => (snapshots, project, control, cad_ui),
+    let (snapshots, project, control) = match parse_args(std::env::args_os().skip(1)) {
+        Ok(Invocation::Run { snapshots, project, control }) => (snapshots, project, control),
         Ok(Invocation::Help) => {
             println!("{USAGE}");
             return Ok(());
         }
         Ok(Invocation::Version) => {
-            println!("ecad-desktop {} (CADCraft {})", env!("CARGO_PKG_VERSION"), ecad_engine::UPSTREAM_COMMIT);
+            println!("ecad-desktop {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Err(e) => {
@@ -152,7 +151,7 @@ fn main() -> eframe::Result {
         options.viewport = craft_window::policy::apply(options.viewport, &decision.frame);
     }
     options.wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default().with_surface_config(surface);
-    // As in CADCraft's desktop app: large command previews outgrow wgpu's default buffer cap.
+    // Large command previews outgrow wgpu's default buffer cap.
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
         let base = std::sync::Arc::clone(&create.device_descriptor);
         create.device_descriptor = std::sync::Arc::new(move |adapter| {
@@ -185,7 +184,7 @@ fn main() -> eframe::Result {
                     });
                 }
             }
-            // The craft-ui runtime CADCraft's interface runs on, before the first pass, with the
+            // The craft-ui runtime the page view runs on, before the first pass, with the
             // frame decided above. The runtime's close path runs in `App::logic` with ECAD's quit as
             // its decision: unsaved work is asked about first.
             let draws_buttons = window::draws_buttons(frame.as_ref(), cc.egui_ctx.os().is_mac());
@@ -193,9 +192,7 @@ fn main() -> eframe::Result {
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;
             app.shell.window_buttons = draws_buttons;
             app.cad.services = ecad_desktop::host::services(app.save_as_flag());
-            // The shell's remembered state and page views; `--cad-ui` turns the
-            // developer switch on.
-            app.shell.state.cad_chrome = cad_ui;
+            // The shell's remembered state and page views.
             let stored = |k: &str| cc.storage.and_then(|s| s.get_string(k));
             app.shell.load(stored(ecad_app::shell::state::SHELL_KEY).as_deref(), stored(ecad_app::shell::state::VIEWS_KEY).as_deref());
             app.library.load(stored(ecad_app::library::draft::DRAFTS_KEY).as_deref());

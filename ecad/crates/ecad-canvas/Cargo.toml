@@ -13,14 +13,24 @@ workspace = true
 [features]
 # The window and the page view (`view`). Only the app and the desktop program turn it on, so the
 # engine and the MCP server build without a window.
-view = ["dep:cadcraft-ui-egui"]
+view = [
+    "dep:egui",
+    "dep:egui-wgpu",
+    "dep:craft-ui",
+    "dep:craft-host",
+    "dep:craft-theme",
+    "dep:craft-keymap",
+    "dep:craft-automation",
+    "dep:base64",
+    "dep:log",
+    "dep:web-time",
+]
 # `own::compare`: a CADCraft drawing read into ours and what differs, for the comparison tests. Goes with CADCraft.
 compare = ["dep:cadcraft-engine"]
 
 [dependencies]
-# CADCraft, only for the comparisons and what is left of its window.
+# CADCraft, only for the comparisons.
 cadcraft-engine = { path = "../../../crates/engine", optional = true }
-cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
 # Our own canvas (`own`).
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -38,8 +48,21 @@ craft-shx = { workspace = true }
 lyon_tessellation = { workspace = true }
 tiny-skia = { workspace = true }
 craft-image-codecs = { workspace = true }
+# The page view: the window's drawing library, the interface library around it, and pictures of the window.
+egui = { version = "0.37", default-features = false, optional = true }
+egui-wgpu = { version = "0.37", default-features = false, optional = true }
+craft-ui = { workspace = true, optional = true }
+craft-host = { workspace = true, optional = true }
+craft-theme = { workspace = true, optional = true }
+craft-keymap = { workspace = true, optional = true }
+craft-automation = { workspace = true, optional = true }
+base64 = { version = "0.23", optional = true }
+log = { version = "0.4", optional = true }
+web-time = { version = "1.1", optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-# This crate's own tests compare with CADCraft.
-ecad-canvas = { path = ".", features = ["compare"] }
+# A window without a screen.
+craft-window = { workspace = true }
+# Its own tests compare with CADCraft, and draw pages in a window without a screen.
+ecad-canvas = { path = ".", features = ["compare", "view"] }

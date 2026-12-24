@@ -42,6 +42,9 @@ pub struct PlacedText {
     /// The corners of the box of the line, in order: as wide as the text, from as low as its font reaches to its height,
     /// turned with it.
     pub corners: [Vec2; 4],
+    /// The same for a click: from its baseline, or from the tails of its letters below that, so a name does not claim the
+    /// empty room under it.
+    pub click: [Vec2; 4],
     /// The start of its baseline.
     pub start: Vec2,
     /// What it is drawn with: a text fitted between two points takes its height or width factor, and its turn, from them.
@@ -104,7 +107,9 @@ pub fn place(fonts: &Fonts, d: &Drawing, t: &Text) -> PlacedText {
         let p = p + from;
         origin + Vec2::new(p.x * mirror.x, p.y * mirror.y).rotate(rotation)
     };
+    let low = shaped.ink().map_or(0.0, |(low, _)| low.min(0.0));
     shaped.map(to);
-    let corners = [Vec2::new(0.0, -depth), Vec2::new(width, -depth), Vec2::new(width, height), Vec2::new(0.0, height)].map(to);
-    PlacedText { shaped, corners, start: to(Vec2::ZERO), height, width_factor: set.width_factor, rotation }
+    let from_low = |low: f64| [Vec2::new(0.0, low), Vec2::new(width, low), Vec2::new(width, height), Vec2::new(0.0, height)].map(to);
+    let (corners, click) = (from_low(-depth), from_low(low));
+    PlacedText { shaped, corners, click, start: to(Vec2::ZERO), height, width_factor: set.width_factor, rotation }
 }

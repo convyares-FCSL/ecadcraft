@@ -1,45 +1,31 @@
-//! The **ECAD** tab in CADCraft's Tool Sets panel, beside Drafting and Modeling: buttons for the
-//! ECAD commands implemented so far. It is not a new command system: every button reaches the
-//! command itself.
+//! The tools of the Commands tab: one entry per ECAD command that has a form, its label and what starting it does.
+//! It is not a second command system: every tool reaches the command itself.
 //!
-//! CADCraft shows the tab and queues clicks (`CadApp::extra_tool_tabs`,
-//! `CadApp::take_tool_requests`); everything ECAD about it is here:
-//! - **Start** buttons start the command's interactive form (prompts, picks, previews,
-//!   Enter and Esc at CADCraft's command line), exactly as typing its bare name does. Convert to
-//!   Device converts the current selection at once, or asks to select objects.
-//! - **Run** buttons type the command into the same path as the ECAD command field, so the
-//!   command's own validation, transaction and undo apply.
-//! - **Template** buttons open the ECAD command field with an editable command line and a short
-//!   note on what to fill in, and run nothing. IDs and handles are filled in from the current
-//!   selection where it names the objects; everything else is a `<placeholder>`, and a line
-//!   still holding a template's placeholder is refused instead of run.
-//! - **App** buttons act in the app itself: Preview Reference and the **ECAD Dev**
-//!   tab's developer tools (now the Project panel's Developer section: the command field, the debugger and snapshots), which
-//!   replaced the app's top banner.
-//!
-//! The command window stays because CADCraft's own command line takes a space as Enter: it can
-//! run `name {json}` only when the line has no space at all, so JSON with spaces or a title such
-//! as `Motor control` cannot be typed there.
+//! - **Start** tools start the command's prompts, exactly as typing its bare name does. Convert to Device converts the
+//!   current selection at once, or asks to select objects.
+//! - **Run** tools type the command into the same path as the ECAD command field, so the command's own validation,
+//!   transaction and undo apply.
+//! - **Template** tools open the ECAD command field with an editable command line and a short note on what to fill in,
+//!   and run nothing. IDs and handles are filled in from the current selection where it names the objects; everything
+//!   else is a `<placeholder>`, and a line still holding a template's placeholder is refused instead of run. The wheel
+//!   uses the same templates.
+//! - **App** tools act in the app itself: Preview Reference and the developer tools of the Project panel's Developer
+//!   section.
 
 use ecad_text_macros::tr;
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_canvas::doc::Handle;
-use ecad_canvas::view::palettes::{ExtraTool, ExtraToolGroup, ExtraToolTab};
 use ecad_engine::{Mapped, Project};
 use ecad_model::{CableId, ConnectionPointId, DeviceId, ItemId, PageId, Subject, WireId};
 
-/// The tab's name in the Tool Sets panel.
-pub const TAB: &str = "ECAD";
-
-/// The tab's groups, in order.
+/// The groups the tools are in, in order.
 pub const GROUPS: &[&str] = &["Components", "Wiring", "Numbering", "Edit", "Text"];
 
-/// The developer tools' group: shown in the Project panel's collapsed **Developer** section, not
-/// in Tool Sets.
+/// The developer tools' group: shown in the Project panel's collapsed **Developer** section.
 pub const DEV_GROUP: &str = "Developer";
 
-/// What a button does.
+/// What a tool does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// Start this command's interactive form (its prompts appear at the command line).
@@ -336,13 +322,6 @@ pub const TOOLS: &[Tool] = &[
     },
 ];
 
-/// The tab as CADCraft's Tool Sets panel shows it (developer switch only). Every
-/// button's command is now reachable from an action ([`covered`]); the buttons stay here, behind
-/// the developer switch, until the tests that drive the forms through them move to the actions.
-pub fn tab() -> ExtraToolTab {
-    ExtraToolTab { name: TAB.into(), groups: GROUPS.iter().map(|g| group(g, true)).collect() }
-}
-
 /// The command a button reaches: its own for Start and Run, the template's, the
 /// symbol search's, or the dialog's. `None` for the developer tools.
 pub(crate) fn command_of(t: &Tool) -> Option<&'static str> {
@@ -376,17 +355,6 @@ pub fn covered(t: &Tool) -> bool {
 /// when `snapshots` is on (`--snapshots`).
 pub fn developer_tools(snapshots: bool) -> Vec<&'static Tool> {
     TOOLS.iter().filter(|t| t.group == DEV_GROUP && (snapshots || t.id != "ecad.dev.snapshot")).collect()
-}
-
-fn group(name: &str, snapshots: bool) -> ExtraToolGroup {
-    ExtraToolGroup {
-        name: name.into(),
-        tools: TOOLS
-            .iter()
-            .filter(|t| t.group == name && (snapshots || t.id != "ecad.dev.snapshot"))
-            .map(|t| ExtraTool { id: t.id.into(), label: crate::text::label(t.label).into(), tooltip: crate::text::label(t.tooltip).into() })
-            .collect(),
-    }
 }
 
 /// The tool with this id.

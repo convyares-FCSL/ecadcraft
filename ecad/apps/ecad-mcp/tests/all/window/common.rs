@@ -1,8 +1,8 @@
 //! Helpers shared by this crate's tests: the kittest harness around a [`App`], a
 //! temporary folder, and a pointer click.
 //!
-//! [`harness`] takes [`Opts`]; the defaults are the window most tests used (1920×1200, CADCraft's
-//! developer chrome on, a fresh app with the hover delay off). Tests that need a different shape
+//! [`harness`] takes [`Opts`]; the defaults are the window most tests used (1920×1200,
+//! a fresh app with the hover delay off). Tests that need a different shape
 //! say so in the options instead of copying the builder.
 
 #![allow(dead_code)]
@@ -45,7 +45,6 @@ pub(crate) enum Views {
 /// What [`harness`] builds.
 pub(crate) struct Opts {
     size: egui::Vec2,
-    chrome: bool,
     views: Views,
     deltas: Option<Deltas>,
     app: Option<App>,
@@ -54,18 +53,11 @@ pub(crate) struct Opts {
 
 impl Opts {
     pub(crate) fn new() -> Self {
-        Opts { size: egui::vec2(1920.0, 1200.0), chrome: true, views: Views::Untouched, deltas: None, app: None, panels: false }
+        Opts { size: egui::vec2(1920.0, 1200.0), views: Views::Untouched, deltas: None, app: None, panels: false }
     }
 
     pub(crate) fn size(mut self, w: f32, h: f32) -> Self {
         self.size = egui::vec2(w, h);
-        self
-    }
-
-    /// CADCraft's Tool Sets, layout tabs and command line sit behind the shell's developer switch;
-    /// on by default.
-    pub(crate) fn chrome(mut self, on: bool) -> Self {
-        self.chrome = on;
         self
     }
 
@@ -134,9 +126,6 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
         },
         t,
     );
-    if opts.chrome {
-        h.state_mut().set_cad_chrome(true);
-    }
     h.run_steps(5);
     h
 }
@@ -371,8 +360,7 @@ pub(crate) fn shot<S>(h: &Harness<'static, S>, deltas: &Deltas, path: &std::path
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 

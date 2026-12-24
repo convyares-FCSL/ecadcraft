@@ -110,7 +110,7 @@ fn a_page_of_two_rails_shows_their_band_of_the_plate() {
     let cut = parts(&mut h, low);
     assert!(drawn(&cut, PanelObject::Item(third)) && !drawn(&cut, PanelObject::Item(first)), "the area shows what lies in it");
     let e = h.state_mut().cad.run("newpage", json!({"location": "+CP1", "area": {"lo": {"x": 0, "y": 0}, "hi": {"x": 99999, "y": 50}}}));
-    assert!(e.is_err_and(|m| m.contains("runs off")), "an area off the plate is refused");
+    assert!(e.is_err_and(|m| m.to_string().contains("runs off")), "an area off the plate is refused");
 }
 
 /// A terminal strip's front numbers its screws in strip order, however the schematics draw its terminals: position 1

@@ -189,14 +189,16 @@ fn cut_text(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area:
 fn the_head_never_covers_the_tabs_at_any_width() {
     let tmp = tempfile::Builder::new().prefix("ecad-power-head-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    use ecad_canvas::view::i18n::Preference;
+    use ecad_app::languages::Language;
     let mut h = narrow(820.0);
     project(&mut h, &dir);
     h.state_mut().open_card(ecad_app::shell::cards::Card::Device);
     // 820 px down to 640 px: each step stands for an inspector rail and tool strip that much wider
     // (the languages make them as wide as their words); then 820 px in German.
-    for (width, language) in [(820.0, "en"), (760.0, "en"), (700.0, "en"), (640.0, "en"), (820.0, "de")] {
-        h.state_mut().cad.ui.interface_language = Preference::parse(language).unwrap();
+    for (width, language) in
+        [(820.0, Language::English), (760.0, Language::English), (700.0, Language::English), (640.0, Language::English), (820.0, Language::German)]
+    {
+        h.state_mut().shell.state.language = language;
         h.set_size(egui::vec2(width, 900.0));
         h.run_steps(3);
         for tab in [ListsView::Power, ListsView::Devices] {
@@ -204,12 +206,12 @@ fn the_head_never_covers_the_tabs_at_any_width() {
             h.run_steps(4);
             // The workspace's ribbon tabs pick the table.
             let keep: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect()).collect();
-            assert_eq!(keep.len(), h.state().shell_state().workspace.tabs().len(), "{width} {language}: every tab is drawn");
+            assert_eq!(keep.len(), h.state().shell_state().workspace.tabs().len(), "{width} {language:?}: every tab is drawn");
             let screen = h.ctx.content_rect();
-            assert!(keep.iter().all(|k| screen.contains_rect(*k)), "{width} {language} {tab:?}: the tabs and switch are on screen: {keep:?}");
+            assert!(keep.iter().all(|k| screen.contains_rect(*k)), "{width} {language:?} {tab:?}: the tabs and switch are on screen: {keep:?}");
             // Every other node is checked: the actions, the panels, the inspector's rail.
             let o = over(&h, &keep);
-            assert!(o.is_empty(), "{width} {language} {tab:?}: drawn over the tabs or the switch: {o:#?}");
+            assert!(o.is_empty(), "{width} {language:?} {tab:?}: drawn over the tabs or the switch: {o:#?}");
         }
     }
 }

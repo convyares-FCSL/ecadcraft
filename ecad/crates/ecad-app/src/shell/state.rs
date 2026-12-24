@@ -411,8 +411,6 @@ pub struct ShellState {
     pub text_panel: bool,
     /// Publish's Text weight: sheet text printed and exported in its font's regular face instead of semi-bold.
     pub print_regular_text: bool,
-    /// The developer switch: CADCraft's own interface inside the main view.
-    pub cad_chrome: bool,
     /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
     /// (the interface theme) or Dark; the screen only.
     pub sheet: crate::canvas::Sheet,
@@ -424,7 +422,7 @@ pub struct ShellState {
     pub points: bool,
     /// The interface theme, the top bar's light/dark switch.
     pub theme: Theme,
-    /// The interface scale (Ctrl+= and Ctrl+-, or CADCraft's Options): the size of every panel,
+    /// The interface scale (Ctrl+= and Ctrl+-): the size of every panel,
     /// menu and dialog, 1 being the system's own.
     pub interface_scale: f32,
     /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
@@ -474,7 +472,6 @@ impl Default for ShellState {
             companion: None,
             text_panel: false,
             print_regular_text: false,
-            cad_chrome: false,
             sheet: crate::canvas::Sheet::Paper,
             grid: true,
             grid_lines: false,

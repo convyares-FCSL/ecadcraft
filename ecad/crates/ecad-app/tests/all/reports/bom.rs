@@ -32,7 +32,6 @@ fn click(h: &mut H, label: &str) {
 /// Three contactors with an aux block line each, Reports open on the BOM.
 fn fixture(deltas: Option<Deltas>) -> H {
     let mut h = harness_with(deltas);
-    h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"projectprops {"location":"+CP1"}"#);
     for (x, tag) in [(60, "K03"), (90, "K04"), (120, "K05")] {
         ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},100],"tag":"{tag}"}}"#));

@@ -4,7 +4,7 @@
 //! a slot runs its action ([`crate::shell::app::App::run_action`]), the same path the tool strip, the keys and
 //! Ctrl+K use.
 //!
-//! While a tool runs, a right-click is Enter (it finishes the step, CADCraft's default) and opens
+//! While a tool runs, a right-click is Enter (it finishes the step) and opens
 //! no wheel. Over Lists, Library and Publish the page is hidden and does not answer.
 //!
 //! Update map: the wheel reads the object's kind and each slot's `enabled` once, when it opens;
@@ -52,7 +52,7 @@ pub struct Refusal {
 
 impl crate::shell::app::App {
     /// The project takes writes now (open, not read only, no revision shown).
-    /// A drawing with no ECAD project is CADCraft's and always takes writes.
+    /// A drawing with no ECAD project always takes writes.
     pub fn writable(&mut self) -> bool {
         if self.project.is_none() {
             return true;
@@ -69,7 +69,7 @@ impl crate::shell::app::App {
     /// The wheel's and intent line's part of the main view, each frame after the page: open the wheel on a right
     /// press over the page while no tool runs, draw it and act on it; then the intent line.
     pub(crate) fn wheel_frame(&mut self, ui: &mut egui::Ui) {
-        // CADCraft reports an idle right-click too; the press below is what opens the wheel.
+        // The page view reports an idle right-click too; the press below is what opens the wheel.
         let _ = self.cad.take_secondary_click();
         let ctx = ui.ctx().clone();
         self.search_ran();
@@ -78,7 +78,6 @@ impl crate::shell::app::App {
         if let Some(at) = press
             && idle
             && self.shell.tools.wheel.is_none()
-            && !self.shell.state.cad_chrome
             && self.over_shown_page(&ctx, at)
         {
             let cursor = self.cad.canvas.xf.map_or(self.cad.session.cursor, |xf| xf.to_world(at));
@@ -201,7 +200,7 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Esc closes an open wheel before any panel, the shell's keys or CADCraft's command line reads
+    /// Esc closes an open wheel before any panel, the shell's keys or the command line reads
     /// it, so it ends nothing else.
     pub(crate) fn wheel_escape(&mut self, ctx: &egui::Context) {
         if self.shell.tools.wheel.is_some() && crate::shell::keys::take_escape(ctx) {
@@ -338,16 +337,16 @@ impl crate::shell::app::App {
             Params::Id(of) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let params = id_params(of, t).ok_or_else(need).map_err(AppError::refused)?;
-                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::from)
             }
             Params::At => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
-                (self.cad.run(a.command, json!({"at": t.at})).map(|_| ())).map_err(AppError::refused)
+                (self.cad.run(a.command, json!({"at": t.at})).map(|_| ())).map_err(AppError::from)
             }
             Params::Choose(Choices::Potentials) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
-                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::refused)
+                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::from)
             }
             Params::Choose(Choices::Anchors) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
@@ -382,7 +381,7 @@ impl crate::shell::app::App {
                     _ => choice.and_then(|v| serde_json::from_value::<ViewParam>(v).ok()),
                 };
                 let params = serde_json::to_value(CableviewParams { cable: Some(cable), view }).map_err(|e| AppError::refused(e.to_string()))?;
-                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::from)
             }
             Params::App(app) => self.app_action(a, app, target),
         };
@@ -486,7 +485,7 @@ impl crate::shell::app::App {
                     return Err(AppError::refused(tr!("shell.wheel.select_busbar_lines")));
                 }
                 let ids: Vec<String> = wires.iter().map(|w| w.hex()).collect();
-                self.cad.run("busbar", json!({"wires": ids})).map_err(AppError::refused)?;
+                self.cad.run("busbar", json!({"wires": ids})).map_err(AppError::from)?;
             }
             App::ShowNet => {
                 let t = target.ok_or(AppError::refused("no wire"))?;
@@ -521,7 +520,7 @@ impl crate::shell::app::App {
                 })?;
                 match references.iter().find(|(_, pg)| Some(*pg) == here) {
                     Some((r, _)) => {
-                        self.cad.run("cablegoto", json!({"reference": r.hex()})).map_err(AppError::refused)?;
+                        self.cad.run("cablegoto", json!({"reference": r.hex()})).map_err(AppError::from)?;
                     }
                     None => {
                         let (_, pg) = references.first().ok_or_else(|| AppError::refused(format!("{} has no reference to another page.", t.name)))?;

@@ -33,7 +33,7 @@ fn every_left_card_floats_over_the_drawing_which_never_moves_for_it() {
 }
 
 fn harness() -> Harness<'static, App> {
-    common::harness(Opts::new().size(1920.0, 1080.0).chrome(false).app(new_app()))
+    common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 fn press(h: &mut Harness<'static, App>, at: egui::Pos2) {

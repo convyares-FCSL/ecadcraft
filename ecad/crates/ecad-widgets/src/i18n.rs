@@ -3,7 +3,7 @@
 //! looks it up. With none installed (tests, the gallery) the English is shown as written.
 //!
 //! The translator lives in the context, not in the process, so two contexts (two test harnesses) never
-//! share one. This crate holds no catalog and no language: the app passes CADCraft's display-time
+//! share one. This crate holds no catalog and no language: the app passes the page view's display-time
 //! lookup and its plural rule, which own both.
 
 /// A display-time lookup: the English text in, the text to show out.

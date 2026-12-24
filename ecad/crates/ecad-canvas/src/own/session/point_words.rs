@@ -106,7 +106,7 @@ impl Session {
     }
 
     /// The one snap a typed word wants for the next point.
-    pub(super) fn typed_snap(&self) -> Option<u32> {
+    pub(crate) fn typed_snap(&self) -> Option<u32> {
         match self.point_words.last() {
             Some(PointWord::Snap { mode }) => Some(*mode),
             _ => None,

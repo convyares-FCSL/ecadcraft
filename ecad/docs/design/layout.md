@@ -22,7 +22,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
    survives, and its words. `plc/` shows the shape.
 3. **The engine mirrors the same feature names, for the session only**: drawing (`draw`),
    interaction (`interact`) and the commands that need the session (drawing, cursor, selection,
-   CADCraft entities). A feature is **a file until it has both draw or interact code and session
+   drawing entities). A feature is **a file until it has both draw or interact code and session
    commands, then a folder**. No rules in the engine (`cargo xtask layers` checks it).
 4. **Commands are generic by default**: one runner in the engine does params, the rules call, the file
    I/O a command declares (the engine reads and writes through `ecad_store::disk`; no other crate touches disk), commit, the JSON answer,
@@ -47,7 +47,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | ecad-file | Core | the `.ecad` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts and text widths; last in Core |
-| ecad-engine | Engine | the adapter over CADCraft: session, drawing, interaction, the generic command runner, export |
+| ecad-engine | Engine | the adapter over the canvas: session, drawing, interaction, the generic command runner, export |
 | ecad-widgets | UI kit | generic controls and screen tokens (tokens are a module), no ECAD knowledge |
 | ecad-app | App | the ECAD user interface: screens, panels, lists, editors, UI state; turns user actions into commands and shows results. **No rules, no disk, no OS, no parsing of domain values** |
 | ecad-desktop | Program | process, window, OS integration, wiring the app to the engine |
@@ -155,13 +155,13 @@ fitting (`fit`) are still in `ecad-electrical/src/pages/`.
 ```
 ecad-engine/src/
   lib.rs
-  cad.rs           the CADCraft boundary
-  convert.rs       ECAD items <-> CADCraft entities
+  cad.rs           the canvas boundary
+  convert.rs       ECAD items <-> drawing entities
   access.rs        ProjectHandle and the session lock
   background.rs    background jobs
   warm.rs          the kept views' first builds off the UI thread (report models, the Checks list)
   file.rs          a project's file on disk: the home folder, path normalising
-  checks.rs        the engine side of the Checks list: text measured in CADCraft's fonts, go-to handles
+  checks.rs        the engine side of the Checks list: text measured in the canvas's fonts, go-to handles
   generic.rs       the generic command runner: lock, declared file I/O, commit, echo, answer, schema, gate
   commands/        the command table (generic declarations + session commands), typed input, replies
   pointer/         what is under the cursor, the running tool's intent, picking and capture, previews, page marks, hover

@@ -41,7 +41,7 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
 
 #[test]
 fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
-    let mut s = ShellState { workspace: Workspace::Release, cad_chrome: true, ..ShellState::default() };
+    let mut s = ShellState { workspace: Workspace::Release, ..ShellState::default() };
     s.card_open.open[ecad_app::shell::cards::Card::Devices.index()] = true;
     s.card_open.pinned[ecad_app::shell::cards::Card::History.index()] = true;
     s.card_open.auto_collapse = false;
@@ -163,24 +163,14 @@ fn workspaces_left_tabs_and_the_text_panel() {
 }
 
 #[test]
-fn the_developer_switch_shows_cadcrafts_interface_and_idle_letters_start_nothing() {
+fn idle_letters_over_the_page_start_nothing() {
     let mut h = shell_harness();
-    assert!(h.query_by_label("Drafting").is_none(), "CADCraft's Tool Sets are hidden");
     // L + Enter over the page does not start LINE.
     over_page(&mut h);
     h.event(Event::Text("L".into()));
     h.run_steps(1);
     keys(&mut h, Modifiers::NONE, Key::Enter);
     assert!(h.state().cad.session.running.is_none(), "idle typing is the shell's");
-    // The switch, as `--cad-ui` sets it, and as `ui.cadchrome` typed in the Commands tab.
-    h.state_mut().set_cad_chrome(true);
-    h.run_steps(3);
-    assert!(h.query_by_label("Drafting").is_some(), "CADCraft's Tool Sets in the main view");
-    keys(&mut h, Modifiers::COMMAND, Key::Slash);
-    h.state_mut().command.text = "ui.cadchrome off".into();
-    h.run_steps(1);
-    click(&mut h, "Run");
-    assert!(!h.state().shell_state().cad_chrome && h.query_by_label("Drafting").is_none());
 }
 
 #[test]
@@ -235,7 +225,7 @@ fn the_wire_key_always_starts_wire() {
 
 #[test]
 fn nothing_from_the_old_panels_is_lost() {
-    // Every ECAD Tool Sets button's command is reachable from an action (`wheel_ui`); the developer
+    // Every tool's command is reachable from an action (`wheel_ui`); the developer
     // ones are in the Text panel.
     for t in tools::TOOLS.iter().filter(|t| t.group != tools::DEV_GROUP) {
         assert!(tools::covered(t), "{} ({})", t.label, t.id);
@@ -384,7 +374,7 @@ fn screenshots_of_the_four_workspaces() {
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
     }
-    // The flyout, the Text panel and the developer switch.
+    // The flyout, the Text panel.
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(3);
     let place = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
@@ -402,15 +392,11 @@ fn screenshots_of_the_four_workspaces() {
     h.run_steps(3);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-text-panel.png"));
     h.state_mut().toggle_text_panel();
-    h.state_mut().set_cad_chrome(true);
-    h.run_steps(6);
-    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-developer.png"));
 }
 
 // ---------------------------------------------------------------- keys, views and hover over hosted views
 
-/// Del erases the selection while no command runs (CADCraft's command line hears no idle keys in
-/// the shell).
+/// Del erases the selection while no command runs.
 #[test]
 fn delete_erases_the_selection() {
     let mut h = shell_harness();

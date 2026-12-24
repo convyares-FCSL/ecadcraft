@@ -228,7 +228,8 @@ impl HotGrips {
         options.extend(by(self.mode).map(|_| "Reference"));
         options.extend(self.actions(s).into_iter().map(GripAction::keyword));
         options.push("eXit");
-        Prompt::new(format!("{} {what}", self.label()), accept).kw(&options).base(self.base)
+        let grip = self.hot.first().copied().filter(|_| self.mode == GripMode::Stretch);
+        Prompt { grip, ..Prompt::new(format!("{} {what}", self.label()), accept).kw(&options).base(self.base) }
     }
 }
 

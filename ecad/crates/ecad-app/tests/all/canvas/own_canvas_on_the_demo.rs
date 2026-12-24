@@ -1,7 +1,7 @@
-//! ECAD's own canvas holds every page of the demo exactly as CADCraft's does: nothing on a page is left out, and every
-//! shape has the same pieces, grips and box, before and after a move, a turn, a scale and a mirror;
-//! the grips do the same, the snaps found over the page are the same, a click and a window take the same, every text is drawn the same, and so are the picture
-//! on the screen and on paper and its image. It goes with CADCraft.
+//! ECAD's own canvas shows every page of the demo exactly as CADCraft's would: every shape has the same pieces, grips and
+//! box, before and after a move, a turn, a scale and a mirror; the grips do the same, the snaps found over the page are
+//! the same, a click and a window take the same, every text is drawn the same, and so are the picture on the screen and
+//! on paper and its image. It goes with CADCraft.
 
 use ecad_canvas::own::{compare, text::Fonts};
 use ecad_engine::pages::preview::preview_drawing;
@@ -20,10 +20,12 @@ fn every_page_of_the_demo_is_the_same_in_both_canvases() {
             order.into_iter().map(|page| preview_drawing(p, page).unwrap()).collect::<Vec<_>>()
         })
         .unwrap();
-    assert!(Fonts::shared().carry(&compare::carried_faces()), "the sheet font is carried before anything is drawn");
+    assert!(compare::same_faces(), "both have the sheet font");
     let (mut kinds, mut all) = (std::collections::BTreeMap::new(), Vec::new());
     for (i, d) in pages.iter().enumerate() {
-        let mut found = compare::differences(d);
+        let (theirs, mut found) = compare::in_cadcraft(d);
+        let d = &theirs;
+        found.extend(compare::differences(d));
         found.extend(compare::grip_differences(d));
         found.extend(compare::snap_differences(d, 40));
         let (picked, [tried, taken]) = compare::pick_differences(d, 25);

@@ -399,10 +399,11 @@ fn with_writes_off_every_write_is_refused_and_the_head_is_unchanged() {
     }
     let m = c.refused("save", json!({}));
     assert_eq!(m, policy::WRITES_OFF);
-    // File commands are refused in every mode, with their own message.
+    // File commands are refused in every mode, with their own message; opening and starting a file are no commands.
     for (cmd, params) in [("saveas", json!({})), ("open", json!({})), ("close", json!({})), ("new", json!({}))] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
-        assert!(m.starts_with("Refused:") && m.contains("not available to agents"), "{cmd}: {m}");
+        let known = matches!(cmd, "saveas" | "close");
+        assert!(m.starts_with("Refused:") && m.contains(if known { "not available to agents" } else { "is not a command" }), "{cmd}: {m}");
     }
     let m = c.refused("execute", json!({"command": "saveas", "params": {"path": "x.ecad"}}));
     assert!(m.contains("names a file"), "{m}");
@@ -774,7 +775,7 @@ fn an_overflowing_undo_is_taken_back_by_a_redo_never_by_undoing_more() {
     }
     for (cmd, params) in [("audit", json!({"fix": true})), ("setvar", json!({"name": "AUDITCTL", "value": 1}))] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
-        assert!(m.contains("not available to agents"), "{cmd}: {m}");
+        assert!(m.contains("is not a command"), "{cmd}: {m}");
     }
 }
 
@@ -1219,7 +1220,7 @@ fn page_handles(c: &mut Client) -> Vec<String> {
     out
 }
 
-/// OOPS, TRIM and -ARRAY through `execute`: OOPS of plain drawing and -ARRAY copies are recorded
+/// OOPS, TRIM and ARRAY through `execute`: OOPS of plain drawing and ARRAY copies are recorded
 /// as the agent; OOPS of a wire and TRIM through a wire are refused with their reasons; with writes
 /// off all three are refused before anything runs.
 #[test]
@@ -1239,10 +1240,10 @@ fn oops_trim_and_classic_array_from_an_agent_are_recorded_or_refused() {
     let log = c.log();
     assert_eq!(log.len(), n + 1);
     assert_eq!((log.last().unwrap().label.as_str(), &log.last().unwrap().author), ("OOPS", &Author::Agent(AGENT.into())));
-    // -ARRAY of the line: one transaction, the agent's.
-    c.exec("-array", json!({"handles": line, "rows": 2, "cols": 1, "rowSpacing": 10}));
+    // ARRAY of the line: one transaction, the agent's.
+    c.exec("array", json!({"handles": line, "rows": 2, "cols": 1, "rowSpacing": 10}));
     let log = c.log();
-    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 2, "-ARRAY", &Author::Agent(AGENT.into())));
+    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 2, "ARRAY", &Author::Agent(AGENT.into())));
     // TRIM through the wire's middle, between two cutting edges, is refused.
     let before = page_handles(&mut c);
     c.exec("line", json!({"points": [[20, -5], [20, 20]]}));
@@ -1294,7 +1295,10 @@ fn list_commands_lists_what_the_gate_offers_each_marked() {
     }
     assert_eq!(listed.iter().find(|e| e["id"] == json!("entities")).unwrap()["agent"], json!("read"));
     assert_eq!(listed.iter().find(|e| e["id"] == json!("wire")).unwrap()["agent"], json!("write"));
-    for id in ["open", "saveas", "lisp", "appload", "script", "audit", "layer", "3dorbit"] {
+    for id in ["open", "lisp", "appload", "script", "audit", "layer", "3dorbit"] {
+        assert!(!full.iter().any(|e| e["id"] == json!(id)), "{id} is no command");
+    }
+    for id in ["saveas", "qsave", "close"] {
         assert!(!listed.iter().any(|e| e["id"] == json!(id)), "{id} is not offered");
         let e = full.iter().find(|e| e["id"] == json!(id)).unwrap_or_else(|| panic!("{id} in the full list"));
         assert_eq!((&e["agent"], &e["enabled"]), (&json!("refused"), &json!(false)), "{id}");

@@ -963,10 +963,6 @@ impl App {
         if let Some(d) = self.open_agent_hold_dialog() {
             return Some(Busy::Dialog(d));
         }
-        // CADCraft's own dialogs (Options, Layer Properties…): `UiState::dialog` names the open one.
-        if let Some(d) = &self.cad.ui.dialog {
-            return Some(Busy::CadDialog(d.to_string()));
-        }
         let dragging =
             ctx.input(|i| i.pointer.any_down() && i.pointer.interact_pos().is_some_and(|at| self.cad.canvas.rect.is_some_and(|r| r.contains(at))));
         if dragging {
@@ -986,7 +982,7 @@ impl App {
                 crate::shell::app::DialogKind::SaveAs => Dialog::SaveAs,
             });
         }
-        if self.files.held.is_some() || self.cad.closing.is_some() || self.cad.save_loss.is_some() {
+        if self.files.held.is_some() || self.cad.closing.is_some() {
             return Some(Dialog::SaveChanges);
         }
         let open = [

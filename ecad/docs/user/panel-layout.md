@@ -36,7 +36,7 @@ standard's placeholder size with `size?`, and while the page has one a line unde
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
 
-CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
+Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
 
 ## Views

@@ -44,7 +44,7 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   and the rest come from the host program (`shell::host::Host`). The engine may read the environment and the clock,
   but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero).
 - **The wrong crates.** `anyhow` outside Programs, `xtask` and `ecad-bench` (a library returns its own error
-  type); `tokio` anywhere (no async runtime beside CADCraft's event loop); `rayon` outside `RAYON_OK`, or as
+  type); `tokio` anywhere (no async runtime beside the window's event loop); `rayon` outside `RAYON_OK`, or as
   anything but a plain dependency.
 - **Developer tools mixed into product code.** A product crate depending on a Dev crate other than optionally,
   through its own `dev` feature, off by default (`DEV_BY_DEFAULT` names the exception); a dev feature
@@ -58,7 +58,7 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 `ui_style.rs`, run on App and Programs sources. It prevents:
 
 - **Local styling** (`LOCAL_STYLE`): colours, fonts and corner radii written in place (`Color32::from_rgb`,
-  `FontId::new`, `CornerRadius`, egui's named colours, CADCraft's theme colours read directly). Colours, sizes and
+  `FontId::new`, `CornerRadius`, egui's named colours, the page view's theme colours read directly). Colours, sizes and
   fonts come from the `ecad-widgets` tokens. A plain ban.
 - **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`, in any file. Panels and dialogs
   use `ecad_widgets::control` and `ecad_widgets::prim`, so anything the person can change looks editable and a read
@@ -174,7 +174,7 @@ apart from:
 - the areas on `EXEMPT`, each with its reason: `agent/` (the gate's answers), `generic.rs` (the generic runner's
   reply envelope, built at the edge until replies are typed), `dev/` (read-only developer views of a live session)
   and `translate/` (movement, kept beside the movement code);
-- the functions on `ADAPTERS`: thin wrappers over something only the engine has (CADCraft's fonts, the DXF reader,
+- the functions on `ADAPTERS`: thin wrappers over something only the engine has (the canvas's fonts, the DXF reader,
   the local time zone, the live ledger), which the textual test cannot see.
 
 Methods with a `self` receiver are not counted, and a name the guard cannot place counts as an engine type, so it

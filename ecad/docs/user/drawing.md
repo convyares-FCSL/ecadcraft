@@ -191,8 +191,5 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
   (`"rotation"` on `place`).
 - Tab does not cycle through connection points under the cursor. A typed point attaches only when
   it is exactly a connection point's point.
-- ECAD objects are drawn in model space only; ECAD tools do not run in a paper-space layout.
 - Markers are drawn only in the main drawing area.
 - Grid dots are painted over the drawing, so a dot can sit on a wire.
-- CADCraft's own interface (menus, Tool Sets, command line) is hidden. **Settings ▸ Appearance**
-  has the developer switch that shows it; see [the developer guides](../developer/architecture.md).

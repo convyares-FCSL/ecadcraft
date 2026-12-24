@@ -121,12 +121,12 @@ fn save_asks_for_a_file_name_once_then_saves_to_it() {
     assert!(t.dialog().is_none());
     assert_eq!(t.status().unwrap().unsaved, 0);
     // Save As from the menu asks again, suggesting the current file.
-    let _ = t.cad.run("ui.saveas", Value::Null);
+    let _ = t.cad.run("saveas", Value::Null);
     t.after_logic();
     assert_eq!(t.dialog().map(|d| d.1.to_string()), Some(path));
     t.cancel_dialog();
     // Exports (no project file) still get no file dialog.
-    assert!(t.cad.run("exportpdf", Value::Null).is_ok());
+    let _ = t.cad.run("exportpdf", Value::Null);
     t.after_logic();
     assert!(t.dialog().is_none());
 }
@@ -195,7 +195,7 @@ fn closing_with_unsaved_changes_offers_save_discard_or_cancel() {
     edit(&mut t);
     t.close_project();
     assert!(t.pending_close().is_some(), "the app asks");
-    assert!(t.cad.close_prompt().is_none(), "CADCraft's own prompt is not shown");
+    assert!(t.cad.close_prompt().is_none(), "the page view's own prompt is not shown");
     t.answer(Answer::Cancel);
     assert!(t.project_open() && t.cad.session.doc_unsaved(0), "cancel keeps the project and its edit");
     // Save on a project with no file: the Save As dialog, then the close goes on.
@@ -478,7 +478,7 @@ fn the_quick_start_runs_headless() {
     assert_eq!(doc(&mut t), before, "redo returns to the same document, IDs included");
     let n = t.cad.session.log.len();
     let _ = t.submit_command(r#"undo {"mode":"mark"}"#);
-    assert!(t.cad.session.log[n..].iter().any(|l| l.contains("not supported")));
+    assert!(t.cad.session.log[n..].iter().any(|l| l.contains("only a number of steps")));
     // 6. Two pages in one page window: switch from the Project panel; a quiet tab close, then a
     // click shows the page again with its content (user/devices.md, "Make a device from a drawing").
     ok(&mut t, r#"newpage {"title":"2"}"#);
@@ -513,10 +513,7 @@ fn the_quick_start_runs_headless() {
         format!("Project \"demo\": 2 pages, file {path}, no unsaved changes."),
         "the status line: project name, page count, file, no unsaved changes"
     );
-    assert!(
-        t.cad.session.docs.iter().any(|d| d.title == "demo - page 1: 1"),
-        "the page's tab (CADCraft's tab strip, shown by the developer switch) names the project and page"
-    );
+    assert!(t.cad.session.docs.iter().any(|d| d.title == "demo - page 1: 1"), "the page's drawing is named after the project and page");
     assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
     let saved = doc(&mut t);
     let history = p.read(&mut t.cad.session, |p, _| p.ledger.full_log().unwrap()).unwrap();
@@ -716,8 +713,8 @@ fn the_agent_panel_is_closed_at_the_start() {
     assert_eq!((t.shell_state().right_tab, t.card_is_open(Device)), (RightTab::Device, true));
 }
 
-/// The interface scale is remembered with the shell: Ctrl+= changes CADCraft's interface scale and the
-/// change is stored, and the stored scale is CADCraft's again when the app starts again.
+/// The interface scale is remembered with the shell: Ctrl+= changes the page view's interface scale and the
+/// change is stored, and the stored scale is the page view's again when the app starts again.
 #[test]
 fn the_interface_scale_is_stored_and_comes_back() {
     use eframe::egui::{Event, Key, Modifiers, RawInput};

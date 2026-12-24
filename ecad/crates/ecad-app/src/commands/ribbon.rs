@@ -31,7 +31,7 @@ pub enum Run {
 pub enum ShellRun {
     /// Open or close a left panel.
     Panel(LeftTab),
-    /// Flip one of CADCraft's drawing modes: `snap`, `grid` or `ortho`.
+    /// Flip one of the page view's drawing modes: `snap`, `grid` or `ortho`.
     Mode(&'static str),
     /// Open or close the Device card (the Edit and Properties buttons).
     Properties,

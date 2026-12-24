@@ -37,7 +37,7 @@ fn a_text_is_picked_in_its_own_box_and_taken_by_a_window_round_its_letters() {
         _ => None,
     });
     let (handle, placed) = text.unwrap();
-    let [a, b, c, e] = placed.corners;
+    let [a, b, c, e] = placed.click;
     let middle = a.mid(c);
     let mut alone = d.clone();
     let others: Vec<_> = d.model.iter().map(|e| e.handle).filter(|h| *h != handle).collect();

@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are done on the branch; step 4, the canvas, is under way with the switch of step 5, and nothing in it waits for 0.2.8
+Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are in `dev`; steps 4 and 5, the canvas and the switch, are on the branch, and nothing in them waits for 0.2.8
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 
@@ -197,11 +197,11 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. | done |
 | F | **Commands to add,** agreed in section 3. | done; their ribbon buttons come in step 6 |
 | G | **Fill and multi-line text** | under way: drawn and edited here; storing them is the file's half |
-| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | under way |
+| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | ECAD's programs run on our canvas and link none of CADCraft's code |
 
 - **How each piece is proved.** The same input goes to CADCraft's canvas and to ours, and the results are compared:
   the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
-  cases. A difference is a fault, or is agreed and written down. These tests go at the switch, with CADCraft; each piece
+  cases. A difference is a fault, or is agreed and written down. These tests stay until CADCraft goes; each piece
   keeps ordinary tests of its own.
 - **Text, in piece E.** CADCraft lays text out with a crate of its own (`crates/fonts`, about 9,000 lines). Most of that is
   in craft-libs already, so it is used from there and not copied: `craft-font-catalog` finds the installed fonts and a
@@ -217,7 +217,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   | C session, prompts | Nothing found | Prompts and typed distances are CAD's own |
   | E text | `craft-font-catalog`; `craft-shx` reads SHX fonts and draws their characters | The line font, finding an SHX file, and placing a text |
   | E picture | `craft-image-codecs` writes the PNG; `craft-pdf` writes the PDF already (step 2) | The display list. Areas are filled with `lyon_tessellation` and the image is drawn with `tiny-skia`, as now |
-  | Step 5, the page view | To try: `craft-ui-canvas` (pan, zoom, scroll bars, rulers, a tool host) | Tools, snap marks and rubber bands |
+  | Step 5, the page view | `craft-automation` (screenshots), `craft-ui` (focus, the embedded area, fonts fetched when needed), `craft-host`, `craft-theme` (light and dark), `craft-keymap` (changed keys) | The page, tools, snap marks and rubber bands. `craft-ui-canvas` is not used: it zooms and pans a container, and the page's zoom also decides line widths, snaps and picking. `craft-i18n` is not used directly: ECAD has its own catalogs |
 
   Piece F's offset, fillet and chamfer are ours: craft-libs has nothing for them at the commit we pin. A newer one has
   `craft-geom`, rewritten for drawn paths, and `craft-pathops`, but both work on Bézier curves and an offset arc must stay
@@ -285,7 +285,15 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   included.
 - **Size.** CADCraft's drawing engine is about 108,000 lines without its tests, 79,000 of them commands. The pieces above
   come from about 40,000 to 45,000 lines of it and of the crates beside it, before trimming (an estimate).
-- **Not touched before the switch:** any other crate. The doorway's list stays as it is until then.
+- **Not in our page view, to show Carl:** layouts and viewports, tiled views, a turned view, the axes icon, the view cube,
+  the isometric grid, block editing, comparing drawings, constraint marks, the hatch dialog, stepping through objects that
+  lie over each other, real-time zoom and pan commands, the 3D mouse, the web build, LISP, and CADCraft's menus, command
+  line, tool tabs and grip menu. Its interface switch (`--cad-ui`) is gone.
+- **What works differently in the window, to show Carl:** letters typed over the page while no command runs start nothing:
+  a command starts from the ribbon, a key, Ctrl+K or the command field. A drawing without a project is not saved on its
+  own while it is open. A text is clicked in the box of its letters, which goes below the line only where a letter does.
+- **Commands that are no commands now:** `table`, `hatch`, `mtext`, `layer.new`, `setvar`, `audit`, the draw order
+  commands, block editing and LISP. An agent that asks for one is told it is not a command.
 
 ## 5. Beside the other work
 
@@ -315,6 +323,15 @@ translator, the page view and the switch on this branch.
 **Needed from the other half:**
 
 - Fills and multi-line text: a place in the file for them (section 3).
+- `project/mod.rs` stops putting back `space`, `mspace` and `block_edit`, and `project/parts.rs` keeps a page's view
+  without a `Space`: our drawing has one space. Then those names, and `layout_space` in `project/owner.rs`, can go.
+- `project/owner.rs` stops refusing commands that no longer exist (LISP, block editing, draw order) and answering
+  `Start::Lisp`.
+- Opening a project tells the fonts its folder (`Fonts::shared().look_in`), so a text style that names an SHX font finds
+  the file beside the project, in the window and for agents. A folder the user chooses is a setting still to be made.
+- The comments in `ecad-engine` that say CADCraft where our canvas is meant are reworded when the halves are joined, so
+  that both sides don't change the same lines now.
+- `UPSTREAM_COMMIT`, kept with each release and history record, goes with CADCraft or gets another meaning.
 
 ## Done when
 

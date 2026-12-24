@@ -1,4 +1,4 @@
-//! Input under CADCraft's UI runtime, driven by real key and pointer events through `App::ui` with the runtime
+//! Input under the page view's UI runtime, driven by real key and pointer events through `App::ui` with the runtime
 //! installed headless: what an upstream sync could break in how keys reach ECAD.
 //!
 //! - Esc closes ECAD's dialogs (the name box, Renumber, Merge into main…) with nothing focused and from a text
@@ -260,7 +260,7 @@ fn page_keys_act_once_after_a_click_on_the_page_and_after_a_panel_button() {
         keys(&mut h, Modifiers::NONE, k);
         assert!(running(&h).is_none(), "{k:?} ends Wire");
         assert_eq!(started(&h, mark), 1, "{k:?} starts nothing again");
-        // Idle, they start nothing: the shell has no idle typing, so CADCraft's repeat of the last command stays off.
+        // Idle, they start nothing: the shell has no idle typing, so the page view's repeat of the last command stays off.
         let mark = h.state().cad.session.log_mark();
         if let Some(t) = text {
             h.event(Event::Text(t.into()));
@@ -414,12 +414,7 @@ impl egui::DroppedFile for Dropped {
 fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
     let dir = temp("drop");
     let dxf = dir.path().join("dropped.dxf");
-    // ECAD's commands first: the CADCraft session below builds the command list, which takes no
-    // extension commands after that, and under nextest this test runs alone in its process.
-    ecad_engine::install();
-    let mut src = ecad_canvas::Session::new();
-    src.execute("line", &json!({"points": [[0, 0], [10, 0]]})).unwrap();
-    src.execute("saveas", &json!({"path": dxf.to_string_lossy()})).unwrap();
+    std::fs::write(&dxf, "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n0\n0\nENDSEC\n0\nEOF\n").unwrap();
     let (mut h, _, _) = coil();
     let owned = |h: &H| {
         let s = &h.state().cad.session;
@@ -442,8 +437,8 @@ fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
 fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
     let mut h = shell();
     let installed = |h: &H| h.ctx.fonts(|f| f.definitions().families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
-    let expected = |lang: &str| {
-        ecad_widgets::fonts::with_ecad_faces(ecad_canvas::view::theme::font_definitions(lang))
+    let expected = || {
+        ecad_widgets::fonts::with_ecad_faces(ecad_canvas::view::theme::font_definitions())
             .families
             .get(&FontFamily::Proportional)
             .cloned()
@@ -451,30 +446,20 @@ fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
     };
     let check = |h: &mut H, what: &str| {
         h.run_steps(4);
-        let lang = h.state().cad.language();
         let chain = installed(h);
         assert_eq!(chain.first().map(String::as_str), Some("ecad-ibm-plex-sans-400"), "{what}: IBM Plex Sans first");
-        assert_eq!(chain, expected(lang), "{what}: ECAD's faces on the language's font set ({lang})");
+        assert_eq!(chain, expected(), "{what}: ECAD's faces before the others");
         let ui = h.ctx.fonts(|f| f.definitions().families.get(&FontFamily::Name(ecad_widgets::fonts::UI.into())).cloned().unwrap_or_default());
         assert_eq!(ui.first().map(String::as_str), Some("ecad-ibm-plex-sans-400"), "{what}: the ui family");
         chain
     };
     let en = check(&mut h, "at start");
     h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Light;
-    h.state_mut().cad.run("ui.theme", json!({"theme": "light"})).unwrap();
     check(&mut h, "light theme");
-    h.state_mut().cad.run("ui.language", json!({"lang": "zh"})).unwrap();
-    let zh = check(&mut h, "Chinese");
-    if ecad_canvas::view::theme::can_show("zh") {
-        assert!(zh.iter().any(|f| f.contains("cjk")), "a CJK fallback behind IBM Plex Sans: {zh:?}");
-        let ui = h.ctx.fonts(|f| f.definitions().families.get(&FontFamily::Name(ecad_widgets::fonts::UI.into())).cloned().unwrap_or_default());
-        assert!(ui.iter().any(|f| f.contains("cjk")), "the ui family falls back to CJK too: {ui:?}");
-    } else {
-        eprintln!("no CJK font on this computer: the interface stays English, its fallback is not checked");
-    }
+    h.state_mut().shell.state.language = ecad_app::languages::Language::German;
+    assert_eq!(check(&mut h, "German"), en, "one set of faces for every language");
     h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Dark;
-    h.state_mut().cad.run("ui.theme", json!({"theme": "dark"})).unwrap();
-    h.state_mut().cad.run("ui.language", json!({"lang": "en"})).unwrap();
+    h.state_mut().shell.state.language = ecad_app::languages::Language::English;
     assert_eq!(check(&mut h, "back to English, dark"), en);
 }
 

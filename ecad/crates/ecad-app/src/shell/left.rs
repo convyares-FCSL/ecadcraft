@@ -16,8 +16,7 @@ use ecad_text_macros::tr;
 /// A row's glyph.
 const GLYPH: f32 = 14.0;
 
-/// The colours the moved panels draw with, from the shell's tokens (not CADCraft's theme).
-/// Named as the CADCraft tokens they replace, so their code reads the same.
+/// The colours the moved panels draw with, from the shell's tokens.
 #[derive(Debug, Clone, Copy)]
 pub struct Colours {
     pub text: Color32,

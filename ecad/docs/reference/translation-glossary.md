@@ -29,7 +29,7 @@ own word. Don't reuse one id for both.
 | part number | the maker's number for a part | référence | Teilenummer | the article number |
 | article number | the supplier's or stock number for a part | numéro d'article | Artikelnummer | the part number |
 
-Where English that two ids share is read by its English (a label kept in a table, or a word CADCraft draws),
+Where English that two ids share is read by its English (a label kept in a table, or a word the page view draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
 their own id.
 

@@ -10,8 +10,9 @@ The rest of ECAD reaches it only by the names on this crate's list, and no other
 - `lib.rs`: the names the rest of ECAD uses.
 - `atomic_write.rs`: writing a file whole or not at all. `file_access.rs`: the folders an agent may read and write.
 - `fonts.rs`: the fonts the interface and the drawing share.
-- `view.rs`: the page view and what it shares with the window (language, theme and the closing question), behind the
-  `view` feature.
+- `view/`: the page view and what it shares with the window (language, theme and the closing question), behind the
+  `view` feature. `view/canvas.rs` takes the clicks and `view/paint.rs` draws a frame; prompts and typed values are in
+  `view/typing.rs`, `view/value_boxes.rs` and `view/value_entry.rs`.
 - `own/`: the canvas itself.
   - `own/geom/`: points, boxes, transforms, lines, arcs, circles, polylines and where they cross.
   - `own/doc/`: a page's drawing: nine kinds of shape (line, polyline, arc, circle, text, point, placed block, filled
@@ -23,12 +24,12 @@ The rest of ECAD reaches it only by the names on this crate's list, and no other
   - `own/session/`: the open drawings, the running command and its prompts, typed distances, points
     and the words that help to give one, undo, and the owner's part.
   - `own/cmd/`: the commands.
-  - `own/compare.rs`, and `cadcraft.rs` beside `own/`: CADCraft's canvas and what differs between the two, behind the
+  - `own/compare.rs` and `own/compare/`, and `cadcraft.rs` beside `own/`: CADCraft's canvas and what differs between the two, behind the
     `compare` feature. They go with CADCraft.
 
 ## Must not depend on
 Canvas rules: no other ECAD crate. A window or UI toolkit only through the `view` feature, which only the app and the
-desktop program turn on (and tests). No glob re-exports: each name is listed, and `cargo xtask layers` counts them.
+desktop program turn on (and tests). No glob re-exports: each name is listed.
 
 ## Key types
 `Session`, `doc::Drawing`, `doc::Entity`, `ext::DocumentOwner`, `doc::EntityKind`, `view::CadApp`.

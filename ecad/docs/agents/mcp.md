@@ -35,7 +35,7 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | `--agent <name>` | record the agent's changes under this name instead of the client's own |
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
-| `--help`, `--version` | usage; the version and the CADCraft commit |
+| `--help`, `--version` | usage; the version |
 
 Register it with Claude Code, headless on one file:
 

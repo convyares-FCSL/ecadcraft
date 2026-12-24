@@ -5,6 +5,7 @@
 //! Every difference is a line of text, and none means the two agree to the last bit. What CADCraft holds and ours has no
 //! place for is a difference too, so a drawing of ECAD's that uses something left out is found here.
 
+mod given_back;
 mod session;
 
 use std::collections::HashSet;
@@ -228,6 +229,16 @@ pub fn drawing(d: &old::Drawing) -> (doc::Drawing, Vec<String>) {
     (ours, lost.0)
 }
 
+/// Our drawing `d` as a CADCraft drawing to hold the comparisons against, and what did not come through both ways.
+pub fn in_cadcraft(d: &doc::Drawing) -> (old::Drawing, Vec<String>) {
+    let theirs = given_back::in_cadcraft(d);
+    let (again, mut lost) = drawing(&theirs);
+    if again != *d {
+        lost.push("the drawing is not the same after CADCraft and back".into());
+    }
+    (theirs, lost)
+}
+
 fn prim(p: &old::Prim) -> Option<Prim> {
     Some(match p {
         old::Prim::Seg(old_geom::Segment::Line(l)) => Prim::Seg(geom::Segment::Line(geom::Line::new(v2(l.a), v2(l.b)))),
@@ -429,10 +440,14 @@ pub fn grip_differences(d: &old::Drawing) -> Vec<String> {
     out
 }
 
-/// The faces the program gave CADCraft, for ours.
-pub fn carried_faces() -> Vec<own_text::OwnFace> {
-    let own = |f: &crate::fonts::ttf::EmbeddedFace| own_text::OwnFace { family: f.family, style: f.style, bytes: f.bytes };
-    crate::fonts::ttf::embedder_faces().iter().map(own).collect()
+/// Give CADCraft the faces the program gave ours. Whether it has them now, and there are any.
+pub fn same_faces() -> bool {
+    use cadcraft_engine::fonts::ttf::{EmbeddedFace, embedder_faces, register_faces};
+    let theirs = |f: &own_text::OwnFace| EmbeddedFace { family: f.family, style: f.style, bytes: f.bytes };
+    let faces: Vec<EmbeddedFace> = crate::fonts::ttf::embedder_faces().iter().map(theirs).collect();
+    // Kept for as long as the test runs. Given before by another test of the same program, they are the same ones.
+    let _ = register_faces(Vec::leak(faces));
+    !embedder_faces().is_empty()
 }
 
 /// Both look for SHX fonts in `folder`.

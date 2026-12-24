@@ -46,7 +46,7 @@ debugger's snapshot, a JSON document in the inspector's own format (`ecad-inspec
   writes the command declares, taking the project, committing the edit, making the reply JSON, the MCP schemas,
   undo and the agent gate.
 - **Session commands** exist only where a command needs the session: the drawing, the cursor, the selection or
-  CADCraft entities (for example `place`, `wire`, `cableslash`, `newpage`, `refgoto`, `release`). A session
+  drawing entities (for example `place`, `wire`, `cableslash`, `newpage`, `refgoto`, `release`). A session
   command lives in its feature area's `commands` module in `ecad-engine` (`ecad-engine/src/<feature>/commands.rs`
   or a `commands/` folder). It still reads its parameters with the same typed input and asks
   `ecad-electrical` for every decision; the engine file only commits and answers.

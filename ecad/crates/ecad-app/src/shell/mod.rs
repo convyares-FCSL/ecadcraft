@@ -1,5 +1,4 @@
-//! The shell: ECAD's window around CADCraft's
-//! drawing. One bar at each edge; the drawing comes first.
+//! The shell: ECAD's window around the page. One bar at each edge; the drawing comes first.
 //!
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
 //!   help, Report a bug, the version and the window's buttons ([`title_bar`]);
@@ -9,7 +8,7 @@
 //!   kept in [`tool_strip`];
 //! - the panel slot at the left while a panel is open on a page: Book, Devices or History,
 //!   navigation only ([`left`]);
-//! - main view: the page (CADCraft's drawing through the host's drawing seam, `CadApp::ui_embedded`)
+//! - main view: the page (drawn by the page view)
 //!   in Draw and in Panels' layout, or a table workspace, Library and Publish hosting today's
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
 //!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
@@ -21,9 +20,7 @@
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);
 //! - the review drawer under the canvas, only while a symbol review or Compare shows
 //!   ([`drawer`]);
-//! - Settings, a full-window overlay opened from the project menu ([`crate::settings`]);
-//!   its Developer section has the developer switch, which shows CADCraft's own interface
-//!   inside the main view (`--cad-ui`, `ui.cadchrome`).
+//! - Settings, a full-window overlay opened from the project menu ([`crate::settings`]).
 //!
 //! Panels keep their contents; only their framing is the shell's. The shell's state
 //! and the per-project page views persist in eframe's storage ([`state`]).
@@ -69,7 +66,6 @@ pub(crate) mod wheel;
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
-use ecad_canvas::view::Embedding;
 use ecad_model::PageId;
 use eframe::egui::{self, Rect};
 
@@ -83,9 +79,6 @@ pub const FIT_MARGIN: f32 = 24.0;
 
 /// Accessible labels of the shell's own elements (tests find them by label).
 pub const SETTINGS: &str = "Settings";
-pub(crate) const DEVELOPER_SWITCH: &str = "Show CADCraft's interface (developer)";
-/// The Text panel command that flips the developer switch.
-pub(crate) const CAD_CHROME_COMMAND: &str = "ui.cadchrome";
 /// The Agent panel's shell command (`on`, `off`, alone to flip, or `{"show": seq}`).
 pub(crate) const AGENT_PANEL_COMMAND: &str = "ui.agentpanel";
 
@@ -335,14 +328,12 @@ impl Shell {
     pub fn load(&mut self, shell: Option<&str>, views: Option<&str>) {
         let (state, a) = ShellState::from_stored(shell);
         let (views, b) = Views::from_stored(views);
-        let cad_ui = self.state.cad_chrome;
         self.state = state;
         self.state.workspace = Workspace::Draw;
         if self.state.right_tab == RightTab::Agent {
             self.state.right_tab = RightTab::Device;
             self.state.card_open.close(crate::shell::cards::Card::Device);
         }
-        self.state.cad_chrome |= cad_ui;
         self.views = views;
         self.notes.extend(a.into_iter().chain(b));
         self.stored = (self.state.to_stored(), self.views.to_stored());
@@ -511,11 +502,6 @@ impl App {
         }
     }
 
-    /// Turn the developer switch on or off.
-    pub fn set_cad_chrome(&mut self, on: bool) {
-        self.shell.state.cad_chrome = on;
-    }
-
     /// Lay out the shell and everything in it, for one frame.
     pub(crate) fn shell_ui(&mut self, ui: &mut egui::Ui) {
         let t0 = ecad_canvas::view::now_ms();
@@ -581,12 +567,6 @@ impl App {
         self.shell.decided_for = self.panel.active;
         self.page_decides_workspace(page_changed);
 
-        // CADCraft's interface stays behind the developer switch; ECAD owns the style.
-        let chrome = self.shell.state.cad_chrome;
-        self.cad.embedding = Embedding { chrome, idle_typing: chrome, canvas_menus: chrome, style: false };
-        // The intent line replaces the command line, at rest and while prompting.
-        self.cad.ui.show_command_line = chrome;
-
         // The backdrop behind everything that floats (on a page the canvas covers it).
         fill(ui, ui.max_rect(), ecad_widgets::SHELL.backdrop);
         title_bar::show(self, ui, slots.title_bar);
@@ -622,7 +602,7 @@ impl App {
     }
 
     /// One frame with no project open: the title bar, the dotted backdrop and Home on it, with
-    /// CADCraft's frame laid out hidden (its input, dialogs and protective prompts run every frame).
+    /// The page view's frame laid out hidden (its input, dialogs and protective prompts run every frame).
     fn home_frame(&mut self, ui: &mut egui::Ui, slots: &Slots) {
         fill(ui, ui.max_rect(), ecad_widgets::SHELL.backdrop);
         self.shell.page_rect = None;
@@ -636,7 +616,7 @@ impl App {
         home::show(self, ui.ctx(), under);
     }
 
-    /// The main view (and the companion half): the page through CADCraft, or a hosted body.
+    /// The main view (and the companion half): the page, or a hosted body.
     fn main_view(&mut self, ui: &mut egui::Ui, slots: &Slots) {
         let w = self.shell.state.workspace;
         let page_rect = if w.shows_page(self.shell.state.tab()) && !self.shell.no_panel_page && !self.shell.no_drawing {
@@ -647,7 +627,7 @@ impl App {
             None
         };
         self.shell.page_rect = page_rect;
-        // Read before CADCraft's drawing takes the keys: Esc, or a click on the page shown.
+        // Read before the page view's drawing takes the keys: Esc, or a click on the page shown.
         // A click on a bar or panel floating over the page is not a click on the page.
         let ctx = ui.ctx().clone();
         let (clicked, at) = ctx.input(|i| (i.pointer.primary_clicked(), i.pointer.interact_pos()));
@@ -657,7 +637,7 @@ impl App {
                 page_rect.is_some_and(|r| r.contains(at)) && ctx.layer_id_at(at).is_none_or(|l| l.order == egui::Order::Background)
             });
         let ring_input = (crate::shell::keys::escape_pressed(ui.ctx()), click);
-        // CADCraft's frame runs every frame (input, capture, its dialogs and protective prompts);
+        // The page view's frame runs every frame (input, capture, its dialogs and protective prompts);
         // when no page is shown its drawing is laid out hidden under the hosted view.
         let rect = page_rect.unwrap_or(slots.main);
         in_rect(ui, rect, "ecad.shell.page", |ui| {

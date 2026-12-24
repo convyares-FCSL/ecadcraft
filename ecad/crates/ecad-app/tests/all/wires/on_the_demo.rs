@@ -1033,7 +1033,10 @@ fn the_wire_tool_does_not_carry_on_across_the_symbol_it_reached() {
     clicks(&mut h, &[(180.0, 135.0), (150.0, 135.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 1);
     let over = ecad_canvas::geom::Vec2::new(150.0, 145.0);
-    assert!(h.state().cad.session.running.as_ref().is_some_and(|r| r.machine.preview(&h.state().cad.session, over).is_empty()), "no run is shown");
+    use ecad_canvas::doc::EntityKind::{Circle, Text};
+    let marks = |e: &ecad_canvas::doc::Entity| matches!(e.kind, Circle(_) | Text(_));
+    let session = &h.state().cad.session;
+    assert!(session.running.is_some() && session.preview(over).iter().all(marks), "the point is marked, no run is shown");
     clicks(&mut h, &[(150.0, 145.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 1, "nothing drawn across the coil");
     assert!(prompt(&h).starts_with("Specify next point"), "a new wire starts there: {}", prompt(&h));

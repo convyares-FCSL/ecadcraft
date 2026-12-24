@@ -1,7 +1,7 @@
 //! The shell's icons, drawn in code from lines, arcs and circles on a 16 px grid
 //! with a 1.5 px stroke (`crate::tokens::line::ICON_STROKE_PX`). One function per icon, in
 //! [`tools`], [`workspaces`], [`shell`] and [`app`]. Each icon is original and drawn here; none is traced
-//! from any product, and CADCraft's icon set is not reused (the two evolve apart).
+//! from any product.
 //!
 //! egui strokes have no cap style; ends are butt-ended at 1.5 px, which reads the same as round
 //! at this size.

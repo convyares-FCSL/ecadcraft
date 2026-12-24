@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex};
 
 use ecad_app::pages::project_panel::{self, ROW_H};
 use ecad_app::shell::LeftTab;
+use ecad_app::shell::app::App;
 use ecad_model::{Op, PageId};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use {ecad_app::commands::tools, ecad_app::shell::app::App};
 
 pub(crate) type Deltas = Arc<Mutex<Vec<(egui::TextureId, Option<egui::epaint::ImageDelta>)>>>;
 
@@ -136,8 +136,7 @@ pub(crate) fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path:
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
-    assert_eq!(r["ok"], true, "{r}");
+    ecad_canvas::view::control::save_picture(&image, path).unwrap();
     Some(image)
 }
 
@@ -393,7 +392,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     h.run_steps(2);
     assert!(!h.state().panel.armed, "another key disarms the panel");
     // Typing while no command runs is the shell's, so the
-    // letter starts nothing at CADCraft's hidden command line.
+    // letter starts nothing at the page view's hidden command line.
     assert_eq!(h.state().cad.cmd.buffer, "", "and does not reach the command line");
     h.state_mut().cad.cmd.buffer.clear();
 
@@ -402,7 +401,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     key(&mut h, Key::ArrowDown, Modifiers::NONE);
     let panel = take(&h, &deltas, "016-panel.png");
 
-    // B: New page (the panel's +, as Tool Sets' New Page) opens the name box prefilled with the
+    // B: New page (the panel's +, as the New Page tool) opens the name box prefilled with the
     // next number; Cancel writes nothing; Enter records exactly `newpage`'s transaction and shows
     // the page at once.
     let before = head(&mut h);
@@ -579,7 +578,7 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
     let mut h = build(new_app(), Some(deltas.clone()));
     let (supply, field, spare) = fixture_p(&mut h);
     click(&mut h, "Page 1: Supply");
-    // Select Supply's reference point, then Preview Reference (ECAD tab, Wiring).
+    // Select Supply's reference point, then Preview Reference.
     let point = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -590,14 +589,11 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
         .unwrap()
         .expect("Supply's reference point")
     };
-    // The ECAD Tool Sets tab is behind the developer switch, in the main view.
-    h.state_mut().set_cad_chrome(true);
     h.set_size(egui::vec2(1920.0, 1200.0));
     h.run_steps(3);
     h.state_mut().cad.session.set_selection(vec![point]);
-    click(&mut h, tools::TAB);
     let before = head(&mut h);
-    click(&mut h, "Preview Reference");
+    crate::common::press(&mut h, "Preview Reference");
     h.run_steps(3);
     let (page, ring, title, projections) = {
         let v = h.state().dialogs.preview.as_ref().expect("the preview is open");
@@ -610,7 +606,7 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
     assert_eq!(h.state().cad.session.selection(), vec![point], "the selection stays");
     assert_eq!(head(&mut h), before, "nothing recorded");
     assert!(h.query_by_label(ecad_app::pages::preview::OPEN_PAGE).is_some());
-    h.run_steps(20); // the window's fade-in
+    h.run_steps(20); // The window's fade-in
     let shot_img = take(&h, &deltas, "016-preview-ref.png");
     if let (Some(img), Some(rect)) = (&shot_img, h.state().dialogs.preview.as_ref().and_then(|v| v.image_rect)) {
         let v = h.state().dialogs.preview.as_ref().unwrap();

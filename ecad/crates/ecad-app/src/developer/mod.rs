@@ -2,7 +2,7 @@
 //! resizable lower part of the panel that hosts the developer tools itself:
 //!
 //! - the ECAD command field (`name {json}` forms) with **Run** and the reply under it (the
-//!   template buttons of Tool Sets fill this field);
+//!   template tools fill this field);
 //! - the read-only debugger ([`crate::developer::debugger`]) drawn inline;
 //! - **Inspect Project**: a readable, copyable summary of the project;
 //! - `ui.primitives`: the hidden page showing every primitive of `ecad-widgets` in every state,

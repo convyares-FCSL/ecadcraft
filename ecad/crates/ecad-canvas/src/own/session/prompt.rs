@@ -57,6 +57,9 @@ pub struct Prompt {
     /// An angle round the base is asked for.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub angle: bool,
+    /// The grip that is stretched to the point, by its shape and number: the window offers its lengths as fields.
+    #[serde(skip)]
+    pub grip: Option<(Handle, usize)>,
 }
 
 impl Prompt {

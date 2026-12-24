@@ -1,5 +1,5 @@
 //! The interface language: the choice is kept and resolved, and ECAD's own panels (not only
-//! CADCraft's drawing area) are drawn in the language chosen.
+//! the page view's drawing area) are drawn in the language chosen.
 
 use ecad_app::languages::Language;
 use ecad_app::reports::panel::Tab;
@@ -32,10 +32,9 @@ fn the_language_choice_is_kept_and_auto_follows_the_computer_when_ecad_has_its_l
 #[test]
 fn ecad_panels_are_drawn_in_the_chosen_language_and_the_project_is_untouched() {
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     h.state_mut().open_settings(Section::Display);
     h.run_steps(3);
-    // Settings ▸ Appearance is ECAD's own panel, drawn outside CADCraft's drawing area.
+    // Settings ▸ Appearance is ECAD's own panel, drawn outside the page view's drawing area.
     assert!(h.query_by_label("Langue").is_none() && h.query_by_label("Language").is_some(), "English first");
     let before = head(&mut h);
     h.state_mut().language_command("ui.language fr");
@@ -93,7 +92,6 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
     use ecad_app::text;
     for language in ["fr", "de"] {
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(3);
         let shown = |english: &str| text::scope(language, || text::label(english).to_string());
@@ -156,7 +154,6 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
     let path = crate::checks::ui::demo_file(&dir);
     for language in ["fr", "de"] {
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().close_project();
         h.run_steps(2);
         h.state_mut().open_project(&path).unwrap();
@@ -188,7 +185,6 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
 fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
     for language in ["en", "fr", "de"] {
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(3);
         let slots = h.state().shell.slots.expect("laid out");
@@ -225,7 +221,6 @@ fn the_book_foot_keeps_every_button_in_french_and_german() {
     use ecad_app::text;
     for language in ["fr", "de"] {
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.state_mut().set_left_tab(ecad_app::shell::state::LeftTab::Pages);
         h.run_steps(4);
@@ -249,7 +244,7 @@ fn the_book_foot_keeps_every_button_in_french_and_german() {
 }
 
 /// The UI kit's translator is ECAD's catalog alone: a heading already in German ("Last", the electrical
-/// load) is not taken for CADCraft's English "Last" and shown as "Letzter".
+/// load) is not taken for the page view's English "Last" and shown as "Letzter".
 #[test]
 fn the_ui_kit_does_not_translate_a_german_word_again() {
     let mut h = harness_with(None);
@@ -268,7 +263,6 @@ fn the_ui_kit_does_not_translate_a_german_word_again() {
 fn a_table_shown_before_a_language_change_follows_it() {
     use eframe::egui::accesskit::Role;
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     h.state_mut().open_settings(Section::Standards);
     h.run_steps(4);
     let headings = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| -> Vec<String> {
@@ -305,7 +299,6 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     h.state_mut().language_command(&format!("ui.language {language}"));
     h.run_steps(2);
     h.state_mut().close_project();
@@ -572,7 +565,6 @@ fn workspace_surfaces(language: &str) -> Surfaces {
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
-    h.state_mut().set_cad_chrome(false);
     h.state_mut().language_command(&format!("ui.language {language}"));
     h.run_steps(2);
     h.state_mut().close_project();
@@ -693,7 +685,6 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
         let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(2);
         h.state_mut().close_project();
@@ -815,7 +806,6 @@ fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
         let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(2);
         h.state_mut().close_project();
@@ -918,7 +908,6 @@ fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
         let path = dir.join("demo.ecad").to_string_lossy().into_owned();
         std::fs::copy(&demo, &path).unwrap();
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(2);
         h.state_mut().close_project();
@@ -958,7 +947,6 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
         let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(2);
         h.state_mut().close_project();
@@ -1034,7 +1022,6 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
-        h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(2);
         h.state_mut().close_project();

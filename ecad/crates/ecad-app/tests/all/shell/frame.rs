@@ -116,7 +116,7 @@ fn the_strip_is_in_the_specs_order_with_five_keys() {
 }
 
 fn harness() -> Harness<'static, App> {
-    common::harness(Opts::new().size(1920.0, 1080.0).chrome(false).app(new_app()))
+    common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 #[test]
