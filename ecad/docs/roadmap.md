@@ -430,13 +430,14 @@ The app looks and feels finished to someone who opens it for the first time.
 ## In parallel: leaving CADCraft
 
 A long-lived branch of its own, worked on beside every 0.2.x release, that ends ECAD's life as a CADCraft fork
-([brief](briefs/leaving-cadcraft.md)). `dev` is merged into it often, and nothing on it holds up a 0.2.x release.
+([brief](briefs/leaving-cadcraft.md)). It works from one fixed point of `dev` until the two halves are brought together, and nothing on it
+holds up a 0.2.x release.
 
 - **The doorway, in `dev` first:** one small crate becomes the only one that may touch CADCraft, holding an approved list, and a check
   keeps it so. No change in behaviour.
 - **Outputs:** DXF, PDF and printing move onto the shared `craft-libs` crates.
 - **An ECAD canvas crate** of our own, based on CADCraft's work with our changes: the drawing, snaps, grips, selection, the command
-  prompt and the editing commands ECAD uses, and nothing else. It starts after 0.2.8.
+  prompt and the editing commands ECAD uses, and nothing else. It is built beside the 0.2.x releases and waits for none of them.
 - **A review of CADCraft's commands** for useful ones ECAD has not connected yet.
 - **Attribution and licences** of everything carried over are kept.
 

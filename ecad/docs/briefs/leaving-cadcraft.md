@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are done on the branch; step 4, the canvas, is next, and only its translator and switch wait for 0.2.8
+Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are done on the branch; step 4, the canvas, is under way with the switch of step 5, and nothing in it waits for 0.2.8
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 
@@ -119,7 +119,7 @@ the interactive prompts were not tested.
 
 A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. These
 rows change the file format, so they belong to the format work of [0.2.8](release-0.2.8.md), before the freeze; this
-branch then only draws and edits them.
+branch only draws and edits them, and storing them is joined on at the [bring-together](#bringing-the-halves-together).
 
 Three fills are the whole list: solid, 45° lines, dots. Another is added when a real drawing needs it. No pattern
 library, pattern files, gradients or free angles. Spacing is in paper millimetres, so a hatch looks the same on a 1:1
@@ -171,7 +171,7 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands, built beside CADCraft's
    and tested against it ([the plan](#step-4-in-pieces)). Nothing in ECAD runs on it yet.
 5. **The canvas view, and the switch:** the page view, then `ecad-engine`, `ecad-mcp` and the app go over to the new canvas
-   together, after 0.2.8. Then the symbol builder, then the title block editor. Their own canvases go.
+   together. Then the symbol builder, then the title block editor. Their own canvases go.
 6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
 7. **In 0.3.0, once the 0.2.x releases and this branch are both done:** merge, then one reorganisation. The seam and the
    CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends.
@@ -187,17 +187,17 @@ Agree the look of any new tool on screen before writing its tests.
 The engine and the page view hold the same live drawing (`Session`), so they can't change canvas one at a time. The new
 canvas is therefore built complete beside the old one, inside `ecad-canvas`, and ECAD switches to it once.
 
-| Piece | What | Waits for 0.2.8 |
+| Piece | What | State |
 | --- | --- | --- |
-| A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. **Done** | no |
-| B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. **Done** | no |
-| B2 | **Picking:** a click, a window, a fence, a polygon. A placed symbol and a text are picked by what is drawn. **Done** | no |
-| C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts. **Done** | no |
-| D | **Commands in use today** (list below). **Done** | no |
-| E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. **Done** | no |
-| F | **Commands to add,** agreed in section 3. **Done** | no; their ribbon buttons come in step 6 |
-| G | **Fill and multi-line text** | yes: the file must hold them first |
-| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | yes |
+| A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. | done |
+| B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. | done |
+| B2 | **Picking:** a click, a window, a fence, a polygon. A placed symbol and a text are picked by what is drawn. | done |
+| C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts. | done |
+| D | **Commands in use today** (list below). | done |
+| E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. | done |
+| F | **Commands to add,** agreed in section 3. | done; their ribbon buttons come in step 6 |
+| G | **Fill and multi-line text** | under way: drawn and edited here; storing them is the file's half |
+| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | under way |
 
 - **How each piece is proved.** The same input goes to CADCraft's canvas and to ours, and the results are compared:
   the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
@@ -291,14 +291,30 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 
 | Other work | Where it meets this | Rule |
 | --- | --- | --- |
-| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; pieces G and H start after it, A to F don't wait |
+| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | Side by side: this branch works against `dev` at `d982ae987` and takes in nothing later until the bring-together |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
 | 0.2.12 and 0.2.13: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
 | 0.2.14: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
 
-- Merge `dev` into the branch at least weekly.
+- `dev` is not merged into the branch before the [bring-together](#bringing-the-halves-together).
 - No more full CADCraft syncs. A single fix is copied when ECAD needs it.
 - No new `ECAD-SEAM` patches from now on.
+
+### Bringing the halves together
+
+Two halves are built side by side: the file, saving, devices, terminals, wires, PLC and BOM in `dev`, and the canvas, the
+translator, the page view and the switch on this branch.
+
+- Neither half changes the names or the meaning of the `ecad_canvas` doorway without telling the other.
+- This branch changes nothing in the other half's area. What the switch needs there is listed here.
+- The comparisons of CADCraft's canvas with ours stay, to be run again on the joined code. CADCraft stays in the tree
+  until they pass.
+- Then: merge, compare, several full runs, remove CADCraft and the stitching, and sort out the repository's folders.
+- No PR into `dev` before that.
+
+**Needed from the other half:**
+
+- Fills and multi-line text: a place in the file for them (section 3).
 
 ## Done when
 
