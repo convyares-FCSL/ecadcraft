@@ -17,6 +17,8 @@
 //!   position changed are added.
 //! - The project settings: `settings` (the symbol search's prefixes and next tags); the sheet,
 //!   the length unit or the reference style also `pages`.
+//! - A device given another tag or location: its sub-parts too, which are named by it and are where it is. Another
+//!   separator between a device and its sub-part: every sub-part.
 //! - A location or function renamed, added or removed in the project's lists: the devices storing it.
 //! - Every other effect (wires, ends, cables, members, connection points, layers, plain item adds
 //!   and removes, styles other than frames, the rest of the project's own data, versions) changes nothing.
@@ -25,7 +27,7 @@
 //!
 //! It keeps the change log's [`DeviceTouch`] of the last commit, which `Views::finish` takes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{AreaSet, Effect};
 use ecad_model::document::view::{DerivedView, NoteCx, Outcome, Phase, ViewScope};
@@ -54,11 +56,15 @@ pub(crate) struct DevicesScope {
     pub touch: DeviceTouch,
     /// The book positions before the ops, kept when an effect may move pages.
     pub book_before: Option<BTreeMap<PageId, usize>>,
+    /// The devices given another tag or location: their sub-parts are named by it and are there.
+    pub parents: BTreeSet<DeviceId>,
+    /// The separator every sub-part's name is printed with changed.
+    pub all_sub_parts: bool,
 }
 
 impl ViewScope for DevicesScope {
     fn is_empty(&self) -> bool {
-        self.touch.leaves_search() && self.book_before.is_none()
+        self.touch.leaves_search() && self.book_before.is_none() && !self.all_sub_parts
     }
 
     fn is_all(&self) -> bool {
@@ -67,7 +73,7 @@ impl ViewScope for DevicesScope {
 }
 
 /// The devices shown on `page` of `doc`.
-fn on_page(doc: &Document, page: PageId, out: &mut std::collections::BTreeSet<DeviceId>) {
+fn on_page(doc: &Document, page: PageId, out: &mut BTreeSet<DeviceId>) {
     for (_, r) in doc.representations_on(page) {
         if let Subject::Device(c) = r.subject {
             out.insert(c);
@@ -106,7 +112,16 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
         match effect {
             // A device link is not shown in the list.
             Effect::DeviceLink { .. } => {}
-            Effect::Device { id, .. } | Effect::DeviceDefinition { id, .. } => subject(&Subject::Device(*id)),
+            Effect::Device { id, before, after } => {
+                subject(&Subject::Device(*id));
+                if before.map(|d| (&d.tag, d.location)) != after.map(|d| (&d.tag, d.location)) {
+                    scope.parents.insert(*id);
+                }
+            }
+            Effect::DeviceDefinition { id, .. } => subject(&Subject::Device(*id)),
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::print::SUB_SEPARATOR.key => {
+                scope.all_sub_parts = true;
+            }
             Effect::Prop { object: ObjectRef::Device(c), .. } => subject(&Subject::Device(*c)),
             Effect::Rep { before, after, .. } => {
                 for r in before.iter().chain(after.iter()) {
@@ -167,7 +182,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             // An entry's code changed: the devices storing it show that code.
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, changed_codes, device_keys};
-                let changed: std::collections::BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_codes(before, after, a)).collect();
+                let changed: BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_codes(before, after, a)).collect();
                 if !changed.is_empty() {
                     for (c, x) in doc.devices() {
                         if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {
@@ -183,7 +198,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
     }
 
     fn update(&mut self, doc: &Document, scope: DevicesScope, _cx: &Inputs<'i>) -> Outcome {
-        let DevicesScope { mut touch, book_before } = scope;
+        let DevicesScope { mut touch, book_before, parents, all_sub_parts } = scope;
         // Pages whose book position changed: only their symbols' places and order may differ; a
         // rename in place or an append moves none.
         if let Some(before) = book_before {
@@ -193,6 +208,10 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
                     on_page(doc, *p, &mut touch.devices);
                 }
             }
+        }
+        if all_sub_parts || !parents.is_empty() {
+            let of = |d: &ecad_model::Device| d.part_of.as_ref().is_some_and(|p| all_sub_parts || parents.contains(&p.device));
+            touch.devices.extend(doc.devices().iter().filter(|(_, d)| of(d)).map(|(c, _)| *c));
         }
         self.touch = touch;
         Outcome::default()

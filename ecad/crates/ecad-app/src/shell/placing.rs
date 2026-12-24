@@ -68,8 +68,8 @@ pub struct State {
     choices: Option<((symbols::StarterKey, u64), Vec<Choice>)>,
     /// How many times the second step was read from the project (tests).
     pub reads: u64,
-    /// The contacts of the device being placed, for the prompt, symbol and change count they were read at.
-    pub(crate) offer: Option<((String, Option<symbols::StarterKey>, u64), Option<Offer>)>,
+    /// What the project says of the device being placed, for the prompt, symbol, page and change count it was read at.
+    pub(crate) device: Option<(ReadAt, Read)>,
     /// Why the contacts typed in the Device panel were refused, and what was typed.
     pub(crate) offer_refusal: Option<(String, String)>,
     /// Contacts being typed there and not confirmed yet.
@@ -77,6 +77,20 @@ pub struct State {
     /// What was typed at the command line last frame while the tool asked for a symbol: the
     /// answer it took when the prompt moved on.
     typed: Option<String>,
+}
+
+/// What [`Read`] was read for: the prompt, the symbol, the page shown and the change count.
+type ReadAt = (String, Option<symbols::StarterKey>, Option<ecad_model::PageId>, u64);
+
+/// The device being placed, as the project has it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Read {
+    /// Its contacts, when its kind of device has some.
+    pub offer: Option<Offer>,
+    /// Its function and location, by where the symbol goes.
+    pub at: Option<ecad_electrical::locations::Placing>,
+    /// The description of the device the symbol joins; empty when it has none.
+    pub description: String,
 }
 
 /// The contacts of the device being placed, which the Device panel sets before the click.
@@ -111,9 +125,12 @@ pub enum Shown {
 }
 
 /// The tag a Place Symbol prompt names ("… (new device -K02, rotation 0)" or "… (joins -K01 as
-/// 13/14, …)"), if it names one.
+/// 13/14, …)"), if it names one: a device it joins by its whole name (`-B01 X01`).
 pub(crate) fn tag_in(prompt: &str) -> Option<String> {
-    let after = [tr!("shell.placing.new_device"), "joins "].iter().find_map(|w| prompt.split_once(w).map(|(_, rest)| rest))?;
+    if let Some(name) = joined_in(prompt) {
+        return Some(name.to_string());
+    }
+    let (_, after) = prompt.split_once(tr!("shell.placing.new_device"))?;
     let tag: String = after.chars().take_while(|c| !c.is_whitespace() && *c != ',' && *c != ')').collect();
     (!tag.is_empty()).then_some(tag)
 }
@@ -149,48 +166,56 @@ impl App {
         if asks_symbol || self.shell.tools.placing.open { Shown::Open } else { Shown::Chip }
     }
 
-    /// The contacts of the device being placed, read again when the prompt or the project moved.
-    pub(crate) fn sync_offer(&mut self) {
+    /// What the project says of the device being placed, read again when the prompt, the page or the project moved.
+    pub(crate) fn sync_placing(&mut self) {
         let prompt = self.cad.session.current_prompt().filter(|_| self.picker_shown() != Shown::Nothing);
         let Some((message, keywords)) = prompt.map(|p| (p.message.clone(), p.keywords.clone())) else {
-            self.shell.tools.placing.offer = None;
+            self.shell.tools.placing.device = None;
             self.shell.tools.placing.offer_refusal = None;
             self.shell.tools.placing.offer_typed = None;
             return;
         };
-        let key = (message, self.shell.tools.placing.symbol, self.change_count());
-        if self.shell.tools.placing.offer.as_ref().is_some_and(|(k, _)| *k == key) {
+        let key: ReadAt = (message, self.shell.tools.placing.symbol, self.panel.active, self.change_count());
+        if self.shell.tools.placing.device.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
-        let symbol = key.1.map(symbols::catalogue::starter);
-        let offer = if let Some(tag) = joined_in(&key.0) {
-            self.project.clone().and_then(|p| {
-                let read = |p: &ecad_engine::Project| {
-                    use ecad_electrical::devices::traits::DeviceKind;
-                    let doc = p.ledger.document();
-                    let c = ecad_electrical::devices::tags::device_named(doc, tag).ok()?;
-                    let contacts = doc.devices().get(&c)?.device_type.as_contacts()?.contacts().to_string();
-                    Some(Offer { contacts, labels: Vec::new() })
-                };
-                p.read(&mut self.cad.session, |p, _| read(p)).ok().flatten()
-            })
-        } else if keywords.iter().any(|k| k == ecad_engine::devices::CONTACTS) {
-            let contacts = contacts_in(&key.0).unwrap_or_default().to_string();
-            let labels = symbol.and_then(|s| ecad_electrical::devices::placing::first_labels(s, &contacts).ok().flatten()).unwrap_or_default();
-            Some(Offer { contacts, labels })
-        } else {
-            None
+        let joined = joined_in(&key.0);
+        let read = |p: &ecad_engine::Project| {
+            use ecad_electrical::devices::traits::DeviceKind;
+            let doc = p.ledger.document();
+            let c = joined.and_then(|tag| ecad_electrical::devices::tags::device_named(doc, tag).ok());
+            let device = c.and_then(|c| doc.devices().get(&c));
+            Read {
+                offer: device.and_then(|d| Some(Offer { contacts: d.device_type.as_contacts()?.contacts().to_string(), labels: Vec::new() })),
+                at: key.2.map(|page| ecad_electrical::locations::Placing::of(doc, c, page)),
+                description: device.and_then(|d| d.description.as_ref()).map(ToString::to_string).unwrap_or_default(),
+            }
         };
-        self.shell.tools.placing.offer = Some((key, offer));
+        let mut device = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| read(p)).ok()).unwrap_or_default();
+        if joined.is_none() && keywords.iter().any(|k| k == ecad_engine::devices::CONTACTS) {
+            let contacts = contacts_in(&key.0).unwrap_or_default().to_string();
+            let symbol = key.1.map(symbols::catalogue::starter);
+            let labels = symbol.and_then(|s| ecad_electrical::devices::placing::first_labels(s, &contacts).ok().flatten()).unwrap_or_default();
+            device.offer = Some(Offer { contacts, labels });
+        }
+        self.shell.tools.placing.device = Some((key, device));
         self.shell.tools.placing.offer_refusal = None;
+    }
+
+    /// The function and location the device being placed has once the page is clicked where the pointer is.
+    pub(crate) fn placing_at(&self) -> Option<[ecad_electrical::locations::Located; 2]> {
+        let (_, device) = self.shell.tools.placing.device.as_ref()?;
+        let canvas = &self.cad.canvas;
+        let at = canvas.snap.as_ref().map(|hit| hit.point).or(canvas.cursor).map(|p| ecad_model::Pt::new(p.x, p.y));
+        Some(device.at.as_ref()?.at(at))
     }
 
     /// Set the contacts of the device being placed, typed in the Device panel, by the tool's Contacts: a device that exists
     /// has them set as its panel does afterwards, a new one gets them with its first symbol. The tool goes on; a refusal is
     /// said under the field.
     pub(crate) fn set_offer(&mut self, text: &str) {
-        self.sync_offer();
-        let Some((_, Some(offer))) = self.shell.tools.placing.offer.clone() else { return };
+        self.sync_placing();
+        let Some(offer) = self.shell.tools.placing.device.as_ref().and_then(|(_, d)| d.offer.clone()) else { return };
         let text = text.trim();
         // The same contacts written another way are no change.
         let read = ecad_electrical::references::devices::parse::parse_offer;
@@ -205,7 +230,7 @@ impl App {
             let answers = [Input::Keyword(ecad_engine::devices::CONTACTS.into()), Input::Text(text.into())];
             answers.into_iter().try_for_each(|a| session.input(a)).err().map(|e| e.to_string())
         });
-        self.sync_offer();
+        self.sync_placing();
         self.command.focus_drawing = refusal.is_none();
         self.shell.tools.placing.offer_refusal = refusal.map(|e| (text.to_string(), e));
         self.after_logic();

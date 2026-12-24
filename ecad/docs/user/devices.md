@@ -56,10 +56,21 @@ Select a symbol of the device: the Device panel's **Symbols** section lists ever
   Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
   still free before it.
 - A click on a contact that is drawn goes to its symbol.
-- Main contacts are drawn three or four together, so picking one places its whole symbol.
+- Main contacts are drawn three or four together, so picking one places its whole symbol. With one or two left (a two-pole
+  contactor, or the fourth pole beside a 3-pole symbol) they cannot be placed yet: the symbol library has no 1-pole or
+  2-pole power contacts.
 - A greyed row cannot be placed; rest the pointer on it to read why.
 
 At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
+
+### What the Device panel shows while placing
+
+While a symbol is placed, the Device panel is about the device the click makes or adds to, whatever is selected: its tag is
+in the panel's header, and its **Function** and **Location** are the ones it has after the click.
+
+- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's location is its
+  device's, marked *inherited*.
+- A new device takes the page's, else the project's. With the pointer inside a location box, it takes the box's.
 
 ### Set the contacts while placing
 
@@ -176,7 +187,8 @@ have an `X01`.
   until one is given.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
 - Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
-- In the BOM a sub-part follows its device.
+- In the BOM, in Draw's **Devices** panel and in **Devices ▸ Devices** a sub-part follows its device, under its full name;
+  either list finds it by that name. The table's Tag cell is read, not typed.
 - **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
   still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
   faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.

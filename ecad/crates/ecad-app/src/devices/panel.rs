@@ -75,6 +75,14 @@ const GROUP_CAP: usize = 8;
 /// A row's Place button, and the least room a description is shown in.
 const PLACE_BUTTON: f32 = 22.0;
 const DESCRIPTION_MIN: f32 = 48.0;
+/// The room a tag has before its description, and the gap after a longer one (a sub-part's full name).
+const TAG_W: f32 = 52.0;
+const TAG_GAP: f32 = 8.0;
+
+/// Where a row's description starts: in one column, or after a tag that reaches past it.
+fn after_tag(x: f32, tag: Rect) -> f32 {
+    (x + TAG_W).max(tag.right() + TAG_GAP)
+}
 
 /// How the devices are grouped.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -481,7 +489,7 @@ impl DevicesPanel {
                             let x = rect.left() + 20.0;
                             let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
                             let tag_ink = c(s.text);
-                            p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
+                            let tag_at = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
                             // Place: what the device has still to draw, or why there is nothing to place.
                             let to_draw = crate::devices::place::next_words(&e.next);
                             let ready = match &e.next {
@@ -508,7 +516,7 @@ impl DevicesPanel {
                             let edge = at_right.left() - 4.0;
                             let place = e.symbols.first().map(|sym| sym.place.clone()).unwrap_or_default();
                             let pr = p.text(pos2(edge, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.text_3));
-                            let dx = x + 52.0;
+                            let dx = after_tag(x, tag_at);
                             let mut room = (pr.left() - dx - 6.0).max(0.0);
                             // What a device drawn in part draws next; its description takes the room left. One on no page
                             // is known by its description: the symbol it places is in the tooltip.
@@ -550,13 +558,13 @@ impl DevicesPanel {
                             }
                             let x = rect.left() + 20.0;
                             let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
-                            p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), c(s.text));
+                            let tag_at = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), c(s.text));
                             let (text, ink) = match size {
                                 Some(t) => (t.clone(), c(s.text_3)),
                                 None => (crate::text::label(NO_SIZE).to_string(), c(s.warning)),
                             };
                             let pr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, text, body.clone(), ink);
-                            let dx = x + 52.0;
+                            let dx = after_tag(x, tag_at);
                             let room = (pr.left() - dx - 6.0).max(0.0);
                             let desc = crate::pages::project_panel::cut_text(ui, &e.description, &body, room);
                             p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));

@@ -3,7 +3,7 @@
 
 use super::place_from_list_on_the_demo::{at, click, contacts, drawn, empty_page, named, origins, press, with_a_copy};
 use crate::canvas::mouse::{doc, head, prompt, screen, type_enter};
-use crate::shell::on_the_demo::{H, demo};
+use crate::shell::on_the_demo::{H, button, demo};
 use ecad_app::shell::cards::Card;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -176,4 +176,40 @@ fn place_takes_a_contact_by_its_numbers() {
     assert!(why(&mut h, "51/52", None).contains("lists no contact 51/52"));
     assert!(why(&mut h, "31/32", Some("no")).contains("`nc`"));
     assert_eq!(head(&mut h), steps);
+}
+
+/// A contactor's main contacts left without a symbol are never drawn as an SSR's output: with nothing else to draw the
+/// Devices list greys its Place and names the symbol that is missing, and so does the command. An SSR still gets its output.
+#[test]
+fn main_contacts_with_no_symbol_are_not_offered_as_an_ssr_output() {
+    let run = |h: &mut H, v: serde_json::Value| h.state_mut().cad.run("place", v).map_err(|e| e.to_string());
+    // A two-pole contactor, and the fourth pole of a four-pole one with three drawn.
+    for (offer, symbol) in [("2P", "coil"), ("4P", "power3")] {
+        let (_t, mut h) = a_coil("contact-poles", offer);
+        if symbol != "coil" {
+            run(&mut h, json!({"device": "-K02", "symbol": symbol, "at": [100, 150]})).unwrap();
+        }
+        h.run_steps(6);
+        let place = button(&h, "Place -K02");
+        assert!(place.accesskit_node().is_disabled(), "{offer}: nothing the library has draws what is left");
+        let r = place.rect().center();
+        at(&mut h, r);
+        h.run_steps(60);
+        assert!(h.query_all_by_label_contains("no 1-pole or 2-pole power contacts").count() > 0, "{offer}: the reason names the symbol");
+        let steps = head(&mut h);
+        let why = run(&mut h, json!({"device": "-K02", "at": [140, 150]})).unwrap_err();
+        assert!(why.contains("1-pole or 2-pole power contacts") && !why.contains("fully drawn"), "{offer}: {why}");
+        assert_eq!(head(&mut h), steps);
+    }
+    // With an auxiliary contact left too, that one is offered alone.
+    let (_t, mut h) = a_coil("contact-poles-aux", "2P+1NO");
+    button(&h, "Place -K02: NO contact 13/14").click();
+    h.run_steps(4);
+    assert!(prompt(&h).contains("as 13/14"), "{}", prompt(&h));
+    // An SSR's output is its main contact.
+    let (_t, mut h, _) = demo("contact-ssr");
+    empty_page(&mut h);
+    let ssr = run(&mut h, json!({"symbol": "ssrin", "at": [60, 150], "contacts": "1P"})).unwrap();
+    let r = run(&mut h, json!({"device": ssr["device"], "at": [100, 150]})).unwrap();
+    assert_eq!(r["symbol"], "ssrout", "{r}");
 }

@@ -147,10 +147,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         page_auto_fold(t);
     }
     let props = t.props.clone();
-    let (page_summary, device_summary, symbol_summary) = match props.lock() {
+    let (page_summary, mut device_summary, symbol_summary) = match props.lock() {
         Ok(sh) => level_words(&t.settings.inspector, &sh),
         Err(_) => Default::default(),
     };
+    // While a symbol is placed, the Device card is about its device, not the one selected.
+    t.sync_placing();
+    if let Some(p) = placing_view::of(t) {
+        device_summary = p.summary();
+    }
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
@@ -223,7 +228,6 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     };
     // The device about to be placed, and while Cable slash runs the cable picker: the Device card's.
     if card == Card::Device {
-        t.sync_offer();
         t.sync_slash_picker();
     }
     let placing = if card == Card::Device { placing_view::of(t) } else { None };

@@ -207,3 +207,47 @@ fn a_sub_part_is_where_its_device_is_unless_set_by_hand() {
     let r = row(&mut h);
     assert!(!r.inherited && r.value.contains("+CP1"), "its own: {r:?}");
 }
+
+/// Draw's Devices panel and Devices ▸ Devices name a sub-part in full, next to its device, find it by that name, and follow
+/// its device's new tag, place and separator.
+#[test]
+fn the_devices_lists_name_a_sub_part_in_full_and_follow_its_device() {
+    use ecad_widgets::table::{Cell, TableSource};
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (_tmp, mut h, _) = demo("sub-part-lists");
+    // The demo sets the plug's own location by hand: without it, the plug is where its device is.
+    run(&mut h, "setlocation", json!({"device": "-B01 X01", "value": null})).unwrap();
+    let d = doc(&mut h);
+    let (b, x) = (shown(&d, "-B01").unwrap(), shown(&d, "-B01 X01").unwrap());
+    let row = |h: &H, name: &str| {
+        let of = format!("Device {name}: ");
+        h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(&of)))
+    };
+    let tag = |h: &H| h.state().panel.devices.source.cell(x, ecad_app::devices::list::TAG);
+    let place = |h: &H| h.state().panel.devices.source.row(x).unwrap().location.clone();
+    h.state_mut().set_left_tab(ecad_app::shell::LeftTab::Devices);
+    h.run_steps(6);
+    assert!(row(&h, "-B01 X01") && !row(&h, "(no tag)"));
+    assert_eq!(tag(&h), Cell::read("-B01 X01"), "read, not typed: it is named by its device");
+    let entries = h.state().panel.devices.entries();
+    let at = |c: DeviceId| entries.iter().position(|e| e.id == c).unwrap();
+    assert_eq!(at(x), at(b) + 1, "listed with its device");
+    assert!(ecad_electrical::devices::device_list::matches(&entries[at(x)], "b01 x01"));
+
+    run(&mut h, "setprop", json!({"device": b.hex(), "key": "tag", "value": "-B07"})).unwrap();
+    h.run_steps(4);
+    assert!(row(&h, "-B07 X01") && !row(&h, "-B01 X01"), "Draw's panel follows");
+    assert_eq!(tag(&h), Cell::read("-B07 X01"), "the table follows");
+    run(&mut h, "setlocation", json!({"device": b.hex(), "value": "+SUMP"})).unwrap();
+    h.run_steps(4);
+    assert!(place(&h).contains("+SUMP"), "{}", place(&h));
+    run(&mut h, "setdefault", json!({"key": "tags.sub.separator", "value": "/"})).unwrap();
+    h.run_steps(4);
+    assert_eq!(tag(&h), Cell::read("-B07/X01"));
+    assert!(row(&h, "-B07/X01"));
+    h.state_mut().cad.run("u", json!({})).unwrap();
+    h.state_mut().cad.run("u", json!({})).unwrap();
+    h.state_mut().cad.run("u", json!({})).unwrap();
+    h.run_steps(4);
+    assert!(row(&h, "-B01 X01"), "undo too");
+}

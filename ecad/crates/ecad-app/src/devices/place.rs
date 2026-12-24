@@ -26,6 +26,7 @@ pub(crate) fn takes_symbols(doc: &Document, page: PageId) -> bool {
 pub(crate) fn why_words(why: NoneLeft) -> &'static str {
     match why {
         NoneLeft::Drawn => tr!("devices.place.fully_drawn"),
+        NoneLeft::FewMain => tr!("devices.place.few_main"),
         NoneLeft::NoContactsListed => tr!("devices.place.no_contacts_listed"),
         NoneLeft::Channels => tr!("devices.place.its_channels"),
         NoneLeft::Strip => tr!("devices.place.a_strip"),

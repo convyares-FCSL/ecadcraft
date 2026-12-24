@@ -365,7 +365,11 @@ pub(crate) fn float_card(
     );
     let resp = ui.interact(head, egui::Id::unique(("ecad.shell.card.head", card.index())), egui::Sense::click());
     let spoken = h.label.unwrap_or(name).to_string();
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &spoken));
+    let beside = (!summary.is_empty()).then(|| summary.to_string());
+    resp.widget_info(|| egui::WidgetInfo {
+        current_text_value: beside.clone(),
+        ..egui::WidgetInfo::selected(egui::Role::Button, true, open, &spoken)
+    });
     // The grip: two columns of three dots at the header's left; it drags the card.
     let grip_rect = Rect::from_min_max(head.min, pos2(head.left() + space::M + space::M, head.bottom()));
     let grip = ui.interact(grip_rect, egui::Id::unique(("ecad.shell.card.grip", card.index())), egui::Sense::click_and_drag());

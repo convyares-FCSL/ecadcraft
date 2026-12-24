@@ -50,6 +50,9 @@ impl NextSymbol {
     }
 }
 
+/// The symbol the library lacks for fewer than three main contacts, in the refusals.
+const NO_FEW_POLE_SYMBOL: &str = "The symbol library has no 1-pole or 2-pole power contacts";
+
 /// Why a device has no symbol to place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoneLeft {
@@ -57,6 +60,8 @@ pub enum NoneLeft {
     Drawn,
     /// Every symbol it is known to have is drawn, and it is a relay or contactor whose contacts nobody has listed.
     NoContactsListed,
+    /// Only main contacts are left, too few for the symbols there are ([`NoSymbol::FewMain`]).
+    FewMain,
     /// PLC hardware on a page: its channels are placed one by one.
     Channels,
     /// A terminal strip: its terminals are placed one by one.
@@ -72,6 +77,9 @@ impl NoneLeft {
             NoneLeft::Drawn => format!("{tag} is fully drawn: it has no symbol left to place."),
             NoneLeft::NoContactsListed => {
                 format!("{tag} is fully drawn: it lists no contacts. List them with setprop `contacts`, or name a symbol with `symbol`.")
+            }
+            NoneLeft::FewMain => {
+                format!("{tag} has main contacts left to draw, fewer than the three or four that are drawn together. {NO_FEW_POLE_SYMBOL}.")
             }
             NoneLeft::Channels => format!("{tag} is on a page: place its next channel with `symbol`."),
             NoneLeft::Strip => format!("{tag} is a terminal strip: place its next terminal with `symbol` (`terminal_block`)."),
@@ -175,7 +183,12 @@ pub fn next(doc: &Document, c: DeviceId) -> Next {
     if main.is_some_and(|s| s.key == K::Coil) && parse::offer_of(doc, c).is_none() {
         return Next::None(NoneLeft::NoContactsListed);
     }
-    list(contacts(doc, c))
+    contacts(doc, c, solid_state(&device.device_type))
+}
+
+/// Whether a device's main contacts are a solid state relay's outputs: no other device's are drawn as one.
+fn solid_state(t: &DeviceType) -> bool {
+    matches!(t, DeviceType::Switching(s) if matches!(s.operator, Operator::SolidState(_)))
 }
 
 /// The main symbol of a device of `device_type` made with symbol `own`: that symbol when it is one, else what works its
@@ -200,20 +213,29 @@ fn list(found: Vec<NextSymbol>) -> Next {
     if found.is_empty() { Next::None(NoneLeft::Drawn) } else { Next::Symbols(found) }
 }
 
-/// The contacts device `c`'s part offers and no page draws: the main contacts as the largest set that fits, then the
-/// next of each kind of auxiliary contact.
-fn contacts(doc: &Document, c: DeviceId) -> Vec<NextSymbol> {
-    let Some((_, offer)) = parse::offer_of(doc, c) else { return Vec::new() };
+/// The contacts device `c`'s part offers and no page draws: the main contacts as the largest set that fits (an SSR's,
+/// its output), then the next of each kind of auxiliary contact.
+fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
+    let Some((_, offer)) = parse::offer_of(doc, c) else { return Next::None(NoneLeft::Drawn) };
     let counts = table::counts(&classify::device(doc, c), &offer);
     let left = |power: bool, kind: PoleKind| counts.get(&(power, kind)).map_or(0, |(drawn, offered)| offered.saturating_sub(*drawn));
     let used = labels_of(doc, c);
-    let main = [K::Power4, K::Power3, K::Ssrout].into_iter().find(|k| {
+    let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3] };
+    let main = sets.iter().copied().find(|k| {
         let poles = symbols::catalogue::starter(*k).poles;
         poles.iter().all(|&(kind, power)| left(power, kind) >= poles.iter().filter(|p| **p == (kind, power)).count())
             && table::offer_pole_labels(doc, c, poles, &used).is_some()
     });
     let aux = [(PoleKind::No, K::No), (PoleKind::Nc, K::Nc), (PoleKind::Co, K::Co)];
-    main.into_iter().chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k)).filter_map(|k| joining(doc, c, k)).collect()
+    let found: Vec<NextSymbol> = main
+        .into_iter()
+        .chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k))
+        .filter_map(|k| joining(doc, c, k))
+        .collect();
+    if found.is_empty() && !solid_state && (1..3).contains(&left(true, PoleKind::No)) {
+        return Next::None(NoneLeft::FewMain);
+    }
+    list(found)
 }
 
 /// Why a contact of a device's list that no page draws cannot be placed.
@@ -231,7 +253,9 @@ impl NoSymbol {
     /// The refusal in words, for the contact `contact` of device `tag`.
     fn words(&self, tag: &str, contact: &str) -> String {
         match self {
-            NoSymbol::FewMain => format!("{tag}'s {contact} is a main contact: they are drawn three or four together, and fewer are left."),
+            NoSymbol::FewMain => {
+                format!("{tag}'s {contact} is a main contact: they are drawn three or four together, and fewer are left. {NO_FEW_POLE_SYMBOL}.")
+            }
             NoSymbol::Kind => format!("No symbol draws {tag}'s contact {contact}."),
             NoSymbol::Taken(l) => format!("{tag} already has connection point {l}, so its contact {contact} cannot be placed."),
         }
@@ -261,8 +285,7 @@ pub fn undrawn(doc: &Document, c: DeviceId) -> Vec<Undrawn> {
         };
         labels.iter().find(full).cloned()
     };
-    let solid_state =
-        matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Switching(s)) if matches!(s.operator, Operator::SolidState(_)));
+    let solid_state = doc.devices().get(&c).is_some_and(|d| solid_state(&d.device_type));
     let symbol = |row: &table::Row| {
         let (key, labels) = match (row.power, row.kind) {
             (false, PoleKind::No) => (K::No, row.labels.clone()),
