@@ -1,5 +1,5 @@
 //! A part the project holds is on the BOM (docs/user/reports.md, "What the BOM lists"): on a connector half that is not
-//! drawn, and on a device with no tag.
+//! drawn, on a device with no tag, and on a connector and on its halves alike, which Checks then names.
 
 use crate::common::{H, place};
 
@@ -80,4 +80,28 @@ fn the_parts_of_a_device_with_no_tag_are_listed() {
     // With no main part its lines are still listed.
     h.run("partset", json!({"device": plug, "remove": true})).unwrap();
     once(&mut h, "CLIP-1", Some("+FIELD"), &[]);
+}
+
+#[test]
+fn a_connector_with_parts_on_the_whole_and_on_its_halves_is_named_by_checks() {
+    const KIND: &str = "connector-part-twice";
+    let mut h = H::new(0x50_01);
+    let x = connector(&mut h, "both");
+    // One part typed is one row, on a half or on the whole.
+    part(&mut h, "-X10.P", "PLUG-1");
+    once(&mut h, "PLUG-1", Some("+CP1"), &["-X10.P"]);
+    h.run("partset", json!({"device": "-X10.P", "made_by": {"company": null, "part_number": null}})).unwrap();
+    part(&mut h, &x, "SET-1");
+    once(&mut h, "SET-1", Some("+CP1"), &["-X10"]);
+    assert!(checks(&mut h, KIND).is_empty());
+    // Both typed: nothing drops off, and Checks says it may be bought twice.
+    part(&mut h, "-X10.P", "PLUG-1");
+    once(&mut h, "SET-1", Some("+CP1"), &["-X10"]);
+    once(&mut h, "PLUG-1", Some("+CP1"), &["-X10.P"]);
+    let said = checks(&mut h, KIND);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(["-X10", "SET-1", "PLUG-1"].iter().all(|w| said[0].to_string().contains(w)), "{said:?}");
+    h.run("partset", json!({"device": x, "remove": true})).unwrap();
+    once(&mut h, "PLUG-1", Some("+CP1"), &["-X10.P"]);
+    assert!(checks(&mut h, KIND).is_empty());
 }

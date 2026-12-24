@@ -62,6 +62,8 @@ struct Count {
     left_out: Vec<(String, Option<Object>)>,
     /// The strips with more terminals of a type than they offer: those take another type's spares.
     over_offer: Vec<String>,
+    /// The connectors with a part of their own beside a part of a half: Checks says they may be bought twice.
+    whole_and_halves: Vec<DeviceId>,
 }
 
 fn low(v: Option<&str>) -> String {
@@ -181,6 +183,9 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
                     halves.push(side);
                     bare = true;
                 }
+            }
+            if main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+                out.whole_and_halves.push(c);
             }
             // A line that names no half goes with one that is drawn.
             halves.sort_by_key(|s| !drawn(s));
@@ -489,6 +494,10 @@ fn judge(h: &mut H) -> Result<(), String> {
         if !checks.iter().any(|x| x.kind == Kind::TooManyTerminalBlocks && x.said.english().contains(strip)) {
             return Err(format!("{strip} has more of a type than it offers and no Checks row says so"));
         }
+    }
+    let twice: Vec<Object> = checks.iter().filter(|x| x.kind == Kind::ConnectorPartTwice).map(|x| x.object).collect();
+    if twice.len() != c.whole_and_halves.len() || !c.whole_and_halves.iter().all(|d| twice.contains(&Object::Device(*d))) {
+        return Err(format!("Checks says {twice:?} may be bought twice, wanted {:?}", c.whole_and_halves));
     }
     for (who, object) in &c.left_out {
         let named = match object {

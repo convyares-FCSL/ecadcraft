@@ -375,6 +375,29 @@ impl ReportModels {
                 fix: t.kept.is_ok().then_some(Fix::PartTwice(*c, *line, t.sum)),
             });
         }
+        for c in &self.whole_and_halves {
+            let Some(whole) = self.entry(Owner::Device(*c), 0) else { continue };
+            let part = |number: &Option<String>, maker: &Option<String>| number.clone().or_else(|| maker.clone());
+            let halves: Vec<String> = self.connectors.get(c).into_iter().flatten().filter_map(|r| part(&r.part_number, &r.maker)).collect();
+            let main = self.devices.get(c).and_then(|d| d.goto);
+            out.push(Check {
+                kind: Kind::ConnectorPartTwice,
+                page: main.map(|(_, p, _)| p),
+                at: main.and_then(|(_, _, a)| a),
+                object: Object::Device(*c),
+                said: Sentence::new("{tag} has a part for the whole connector ({whole}) and for its halves ({halves}): it may be bought twice")
+                    .with("tag", Fill::own(whole.device_words()))
+                    .with(
+                        "whole",
+                        part(&whole.part_number, &whole.maker)
+                            .or_else(|| whole.supplier.clone())
+                            .or_else(|| whole.article_number.clone())
+                            .unwrap_or_default(),
+                    )
+                    .with("halves", halves.join(", ")),
+                fix: None,
+            });
+        }
         for ((o, line), page) in &self.cut_too_long {
             let Some((e, stock)) = self.entries.get(&(*o, *line)).and_then(|e| Some((e, e.stock?))) else { continue };
             let goto = o.device().and_then(|c| self.devices.get(&c)).and_then(|d| d.goto);
@@ -475,7 +498,8 @@ impl ReportModels {
             + self.article_conflicts.len()
             + self.for_missing.len()
             + self.cut_too_long.len()
-            + self.part_twice.len();
+            + self.part_twice.len()
+            + self.whole_and_halves.len();
         (self.strips.check_errors, warnings, info)
     }
 

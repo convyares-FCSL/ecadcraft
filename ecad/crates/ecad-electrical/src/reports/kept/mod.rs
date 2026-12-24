@@ -50,6 +50,8 @@ pub struct ReportModels {
     for_missing: BTreeSet<(DeviceId, u8)>,
     /// Parts a device lists on more than one line (Checks `part-twice`), under the first of those lines.
     part_twice: BTreeMap<(DeviceId, u8), crate::reports::repeats::Repeat>,
+    /// Connectors with a part for the whole and a part for a half (Checks `connector-part-twice`).
+    whole_and_halves: BTreeSet<DeviceId>,
     /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
     no_part: BTreeSet<DeviceId>,
     /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.

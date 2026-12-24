@@ -542,7 +542,7 @@ impl ReportModels {
         // One with no tag (a sub-part taken off its device) is there for the parts it holds only.
         let named = locations::is_device(doc, c);
         let Some(comp) = doc.devices().get(&c).filter(|d| named || bom::holds_parts(d)) else {
-            if self.no_part.remove(&c) {
+            if self.no_part.remove(&c) | self.whole_and_halves.remove(&c) {
                 self.checks_changed += 1;
             }
             return;
@@ -568,16 +568,25 @@ impl ReportModels {
         // Checks row instead.
         let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
         let mut unbought = false;
+        let mut twice = false;
         if connector {
             let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
                 connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
             // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing.
             unbought = (!none.is_empty() || rows.is_empty()) && !bought;
+            twice = bought && !rows.is_empty();
             self.set_connector(c, rows);
         }
         let strip = crate::terminal_strips::strip_of(doc, c).is_some();
         if !strip && !connector && !bought {
             unbought = true;
+        }
+        // The row names the parts, so it is worked out again with any change to the device.
+        if self.whole_and_halves.remove(&c) | twice {
+            self.checks_changed += 1;
+        }
+        if twice {
+            self.whole_and_halves.insert(c);
         }
         let unbought = unbought && named;
         if unbought != self.no_part.contains(&c) {
