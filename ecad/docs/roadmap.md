@@ -154,7 +154,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| CHK-2 | A stored value the app cannot read is shown as a check, not quietly replaced | Partly: ratings, cables and power | Design |
+| CHK-2 W | A stored value the app cannot read is shown as a check, not quietly replaced | Built | Design |
 | CHK-6 | + and − recorded on connection points, so a reversed supply is caught | Not built | Owner |
 
 **Panel, power and 3D**

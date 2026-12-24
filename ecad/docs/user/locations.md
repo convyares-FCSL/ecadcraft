@@ -107,7 +107,7 @@ only devices that took it from a proposal are offered the new one.
 | Location used by none of its symbols | `-K01 is +CP2, but none of its symbols is in +CP2`; offers **Use it** when they share one. A footprint on +CP2's panel layout page is in +CP2 |
 | Function used by none of its symbols | The same for a function |
 | Symbol tied to multiple locations (or functions) | Error: one symbol sits where two values apply |
-| Function or location no longer in the list | A device names an entry the list no longer has |
+| Function or location no longer in the list | A device, a box, a page, a cable's end, an enclosure, a loose part or the project names an entry the list no longer has |
 | Devices without a location / without a function | Counts |
 | Location box outline crosses itself | The outline is not a simple shape |
 | Location boxes overlap without nesting | Two boxes overlap partly |
