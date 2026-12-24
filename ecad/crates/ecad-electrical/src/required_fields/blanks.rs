@@ -226,7 +226,7 @@ impl Blanks {
         if t.cables {
             keep(&[Object::Cable], &mut c);
             use FieldId as F;
-            for k in doc.cables().values() {
+            for (id, k) in doc.cables() {
                 add(&mut c, F::CableDescription, k.description.is_none());
                 add(&mut c, F::CableType, k.cable_type.is_none());
                 add(&mut c, F::CableShield, k.shield.is_none());
@@ -238,7 +238,13 @@ impl Blanks {
                     [Some(F::CableMaker), Some(F::CableNumber), Some(F::CableSupplier), Some(F::CableOrderCode), None, None, None, None],
                 );
                 add(&mut c, F::CableEndLocation, k.ends.from.location.is_none() || k.ends.to.location.is_none());
-                add(&mut c, F::CableGland, k.ends.from.gland.is_none() || k.ends.to.gland.is_none());
+                add(
+                    &mut c,
+                    F::CableGland,
+                    crate::cables::Side::BOTH
+                        .into_iter()
+                        .any(|side| matches!(crate::cables::glands::at(doc, *id, side), Some(crate::cables::glands::AtEnd::NotChosen(_)))),
+                );
             }
             // Each cable type some cable uses, once.
             keep(&[Object::CableType], &mut c);
@@ -260,7 +266,6 @@ impl Blanks {
                     (F::TypeSize, "size"),
                     (F::TypeCores, ct::TYPE_CORES),
                     (F::TypeShield, ct::TYPE_SHIELD),
-                    (F::TypeGland, ct::TYPE_GLAND),
                     (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
                 ] {
                     add(&mut c, f, !has(key));

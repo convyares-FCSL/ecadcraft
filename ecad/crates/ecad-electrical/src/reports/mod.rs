@@ -141,6 +141,8 @@ pub enum Owner {
     Enclosure(EnclosureId),
     /// A drawn rail or trunking run, by its part, its cut length in metres.
     PanelItem(PanelItemId),
+    /// The gland at one end of a cable, by its gland type's part, one piece.
+    Gland(CableId, crate::cables::Side),
 }
 
 impl Owner {
@@ -148,7 +150,7 @@ impl Owner {
     pub fn device(self) -> Option<DeviceId> {
         match self {
             Owner::Device(c) => Some(c),
-            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
         }
     }
 
@@ -156,7 +158,7 @@ impl Owner {
     pub fn loose(self) -> Option<LoosePartId> {
         match self {
             Owner::Loose(l) => Some(l),
-            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
         }
     }
 }
@@ -191,7 +193,7 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item).
     pub tag: String,
-    /// An item's tags: the devices it lies across (a busbar's), in order; empty for anything else.
+    /// An item's tags: the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
@@ -372,7 +374,7 @@ pub struct CableRow {
     pub drawn: bool,
     /// Each end's planned function and location as shown (`=PUMP +CAB1`), from, to.
     pub planned: [Option<String>; 2],
-    /// Each end's gland, its own, its cable type's or the one chosen for its diameter, from, to.
+    /// Each end's gland size, picked or chosen by the rule, from, to.
     pub glands: [Option<String>; 2],
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
@@ -810,10 +812,6 @@ impl Scope {
                 if key == ecad_model::connectivity::wiring::WIRE_CATEGORY || key == ecad_model::connectivity::wiring::NUMBER_CORES_KEY {
                     self.all_wires = true;
                 }
-                // The project's glands reach every cable's row.
-                if key == crate::defaults::wires::CABLE_GLANDS.key {
-                    self.cables.extend(doc.cables().keys().copied());
-                }
                 // The registry's `terminal_block.*` defaults reach strips the same way.
                 if area == ecad_model::naming::keys::Area::TerminalBlock {
                     self.strip_keys.insert(key.to_string());
@@ -854,10 +852,12 @@ impl Scope {
                     self.all_wires = true;
                 }
             }
-            // A cable type's cores, shield and gland reach its users' rows.
+            // A cable type's cores, shield, armour and diameter reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
+            // A gland type may be chosen for any cable.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // Other style records and the standard header change no report row.
             Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => self.rules = true,
             Effect::Style { .. } => {}

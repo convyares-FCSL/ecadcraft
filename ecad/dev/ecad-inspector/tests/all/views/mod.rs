@@ -4,6 +4,7 @@ mod box_label;
 mod cables;
 mod devices;
 mod every_op;
+mod glands;
 mod panel;
 mod plc;
 mod potentials;

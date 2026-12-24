@@ -426,7 +426,7 @@ impl ReportModels {
                     for e in set {
                         let key = match e.2 {
                             Owner::Device(c) => key_of(c),
-                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
                         };
                         parts.entry(key).or_default().insert(e.clone());
                     }

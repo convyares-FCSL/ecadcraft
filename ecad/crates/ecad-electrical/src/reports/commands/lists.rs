@@ -90,6 +90,13 @@ pub enum BomEntry {
         /// The enclosure.
         enclosure: ecad_model::EnclosureId,
     },
+    /// The gland at one end of a cable.
+    Gland {
+        /// The cable.
+        cable: CableId,
+        /// Its end: `from` (the cabinet end) or `to` (the field end).
+        end: String,
+    },
     /// A drawn rail or trunking run, in metres of its cut length.
     Run {
         /// The rail or trunking run.
@@ -136,6 +143,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                         reports::Owner::Loose(item) => BomEntry::Item { item, sub },
                         reports::Owner::Enclosure(enclosure) => BomEntry::Enclosure { enclosure },
                         reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
+                        reports::Owner::Gland(cable, side) => BomEntry::Gland { cable, end: side.word().to_string() },
                     }
                 })
                 .collect();

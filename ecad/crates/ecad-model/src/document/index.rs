@@ -308,6 +308,10 @@ impl Index {
         if let Some(t) = &c.cable_type {
             bump(&mut self.style_users, (t.text(), crate::document::doc::cable::CABLE_TYPE_KEY.to_string()), ObjectRef::Cable(id), delta);
         }
+        // So are the gland types picked on its ends.
+        for t in c.ends.picked_glands() {
+            bump(&mut self.style_users, (t.text(), crate::document::doc::cable::GLAND_KEY.to_string()), ObjectRef::Cable(id), delta);
+        }
         self.style_choices(ObjectRef::Cable(id), &c.properties, delta);
     }
 

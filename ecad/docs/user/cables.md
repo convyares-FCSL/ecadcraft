@@ -232,16 +232,34 @@ are on the ribbon.
    **Cables** is removed when it is not drawn; a drawn cable is refused with the pages it is drawn on
    (`-W01 is drawn on 2/D1. Delete it on its page.`).
 
-**Glands.** Each end's gland comes from the cable's own **Gland** box, else its cable type's gland
-(**Settings ▸ Standards ▸ Cable types**), else it is chosen for the cable's diameter; shown as `set here`,
-`from type` or `from diameter`. The list's **Glands** column reads `M20, M25`.
+**Glands.** Each end has one of three: a gland **chosen by rule**, a gland you picked, or **No gland at this end**
+(it goes into a connector or a trunking entry). The end's **Gland** box in Properties holds the three, and the list's
+**Glands** column reads `M20, M25`.
 
-To have glands chosen, list the ones you use once, each with the cable diameters it takes from its maker's
-datasheet: **Cable glands** (Settings ▸ Standards ▸ All defaults, group Cables), or typed,
-`setdefault {"key":"wiring.cable_glands","value":"M16=4-8, M20=7-12"}` (example figures; the app ships none). Then
-give the cable type its **Outer diameter**. Both ends take the smallest gland that fits, and follow when the list or
-the diameter changes. When none in the list fits, Checks says so with the diameter. A gland you type is
-kept as typed.
+A gland is picked from the **gland types** (**Settings ▸ Standards ▸ Gland types**). A gland type has a **Gland size**,
+the **Cable diameter from** and **to** it takes, two ticks, **For shielded cable** and **For armoured cable**, and its
+part. The standard sizes are there from the start, M12 to M63 and PG7 to PG48, with no part: their diameters are the
+ones every manufacturer compared takes in that size, so a manufacturer's own gland often takes more. None is for
+shielded or armoured cable. Add the glands you buy with **New gland type**, or give a standard size a part.
+
+- **The rule.** Give the cable type its **Outer diameter**, its **Shield** and the **Armoured** tick. An end then takes a
+  gland type whose diameters take the cable and whose two ticks are just what the cable needs: first one with a part,
+  then the smallest. It follows when the cable, its type or a gland type changes; nothing is stored on the cable. A
+  PG size is chosen only once you have edited it (given it a part, say); otherwise you pick it.
+- **Picked by hand,** a gland stays, whatever the cable becomes. When it no longer suits (the usual case: the cable is
+  changed to a shielded one and the standard gland stays), the end and Checks say so at once: **Gland that does not suit
+  its cable**, one row for each reason.
+- **Shield connected inside** (shown at each end of a cable with an overall shield): the shield is joined to earth on a
+  clamp or a terminal inside the enclosure, not in the gland, so a gland for cable without a shield is right. The shields
+  of pairs alone end at terminals and never need such a gland.
+- **None chosen.** The end says why: the cable type has no outer diameter, or no gland type suits. Only the second is
+  a Checks row, for an end that is drawn. A gland picked for a cable with no diameter is not judged on size.
+
+A gland with a part is on the BOM, one for each end that has one, under the cable's tag; one with no part is listed in
+Checks under **No part chosen**. Typed:
+`setstyle {"catalogue":"gland","new":true,"name":"Stock M20","fields":{"size":"M20","diameter_from":7,"diameter_to":13,"for_shielded":true}}`,
+`cableedit {"cable":"-W01","set":{"to":{"gland":"Stock M20","shield_inside":true}}}`; `"gland":"none"` is no gland and
+`null` has it chosen.
 
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
 type's. A type in use cannot be deleted. See [Styles](styles.md).
@@ -285,7 +303,7 @@ with one core. A device with no location is not judged.
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
 other end**, **Drain core on a cable with no screen**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
-only, a drawn end with no gland size (with **Set gland**), and **Style not found** for a cable whose
+only, a drawn end no gland type suits and a gland that does not suit its cable (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
 
 ## Limits
@@ -295,7 +313,7 @@ type is not in the project.
   no longer crosses it, only its dot goes, with no warning. Deleting a cable's last wire leaves an empty cable.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
-- The **Gland** box is free text, and a gland typed there is not checked against the cable's diameter.
+- One gland for each end: a gland that takes several cables is not known.
 - **Add to cable** has no cable picker of its own; it follows the next-spare-core rule.
 - A twist or screen mark sits on two cores; a screen round more than two cores is the slash's own oval.
 

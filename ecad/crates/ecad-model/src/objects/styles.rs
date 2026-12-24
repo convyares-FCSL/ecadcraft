@@ -20,6 +20,7 @@ use crate::naming::id::{LibraryId, StandardId};
 
 pub mod cable;
 pub mod frame;
+pub mod gland;
 pub mod heat;
 pub(crate) mod location;
 pub mod page;
@@ -29,6 +30,7 @@ pub mod wire;
 
 pub use cable::CableType;
 pub use frame::FrameStyle;
+pub use gland::GlandType;
 pub use heat::HeatTransferEntry;
 pub use location::LocationStyle;
 pub use page::PageType;
@@ -93,6 +95,7 @@ crate::word_enum! {
     pub enum StyleCatalogue {
         Cable,
         Frame,
+        Gland,
         #[strum(serialize = "heattransfer")]
         HeatTransfer,
         Location,
@@ -249,6 +252,7 @@ impl StyleRecord {
             StyleBody::Cable(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
@@ -264,6 +268,7 @@ impl StyleRecord {
 pub enum StyleBody {
     Cable(CableType),
     Frame(FrameStyle),
+    Gland(GlandType),
     #[serde(rename = "heattransfer")]
     HeatTransfer(HeatTransferEntry),
     Location(LocationStyle),
@@ -280,6 +285,7 @@ impl StyleBody {
         match catalogue {
             StyleCatalogue::Cable => StyleBody::Cable(CableType::default()),
             StyleCatalogue::Frame => StyleBody::Frame(FrameStyle::default()),
+            StyleCatalogue::Gland => StyleBody::Gland(GlandType::default()),
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
             StyleCatalogue::Page => StyleBody::Page(PageType::default()),
             StyleCatalogue::RatingTable => StyleBody::RatingTable(RatingTable::default()),
@@ -294,6 +300,7 @@ impl StyleBody {
         match self {
             StyleBody::Cable(_) => StyleCatalogue::Cable,
             StyleBody::Frame(_) => StyleCatalogue::Frame,
+            StyleBody::Gland(_) => StyleCatalogue::Gland,
             StyleBody::Location(_) => StyleCatalogue::Location,
             StyleBody::Page(_) => StyleCatalogue::Page,
             StyleBody::RatingTable(_) => StyleCatalogue::RatingTable,
@@ -307,6 +314,7 @@ impl StyleBody {
     pub fn entries(&self) -> Vec<(String, String)> {
         match self {
             StyleBody::Cable(c) => c.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            StyleBody::Gland(g) => g.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Page(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::RatingTable(r) => r.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::HeatTransfer(h) => h.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
@@ -321,6 +329,7 @@ impl StyleBody {
     pub fn is_empty(&self) -> bool {
         match self {
             StyleBody::Cable(c) => *c == CableType::default(),
+            StyleBody::Gland(g) => *g == GlandType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
             StyleBody::RatingTable(r) => *r == RatingTable::default(),
             StyleBody::HeatTransfer(h) => *h == HeatTransferEntry::default(),
@@ -343,6 +352,7 @@ impl StyleBody {
             StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
@@ -357,6 +367,7 @@ impl StyleBody {
             StyleBody::Cable(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
@@ -371,6 +382,7 @@ impl StyleBody {
             StyleBody::Cable(_)
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
+            | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
@@ -386,6 +398,7 @@ impl StyleBody {
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Wire(_) => None,
@@ -400,6 +413,7 @@ impl StyleBody {
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_) => None,

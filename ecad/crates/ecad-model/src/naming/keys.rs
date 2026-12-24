@@ -318,6 +318,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     // A cable's planned ends and its designation are `Cable.ends` and `Cable.designation`.
     (Holder::Cable, PropKey("gland.from")),
     (Holder::Cable, PropKey("gland.to")),
+    (Holder::Cable, PropKey("end.from.shield_inside")),
+    (Holder::Cable, PropKey("end.to.shield_inside")),
     (Holder::Cable, PropKey("end.from.location")),
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),

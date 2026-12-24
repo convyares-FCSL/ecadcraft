@@ -52,6 +52,8 @@ pub struct ReportModels {
     no_part: BTreeSet<DeviceId>,
     /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.
     panel_no_part: BTreeMap<Owner, PanelNoPart>,
+    /// The cable ends with a gland whose type has no part (Checks `no-part`), with the gland's size.
+    gland_no_part: BTreeMap<(CableId, crate::cables::Side), String>,
     /// Uncovered fuses per device or strip, and lines that are fuse inserts (any `for`, or a line
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,

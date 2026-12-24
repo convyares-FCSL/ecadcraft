@@ -65,7 +65,8 @@ their own id.
 | other end | autre extrémité | anderes Ende | not "andere Seite", which reads as a page |
 | caption | légende | Beschriftung | |
 | reference / cross-reference | référence / renvoi | Verweis / Querverweis | |
-| cable / gland | câble / presse-étoupe | Kabel / Kabelverschraubung | |
+| cable / gland | câble / presse-étoupe | Kabel / Kabelverschraubung | gland type: type de presse-étoupe, Verschraubungstyp |
+| shielded / armoured (cable) | blindé / armé | geschirmt / armiert | |
 | spare / used | réserve / utilisé | Reserve / belegt | |
 | fixed (tag, number) | figé | fest | |
 | provisional | provisoire | vorläufig | |

@@ -476,7 +476,7 @@ impl crate::shell::app::App {
 
 /// Standards ▸ Rating tables: the licensing line, then the focused table's
 /// source and rows (editable), Import CSV… and Export CSV; with no table focused, New. Standards ▸
-/// Cable types with nothing focused: New. Returns whether it drew the detail (else the shared
+/// Cable types and Gland types with nothing focused: New. Returns whether it drew the detail (else the shared
 /// style detail is drawn).
 pub(crate) fn catalogue_ui(
     t: &mut crate::shell::app::App, ui: &mut egui::Ui, writable: bool, word: ecad_model::StyleCatalogue, focus: Option<ecad_model::StyleRef>,
@@ -502,6 +502,7 @@ pub(crate) fn catalogue_ui(
         let one = match word {
             ecad_model::StyleCatalogue::RatingTable => tr!("wires.rating.rating_table"),
             ecad_model::StyleCatalogue::HeatTransfer => tr!("wires.rating.heat_transfer_entry"),
+            ecad_model::StyleCatalogue::Gland => tr!("wires.rating.gland_type"),
             _ => tr!("wires.rating.cable_type"),
         };
         ui.label(

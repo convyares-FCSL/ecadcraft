@@ -80,7 +80,7 @@ keeps its rectangle.
   the command that set a note answers with every note of the enclosure that a page has no room for (`not_shown`),
   `pageprops` names a page's, and Checks lists each (`panel-note-not-shown`) on its page.
 - **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
-  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The overview
+  enclosure's location: its tag, type, gland size and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The overview
   lists them; a rail's detail page does not until asked: `pageprops {"page":"<id>","cable_entry":"shown"}` (or
   `"hidden"`) sets it page by page. The list keeps to its box beside the view: from the view's foot up to the lowest
   note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
