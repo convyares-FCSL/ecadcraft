@@ -136,6 +136,12 @@ layout is drawn.
   (`× load²`); everything else **fixed**. A power supply with no dissipation and an efficiency typed
   loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
   having no dissipation typed.
+- A supply's or breaker's load may rest on the loads whose current is known only ("A load with no current" above). Its
+  load and heat, the enclosure's heat in and its inside temperature then read `at least 38 W`, with `known loads only`,
+  on the card, in the table and its CSV, in Properties, in Panels and on a location box. What is over already is found
+  (`+CAB1 makes at least 320 W, by the loads whose current is known; it can lose 226.9 W at 40 °C`); below the warn
+  level the check is not made, the check reads `no load data` and Checks says so in one note for the enclosure. A device
+  counted at its rated loss is counted in full.
 - The **free surface** is the faces in free air: every face, less the back when on a wall, less the
   floor when free-standing, less each side against a neighbour. An 800 × 1200 × 300 enclosure on a wall
   with both sides free has 2.16 m².
@@ -190,7 +196,7 @@ others in [properties](properties.md)). The enclosure's conditions are keys of `
 `"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
 none follows the project's defaults. `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
 temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
-`heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
+`heater short`, `no load data`), `at_least` when a load's current is not known; `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
 heat), the faces counted, its fans and its heaters.
 
 ## Checks

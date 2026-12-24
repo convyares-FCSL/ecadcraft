@@ -382,6 +382,7 @@ can lose 226.9 W at 40 °C`.
 | Potential fed by a device that is gone | `power-fed-by-missing` | Warning |
 | Enclosure makes more heat than it can lose | `heat-over` | Error |
 | Enclosure heat above its warn level | `heat-above-warn` | Warning |
+| Enclosure not checked against its heat (a load's current is not known) | `heat-load-missing` | Note |
 | Enclosure heater too small | `heat-heater-short` | Warning |
 | Enclosure limit not above its ambient | `heat-limit-below-ambient` | Error |
 | Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |

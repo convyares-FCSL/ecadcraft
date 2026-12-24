@@ -3,7 +3,7 @@
 //! source with loads and no rated current; loads with no current data; a motor with power and no rated current; a potential with no supply typed or no source
 //! reaching it; a `fed_by` naming a device that is gone; a power supply or transformer with no supply side;
 //! a trace stopped at its bound; and each enclosure with heat conditions whose heat is over or near what it
-//! can lose, whose heater is short, whose limit is not above its ambient, with no heat transfer chosen, or
+//! can lose, or not checked against it as a load's current is not known, whose heater is short, whose limit is not above its ambient, with no heat transfer chosen, or
 //! with devices that have no dissipation typed.
 //!
 //! A project with no source that has a capacity and no enclosure with heat conditions has no rows, but
@@ -394,20 +394,43 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
     } else if b.ua.is_none() {
         row(Kind::HeatNoTransfer, Sentence::new("{code} has no heat transfer chosen").with("code", code.clone()));
     } else if let (Some(u), Some(lose)) = (b.used(), b.can_lose()) {
+        // Said of heat that is not all known: what it makes is at least this.
+        let known = b.at_least();
         if u > 1.0 {
             let (makes, lose) = apart(b.heat_in, lose);
             row(
                 Kind::HeatOver,
-                Sentence::new("{code} makes {makes} W; it can lose {lose} W at {limit} °C")
-                    .with("code", code.clone())
-                    .with("makes", makes)
-                    .with("lose", lose)
-                    .with("limit", n(b.limit)),
+                if known {
+                    Sentence::new("{code} makes at least {makes} W, by the loads whose current is known; it can lose {lose} W at {limit} °C")
+                } else {
+                    Sentence::new("{code} makes {makes} W; it can lose {lose} W at {limit} °C")
+                }
+                .with("code", code.clone())
+                .with("makes", makes)
+                .with("lose", lose)
+                .with("limit", n(b.limit)),
             );
         } else if u > warn {
             row(
                 Kind::HeatAboveWarn,
-                Sentence::new("{code} at {percent} % of what it can lose").with("code", code.clone()).with("percent", percent(u, warn)),
+                if known {
+                    Sentence::new("{code} at {percent} % or more of what it can lose, by the loads whose current is known")
+                } else {
+                    Sentence::new("{code} at {percent} % of what it can lose")
+                }
+                .with("code", code.clone())
+                .with("percent", percent(u, warn)),
+            );
+        } else if known {
+            row(
+                Kind::HeatLoadMissing,
+                Sentence::new(
+                    "{code} makes at least {makes} W, by the loads whose current is known; not checked against the {lose} W it can lose at {limit} °C",
+                )
+                .with("code", code.clone())
+                .with("makes", n(b.heat_in))
+                .with("lose", n(lose))
+                .with("limit", n(b.limit)),
             );
         }
     }

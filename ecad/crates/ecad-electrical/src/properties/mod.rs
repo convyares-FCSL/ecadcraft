@@ -313,14 +313,15 @@ pub fn box_section(
     }
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
-    if let Some(t) = computed {
+    if let Some((t, at_least)) = computed {
+        let t = crate::devices::ratings::dataset::fmt_num(round1(t));
         rows.push(Row::ro(
             COMPUTED_INSIDE_KEY,
             "Computed inside (\u{b0}C)",
-            format!("{} from Heat", crate::devices::ratings::dataset::fmt_num(round1(t))),
+            if at_least { format!("at least {t} from Heat") } else { format!("{t} from Heat") },
         ));
     }
-    let note = computed.and_then(|t| hotter_note(doc, values, t));
+    let note = computed.and_then(|(t, _)| hotter_note(doc, values, t));
     rows.push(box_style_row(doc, registry, b));
     let location = shape.as_ref().map_or(location, |s| crate::locations::label_of(s).0);
     if let Some(s) = &shape {
@@ -347,8 +348,9 @@ fn round1(t: f64) -> f64 {
 }
 
 /// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
-/// before derating), if it has one. `tree` is the kept load tree, if there is one.
-fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<f64> {
+/// before derating), if it has one, and whether it is at least that: a load's current is not known.
+/// `tree` is the kept load tree, if there is one.
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<(f64, bool)> {
     let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
     let budgets = match tree {
         Some(t) => {
@@ -357,7 +359,8 @@ fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crat
         }
         None => crate::panel::heat::budgets(doc),
     };
-    budgets.into_iter().find(|x| x.enclosure == e)?.inside()
+    let b = budgets.into_iter().find(|x| x.enclosure == e)?;
+    Some((b.inside()?, b.at_least()))
 }
 
 /// Whether location box `b` shows a computed inside temperature: its location has an enclosure.

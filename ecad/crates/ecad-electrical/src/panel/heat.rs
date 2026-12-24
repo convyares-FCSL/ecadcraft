@@ -13,7 +13,8 @@
 //!   terminal strips (`loss × load²`), **fixed** for every other device. The load is a source's running
 //!   current over its capacity from Power ▸ Current; where no load is known the loss counts at rated. A
 //!   power supply with no dissipation and an efficiency gives `P_out × (1/η − 1)`, its output power at
-//!   its present load. A device with neither gives 0 W and is counted as having no loss typed.
+//!   its present load. A device with neither gives 0 W and is counted as having no loss typed. The load may be that of the
+//!   loads whose current is known only: the heat is then at least that ([`HeatSource::at_least`]).
 //! - **Inside** `T = T_ambient + P / G`; **can lose** `G × (T_limit − T_ambient)`; a limit not above the
 //!   ambient has no budget. **Heater needed** `UA × (T_min_inside − T_min_ambient)`, the worst case
 //!   with devices and fans off. The temperatures are the enclosure's own, else the project's `power`
@@ -68,6 +69,8 @@ pub struct HeatSource {
     pub heat: f64,
     /// Whether the heat came from its efficiency, no loss being typed.
     pub from_efficiency: bool,
+    /// A load past it has no known current, so its load and its heat are at least these. A loss counted at rated is not.
+    pub at_least: bool,
 }
 
 impl HeatSource {
@@ -141,6 +144,12 @@ impl EnclosureBudget {
     /// The heaters' power together, W.
     pub fn heating(&self) -> f64 {
         self.heaters.iter().map(|h| h.1).sum()
+    }
+
+    /// Whether some of its heat rests on the loads whose current is known only: the heat and the inside temperature are at
+    /// least these.
+    pub fn at_least(&self) -> bool {
+        self.sources.iter().any(|s| s.at_least)
     }
 
     /// How many of its devices have no loss typed.
@@ -248,9 +257,11 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
             (Some(l), Scaling::Square) => (l * load.map_or(1.0, |x| x * x), false),
             (None, _) => efficiency_loss(doc, b, *c).map_or((0.0, false), |w| (w, true)),
         };
+        let by_load = from_efficiency || (loss.is_some() && scaling != Scaling::Fixed && load.is_some());
+        let at_least = by_load && b.sources.iter().any(|(k, s)| k.device == *c && s.partial);
         let placed = super::footprint_of(doc, *c).map(|f| f.place.face);
         out.heat_in += heat;
-        out.sources.push(HeatSource { device: *c, placed, loss, load, scaling, heat, from_efficiency });
+        out.sources.push(HeatSource { device: *c, placed, loss, load, scaling, heat, from_efficiency, at_least });
     }
     Some(out)
 }

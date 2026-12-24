@@ -95,7 +95,11 @@
     "wires.rating.worst_line_how": "The line whose current, with the neutral's added in full, drops the most. One power factor for every load and no harmonics are assumed.",
     "checks.which.who_drops_in_line_larger": "{who} drops {percent} % at {amps} A in {line}; limit {limit} % ({size} mm² would drop {then} %)",
     "checks.which.who_drops_in_line": "{who} drops {percent} % at {amps} A in {line}; limit {limit} %",
-    "power.detail.most_loaded_line": "{line}, the most loaded line"
+    "power.detail.most_loaded_line": "{line}, the most loaded line",
+    "checks.kind.heat_load_missing": "Enclosure not checked against its heat (a load's current is not known)",
+    "checks.which.code_makes_at_least": "{code} makes at least {makes} W, by the loads whose current is known; it can lose {lose} W at {limit} °C",
+    "checks.which.code_at_percent_or_more": "{code} at {percent} % or more of what it can lose, by the loads whose current is known",
+    "checks.which.code_makes_at_least_not_checked": "{code} makes at least {makes} W, by the loads whose current is known; not checked against the {lose} W it can lose at {limit} °C"
   },
   "fr": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} conducteur {core}, {wire}, va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble.",
@@ -188,7 +192,11 @@
     "wires.rating.worst_line_how": "La ligne dont le courant, celui du neutre ajouté en entier, donne la plus forte chute. Un même facteur de puissance pour toutes les charges et aucun harmonique sont supposés.",
     "checks.which.who_drops_in_line_larger": "{who} chute de {percent} % à {amps} A dans {line} ; limite {limit} % ({size} mm² chuterait de {then} %)",
     "checks.which.who_drops_in_line": "{who} chute de {percent} % à {amps} A dans {line} ; limite {limit} %",
-    "power.detail.most_loaded_line": "{line}, la phase la plus chargée"
+    "power.detail.most_loaded_line": "{line}, la phase la plus chargée",
+    "checks.kind.heat_load_missing": "Armoire non comparée à sa chaleur (le courant d'une charge est inconnu)",
+    "checks.which.code_makes_at_least": "{code} dégage au moins {makes} W, selon les charges au courant connu ; elle peut perdre {lose} W à {limit} °C",
+    "checks.which.code_at_percent_or_more": "{code} à {percent} % ou plus de ce qu'elle peut perdre, selon les charges au courant connu",
+    "checks.which.code_makes_at_least_not_checked": "{code} dégage au moins {makes} W, selon les charges au courant connu ; non comparé aux {lose} W qu'elle peut perdre à {limit} °C"
   },
   "de": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
@@ -281,6 +289,10 @@
     "wires.rating.worst_line_how": "Der Leiter, dessen Strom mit dem voll addierten Neutralleiterstrom den größten Spannungsfall ergibt. Angenommen sind ein Leistungsfaktor für alle Lasten und keine Oberschwingungen.",
     "checks.which.who_drops_in_line_larger": "{who} verliert {percent} % bei {amps} A in {line}; Grenze {limit} % ({size} mm² würde {then} % verlieren)",
     "checks.which.who_drops_in_line": "{who} verliert {percent} % bei {amps} A in {line}; Grenze {limit} %",
-    "power.detail.most_loaded_line": "{line}, der am stärksten belastete Leiter"
+    "power.detail.most_loaded_line": "{line}, der am stärksten belastete Leiter",
+    "checks.kind.heat_load_missing": "Gehäuse nicht gegen seine Wärme geprüft (der Strom einer Last ist nicht bekannt)",
+    "checks.which.code_makes_at_least": "{code} gibt mindestens {makes} W ab, nach den Lasten mit bekanntem Strom; es kann {lose} W bei {limit} °C abführen",
+    "checks.which.code_at_percent_or_more": "{code} bei {percent} % oder mehr dessen, was es abführen kann, nach den Lasten mit bekanntem Strom",
+    "checks.which.code_makes_at_least_not_checked": "{code} gibt mindestens {makes} W ab, nach den Lasten mit bekanntem Strom; nicht gegen die {lose} W geprüft, die es bei {limit} °C abführen kann"
   }
 }

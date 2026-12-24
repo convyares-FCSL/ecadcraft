@@ -484,6 +484,8 @@ check_kinds! {
     HeatOver = "heat-over", Error, "Enclosure makes more heat than it can lose";
     /// An enclosure above the warn level of what it can lose.
     HeatAboveWarn = "heat-above-warn", Warning, "Enclosure heat above its warn level";
+    /// An enclosure whose heat rests on a load whose current is not known, so it is not checked against what it can lose.
+    HeatLoadMissing = "heat-load-missing", Info, "Enclosure not checked against its heat (a load's current is not known)";
     /// A heated enclosure whose heaters give less than it needs.
     HeatHeaterShort = "heat-heater-short", Warning, "Enclosure heater too small";
     /// An enclosure whose inside limit is not above its ambient.
@@ -748,6 +750,7 @@ impl Check {
             | Kind::PowerFedByMissing
             | Kind::HeatOver
             | Kind::HeatAboveWarn
+            | Kind::HeatLoadMissing
             | Kind::HeatHeaterShort
             | Kind::HeatLimitBelowAmbient
             | Kind::HeatNoTransfer
