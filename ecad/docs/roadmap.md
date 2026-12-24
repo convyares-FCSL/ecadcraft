@@ -144,7 +144,8 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
-| FIL-29 | A page can be drawn on straight after a branch is made or shown | On the demo's second page, after **New branch** the next wire makes the page "unavailable" until it is closed and reopened; nothing is lost | Found by the saving lane |
+| FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
+| FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-11 | What happens to words in a file that only a newer app knows, decided ([brief](briefs/forward-compatibility.md)) | Not built | Design |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |

@@ -117,7 +117,7 @@ pub(crate) fn verify_page_shown(
 /// [`verify_page_shown`] for a project whose title block marks a pending revision (the frame is
 /// expected with the project's pending flag) and whose generated page shows sheet `sheet`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn verify_page_pending(
+pub fn verify_page_pending(
     doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, pending: bool,
     sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Verification {
@@ -128,8 +128,7 @@ pub(crate) fn verify_page_pending(
         crate::styles::draw::printable(drawing, &mut e);
         computed_key(&e)
     };
-    let fans = crate::cables::views::drawings_on_page(doc, page, fan, tol);
-    let hidden: BTreeSet<ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
+    let (fans, hidden) = crate::project::cables_drawn(doc, page, fan, tol);
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
@@ -142,7 +141,7 @@ pub(crate) fn verify_page_pending(
     }
     // Device tags and terminal labels, derived like the cable parts.
     let mut labelled: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
-    for t in crate::devices::draw::all_texts_on_page(doc, page) {
+    for t in crate::devices::draw::all_texts_on_page_with(doc, page, reports.map(|r| &r.plc)) {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
@@ -156,11 +155,15 @@ pub(crate) fn verify_page_pending(
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
     }
     // Device cross-references, derived the same way.
+    let mut table_parts: BTreeMap<ecad_model::RepresentationId, Vec<_>> = BTreeMap::new();
     for part in crate::references::draw::devices::parts_on_page(doc, page) {
         let mut e = crate::project::device_reference_entity(&draw, &part, Handle(0));
         // A continuation's other-end text in Ink 2, as the page draws it.
         crate::continuations::draw::colour(doc, &part, &mut e, colours);
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
+        if crate::project::shows_contact_table(doc, part.rep) {
+            table_parts.entry(part.rep).or_default().push(part.index);
+        }
     }
     // PLC card frames, derived the same way.
     for part in crate::plc::draw::card::parts_on_page(doc, page) {
@@ -173,6 +176,17 @@ pub(crate) fn verify_page_pending(
     // Jumper bar lines, derived the same way.
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::jumper_bar_entity(&part, Handle(0)))).or_default() += 1;
+    }
+    // The dashed lines between linked symbols, derived the same way.
+    for part in ecad_electrical::devices::commands::symbol_links::parts_on_page(doc, page) {
+        *fan_expected.entry(computed_key(&crate::project::symbol_link_entity(&part, Handle(0)))).or_default() += 1;
+    }
+    // A panel layout page's drawing and a drawing from 3D, derived the same way.
+    for part in crate::panel::draw::parts_on_page(doc, page, &draw, reports) {
+        *fan_expected.entry(computed_key(&crate::panel::draw::entity(&draw, &part, Handle(0), colours))).or_default() += 1;
+    }
+    for part in crate::underlay::draw::parts_on_page(doc, page) {
+        *fan_expected.entry(computed_key(&crate::underlay::draw::entity(&part, Handle(0), colours))).or_default() += 1;
     }
     // Location box labels, derived the same way.
     for l in ecad_electrical::locations::labels_on_page(doc, page) {
@@ -206,9 +220,30 @@ pub(crate) fn verify_page_pending(
             *fan_expected.entry(computed_key(&e)).or_default() += 1;
         }
     }
-    // A route drawn in its wire colour reads back as its item in the item's own colour.
+    // The lines drawn in a shape other than their own: a twisted pair's, bent across each other, and a core line broken
+    // under a twist mark, whose further pieces are copies of its first.
+    let mut shapes: BTreeMap<ItemId, EntityKind> =
+        fans.values().flat_map(|f| &f.bent).map(|(i, path)| (*i, crate::project::piece_kind(path.clone()))).collect();
+    for (item, pieces) in ecad_electrical::cables::cable_marks::breaks(doc, page) {
+        let Some(line) = map.item(item).and_then(|h| entities.get(&h)) else { continue };
+        let mut pieces = pieces.into_iter();
+        shapes.insert(item, crate::project::piece_kind(pieces.next().unwrap_or_default()));
+        for path in pieces {
+            let mut e = (*line).clone();
+            e.kind = crate::project::piece_kind(path);
+            *fan_expected.entry(computed_key(&e)).or_default() += 1;
+        }
+    }
+    // A route drawn in its wire colour reads back as its item in the item's own colour, and a line drawn in another shape
+    // as its item in its own.
     let plain = |e: &Entity| -> Entity {
         let mut e = e.clone();
+        if let Some(Mapped::Item(id)) = map.get(e.handle)
+            && shapes.get(&id) == Some(&e.kind)
+            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
+        {
+            e.kind = own.kind;
+        }
         if map.is_coloured(e.handle)
             && let Some(Mapped::Item(id)) = map.get(e.handle)
             && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
@@ -269,7 +304,7 @@ pub(crate) fn verify_page_pending(
             }
             continue;
         }
-        if let Some(Mapped::Frame(_) | Mapped::JumperBar(..)) = map.get(e.handle) {
+        if let Some(Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_)) = map.get(e.handle) {
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
@@ -284,6 +319,13 @@ pub(crate) fn verify_page_pending(
             if !doc.representations().contains_key(&r) {
                 problems.push(format!("a tag text is drawn for {r}, which does not exist"));
             }
+            *fan_shown.entry(computed_key(e)).or_default() += 1;
+            continue;
+        }
+        // A further piece of a broken line.
+        if let Some(Mapped::Item(id)) = map.get(e.handle)
+            && map.item(id) != Some(e.handle)
+        {
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
@@ -312,7 +354,7 @@ pub(crate) fn verify_page_pending(
         problems.push("the T dots drawn differ from the T's of the document".into());
     }
     if fan_shown != fan_expected {
-        problems.push("the cable fans drawn differ from the fans computed from the document".into());
+        problems.push("what the page works out (fans, texts, references, the frame, a panel) differs from what the document gives".into());
     }
 
     // 2. Identity: each mapped handle shows the item (or marker) it is mapped to, and the map
@@ -333,6 +375,7 @@ pub(crate) fn verify_page_pending(
 
     // 3. Terminal positions: drawn markers where the connection points are, and symbol terminals
     //    (from the block's markers and the insert) where the definition and placement put them.
+    let points_shown = ecad_model::connectivity::derive::connection_point_positions(doc, page);
     let mut expected_markers = Vec::new();
     for (rid, r) in doc.representations().iter().filter(|(_, r)| r.page == page) {
         match r.form {
@@ -356,16 +399,10 @@ pub(crate) fn verify_page_pending(
                     problems.push(format!("symbol of representation {rid} is not an insert of its definition's block"));
                     continue;
                 }
-                let want: Vec<Pt> = ecad_model::connectivity::derive::connection_point_positions(doc, page)
-                    .into_iter()
-                    .filter(|(_, rep, _)| rep == rid)
-                    .map(|(_, _, p)| p)
-                    .collect();
-                let got = block_connection_points(drawing, e);
-                v.connection_points += want.len();
-                // The block shows every terminal of the definition; the component may use a subset.
-                if !want.iter().all(|w| got.iter().any(|g| near(*g, *w))) {
-                    problems.push(format!("symbol of representation {rid} does not show its connection points where the document puts them"));
+                v.connection_points += points_shown.iter().filter(|(_, rep, _)| rep == rid).count();
+                let want = doc.definitions().get(&inst.definition).map(|d| d.connection_points.iter().map(|t| inst.placement.apply(t.at)).collect());
+                if !want.is_some_and(|w| same_points(block_connection_points(drawing, e), w)) {
+                    problems.push(format!("symbol of representation {rid} does not show its connection points where its definition puts them"));
                 }
             }
         }
@@ -391,7 +428,8 @@ pub(crate) fn verify_page_pending(
         }
     }
 
-    // 5. Groups: each drawn component with several parts is one group of exactly those parts.
+    // 5. Groups: each drawn component with several parts is one group of exactly those parts, and so is each contact
+    //    table under a head.
     let groups: HashMap<&str, BTreeSet<Handle>> =
         drawing.groups.iter().filter(|g| g.name.starts_with(ECAD_PREFIX)).map(|g| (g.name.as_str(), g.members.iter().copied().collect())).collect();
     let mut wanted_groups = 0;
@@ -416,23 +454,30 @@ pub(crate) fn verify_page_pending(
             }
         }
     }
+    for (rep, parts) in table_parts.iter().filter(|(_, p)| p.len() > 1) {
+        wanted_groups += 1;
+        let members: BTreeSet<Handle> = parts.iter().filter_map(|i| map.reference(*rep, *i)).collect();
+        let name = crate::project::contact_table_group(*rep);
+        if members.len() != parts.len() || groups.get(name.as_str()).is_none_or(|g| *g != members) {
+            problems.push(format!("the contact table of representation {rep} is not grouped with exactly its parts"));
+        }
+    }
     if groups.len() != wanted_groups {
         problems.push(format!("{} ECAD groups in the drawing, {wanted_groups} expected", groups.len()));
     }
     v.groups = wanted_groups;
 
-    // 6. Relationships shown on the page: a route end on a connection point drawn here ends on a
+    // 6. Relationships points_shown on the page: a route end on a connection point drawn here ends on a
     //    terminal position read from the drawing (markers and symbol blocks), not from the document.
     let mut drawn_connection_points: Vec<Pt> = entities.values().filter_map(|e| marker_position(e)).collect();
     drawn_connection_points.extend(entities.values().flat_map(|e| block_connection_points(drawing, e)));
-    let shown = ecad_model::connectivity::derive::connection_point_positions(doc, page);
     for rid in doc.routes_on(page) {
         let Some(c) = doc.routes().get(&rid) else { continue };
         let Some((item, _)) = doc.representations_of(ecad_model::Subject::Route(rid)).find_map(|(_, r)| r.items.first().map(|i| (*i, r))) else {
             continue;
         };
         let Some(e) = map.item(item).and_then(|h| entities.get(&h)) else { continue };
-        let Some(path) = item_from(doc, page, e).ok().and_then(|i| match i.kind {
+        let Some(path) = item_from(doc, page, &plain(e)).ok().and_then(|i| match i.kind {
             ItemKind::Primitive(p) => p.path_ends(),
             ItemKind::Symbol(_) => None,
         }) else {
@@ -441,7 +486,7 @@ pub(crate) fn verify_page_pending(
         };
         for (end, landed) in End::BOTH.into_iter().zip(c.ends) {
             let Some(t) = landed.point() else { continue };
-            if !shown.iter().any(|(x, _, _)| *x == t) {
+            if !points_shown.iter().any(|(x, _, _)| *x == t) {
                 continue;
             }
             v.attached_ends += 1;

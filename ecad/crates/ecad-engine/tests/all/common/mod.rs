@@ -326,6 +326,22 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
                 assert!(model.contains(h), "mapped handle {h:?} missing from the drawing");
             }
             assert_eq!(model.len(), view.map.len(), "page {page}: unmapped entities in the drawing");
+            // What is checked when a page is rebuilt (another branch is shown, a command failed) finds nothing wrong with
+            // it: a page that fails there is unavailable.
+            let v = ecad_engine::dev::verify::verify_page_pending(
+                doc,
+                *page,
+                &st.doc,
+                &view.map,
+                &p.display.views,
+                p.tolerance,
+                p.display.show_hidden_text,
+                p.frame.pending,
+                p.shown_sheet(*page).0,
+                reports.as_ref(),
+                p.display.sheet,
+            );
+            assert!(v.ok(), "page {page}: {:?}", v.problems);
             // 4. the engine keeps no undo history for owned pages.
             assert!(st.undo.is_empty(), "engine undo stack is not empty");
             // 5. a page counts as unsaved only when closing would lose work, the same on every page tab.

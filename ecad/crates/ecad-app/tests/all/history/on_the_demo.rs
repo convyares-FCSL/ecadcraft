@@ -118,3 +118,55 @@ fn an_undo_reads_as_an_undo_in_changes() {
     let want = format!("Undo: {label}");
     assert!(painted.iter().any(|t| t.contains(&want)), "{want} in Changes: {painted:?}");
 }
+
+/// Every page the window could not draw, with why, from the project's own events.
+fn not_drawn(h: &mut H) -> Vec<String> {
+    use ecad_engine::history::event_log::EventKind;
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.read(&mut t.cad.session, |p, _| {
+        let failed = [EventKind::ProjectionFailed, EventKind::PageUnavailable, EventKind::RecoveryVerificationFailed];
+        p.events.events().filter(|e| failed.contains(&e.kind)).map(|e| format!("{:?}: {}", e.page, e.message)).collect()
+    })
+    .unwrap()
+}
+
+#[test]
+fn every_page_is_drawn_when_another_branch_is_shown() {
+    let (_tmp, mut h) = demo("branch-pages");
+    ok(&mut h, r#"wire {"points":[[0,190],[30,190]]}"#);
+    ok(&mut h, r#"branch {"name":"Side","switch":false}"#);
+    for (i, page) in doc(&mut h).page_order().to_vec().into_iter().enumerate() {
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(2);
+        ok(&mut h, if i % 2 == 0 { r#"switchbranch {"branch":"Side"}"# } else { r#"switchbranch {"branch":"main"}"# });
+        assert_eq!(not_drawn(&mut h), Vec::<String>::new(), "page {} of the book", i + 1);
+    }
+}
+
+#[test]
+fn a_page_is_drawn_on_after_a_branch_a_merge_a_restore_and_their_undo() {
+    let (_tmp, mut h) = demo("draw-on");
+    let second = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(second).unwrap();
+    h.run_steps(2);
+    let mut y = 150;
+    // A step, then a wire drawn on the page as it is now.
+    let mut then_wire = |h: &mut H, step: &str| {
+        ok(h, step);
+        y += 5;
+        ok(h, &format!(r#"wire {{"points":[[0,{y}],[30,{y}]]}}"#));
+        assert_eq!(not_drawn(h), Vec::<String>::new(), "after {step}");
+    };
+    then_wire(&mut h, r#"checkpoint {"name":"Before"}"#);
+    then_wire(&mut h, r#"branch {"name":"Side"}"#);
+    ok(&mut h, "u");
+    then_wire(&mut h, "u");
+    then_wire(&mut h, r#"switchbranch {"branch":"main"}"#);
+    then_wire(&mut h, r#"merge {"from":"Side"}"#);
+    ok(&mut h, "u");
+    then_wire(&mut h, "undomerge {}");
+    then_wire(&mut h, r#"restore {"checkpoint":"Before"}"#);
+    ok(&mut h, "u");
+    then_wire(&mut h, "u");
+}
