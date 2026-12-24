@@ -179,7 +179,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-6 ✓ | The parts work reviewed end to end, from typing a part to its BOM line | Built | Owner |
 | DEV-8 ✓ | Place a contact that is not drawn yet from the device's contact list | Built | Design |
 | DEV-7 ✓ | Place a device, or its next symbol, from the Devices list by click or drag | Built | Owner |
-| DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
+| DEV-9 W | Contact table: used contacts only or all, with change-over contacts listed | Built | Design |
 | DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
@@ -781,6 +781,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | SYM-21 | Find a symbol by sketching it | Not built | Design |
 | SYM-22 | KiCad: a circuit board as a device, and KiCad symbols brought in | Not built | Design |
 | SYM-26 ✓ | The number of a normally closed contact's upper connection point prints clear of the contact | Built | Use |
+| DEV-63 | Both sides of a change-over contact drawn in two places (11/12 on one page, 11/14 on another), as one contact with two places | One side only, or the whole contact: its common is one point, drawn once | Use |
 
 Out of scope on purpose: hazardous areas, functional-safety calculations, 3D and automatic wire routing. 3D panel layout is done in
 SolidCraft, through the panel exchange file.

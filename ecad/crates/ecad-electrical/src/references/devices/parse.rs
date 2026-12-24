@@ -4,7 +4,7 @@ use crate::CmdError;
 use crate::devices::traits::DeviceKind;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::objects::devices::contacts::{MAX_OFFSET_MM, MAX_POLES};
-use ecad_model::objects::devices::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable};
+use ecad_model::objects::devices::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, TableRows};
 use ecad_model::{ContactMirror, Device as StoredDevice, DeviceId, DeviceType, Document, Pt};
 
 /// The `setprop` key of the contacts a part offers: `3P+1NO+1NC`. A typed field, never in a
@@ -340,4 +340,40 @@ pub fn descriptions_shown(doc: &Document, c: DeviceId) -> bool {
         ecad_model::registry::resolve(doc, &crate::defaults::print::CONTACT_TABLE_DESCRIPTIONS, ecad_model::registry::Scope::project()).word()
             != "hidden"
     })
+}
+
+/// The property key of which contacts a switching device's contact table lists (`used`, `all`, or null for the
+/// project's default).
+pub const ROWS_KEY: &str = "contact_rows";
+
+/// Device `d` (named `who`) with its table listing the contacts `value` says (`used`, `all`, none: the project's
+/// default).
+///
+/// # Errors
+/// A word that is not `used` or `all`, or a device that is not a switching device.
+pub(crate) fn with_rows(d: &StoredDevice, who: &str, value: Option<&str>) -> Result<StoredDevice, CmdError> {
+    let v = match value.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => Some(<TableRows as ecad_model::Word>::parse(t).ok_or_else(|| {
+            CmdError::refused(format!("\"{t}\" is not a choice of contacts for the contact table: say used or all, or null for the project's."))
+        })?),
+        None => None,
+    };
+    let mut out = d.clone();
+    match &mut out.device_type {
+        DeviceType::Switching(s) => s.contact_table_rows = v,
+        _ if v.is_none() => {}
+        _ => return Err(CmdError::refused(format!("{who} has no contact table: only a switching device has one."))),
+    }
+    Ok(out)
+}
+
+/// Which contacts device `c`'s contact table lists, and whether the device says so itself (else the project's default).
+pub fn rows_listed(doc: &Document, c: DeviceId) -> (TableRows, bool) {
+    if let Some(DeviceType::Switching(s)) = doc.devices().get(&c).map(|d| &d.device_type)
+        && let Some(own) = s.contact_table_rows
+    {
+        return (own, true);
+    }
+    let project = ecad_model::registry::resolve(doc, &crate::defaults::print::CONTACT_TABLE_ROWS, ecad_model::registry::Scope::project());
+    (<TableRows as ecad_model::Word>::parse(project.word()).unwrap_or(TableRows::All), false)
 }

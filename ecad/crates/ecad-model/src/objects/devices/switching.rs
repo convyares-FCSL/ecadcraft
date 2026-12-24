@@ -92,6 +92,9 @@ pub struct Switching {
     /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact_table_descriptions: Option<super::contacts::TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<super::contacts::TableRows>,
 }
 
 /// What operates a switching device.
@@ -147,6 +150,7 @@ impl OperatorKind {
             contacts: ContactSet::default(),
             contact_table: None,
             contact_table_descriptions: None,
+            contact_table_rows: None,
         }
     }
 }
@@ -190,6 +194,7 @@ impl Switching {
             contacts: self.contacts.clone(),
             contact_table: self.contact_table,
             contact_table_descriptions: self.contact_table_descriptions,
+            contact_table_rows: self.contact_table_rows,
             ..self.operator_kind().empty()
         }
     }

@@ -74,6 +74,10 @@ pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
     Kind::Choice(<ecad_model::objects::devices::TableDescriptions as ecad_model::Word>::WORDS),
 );
 
+/// Which contacts contact tables list (a switching device may say otherwise).
+pub static CONTACT_TABLE_ROWS: Entry =
+    entry("print.contact_table_rows", "Contact table rows", Kind::Choice(<ecad_model::objects::devices::TableRows as ecad_model::Word>::WORDS));
+
 /// Tags are written with a leading `-`.
 pub static TAG_DASH: Entry = Entry {
     key: ecad_model::naming::tag::DASH_KEY,
@@ -374,5 +378,6 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTACT_TABLE_FALLBACK,
     &CONTACT_TABLE_CLEARANCE,
     &CONTACT_TABLE_DESCRIPTIONS,
+    &CONTACT_TABLE_ROWS,
     &COLOUR,
 ];
