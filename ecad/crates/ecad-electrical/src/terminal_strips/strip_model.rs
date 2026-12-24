@@ -256,8 +256,7 @@ impl StripData {
     /// The types whose drawn positions are more than the offer gives them.
     pub fn over_offer(&self) -> Vec<(&TypeCount, u32)> {
         let Some(o) = self.offer else { return Vec::new() };
-        // With no type codes: feed-through and PE counted together.
-        if o.counts.iter().skip(2).all(|n| *n == 0) && self.types.iter().all(|t| t.ty.legacy()) {
+        if o.counts_together(self.types.iter().map(|t| t.ty)) {
             return match self.types.first() {
                 Some(t) if self.drawn > o.positions as usize => vec![(t, o.positions)],
                 _ => Vec::new(),
@@ -811,7 +810,7 @@ pub(crate) fn spare_positions(
     let taken: BTreeSet<&str> = drawn.iter().map(|(l, _)| *l).collect();
     let mut free = (1..=off.positions).filter(|n| !taken.contains(n.to_string().as_str()));
     let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| std::ptr::eq(*t, ty)).count();
-    if off.counts.iter().skip(2).all(|n| *n == 0) && drawn.iter().all(|(_, t)| t.legacy()) {
+    if off.counts_together(drawn.iter().map(|(_, t)| *t)) {
         // With no type codes: the PE spares follow the last drawn PE terminal; feed-through the rest.
         let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
         let spare: Vec<u32> = free.collect();

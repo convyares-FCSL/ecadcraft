@@ -125,3 +125,47 @@ fn a_position_a_jumper_bar_names_before_it_is_drawn_is_the_one_drawn_later() {
     assert_eq!(conn.net_of_connection_point(placed), conn.net_of_connection_point(points[3]));
     h.check();
 }
+
+/// The Place Terminals tool places the type picked at its prompt, whichever way it is picked.
+#[test]
+fn the_tool_places_the_type_picked_at_its_prompt() {
+    use ecad_canvas::Input;
+    use ecad_canvas::geom::Vec2;
+    use ecad_model::objects::devices::BlockFunction;
+    let mut h = H::new(0x2100_0005);
+    h.first_page();
+    for x in [0.0, 100.0] {
+        h.wire_pp(&[(x, 100.0), (x, 0.0)]).unwrap();
+    }
+    // At the type prompt, then by the shortcut at the strip prompt.
+    for (answers, x) in [(vec!["New", "PE"], 0.0), (vec!["PE"], 100.0)] {
+        h.s.start("terminalblocks").unwrap();
+        for a in answers {
+            h.s.input(Input::Text(a.into())).unwrap();
+        }
+        h.s.input(Input::Point(Vec2::new(x - 10.0, 50.0))).unwrap();
+        h.s.input(Input::Point(Vec2::new(x + 10.0, 50.0))).unwrap();
+        assert!(h.s.running.is_none());
+    }
+    let doc = h.doc();
+    let strips = doc.devices().values().filter_map(|d| d.device_type.as_strip());
+    let placed: Vec<BlockFunction> = strips.flat_map(|s| s.blocks().map(|(_, b)| b.function.clone())).collect();
+    assert_eq!(placed, [BlockFunction::ProtectiveEarth, BlockFunction::ProtectiveEarth]);
+    h.check();
+}
+
+/// A number typed for the first terminal is counted on from, for every type.
+#[test]
+fn a_typed_number_is_counted_on_from_whatever_the_type() {
+    for ty in ["Feedthrough", "PE", "FUSE", "x2"] {
+        let mut h = H::new(0x2100_0006);
+        h.first_page();
+        for x in [0.0, 40.0, 80.0, 120.0] {
+            h.wire_pp(&[(x, 100.0), (x, 0.0)]).unwrap();
+        }
+        let v = h.run("terminalblocks", json!({"type": ty, "position": "10", "from": [-10, 50], "to": [10, 50]})).unwrap();
+        let c: DeviceId = id(&v, "strip");
+        h.run("terminalblocks", json!({"strip": c.hex(), "type": ty, "position": "3", "from": [30, 50], "to": [130, 50]})).unwrap();
+        assert_eq!(rail(&h.doc(), c), "3 4 5 10", "{ty}");
+    }
+}

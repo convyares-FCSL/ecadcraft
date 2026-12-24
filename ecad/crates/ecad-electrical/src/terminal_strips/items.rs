@@ -320,7 +320,7 @@ fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<Connectio
 }
 
 /// Strip `c` before `ops`, on the document after them.
-fn before<'a>(ops: &'a [Op], c: DeviceId) -> Option<&'a TerminalStrip> {
+fn before(ops: &[Op], c: DeviceId) -> Option<&TerminalStrip> {
     ops.iter().find_map(|op| match op {
         Op::ModifyDevice { id, before, .. } if *id == c => Some(before.device_type.as_strip()),
         Op::CreateDevice { id, .. } if *id == c => Some(None),

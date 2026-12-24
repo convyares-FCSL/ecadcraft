@@ -275,7 +275,7 @@ pub(crate) fn fixture() -> Fixture {
                         earth: ecad_model::objects::styles::cable::Earth::With,
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),
                     }),
-                    ends: ecad_model::CableEnds {
+                    ends: Box::new(ecad_model::CableEnds {
                         from: ecad_model::document::doc::cable::EndPlan {
                             gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
                             shield_inside: true,
@@ -285,7 +285,7 @@ pub(crate) fn fixture() -> Fixture {
                             gland: ecad_model::document::doc::cable::EndGland::None,
                             ..Default::default()
                         },
-                    },
+                    }),
                     ..Cable::default()
                 },
             },

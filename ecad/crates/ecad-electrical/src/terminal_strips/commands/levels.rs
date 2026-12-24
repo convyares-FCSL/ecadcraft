@@ -140,8 +140,8 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         let ty = who.first().map(|t| tt::type_of_connection_point(doc, *t)).ok_or(CmdError::refused("Nothing to move."))?;
         let mut chooser = tt::Chooser::new(doc, Some(c));
         let to = match m {
-            MoveTo::Next => chooser.choose(doc, Some(c), ty, Some(n), None),
-            MoveTo::New => chooser.choose(doc, Some(c), ty, None, None),
+            MoveTo::Next => chooser.choose(doc, ty, Some(n), None),
+            MoveTo::New => chooser.choose(doc, ty, None, None),
         }?;
         let rel = relabel_ops(doc, &who, &crate::devices::point_label(&to)?);
         // The whole terminal goes: what the strip holds for it goes along. Else it stays with the levels left.
@@ -312,7 +312,7 @@ pub(crate) fn plan_toposition(
     let mut ops = Vec::new();
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));
-    let pos = chooser.choose(doc, Some(strip), ty, Some(1), position)?;
+    let pos = chooser.choose(doc, ty, Some(1), position)?;
     let pos_label = crate::devices::point_label(&pos)?;
     let (tin, tout): (ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh());
     ops.push(Op::AddConnectionPoint {

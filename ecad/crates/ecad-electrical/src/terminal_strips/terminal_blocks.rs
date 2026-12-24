@@ -135,9 +135,10 @@ impl BlockType {
         n.filter(|_| self.multi()).and_then(|n| self.level_starters.get(usize::try_from(n).ok()?.checked_sub(1)?)).copied().unwrap_or(self.key)
     }
 
-    /// Whether it is the plain feed-through or PE terminal (one level, old keys).
-    pub fn legacy(&self) -> bool {
-        self.key == StarterKey::TerminalBlock || self.key == crate::terminal_strips::PE_KEY
+    /// Whether a wire passes straight through it: one level, its two clamps joined (feed-through and PE). Its symbol is
+    /// a join, a circle with a connection point on each side, where every other type's has numbered clamps.
+    pub fn passes_through(&self) -> bool {
+        !self.multi() && !self.breaks
     }
 }
 
@@ -368,7 +369,7 @@ pub fn of_starter(key: StarterKey) -> Option<(&'static BlockType, Option<u32>)> 
 
 /// Whether `key` is a level starter (a level, a whole terminal block, disconnect, fuse).
 pub fn is_level_starter(key: crate::symbols::StarterKey) -> bool {
-    of_starter(key).is_some_and(|(t, _)| !t.legacy())
+    of_starter(key).is_some_and(|(t, _)| !t.passes_through())
 }
 
 // ---------------------------------------------------------------- terminals and positions
@@ -580,6 +581,9 @@ pub fn highest_number(doc: &Document, c: DeviceId) -> u64 {
 /// Positions chosen for levels within one transaction.
 #[derive(Debug, Default, Clone)]
 pub struct Chooser {
+    /// The strip (`None`: a new one) and its positions before the transaction.
+    strip: Option<DeviceId>,
+    drawn: Vec<Position>,
     /// (position, level) taken by this transaction.
     taken: BTreeSet<(String, u32)>,
     /// Positions this transaction made, with their type.
@@ -590,18 +594,22 @@ pub struct Chooser {
 impl Chooser {
     /// Start for strip `c` (`None`: a new strip).
     pub fn new(doc: &Document, c: Option<DeviceId>) -> Chooser {
-        Chooser { next: c.map_or(0, |c| highest_number(doc, c)) + 1, ..Chooser::default() }
+        Chooser {
+            strip: c,
+            drawn: c.map(|c| positions(doc, c)).unwrap_or_default(),
+            next: c.map_or(0, |c| highest_number(doc, c)) + 1,
+            ..Chooser::default()
+        }
     }
 
     /// The position for a level `n` of type `t` (`None`: a whole terminal, always new): the named
-    /// position, else the lowest of that type with level `n` free, else a new one.
+    /// position (a number makes the next new ones count on from it), else the lowest of that type with level `n` free,
+    /// else a new one.
     ///
     /// # Errors
     /// A named position of another type, or whose level is drawn, in words with the way out.
-    pub fn choose(
-        &mut self, doc: &Document, c: Option<DeviceId>, t: &'static BlockType, n: Option<u32>, named: Option<&str>,
-    ) -> Result<String, CmdError> {
-        let ps = c.map(|c| positions(doc, c)).unwrap_or_default();
+    pub fn choose(&mut self, doc: &Document, t: &'static BlockType, n: Option<u32>, named: Option<&str>) -> Result<String, CmdError> {
+        let (c, ps) = (self.strip, self.drawn.clone());
         let tag = c.map(|c| crate::devices::tags::tag_words(doc, c)).unwrap_or_default();
         let new = |me: &mut Chooser| {
             let mut label = me.next.to_string();
@@ -639,6 +647,7 @@ impl Chooser {
                     }
                     if p.has(n) || self.taken.contains(&(name.to_string(), n)) {
                         let lvl = c.map_or_else(|| n.to_string(), |c| level_name(doc, c, t, n));
+                        let already = if t.multi() { format!(" and its level {lvl} is") } else { ", already".to_string() };
                         let where_ = p
                             .levels
                             .get(&n)
@@ -646,7 +655,7 @@ impl Chooser {
                             .and_then(|x| doc.representations_showing(*x).next())
                             .map_or_else(String::new, |(_, r)| format!(" on {}", crate::references::cables::page_words(doc, r.page)));
                         return Err(CmdError::refused(format!(
-                            "{tag}:{name} is a {} and its level {lvl} is drawn{where_}. Pick another position, or Enter for the next free one.",
+                            "{tag}:{name} is a {}{already} drawn{where_}. Pick another position, or Enter for the next free one.",
                             t.name.to_lowercase()
                         )));
                     }
@@ -664,7 +673,7 @@ impl Chooser {
                     }
                     self.made.insert(name.to_string(), t);
                     if let Ok(x) = name.parse::<u64>() {
-                        self.next = self.next.max(x.saturating_add(1));
+                        self.next = x.saturating_add(1);
                     }
                     name.to_string()
                 }
@@ -921,7 +930,7 @@ fn ticks(n: u32) -> Vec<Primitive> {
 
 /// The graphics of a new starter (`None` for any other key).
 pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
-    let (t, n) = of_starter(key).filter(|(t, _)| !t.legacy())?;
+    let (t, n) = of_starter(key).filter(|(t, _)| !t.passes_through())?;
     Some(match (t.key, n) {
         (StarterKey::TerminalBlockFuse, _) => crate::symbols::graphics::graphics_of(StarterKey::FuseTerminalBlock),
         (StarterKey::TerminalBlockDisconnect, _) => {
@@ -962,7 +971,7 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
 /// leads, one level drawn alone on its circle's top and bottom, a whole terminal at the ends of short leads left and right
 /// of each deck.
 pub fn connection_points(key: StarterKey) -> Option<Vec<ConnectionPointDef>> {
-    let (t, n) = of_starter(key).filter(|(t, _)| !t.legacy())?;
+    let (t, n) = of_starter(key).filter(|(t, _)| !t.passes_through())?;
     let d = |k: PointKey, x: f64, y: f64| ConnectionPointDef { key: k, label: None, at: p(x, y), accepts: Default::default() };
     let clamp = |n: u32, c: u8| PointKey::Level { level: u8::try_from(n).unwrap_or(u8::MAX), clamp: c };
     Some(match (t.breaks, n) {

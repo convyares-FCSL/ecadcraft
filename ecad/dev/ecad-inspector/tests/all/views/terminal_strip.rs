@@ -29,13 +29,13 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
     let marked = TerminalBlock { marker: true, levels: [(1, LevelLabel::new("2L").unwrap())].into(), ..block("2") };
     let rating = Fuse { rated_current: Some(ecad_model::geometry::units::Amps(4.0)), ..Fuse::default() };
     let fuse = TerminalBlock { function: BlockFunction::Fuse(rating), ..block("3") };
-    let mut s = TerminalStrip::default();
-    s.items = vec![
+    let items = vec![
         StripItem::accessory(StripItemId(0xa1), GapItem::EndStop, false),
         StripItem::block(StripItemId(0xb2), marked),
         StripItem::block(StripItemId(0xb3), fuse),
         StripItem::accessory(StripItemId(0xa4), GapItem::Partition, false),
     ];
+    let mut s = TerminalStrip { items, ..TerminalStrip::default() };
     let ends = [0xb2, 0xb3].map(|n| BarEnd { item: StripItemId(n), level: 1, clamp: 1 }).to_vec();
     s.jumper_bars.insert(1, JumperBar { part: Some(part("JB-7")), ..JumperBar::of(ends) });
     s.parts.insert(StripPart::EndStop, part("ES-3"));
