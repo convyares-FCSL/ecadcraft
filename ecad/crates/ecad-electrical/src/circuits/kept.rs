@@ -112,11 +112,12 @@ impl Touch {
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
-            // A location entry's code changed (or the entry came or went): the rows
-            // naming it are worded again.
-            Effect::Project { before, after } => {
-                self.locations.extend(crate::locations::designations::changed_codes(before, after, crate::locations::designations::Aspect::Location));
+            // A location reads otherwise (or came or went): the rows naming it, or one under it, are worded again.
+            Effect::Designation { .. } => {
+                let changed = crate::locations::designations::changed_entries(doc, effect, crate::locations::designations::Aspect::Location);
+                self.locations.extend(changed);
             }
+            Effect::Project { .. } => {}
             Effect::Style { catalogue, id, .. } => {
                 if *catalogue == ecad_model::StyleCatalogue::RatingTable {
                     self.all_results = true;

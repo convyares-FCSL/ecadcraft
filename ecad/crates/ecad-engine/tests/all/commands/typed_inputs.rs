@@ -589,7 +589,11 @@ fn the_designation_commands_refuse_input_uniformly() {
         ("designationadd", json!({"aspect": "function"}), "`code` (text) is required"),
         ("designationedit", json!({"aspect": "function", "code": "=F1", "description": 5}), "`description` must be text, or null"),
         ("designationmerge", json!({"aspect": "function", "from": "=F1"}), "`into` (text) is required"),
-        ("designationremove", json!({"unused": true, "x": 1}), "`x` is not a parameter of this command; it takes `aspect`, `code`, `key`, `unused`"),
+        (
+            "designationremove",
+            json!({"unused": true, "x": 1}),
+            "`x` is not a parameter of this command; it takes `aspect`, `children`, `code`, `key`, `unused`",
+        ),
     ];
     let mut h = H::new(7017);
     for (cmd, params, says) in rows {
@@ -626,16 +630,16 @@ fn the_typed_designation_commands_still_work() {
     assert_eq!((&a["changed"], &a["code"]), (&json!(true), &json!("=F1")));
     let key = a["key"].as_str().unwrap_or_default().to_string();
     let e = h.run("designationedit", json!({"aspect": "function", "key": key, "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3"}));
+    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3", "designation": "=F3"}));
     let same = h.run("designationedit", json!({"aspect": "function", "code": "=F3", "description": "Pumps"})).unwrap_or(Value::Null);
     assert_eq!(same["changed"], json!(false));
     assert!(h.run("designationadd", json!({"aspect": "f", "code": "=F4"})).is_ok());
     let m = h.run("designationmerge", json!({"aspect": "function", "from": "=F4", "into": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!((&m["from"], &m["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
+    assert_eq!((&m["merged"][0]["from"], &m["merged"][0]["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
     let list = h.run("designations", json!({"aspect": "function"})).unwrap_or(Value::Null);
     assert_eq!(list["functions"]["entries"].as_array().map(Vec::len), Some(1), "{list}");
     let r = h.run("designationremove", json!({"aspect": "function", "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(r, json!({"changed": true, "code": "=F3"}));
+    assert_eq!(r, json!({"changed": true, "removed": ["=F3"]}));
     let none = h.run("designationremove", json!({"unused": true})).unwrap_or(Value::Null);
     assert_eq!(none, json!({"changed": false, "removed": []}));
 }

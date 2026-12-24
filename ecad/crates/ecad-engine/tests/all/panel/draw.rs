@@ -217,7 +217,7 @@ fn the_projected_page_maps_its_parts_and_redraws_from_the_device() {
     let doc = project();
     let now = h.doc();
     let project = ecad_model::Project { locations: doc.project().locations.clone(), ..now.project().clone() };
-    let mut ops = vec![Op::ModifyProject { before: now.project().clone(), after: project }];
+    let mut ops = Op::of_project(now.project(), &project);
     ops.push(Op::CreateEnclosure { id: ENC, enclosure: doc.enclosures()[&ENC].clone() });
     ops.push(Op::AddPage { id: PAGE, page: doc.pages()[&PAGE].clone(), index: now.page_order().len() });
     for (id, it) in doc.panel_items() {

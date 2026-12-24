@@ -136,8 +136,8 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
-| FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
-| FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
+| FIL-10 W | Locations inside locations (site, room, cabinet) and functions as trees, with move and merge ([brief](briefs/structure-tree-design.md)) | Partly: Model, ops and commands built, and how a tag shows them. Left: moving and adding under an entry in Devices ▸ Structure, and the reach into panels, the BOM and Checks | Owner |
+| FIL-25 W | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | Built: the tag is gone and the first description is the one shown. Showing the project's language waits for a project language (FIL-15) | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
 | FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |

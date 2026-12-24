@@ -38,7 +38,7 @@ pub fn touches(effect: &Effect<'_>) -> bool {
         Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_), .. } => true,
         // The info, the revision rows and the lists the block shows.
-        Effect::Project { .. } => true,
+        Effect::Designation { .. } | Effect::Project { .. } => true,
         Effect::Page { .. } | Effect::Folder { .. } => true,
         Effect::Layer { .. }
         | Effect::Item { .. }

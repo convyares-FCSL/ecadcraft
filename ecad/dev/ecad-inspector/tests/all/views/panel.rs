@@ -37,114 +37,117 @@ fn panel_records_are_shown_raw_and_readable() {
     l.commit(
         Author::User,
         "panel",
-        vec![
-            Op::ModifyProject { before, after },
-            Op::CreateEnclosure { id: e, enclosure: Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) },
-            Op::AddPage {
-                id: page,
-                page: Page {
-                    kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4, view: Default::default() },
-                    ..Page::titled("Panel +CP1").unwrap()
-                },
-                index,
-            },
-            Op::CreatePanelItem {
-                id: rail,
-                item: PanelItem {
-                    enclosure: e,
-                    face: Face::Plate,
-                    note: Some(ecad_model::objects::panel::ItemNote::new("Motor starters").unwrap()),
-                    kind: PanelItemKind::Rail {
-                        from: FacePt::new(20.0, 600.0),
-                        length: Mm(500.0),
-                        axis: Axis::Horizontal,
-                        profile: RailProfile::Ts35x7_5,
-                        part: Default::default(),
+        [
+            Op::of_project(&before, &after),
+            vec![
+                Op::CreateEnclosure { id: e, enclosure: Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) },
+                Op::AddPage {
+                    id: page,
+                    page: Page {
+                        kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4, view: Default::default() },
+                        ..Page::titled("Panel +CP1").unwrap()
                     },
+                    index,
                 },
-            },
-            Op::AddPage {
-                id: detail,
-                page: Page {
-                    kind: PageKind::PanelLayout {
+                Op::CreatePanelItem {
+                    id: rail,
+                    item: PanelItem {
                         enclosure: e,
-                        scale: Scale::S2,
-                        view: ecad_model::objects::panel::PanelView {
-                            faces: ecad_model::objects::panel::ViewFaces::Plate,
-                            crop: ecad_model::objects::panel::Crop::Rail(rail),
-                            ..Default::default()
-                        },
-                    },
-                    panel_labels: labels,
-                    ..Page::titled("Panel +CP1 rail").unwrap()
-                },
-                index: index + 1,
-            },
-            Op::CreatePanelItem {
-                id: rail2,
-                item: PanelItem {
-                    enclosure: e,
-                    face: Face::Plate,
-                    note: None,
-                    kind: PanelItemKind::Rail {
-                        from: FacePt::new(20.0, 400.0),
-                        length: Mm(500.0),
-                        axis: Axis::Horizontal,
-                        profile: RailProfile::Ts35x7_5,
-                        part: Default::default(),
-                    },
-                },
-            },
-            // A page of the band holding both rails.
-            Op::AddPage {
-                id: band,
-                page: Page {
-                    kind: PageKind::PanelLayout {
-                        enclosure: e,
-                        scale: Scale::S2,
-                        view: ecad_model::objects::panel::PanelView {
-                            faces: ecad_model::objects::panel::ViewFaces::Plate,
-                            crop: ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
-                            ..Default::default()
-                        },
-                    },
-                    ..Page::titled("Panel +CP1 rails 1, 2").unwrap()
-                },
-                index: index + 2,
-            },
-            Op::CreateDevice {
-                id: device,
-                device: Device {
-                    datasheet: Box::new(Datasheet {
-                        // A size from a front view: no depth.
-                        size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
-                        mounting: Some(Mounting::Door),
-                        cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
-                        pitch: None,
-                        power: Default::default(),
-                    }),
-                    ..Device::default()
-                },
-            },
-            Op::LinkRepresentation {
-                id: fp,
-                rep: Representation {
-                    texts: Default::default(),
-                    description: None,
-                    subject: Subject::Device(device),
-                    page,
-                    form: Form::Footprint(PanelPlacement {
                         face: Face::Plate,
-                        at: FacePt::new(100.0, 600.0),
-                        turn: QuarterTurn::R90,
-                        rail: Some(rail),
-                    }),
-                    role: Role::Footprint,
-                    items: Vec::new(),
-                    connection_points: Default::default(),
+                        note: Some(ecad_model::objects::panel::ItemNote::new("Motor starters").unwrap()),
+                        kind: PanelItemKind::Rail {
+                            from: FacePt::new(20.0, 600.0),
+                            length: Mm(500.0),
+                            axis: Axis::Horizontal,
+                            profile: RailProfile::Ts35x7_5,
+                            part: Default::default(),
+                        },
+                    },
                 },
-            },
-        ],
+                Op::AddPage {
+                    id: detail,
+                    page: Page {
+                        kind: PageKind::PanelLayout {
+                            enclosure: e,
+                            scale: Scale::S2,
+                            view: ecad_model::objects::panel::PanelView {
+                                faces: ecad_model::objects::panel::ViewFaces::Plate,
+                                crop: ecad_model::objects::panel::Crop::Rail(rail),
+                                ..Default::default()
+                            },
+                        },
+                        panel_labels: labels,
+                        ..Page::titled("Panel +CP1 rail").unwrap()
+                    },
+                    index: index + 1,
+                },
+                Op::CreatePanelItem {
+                    id: rail2,
+                    item: PanelItem {
+                        enclosure: e,
+                        face: Face::Plate,
+                        note: None,
+                        kind: PanelItemKind::Rail {
+                            from: FacePt::new(20.0, 400.0),
+                            length: Mm(500.0),
+                            axis: Axis::Horizontal,
+                            profile: RailProfile::Ts35x7_5,
+                            part: Default::default(),
+                        },
+                    },
+                },
+                // A page of the band holding both rails.
+                Op::AddPage {
+                    id: band,
+                    page: Page {
+                        kind: PageKind::PanelLayout {
+                            enclosure: e,
+                            scale: Scale::S2,
+                            view: ecad_model::objects::panel::PanelView {
+                                faces: ecad_model::objects::panel::ViewFaces::Plate,
+                                crop: ecad_model::objects::panel::Crop::Rails { first: rail, last: rail2 },
+                                ..Default::default()
+                            },
+                        },
+                        ..Page::titled("Panel +CP1 rails 1, 2").unwrap()
+                    },
+                    index: index + 2,
+                },
+                Op::CreateDevice {
+                    id: device,
+                    device: Device {
+                        datasheet: Box::new(Datasheet {
+                            // A size from a front view: no depth.
+                            size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
+                            mounting: Some(Mounting::Door),
+                            cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
+                            pitch: None,
+                            power: Default::default(),
+                        }),
+                        ..Device::default()
+                    },
+                },
+                Op::LinkRepresentation {
+                    id: fp,
+                    rep: Representation {
+                        texts: Default::default(),
+                        description: None,
+                        subject: Subject::Device(device),
+                        page,
+                        form: Form::Footprint(PanelPlacement {
+                            face: Face::Plate,
+                            at: FacePt::new(100.0, 600.0),
+                            turn: QuarterTurn::R90,
+                            rail: Some(rail),
+                        }),
+                        role: Role::Footprint,
+                        items: Vec::new(),
+                        connection_points: Default::default(),
+                    },
+                },
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     let path = written(&dir, &l);

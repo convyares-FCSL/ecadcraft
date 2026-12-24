@@ -264,6 +264,7 @@ Each element of `ops` is a flat object:
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
+| Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
 | The BOM's orders | `SetBomOrder` |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
@@ -369,6 +370,16 @@ breaks a rule here is a read error, naming the field.
 
 ### Project and settings
 
+- `locations` and `functions` (each left out while empty, kept in id order) are two trees. An entry is `{"id",
+  "parent", "code", "descriptions"}`: `parent` (left out at the top level) is the id of an entry of the same tree, `code`
+  the code of its own level alone (at most 16 characters: `+` or `=`, then at least one character that is not that sign),
+  and `descriptions` (left out while empty) its texts, the first the one shown. The full designation (`+SITE+ROOM+CP1`)
+  is the codes from the top down; it is never stored, so a rename or a move writes one entry. A tree is well formed when
+  every parent is there, none is inside itself, no two entries under one parent have the same code (ignoring case), it is
+  at most 8 levels deep and it holds at most 10,000 entries.
+- `AddDesignation` and `RemoveDesignation` carry `{"location": <entry>}` or `{"function": <entry>}`, `ModifyDesignation`
+  one of those as `before` and as `after`, of the same id. `ModifyProject` carries the trees as they are and is refused
+  when it changes one.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
   built-in `WB`. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).

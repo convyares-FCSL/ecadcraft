@@ -112,7 +112,12 @@
     "reports.list.order_worked_out": "Whole packs of the size the part comes in, for the Qty. Open the list for another size, or type an order of your own.",
     "reports.list.order_own": "Your own",
     "reports.list.order_find": "Qty, or words",
-    "reports.list.order_as_worked_out": "Order as worked out"
+    "reports.list.order_as_worked_out": "Order as worked out",
+    "cmd.designationmove": "Move Function or Location",
+    "checks.which.1_cable": "1 cable",
+    "checks.which.n_cables": "{n} cables",
+    "checks.which.its_enclosure": "its enclosure",
+    "checks.which.what_is_under_it": "what is under it"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -227,7 +232,11 @@
     "reports.list.order_worked_out": "Lots entiers de la taille dans laquelle la pièce est vendue, pour la Qté. Ouvrez la liste pour une autre taille, ou saisissez votre propre commande.",
     "reports.list.order_own": "La vôtre",
     "reports.list.order_find": "Qté, ou texte",
-    "reports.list.order_as_worked_out": "Commander comme calculé"
+    "reports.list.order_as_worked_out": "Commander comme calculé",
+    "checks.which.1_cable": "1 câble",
+    "checks.which.n_cables": "{n} câbles",
+    "checks.which.its_enclosure": "son armoire",
+    "checks.which.what_is_under_it": "ce qui est en dessous"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -342,6 +351,10 @@
     "reports.list.order_worked_out": "Ganze Packungen in der Größe, in der das Teil verkauft wird, für die Menge. In der Liste eine andere Größe wählen oder eine eigene Bestellung eingeben.",
     "reports.list.order_own": "Eigene",
     "reports.list.order_find": "Menge, oder Text",
-    "reports.list.order_as_worked_out": "Wie berechnet bestellen"
+    "reports.list.order_as_worked_out": "Wie berechnet bestellen",
+    "checks.which.1_cable": "1 Kabel",
+    "checks.which.n_cables": "{n} Kabel",
+    "checks.which.its_enclosure": "ihr Schaltschrank",
+    "checks.which.what_is_under_it": "was darunter liegt"
   }
 }

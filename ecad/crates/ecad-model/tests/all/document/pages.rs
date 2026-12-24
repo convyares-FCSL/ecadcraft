@@ -135,18 +135,15 @@ fn location(ids: &mut IdAllocator, code: &str) -> ecad_model::Location {
     ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new(code).unwrap())
 }
 
-/// `ModifyProject` applies, inverts, undoes and replays; a project that is
-/// not as recorded, or a list with a code twice, an id twice or a code without its sign, is
-/// refused and leaves the document as it was.
+/// `ModifyProject` and the ops of the trees apply, undo and replay; a project that is not as recorded is refused and
+/// leaves the document as it was, and so is a `ModifyProject` that changes a tree.
 #[test]
 fn modify_project_applies_inverts_and_refuses() {
     let (mut ledger, page, mut ids) = one_page();
     let cp1 = location(&mut ids, "+CP1");
     let f1 = ecad_model::Function::new(ids.fresh(), ecad_model::ListCode::new("=F1").unwrap());
     let after = ecad_model::Project { locations: vec![cp1.clone()], functions: vec![f1], location: Some(cp1.id), ..Default::default() };
-    let op = Op::ModifyProject { before: ecad_model::Project::default(), after: after.clone() };
-    assert_eq!(op.inverse(), Op::ModifyProject { before: after.clone(), after: ecad_model::Project::default() });
-    ledger.commit(Author::User, "lists", vec![op]).unwrap();
+    ledger.commit(Author::User, "lists", Op::of_project(&ecad_model::Project::default(), &after)).unwrap();
     assert_eq!(*ledger.document().project(), after);
     // A page refers to the entry by id.
     let mut p = ledger.document().pages()[&page].clone();
@@ -161,12 +158,10 @@ fn modify_project_applies_inverts_and_refuses() {
 
     let snapshot = ledger.document().clone();
     let now = snapshot.project().clone();
-    let with = |l: Vec<ecad_model::Location>| ecad_model::Project { locations: l, ..now.clone() };
+    let more = ecad_model::Project { locations: vec![cp1.clone(), location(&mut ids, "+CP2")], ..now.clone() };
     let cases: Vec<(&str, Op)> = vec![
         ("before differs", Op::ModifyProject { before: ecad_model::Project::default(), after: now.clone() }),
-        ("a code twice", Op::ModifyProject { before: now.clone(), after: with(vec![cp1.clone(), location(&mut ids, "+cp1")]) }),
-        ("an id twice", Op::ModifyProject { before: now.clone(), after: with(vec![cp1.clone(), cp1.clone()]) }),
-        ("no sign", Op::ModifyProject { before: now.clone(), after: with(vec![location(&mut ids, "CP2")]) }),
+        ("a list in a project op", Op::ModifyProject { before: now.clone(), after: more }),
     ];
     for (what, op) in cases {
         let e = ledger.commit(Author::User, what, vec![op]).unwrap_err();
@@ -207,12 +202,13 @@ fn a_project_record_is_strict() {
         format!(r#"{{"locations":[{{"id":"{id}","code":"+ABCDEFGHIJKLMNOPQ"}}]}}"#),
         format!("{{\"functions\":[{{\"id\":\"{id}\",\"code\":\"=F\u{202E}1\"}}]}}"),
         r#"{"locations":[{"id":"xyz","code":"+CP1"}]}"#.to_string(),
+        format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","tag":"P1"}}]}}"#),
         r#"{"sites":[]}"#.to_string(),
     ];
     for text in &bad {
         assert!(serde_json::from_str::<ecad_model::Project>(text).is_err(), "{text}");
     }
-    let text = format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","tag":"P1","descriptions":["Main","Left"]}}],"location":"{id}"}}"#);
+    let text = format!(r#"{{"locations":[{{"id":"{id}","code":"+CP1","descriptions":["Main","Left"]}}],"location":"{id}"}}"#);
     let p: ecad_model::Project = serde_json::from_str(&text).unwrap();
     assert_eq!(p.locations[0].descriptions.len(), 2);
     assert_eq!(serde_json::to_string(&p).unwrap(), text);

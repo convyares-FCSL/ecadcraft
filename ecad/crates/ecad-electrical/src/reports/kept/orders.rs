@@ -9,8 +9,8 @@ impl ReportModels {
     /// Copy the orders, and the ids their groups are stored as, from `doc`.
     pub(super) fn set_orders(&mut self, doc: &Document) {
         self.orders = doc.bom_orders().clone();
-        self.location_ids = doc.project().locations.iter().map(|l| (l.code.to_string(), l.id)).collect();
-        self.function_ids = doc.project().functions.iter().map(|f| (f.code.to_string(), f.id)).collect();
+        self.location_ids = doc.project().locations.iter().filter_map(|l| Some((doc.project().location_designation(l.id)?, l.id))).collect();
+        self.function_ids = doc.project().functions.iter().filter_map(|f| Some((doc.project().function_designation(f.id)?, f.id))).collect();
     }
 
     /// The group of the BOM by location at `code` (`None`: no location).

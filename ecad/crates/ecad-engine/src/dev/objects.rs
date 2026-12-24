@@ -95,6 +95,9 @@ pub fn op_view(op: &Op) -> OpView {
             before.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
             after.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
         ),
+        Op::AddDesignation(e) => (None, val(e)),
+        Op::RemoveDesignation(e) => (val(e), None),
+        Op::ModifyDesignation { before, after } => (val(before), val(after)),
         Op::ModifyProject { before, after } => (val(before), val(after)),
         Op::AddDeviceLink { link, .. } => (None, val(link)),
         Op::RemoveDeviceLink { link, .. } => (val(link), None),
@@ -213,6 +216,8 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         }),
         Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => out.push(ObjectId::Definition(*id)),
         Op::SetProjectSettings { .. } | Op::ModifyProject { .. } => out.push(ObjectId::Settings),
+        // A location or function is the project's own data, like its defaults.
+        Op::AddDesignation(_) | Op::RemoveDesignation(_) | Op::ModifyDesignation { .. } => out.push(ObjectId::Settings),
         // A device link shows in the history of both devices it joins.
         Op::AddDeviceLink { link, .. } | Op::RemoveDeviceLink { link, .. } => {
             out.push(ObjectId::Device(link.a));
@@ -489,7 +494,7 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
 
 /// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`.
 pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
-    let at = doc.project().location(e.location).map_or_else(|| e.location.short(), |l| l.code.to_string());
+    let at = doc.project().location_designation(e.location).unwrap_or_else(|| e.location.short());
     format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
 }
 
@@ -497,8 +502,8 @@ pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> Stri
 /// 36 devices · built from 9f2c…`.
 pub(crate) fn underlay_label(doc: &Document, u: &ecad_model::Underlay) -> String {
     let mut parts = vec![format!("underlay on page {}", ecad_model::document::book::page_number(doc, u.page))];
-    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location(e.location)) {
-        parts.push(at.code.to_string());
+    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location_designation(e.location)) {
+        parts.push(at);
     }
     parts.push(u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string));
     let scale = if (u.scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / u.scale) };

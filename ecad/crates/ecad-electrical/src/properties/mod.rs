@@ -288,7 +288,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
 /// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
 fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
     crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.code, e.description.unwrap_or_default())).unzip())
+        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.designation, e.description.unwrap_or_default())).unzip())
         .unwrap_or_default()
 }
 

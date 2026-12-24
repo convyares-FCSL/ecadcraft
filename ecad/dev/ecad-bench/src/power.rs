@@ -86,7 +86,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
             let point = ecad_electrical::circuits::load_tree::sources(doc)
                 .first()
                 .and_then(|(k, _)| doc.connection_points_of(k.device).find_map(|(_, x)| x.label.as_ref().map(|l| (k.device, l.to_string(), x.role))));
-            let mut codes: Vec<String> = doc.project().locations.iter().take(2).map(|l| l.code.to_string()).collect();
+            let mut codes: Vec<String> = doc.project().locations.iter().take(2).filter_map(|l| doc.project().location_designation(l.id)).collect();
             if codes.len() < 2 {
                 codes = vec!["BENCH1".into(), "BENCH2".into()];
             }

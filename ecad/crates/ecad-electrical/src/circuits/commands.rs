@@ -284,7 +284,7 @@ pub(crate) fn check_temperature(text: &str) -> Result<String, CmdError> {
 pub(crate) fn plan_temperature(doc: &Document, typed: &str, after: Option<&str>) -> Result<PanelTemperature, CmdError> {
     // `location` is a code (or an entry key); boxes store the entry's key.
     let entry = crate::locations::designations::find(doc, crate::locations::designations::Aspect::Location, typed);
-    let loc = entry.as_ref().map_or_else(|| typed.to_string(), |e| e.code.clone());
+    let loc = entry.as_ref().map_or_else(|| typed.to_string(), |e| e.designation.clone());
     let boxes: Vec<ecad_model::AidId> = match &entry {
         None => Vec::new(),
         Some(e) => doc

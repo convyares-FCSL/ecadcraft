@@ -181,6 +181,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "designationadd",
     "designationedit",
     "designationmerge",
+    "designationmove",
     "designationremove",
     "conflicts",
     "functionbox",

@@ -345,9 +345,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
         if !keep_project_key(crate::document::project::REVISIONS_KEY) {
             target.revisions = from.project.revisions.clone();
         }
-        if from.project != target {
-            changes.push(Op::ModifyProject { before: from.project.clone(), after: target });
-        }
+        changes.extend(Op::of_project(&from.project, &target));
         if from.settings != to.settings {
             changes.push(Op::SetProjectSettings { before: from.settings.clone(), after: to.settings.clone() });
         }
@@ -498,6 +496,7 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
                 StyleRef::Builtin(w) => ("style", w.bytes().fold(0u128, |h, b| h.wrapping_mul(31).wrapping_add(u128::from(b)))),
             },
             Op::SetProjectSettings { .. } => ("settings", 0),
+            Op::AddDesignation(e) | Op::RemoveDesignation(e) | Op::ModifyDesignation { after: e, .. } => ("designation", e.raw_id()),
             Op::ModifyProject { .. } => ("project", 0),
             Op::AddDeviceLink { id, .. } | Op::RemoveDeviceLink { id, .. } => ("device link", id.0),
             Op::NameVersion { .. } | Op::UnnameVersion { .. } => continue,

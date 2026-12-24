@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::{
-    Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, Device, Folder, Form, IdAllocator, Item, ItemKind, Layer, LayerId,
-    Ledger, LengthUnit, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation, StandardHeader, Style, StyleLayer,
-    StyleRecord, StyleRef, Subject, SymbolInstance, Wire,
+    Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Folder, Form, IdAllocator, Item, ItemKind,
+    Layer, LayerId, Ledger, LengthUnit, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation, StandardHeader,
+    Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Wire,
 };
 use serde_json::{Value, json};
 
@@ -260,16 +260,20 @@ EOF
     let mut project_after = project_before.clone();
     project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListCode::new("+CP1").unwrap()));
     project_after.locations.push(ecad_model::Location::new(cp2, ecad_model::ListCode::new("+CP2").unwrap()));
+    project_after.locations.push(ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+SPARE").unwrap()));
     ledger
         .commit(
             Author::User,
             "panel",
-            vec![
-                Op::ModifyProject { before: project_before, after: project_after },
-                Op::CreateEnclosure { id: enclosure, enclosure: box_at(cp1) },
-                Op::CreatePanelItem { id: panel_rail, item: din(500.0) },
-                Op::CreateUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
-            ],
+            [
+                Op::of_project(&project_before, &project_after),
+                vec![
+                    Op::CreateEnclosure { id: enclosure, enclosure: box_at(cp1) },
+                    Op::CreatePanelItem { id: panel_rail, item: din(500.0) },
+                    Op::CreateUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
+                ],
+            ]
+            .concat(),
         )
         .unwrap();
     let moved = line(page, layer, 7.0);
@@ -282,6 +286,8 @@ EOF
         origin: None,
     };
     let lists = ledger.document().project().clone();
+    let spare = lists.locations.iter().find(|l| l.id != cp1 && l.id != cp2).cloned().unwrap();
+    let cp9 = ecad_model::Location { parent: Some(cp1), ..ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP9").unwrap()) };
     let ops = vec![
         Op::AddPage { id: ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: page, page: page_v.clone(), index: 0 },
@@ -397,15 +403,14 @@ EOF
                 typed_for: ecad_model::objects::bom::Total::new(8000),
             }),
         ),
-        // The project's lists changed.
-        Op::ModifyProject {
-            before: lists.clone(),
-            after: ecad_model::Project {
-                locations: [lists.locations.clone(), vec![ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP9").unwrap())]]
-                    .concat(),
-                ..lists.clone()
-            },
+        // A location added under another, one moved under another, one taken out; and the project's default.
+        Op::AddDesignation(DesignationEntry::Location(cp9)),
+        Op::ModifyDesignation {
+            before: DesignationEntry::Location(spare.clone()),
+            after: DesignationEntry::Location(ecad_model::Location { parent: Some(cp1), ..spare.clone() }),
         },
+        Op::RemoveDesignation(DesignationEntry::Location(spare)),
+        Op::ModifyProject { before: lists.clone(), after: ecad_model::Project { location: Some(cp1), ..lists.clone() } },
         // A link made and one removed.
         Op::AddDeviceLink { id: ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..link_v } },
         Op::RemoveDeviceLink { id: link, link: link_v },

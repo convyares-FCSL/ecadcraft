@@ -859,16 +859,19 @@ impl Scope {
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
             Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
-            // The project's default context for every device (rare);
-            // the list's codes for the objects storing that entry, and the duplicate rows.
+            // The project's default context for every device (rare).
             Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, default_key};
+                use crate::locations::designations::{Aspect, default_key};
+                if Aspect::ALL.into_iter().any(|a| default_key(before, a) != default_key(after, a)) {
+                    self.relocate = true;
+                    self.devices.extend(doc.devices().keys().copied());
+                }
+            }
+            // The objects storing an entry that reads otherwise, and the duplicate rows.
+            Effect::Designation { .. } => {
+                use crate::locations::designations::{Aspect, changed_entries};
                 for a in Aspect::ALL {
-                    if default_key(before, a) != default_key(after, a) {
-                        self.relocate = true;
-                        self.devices.extend(doc.devices().keys().copied());
-                    }
-                    let changed = changed_codes(before, after, a);
+                    let changed = changed_entries(doc, effect, a);
                     if !changed.is_empty() {
                         self.relocate = true;
                         self.designations = true;

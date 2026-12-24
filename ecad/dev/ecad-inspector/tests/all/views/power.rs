@@ -66,31 +66,38 @@ fn power_values_are_shown_raw_and_readable() {
     l.commit(
         Author::User,
         "power",
-        vec![
-            Op::ModifyProject { before: project_before, after: project_after },
-            Op::CreateDevice {
-                id: g,
-                device: Device { datasheet: Box::new(Datasheet { power, ..Datasheet::default() }), has_polarity: Some(false), ..Device::default() },
-            },
-            Op::SetProjectSettings { before: settings_before, after: settings_after },
-            Op::CreateEnclosure { id: e, enclosure },
-            Op::SetStyle {
-                layer: StyleLayer::Project,
-                catalogue: StyleCatalogue::HeatTransfer,
-                id: StyleRef::builtin("steel").unwrap(),
-                before: None,
-                after: Some(StyleRecord::new(
-                    "Test steel (made up)",
-                    StyleBody::HeatTransfer(HeatTransferEntry { k: Some(5.5), source: Some(Text::new("made up").unwrap()) }),
-                )),
-            },
-            Op::AddConnectionPoint { id: t, connection_point: point.clone() },
-            Op::ModifyConnectionPoint {
-                id: t,
-                before: point.clone(),
-                after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), ..point },
-            },
-        ],
+        [
+            Op::of_project(&project_before, &project_after),
+            vec![
+                Op::CreateDevice {
+                    id: g,
+                    device: Device {
+                        datasheet: Box::new(Datasheet { power, ..Datasheet::default() }),
+                        has_polarity: Some(false),
+                        ..Device::default()
+                    },
+                },
+                Op::SetProjectSettings { before: settings_before, after: settings_after },
+                Op::CreateEnclosure { id: e, enclosure },
+                Op::SetStyle {
+                    layer: StyleLayer::Project,
+                    catalogue: StyleCatalogue::HeatTransfer,
+                    id: StyleRef::builtin("steel").unwrap(),
+                    before: None,
+                    after: Some(StyleRecord::new(
+                        "Test steel (made up)",
+                        StyleBody::HeatTransfer(HeatTransferEntry { k: Some(5.5), source: Some(Text::new("made up").unwrap()) }),
+                    )),
+                },
+                Op::AddConnectionPoint { id: t, connection_point: point.clone() },
+                Op::ModifyConnectionPoint {
+                    id: t,
+                    before: point.clone(),
+                    after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), ..point },
+                },
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     let path = written(&dir, &l);

@@ -1,11 +1,9 @@
 //! Devices ▸ Structure: the project's locations (`+CP1`) and functions (`=PUMP`), each list a panel on the
-//! backdrop, side by side. A code and a description are typed in their cells (a rename updates the drawing
-//! at once; `u` undoes it); Add, Remove, Remove unused and Merge are the ribbon's, and act on the list last
+//! backdrop, side by side. An entry shows its full designation, the entries under it after it. Its code and its description are
+//! typed in their cells (a rename updates the drawing at once; `u` undoes it); Add, Remove, Remove unused and Merge are the ribbon's, and act on the list last
 //! clicked in. Each list has its own search, and a right-click on an entry offers Make default, Merge into…,
 //! Show devices (Devices, searched for its code) and Remove. Properties shows the picked entry: what it is, its
 //! enclosure (a location), and what has it.
-//!
-//! The lists are flat: an entry inside another is not kept by the project.
 //!
 //! **Update map:** the rows are Settings' own kept copy ([`crate::settings::designations::rows`]), read again
 //! only after a commit that could change them; a location's enclosure is read when the change count moves.
@@ -47,7 +45,7 @@ pub(crate) struct List {
     cols: Vec<Column>,
     pub(crate) rows: Vec<DesignationRow>,
     keys: Vec<usize>,
-    /// By code, for locations.
+    /// By full designation, for locations.
     housing: BTreeMap<String, Housing>,
     writable: bool,
 }
@@ -64,9 +62,9 @@ impl TableSource for List {
         let Some(r) = self.rows.get(k) else { return Cell::Empty };
         let dash = || Cell::Read { text: DASH.into(), go: false };
         let typed = |text: String| if self.writable { Cell::Input(text) } else { Cell::Read { text, go: false } };
-        let h = self.housing.get(&r.code);
+        let h = self.housing.get(&r.designation);
         match col {
-            CODE => typed(r.code.clone()),
+            CODE => typed(r.designation.clone()),
             DESCRIPTION => typed(r.description.clone().unwrap_or_default()),
             DEVICES => Cell::Number(r.devices as f64, ""),
             PAGES => Cell::Number(r.pages as f64, ""),
@@ -154,11 +152,11 @@ impl Default for StructureView {
             lists: [
                 List {
                     cols: vec![
-                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 110.0),
-                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 160.0),
+                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 160.0),
+                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 130.0),
                         read(DEVICES, ecad_text_macros::en!("devices.panel.devices"), Width::Initial(70.0)),
                         read(PAGES, ecad_text_macros::en!("developer.debugger.pages"), Width::Initial(60.0)),
-                        read(ENCLOSURE, ecad_text_macros::en!("inspector.panel_page.enclosure"), Width::Initial(130.0)),
+                        read(ENCLOSURE, ecad_text_macros::en!("inspector.panel_page.enclosure"), Width::Initial(120.0)),
                         read(LAYOUT, ecad_text_macros::en!("devices.structure.layout_page"), Width::Initial(90.0)),
                         read(USED, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
@@ -166,8 +164,8 @@ impl Default for StructureView {
                 },
                 List {
                     cols: vec![
-                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 110.0),
-                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 220.0),
+                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 160.0),
+                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 180.0),
                         read(DEVICES, ecad_text_macros::en!("devices.panel.devices"), Width::Initial(80.0)),
                         read(PAGES, ecad_text_macros::en!("developer.debugger.pages"), Width::Initial(70.0)),
                         read(USED, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
@@ -303,11 +301,11 @@ impl App {
                 }
                 None
             }
-            StructureRun::Remove => v
-                .picked()
-                .and_then(|(a, r)| line::<Designationremove>(&RemoveParams { aspect: Some(a), key: Some(r.key.clone()), code: None, unused: None })),
+            StructureRun::Remove => v.picked().and_then(|(a, r)| {
+                line::<Designationremove>(&RemoveParams { aspect: Some(a), key: Some(r.key.clone()), code: None, children: None, unused: None })
+            }),
             StructureRun::RemoveUnused => {
-                line::<Designationremove>(&RemoveParams { aspect: Some(ASPECTS[v.focus]), key: None, code: None, unused: Some(true) })
+                line::<Designationremove>(&RemoveParams { aspect: Some(ASPECTS[v.focus]), key: None, code: None, children: None, unused: Some(true) })
             }
         };
         if let Some(l) = ask {
@@ -409,7 +407,7 @@ impl App {
                         let (words, buf) = match typing {
                             Typing::Add(_, buf) => (ecad_text_macros::tr!("devices.structure.new_code_then_enter").to_string(), buf),
                             Typing::Merge(_, key, buf) => {
-                                let from = v.lists[i].rows.iter().find(|r| r.key == *key).map_or_else(String::new, |r| r.code.clone());
+                                let from = v.lists[i].rows.iter().find(|r| r.key == *key).map_or_else(String::new, |r| r.designation.clone());
                                 (
                                     format!(
                                         "{} {from} {}",
@@ -440,7 +438,12 @@ impl App {
                         let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                         match v.typing.take() {
                             Some(Typing::Add(a, buf)) if enter && !buf.trim().is_empty() => {
-                                asks.extend(line::<Designationadd>(&AddParams { aspect: a, code: buf.trim().to_string(), description: None }));
+                                asks.extend(line::<Designationadd>(&AddParams {
+                                    aspect: a,
+                                    code: buf.trim().to_string(),
+                                    parent: None,
+                                    description: None,
+                                }));
                             }
                             Some(Typing::Merge(a, from, buf)) if enter && !buf.trim().is_empty() => {
                                 asks.extend(line::<Designationmerge>(&MergeParams { aspect: a, from, into: buf.trim().to_string() }));
@@ -463,7 +466,7 @@ impl App {
                                     v.focus = i;
                                     let Some(r) = v.lists[i].rows.get(key) else { continue };
                                     let typed = value.trim().to_string();
-                                    if col == CODE && !typed.is_empty() && typed != r.code {
+                                    if col == CODE && !typed.is_empty() && typed != r.designation {
                                         asks.extend(line::<Designationedit>(&EditParams { code: Some(typed), ..edit(a, &r.key) }));
                                     } else if col == DESCRIPTION && typed != r.description.clone().unwrap_or_default() {
                                         let description = Some(Some(typed).filter(|d| !d.is_empty()));
@@ -474,7 +477,7 @@ impl App {
                                     go = v.lists[i]
                                         .rows
                                         .get(key)
-                                        .and_then(|r| v.lists[i].housing.get(&r.code))
+                                        .and_then(|r| v.lists[i].housing.get(&r.designation))
                                         .and_then(|h| h.page.as_ref().map(|p| p.0));
                                 }
                                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
@@ -488,8 +491,12 @@ impl App {
                             match item {
                                 MAKE_DEFAULT => {
                                     let p = match a {
-                                        Aspect::Location => ProjectpropsParams { location: Some(Some(r.code)), ..ProjectpropsParams::default() },
-                                        Aspect::Function => ProjectpropsParams { function: Some(Some(r.code)), ..ProjectpropsParams::default() },
+                                        Aspect::Location => {
+                                            ProjectpropsParams { location: Some(Some(r.designation)), ..ProjectpropsParams::default() }
+                                        }
+                                        Aspect::Function => {
+                                            ProjectpropsParams { function: Some(Some(r.designation)), ..ProjectpropsParams::default() }
+                                        }
                                     };
                                     asks.extend(line::<Projectprops>(&p));
                                 }
@@ -497,11 +504,12 @@ impl App {
                                     v.typing = Some(Typing::Merge(a, r.key, String::new()));
                                     v.focus_entry = true;
                                 }
-                                SHOW_DEVICES => show = Some(r.code),
+                                SHOW_DEVICES => show = Some(r.designation),
                                 REMOVE => asks.extend(line::<Designationremove>(&RemoveParams {
                                     aspect: Some(a),
                                     key: Some(r.key),
                                     code: None,
+                                    children: None,
                                     unused: None,
                                 })),
                                 _ => {}
@@ -546,12 +554,12 @@ impl App {
             title: ecad_text_macros::tr!("cables.editor.identity"),
             hint: ecad_text_macros::tr!("plc.detail.set_in_the_table").into(),
             props: vec![
-                set(ecad_text_macros::en!("settings.designations.code"), r.code.clone(), "").bold(),
+                set(ecad_text_macros::en!("settings.designations.code"), r.designation.clone(), "").bold(),
                 set(ecad_text_macros::en!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
             ],
             ..Section::default()
         }];
-        let housing = v.lists[0].housing.get(&r.code).filter(|_| a == Aspect::Location);
+        let housing = v.lists[0].housing.get(&r.designation).filter(|_| a == Aspect::Location);
         if a == Aspect::Location {
             sections.push(Section {
                 title: ecad_text_macros::tr!("inspector.panel_page.enclosure"),
@@ -575,8 +583,8 @@ impl App {
             .iter()
             .filter_map(|k| self.panel.devices.source.row(*k))
             .filter(|d| match a {
-                Aspect::Location => d.location.split_whitespace().next() == Some(r.code.as_str()),
-                Aspect::Function => d.entry.properties.get(5).cloned().flatten().is_some_and(|f| f == r.code),
+                Aspect::Location => d.location.split_whitespace().next() == Some(r.designation.as_str()),
+                Aspect::Function => d.entry.properties.get(5).cloned().flatten().is_some_and(|f| f == r.designation),
             })
             .filter_map(|d| d.entry.shown())
             .collect();
@@ -593,7 +601,7 @@ impl App {
         });
         Some(Detail {
             group: true,
-            title: r.code.clone(),
+            title: r.designation.clone(),
             subtitle: kind_line(kind, &[r.description.as_deref().unwrap_or(""), &devices]),
             go: housing
                 .and_then(|h| h.page.as_ref())
