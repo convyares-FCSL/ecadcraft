@@ -238,10 +238,9 @@ fn op(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
         "row" => store(s).and_then(|st| row(st, req)),
         "check_chain" => match s.chain() {
             Some(c) => Ok(report_json(c)),
-            None => Err(s
-                .problem()
-                .cloned()
-                .unwrap_or_else(|| Problem::new("unavailable", "The chain was not checked.", "Open a version 2 project file."))),
+            None => {
+                Err(s.problem().cloned().unwrap_or_else(|| Problem::new("unavailable", "The chain was not checked.", "Open a `.ecad` project file.")))
+            }
         },
         "invariants" => model(s).map(|o| invariants(&o.doc)),
         "verify" => Ok(verify_json(&s.verify())),
@@ -257,7 +256,7 @@ fn store(s: &dyn Source) -> Result<&Store, Problem> {
     s.store().ok_or_else(|| {
         s.problem()
             .cloned()
-            .unwrap_or_else(|| Problem::new("unavailable", "The file has no tables this build reads.", "Open a version 2 project file."))
+            .unwrap_or_else(|| Problem::new("unavailable", "The file has no tables this build reads.", "Open a `.ecad` project file."))
     })
 }
 

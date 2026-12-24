@@ -335,6 +335,37 @@ fn open_reopens_a_saved_project_with_its_history() {
     assert!(t2.notice().unwrap_or_default().contains("could not be opened"));
 }
 
+/// A file of another version: the Open dialog, Home's list and starting with the file each say so, and nothing opens.
+#[test]
+fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
+    let d = TempDir::new("other-version");
+    let path = d.path("old.ecad");
+    let mut t = new_app(None);
+    edit(&mut t);
+    save_via_dialog(&mut t, &path);
+    t.close_project();
+    let older = ecad_file::SCHEMA_VERSION - 1;
+    {
+        let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
+        let mut w = store.writer().unwrap();
+        w.set_meta("schema_version", &serde_json::json!(older)).unwrap();
+        w.commit().unwrap();
+    }
+    let bytes = std::fs::read(&path).unwrap();
+    let want = format!("an older ECAD in file version {older}");
+    t.request_open();
+    t.set_dialog_path(&path);
+    t.confirm_dialog();
+    assert!(t.dialog().unwrap().2.unwrap_or_default().contains(&want));
+    t.cancel_dialog();
+    t.open_project_in_background(&path);
+    assert!(!t.wait_opened(std::time::Duration::from_secs(20)));
+    assert!(t.notice().unwrap_or_default().contains(&want), "{:?}", t.notice());
+    let t2 = App::with_file(None, &path).unwrap();
+    assert!(!t2.project_open() && t2.notice().unwrap_or_default().contains(&want), "{:?}", t2.notice());
+    assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
+}
+
 #[test]
 fn a_second_window_on_the_same_file_is_read_only() {
     let d = TempDir::new("second");

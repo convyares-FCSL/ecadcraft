@@ -174,8 +174,7 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
             return Err(format!("tier {}: the lean and churned histories end in different documents", tier.name));
         }
         for g in [&lean, &churned] {
-            // Written straight in the version 2 format the app opens; an earlier file there (a
-            // stale one from an older build included) is replaced, never converted.
+            // Written straight in the format the app opens; an earlier file there is replaced.
             let path = project_file(folder, tier, g.variant);
             measure::claim(&path)?;
             eprintln!("{} {}: writing {}…", tier.name, g.variant.name(), path.display());

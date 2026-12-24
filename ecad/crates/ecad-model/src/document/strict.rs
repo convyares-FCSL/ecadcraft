@@ -62,8 +62,7 @@ pub enum UnknownWord {
     },
     /// A property bag holds `key`, which became a struct field ([`crate::naming::keys::RESERVED`]).
     ReservedKey { place: WordPlace, key: String },
-    /// The file's `meta` table holds a name this build does not read (pre-v1: no forward
-    /// compatibility, so it is not ignored). Its place is [`WordPlace::File`].
+    /// The file's `meta` table holds a name this build does not read (it is not ignored). Its place is [`WordPlace::File`].
     MetaName { name: String },
 }
 

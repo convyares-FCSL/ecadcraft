@@ -558,8 +558,7 @@ pub enum LengthUnit {
 }
 
 /// Project settings. `tag_padding` and `tag_prefixes` are
-/// left out while they hold their defaults, so a project that never changes them is written
-/// exactly as before; a file that sets them is refused by older builds.
+/// left out while they hold their defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectSettings {
@@ -577,8 +576,7 @@ pub struct ProjectSettings {
     /// The busbar tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
-    /// Wire numbering and potential defaults: left out at its default, so a
-    /// project that never changes them is written exactly as before.
+    /// Wire numbering and potential defaults: left out at its default.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
     pub wiring: WiringSettings,
     /// Written only when the project chose a sheet.
@@ -847,7 +845,7 @@ pub enum TxKind {
     Undo(TxId),
     Redo(TxId),
     /// A merge: `{"merge": {"source": hex, "source_head": {seq, chain},
-    /// "ancestor": {branch, seq, chain}}}`. An older reader refuses the unknown kind.
+    /// "ancestor": {branch, seq, chain}}}`.
     Merge(MergeKind),
 }
 

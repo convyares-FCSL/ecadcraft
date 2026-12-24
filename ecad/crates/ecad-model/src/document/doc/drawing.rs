@@ -336,7 +336,7 @@ pub enum Primitive {
     },
     /// Single-line text in the standard style. `at` is its alignment point: the left end of the
     /// baseline unless `halign`/`valign` say otherwise (both are left out of the
-    /// file at left/baseline, so older files read and save the same).
+    /// file at left/baseline).
     Text {
         at: Pt,
         height: f64,

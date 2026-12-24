@@ -1,4 +1,4 @@
-//! The logical schema of container version 2: the redb tables, their keys and the
+//! The logical schema of a project file: the redb tables, their keys and the
 //! records stored in them.
 //!
 //! - Integers in keys are big-endian, so key order is numeric order.
@@ -40,9 +40,8 @@ pub(crate) const FORMAT_PROJECT: &str = "ecad-project";
 pub const CONTAINER_VERSION: u64 = 2;
 /// `meta.codec`: rows and chunks are JSON, compressed (`bin/1` later).
 pub const CODEC: &str = "json/1";
-/// The `meta` names this build reads and writes. Any other name is an unknown word (pre-v1, no
-/// forward compatibility): the project opens read-only, names it and keeps the file
-/// as it is. A name this build needs and cannot read is refused.
+/// The `meta` names this build reads and writes. Any other name is an unknown word: the project
+/// opens read-only, names it and keeps the file as it is. A name this build needs and cannot read is refused.
 pub const META_NAMES: [&str; 9] = ["format", "container_version", "schema_version", "codec", "file_id", "writer", "created_ms", "cache", "active"];
 /// The default number of transactions between automatic snapshots.
 pub const DEFAULT_SNAPSHOT_EVERY: u64 = 2_000;
@@ -228,7 +227,7 @@ pub struct Merged {
     pub seq: u64,
 }
 
-/// A `branches` row. Unknown fields are refused (pre-v1: a newer file is refused by its format version).
+/// A `branches` row. Unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BranchRecord {
@@ -286,7 +285,7 @@ pub struct Release {
 }
 
 /// A `versions` row: a point, the hashes of its chunks, and what opening there needs. Unknown
-/// fields are refused (pre-v1: a newer file is refused by its format version).
+/// fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VersionRecord {
@@ -363,7 +362,7 @@ impl MergeRow {
 }
 
 /// `meta.cache`: the snapshot policy and, per branch, the latest snapshot.
-/// Unknown fields are refused (pre-v1: a newer file is refused by its format version).
+/// Unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cache {
@@ -380,7 +379,7 @@ impl Default for Cache {
 }
 
 /// Which `versions` row holds a snapshot.
-/// Unknown fields are refused (pre-v1: a newer file is refused by its format version).
+/// Unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SnapshotRef {

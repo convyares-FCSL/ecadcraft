@@ -48,8 +48,8 @@ pub struct Measured {
     pub verify_full_checks: usize,
 }
 
-/// Write the generated project `g` straight to a new version 2 file at `path`, replacing any
-/// earlier file there (a stale one from an older build is regenerated, never converted). Its
+/// Write the generated project `g` straight to a new file at `path`, replacing any
+/// earlier file there. Its
 /// history is `g`'s whole ledger, one row per transaction with the default snapshot interval, as
 /// the app's first save writes it.
 ///

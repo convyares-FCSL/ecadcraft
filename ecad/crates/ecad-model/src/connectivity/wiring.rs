@@ -1116,7 +1116,7 @@ pub(crate) fn unnumbered(doc: &Document, c: WireId) -> bool {
     doc.wires.get(&c).is_some_and(|x| x.number.is_none())
 }
 
-/// How many nets with conductors carry no number at all (projects saved before numbering existed).
+/// How many nets with conductors carry no number at all.
 pub fn unnumbered_nets(doc: &Document) -> usize {
     doc.connectivity().nets().filter(|(_, n)| !n.wires.is_empty() && n.numbers.is_empty() && !units(doc, n).is_empty()).count()
 }
