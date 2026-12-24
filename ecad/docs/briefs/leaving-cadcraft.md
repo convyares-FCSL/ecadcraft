@@ -192,7 +192,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. **Done** | no |
 | B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. **Done** | no |
 | B2 | **Picking:** a click, a window, a fence, a polygon. A placed symbol and a text are picked by what is drawn. **Done** | no |
-| C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts | no |
+| C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts. **Done** | no |
 | D | **Commands in use today** (list below) | no |
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. **Done** | no |
 | F | **Commands to add,** agreed in section 3 | no; their ribbon buttons come in step 6 |
@@ -228,6 +228,20 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 - **Where our picking differs from CADCraft's, agreed:** a text is picked in the box it is drawn in, turned with it, not in
   one guessed from its number of letters; a turned symbol is inside a window when what it draws is, not when an upright
   box round it is; and a polyline of one corner, which draws nothing, can't be selected.
+- **Where our session differs from CADCraft's, agreed:** while a window or a polygon is picked, the prompt text asks for its
+  next point; `line` with one point says it needs two different ones; and a line from a tangent or perpendicular start
+  takes a typed `@distance<angle` the same way as any other point.
+- **Left out of the session, Carl to say:** object tracking (the dotted alignment lines, on today, about 900 lines) and
+  typed point helpers (`mid` and other snaps by name, FROM, the middle of two points, `.x` and `.y`). Neither is on the
+  list of commands below.
+- **Where our commands differ from CADCraft's, to show Carl:**
+  - ROTATE and SCALE with Reference and Points show the shapes following the cursor, where CADCraft shows only a line.
+  - STRETCH selects like every other command: groups go together, and the window is the page view's own.
+  - What is copied can be pasted in every drawing open in the program. Pasting into another program's window passes the
+    shapes as DXF text, so it comes with the DXF writer in piece H.
+  - RECTANG has no Elevation and Thickness, which a flat page has no place for. A value it can't use is asked for again.
+  - REVCLOUD asks for one arc length. CADCraft asks for a longest one too, and does nothing with it.
+  - TEXT does not offer Align and Fit, which need two points and are asked for one, nor Style, which does nothing.
 - **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
   Arial) before an East Asian one. A small letter on the screen may keep another point of a curve, less than a quarter
   of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is

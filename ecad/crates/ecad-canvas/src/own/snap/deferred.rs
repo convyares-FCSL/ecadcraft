@@ -40,7 +40,7 @@ impl SnapCurve {
     }
     /// Points on the curve whose perpendicular passes through `p`; `picked` is where the curve
     /// was picked, kept when `p` is the center of a circle or arc (every radius is perpendicular).
-    pub(super) fn perpendiculars(&self, p: Vec2, picked: Vec2) -> Vec<Vec2> {
+    pub(in crate::own) fn perpendiculars(&self, p: Vec2, picked: Vec2) -> Vec<Vec2> {
         match self {
             SnapCurve::Circle { center, radius } | SnapCurve::Arc { center, radius, .. } => {
                 let u = (p - *center).normalized();

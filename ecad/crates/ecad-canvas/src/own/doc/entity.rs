@@ -133,6 +133,25 @@ impl Entity {
     pub fn new(handle: Handle, kind: EntityKind) -> Self {
         Entity { handle, common: Common::default(), kind }
     }
+
+    /// Whether every number in it is one: none infinite or undefined.
+    pub fn is_finite(&self) -> bool {
+        let p3 = |p: &Vec3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
+        let all = |numbers: &[f64]| numbers.iter().all(|n| n.is_finite());
+        let vertex = |v: &PolyVertex| v.p.is_finite() && all(&[v.bulge, v.start_width, v.end_width]);
+        self.common.ltscale.is_finite()
+            && match &self.kind {
+                EntityKind::Line(l) => p3(&l.a) && p3(&l.b),
+                EntityKind::Point(p) => p3(&p.p) && p.angle.is_finite(),
+                EntityKind::Circle(c) => p3(&c.center) && c.radius.is_finite(),
+                EntityKind::Arc(a) => p3(&a.center) && all(&[a.radius, a.start, a.end]),
+                EntityKind::LwPolyline(p) => p.const_width.is_finite() && p.vertices.iter().all(vertex),
+                EntityKind::Text(t) => p3(&t.insert) && t.align_pt.as_ref().is_none_or(p3) && all(&[t.height, t.rotation, t.width_factor, t.oblique]),
+                EntityKind::Insert(i) => p3(&i.insert) && p3(&i.scale) && i.rotation.is_finite(),
+                EntityKind::Solid(s) => s.corners.iter().all(p3),
+                EntityKind::Wipeout(w) => w.boundary.iter().all(|p| p.is_finite()),
+            }
+    }
 }
 
 /// A straight line.

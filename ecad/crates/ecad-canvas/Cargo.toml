@@ -22,6 +22,7 @@ cadcraft-engine = { path = "../../../crates/engine" }
 cadcraft-ui-egui = { path = "../../../crates/ui-egui", optional = true }
 # Our own canvas (`own`).
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 # Fonts: finding, outlines and shaping. skrifa, harfrust and unicode-bidi are the versions it uses, for what its own
 # functions take and give.
@@ -35,6 +36,5 @@ tiny-skia = { workspace = true }
 craft-image-codecs = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 # This crate's own tests compare with CADCraft.
 ecad-canvas = { path = ".", features = ["compare"] }

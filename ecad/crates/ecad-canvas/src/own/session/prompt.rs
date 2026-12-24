@@ -1,0 +1,228 @@
+// Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
+//! What a command asks for, what it is given, and the interface of a command that asks.
+
+use serde::Serialize;
+
+use super::{Result, Session};
+use crate::own::doc::{Entity, EntityKind, Handle};
+use crate::own::geom::{Mat3, Vec2};
+use crate::own::snap::Deferred;
+
+/// What a prompt accepts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Accept {
+    pub point: bool,
+    pub number: bool,
+    pub text: bool,
+    pub select: bool,
+    /// Enter means something: it ends the command or takes the default.
+    pub enter: bool,
+}
+
+impl Accept {
+    /// Only one of the options.
+    pub const KEYWORD: Accept = Accept { point: false, number: false, text: false, select: false, enter: true };
+    pub const POINT: Accept = Accept { point: true, ..Accept::KEYWORD };
+    pub const POINT_OR_NUMBER: Accept = Accept { number: true, ..Accept::POINT };
+    pub const NUMBER: Accept = Accept { number: true, ..Accept::KEYWORD };
+    pub const TEXT: Accept = Accept { text: true, ..Accept::KEYWORD };
+    pub const SELECT: Accept = Accept { select: true, ..Accept::POINT };
+
+    /// Only words: what is typed is taken as it stands, spaces included.
+    pub(super) fn only_text(self) -> bool {
+        self.text && !self.point && !self.number
+    }
+}
+
+/// A question of the running command.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prompt {
+    pub message: String,
+    /// The options, their short forms in capitals ("Undo", "eXit").
+    pub keywords: Vec<String>,
+    pub default: Option<String>,
+    pub accept: Accept,
+    /// Where the rubber band starts: a typed distance, ortho and polar go from here.
+    pub base: Option<Vec2>,
+    /// The command can work with a [`Deferred`] snap here; elsewhere one arrives as the point it was picked at.
+    pub deferred: bool,
+    /// The base is a rectangle's first corner, so ortho leaves the opposite one alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub corner: bool,
+    /// A distance from the base is asked for (a radius); a point answers with how far it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distance: bool,
+    /// An angle round the base is asked for.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub angle: bool,
+}
+
+impl Prompt {
+    pub fn new(message: impl Into<String>, accept: Accept) -> Self {
+        Prompt { message: message.into(), accept, ..Default::default() }
+    }
+    pub fn kw(mut self, keywords: &[&str]) -> Self {
+        self.keywords = keywords.iter().map(ToString::to_string).collect();
+        self
+    }
+    pub fn base(mut self, p: Vec2) -> Self {
+        self.base = Some(p);
+        self
+    }
+    pub fn base_opt(mut self, p: Option<Vec2>) -> Self {
+        self.base = p;
+        self
+    }
+    /// `p` is a rectangle's first corner (`corner`).
+    pub fn corner(mut self, p: Vec2) -> Self {
+        self.corner = true;
+        self.base(p)
+    }
+    /// Asks for a distance from the base (`distance`).
+    pub fn distance(mut self) -> Self {
+        self.distance = true;
+        self
+    }
+    /// Asks for an angle round the base (`angle`).
+    pub fn angle(mut self) -> Self {
+        self.angle = true;
+        self
+    }
+    /// Takes deferred snaps (`deferred`).
+    pub fn deferred(mut self) -> Self {
+        self.deferred = true;
+        self
+    }
+    pub fn default(mut self, d: impl Into<String>) -> Self {
+        self.default = Some(d.into());
+        self
+    }
+
+    /// Whether a click here picks shapes: at "Select objects", and where a point picks one ("Select first line"). The
+    /// window shows the pick box there.
+    pub fn picks_objects(&self) -> bool {
+        self.accept.select || (self.accept.point && self.message.starts_with("Select"))
+    }
+
+    /// As the command line shows it: "Specify next point or [Undo/Close] <default>:".
+    pub fn display(&self) -> String {
+        let mut out = self.message.clone();
+        if !self.keywords.is_empty() {
+            out.push_str(self.keyword_lead());
+            out.push_str(&self.keywords.join("/"));
+            out.push(']');
+        }
+        if let Some(d) = &self.default {
+            out.push_str(&format!(" <{d}>"));
+        }
+        out.push(':');
+        out
+    }
+
+    /// What stands between the message and the options. After a question, or a request for an option, they are the
+    /// answers: " [". Otherwise they are other things to do than what is asked: " or [".
+    pub fn keyword_lead(&self) -> &'static str {
+        if self.message.is_empty() {
+            "["
+        } else if self.message.ends_with('?') || self.message.starts_with("Enter an option") {
+            " ["
+        } else {
+            " or ["
+        }
+    }
+
+    /// The option `text` stands for, in any case: the whole word, its capitals, or a start of it that goes past the last
+    /// capital (`LTS` is ltScale, while `L` alone could be several).
+    pub fn match_keyword(&self, text: &str) -> Option<String> {
+        let typed = text.trim().to_ascii_lowercase();
+        if typed.is_empty() {
+            return None;
+        }
+        let capital = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit();
+        let short = |k: &str| {
+            let caps: String = k.chars().filter(|c| capital(*c)).collect();
+            if caps.is_empty() { k.chars().take(1).collect() } else { caps }
+        };
+        let whole = |k: &&String| k.eq_ignore_ascii_case(&typed) || short(k).eq_ignore_ascii_case(&typed);
+        let start = |k: &&String| {
+            let past = k.char_indices().rfind(|(_, c)| capital(*c)).map_or(1, |(i, _)| i + 1);
+            typed.len() >= past && k.to_ascii_lowercase().starts_with(&typed)
+        };
+        self.keywords.iter().find(whole).or_else(|| self.keywords.iter().find(start)).cloned()
+    }
+}
+
+/// An answer to the running command.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Point(Vec2),
+    /// A deferred snap; only a prompt that takes one gets it (`Prompt::deferred`).
+    Deferred(Deferred),
+    Keyword(String),
+    /// Free text, or a number, a distance or an angle the command reads.
+    Text(String),
+    /// Shapes, at a prompt that selects.
+    Pick(Vec<Handle>),
+    Enter,
+    Cancel,
+}
+
+/// What a command does after an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Continue,
+    Done,
+    Cancel,
+}
+
+/// A command that asks for what it needs, one prompt after the other.
+pub trait Interactive: Send {
+    fn name(&self) -> &'static str;
+    fn prompt(&self, s: &Session) -> Prompt;
+    /// An error is shown and the same prompt asked again.
+    fn input(&mut self, s: &mut Session, i: Input) -> Result<Step>;
+    /// Called once at the start; the command may end here (ERASE with shapes already selected).
+    fn begin(&mut self, _s: &mut Session) -> Result<Step> {
+        Ok(Step::Continue)
+    }
+    /// Called when the command is given up (Esc, or another command starts).
+    fn cancelled(&mut self, _s: &mut Session) {}
+    /// The rubber band for the cursor's place, drawn as a new shape would be.
+    fn preview(&self, _s: &Session, _cursor: Vec2) -> Vec<EntityKind> {
+        Vec::new()
+    }
+    /// Shapes shown with a look of their own, under the rubber band.
+    fn preview_objects(&self, _s: &Session, _cursor: Vec2) -> Vec<Entity> {
+        Vec::new()
+    }
+    /// The value the cursor would give, as the prompt asks for it.
+    fn live_value(&self, _s: &Session, _cursor: Vec2) -> Option<String> {
+        None
+    }
+    /// The part of the shape `h` under the cursor that a click would change (TRIM: the piece that goes). `None`: all of it.
+    fn highlight(&self, _s: &Session, _h: Handle, _cursor: Vec2) -> Option<Vec<EntityKind>> {
+        None
+    }
+    /// The text whose new words are asked for: the window can ask for them where it stands.
+    fn editing(&self) -> Option<Handle> {
+        None
+    }
+    /// The preview as shapes of the drawing under one transform, when it is that (MOVE, ROTATE): drawing them that way
+    /// costs less than making them again for every place of the cursor.
+    fn drag(&self, _s: &Session, _cursor: Vec2) -> Option<Drag> {
+        None
+    }
+}
+
+/// Shapes that follow the cursor ([`Interactive::drag`]).
+#[derive(Clone, Debug)]
+pub struct Drag {
+    pub handles: Vec<Handle>,
+    pub matrix: Mat3,
+    /// Drawn as well, already where it belongs: the rubber band, and shapes the transform can't show.
+    pub extra: Vec<EntityKind>,
+    /// The shapes are the clipboard's, not the drawing's.
+    pub clipboard: bool,
+}

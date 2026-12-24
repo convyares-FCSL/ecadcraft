@@ -19,6 +19,9 @@ names stay.
   - `own/pick.rs`: what a click, a window, a fence or a polygon selects.
   - `own/text/`: fonts, how wide a text is, and where each character is drawn.
   - `own/render/`: the picture of a drawing as lines, filled areas and dots, and the image made from it.
+  - `own/session/`: the open drawings, the running command and its prompts, typed distances and points, undo, and the
+    owner's part.
+  - `own/cmd/`: the commands.
   - `own/compare.rs`: a CADCraft drawing read into ours and what differs, behind the `compare` feature. It goes at the
     switch.
 
@@ -28,7 +31,7 @@ desktop program turn on (and tests). No glob re-exports: each name is listed, an
 
 ## Key types
 `Session`, `doc::Drawing`, `doc::Entity`, `ext::DocumentOwner`, `view::CadApp`; `own::doc::Drawing`,
-`own::doc::EntityKind`.
+`own::doc::EntityKind`, `own::session::Session`.
 
 ## How to test
 `cargo test -p ecad-canvas`: `own`'s own tests, and awkward shapes put through both canvases (`tests/all/`). The

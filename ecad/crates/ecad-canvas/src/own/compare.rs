@@ -5,6 +5,8 @@
 //! Every difference is a line of text, and none means the two agree to the last bit. What CADCraft holds and ours has no
 //! place for is a difference too, so a drawing of ECAD's that uses something left out is found here.
 
+mod session;
+
 use std::collections::HashSet;
 use std::sync::Arc as Shared;
 
@@ -15,6 +17,7 @@ use super::snap::{self, Look, SnapCurve, SnapHit, mode};
 use super::{render as own_render, text as own_text};
 use crate::doc as old;
 use cadcraft_engine::{geom as old_geom, grips as old_grips, snap as old_snap};
+pub use session::session_differences;
 
 /// What ours has no place for, as it is found.
 struct Lost(Vec<String>);

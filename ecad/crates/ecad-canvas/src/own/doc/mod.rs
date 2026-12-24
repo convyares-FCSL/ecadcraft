@@ -122,6 +122,9 @@ impl Drawing {
     }
 
     /// The text style named `name`.
+    pub fn current_text_style(&self) -> String {
+        self.header.str("TEXTSTYLE", &entity::standard())
+    }
     pub fn text_style(&self, name: &str) -> Option<&TextStyle> {
         self.text_styles.by_name(name)
     }

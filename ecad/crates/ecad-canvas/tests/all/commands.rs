@@ -1,0 +1,652 @@
+//! The drawing and editing commands, by parameters and by asking, in our canvas and in CADCraft's.
+
+use crate::session::same;
+
+/// Four lines away from the rest of the page, so small windows pick them alone.
+const LINES: &str = "line 1000,0 1010,0 1010,10 1000,10 c";
+
+#[test]
+fn erase_and_oops() {
+    same(&format!(
+        "{LINES}
+        erase w 999,-1 1011,5
+        
+        :esc
+        erase w 990,-10 1020,20
+        
+        oops
+        oops
+        e all
+        
+        oops
+        u
+        u
+        :run erase {{\"handles\": []}}
+        select l
+        
+        delete
+        oops
+        erase
+        "
+    ));
+}
+
+#[test]
+fn move_and_copy() {
+    same(&format!(
+        "{LINES}
+        move w 990,-10 1020,20
+        
+        :at 1003,4
+        1000,0
+        :at 1007,9
+        @5,5
+        m p
+        
+        d
+        1,2
+        m p
+        
+        3,4
+        
+        m p
+        
+        d
+        
+        copy w 990,-10 1050,50
+        
+        1000,0
+        :at 1100,30
+        1100,0
+        1200,0
+        u
+        u
+        a
+        1
+        4
+        f
+        a
+        f
+        1300,0
+        a 3
+        @10,10
+        
+        copy l
+        
+        o s
+        0,0 3,3
+        copy l
+        
+        m
+        0,0 3,3 4,4
+        
+        copy l
+        
+        o m
+        7,8
+        
+        copy l
+        
+        0,0 1,1 e
+        copy all
+        
+        0,0 10,10
+        e
+        u
+        :run move {{\"delta\": [1,1]}}
+        select l
+        
+        :run move {{\"delta\": [1,1]}}
+        :run move {{\"from\": [1,1], \"to\": [4,4]}}
+        :run move {{\"from\": [1,1]}} # fails
+        :run copy {{\"delta\": [1,1], \"count\": 3}}
+        :run copy {{\"delta\": [1,1], \"count\": 0}} # fails"
+    ));
+}
+
+#[test]
+fn rotate_scale_and_mirror() {
+    same(&format!(
+        "{LINES}
+        rotate w 990,-10 1020,20
+        
+        1000,0
+        :at 1005,5
+        30
+        rotate p
+        
+        1000,0
+        
+        rotate p
+        
+        1000,0 c # said
+        nonsense
+        1000,5
+        rotate p
+        
+        1000,0 r
+        :at 1000,40
+        0,0 10,10
+        :at 1000,50
+        90
+        rotate p
+        
+        1000,0 r
+        45 p
+        :at 3,3
+        0,0 # band
+        :at 7,1 # band
+        0,0 # band
+        5,1
+        rotate p
+        
+        1000,0 r
+        
+        
+        scale p
+        
+        1000,0
+        :at 1002,0
+        2
+        scale p
+        
+        1000,0 -1
+        0
+        
+        scale p
+        
+        1000,0 r
+        0,0
+        :at 4,4
+        10,0
+        :at 1000,20
+        c
+        20
+        scale p
+        
+        1000,0 r
+        
+        p
+        0,0
+        :at 0,3
+        0,0.5
+        scale p
+        
+        1000,0 r 2
+        
+        :run select {{\"clear\": true}}
+        scale all
+        
+        0,0 2
+        rotate all
+        
+        0,0 33
+        mirror all
+        
+        0,0
+        :at 40,60
+        0,0
+        10,30
+        
+        mirror p
+        
+        0,0 10,0 y
+        :run rotate {{\"base\": [0,0]}} # fails
+        selectall
+        :run rotate {{\"base\": [0,0], \"angle\": 10}}
+        :run rotate {{\"base\": [0,0], \"angle\": 10, \"copy\": true}}
+        :run scale {{\"base\": [0,0], \"factor\": 0.5}}
+        :run scale {{\"base\": [0,0], \"factor\": -1}} # fails
+        :run mirror {{\"p1\": [0,0], \"p2\": [0,1], \"erase\": true}}
+        :run mirror {{\"p1\": [0,0], \"p2\": [0,0]}} # fails"
+    ));
+}
+
+#[test]
+fn stretch() {
+    same(&format!(
+        "{LINES}
+        pline 1100,0 1120,0 a 1120,20 l 1100,20 c
+        circle 1110,40 5
+        :differs last point
+        stretch 1015,15 1005,-5
+        
+        1000,0
+        :at 1020,3
+        1030,0
+        s 1130,-10 1115,25
+        
+        0,0 @10,5
+        s wp 1105,-5 1140,-5 1140,60 1105,60 # band
+        
+        d 3,4
+        s c 1105,-5 1140,60
+        r w 1105,30 1115,50
+        
+        d 3,4
+        s 1000,10
+        
+        d 0,5
+        s f 990,5 1200,5 # band
+        
+        d
+        
+        s
+        "
+    ));
+    same(&format!(
+        "{LINES}
+        :run stretch {{\"window\": [[1005,-5],[1015,15]], \"delta\": [5,1]}}
+        :run stretch {{\"polygon\": [[1005,-5],[1050,-5],[1015,15]], \"from\": [0,0], \"to\": [5,1]}}
+        :run stretch {{\"fence\": [[1005,-5],[1005,15]], \"delta\": [5,1]}}
+        :run stretch {{\"fence\": [[1005,-5]], \"delta\": [5,1]}} # fails
+        :run stretch {{\"window\": [[-500,-500],[40,40]], \"delta\": [5,1]}}
+        :run stretch {{\"window\": [[-500,-500],[500,500]], \"delta\": [5,1]}}
+        :run stretch {{\"delta\": [5,1]}} # fails"
+    ));
+}
+
+#[test]
+fn cut_copy_and_paste() {
+    same(&format!(
+        "pasteclip # fails
+        copyclip
+        :esc
+        {LINES}
+        select w 990,-10 1020,20
+        
+        copyclip
+        :run pasteclip {{\"at\": [2000,0]}}
+        pasteclip
+        :at 2100,50
+        2100,0
+        cutclip
+        u
+        copybase
+        1000,0
+        p
+        
+        select l
+        
+        :run copybase {{\"base\": [1010,0]}}
+        :new
+        :run pasteclip {{}}
+        :run pasteclip {{\"at\": [50,50]}}
+        select all
+        
+        cutclip
+        pasteclip 0,0
+        copybase 5,5
+        l
+        
+        pasteclip 0,0"
+    ));
+    // The whole page, with its layers, styles and symbols, into an empty one and again into its own.
+    same("selectall\ncopyclip\n:run pasteclip {}\n:new\n:run pasteclip {}\n:run pasteclip {\"at\": [0,0]}\nu\nselectall\ncutclip");
+}
+
+#[test]
+fn polyline() {
+    same(
+        "pline 0,0 10,0
+        :at 20,3
+        w 1 2
+        10,10
+        h
+        1
+        0,10
+        l 5
+        l
+        :at -5,30
+        -5,30
+        u
+        a
+        :at 3,33
+        5,40
+        cl
+        pl
+        1,1
+
+        pline 0,0 u 0,0 5,0 a
+        a 90
+        :at 9,9
+        15,5
+        a 90 ce
+        :at 3,3
+        15,10
+        a -60 r 4
+
+        a 90 r
+        :at 40,40
+        20,20
+        30
+        ce 0,20
+        :at 9,30
+        5,30
+        ce 0,20 a 45
+        ce 0,20 l 3
+        d
+        :at 7,7
+        0,50
+        :at 8,40
+        20,40
+        d 45 30,60
+        r 30
+        :at 40,60
+        45,62
+        r -30 a 60
+        :at 50,50
+
+        s 60,60
+        :at 70,40
+        70,50
+        s
+
+        u
+        u
+        l
+        99,99
+
+        pline 0,0
+        a
+        s 5,5
+        0,5
+        ce
+
+        xyz
+        u
+        u
+        u
+        w -1
+        3
+        0,0 10,0
+
+        :run pline {\"vertices\": [[0,0],[5,0],{\"p\": [9,9], \"bulge\": 0.5}], \"closed\": true}
+        :run pline {\"vertices\": [{\"p\": [0,0], \"startWidth\": 1, \"endWidth\": 2},[5,0]]}
+        :run pline {\"vertices\": [[0,0],[5,0]], \"width\": 0}
+        :run pline {\"vertices\": [[0,0]]} # fails
+        :run pline {\"vertices\": [[0,0],[5,0]], \"width\": -1} # fails",
+    );
+}
+
+#[test]
+fn circle() {
+    same(
+        "circle 100,100
+        :at 103,104
+        5
+        c 100,100
+
+        c 0,0 d
+        :at 0,8
+        12
+        c 0,0 0,0
+        3,4
+        c 0,0 abc
+        -3
+        :esc
+        c 3p 0,0
+        :at 3,3
+        10,0
+        :at 3,3
+        20,0
+        5,5
+        c 2p
+        0,0
+        :at 7,0
+        10,0
+        c
+
+        line 1000,0 1100,0
+
+        line 1000,0 1000,100
+
+        circle 1200,100 20
+        c t 1050,0
+        :at 1000,40
+        1000,50
+        :at 1010,60
+        15
+        c t 1050,0 1220,100 30
+        c t 1050,0 1000,50 5000,5000
+        c t 700,700
+        1050,0 1000,50 0
+        1
+        c t 1050,0 1050,0 3
+        :run circle {\"center\": [0,0], \"radius\": 4}
+        :run circle {\"center\": [0,0], \"diameter\": 4}
+        :run circle {\"p1\": [0,0], \"p2\": [4,0]}
+        :run circle {\"p1\": [0,0], \"p2\": [4,0], \"p3\": [4,5]}
+        :run circle {\"center\": [0,0], \"radius\": -4} # fails
+        :run circle {\"p1\": [0,0], \"p2\": [4,0], \"p3\": [8,0]} # fails
+        :run circle {\"center\": [0,0]} # fails
+        :run circle {} # fails",
+    );
+}
+
+#[test]
+fn arc() {
+    same(
+        "arc 0,0
+        :at 5,5
+        5,5
+        :at 9,1
+        10,0
+        a
+
+        :at 20,10
+        20,10
+        a c 0,0
+        :at 5,0
+        5,0
+        :at 0,9
+        0,9
+        a c 0,0 5,0 a
+        :at 3,3
+        90
+        a c 0,0 5,0 a -90
+        a c 0,0 5,0 l
+        :at 3,3
+        4
+        a 5,0 c 0,0
+        :at 3,3
+        0,5
+        a 5,0 c 0,0 a
+        :at 0,-5
+        0,-5
+        a 5,0 c 0,0 l -4
+        a 0,0 e 10,0
+        :at 5,-9
+        5,-9
+        a 0,0 e 10,0 a
+        :at 5,5
+        60
+        a 0,0 e 10,0 d
+        :at 0,5
+        90
+        a 0,0 e 10,0 r
+        :at 5,5
+        2
+        -8
+        a 0,0 5,0 10,0
+        10,1
+        a
+
+        xyz
+        :esc
+        line 0,0 10,0
+
+        a
+
+        10,0
+        20,0
+        20,5
+        :run arc {\"p1\": [0,0], \"p2\": [5,5], \"p3\": [10,0]}
+        :run arc {\"center\": [0,0], \"radius\": 5, \"start\": 0, \"end\": 90}
+        :run arc {\"start\": [5,0], \"center\": [0,0], \"end\": [0,5]}
+        :run arc {\"start\": [0,0], \"center\": [0,0], \"end\": [0,5]} # fails
+        :run arc {\"center\": [0,0], \"radius\": -5, \"start\": 0, \"end\": 90} # fails
+        :run arc {} # fails",
+    );
+}
+
+#[test]
+fn rectangle() {
+    same(
+        "rec 0,0
+        :at 5,4
+        10,8
+        :differs prompt
+        rec c 1 2 20,0
+        :at 30,9
+        30,9
+        rec
+        20,20 15,12
+        rec 0,0 1,1
+        rec f 1 40,0
+        :at 30,9
+        30,9
+        rec w 0.5 0,20 10,30
+        rec f 0 ce 0,0
+        :at 5,4
+        5,4
+        rec 0,0 a
+
+        l 10
+        rec 0,0 a 50 w
+        5
+        rec f 1 0,0 a 50 l 10
+        rec c 1
+        2
+        0,0 a -1
+        60
+
+        4
+        rec 0,0 d 20 5
+        :at -3,4
+        -3,4
+        rec 0,0 r
+        :at 3,3
+        30
+        :at 8,8
+        8,8
+        rec
+        0,0 r 5,5 9,20
+        rec 0,0 r p 1,1
+        :at 1,9
+        1,9 9,20
+        rec 0,0 r 0 10,0
+        10,5
+        rec abc
+        :esc
+        :run rectang {\"p1\": [0,0], \"p2\": [10,5]}
+        :run rectang {\"p1\": [0,0], \"p2\": [10,5], \"center\": true, \"rotation\": 30, \"width\": 1}
+        :run rectang {\"p1\": [0,0], \"p2\": [-10,5], \"fillet\": 1, \"chamfer\": [1,1]}
+        :run rectang {\"p1\": [0,0], \"p2\": [-10,-5], \"chamfer\": [1,2]}
+        :run rectang {\"p1\": [0,0], \"dimensions\": [5,6], \"p2\": [-1,1]}
+        :run rectang {\"p1\": [0,0], \"dimensions\": [5,6]}
+        :run rectang {\"p1\": [0,0], \"area\": 50, \"length\": 5, \"chamfer\": [1,2]}
+        :run rectang {\"p1\": [0,0], \"area\": 50, \"breadth\": 5}
+        :run rectang {\"p1\": [0,0], \"area\": 50} # fails
+        :run rectang {\"p1\": [0,0], \"p2\": [10,0]} # fails
+        :run rectang {\"p1\": [0,0], \"p2\": [10,5], \"chamfer\": [-1,1]} # fails",
+    );
+}
+
+#[test]
+fn revision_cloud() {
+    same(
+        ":differs said
+        :differs undo
+        revcloud 1000,0
+        :at 1050,40
+        1060,50
+        revcloud p 1000,0
+        :at 1050,40
+        1100,0
+        :at 1050,40
+        1050,40
+        u
+        1100,100 1000,100
+
+        revcloud f 1000,0
+        :at 1050,40
+        1100,0 1100,100
+
+        revcloud f s c 1000,0 1100,0 1100,100 # band
+
+        revcloud 1000,0 1000,0
+        1000,30
+        :esc
+        circle 1200,0 40
+        revcloud
+
+        1240,0 y
+        circle 1400,0 40
+        revcloud o 1440,0
+
+        revcloud o 1700,1700
+        37,11
+        :esc
+        :run revcloud {\"p1\": [0,0], \"p2\": [50,60], \"arcLength\": 5}
+        :run revcloud {\"points\": [[0,0],[50,60],[100,0],[0,0]], \"arcLength\": 5, \"reverse\": true}
+        :run revcloud {\"freehand\": [[0,0],[50,60],[100,0]], \"arcLength\": 7, \"style\": \"calligraphy\"}
+        :run revcloud {\"points\": [[0,0],[50,60]]} # fails
+        :run revcloud {} # fails",
+    );
+}
+
+#[test]
+fn text_and_its_words() {
+    same(
+        ":differs said
+        :differs prompt
+        :differs undo
+        text 1000,0
+        5
+        30
+        One line of text
+        and another
+
+        dt 1000,100
+        :at 1000,103
+        1000,103
+        1010,110
+        T
+
+        text j mc
+        1000,200
+
+        :at 4,4
+
+        Middle 2
+
+        text j tr 1000,250 -1
+        4 0
+        Right
+
+        ed 1000,3000
+        1001,1
+        New words
+        m s
+        1003,101
+        Now this
+        ed
+
+        ed 1001,1 Again
+        u
+        u
+
+        ed 37,11
+        :esc
+        :run text {\"at\": [0,0], \"text\": \"abc\"}
+        :run text {\"at\": [0,0], \"text\": \"abc\", \"height\": 3, \"rotation\": 90, \"justify\": \"br\"}
+        :run text {\"at\": [0,0], \"text\": \"abc\", \"justify\": \"zz\"} # fails
+        :run text {\"at\": [0,0]} # fails
+        :run text {\"at\": [0,0], \"text\": \"abc\", \"height\": 0} # fails
+        select l
+
+        :run textedit {\"text\": \"def\"}
+        :run textedit {} # fails",
+    );
+}
