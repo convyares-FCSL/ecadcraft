@@ -39,13 +39,14 @@ pub mod ttf {
 
     static FACES: OnceLock<&'static [EmbeddedFace]> = OnceLock::new();
 
-    /// Gives the program's own faces, before any text is drawn.
+    /// Gives the program's own faces, before any text is drawn, and starts listing the installed ones.
     ///
     /// # Errors
     /// They were given before; the first ones stay.
     pub fn register_faces(faces: &'static [EmbeddedFace]) -> Result<(), FacesAlreadyRegistered> {
         FACES.set(faces).map_err(|_| FacesAlreadyRegistered)?;
         Fonts::shared().carry(faces);
+        Fonts::shared().list_ahead();
         Ok(())
     }
 

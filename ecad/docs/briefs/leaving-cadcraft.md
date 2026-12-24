@@ -302,6 +302,8 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
   `d982ae987` against this branch's: the same objects, texts and pictures. In a DXF file, a colour's nearest number
   may be a different one, as craft-dxf picks it (the exact colour is beside it from version 2004), and the empty second paper
   space is no longer written.
+  Speed, release builds on a project of 32 pages: PDF books three times as fast, DXF files, pictures and opening the
+  window the same. Without a window the first page waits about half a second for the list of installed fonts.
 
 ## 5. Beside the other work
 
