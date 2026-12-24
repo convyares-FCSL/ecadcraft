@@ -323,7 +323,7 @@ pub struct WireRow {
     pub colour_own: bool,
     pub cross_section_own: bool,
     /// The category's BOM part (part number, maker, description,
-    /// allowance in metres per wire), when the category has a part number.
+    /// allowance in metres per wire), when the category has a part number; none for a cable's core.
     pub part: Option<(String, Option<String>, Option<String>, f64)>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.

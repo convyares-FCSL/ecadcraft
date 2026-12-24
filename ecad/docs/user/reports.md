@@ -137,7 +137,8 @@ Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
 ### Wire by the metre
 
 A wire type with a part number adds one BOM row in metres per part number, manufacturer, colour and size: each
-wire's allowance from its type, added up and rounded up to 0.5 m, marked "estimate". See [styles.md](styles.md).
+wire's allowance from its type, added up and rounded up to 0.5 m, marked "estimate". A cable's core adds none: it is
+bought with its cable. See [styles.md](styles.md).
 
 ## Wires and cables
 

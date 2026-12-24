@@ -694,7 +694,8 @@ impl ReportModels {
             Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
             None => cable,
         };
-        let part = if busbar.is_some() { None } else { part };
+        // A core is bought with its cable.
+        let part = part.filter(|_| busbar.is_none() && !ecad_model::connectivity::wiring::is_core(doc, w));
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.by_potential.entry(potential.as_deref().unwrap_or("").trim().to_lowercase()).or_default().insert(w);
