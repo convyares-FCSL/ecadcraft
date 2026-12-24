@@ -188,7 +188,8 @@ fn polyline_and(p: &LwPolyline, pick: Vec2, other: &EntityKind, other_pick: Vec2
     };
     let (i, piece) = piece_at(&mine, pick).ok_or("Select a polyline segment.")?;
     let (j, Segment::Line(their_piece)) = piece_at(&theirs, other_pick).ok_or("Select a polyline segment.")? else { return Err(STRAIGHT_ONLY) };
-    let round = |corners: Vec<PolyVertex>| EntityKind::LwPolyline(LwPolyline { vertices: corners, closed: false, const_width: p.const_width });
+    let round =
+        |corners: Vec<PolyVertex>| EntityKind::LwPolyline(LwPolyline { vertices: corners, closed: false, const_width: p.const_width, fill: None });
     let piece = match piece {
         Segment::Line(l) => l,
         Segment::Arc { .. } if matches!(cut, Cut::Round(r) if r <= 1e-12) => {

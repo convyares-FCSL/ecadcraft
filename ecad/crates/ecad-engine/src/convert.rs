@@ -79,9 +79,10 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
                 .collect(),
             closed: *closed,
             const_width: 0.0,
+            fill: None,
         }),
         Primitive::Arc { center, radius, start, end } => EntityKind::Arc(CArc { center: v3(*center), radius: *radius, start: *start, end: *end }),
-        Primitive::Circle { center, radius } => EntityKind::Circle(Circle { center: v3(*center), radius: *radius }),
+        Primitive::Circle { center, radius } => EntityKind::Circle(Circle { center: v3(*center), radius: *radius, fill: None }),
         Primitive::Text { at, height, rotation, value, halign, valign } => {
             // A justified text keeps its alignment point.
             let (h, v) = (engine_halign(*halign), engine_valign(*valign));
@@ -243,6 +244,9 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, Proje
     }
     if e.common.layer == crate::cables::views::LAYER {
         return Err(ProjectError::refused(crate::cables::views::LAYER_RESERVED));
+    }
+    if e.kind.fill().is_some() {
+        return Err(ProjectError::refused("Fills can't be kept on ECAD pages yet."));
     }
     let layer: LayerId = doc
         .layers()

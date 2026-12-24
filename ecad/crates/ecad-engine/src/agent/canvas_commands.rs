@@ -99,6 +99,9 @@ mod tests {
         "offset",
         "pedit",
         "polygon",
+        // `text` makes a text of several lines too; a page keeps no fill yet.
+        "note",
+        "fill",
     ];
 
     /// Every command of the canvas is on one list, and every listed one is there.

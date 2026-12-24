@@ -21,7 +21,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 }
 
 pub(super) fn poly(vertices: Vec<PolyVertex>, closed: bool, const_width: f64) -> EntityKind {
-    EntityKind::LwPolyline(LwPolyline { vertices, closed, const_width })
+    EntityKind::LwPolyline(LwPolyline { vertices, closed, const_width, fill: None })
 }
 
 fn corner(v: &Value) -> Option<PolyVertex> {

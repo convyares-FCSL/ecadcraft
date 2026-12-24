@@ -135,7 +135,7 @@ pub fn shape(e: &m::Entity) -> Result<Shape, &'static str> {
     Ok(Shape::Drawn(match &e.kind {
         m::EntityKind::Line { start, end } => EntityKind::Line(Line { a: vec(*start), b: vec(*end) }),
         m::EntityKind::Point { location, angle } => EntityKind::Point(Point { p: vec(*location), angle: radians(*angle) }),
-        m::EntityKind::Circle { center, radius } => EntityKind::Circle(Circle { center: plane.at(*center), radius: radius.abs() }),
+        m::EntityKind::Circle { center, radius } => EntityKind::Circle(Circle { center: plane.at(*center), radius: radius.abs(), fill: None }),
         m::EntityKind::Arc { center, radius, start_angle, end_angle } => {
             let (mut start, mut end) = (radians(*start_angle), radians(*end_angle));
             if plane.mirrored() {
@@ -209,7 +209,7 @@ fn polyline(plane: Plane, mut vertices: Vec<PolyVertex>, closed: bool, const_wid
             v.bulge = -v.bulge;
         }
     }
-    LwPolyline { vertices, closed, const_width }
+    LwPolyline { vertices, closed, const_width, fill: None }
 }
 
 /// A line of a tilted plane as seen from above: its arcs, no longer round, as short straight pieces.

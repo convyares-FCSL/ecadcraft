@@ -405,6 +405,11 @@ pub(crate) fn mtext_lines(contents: &str) -> Vec<String> {
                         lines.last_mut().into_iter().for_each(|l| l.push(x));
                     }
                 }
+                // A character by its number: `\U+00B5`.
+                Some('U' | 'u') if chars.next_if_eq(&'+').is_some() => {
+                    let code = u32::from_str_radix(&chars.by_ref().take(4).collect::<String>(), 16).ok().and_then(char::from_u32);
+                    lines.last_mut().into_iter().for_each(|l| l.push(code.unwrap_or('?')));
+                }
                 Some('L' | 'l' | 'O' | 'o' | 'K' | 'k') | None => {}
                 Some(_) => {
                     // A code with a value up to `;` (`\fArial|b1;`, `\H2.5x;`, `\C1;`).

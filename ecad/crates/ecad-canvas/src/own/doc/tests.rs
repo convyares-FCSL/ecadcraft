@@ -34,7 +34,7 @@ fn line(a: (f64, f64), b: (f64, f64)) -> EntityKind {
 fn add_and_extents() {
     let mut d = Drawing::new_metric();
     d.add(Common::default(), line((0.0, 0.0), (10.0, 5.0)));
-    d.add(Common::default(), EntityKind::Circle(Circle { center: Vec3::new(20.0, 0.0, 0.0), radius: 2.0 }));
+    d.add(Common::default(), EntityKind::Circle(Circle { center: Vec3::new(20.0, 0.0, 0.0), radius: 2.0, fill: None }));
     let b = d.extents();
     assert_eq!(b.min, Vec2::new(0.0, -2.0));
     assert_eq!(b.max, Vec2::new(22.0, 5.0));
@@ -68,7 +68,7 @@ fn wide_pline(verts: &[(f64, f64, f64, f64, f64)], closed: bool, const_width: f6
     // (x, y, start width, end width, bulge) per vertex.
     let mut d = Drawing::new_metric();
     let vertices = verts.iter().map(|&(x, y, s, e, b)| PolyVertex { p: Vec2::new(x, y), bulge: b, start_width: s, end_width: e }).collect();
-    let kind = EntityKind::LwPolyline(LwPolyline { vertices, closed, const_width });
+    let kind = EntityKind::LwPolyline(LwPolyline { vertices, closed, const_width, fill: None });
     d.add(Common::default(), kind);
     d.extents()
 }

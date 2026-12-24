@@ -9,6 +9,7 @@ use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
+use super::Fill;
 use super::color::Color;
 use crate::own::geom::{self, Mat3, PolyVertex, Polyline, Segment, Vec2, Vec3, norm_angle};
 
@@ -175,6 +176,8 @@ pub struct Point {
 pub struct Circle {
     pub center: Vec3,
     pub radius: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Fill>,
 }
 
 /// An arc, counter-clockwise from `start` to `end`.
@@ -194,6 +197,9 @@ pub struct LwPolyline {
     /// One width all along; 0: each piece has its own.
     #[serde(default)]
     pub const_width: f64,
+    /// Drawn while it is closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Fill>,
 }
 
 impl LwPolyline {
@@ -286,7 +292,10 @@ pub enum VAlign {
     Top,
 }
 
-/// One line of text.
+/// How far the lines of a text are apart, in text heights.
+pub const LINE_STEP: f64 = 5.0 / 3.0;
+
+/// A text in one font and height, of one line or several.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Text {
@@ -325,6 +334,28 @@ impl Text {
             (HAlign::Left, VAlign::Baseline) | (HAlign::Aligned | HAlign::Fit, _) => self.insert.xy(),
             _ => self.align_pt.unwrap_or(self.insert).xy(),
         }
+    }
+
+    /// Its lines, each a text of its own standing where the line is drawn. The vertical alignment is of all of them
+    /// together: a text aligned to its top has its first line there, one aligned to its bottom its last.
+    pub fn lines(&self) -> Vec<Text> {
+        let after = self.value.split('\n').count().saturating_sub(1) as f64;
+        let up = match (self.halign, self.valign) {
+            (HAlign::Middle, _) | (_, VAlign::Middle) => after / 2.0,
+            (_, VAlign::Bottom) => after,
+            (_, VAlign::Baseline | VAlign::Top) => 0.0,
+        };
+        let turn = match self.align_pt {
+            Some(to) if matches!(self.halign, HAlign::Aligned | HAlign::Fit) => self.insert.xy().angle_to(to.xy()),
+            _ => self.rotation,
+        };
+        let step = Vec2::new(0.0, if self.upside_down { -LINE_STEP } else { LINE_STEP } * self.height).rotate(turn);
+        let line = |(i, value): (usize, &str)| {
+            let by = step * (up - i as f64);
+            let moved = |p: Vec3| Vec3::new(p.x + by.x, p.y + by.y, p.z);
+            Text { insert: moved(self.insert), align_pt: self.align_pt.map(moved), value: value.trim_end_matches('\r').into(), ..self.clone() }
+        };
+        self.value.split('\n').enumerate().map(line).collect()
     }
 }
 

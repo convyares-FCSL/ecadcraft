@@ -5,7 +5,10 @@ use super::areas::{self, FillRule, WideLine};
 use super::dashes::{Dashes, Layout};
 use super::{DisplayList, Kind, MAX_TRANSPARENCY, Mark, Options, PlotText, Room, glyphs};
 use crate::own::doc::color::{Color, Rgb};
-use crate::own::doc::{Common, Drawing, Entity, EntityKind, Handle, Insert, Layer, Linetype, Lineweight, LwPolyline, MAX_BLOCK_DEPTH, Transparency};
+use crate::own::doc::{
+    Common, DOT, Drawing, Entity, EntityKind, FillPattern, Handle, Insert, Layer, Linetype, Lineweight, LwPolyline, MAX_BLOCK_DEPTH, Transparency,
+    fill_dots, fill_lines,
+};
 use crate::own::geom::{Bounds2, Mat3, Polyline, Vec2, Vec3};
 use crate::own::text::{Fonts, PlacedGlyph, place};
 
@@ -16,7 +19,7 @@ const LOCKED_FADE: u8 = 50;
 const DEFAULT_LINEWEIGHT: f32 = 0.25;
 
 pub(super) fn draw<'a>(d: &Drawing, shapes: impl IntoIterator<Item = &'a Entity>, options: &Options) -> DisplayList {
-    let mut b = Builder { d, options, fonts: Fonts::shared(), list: DisplayList::default(), room: Room::new() };
+    let mut b = Builder { d, options, fonts: Fonts::shared(), list: DisplayList::default(), room: Room::new(), fills: false };
     let page = Place {
         to_page: Mat3::IDENTITY,
         color: Color::Index(7),
@@ -27,12 +30,15 @@ pub(super) fn draw<'a>(d: &Drawing, shapes: impl IntoIterator<Item = &'a Entity>
         ltscale: 1.0,
         depth: 0,
     };
-    for e in shapes {
-        if options.cancelled() {
-            break;
-        }
-        b.entity(&page, e.handle, e);
+    let shapes: Vec<&Entity> = shapes.into_iter().collect();
+    let filled = |e: &Entity| e.kind.fill().is_some();
+    if shapes.iter().any(|e| filled(e)) || d.blocks.values().any(|block| block.entities.iter().any(|e| filled(e))) {
+        b.fills = true;
+        shapes.iter().take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
+        b.fills = false;
+        b.room.in_blocks = Room::new().in_blocks;
     }
+    shapes.iter().take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
     b.list.undashed = b.room.undashed;
     b.list.truncated |= b.room.undashed > 0;
     b.list
@@ -80,6 +86,8 @@ struct Builder<'a> {
     fonts: &'static Fonts,
     list: DisplayList,
     room: Room,
+    /// Drawing the fills, which lie under everything else, and nothing but them.
+    fills: bool,
 }
 
 /// A length on the page in the units of a block placed with `m`.
@@ -106,11 +114,16 @@ impl<'a> Builder<'a> {
         if !c.visible || layer.is_some_and(|l| !l.visible() || (self.options.printing && !l.plot)) {
             return;
         }
-        let color = match c.color {
+        let resolved = |c: Color| match c {
             Color::ByLayer => layer.map_or(Color::Index(7), |l| l.color),
             Color::ByBlock => at.color,
             own => own,
         };
+        let color = resolved(c.color);
+        let fill = e.kind.fill();
+        if self.fills && fill.is_none() && !matches!(e.kind, EntityKind::Insert(_)) {
+            return;
+        }
         let lineweight = match c.lineweight {
             Lineweight::ByLayer => layer.map_or(Lineweight::Default, |l| l.lineweight),
             Lineweight::ByBlock => at.lineweight,
@@ -157,7 +170,37 @@ impl<'a> Builder<'a> {
             transparency: if faded { own_transparency.max(LOCKED_FADE) } else { own_transparency },
             to_page: at.to_page,
         };
-        self.shape(&look, &e.kind);
+        match fill.filter(|_| self.fills) {
+            Some(f) => self.fill(&Look { ink: self.fill_ink(f.pattern, resolved(f.color)), dashes: None, ..look }, &e.kind, f.pattern),
+            None => self.shape(&look, &e.kind),
+        }
+    }
+
+    /// What a fill is drawn with. Printed black, one colour becomes its grey, so text over it stays readable.
+    fn fill_ink(&self, pattern: FillPattern, c: Color) -> Ink {
+        let ink = self.ink(c);
+        match c {
+            Color::Index(7) | Color::ByLayer | Color::ByBlock => ink,
+            c if self.options.mono && pattern == FillPattern::Solid => {
+                let grey = (c.resolve(c, c).luma() * 255.0).round().clamp(0.0, 255.0) as u8;
+                Ink { rgb: Rgb(grey, grey, grey), aci7: false }
+            }
+            _ => ink,
+        }
+    }
+
+    fn fill(&mut self, look: &Look<'_>, kind: &EntityKind, pattern: FillPattern) {
+        let outline = kind.fill_outline(within(&look.to_page, self.options.tolerance));
+        let drawn = match pattern {
+            FillPattern::Solid => areas::filled(&[outline], FillRule::EvenOdd).map(|area| self.mark(look, Kind::Tris, 0.0, &area)),
+            FillPattern::Lines { spacing } => fill_lines(&outline, spacing).map(|lines| lines.iter().for_each(|l| self.line(look, l))),
+            FillPattern::Dots { spacing } => fill_dots(&outline, spacing).map(|dots| {
+                let corner = |i: usize| Vec2::from_angle(i as f64 * std::f64::consts::FRAC_PI_3) * (DOT / 2.0);
+                let dot = |p: &Vec2| (0..6).flat_map(|i| [Vec2::ZERO, corner(i), corner(i + 1)]).map(|c| *p + c).collect::<Vec<_>>();
+                self.mark(look, Kind::Tris, 0.0, &dots.iter().flat_map(dot).collect::<Vec<_>>());
+            }),
+        };
+        self.list.truncated |= drawn.is_none();
     }
 
     fn insert(&mut self, at: Place<'_>, handle: Handle, i: &Insert) {

@@ -464,3 +464,32 @@ fn oops_twice_after_the_delete_key_and_after_a_later_erase_of_a_wire() {
     assert_eq!((h.head(), h.doc()), (head, doc));
     h.check();
 }
+
+#[test]
+fn a_note_of_several_lines_is_kept_as_one_text_and_goes_with_one_undo() {
+    let mut h = fixture();
+    let before = h.s.doc().unwrap().model.len();
+    h.cmdline("note 10,60 2.5 0");
+    for line in ["first line", "second line", ""] {
+        h.cmdline(line);
+    }
+    let words = |h: &H| -> Vec<String> {
+        let texts = h.s.doc().unwrap().model.iter().filter_map(|e| if let EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None });
+        texts.filter(|t| t.contains('\n')).collect()
+    };
+    assert_eq!(words(&h), ["first line\nsecond line"]);
+    consistent(&mut h).unwrap();
+    h.run("u", json!({})).unwrap();
+    assert_eq!(h.s.doc().unwrap().model.len(), before);
+}
+
+#[test]
+fn a_fill_is_refused_on_a_page_and_changes_nothing() {
+    let mut h = fixture();
+    h.run("circle", json!({"center": [50, 80], "radius": 5})).unwrap();
+    let circle = h.s.doc().unwrap().model.iter().find(|e| matches!(e.kind, EntityKind::Circle(_))).unwrap().handle;
+    let refused = h.run("fill", json!({"handles": [circle.hex()], "fill": "solid"})).unwrap_err();
+    assert!(refused.to_string().contains("Fills can't be kept"), "{refused}");
+    assert!(h.s.doc().unwrap().model.iter().all(|e| e.kind.fill().is_none()));
+    consistent(&mut h).unwrap();
+}

@@ -38,6 +38,43 @@ fn a_text_with_nothing_installed_is_still_drawn() {
 }
 
 #[test]
+fn a_text_of_several_lines_stands_where_a_text_of_one_line_would() {
+    let (fonts, d) = (Fonts::new(std::sync::Arc::new(craft_font_catalog::Catalog::of_files(Vec::new()))), Drawing::new_metric());
+    let at = crate::own::geom::Vec3::new(30.0, 40.0, 0.0);
+    let t = |value: &str, halign, valign, rotation| Text {
+        insert: at,
+        align_pt: Some(at),
+        height: 2.5,
+        value: value.into(),
+        rotation,
+        width_factor: 1.0,
+        oblique: 0.0,
+        style: "Standard".into(),
+        halign,
+        valign,
+        backwards: false,
+        upside_down: false,
+    };
+    for rotation in [0.0, 1.0] {
+        let back = |p: Vec2| (p - at.xy()).rotate(-rotation);
+        let ink = |value: &str, h, v| {
+            let placed = place(&fonts, &d, &t(value, h, v, rotation));
+            (Bounds2::from_points(placed.shaped.strokes.iter().flatten().map(|p| back(*p))), Bounds2::from_points(placed.corners.map(back)))
+        };
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        for h in [HAlign::Left, HAlign::Center, HAlign::Right] {
+            let (one, two) = (ink("HHH", h, VAlign::Top).0, ink("HHH\nH", h, VAlign::Top));
+            assert!(near(one.max.y, two.0.max.y) && two.0.min.y < one.min.y, "the first line is at the top");
+            assert!(near(one.min.x, two.0.min.x) && near(one.max.x, two.0.max.x), "as wide as its widest line");
+            assert!(two.1.expand(1e-6).contains_box(&two.0), "the box holds both lines");
+            let low = ink("HHH\nH", h, VAlign::Bottom).0;
+            assert!(near(low.min.y, ink("H", h, VAlign::Bottom).0.min.y) && low.max.y > one.max.y, "the last line is at the bottom");
+        }
+    }
+    assert_eq!(width(&fonts, None, "wide words\nx", 2.5, 1.0), width(&fonts, None, "wide words", 2.5, 1.0));
+}
+
+#[test]
 fn bytes_that_are_no_font_are_refused() {
     assert!(Face::new(craft_font_catalog::FaceData::from_static(b"not a font", 0)).is_none());
 }

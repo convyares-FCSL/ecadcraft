@@ -140,7 +140,7 @@ impl Path {
                 if vertices.len() < 2 {
                     return None;
                 }
-                EntityKind::LwPolyline(LwPolyline { vertices, closed: false, const_width: p.const_width })
+                EntityKind::LwPolyline(LwPolyline { vertices, closed: false, const_width: p.const_width, fill: None })
             }
             _ => return None,
         })

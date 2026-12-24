@@ -175,7 +175,7 @@ fn polyline(chain: &VecDeque<Link>, source: Option<&LwPolyline>, plain: bool) ->
         let (start_width, end_width) = if plain { tail } else { (0.0, 0.0) };
         vertices.push(PolyVertex { p: last.end, bulge: 0.0, start_width, end_width });
     }
-    LwPolyline { vertices, closed, const_width }
+    LwPolyline { vertices, closed, const_width, fill: source.and_then(|p| p.fill) }
 }
 
 /// Joins the shapes and gives the one they are now.
@@ -193,7 +193,7 @@ pub(super) fn join(s: &mut Session, shapes: &[Handle]) -> Result<Handle> {
         (line, true, shapes)
     } else if let Some((first, far)) = on_circle {
         if far > TAU - NEAR {
-            (EntityKind::Circle(Circle { center: first.center, radius: first.radius }), false, shapes)
+            (EntityKind::Circle(Circle { center: first.center, radius: first.radius, fill: None }), false, shapes)
         } else {
             let end = if far > ccw_sweep(first.start, first.end) { norm_angle(first.start + far) } else { first.end };
             (EntityKind::Arc(Arc { end, ..first.clone() }), true, shapes)
@@ -237,7 +237,7 @@ fn close(s: &mut Session, shapes: &[Handle]) -> Result<Handle> {
     let refuse = || say("Close works on a single arc.");
     let [h] = shapes else { return Err(refuse()) };
     let d = s.doc()?;
-    let circle = arcs(d, shapes).and_then(|a| a.first().map(|a| Circle { center: a.center, radius: a.radius })).ok_or_else(refuse)?;
+    let circle = arcs(d, shapes).and_then(|a| a.first().map(|a| Circle { center: a.center, radius: a.radius, fill: None })).ok_or_else(refuse)?;
     if is_locked(d, *h) {
         return Err(say("An object is on a locked layer."));
     }

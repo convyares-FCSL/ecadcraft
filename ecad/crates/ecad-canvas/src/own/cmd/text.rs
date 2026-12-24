@@ -1,5 +1,5 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
-//! TEXT, and TEXTEDIT, which changes what a text says.
+//! TEXT, NOTE, which is one text of several lines, and TEXTEDIT, which changes what a text says.
 
 use serde_json::{Value, json};
 
@@ -14,12 +14,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("text", "Text", run)
             .menu(&["Draw", "Text"])
             .alias(&["dt", "dtext"])
-            .params("{at, text, height?, rotation? (degrees), justify?: L|C|R|M|TL|TC|TR|ML|MC|MR|BL|BC|BR}")
-            .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, lines: 0 }))),
+            .params("{at, text (\\n starts a new line), height?, rotation? (degrees), justify?: L|C|R|M|TL|TC|TR|ML|MC|MR|BL|BC|BR}")
+            .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, lines: 0, note: None }))),
+        CommandSpec::new("note", "Note", run)
+            .menu(&["Draw", "Note"])
+            .params("{at, text (\\n starts a new line), height?, rotation? (degrees), justify?: as for text}")
+            .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, lines: 0, note: Some(None) }))),
         CommandSpec::new("textedit", "Edit Text...", run_edit)
             .menu(&["Modify", "Edit Text..."])
             .alias(&["ed", "ddedit"])
-            .params("{handle, text}")
+            .params("{handle, text (\\n starts a new line)}")
             .interactive(|_| Ok(Box::new(TextEditM::default()))),
     ]
 }
@@ -110,11 +114,13 @@ struct TextM {
     step: At,
     /// How many were typed: each goes under the last.
     lines: usize,
+    /// NOTE: the lines are one text, this one once the first is typed.
+    note: Option<Option<Handle>>,
 }
 
 impl Interactive for TextM {
     fn name(&self) -> &'static str {
-        "TEXT"
+        if self.note.is_some() { "NOTE" } else { "TEXT" }
     }
     fn begin(&mut self, s: &mut Session) -> Result<Step> {
         let style = s.doc()?.current_text_style();
@@ -133,6 +139,7 @@ impl Interactive for TextM {
                 Prompt::new("Specify height", Accept::POINT_OR_NUMBER).default(format!("{height:.4}")).base(at)
             }
             At::Rotation(at, _) => Prompt::new("Specify rotation angle of text", Accept::POINT_OR_NUMBER).default("0").base(at),
+            At::Words { .. } if self.lines > 0 && self.note.is_some() => Prompt::new("Enter the next line", Accept::TEXT),
             At::Words { .. } => Prompt::new("Enter text", Accept::TEXT),
         }
     }
@@ -162,10 +169,17 @@ impl Interactive for TextM {
             (At::Rotation(at, height), Input::Text(t)) => {
                 At::Words { at, height, rotation: parse_angle(&t).ok_or_else(|| say("Requires an angle."))? }
             }
+            (At::Words { .. }, Input::Text(t)) if let Some(Some(note)) = self.note => {
+                let words = format!("{}\n{t}", says(s, note)?);
+                reword(s, note, &words)?;
+                self.lines += 1;
+                self.step
+            }
             (At::Words { at, height, rotation }, Input::Text(t)) => {
                 let down = Vec2::from_angle(rotation - PI / 2.0) * (height * 5.0 / 3.0 * self.lines as f64);
                 let line = text(s, at + down, &t, height, rotation, self.justify)?;
-                s.add_entity(line)?;
+                let made = s.add_entity(line)?;
+                self.note = self.note.map(|_| Some(made));
                 self.lines += 1;
                 self.step
             }

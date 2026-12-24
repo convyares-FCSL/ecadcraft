@@ -4,6 +4,9 @@
 //! - Everything a page draws is written: lines, polylines, arcs, circles, solids, points, texts and block
 //!   references, with their layers, line types, text styles and blocks. Nothing is left out in silence.
 //! - The drawing's own layer `0` and `Standard` text style take the place of the library's.
+//! - A fill is a hatch, before everything it lies under.
+//! - A text of several lines is one MTEXT; where that cannot hold it (a text fitted, slanted, mirrored or underlined) each
+//!   line is a text.
 //! - The drawing's groups (a device's symbols) are written with their members.
 //!
 //! Excluded: what an exported page holds ([`super::dxf`]), binary DXF, layouts and block attributes.
@@ -12,7 +15,9 @@ use craft_dxf::model::write::{BlockDef, Drawing as Out, Format, fixed};
 use craft_dxf::model::{self as m, parse_handle};
 use craft_dxf::{Tag as DxfTag, Version};
 use ecad_canvas::doc::color::Color;
-use ecad_canvas::doc::{Common, Drawing, Entity, EntityKind, Group, HVal, Lineweight, Transparency, Wipeout};
+use ecad_canvas::doc::{
+    Common, Drawing, Entity, EntityKind, EntityStore, Fill, FillPattern, Group, HAlign, HVal, Lineweight, Text, Transparency, VAlign, Wipeout,
+};
 use ecad_canvas::geom::{Bounds2, Vec2, Vec3};
 use ecad_model::geometry::units::{Degrees, Radians};
 
@@ -73,7 +78,111 @@ fn common(c: &Common, handle: Option<u64>) -> m::Common {
     }
 }
 
-/// `e` as the library writes it; `handle` when something names it.
+/// How far a curve's outline may be from the curve where a fill has to follow it, in millimetres.
+const FILL_TOLERANCE: f64 = 0.01;
+
+/// The fill of `e`, when it has one.
+fn fill(e: &Entity) -> Option<m::Entity> {
+    let Fill { pattern, color } = e.kind.fill()?;
+    let common = m::Common { linetype: None, ..common(&Common { color, ..e.common.clone() }, None) };
+    Some(m::Entity { common, kind: m::EntityKind::Hatch(hatch(&e.kind, pattern)) })
+}
+
+fn hatch(shape: &EntityKind, pattern: FillPattern) -> m::Hatch {
+    let vertices = match shape {
+        EntityKind::LwPolyline(p) => p.vertices.iter().map(|v| [v.p.x, v.p.y, v.bulge]).collect(),
+        // Two half circles.
+        EntityKind::Circle(c) => vec![[c.center.x + c.radius, c.center.y, 1.0], [c.center.x - c.radius, c.center.y, 1.0]],
+        _ => Vec::new(),
+    };
+    let corner = Bounds2::from_points(shape.fill_outline(FILL_TOLERANCE)).min;
+    let base = [corner.x, corner.y];
+    let (name, pattern_type, angle, scale, lines) = match pattern {
+        FillPattern::Solid => ("SOLID", 1, 0.0, 1.0, Vec::new()),
+        FillPattern::Lines { spacing } => {
+            let step = spacing * std::f64::consts::FRAC_1_SQRT_2;
+            ("_USER", 0, 45.0, spacing, vec![m::PatternLine { angle: 45.0, base, offset: [-step, step], dashes: Vec::new() }])
+        }
+        FillPattern::Dots { spacing } => {
+            ("DOTS", 2, 0.0, 1.0, vec![m::PatternLine { angle: 0.0, base, offset: [0.0, spacing], dashes: vec![0.0, -spacing] }])
+        }
+    };
+    m::Hatch {
+        pattern: name.into(),
+        solid: pattern == FillPattern::Solid,
+        associative: false,
+        style: 0,
+        pattern_type,
+        angle,
+        scale,
+        double: false,
+        elevation: 0.0,
+        // An outer outline that is a polyline.
+        loops: vec![m::HatchLoop { flags: 3, path: m::HatchPath::Polyline { closed: true, vertices }, sources: Vec::new() }],
+        pattern_lines: lines,
+        seeds: vec![base],
+        gradient: None,
+    }
+}
+
+/// A text of several lines as one MTEXT, or `None` where that would not look the same.
+fn paragraph(t: &Text) -> Option<m::MText> {
+    let across = match t.halign {
+        HAlign::Left => 1,
+        HAlign::Center => 2,
+        HAlign::Right => 3,
+        HAlign::Aligned | HAlign::Middle | HAlign::Fit => return None,
+    };
+    let lower = t.value.to_ascii_lowercase();
+    if t.width_factor != 1.0 || t.oblique != 0.0 || t.backwards || t.upside_down || lower.contains("%%u") || lower.contains("%%o") {
+        return None;
+    }
+    let at = t.justify_point();
+    // An MTEXT has no baseline to stand on: its top is one height above the first.
+    let (down, at) = match t.valign {
+        VAlign::Baseline => (0, at + Vec2::new(0.0, t.height).rotate(t.rotation)),
+        VAlign::Top => (0, at),
+        VAlign::Middle => (3, at),
+        VAlign::Bottom => (6, at),
+    };
+    // In an MTEXT a backslash and braces are commands; `\U+` and four digits means the same in both.
+    let escaped = t.value.replace('\r', "").replace('\\', "\\\\").replace('{', "\\{").replace('}', "\\}");
+    Some(m::MText {
+        insert: [at.x, at.y, 0.0],
+        height: t.height,
+        width: 0.0,
+        attach: across + down,
+        drawing_direction: 1,
+        direction: None,
+        rotation: degrees(t.rotation),
+        style: t.style.clone(),
+        contents: escaped.replace("\\\\U+", "\\U+").replace('\n', "\\P"),
+        line_spacing: 1.0,
+        line_spacing_exact: true,
+        background: None,
+        columns: None,
+    })
+}
+
+/// `e` without its fill as the library writes it; `handle` when something names it.
+fn entities(e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
+    match &e.kind {
+        EntityKind::Text(t) if t.value.contains('\n') => {
+            if let Some(paragraph) = paragraph(t) {
+                return vec![m::Entity { common: common(&e.common, handle), kind: m::EntityKind::MText(paragraph) }];
+            }
+            let line = |(i, t): (usize, Text)| entity(&Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
+            t.lines().into_iter().enumerate().map(line).collect()
+        }
+        _ => vec![entity(e, handle)],
+    }
+}
+
+/// All of `store`, the fills first: they lie under everything.
+fn shapes(store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
+    store.iter().filter_map(|e| fill(e)).chain(store.iter().flat_map(|e| entities(e, handle(e)))).collect()
+}
+
 fn entity(e: &Entity, handle: Option<u64>) -> m::Entity {
     let kind = match &e.kind {
         EntityKind::Line(l) => m::EntityKind::Line { start: point(l.a), end: point(l.b) },
@@ -253,10 +362,10 @@ pub(super) fn write(d: &Drawing, version: Version) -> Result<Vec<u8>, ProjectErr
             base: point(b.base),
             description: b.description.clone(),
             // No handle: a block's shapes may repeat the model's, and nothing names them.
-            entities: b.entities.iter().map(|e| entity(e, None)).collect(),
+            entities: shapes(&b.entities, &|_| None),
         });
     }
-    let entities = d.model.iter().map(|e| entity(e, Some(e.handle.0.saturating_add(HANDLE_OFFSET)))).collect();
+    let entities = shapes(&d.model, &|e| Some(e.handle.0.saturating_add(HANDLE_OFFSET)));
     let masks = d.model.iter().chain(d.blocks.values().flat_map(|b| b.entities.iter())).filter(|e| matches!(e.kind, EntityKind::Wipeout(_))).count();
     let b = d.extents();
     let extents = if b.is_empty() { [0.0; 4] } else { [b.min.x, b.min.y, b.max.x, b.max.y] };
@@ -361,5 +470,63 @@ fn write_groups(tags: &mut Vec<DxfTag>, groups: &[Group]) {
     tags.splice(end..end, entries);
     if let Some(t) = tags.get_mut(seed) {
         *t = DxfTag::s(5, hex(next));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use craft_dxf::model::Document;
+    use ecad_canvas::doc::Circle;
+
+    fn read_back(d: &Drawing) -> Vec<m::EntityKind> {
+        let tags = craft_dxf::parse(&write(d, Version::R2018).unwrap()).unwrap();
+        Document::read(&tags).entities.iter().map(|e| m::Entity::read(e).kind).collect()
+    }
+
+    fn text(value: &str, oblique: f64) -> EntityKind {
+        EntityKind::Text(Text {
+            insert: Vec3::new(10.0, 20.0, 0.0),
+            align_pt: None,
+            height: 2.5,
+            value: value.into(),
+            rotation: 0.0,
+            width_factor: 1.0,
+            oblique,
+            style: "Standard".into(),
+            halign: HAlign::Left,
+            valign: VAlign::Baseline,
+            backwards: false,
+            upside_down: false,
+        })
+    }
+
+    #[test]
+    fn a_fill_is_a_hatch_under_the_shapes_with_the_spacing_it_has_here() {
+        for pattern in [FillPattern::Solid, FillPattern::Lines { spacing: 3.0 }, FillPattern::Dots { spacing: 3.0 }] {
+            let mut d = Drawing::new_metric();
+            d.add(Common::default(), text("under", 0.0));
+            let fill = Some(Fill { pattern, color: Color::Index(8) });
+            d.add(Common::default(), EntityKind::Circle(Circle { center: Vec3::new(5.0, 5.0, 0.0), radius: 4.0, fill }));
+            let back = read_back(&d);
+            let [m::EntityKind::Hatch(h), m::EntityKind::Text(_), m::EntityKind::Circle { .. }] = back.as_slice() else { panic!("{back:?}") };
+            assert_eq!(h.solid, pattern == FillPattern::Solid);
+            for line in &h.pattern_lines {
+                assert!((line.offset[0].hypot(line.offset[1]) - 3.0).abs() < 1e-9, "{line:?}");
+            }
+            assert_eq!(h.pattern_lines.is_empty(), h.solid);
+        }
+    }
+
+    #[test]
+    fn a_text_of_several_lines_is_one_text_and_never_a_text_with_a_line_break() {
+        let mut d = Drawing::new_metric();
+        d.add(Common::default(), text("first {a}\nC:\\second \\U+00B5", 0.0));
+        d.add(Common::default(), text("one\ntwo", 0.2));
+        let back = read_back(&d);
+        let [m::EntityKind::MText(t), m::EntityKind::Text(one), m::EntityKind::Text(two)] = back.as_slice() else { panic!("{back:?}") };
+        assert_eq!(crate::import::dxf::mtext_lines(&t.contents), ["first {a}", "C:\\second µ"]);
+        assert_eq!((one.value.as_str(), two.value.as_str()), ("one", "two"));
+        assert!(two.insert[1] < one.insert[1]);
     }
 }

@@ -91,13 +91,18 @@ fn kind(k: &old::EntityKind, lost: &mut Lost) -> Option<Kind> {
     Some(match k {
         old::EntityKind::Line(l) => Kind::Line(doc::Line { a: v3(l.a), b: v3(l.b) }),
         old::EntityKind::Point(p) => Kind::Point(doc::Point { p: v3(p.p), angle: p.angle }),
-        old::EntityKind::Circle(c) => Kind::Circle(doc::Circle { center: v3(c.center), radius: c.radius }),
+        old::EntityKind::Circle(c) => Kind::Circle(doc::Circle { center: v3(c.center), radius: c.radius, fill: None }),
         old::EntityKind::Arc(a) => Kind::Arc(doc::Arc { center: v3(a.center), radius: a.radius, start: a.start, end: a.end }),
         old::EntityKind::LwPolyline(p) => {
             lost.unless(p.elevation == 0.0, "a polyline's elevation");
             lost.unless(!p.plinegen, "a polyline's line type drawn through its corners");
             let vertex = |v: &old_geom::PolyVertex| PolyVertex { p: v2(v.p), bulge: v.bulge, start_width: v.start_width, end_width: v.end_width };
-            Kind::LwPolyline(doc::LwPolyline { vertices: p.vertices.iter().map(vertex).collect(), closed: p.closed, const_width: p.const_width })
+            Kind::LwPolyline(doc::LwPolyline {
+                vertices: p.vertices.iter().map(vertex).collect(),
+                closed: p.closed,
+                const_width: p.const_width,
+                fill: None,
+            })
         }
         old::EntityKind::Text(t) => Kind::Text(text(t)),
         old::EntityKind::Insert(i) => {

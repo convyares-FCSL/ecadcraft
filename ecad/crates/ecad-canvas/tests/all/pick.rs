@@ -18,7 +18,7 @@ fn a_click_a_window_a_fence_and_a_polygon_take_the_same() {
 #[test]
 fn a_window_or_polygon_does_not_take_a_small_circle_that_reaches_just_outside_it() {
     let mut d = Drawing::default();
-    let circle = Circle { center: Vec2::new(45.0, 215.0).to3(0.0), radius: 0.33 };
+    let circle = Circle { center: Vec2::new(45.0, 215.0).to3(0.0), radius: 0.33, fill: None };
     let handle = d.add(Common::default(), EntityKind::Circle(circle));
     let window = |left: f64| Bounds2::new(Vec2::new(left, 210.0), Vec2::new(126.0, 260.0));
     assert!(select_window(&d, window(44.7), false).is_empty());

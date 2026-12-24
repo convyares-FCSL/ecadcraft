@@ -7,7 +7,9 @@
 //! - Width and outlines come from the same setting of the line, so a text is as wide as it is drawn.
 //! - A line runs left to right; right-to-left words in it run the other way.
 //!
-//! Excluded: text of several lines or formats.
+//! - A line break starts a new line, [`LINE_STEP`](super::doc::LINE_STEP) heights below the last and aligned as the text is.
+//!
+//! Excluded: text of several formats, and breaking a long line to a width.
 
 mod fonts;
 mod line;
@@ -31,21 +33,23 @@ use line::{Set, set_line};
 pub const BUILTIN_FONT: &str = "CADCraft Stroke";
 
 /// How wide `text` is in `font` (`None`: the built-in one) at `height`.
+/// Of several lines, the widest counts.
 pub fn width(fonts: &Fonts, font: Option<&Font>, text: &str, height: f64, width_factor: f64) -> f64 {
-    set_line(fonts, font, text, Set::new(height, width_factor, 0.0)).width
+    let set = Set::new(height, width_factor, 0.0);
+    text.split('\n').map(|line| set_line(fonts, font, line, set).width).fold(0.0, f64::max)
 }
 
 /// A text of a drawing as it is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedText {
     pub shaped: Shaped,
-    /// The corners of the box of the line, in order: as wide as the text, from as low as its font reaches to its height,
+    /// The corners of the box of its lines, in order: as wide as the text, from as low as its font reaches to its height,
     /// turned with it.
     pub corners: [Vec2; 4],
     /// The same for a click: from its baseline, or from the tails of its letters below that, so a name does not claim the
     /// empty room under it.
     pub click: [Vec2; 4],
-    /// The start of its baseline.
+    /// The start of its (first) baseline.
     pub start: Vec2,
     /// What it is drawn with: a text fitted between two points takes its height or width factor, and its turn, from them.
     pub height: f64,
@@ -54,7 +58,7 @@ pub struct PlacedText {
 }
 
 impl PlacedText {
-    /// The upright box round the line's.
+    /// The upright box round it.
     pub fn bounds(&self) -> Bounds2 {
         Bounds2::from_points(self.corners)
     }
@@ -62,6 +66,29 @@ impl PlacedText {
 
 /// Where `t` is drawn in `d`, in the font of its style.
 pub fn place(fonts: &Fonts, d: &Drawing, t: &Text) -> PlacedText {
+    if !t.value.contains('\n') {
+        return place_line(fonts, d, t);
+    }
+    let mut lines = t.lines().into_iter().map(|line| place_line(fonts, d, &line));
+    let Some(mut all) = lines.next() else { return place_line(fonts, d, t) };
+    let (mut corners, mut click) = (all.corners.to_vec(), all.click.to_vec());
+    for line in lines {
+        all.shaped.strokes.extend(line.shaped.strokes);
+        all.shaped.glyphs.extend(line.shaped.glyphs);
+        all.shaped.width = all.shaped.width.max(line.shaped.width);
+        corners.extend(line.corners);
+        click.extend(line.click);
+    }
+    // The box round all the lines, turned with them.
+    let turned = |points: Vec<Vec2>| {
+        let b = Bounds2::from_points(points.iter().map(|p| (*p - all.start).rotate(-all.rotation)));
+        b.corners().map(|p| all.start + p.rotate(all.rotation))
+    };
+    (all.corners, all.click) = (turned(corners), turned(click));
+    all
+}
+
+fn place_line(fonts: &Fonts, d: &Drawing, t: &Text) -> PlacedText {
     let font = d.text_style(&t.style).and_then(|s| fonts.find(&s.font));
     let font = font.as_ref();
     let mut set = Set::new(t.height, t.width_factor, t.oblique);

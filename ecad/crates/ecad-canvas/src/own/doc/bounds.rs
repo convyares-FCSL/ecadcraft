@@ -49,6 +49,10 @@ pub fn extent_bounds_cached<'a>(d: &'a Drawing, e: &Entity, cache: &mut BlockBou
 fn bounds_in<'a>(d: &'a Drawing, e: &Entity, depth: usize, blocks: &mut Measured<'a>, off_counts: bool) -> Bounds2 {
     match &e.kind {
         EntityKind::Text(t) if blank(&t.value) => Bounds2::EMPTY,
+        EntityKind::Text(t) if t.value.contains('\n') => {
+            let lines = t.lines().into_iter().filter(|line| !blank(&line.value));
+            lines.map(|line| text_box(&line, drawn_text(&line.value))).fold(Bounds2::EMPTY, |all, b| all.union(&b))
+        }
         EntityKind::Text(t) => text_box(t, drawn_text(&t.value)),
         EntityKind::Insert(ins) => {
             let Some(block) = d.block(&ins.block).filter(|_| depth < MAX_BLOCK_DEPTH) else { return Bounds2::EMPTY };

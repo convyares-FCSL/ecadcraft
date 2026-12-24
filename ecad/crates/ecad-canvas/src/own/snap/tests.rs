@@ -13,7 +13,7 @@ fn drawing() -> Drawing {
     let l = |a: (f64, f64), b: (f64, f64)| EntityKind::Line(Line { a: Vec3::new(a.0, a.1, 0.0), b: Vec3::new(b.0, b.1, 0.0) });
     d.add(Common::default(), l((0.0, 0.0), (10.0, 0.0)));
     d.add(Common::default(), l((5.0, -5.0), (5.0, 5.0)));
-    d.add(Common::default(), EntityKind::Circle(doc::Circle { center: Vec3::new(20.0, 0.0, 0.0), radius: 2.0 }));
+    d.add(Common::default(), EntityKind::Circle(doc::Circle { center: Vec3::new(20.0, 0.0, 0.0), radius: 2.0, fill: None }));
     d
 }
 

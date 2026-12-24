@@ -11,7 +11,7 @@ fn line() -> EntityKind {
 
 fn square() -> EntityKind {
     let vertices = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)].map(|(x, y)| PolyVertex::new(v(x, y))).to_vec();
-    EntityKind::LwPolyline(LwPolyline { vertices, closed: true, const_width: 0.0 })
+    EntityKind::LwPolyline(LwPolyline { vertices, closed: true, const_width: 0.0, fill: None })
 }
 
 /// A line's end grip moves that end alone; its middle grip the whole line.
@@ -40,7 +40,7 @@ fn a_polylines_grip_goes_where_it_is_dragged() {
 /// Nothing sensible left, no such grip, or a point that is not one: refused.
 #[test]
 fn what_would_leave_nothing_is_refused() {
-    let circle = EntityKind::Circle(Circle { center: Vec3::ZERO, radius: 2.0 });
+    let circle = EntityKind::Circle(Circle { center: Vec3::ZERO, radius: 2.0, fill: None });
     assert!(stretch_grip(&circle, 1, Vec2::ZERO).is_none());
     assert!(stretch_grip(&circle, 9, v(1.0, 1.0)).is_none());
     assert!(stretch_grip(&line(), 0, v(f64::NAN, 0.0)).is_none());

@@ -22,7 +22,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 }
 
 fn kind(c: Circle) -> EntityKind {
-    EntityKind::Circle(doc::Circle { center: c.center.to3(0.0), radius: c.radius })
+    EntityKind::Circle(doc::Circle { center: c.center.to3(0.0), radius: c.radius, fill: None })
 }
 
 /// Circles smaller than this are points.

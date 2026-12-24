@@ -196,7 +196,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 | D | **Commands in use today** (list below). | done |
 | E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. | done |
 | F | **Commands to add,** agreed in section 3. | done; their ribbon buttons come in step 6 |
-| G | **Fill and multi-line text** | under way: drawn and edited here; storing them is the file's half |
+| G | **Fill and multi-line text** | done on this side: drawn, printed, exported and edited by command. Multi-line text is kept by a page already; a fill waits for a place in the file |
 | H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5 | ECAD's programs run on our canvas and link none of CADCraft's code |
 
 - **How each piece is proved.** The same input goes to CADCraft's canvas and to ours, and the results are compared:
@@ -322,7 +322,11 @@ translator, the page view and the switch on this branch.
 
 **Needed from the other half:**
 
-- Fills and multi-line text: a place in the file for them (section 3).
+- A place in the file for a fill: `fill` on a closed polyline and a circle (`Fill`: solid, lines or dots, a colour, and a
+  spacing in millimetres on the page). Then `convert.rs` hands it on, the refusal in `item_from` goes, and `fill` and
+  `note` get their ribbon buttons and are offered to agents. Trunking and cut-outs take theirs from the panel's style.
+- A page's text keeps line breaks already, so multi-line text needs nothing from the file. Whether a symbol's and a title
+  block's text may have them is for the file to say.
 - `project/mod.rs` stops putting back `space`, `mspace` and `block_edit`, and `project/parts.rs` keeps a page's view
   without a `Space`: our drawing has one space. Then those names, and `layout_space` in `project/owner.rs`, can go.
 - `project/owner.rs` stops refusing commands that no longer exist (LISP, block editing, draw order) and answering
