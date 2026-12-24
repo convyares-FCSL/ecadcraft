@@ -14,6 +14,7 @@ use crate::ProjectError;
 use ecad_canvas::Session;
 use ecad_canvas::doc::{EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
+use ecad_model::objects::panel_labels::Labelled;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, RepresentationId, RouteId, Subject, WireId};
 
 use crate::pointer::pick::{capture, pick, pixel, pt, read};
@@ -164,7 +165,17 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Tee(r)) => ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i)).unwrap_or(h),
         _ => h,
     };
-    match map.get(h) {
+    // A panel label stands for what it labels.
+    let labelled = match map.get(h) {
+        Some(Mapped::Panel(crate::panel::draw::PanelObject::Label(k))) => match k.of {
+            Labelled::Footprint(r) => Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(r))),
+            Labelled::Item(i) => Some(Mapped::Panel(crate::panel::draw::PanelObject::Item(i))),
+            Labelled::Enclosure => None,
+        },
+        m => m,
+    };
+    match labelled {
+        None if matches!(map.get(h), Some(Mapped::Panel(_))) => {}
         None if free_text => {
             t.kind = ObjectKind::Text;
             t.free_text = true;

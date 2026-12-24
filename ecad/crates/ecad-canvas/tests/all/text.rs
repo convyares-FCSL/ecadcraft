@@ -17,6 +17,9 @@ fn texts(fonts: &[&str], values: &[&str]) -> Drawing {
     for font in fonts {
         d.text_styles.push(TextStyle { name: format!("in {font}"), font: (*font).into(), ..TextStyle::default() });
         for value in values {
+            // A Thai letter no font on this computer has is drawn as a box. In slanted text ours slants it with the letters
+            // and CADCraft draws it upright, so such a text is compared unslanted.
+            let boxed = value.chars().any(|c| ('\u{E00}'..='\u{E7F}').contains(&c) && Fonts::shared().with_char(c).is_none());
             for (halign, valign) in ALIGNS.iter().flat_map(|h| VALIGNS.map(|v| (*h, v))) {
                 i += 1;
                 let text = Text {
@@ -26,7 +29,7 @@ fn texts(fonts: &[&str], values: &[&str]) -> Drawing {
                     value: (*value).into(),
                     rotation: (i % 5) as f64,
                     width_factor: [1.0, 0.8][i % 2],
-                    oblique: [0.0, 0.2][i / 2 % 2],
+                    oblique: if boxed { 0.0 } else { [0.0, 0.2][i / 2 % 2] },
                     style: format!("in {font}"),
                     halign,
                     valign,

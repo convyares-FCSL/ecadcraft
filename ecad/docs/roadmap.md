@@ -135,8 +135,6 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
-| FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
-| FIL-4 | Migration, with a kept set of sample files from each released version ([brief](briefs/release-0.2.8.md)) | Not built | Owner |
 | FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
@@ -146,12 +144,12 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
 | FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
-| FIL-11 | What happens to words in a file that only a newer app knows, decided ([brief](briefs/forward-compatibility.md)) | Not built | Design |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
 | FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
+| FIL-31 | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | An older file may open read-only | Owner |
 
 **Checks**
 
@@ -491,6 +489,7 @@ What a small team does with a finished drawing.
 | REP-12 | Export lists to Excel | CSV only | Design |
 | REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
 | REP-14 | Report pages: own headings for a report's columns and groups | Built-in headings only | Use |
+| REP-15 | A revision for each page, as an option beside the default of one revision for the whole book | One revision for the book, as decided | Owner |
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
@@ -690,6 +689,9 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-20 | DWG import and export, decided before the first public release | Greyed | Owner |
+| FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
+| FIL-4 | Migration, with a kept set of sample files from each released version ([brief](briefs/release-0.2.8.md)) | Not built | Owner |
+| FIL-11 | What happens to words in a file that only a newer app knows, decided ([brief](briefs/forward-compatibility.md)) | Not built | Design |
 
 ## Deferred
 
@@ -723,7 +725,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | PAN-27 ✓ | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | Built | Use |
-| PAN-30 | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put | Tags placed by themselves; no part number on the page. Missing: BOM refs, balloons, the ribbon's three buttons, dragging | Owner |
+| PAN-30 W | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put ([design](design/panel-labels.md)) | Built | Owner |
 | PAN-25 ✓ | Power counts a breaker's loads by its poles: the most loaded line against its rating | Built | Use |
 | PAN-26 ✓ | Heat says when it rests on the known loads only | Built | Use |
 
@@ -750,7 +752,6 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | REP-19 | References to pages in another book | Not built | Owner |
 | REP-20 | As-built and redline change log | Not built | Owner |
 | REP-21 | Take on an old drawing from its PDF, with an agent proposing and you accepting | Not built | Owner |
-| REP-15 | A revision for each page, as an option beside the default of one revision for the whole book | One revision for the book, as decided | Owner |
 
 **Settings**
 

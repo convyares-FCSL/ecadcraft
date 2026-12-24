@@ -94,6 +94,9 @@ pub enum Out {
     Close,
 }
 
+/// How the BOM page is laid out, which its Item numbers follow (none on the other tabs).
+type Numbered = Option<(ecad_electrical::defaults::bom::PageForm, ecad_electrical::defaults::bom::PageGroup)>;
+
 /// The Reports window's state.
 #[derive(Debug, Default)]
 pub struct Reports {
@@ -113,7 +116,7 @@ pub struct Reports {
     /// The project's table copy and the (serial, revision, tab and whether by type, group) it was taken at.
     table: Table,
     counts: [usize; 4],
-    seen: Option<(u64, u64, (Tab, bool), Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
+    seen: Option<(u64, u64, (Tab, bool, Numbered), Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
     /// The (project, models revision) the tab counts were taken at.
     counted: Option<(u64, u64, Group)>,
     /// The strips revision the strip picker was taken at.
@@ -251,7 +254,9 @@ impl Reports {
             }
         }
         self.has_standard = p.ledger.document().standard().is_some();
-        let o = p.reports();
+        p.reports();
+        let doc = p.ledger.document();
+        let Some(o) = p.kept_reports() else { return };
         if self.wires_shown {
             self.wires.sync(serial, o);
         }
@@ -276,7 +281,12 @@ impl Reports {
         if self.tab == Tab::TerminalBlocks {
             self.connection_points.sync(serial, o, self.strip, !self.hide_accessories, reference_style);
         }
-        let key = (serial, revision, (self.tab, self.by_type), self.group, self.strip, self.cores_of);
+        // The BOM's Item numbers are the BOM page's, in its form and grouping.
+        let numbered = (self.tab == Tab::Bom).then(|| {
+            let page = ecad_electrical::reports::bom::PageView::of(doc);
+            (page.form, page.group)
+        });
+        let key = (serial, revision, (self.tab, self.by_type, numbered), self.group, self.strip, self.cores_of);
         if self.seen == Some(key) {
             self.filter();
             return;
@@ -295,10 +305,10 @@ impl Reports {
             let nested = o.view.nested && self.group == Group::Location;
             self.orders = rows.iter().map(|r| crate::reports::list::RowOrder::of(r, packs, nested)).collect();
             self.items = rows.iter().map(|r| if r.entries.len() == 1 { r.entries.first().and_then(|e| e.0.loose()) } else { None }).collect();
-            self.csv = Some(o.bom_table_with(self.group, o.view.clone(), true));
+            self.csv = Some(o.bom_table_numbered(doc, self.group, o.view.clone(), true));
         }
         self.table = match (self.tab, self.cores_of) {
-            (Tab::Bom, _) => o.bom_table(self.group),
+            (Tab::Bom, _) => o.bom_table_numbered(doc, self.group, o.view.clone(), false),
             // The types read the project too: below.
             (Tab::Wires, _) if self.by_type => Table::default(),
             (Tab::Wires, _) => o.wire_table(),

@@ -84,10 +84,11 @@ pub fn kind_of(doc: &Document, page: PageId) -> Option<GenKind> {
     doc.pages().get(&page).and_then(|p| p.kind.generated_kind())
 }
 
-/// Whether the project has a page drawn from the report models (BOM, terminal plan, cable
-/// schedule): its sheet count needs them.
+/// Whether the project has a page drawn from the report models: a BOM, terminal plan or cable schedule (its sheet
+/// count needs them), or a panel layout page that shows BOM refs.
 pub fn has_bom_page(doc: &Document) -> bool {
-    doc.pages().values().any(|p| p.kind.generated_kind().is_some_and(GenKind::needs_reports))
+    let shows_refs = |p: &ecad_model::Page| p.kind.enclosure().is_some() && p.panel_labels.shows_bom_refs();
+    doc.pages().values().any(|p| p.kind.generated_kind().is_some_and(GenKind::needs_reports) || shows_refs(p))
 }
 
 /// The strip a `connection_points` page shows, if it names one.

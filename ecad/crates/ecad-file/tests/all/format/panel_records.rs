@@ -7,6 +7,7 @@ use crate::container::files::TempDir;
 use ecad_file::{Project, Store};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{PanelItemKind, Scale};
+use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset};
 use ecad_model::*;
 
 #[test]
@@ -22,7 +23,14 @@ fn panel_records_come_back_from_the_snapshot_and_the_log() {
     if let PanelItemKind::Rail { length, .. } = &mut longer.kind {
         *length = Mm(520.0);
     }
-    let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S5, view: Default::default() }, ..page_v.clone() };
+    // Balloons for the BOM refs, the enclosure's dragged and the rail's deleted.
+    let mut panel_labels = PanelLabels { tag: None, bom_ref: Some(LabelLook::Balloon), ..page_v.panel_labels.clone() };
+    let bom_ref = |of| LabelKey { of, shows: LabelShows::BomRef };
+    let dragged = LabelPlace::ByHand(Offset { x: Mm(-12.5), y: Mm(30.0) });
+    panel_labels.set(bom_ref(Labelled::Enclosure), Some((LabelLook::Leader, dragged)));
+    panel_labels.set(bom_ref(Labelled::Item(rail)), None);
+    let kind = PageKind::PanelLayout { enclosure: e, scale: Scale::S5, view: Default::default() };
+    let scaled = Page { kind, panel_labels, ..page_v.clone() };
     f.ledger
         .commit(
             Author::User,

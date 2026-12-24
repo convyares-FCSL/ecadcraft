@@ -183,7 +183,9 @@ pub fn verify_page_pending(
         *fan_expected.entry(computed_key(&crate::project::symbol_link_entity(&part, Handle(0)))).or_default() += 1;
     }
     // A panel layout page's drawing and a drawing from 3D, derived the same way.
+    let mut panel_seen: BTreeMap<crate::panel::draw::PanelObject, usize> = BTreeMap::new();
     for part in crate::panel::draw::parts_on_page(doc, page, &draw, reports) {
+        *panel_seen.entry(part.of).or_default() += 1;
         *fan_expected.entry(computed_key(&crate::panel::draw::entity(&draw, &part, Handle(0), colours))).or_default() += 1;
     }
     for part in crate::underlay::draw::parts_on_page(doc, page) {
@@ -430,7 +432,7 @@ pub fn verify_page_pending(
     }
 
     // 5. Groups: each drawn component with several parts is one group of exactly those parts, and so is each contact
-    //    table under a head.
+    //    table under a head and each label of a panel layout.
     let groups: HashMap<&str, BTreeSet<Handle>> =
         drawing.groups.iter().filter(|g| g.name.starts_with(ECAD_PREFIX)).map(|g| (g.name.as_str(), g.members.iter().copied().collect())).collect();
     let mut wanted_groups = 0;
@@ -461,6 +463,14 @@ pub fn verify_page_pending(
         let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::TABLE_GROUP, rep.0);
         if members.len() != parts.len() || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("the contact table of representation {rep} is not grouped with exactly its parts"));
+        }
+    }
+    let labels = panel_seen.iter().filter(|(of, parts)| matches!(of, crate::panel::draw::PanelObject::Label(_)) && **parts > 1);
+    for (of, parts) in labels {
+        wanted_groups += 1;
+        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i as _)).collect();
+        if members.len() != *parts || !groups.values().any(|g| *g == members) {
+            problems.push("a panel label is not grouped with exactly its parts".into());
         }
     }
     if groups.len() != wanted_groups {

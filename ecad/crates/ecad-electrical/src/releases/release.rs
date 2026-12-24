@@ -289,8 +289,8 @@ pub struct Slot {
     pub missing_why: &'static str,
 }
 
-fn bom(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.bom_table_with(crate::reports::Group::Location, o.view.clone(), true))
+fn bom(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    Some(o.bom_table_numbered(doc, crate::reports::Group::Location, o.view.clone(), true))
 }
 fn wires(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     Some(o.wire_table())

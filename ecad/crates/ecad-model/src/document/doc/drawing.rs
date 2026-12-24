@@ -15,6 +15,7 @@ use crate::naming::text::Text;
 
 use super::Properties;
 use super::text_places::TextPlaces;
+use crate::objects::panel_labels::PanelLabels;
 use crate::objects::role::Role;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::End;
@@ -63,6 +64,10 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::page_function)]
     pub function: Option<crate::naming::id::FunctionId>,
+    /// A panel layout page's labels; a page of any other kind has none of its own.
+    #[serde(default, skip_serializing_if = "PanelLabels::is_default")]
+    #[merge(with = crate::merge::fields::panel_labels)]
+    pub panel_labels: PanelLabels,
     /// Presentation choices and registry values at page level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -82,6 +87,7 @@ impl Page {
             title_block: None,
             location: None,
             function: None,
+            panel_labels: PanelLabels::default(),
             display: Properties::new(),
         }
     }
@@ -105,6 +111,7 @@ impl Page {
             title_block: self.title_block != after.title_block,
             location: self.location != after.location,
             function: self.function != after.function,
+            panel_labels: self.panel_labels != after.panel_labels,
             display,
         }
     }
@@ -129,6 +136,7 @@ pub struct PageChange<'a> {
     pub title_block: bool,
     pub location: bool,
     pub function: bool,
+    pub panel_labels: bool,
     /// The display keys whose value changed.
     pub display: Vec<&'a str>,
 }

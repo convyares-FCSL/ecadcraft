@@ -465,6 +465,7 @@ pub(crate) fn project_page_kept(
     }
     if d.layer(crate::panel::draw::LAYER).is_none() {
         d.layers.push(crate::panel::draw::layer());
+        d.layers.push(ecad_canvas::doc::Layer::new(crate::panel::draw::LABEL_LAYER));
     }
     if d.layer(crate::underlay::draw::LAYER).is_none() {
         d.layers.push(crate::underlay::draw::layer());
@@ -662,13 +663,22 @@ pub(crate) fn project_page_kept(
         *i += 1;
     }
     // A panel layout page: drawn from its records on every draw, never stored.
+    // A label is one object: its parts are one selectable group, so a click picks the whole of it and a drag moves it
+    // (`translate`).
     let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
+    let mut labels: BTreeMap<ecad_model::objects::panel_labels::LabelKey, Vec<Handle>> = BTreeMap::new();
     for part in crate::panel::draw::parts_on_page(doc, page, &draw, kept) {
         let i = seen.entry(part.of).or_default();
         let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
         ents.push(crate::panel::draw::entity(&draw, &part, h, colours));
         map.insert_panel(part.of, *i, h);
         *i += 1;
+        if let crate::panel::draw::PanelObject::Label(k) = part.of {
+            labels.entry(k).or_default().push(h);
+        }
+    }
+    for (n, members) in (0..).zip(labels.into_values()).filter(|(_, m): &(u32, _)| m.len() > 1) {
+        groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members });
     }
     // T dots: where a route ends on another route, derived on every draw of the
     // page, never stored; in the T route's own colour, layer and weight. A route hidden by a fan
@@ -776,8 +786,12 @@ impl Project {
         if self.kept_reports().is_none() && ecad_electrical::plc::page_has_cells(self.ledger.document(), page) {
             self.reports();
         }
-        // A panel layout page lists the cables entering it from the kept cable rows.
-        if self.kept_reports().is_none() && crate::panel::draw::lists_cables(self.ledger.document(), page) {
+        // A panel layout page lists the cables entering it from the kept cable rows, and its BOM refs are Item numbers of
+        // the kept BOM rows.
+        let shows_refs = |p: &ecad_model::Page| p.panel_labels.shows_bom_refs();
+        if self.kept_reports().is_none()
+            && (crate::panel::draw::lists_cables(self.ledger.document(), page) || self.ledger.document().pages().get(&page).is_some_and(shows_refs))
+        {
             self.reports();
         }
         let kept = self.kept_reports();

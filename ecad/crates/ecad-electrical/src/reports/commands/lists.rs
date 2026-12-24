@@ -332,7 +332,7 @@ impl Generic for Bom {
         let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested), setup: o.view.setup };
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, true);
-        let mut t = o.bom_table_with(group, view, true);
+        let mut t = o.bom_table_numbered(cx.doc, group, view, true);
         // An answer's `unit` is the word `bomitem` and `partline` take; the file has the word people read.
         if !to_file && let Some(unit) = columns.iter().position(|c| *c == BomColumn::Field(BomField::Unit)) {
             for cell in t.rows.iter_mut().filter_map(|r| r.get_mut(unit)).filter(|c| c.text == reports::EACH) {

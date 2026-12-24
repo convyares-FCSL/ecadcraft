@@ -6,7 +6,7 @@ use ecad_electrical::cables::layout::clip_outside;
 use ecad_electrical::panel::labels::{Box2, apart, around};
 use ecad_model::{Primitive, Pt};
 
-use super::draw::PanelPart;
+use super::draw::{PanelObject, PanelPart};
 use crate::convert::kind_for_primitive;
 use crate::styles::draw::{DrawStyles, width_in};
 
@@ -183,6 +183,19 @@ fn keep_out(parts: Vec<PanelPart>, areas: &[Area], hides: &dyn Fn(&PanelPart) ->
 pub(super) fn under_devices(parts: Vec<PanelPart>, devices: &[Box2], hides: &dyn Fn(&PanelPart) -> bool) -> Vec<PanelPart> {
     let areas: Vec<Area> = devices.iter().map(|(lo, hi)| Area { at: Pt::new(0.0, 0.0), cos: 1.0, sin: 0.0, lo: *lo, hi: *hi }).collect();
     keep_out(parts, &areas, hides)
+}
+
+/// `parts` with trunking run `of`'s hatch kept off its own text by half the text's height, or by `edge`, the page units
+/// from the text to the run's edges, where that is less: the outline stays whole.
+pub(super) fn hatch_off(parts: Vec<PanelPart>, of: PanelObject, edge: f64, draw: &DrawStyles) -> Vec<PanelPart> {
+    let ground = |p: &PanelPart| {
+        let (a, EntityKind::Text(t)) = (Area::of_text(p, draw)?, &p.kind) else { return None };
+        let along = 0.5 * t.height;
+        let across = along.min(edge - 1e-6) - ROOM * t.height;
+        Some(Area { lo: Pt::new(a.lo.x - along, a.lo.y - across.max(0.0)), hi: Pt::new(a.hi.x + along, a.hi.y + across.max(0.0)), ..a })
+    };
+    let areas: Vec<Area> = parts.iter().filter(|p| p.of == of).filter_map(ground).collect();
+    keep_out(parts, &areas, &|p| p.of == of)
 }
 
 /// `parts` with no line running through a text.

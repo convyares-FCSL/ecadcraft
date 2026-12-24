@@ -565,6 +565,8 @@ pub struct BomRow {
     /// The accessory a strip's row counts (`end_stop`, `jumper`…); `None` for devices
     /// and terminals.
     pub accessory: Option<&'static str>,
+    /// Its Item numbers on the BOM page, once numbered ([`kept::ReportModels::bom_table_numbered`]).
+    pub items: Vec<usize>,
 }
 
 /// How one line of a BOM row writes the part it buys.
@@ -1536,6 +1538,19 @@ fn crossing(a: &[Pt], b: &[Pt]) -> Option<Pt> {
 }
 
 // ---------------------------------------------------------------- CSV
+
+/// Whether the own part of `of`, a device or a busbar on a panel, was taken off the BOM on purpose.
+pub fn left_out(doc: &Document, of: Owner) -> bool {
+    let part = match of {
+        Owner::Device(d) => doc.devices().get(&d).and_then(|d| d.main.as_deref()),
+        Owner::PanelItem(i) => match doc.panel_items().get(&i).map(|i| &i.kind) {
+            Some(ecad_model::objects::panel::PanelItemKind::Busbar { part, .. }) => Some(part),
+            _ => None,
+        },
+        _ => None,
+    };
+    part.is_some_and(|p| p.on_bom == Some(ecad_model::objects::parts::OnBom::LeftOut))
+}
 
 /// A table as CSV: UTF-8 with a byte-order mark, comma separator, CRLF, RFC 4180 quoting. With
 /// `excel_safe`, a cell starting with `=`, `+`, `-`, `@`, tab or CR (or the full-width `＝ ＋ － ＠`,

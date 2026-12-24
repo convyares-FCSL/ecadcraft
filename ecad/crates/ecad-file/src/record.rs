@@ -101,6 +101,8 @@ use crate::records;
 ///   `on_bom` (`listed`, `consumables` or `left_out`), in place of `pack` and `consumable`; a cable's `supplied` (`reel` or
 ///   `premade`); and the orders typed (`bom_orders`, a list of `{row, order, typed_for}` in `model:project`; the op
 ///   `SetBomOrder`).
+///   A panel layout page's `panel_labels` (`{tag, bom_ref, own}`, left out while a new page's): a look
+///   (`inline`, `leader`, `balloon`) or `null` for each, and `own`, a list of `{of, shows, label}`, each label once.
 pub const SCHEMA_VERSION: u64 = 13;
 
 /// Longest string in a record (1 MiB).
