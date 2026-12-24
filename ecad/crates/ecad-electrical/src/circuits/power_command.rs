@@ -47,6 +47,9 @@ pub struct SourceRow {
     pub potential: Option<String>,
     /// What it may deliver, amperes (derated where typed).
     pub capacity: Option<f64>,
+    /// `capacity` is at most this and `used` at least: the inside temperature it is derated by rests on the loads whose
+    /// current is known only.
+    pub capacity_at_most: bool,
     /// Its rated current, amperes, when derated.
     pub rated: Option<f64>,
     /// What it runs, amperes: of a protective device, its most loaded line; of any other source, all its loads together.
@@ -156,7 +159,7 @@ pub fn check_word(b: &SourceBudget, warn: f64, peak: bool) -> String {
             format!("above {} %", ecad_model::geometry::units::decimal_text(warn * 100.0, 1))
         }
         _ if peak && b.peak_limit.is_some_and(|l| b.peak > l) => "peak over".into(),
-        _ if b.partial => "no load data".into(),
+        _ if b.partial || b.at_most => "no load data".into(),
         _ => "ok".into(),
     }
 }
@@ -181,6 +184,7 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
         r#type: b.ty.label().into(),
         potential: b.potential().map(str::to_string),
         capacity: b.capacity,
+        capacity_at_most: b.at_most,
         rated: b.derate.and(b.rated),
         running: b.running,
         line: b.line.clone(),

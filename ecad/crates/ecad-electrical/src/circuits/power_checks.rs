@@ -166,6 +166,9 @@ fn power_lacks_supply_side(doc: &Document, out: &mut Vec<Check>) {
     }
 }
 
+/// The fact of a row whose source may give less than it says: the temperature it is derated by rests on such loads.
+const AT_MOST: &str = "gives at most";
+
 fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Check>) {
     if budget.sources.values().all(|b| b.capacity.is_none()) {
         return;
@@ -179,6 +182,8 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
         // Said of a source whose load is not all known: what it runs is at least this.
         let known = b.rests_on() == crate::circuits::circuit::RestsOn::KnownLoads;
         let rests_on = if known { KNOWN_LOADS_ONLY } else { "" };
+        // Said of a source derated by a temperature that rests on such loads: what it gives is at most this.
+        let gives_most = if b.at_most { AT_MOST } else { "" };
         let peak_over = b.peak_limit.is_some_and(|l| b.peak > l);
         match (b.capacity, b.used()) {
             (Some(cap), u) if u.is_some_and(|u| u > 1.0) || (cap <= 0.0 && b.running > 0.0) => {
@@ -187,14 +192,16 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
                     doc,
                     Kind::PowerOver,
                     k.device,
-                    if known {
-                        Sentence::new("{source} runs at least {runs} A, the loads whose current is known; it gives {gives} A")
-                    } else {
-                        Sentence::new("{source} runs {runs} A; it gives {gives} A")
+                    match (known, b.at_most) {
+                        (true, true) => Sentence::new("{source} runs at least {runs} A, the loads whose current is known; it gives at most {gives} A"),
+                        (true, false) => Sentence::new("{source} runs at least {runs} A, the loads whose current is known; it gives {gives} A"),
+                        (false, true) => Sentence::new("{source} runs {runs} A; it gives at most {gives} A"),
+                        (false, false) => Sentence::new("{source} runs {runs} A; it gives {gives} A"),
                     }
                     .with("source", Fill::own(src.clone()))
                     .also(k.output.clone().unwrap_or_default())
                     .also(rests_on)
+                    .also(gives_most)
                     .with("runs", runs)
                     .with("gives", gives),
                 ));
@@ -203,14 +210,22 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
                 doc,
                 Kind::PowerAboveWarn,
                 k.device,
-                if known {
-                    Sentence::new("{source} runs at least {running} A, {percent} % of {rated} A, the loads whose current is known (warn at {warn} %)")
-                } else {
-                    Sentence::new("{source} runs {running} A, {percent} % of {rated} A (warn at {warn} %)")
+                match (known, b.at_most) {
+                    (true, true) => Sentence::new(
+                        "{source} runs at least {running} A, {percent} % or more of the at most {rated} A it gives, the loads whose current is known (warn at {warn} %)",
+                    ),
+                    (true, false) => {
+                        Sentence::new("{source} runs at least {running} A, {percent} % of {rated} A, the loads whose current is known (warn at {warn} %)")
+                    }
+                    (false, true) => {
+                        Sentence::new("{source} runs {running} A, {percent} % or more of the at most {rated} A it gives (warn at {warn} %)")
+                    }
+                    (false, false) => Sentence::new("{source} runs {running} A, {percent} % of {rated} A (warn at {warn} %)"),
                 }
                 .with("source", Fill::own(src.clone()))
                 .also(k.output.clone().unwrap_or_default())
                 .also(rests_on)
+                .also(gives_most)
                 .with("running", n(b.running))
                 .with("percent", percent(u, warn))
                 .with("rated", n(cap))
@@ -226,18 +241,41 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
                         .also(k.output.clone().unwrap_or_default()),
                 ));
             }
+            // Its own load is all known, but not the heat around it.
+            (Some(cap), _) if b.at_most && !known && !peak_over => out.push(device_row(
+                doc,
+                Kind::PowerLoadMissing,
+                k.device,
+                Sentence::new(
+                    "{source} runs {running} A; not checked against the at most {rated} A it gives: the temperature inside is worked out from the loads whose current is known",
+                )
+                .with("source", Fill::own(src.clone()))
+                .also(k.output.clone().unwrap_or_default())
+                .also(gives_most)
+                .with("running", n(b.running))
+                .with("rated", n(cap)),
+            )),
             (Some(cap), _) if known && !peak_over => out.push(device_row(
                 doc,
                 Kind::PowerLoadMissing,
                 k.device,
-                if b.running > 0.0 {
-                    Sentence::new("{source} runs at least {running} A, the loads whose current is known; not checked against the {rated} A it gives")
-                        .with("running", n(b.running))
-                } else {
-                    Sentence::new("{source} has no load whose current is known; not checked against the {rated} A it gives")
+                match (b.running > 0.0, b.at_most) {
+                    (true, true) => Sentence::new(
+                        "{source} runs at least {running} A, the loads whose current is known; not checked against the at most {rated} A it gives",
+                    )
+                    .with("running", n(b.running)),
+                    (true, false) => {
+                        Sentence::new("{source} runs at least {running} A, the loads whose current is known; not checked against the {rated} A it gives")
+                            .with("running", n(b.running))
+                    }
+                    (false, true) => {
+                        Sentence::new("{source} has no load whose current is known; not checked against the at most {rated} A it gives")
+                    }
+                    (false, false) => Sentence::new("{source} has no load whose current is known; not checked against the {rated} A it gives"),
                 }
                 .with("source", Fill::own(src.clone()))
                 .also(k.output.clone().unwrap_or_default())
+                .also(gives_most)
                 .with("rated", n(cap)),
             )),
             _ => {}

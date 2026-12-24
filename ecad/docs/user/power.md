@@ -96,7 +96,10 @@ current, a transformer's power over its secondary voltage, a PLC station's backp
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
-derated to nothing with a load on it is **over**.
+derated to nothing with a load on it is **over**. When the enclosure's temperature rests on the loads whose current is
+known only, it is at least that warm, and the source may give less: its rating reads `at most 4.8 A`. A load over that is
+still found; within it the check is not made, **Check** reads `no load data`, and Checks says so in one note for the source.
+A panel temperature you type is taken as it is.
 
 **A load with no current** is never counted as nothing. The sums of every source over it, through the breakers and
 power supplies between, are of the loads whose current is known: **Load** and **Peak** read `at least 2 A`, and **Check**
@@ -124,7 +127,7 @@ each branch), **Warn level** and **Diversity** (each group under it, how many ar
 
 Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
 check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
-and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
+and its diversity groups. `capacity_at_most` is true where the source may give less than its `capacity`. `"diversity": false` counts every group all on; `"peak": false` leaves the
 peak out.
 
 ## Heat

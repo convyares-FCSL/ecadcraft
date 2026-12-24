@@ -632,7 +632,6 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-22 | A busbar on the panel is the same busbar as in the circuit; with PAN-6 | Two objects, each with a part | Review |
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
-| PAN-27 | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | The temperature reads `at least`, but the capacity derated by it does not say it may be less | Use |
 
 **Checks**
 
