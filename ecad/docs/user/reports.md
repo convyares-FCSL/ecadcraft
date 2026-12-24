@@ -326,8 +326,13 @@ The BOM page is a list (the default) or a **ruled** table as a drawing pack prin
 list has one) and its own ruled table with a header row. A row lists one part with every tag that uses it; a long
 list of tags wraps onto more lines in its cell. A sub-part follows its device.
 
-- **BOM page columns:** the columns and their order, as words separated by commas. Built in: `tag, description,
-  maker, part_number, supplier, article, qty, unit` (**Tag**, **Description**, **Manufacturer**, **Manufacturer Part
+**Item numbers.** The BOM page's first column, **Item**, numbers its rows 1, 2, 3… in the order it prints them, through
+every location or group, in both forms. The numbers are worked out, not stored: add or remove a part and the rows after it
+move up or down. A part listed at two locations has a row, so a number, at each. The cuts under a row, and a device with no
+part chosen, have none. The BOM table in Devices and Reports and its CSV have no Item column yet.
+
+- **BOM page columns:** the columns and their order, as words separated by commas. Built in: `item, tag,
+  description, maker, part_number, supplier, article, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
   No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `location` and `function`
   can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
   set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words

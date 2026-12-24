@@ -92,6 +92,8 @@ ecad_model::word_enum! {
     /// A column of the ruled BOM page ([`PAGE_COLUMNS`]), named by its word.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum PageColumn {
+        /// The row's number on the page, which a BOM ref on a drawing points to.
+        Item,
         /// The tags that use the part.
         Tag,
         /// The part's own words.
@@ -116,6 +118,7 @@ impl PageColumn {
     /// Its heading, in English (the key the translation system and a renamed field take it by).
     pub fn heading(self) -> &'static str {
         match self {
+            PageColumn::Item => "Item",
             PageColumn::Tag => "Tag",
             PageColumn::Description => "Description",
             PageColumn::Maker => FieldId::PartMaker.label(),
@@ -146,6 +149,7 @@ impl PageColumn {
     /// Its width on A3 in millimetres; Description takes what is left.
     pub fn width(self) -> Option<f64> {
         match self {
+            PageColumn::Item => Some(12.0),
             PageColumn::Tag => Some(50.0),
             PageColumn::Description => None,
             PageColumn::Maker => Some(35.0),
@@ -173,7 +177,7 @@ pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
     columns_words(text, PageColumn::Description)
 }
 
-/// `bom.page.columns`: the ruled BOM page's columns, as words in order (`tag, description, maker, part_number,
+/// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, maker, part_number,
 /// supplier, article, qty, unit` built in; `location` and `function` can be added).
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });

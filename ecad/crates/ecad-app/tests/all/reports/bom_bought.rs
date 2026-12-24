@@ -71,7 +71,7 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let (cols, rows) = laid(&mut h);
     let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
     let parts = part_rows(&rows);
-    let tag_of = |r: &TRow| r.cells.first().cloned().unwrap_or_default();
+    let tag_of = |r: &TRow| r.cells[col("Tag")].clone();
     assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
     assert!(unbought_rows(&rows).iter().any(|r| tag_of(r) == "-S01"), "the page names it at its end");
     for r in &parts {

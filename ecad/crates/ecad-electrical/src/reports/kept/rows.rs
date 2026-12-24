@@ -467,6 +467,15 @@ impl ReportModels {
         self.wires.get(&w)
     }
 
+    /// The rows of the BOM page as it prints them (`bom.page.form`, `bom.page.group`), each with its group's heading. A row's
+    /// Item number is its place here, counted from 1 through every group.
+    pub fn page_rows(&self, doc: &Document, view: &crate::reports::bom::PageView) -> Vec<(Option<String>, BomRow)> {
+        match view.form {
+            crate::defaults::bom::PageForm::List => self.bom(Group::Location).into_iter().map(|r| (r.location.clone(), r)).collect(),
+            crate::defaults::bom::PageForm::Ruled => self.bom_page(doc, view.group),
+        }
+    }
+
     /// The ruled BOM page's rows, each with its group's heading (`None`: no heading, or the `?` group of rows whose
     /// key is unknown), in group order then by first tag: one row per part with every tag that uses it. The Consumables
     /// ([`BomRow::consumable`]) are last: by location each location's own, otherwise all together under no key.

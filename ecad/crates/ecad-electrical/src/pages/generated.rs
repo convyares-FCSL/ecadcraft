@@ -527,15 +527,15 @@ fn chars_in(width: f64) -> usize {
     ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize
 }
 
-/// The BOM list's column widths: tags, description, quantity, manufacturer and part number, with the supplier's part
-/// number beside them (`article`) or not.
-fn list_columns(article: bool) -> [f64; 5] {
-    if article { [60.0, 120.0, 15.0, 60.0, 85.0] } else { [70.0, 140.0, 15.0, 70.0, 95.0] }
+/// The BOM list's column widths: item, tags, description, quantity, manufacturer and part number, with the supplier's
+/// part number beside them (`article`) or not.
+fn list_columns(article: bool) -> [f64; 6] {
+    if article { [12.0, 56.0, 116.0, 15.0, 58.0, 83.0] } else { [12.0, 66.0, 135.0, 15.0, 69.0, 93.0] }
 }
 
 /// The lines under a BOM list row's description that say its cuts, none for a part not cut from a stock length.
 pub(crate) fn list_cut_lines(article: bool, r: &crate::reports::BomRow) -> Vec<String> {
-    let [_, description, ..] = list_columns(article);
+    let [_, _, description, ..] = list_columns(article);
     cut_lines(r, description)
 }
 
@@ -546,7 +546,7 @@ fn cut_lines(r: &crate::reports::BomRow, width: f64) -> Vec<String> {
 
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
 /// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags, or the cuts of a
-/// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
+/// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: Item, the row's number, then a drawing pack's Tag,
 /// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty and Unit built in; Location and
 /// Function can be added).
 fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView) -> (Vec<Col>, Vec<TRow>) {
@@ -581,7 +581,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     let said_width = said_at.and_then(|i| cols.get(i)).map_or(40.0, |c| c.width);
     let mut rows: Vec<TRow> = Vec::new();
     let mut last: Option<(bool, Option<String>)> = None;
-    for (key, r) in o.bom_page(doc, pv.group) {
+    for (item, (key, r)) in (1..).zip(o.page_rows(doc, &pv)) {
         let group = (r.consumable, key);
         if last.as_ref() != Some(&group) {
             let headed = pv.group != PageGroup::None || r.consumable;
@@ -599,6 +599,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         let (qty, unit) = if r.no_qty() { (String::new(), String::new()) } else { (r.qty.to_string(), r.unit_text()) };
         let cell = |c: C| -> String {
             match c {
+                C::Item => item.to_string(),
                 C::Tag => lines.first().cloned().unwrap_or_default(),
                 C::Description => r.description_text().unwrap_or_default(),
                 C::Maker => q(&r.maker),
@@ -733,10 +734,11 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             // A Supplier Part No column when `bom.column.article` is on (the
             // others narrower, still 390 mm), Qty with its unit, nested lines indented.
             let article = reports.is_some_and(|o| o.view.article);
-            // The tag first, then the description, its quantity (right
+            // The item number first, then the tag, the description, its quantity (right
             // aligned, [`BOM_QTY_COLUMN`]), manufacturer and part number.
-            let [tags, description, qty, maker, number] = list_columns(article);
+            let [item, tags, description, qty, maker, number] = list_columns(article);
             let mut cols = vec![
+                Col::new("Item", item),
                 Col::new("Tags", tags),
                 Col::of(FieldId::PartDescription, description),
                 Col::of(FieldId::PartQuantity, qty),
@@ -750,27 +752,28 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             let mut rows = Vec::new();
             let mut last: Option<(bool, Option<String>)> = None;
             let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
-            for r in o.bom(Group::Location) {
-                let group = (r.consumable, r.location.clone());
+            for (item, (key, r)) in (1..).zip(o.page_rows(doc, &pv)) {
+                let group = (r.consumable, key);
                 if last.as_ref() != Some(&group) {
                     let at = if r.consumable { Some(q(&r.location)) } else { r.location.clone() };
                     rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
                     last = Some(group);
                 }
-                let mut cells = vec![r.tags.join(", "), r.description_text().unwrap_or_default(), r.qty_text(), q(&r.maker), q(&r.part_number)];
+                let mut cells =
+                    vec![item.to_string(), r.tags.join(", "), r.description_text().unwrap_or_default(), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
                 rows.push(row(cells));
-                rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), line])));
+                rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), String::new(), line])));
             }
             let unbought = o.unbought(doc);
             if !unbought.is_empty() {
                 rows.push(TRow { cells: vec![NO_PART.into()], heading: true, ..TRow::default() });
             }
-            rows.extend(unbought.into_iter().map(|(tag, what)| row(vec![tag, what])));
+            rows.extend(unbought.into_iter().map(|(tag, what)| row(vec![String::new(), tag, what])));
             if rows.is_empty() {
-                rows.push(row(vec![String::new(), "No devices yet.".into()]));
+                rows.push(row(vec![String::new(), String::new(), "No devices yet.".into()]));
             }
             (cols, rows)
         }
@@ -1131,7 +1134,7 @@ fn wire_type_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, 
 }
 
 /// The BOM page's Qty column, drawn right aligned.
-pub const BOM_QTY_COLUMN: usize = 2;
+pub const BOM_QTY_COLUMN: usize = 3;
 
 /// The terminal plan's columns with their A3 widths: each clamp's target, cable, core and wire, mirrored about the
 /// terminal, so a cable shows on the side it lands on.
