@@ -133,14 +133,16 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
-| FIL-1 | No Save button: work goes into the file as you draw, with a way back to where the session started | Not built | Owner |
-| FIL-2 | Saving tested on OneDrive and on a network drive before the Save button goes, and what works said plainly | Not built | Review |
+| FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
+| FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
 | FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
+| FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
+| FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
 | FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
@@ -554,7 +556,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | --- | --- | --- | --- |
 | AGT-1 | An agent works on its own branch, and you review and merge it ([brief](briefs/agent-panel-design.md)) | Greyed; undo is the way back | Design |
 | AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Not built | Design |
-| AGT-3 | An agent can recover unsaved work of more than one change | Not built | Use |
+| AGT-3 W | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 
 ## In parallel: leaving CADCraft
 

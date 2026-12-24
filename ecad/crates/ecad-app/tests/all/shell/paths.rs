@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use ecad_app::shell::app::{App, DialogKind, status_line};
 use ecad_file::binding::HOME_UNKNOWN;
 use ecad_file::binding::normalize_with;
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// A fresh folder under the system temp folder, removed when dropped.
 struct TempDir(PathBuf);
@@ -230,8 +230,7 @@ fn no_folder_named_tilde_is_ever_made() {
 fn the_default_folder_is_created_under_the_home_folder() {
     let home = TempDir::new("default");
     let mut t = app_with_home(Some(&home.0));
-    let _ = t.cad.run("qsave", Value::Null);
-    t.after_logic();
+    t.request_save_as();
     assert_eq!(t.dialog().map(|d| d.1.to_string()).as_deref(), Some("~/ecad-projects/untitled.ecad"));
     t.confirm_dialog();
     assert!(t.dialog().is_none(), "{:?}", t.dialog());
@@ -246,8 +245,7 @@ fn the_default_folder_is_created_under_the_home_folder() {
 #[test]
 fn the_dialog_suggests_the_platform_default_folder() {
     let mut t = app_with_home(None);
-    let _ = t.cad.run("qsave", Value::Null);
-    t.after_logic();
+    t.request_save_as();
     let (kind, suggested, _) = t.dialog().unwrap();
     assert_eq!(kind, DialogKind::SaveAs);
     let sep = std::path::MAIN_SEPARATOR;
@@ -300,10 +298,10 @@ fn a_reserved_device_name_is_refused_with_a_message() {
 fn the_banner_names_the_file_as_saved() {
     let home = TempDir::new("banner");
     let mut t = app_with_home(Some(&home.0));
-    assert!(status_line(&t.status().unwrap()).contains("not saved to a file yet, 1 change not saved."));
+    assert!(status_line(&t.status().unwrap()).contains("no file yet"));
     assert_eq!(save_as(&mut t, "~/demo"), None);
     let file = home.0.join("demo.ecad").display().to_string();
-    assert_eq!(status_line(&t.status().unwrap()), format!("Project \"demo\": 1 page, file {file}, no unsaved changes."));
+    assert_eq!(status_line(&t.status().unwrap()), format!("Project \"demo\": 1 page, file {file}."));
 }
 
 #[test]

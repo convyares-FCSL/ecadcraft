@@ -31,8 +31,6 @@ const SKIP: &[&str] = &[
     "release",
     "prerelease",
     "restore",
-    "recoverjournal",
-    "discardjournal",
     "agentsession",
     "agentaccess",
 ];

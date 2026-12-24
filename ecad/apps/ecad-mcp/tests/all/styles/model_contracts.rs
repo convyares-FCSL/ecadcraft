@@ -198,7 +198,7 @@ fn branched(dir: &TempDir, name: &str) -> (Client, String) {
 }
 
 fn to_main(c: &mut Client) {
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
 }
 
 fn verify(path: &str) {

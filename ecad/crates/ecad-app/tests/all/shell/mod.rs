@@ -15,6 +15,7 @@ pub(crate) mod paths;
 pub(crate) mod recovery;
 pub(crate) mod right_panel_start;
 pub(crate) mod runtime_input;
+pub(crate) mod saving;
 pub(crate) mod small_window;
 pub(crate) mod symbol_library;
 pub(crate) mod symbol_search;

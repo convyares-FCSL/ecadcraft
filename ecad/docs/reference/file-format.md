@@ -112,7 +112,7 @@ a project setting (`Project::set_snapshot_every`).
 
 - `main`'s ID is the first 16 bytes of `SHA-256("ecad-branch/main\0" ‖ project ID as 16 big-endian bytes)`, so
   every file of a project names it alike. Every other branch has a random 128-bit ID.
-- A new branch's row is written at once, in a write transaction of its own, outside Save, with `head` `{0,
+- A new branch's row is written at once, in a write transaction of its own, with `head` `{0,
   C(0)}` (see [Hashes](#hashes)). Creating a branch writes no snapshot. Rename, archive and reopen rewrite the
   row the same way; `main` cannot be renamed or archived.
 - `head` must equal the branch's last `transactions` row. A reader checks it when it opens the branch; a
@@ -464,47 +464,48 @@ branches or the history's length.
 
 - **A branch with no snapshot of its own** opens from its parent's state at the fork point (the nearest snapshot
   at or before it, plus the rows after, up the ancestry), with empty undo and redo stacks: undo is per branch. A
-  branch's first save writes an automatic snapshot.
-- **Switching branch** saves the shown branch first, loads the other branch as opening does, and writes
-  `meta.active`. A read-only file switches and writes nothing; with unsaved changes it does not switch.
+  branch's first write makes an automatic snapshot.
+- **Switching branch** writes the shown branch first, loads the other branch as opening does, and writes
+  `meta.active`. A read-only file switches and writes nothing; with changes the file does not have it does not switch.
 - **The invariant check of a loaded snapshot** runs in debug builds and after a crash repair, not on every release
   open. Chunk hashes are checked on every open.
 - **After a crash**, redb's quick-repair is on for every write transaction, so reopening is fast.
 
 ## Saving
 
-**Save** writes, in **one redb write transaction** committed before Save reports success:
+The file is written by the program itself, shortly after a change ([Saving](../design/saving.md)). A write puts in,
+in **one redb write transaction**, committed before it counts as saved:
 
-- the pending transactions of the active branch, and the assets they name that the file does not hold yet (a save
+- the pending transactions of the active branch, and the assets they name that the file does not hold yet (a write
   whose asset was never kept is refused);
 - for each `NameVersion` in them, a `versions` row with its snapshot (the row's kind is the kind of the point the
   op names; a revision's row carries the revision record as `release`), built at the version's point by undoing
   the later transactions on the live document;
 - the removal of any version an `UnnameVersion` names;
-- the merge index row of a merge (and its removal with the save of its undo);
+- the merge index row of a merge (and its removal with the write of its undo);
 - an automatic snapshot when the head is at least `cache.every` transactions past the latest snapshot;
 - the branch head, `meta.writer`, and `meta.cache` when it changed.
 
-After a crash, all of it is in the file or none. A save writes only new rows, chunks and assets not already
+After a crash, all of it is in the file or none. A write adds only new rows, chunks and assets not already
 stored; it never rewrites stored rows or chunks, never reads the history back to check it, and never compacts.
 Its cost follows what is written, not the file's size.
 
 Before writing, the disk binding checks that the file at the path is still the one opened (its identity: device
 and inode on Unix, volume serial number and file index on Windows). On Windows it reads the identity through a
-handle opened for attributes only, so the malware scanner does not re-read the whole file on every save.
+handle opened for attributes only, so the malware scanner does not re-read the whole file on every write.
 
-**Save As** (and a project's first save) writes a temporary file beside the target: a copy of the current file's
+**Save As** (and a new project's file) writes a temporary file beside the target: a copy of the current file's
 rows, then the pending transactions. It compacts it (`Database::compact()`, which returns free pages and leaves out
 garbage chunks), renames it over the target and flushes the folder; the previous file's lock is released only
-after that. Nothing compacts on save or on close.
+after that. Nothing compacts on a write or on close.
 
 ### Merges
 
 - A merge into a branch is a merge transaction on the target (above) plus one `versions` row of kind `merge`.
   The History graph and the merge's common ancestor are read from these rows, never from the log.
-- A merge saved with **Close branch** sets the source's `status` to `merged` and `merged` to `{into, seq}` in the
-  same write transaction; the save of its undo sets it back to `open`. A merge with nothing to merge may close the
-  source at once, outside Save, as other branch actions do.
+- A merge written with **Close branch** sets the source's `status` to `merged` and `merged` to `{into, seq}` in the
+  same write transaction; the write of its undo sets it back to `open`. A merge with nothing to merge may close the
+  source at once, in a write of its own, as other branch actions do.
 
 ## Locking
 
@@ -530,8 +531,8 @@ page (redb: …, at …)") and halts that handle: nothing more is read or writte
 **refuses the file**: nothing more can be read to open it at an earlier state. Opened read-only, the file is kept
 exactly as it is; a writable open may let redb update its own header, as it does for every file. After open (an
 earlier state, undo past the snapshot, a branch switch, Verify), the read fails with that error and the session goes
-on: what is shown stays, edits work in memory, and nothing more is read from or written to that file, so Save fails
-and Save As cannot copy it either.
+on: what is shown stays, edits work in memory, and nothing more is read from or written to that file, so writing it
+fails and Save As cannot copy it either.
 
 **Verify** checks a whole file, on request only (never as part of open):
 

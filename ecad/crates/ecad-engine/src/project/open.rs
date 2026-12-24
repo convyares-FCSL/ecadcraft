@@ -79,6 +79,7 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                autosave: Default::default(),
                 store: MemoryStore::default(),
                 file: ecad_file::binding::Binding::default(),
                 open_report: None,
@@ -86,7 +87,8 @@ impl Project {
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
                 journal: super::journal::Link::default(),
-                recovery: None,
+                started: Default::default(),
+                open_plain: true,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -180,6 +182,7 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                autosave: Default::default(),
                 store: MemoryStore { backend, project: Some(Box::new(file)) },
                 file: ecad_file::binding::Binding::default(),
                 open_report: Some(report),
@@ -187,7 +190,8 @@ impl Project {
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
                 journal: super::journal::Link::default(),
-                recovery: None,
+                started: Default::default(),
+                open_plain: true,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -296,9 +300,15 @@ impl Project {
         } else {
             ecad_file::binding::Binding::open(&path, seed, &writer())
         }?;
-        let ledger = o.ledger;
+        let mut ledger = o.ledger;
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
+        // Work the file did not get is put back from the journal before anything is shown.
+        let back = if reading {
+            super::journal::BroughtBack::default()
+        } else {
+            super::journal::bring_back(&o.binding, settings.dir(), &mut ledger, seed.rotate_left(32))
+        };
         let default_layer = ledger.document().drawing_layer().ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.
@@ -343,6 +353,7 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                autosave: Default::default(),
                 store: MemoryStore::default(),
                 file: o.binding,
                 open_report: Some(o.report),
@@ -350,7 +361,8 @@ impl Project {
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
                 journal: super::journal::Link::default(),
-                recovery: None,
+                started: Default::default(),
+                open_plain: true,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -400,13 +412,16 @@ impl Project {
         p.catch_up_tags();
         p.display.views = views;
         p.display.view_settings = settings;
-        // Unsaved work a session left in the journal beside the file: offered before anything changes.
         let mut summary = summary;
-        if !reading && let Some(line) = p.check_journal() {
+        p.storage.open_plain = !summary.contains('\n') && back.problems.is_empty();
+        for line in back.line.iter().chain(&back.problems) {
             summary.push('\n');
-            summary.push_str(&line);
+            summary.push_str(line);
         }
+        p.journal_resume(back);
         let head = p.ledger.head();
+        let branch = crate::history::current(&p);
+        p.storage.started.insert(branch, head);
         p.events.record(EventKind::ProjectOpened, None, head, None, summary.clone());
         drop(p);
         Ok(Opening { project, summary, first: pages.first().copied() })

@@ -79,8 +79,9 @@ fn main() -> ExitCode {
     let opened = match (&project, create) {
         (Some(p), true) => EcadMcp::create(p, options).map(|s| (s, format!("Created {p}."))),
         (Some(p), false) => EcadMcp::open(p, options),
-        (None, _) => EcadMcp::in_memory("Untitled", ecad_engine::session_seed(), options)
-            .map(|s| (s, "A new project in memory; it cannot be saved.".to_string())),
+        (None, _) => {
+            EcadMcp::in_memory("Untitled", ecad_engine::session_seed(), options).map(|s| (s, "A new project in memory, with no file.".to_string()))
+        }
     };
     let mut server = match opened {
         Ok((s, summary)) => {

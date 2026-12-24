@@ -24,7 +24,7 @@ fn make_them_one_with_a_location_box_and_a_wire_moves_everything_the_join_touche
     let x: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [900, 0], "tag": "-K77"})).unwrap(), "device");
     let w: RouteId = id(&raw(&mut h, "wire", json!({"points": [[900, 5], [960, 5]]})).unwrap(), "route");
     assert!(h.doc().routes()[&w].ends[0].point().is_some(), "the wire lands on -K77:13");
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     let y: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [700, 0], "tag": "-K77"})).unwrap(), "device");
     let pv = raw(&mut h, "merge", json!({"from": "S", "preview": true})).unwrap();
     let k = tag_row(&pv);
@@ -56,7 +56,7 @@ fn make_them_one_moves_a_wire_drawn_before_the_fork() {
     assert!(h.doc().routes()[&w].ends[0].point().is_some(), "the wire lands on -K76:13");
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
     raw(&mut h, "setprop", json!({"device": x.hex(), "key": "tag", "value": "-K77"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     let y: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [700, 0], "tag": "-K77"})).unwrap(), "device");
     let pv = raw(&mut h, "merge", json!({"from": "S", "preview": true})).unwrap();
     let k = tag_row(&pv);

@@ -3,7 +3,7 @@
 //! Ctrl+K over pages, tags, symbols and actions.
 
 use ecad_app::shell::app::App;
-use ecad_app::shell::{Workspace, intent, tool_strip};
+use ecad_app::shell::{Workspace, intent};
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_model::{DeviceId, PageId, WireId};
@@ -463,7 +463,7 @@ fn a_page_row_opens_its_wheel() {
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
 
-/// The wheel, the intent line, a flyout and Ctrl+K at 1920 × 1080, for a person to look at (written
+/// The wheel, the intent line, a ribbon group's tools and Ctrl+K at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).
 #[test]
@@ -508,11 +508,13 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     shot(&h, "041-intent-wire.png");
     cancel(&mut h);
-    // The Draw flyout.
-    let draw = tool_strip::GROUPS.iter().find(|g| g.letter() == Some('D')).unwrap();
-    h.get_by_label(draw.label).hover();
+    // The drawing tools, listed under their ribbon group's caption.
+    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
+    let draw = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Draw)).expect("the drawing tools");
+    h.get_by_label(&ecad_app::shell::ribbon::group_name(draw)).click();
     h.run_steps(3);
     shot(&h, "041-flyout.png");
+    keys(&mut h, Modifiers::NONE, Key::Escape);
     // Ctrl+K over actions.
     h.event(Event::PointerMoved(h.state().shell.slots.unwrap().main.center()));
     h.run_steps(2);

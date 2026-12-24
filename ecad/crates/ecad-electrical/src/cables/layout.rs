@@ -1196,6 +1196,24 @@ pub fn fan_ends(
         .collect()
 }
 
+/// Each cable's drawing on `page` as the page shows it ([`cables_on_page`]), and the items it is drawn instead of. A cable
+/// drawn as text has no fan and no slash, with the slash's own texts and marks: its cores read their core lines instead
+/// (`wires::labels`).
+pub fn cables_drawn(
+    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> (BTreeMap<CableId, CableDrawing>, BTreeSet<ItemId>) {
+    let as_text: BTreeSet<CableId> =
+        doc.cables().keys().copied().filter(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
+    let fan: BTreeSet<CableId> = fan.difference(&as_text).copied().collect();
+    let mut drawn = cables_on_page(doc, page, &fan, tol, measure, look);
+    for (_, d) in drawn.iter_mut().filter(|(k, _)| as_text.contains(k)) {
+        d.parts.retain(|part| !matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain));
+    }
+    let mut hidden: BTreeSet<ItemId> = drawn.values().flat_map(|d| d.hidden.iter().copied()).collect();
+    hidden.extend(as_text.iter().flat_map(|k| crate::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
+    (drawn, hidden)
+}
+
 /// Every cable's computed drawing on `page` (cables in `fan` drawn as fans where they can be),
 /// leaving out cables with nothing computed there.
 pub fn cables_on_page(

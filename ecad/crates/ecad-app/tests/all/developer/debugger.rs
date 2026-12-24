@@ -9,7 +9,6 @@ use ecad_app::shell::app::App;
 use ecad_canvas::Session;
 use ecad_engine::ProjectError;
 use ecad_engine::dev::debug::{ObjectId, RecordState};
-use serde_json::Value;
 
 struct TempDir(PathBuf);
 
@@ -124,11 +123,7 @@ fn the_quick_start_debugger_example_runs_headless() {
     t.toggle_debugger();
     let snap = t.debugger.snapshot().unwrap();
     assert_eq!(snap.label(), "live at seq 1");
-    assert_eq!(
-        saved_summary(snap),
-        "Saved through transaction 0; 1 pending (in memory only). The Project panel counts 0: a new project's own setup \
-is not counted as a change until the project has a file."
-    );
+    assert_eq!(saved_summary(snap), "Saved through transaction 0; 1 not in the file yet.");
     assert_eq!(snap.record_state(1), RecordState::Pending, "a new project is in memory only");
 
     // 1. Place a coil, select it: Selection → item → representation → component; one pending
@@ -187,7 +182,7 @@ is not counted as a change until the project has a file."
     frame(&mut t, &ctx);
     let snap = t.debugger.snapshot().unwrap();
     assert_eq!((snap.head, snap.persisted), (3, 3));
-    assert_eq!(saved_summary(snap), "Saved through transaction 3; 0 pending (in memory only).");
+    assert_eq!(saved_summary(snap), "Saved through transaction 3; 0 not in the file yet.");
     assert_eq!(snap.record_state(3), RecordState::Saved);
     assert_eq!(snap.file.path.as_deref(), Some(path.as_str()));
     t.debugger.select_tx(Some(3));
@@ -227,7 +222,7 @@ is not counted as a change until the project has a file."
     every_view(&mut t, &ctx);
 
     // 6. Save: the move and its undo become saved, appended after the wire's record.
-    t.save().unwrap();
+    t.write_rest().unwrap();
     frame(&mut t, &ctx);
     let snap = t.debugger.snapshot().unwrap();
     assert_eq!(snap.persisted, 5);
@@ -245,7 +240,7 @@ is not counted as a change until the project has a file."
     assert!(ran.iter().all(|r| r.check.ok && r.check.at_seq == 5), "{ran:?}");
     t.debugger.view = View::Checks;
     frame(&mut t, &ctx);
-    let _ = t.cad.run("qsave", Value::Null);
+    t.write_rest().unwrap();
 }
 
 /// The Storage and Branches views: the file's facts live, its table sizes on request.
@@ -270,7 +265,7 @@ fn the_storage_and_branches_views_show_the_version_2_file() {
         frame(&mut t, &ctx);
     }
     ok(&mut t, r#"place {"at":[150,0],"rotation":0}"#);
-    t.save().unwrap();
+    t.write_rest().unwrap();
     frame(&mut t, &ctx);
     assert_eq!(t.debugger.snapshot().unwrap().file.storage.clone().unwrap().head, 3);
     frame(&mut t, &ctx);

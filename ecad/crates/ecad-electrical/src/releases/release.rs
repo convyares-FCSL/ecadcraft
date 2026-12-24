@@ -66,7 +66,7 @@ pub const NO_STRIPS: &str = "No terminal strips in this project.";
 pub(crate) const NO_WIRES: &str = "No loose wires in this project.";
 pub(crate) const NO_CABLES: &str = "No cables in this project.";
 /// Said for a project that was never saved.
-pub const SAVE_FIRST: &str = "Save the project first, so the revision is kept with it and the folder has a place.";
+pub const NEEDS_FILE: &str = "The project has no file yet: use Save As first, so the revision is kept with it and the folder has a place.";
 
 /// A group of the pre-release check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

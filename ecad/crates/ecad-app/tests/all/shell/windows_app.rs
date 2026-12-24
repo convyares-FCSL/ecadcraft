@@ -312,11 +312,10 @@ fn an_unopenable_project_argument_is_reported_in_the_window() {
     ecad_engine::install();
     for name in ["nothere.ecad", "CON.ecad"] {
         let typed = d.0.join(name).display().to_string();
-        let mut t = App::with_file(None, &typed).unwrap();
+        let t = App::with_file(None, &typed).unwrap();
         let notice = t.notice().unwrap_or_default().to_string();
         assert!(notice.contains("could not be opened"), "{name}: {notice}");
-        assert!(t.project_open());
-        assert_eq!(t.status().unwrap().file.path, None);
+        assert!(!t.project_open(), "Home shows");
     }
     assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 0, "nothing created");
 }
@@ -360,10 +359,10 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     assert!(d.0.join("over unc.ecad").is_file());
     t.close_project();
     // After an unconfirmed save, closing asks first (the change is not known to be durable);
-    // the file is already written, so Discard closes without writing again.
+    // the file is already written, so Close without them loses nothing.
     if t.pending_close().is_some() {
         println!("UNC close asked: {:?}", t.pending_close());
-        t.answer(ecad_app::shell::app::Answer::Discard);
+        t.answer(ecad_app::shell::app::Answer::Close);
         t.after_logic();
     }
     t.open_project(&saved_as).unwrap();
@@ -541,7 +540,7 @@ fn the_banner_shows_the_expanded_path_with_one_separator() {
         let s = t.status().unwrap();
         assert_eq!(s.file.path.as_deref(), Some(want.as_str()), "{typed}");
         assert!(!want.contains(foreign), "{want}");
-        assert!(ecad_app::shell::app::status_line(&s).contains(&format!("file {want},")), "{typed}");
+        assert!(ecad_app::shell::app::status_line(&s).contains(&format!("file {want}.")), "{typed}");
         assert!(Path::new(&want).is_file());
     }
 }

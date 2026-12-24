@@ -1,15 +1,15 @@
-//! The recovery journal: a side file that holds a project's unsaved transactions until Save writes
-//! them to the `.ecad` file, so a session that ends without saving can be recovered on the next open.
+//! The recovery journal: a side file that holds a project's newest transactions until they are written
+//! to the `.ecad` file, so a session that stops before that loses nothing.
 //!
 //! # Semantics
 //! - **Where.** Beside the project file, `<name>.ecad.journal` ([`beside`]); for a project with no
-//!   file yet, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
+//!   file, or whose file is not where it was, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
 //!   holding the project's writer lock writes or reads it.
 //! - **Header.** One line: `ecad-journal/1`, the project ID, the branch ID, and the base (the
 //!   `seq` and chain value of the file's head when the journal started; seq 0 and the project's
 //!   chain seed with no file).
 //! - **Frames.** One per transaction after the base, in order: the record's length (`u32`, little
-//!   endian), the canonical transaction record exactly as Save writes it to the file, its chain
+//!   endian), the canonical transaction record exactly as it is written to the file, its chain
 //!   value (32 bytes), and CRC-32C over the three (`u32`, little endian). No record type, field or
 //!   op of its own: a journal holds `.ecad` transaction records and nothing else.
 //! - **Reading** ([`read`]) checks the header against the file, then each frame: its size, its
@@ -25,10 +25,10 @@
 //!   the whole journal [`MAX_JOURNAL`] bytes; a larger journal is refused without being read.
 //!
 //! The chain is the file's unkeyed SHA-256: it catches damage, mix-ups and journals of another
-//! project, branch or base, not deliberate forgery. What a journal offers is checked again by the
-//! ledger when it is recovered, as any commit is.
+//! project, branch or base, not deliberate forgery. What a journal holds is checked again by the
+//! ledger when it is put back, as any commit is.
 //!
-//! Excludes: when to write (the caller batches), and the offer to recover (the engine and app).
+//! Excludes: when to write, and putting the work back (the engine).
 
 use std::path::{Path, PathBuf};
 
@@ -44,8 +44,6 @@ use crate::record;
 pub const MAGIC: &str = "ecad-journal/1";
 /// Appended to the project file's name for its journal.
 pub const SUFFIX: &str = ".journal";
-/// Appended to a journal's name when the person discards it (one is kept, replaced next time).
-pub const DISCARDED: &str = ".discarded";
 /// Appended to a journal's name when it cannot be read; the open says why.
 pub const REFUSED: &str = ".refused";
 /// Most bytes of the header line, its line feed included.
@@ -477,7 +475,7 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     }
 }
 
-/// Set the journal at `path` aside by appending `suffix` ([`DISCARDED`] or [`REFUSED`]) to its
+/// Set the journal at `path` aside by appending `suffix` ([`REFUSED`]) to its
 /// name, replacing an earlier one. Returns the new path.
 ///
 /// # Errors
@@ -488,11 +486,11 @@ pub fn set_aside(path: &Path, suffix: &str) -> std::io::Result<PathBuf> {
     Ok(to)
 }
 
-/// What to say of the journal at `path` that could not be read now (`e`): it is left as it is, to
-/// be offered on the next open.
+/// What to say of the journal at `path` that could not be read now (`e`): it is left as it is, for
+/// the next open.
 pub fn left_unread(path: &Path, e: &JournalError) -> String {
     format!(
-        "A recovery journal was found but could not be read ({e}); it was left as it is at {} and will be offered when the          project is opened again. Save to keep this session's work.",
+        "A recovery journal was found but could not be read now ({e}); it was left as it is at {} and is read again when the project is next opened.",
         path.display()
     )
 }

@@ -138,7 +138,7 @@ fn the_trail_leads_from_a_selected_wire_to_its_saved_record() {
     assert_ne!(modify.before, modify.after);
 
     // Save: the pending transaction becomes saved, a new row after the last.
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(panel.refresh(&mut h).unwrap());
     assert_eq!(panel.snap().record_state(move_seq), RecordState::Saved);
     let rec = read_row(&store, move_seq, Some(panel.tx(move_seq))).unwrap();
@@ -275,7 +275,7 @@ fn saved_and_pending_transactions_are_told_apart() {
     let seq = panel.snap().head;
     assert_eq!(panel.snap().record_state(seq), RecordState::Pending);
     assert_eq!(panel.snap().state_counts(), StateCounts { saved: seq - 1, unconfirmed: 0, pending: 1 });
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     panel.refresh(&mut h).unwrap();
     assert!(panel.snap().record_state(seq).durable());
     let storage = panel.snap().file.storage.clone().unwrap();
@@ -354,7 +354,7 @@ fn a_sub_part_reads_raw_and_readable() {
     let x: ecad_model::DeviceId =
         common::id(&h.run("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [0, 60]})).unwrap(), "device");
     h.run("subpart", json!({"device": x.hex(), "of": "-B07", "name": "X01"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -385,7 +385,7 @@ fn a_wire_type_label_form_reads_raw() {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("labelform.ecad")})).unwrap();
     h.run("setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -406,7 +406,7 @@ fn an_item_supplier_and_pack_read_raw() {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("pack.ecad")})).unwrap();
     h.run("bomitem", json!({"description": "Cable ties", "qty": 2, "supplier": "Example Supplies", "pack": 100})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -430,7 +430,7 @@ fn a_blank_item_and_an_enclosure_part_read_raw_and_readable() {
     let item: ecad_model::LoosePartId = common::id(&h.run("bomitem", json!({"qty": 2})).unwrap(), "item");
     h.run("designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
     h.run("enclosure", json!({"location": "+P1", "part_number": "NSY-86", "article_number": "S-1"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -454,7 +454,7 @@ fn a_drain_core_reads_raw() {
     h.run("saveas", json!({"path": d.path("drain.ecad")})).unwrap();
     let k = h.run("cablenew", json!({"tag": "-W70", "cores": "2x2x0.5"})).unwrap()["cable"].as_str().unwrap().to_string();
     h.run("setprop", json!({"cable": k, "key": "drain.1a", "value": "yes"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -478,7 +478,7 @@ fn an_additional_main_symbol_reads_raw_and_readable() {
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     let r = h.run("place", json!({"symbol": "coil", "at": [60, 80], "device": k.hex()})).unwrap();
     assert_eq!(r["additional"], true, "{r}");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -503,7 +503,7 @@ fn what_a_fuse_supplies_and_a_checked_date_read_raw() {
     let fuse = h.run("place", json!({"symbol": "fuse", "at": [200, 200], "tag": "F21"})).unwrap()["device"].as_str().unwrap().to_string();
     h.run("setprop", json!({"device": fuse, "key": "serves", "value": "Panel lights"})).unwrap();
     h.run("revision", json!({"description": "First", "fields": {"checked_date": "2026-03-11"}})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -532,7 +532,7 @@ fn a_symbol_description_reads_raw_and_readable() {
     let no: ecad_model::RepresentationId =
         common::id(&h.run("place", json!({"symbol": "no", "at": [60, 80], "device": k.hex()})).unwrap(), "representation");
     h.run("contactdescription", json!({"representation": no.hex(), "text": "Stops the pump"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -555,7 +555,7 @@ fn field_rules_read_raw_and_readable_at_both_levels() {
     h.run("standard", json!({"new": "House"})).unwrap();
     h.run("fieldrule", json!({"field": "part.supplier", "level": "standard", "required": "yes"})).unwrap();
     h.run("fieldrule", json!({"field": "part.order_code", "name": "Article No"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -589,7 +589,7 @@ fn a_change_over_offer_reads_raw_and_readable() {
     h.run("saveas", json!({"path": d.path("changeover.ecad")})).unwrap();
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": "11/12/14 CO"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -611,7 +611,7 @@ fn a_hidden_description_choice_reads_raw_and_readable() {
     h.run("saveas", json!({"path": d.path("tabledesc.ecad")})).unwrap();
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -640,7 +640,7 @@ fn a_table_row_symbols_texts_read_raw_and_readable() {
         }),
     )
     .unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -661,7 +661,7 @@ fn a_busbar_and_its_run_read_raw_and_readable() {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("busbar.ecad")})).unwrap();
     let bar: ecad_model::DeviceId = common::id(&h.run("busbar", json!({"wires": [w.hex()]})).unwrap(), "device");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -686,7 +686,7 @@ fn a_cable_drawn_as_text_reads_raw_and_readable() {
     h.run("saveas", json!({"path": d.path("cable-form.ecad")})).unwrap();
     let cable: ecad_model::CableId = common::id(&h.run("cablenew", json!({"tag": "-W09"})).unwrap(), "cable");
     h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -710,7 +710,7 @@ fn a_symbol_link_reads_raw_and_readable() {
     let b = h.run("place", json!({"symbol": "nc", "at": [340, 100], "tag": "S9"})).unwrap();
     assert_eq!(a["device"], b["device"], "{a} {b}");
     h.run("linksymbols", json!({"symbols": [a["representation"], b["representation"]]})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -732,7 +732,7 @@ fn an_ai_channels_points_read_raw_and_readable() {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("ai.ecad")})).unwrap();
     h.run("place", json!({"symbol": "chai", "at": [300, 100]})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -757,7 +757,7 @@ fn an_io_link_ports_points_read_raw_and_readable() {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("iol.ecad")})).unwrap();
     h.run("place", json!({"symbol": "chiol", "at": [300, 100]})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -788,7 +788,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     h.run("plcaddress", json!({"card": card.hex(), "style": "slot"})).unwrap();
     h.run("cablenew", json!({"type": "YSLY-JZ 7G1.5"})).unwrap();
     h.run("setprop", json!({"wire": w.hex(), "key": "length", "value": "12.5"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -825,7 +825,7 @@ fn a_fuse_terminals_rating_place_reads_raw_and_readable() {
     let point: ecad_model::ConnectionPointId = serde_json::from_value(placed["connection_points"][0]["connection_point"].clone()).unwrap();
     let rep = h.doc().representations_showing(point).next().map(|(id, _)| id).expect("the fuse terminal's symbol");
     h.run("textplace", json!({"representation": rep.hex(), "kind": "rating", "anchor": "e", "shown": false})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -852,7 +852,7 @@ fn a_cable_mark_reads_raw_and_readable() {
     h.run("cableadd", json!({"wires": [a["wire"], b["wire"]]})).unwrap();
     let k = h.doc().cables().keys().copied().last().expect("the cable");
     h.run("cablemark", json!({"cable": k.hex(), "symbol": "twist", "at": [302.5, 120]})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
@@ -890,7 +890,7 @@ fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
     }
     h.run("newpage", json!({"location": "+CP1", "rail": rail})).unwrap();
     h.run("panelbusbar", json!({"from": k[0], "to": k[1], "part_number": "BB-9"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();

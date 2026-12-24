@@ -380,10 +380,6 @@ impl Project {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
         }
-        // Unsaved work from the last session waits to be recovered or discarded first.
-        if let Some(m) = self.recovery_refusal() {
-            return Err(ProjectError::refused(m));
-        }
         // A past state shown read-only takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
             return Err(ProjectError::refused(m));

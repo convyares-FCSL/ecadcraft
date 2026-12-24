@@ -39,22 +39,21 @@ pub const NOTE: &str = "ECAD: keep .ecad files in a local folder.";
 /// Said wherever snapshots are mentioned.
 pub const SNAPSHOT_NOTE: &str =
     "Inspector snapshots are diagnostic files for the developer inspector, not saved ECAD projects; they cannot be reopened.";
-/// Name of a new project until it is saved.
+/// Name of a new project until it is given one.
 pub(crate) const PROJECT_NAME: &str = "Untitled";
 
 /// The project's status line at the top of the Project panel, for example
-/// `Project "demo": 2 pages, file C:\dev\ecad-projects\demo.ecad, no unsaved changes.`
+/// `Project "demo": 2 pages, file C:\dev\ecad-projects\demo.ecad.`
 pub fn status_line(s: &Status) -> String {
-    let file = s.file.path.as_deref().map_or(tr!("shell.app.not_saved_to_a_file_yet").to_string(), |p| tr!("shell.app.file_p", p = p.to_string()));
-    let changes = if s.unsaved == 0 { tr!("shell.app.no_unsaved_changes").to_string() } else { tr!("shell.app.n_change_not_saved", n = s.unsaved) };
+    let file = s.file.path.as_deref().map_or(tr!("shell.app.no_file_yet").to_string(), |p| tr!("shell.app.file_p", p = p.to_string()));
     let pages = tr!("library.review.n_page", n = s.pages as u64);
-    tr!("shell.app.project_name_pages_file_changes", name = s.name.to_string(), pages = pages, file = file, changes = changes)
+    tr!("shell.app.project_name_pages_file", name = s.name.to_string(), pages = pages, file = file)
 }
 
 /// Lines echoed at the command line when a project is created.
 pub(crate) const INTRO: &[&str] = &[
     "ECAD: the PROJECT panel on the left lists the pages (click one to show it) and has \
-New, Open, Save and Save As.",
+New, Open and Save As. Your work goes into the project's file by itself.",
     "Wire, Connect, Disconnect, Place Symbol, Convert to Device and Add Connection Point work by clicking (follow the \
 prompts; Enter finishes, Esc cancels).",
     "JSON forms go in the ECAD command field (PROJECT panel > Developer, at the top), for example:  wire {\"points\":[[0,0],[40,0]]}",
@@ -91,11 +90,12 @@ pub(crate) const GOTO_MAX_HEIGHT: f64 = 600.0;
 /// Accessible label of the name box's field.
 pub(crate) const NAME_BOX_FIELD: &str = "Page title";
 
-/// The user's answer to the close dialog.
+/// The user's answer to the dialog of a close that would lose work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
-    Save,
-    Discard,
+    SaveAs,
+    /// Close without the changes.
+    Close,
     Cancel,
 }
 
@@ -121,12 +121,11 @@ pub(crate) struct FileDialog {
     pub(crate) listed: Option<(PathBuf, Vec<String>)>,
 }
 
-/// A close of a project with unsaved changes, held until the user answers.
+/// A close of a project that would lose work, held until the user answers.
 pub(crate) struct Held {
     /// The page view's close request, taken out of `CadApp` so its "Save changes?" prompt never shows.
     pub(crate) closing: Closing,
     pub(crate) title: String,
-    pub(crate) changes: u64,
 }
 
 /// What the Project panel's header shows about the open project.
@@ -135,8 +134,10 @@ pub struct Status {
     pub name: String,
     /// Pages of the Book (a report's every sheet is one).
     pub pages: usize,
-    /// Transactions not yet saved.
+    /// Changes the file does not have yet.
     pub unsaved: u64,
+    /// How its work is kept now.
+    pub saving: ecad_engine::Saving,
     pub file: FileStatus,
 }
 
@@ -223,7 +224,7 @@ pub struct Files {
     pub(crate) snapshot_count: u32,
     pub(crate) held: Option<Held>,
     pub(crate) dialog: Option<FileDialog>,
-    /// Set by the page view's Save As (Ctrl+Shift+S, or Save of a project with no file).
+    /// Set by the page view's Save As (Ctrl+Shift+S).
     pub(crate) save_as_requested: Arc<AtomicBool>,
     /// A Save As that a close waits for is being confirmed (the close goes on after it).
     pub(crate) confirming_close: bool,
@@ -335,8 +336,6 @@ pub struct Seen {
 pub struct Dialogs {
     /// A message waiting in a dialog.
     pub(crate) notice: Option<String>,
-    /// Unsaved work from a session that ended without saving, waiting for Recover or Discard.
-    pub(crate) recovery: Option<crate::shell::files::RecoveryAsk>,
     /// The page name box (New Page and Rename Page), when open.
     pub name_box: Option<NameBox>,
     /// The folder the page name box's new page goes in.
@@ -390,17 +389,16 @@ impl App {
         // them at once need (the desktop builds them on the background pool: `App::start`).
         let mut t = Self::start::<dyn StartMarks>(snapshots, None, None)?;
         t.warm.set_inline(true);
-        if !t.project_open() && t.dialogs.recovery.is_none() {
+        if !t.project_open() {
             t.new_project()?;
         }
         Ok(t)
     }
 
-    /// The app opening the project file at `path`. If it cannot be opened, a new project is
-    /// created instead and the reason is shown.
+    /// The app opening the project file at `path`. If it cannot be opened, Home shows with the reason.
     ///
     /// # Errors
-    /// Neither the file nor a new project could be opened.
+    /// None today; a start that fails says why.
     pub fn with_file(snapshots: Option<PathBuf>, path: &str) -> Result<Self, AppError> {
         let mut t = Self::start::<dyn StartMarks>(snapshots, Some(path), None)?;
         t.warm.set_inline(true);
@@ -408,12 +406,12 @@ impl App {
     }
 
     /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows
-    /// (after offering unsaved work of an untitled project a session left). Marks
+    /// (or the work a session left in a project that had no file yet, [`App::open_untitled`]). Marks
     /// [`StartMarks::shell_built`] after the page view is built and [`StartMarks::project_open`]
     /// after the project is open when `timing` is given (ecad-desktop's start-up timing).
     ///
     /// # Errors
-    /// Neither the file (if any) nor a new project could be opened.
+    /// None today; a start that fails says why.
     pub fn start<M: StartMarks + ?Sized>(snapshots: Option<PathBuf>, project: Option<&str>, mut timing: Option<&mut M>) -> Result<Self, AppError> {
         let mut t = Self::empty(snapshots);
         if let Some(timing) = timing.as_deref_mut() {
@@ -422,12 +420,11 @@ impl App {
         match project {
             Some(path) => {
                 if let Err(e) = t.open_project(path) {
-                    t.new_project()?;
                     t.dialogs.notice = Some(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
                 }
             }
             None => {
-                t.offer_untitled();
+                t.open_untitled();
             }
         }
         if let Some(timing) = timing {
@@ -504,7 +501,6 @@ impl App {
             },
             dialogs: Dialogs {
                 notice: None,
-                recovery: None,
                 preview: None,
                 name_box: None,
                 reports: None,
@@ -552,7 +548,7 @@ impl App {
         self.dialogs.notice = None;
     }
 
-    /// The open project's name, pages, unsaved transactions and file.
+    /// The open project's name, pages, file and how its work is kept.
     pub fn status(&mut self) -> Option<Status> {
         if !self.project_open() {
             return None;
@@ -563,6 +559,7 @@ impl App {
             // Pages of the Book: a report's every sheet is one.
             pages: ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.kept_reports()),
             unsaved: p.unsaved_transactions(),
+            saving: p.saving(),
             file: p.file_status(),
         })
         .ok()
@@ -570,8 +567,8 @@ impl App {
 
     /// The app's own work after the page view's logic, each frame and after every command the app runs
     /// (so it may run more than once in a frame; each step does nothing when nothing waits): drop a
-    /// selection that is only the sheet frame, hold a close of an edited
-    /// ECAD project for the app's dialog and follow it, keep the keep-open flag in step, open the
+    /// selection that is only the sheet frame, hold a close that would lose work for the app's dialog
+    /// and follow it, keep the keep-open flag in step, open the
     /// Save As dialog when the page view asked for a file name, and report saves.
     pub fn after_logic(&mut self) {
         self.drop_frame_selection();
@@ -636,7 +633,7 @@ impl App {
 
     /// Per-frame logic (before layout), in the interface language: text made here (notices, replies)
     /// is looked up in the language shown. It ends with the window's close path: the close button (or the
-    /// system's quit) asks about unsaved work and holds the window open until it is answered.
+    /// system's quit) writes what is left into the file, and holds the window open only while a question waits.
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.sync_language();
         let language = self.cad.language();
@@ -658,11 +655,12 @@ impl App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         self.after_logic();
+        self.autosave(ctx);
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
-        // closes with its window, asking about unsaved work) decides whether the window waits.
+        // closes with its window) decides whether the window waits.
         embed::logic(ctx, || if self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
@@ -749,11 +747,14 @@ impl App {
         }
     }
 
-    /// The app is exiting normally: export a final snapshot if enabled and a project is open.
+    /// The app is exiting normally: put what is left in the file, export a final snapshot if enabled and a project is open.
     pub fn on_exit(&mut self) {
+        let _ = self.write_rest();
         if self.files.snapshots.is_some() && self.project_open() {
             let _ = self.export_snapshot("exit");
         }
+        // Lets go of the file as closing the project does. The window has asked already when that would lose work.
+        self.close_project();
         self.agent.shut_down();
     }
 

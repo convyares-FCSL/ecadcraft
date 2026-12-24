@@ -63,10 +63,10 @@ fn main() -> Result<(), String> {
     run(&mut s, "move", json!({"handles": handles, "delta": [0, -5]}));
     run(&mut s, "layer.new", json!({"name": "NEW"})); // refused by the owner: layer edits are not recorded yet
     let _ = t1;
-    s.execute("qsave", &Value::Null).map_err(|e| e.to_string())?;
+    ecad_engine::write_project(&mut s).map_err(|e| e.to_string())?;
     run(&mut s, "setprop", json!({"device": c["device"], "key": "description", "value": "Contactor"}));
     project.configure(&mut s, |p| p.storage.store.fail_next_write()).map_err(|e| e.to_string())?;
-    run(&mut s, "qsave", Value::Null); // fails: injected
+    let _ = ecad_engine::write_project(&mut s); // fails: injected
     let head = project.read(&mut s, |p, _| p.ledger.head()).map_err(|e| e.to_string())?;
     let mut written = Vec::new();
     for at in [None, Some(3), Some(head / 2), Some(head.saturating_sub(1))] {

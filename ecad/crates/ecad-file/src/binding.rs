@@ -310,6 +310,24 @@ impl Binding {
         d.save(ledger).map(|_| ()).map_err(BindingError::Disk)
     }
 
+    /// Make a save of the bound file, to be written on any thread and then told to [`Binding::finish_save`]; see
+    /// [`crate::disk::DiskProject::prepare_save`].
+    ///
+    /// # Errors
+    /// No file yet, or the save could not be made.
+    pub fn prepare_save(&mut self, ledger: &mut Ledger) -> Result<crate::disk::DiskSave, BindingError> {
+        Ok(self.disk.as_mut().ok_or(BindingError::NoFileYet)?.prepare_save(ledger)?)
+    }
+
+    /// The save `written` is in the file.
+    ///
+    /// # Errors
+    /// No file, or `ledger` is not the one it was made from.
+    pub fn finish_save(&mut self, ledger: &mut Ledger, written: crate::disk::DiskWritten) -> Result<(), BindingError> {
+        self.disk.as_mut().ok_or(BindingError::NoFileYet)?.finish_save(ledger, written)?;
+        Ok(())
+    }
+
     /// Save As `path` (already normalised), keeping `project`'s ID; binds to it on success.
     ///
     /// # Errors
@@ -351,6 +369,24 @@ impl Binding {
     /// holds the writer lock and the file is not read-only).
     pub fn journal_path(&self) -> Option<std::path::PathBuf> {
         self.disk.as_ref().filter(|d| d.read_only().is_none()).map(|d| crate::journal::beside(d.path()))
+    }
+
+    /// The recovery journal beside the bound file, when opening may put its work back: the file may be written, or
+    /// only its being write-protected stops that (not damage, another format or another session).
+    pub fn journal_to_read(&self) -> Option<std::path::PathBuf> {
+        let d = self.disk.as_ref()?;
+        let ours = matches!(d.read_only(), None | Some(crate::disk::ReadOnly::NotWritable(_)));
+        ours.then(|| crate::journal::beside(d.path()))
+    }
+
+    /// Whether this session may write the bound file.
+    pub fn writable(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.read_only().is_none())
+    }
+
+    /// Whether the last Save As is not confirmed durable yet; the next write confirms it.
+    pub fn unconfirmed(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.unconfirmed())
     }
 
     /// The bound file's head, as a recovery journal must continue it.

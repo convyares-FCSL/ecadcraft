@@ -251,7 +251,7 @@ fn merge_preview_names_racks_by_tag() {
     c.exec("plcslot", json!({"card": card, "rack": a20, "slot": 1}));
     c.exec("plcslot", json!({"card": other, "rack": a30, "slot": 4}));
     c.ok("save", json!({}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("plcslot", json!({"card": card, "rack": a30, "slot": 1}));
     let pv = c.exec("merge", json!({"from": "Option R", "preview": true}));
     let mut shown = pv.clone();

@@ -25,6 +25,9 @@ pub struct PointQuery {
     /// The head of the branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<bool>,
+    /// Where this session started: the step the branch was at when the project was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<bool>,
 }
 
 /// The point `q` names on its branch's line.
@@ -75,6 +78,11 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
         }
         let kind = if seq == head { NodeKind::Now } else { NodeKind::Fork };
         return Ok(Point { branch, seq, title: format!("Step {seq}"), kind });
+    }
+    if q.opened == Some(true) {
+        let seq = p.session_start(branch).ok_or_else(|| CmdError::refused("That branch has not been shown in this session."))?;
+        let kind = if seq == head { NodeKind::Now } else { NodeKind::Fork };
+        return Ok(Point { branch, seq, title: "Start of this session".into(), kind });
     }
     if q.now == Some(true) || q.branch.is_some() {
         return Ok(Point { branch, seq: head, title: "Now".into(), kind: NodeKind::Now });
@@ -481,6 +489,9 @@ pub struct RestoreParams {
     /// The head of the branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<bool>,
+    /// Where this session started: the step the branch was at when the project was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<bool>,
     /// Only the question the Restore dialog asks; nothing is recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<bool>,
@@ -489,11 +500,26 @@ pub struct RestoreParams {
 impl RestoreParams {
     /// A restore of the point `q` names (`preview`: only the question).
     pub fn of(q: PointQuery, preview: bool) -> RestoreParams {
-        RestoreParams { branch: q.branch, checkpoint: q.checkpoint, revision: q.revision, seq: q.seq, now: q.now, preview: preview.then_some(true) }
+        RestoreParams {
+            branch: q.branch,
+            checkpoint: q.checkpoint,
+            revision: q.revision,
+            seq: q.seq,
+            now: q.now,
+            opened: q.opened,
+            preview: preview.then_some(true),
+        }
     }
 
     fn query(&self) -> PointQuery {
-        PointQuery { branch: self.branch.clone(), checkpoint: self.checkpoint.clone(), revision: self.revision.clone(), seq: self.seq, now: self.now }
+        PointQuery {
+            branch: self.branch.clone(),
+            checkpoint: self.checkpoint.clone(),
+            revision: self.revision.clone(),
+            seq: self.seq,
+            now: self.now,
+            opened: self.opened,
+        }
     }
 }
 

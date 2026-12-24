@@ -9,7 +9,7 @@ use crate::own::session::{CommandSpec, Result, Session, always};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("qsave", "Save", |s, p| save(s, p, false)).menu(&["File", "Save"]).key("Cmd+S").alias(&["save"]).params("{path?}").noundo(),
+        CommandSpec::new("qsave", "Save", |s, p| save(s, p, false)).menu(&["File", "Save"]).alias(&["save"]).params("{path?}").noundo(),
         CommandSpec::new("saveas", "Save As...", |s, p| save(s, p, true)).menu(&["File", "Save As..."]).key("Cmd+Shift+S").params("{path}").noundo(),
         CommandSpec::new("close", "Close", close).menu(&["File", "Close"]).key("Cmd+W").params("{index?}").noundo(),
         CommandSpec::new("document.switch", "Switch Drawing", switch).params("{index}").enabled(always).noundo(),

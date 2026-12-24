@@ -66,10 +66,12 @@ pub mod underlay;
 pub mod warm;
 pub mod wires;
 pub use crate::access::{PagesRef, ProjectHandle};
+pub use crate::commands::write_project;
 pub use crate::error::ProjectError;
 pub use crate::file::{
     ProjectFileError, SaveAsError, SaveAsRefused, ensure_default_folder, home, normalize, normalize_resolved, save_project_as, without_extension,
 };
+pub use crate::project::autosave::Saving;
 pub use crate::project::{
     Change, Faults, HandleMap, Mapped, PageRow, PageView, Persistence, Project, SAVE_UNAVAILABLE, TreeRow, View, now_ms, project_page,
     project_page_with, session_seed, tree_rows, writer,

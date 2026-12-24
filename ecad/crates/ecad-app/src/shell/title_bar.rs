@@ -40,7 +40,6 @@ pub const CLOSE_WINDOW: &str = "Close window";
 /// The File menu's entries.
 pub const NEW: &str = "New project";
 pub const OPEN: &str = "Open project…";
-pub const SAVE: &str = "Save";
 pub const SAVE_AS: &str = "Save As…";
 pub const CLOSE: &str = "Close project";
 
@@ -126,7 +125,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
         };
         item(ui, crate::text::label(OPEN), true, Action::OpenProject);
-        item(ui, crate::text::label(SAVE), open, Action::Save);
         item(ui, crate::text::label(SAVE_AS), open, Action::SaveAs);
         item(ui, crate::text::label(CLOSE), open, Action::CloseProject);
         ui.separator();
@@ -141,15 +139,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     });
     x = file.right() + space::XS;
 
-    // Save, Undo, Redo.
-    let save = square(x, BUTTON);
-    if bar::icon_button(ui, save, Icon::Save, tr!("shell.title_bar.save_ctrl_s"), size::ICON, open)
-        .on_hover_text(tr!("shell.title_bar.save_ctrl_s"))
-        .clicked()
-    {
-        actions.push(Action::Save);
-    }
-    let undo = square(save.right() + space::XXS, BUTTON);
+    // Undo, Redo.
+    let undo = square(x, BUTTON);
     let undo_clicked = bar::icon_button(ui, undo, Icon::Undo, tr!("shell.title_bar.undo_ctrl_z"), size::ICON, writable)
         .on_hover_text(tr!("shell.title_bar.undo_ctrl_z"))
         .clicked();

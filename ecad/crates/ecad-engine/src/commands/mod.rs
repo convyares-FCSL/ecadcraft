@@ -64,7 +64,6 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::pages::commands::page_types::specs());
     v.extend(crate::title_blocks::commands::specs());
     v.extend(crate::underlay::specs());
-    v.extend(crate::project::journal::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -376,6 +375,18 @@ pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut 
     f(p, &mut Pages(s))
 }
 
+/// Put everything the project of the active page has in its file now, and answer once it is there: for whoever hands
+/// the file on (an agent's `save` tool, a test, a bench). Nothing in the window does this; the file is written by itself.
+///
+/// # Errors
+/// No ECAD page is active, the project has no file or is read-only, or the file could not be written.
+pub fn write_project(s: &mut Session) -> Result<(), crate::ProjectError> {
+    let owner = owner_of_active(s)?;
+    let mut guard = try_lock(&owner)?;
+    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(crate::ProjectError::refused("this page is not owned by an ECAD project"))?;
+    p.save_now(&mut Pages(s))
+}
+
 /// Every command with a typed input: its id, run function and parameter schema.
 pub fn typed_commands() -> Vec<input::Typed> {
     let mut v: Vec<input::Typed> = GENERIC.iter().map(|e| e.typed).collect();
@@ -404,7 +415,6 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::agent::session::TYPED,
             crate::cables::draw::TYPED,
             crate::underlay::TYPED,
-            crate::project::journal::TYPED,
         ]
         .concat(),
     );

@@ -38,6 +38,7 @@
 // Every byte read here may come from a hostile file: no indexing or slicing that can panic.
 #![deny(clippy::indexing_slicing)]
 
+mod batch;
 pub mod binding;
 pub mod canonical;
 pub mod chain;
@@ -58,6 +59,6 @@ pub mod verify;
 pub use crc::crc32c;
 pub use disk::{JUST_ENDED, ReadOnly};
 pub use error::FileError;
-pub use project::{BranchError, Damage, OpenError, Opened, Project, Report, SaveError, Saved, StoreHistory};
+pub use project::{BranchError, Damage, OpenError, Opened, Prepared, Project, Report, SaveError, Saved, StoreHistory, Written};
 pub use record::{SCHEMA_VERSION, definition_hash};
 pub use store::{Reader, Store, StoreError, TableStat, Writer};

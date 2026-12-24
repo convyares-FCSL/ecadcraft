@@ -49,6 +49,8 @@ pub const SAVE_STATE: &str = "Save state";
 /// What the bar says for a moment (a result with no place of its own), and for how long, s.
 const SAID: &str = "ecad.status.said";
 const SAID_FOR: f64 = 4.0;
+/// The room kept left of the bar's centre for the page shown.
+const SAID_CLEAR: f32 = 220.0;
 
 /// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
 /// own on screen (a table copied as CSV).
@@ -259,17 +261,19 @@ impl App {
     }
 }
 
-/// Whether the open project is saved, and if not, why: the status pill's words and dot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How the open project's work is kept: the status pill's words and dot.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveState {
     /// No project is open.
     NoProject,
-    /// The file is open read-only.
-    ReadOnly,
-    /// This many transactions are not saved.
-    Unsaved(u64),
-    /// A new project that has no file yet.
-    NotSavedYet,
+    /// The file is open read-only (why).
+    ReadOnly(String),
+    /// The project has no file yet.
+    NoFile,
+    /// Changes are on their way to the file.
+    Saving,
+    /// The file could not be written (why); the changes are in the journal and it is tried again.
+    NotWritten(String),
     /// Everything is in the file.
     Saved,
 }
@@ -283,14 +287,32 @@ pub enum Since {
 
 impl SaveState {
     /// The words the pill shows, in the language shown.
-    pub fn shown(self) -> String {
+    pub fn shown(&self) -> String {
+        match self {
+            SaveState::NoProject => tr!("shell.status_bar.no_project"),
+            SaveState::ReadOnly(_) => tr!("settings.sheets.read_only"),
+            SaveState::NoFile => tr!("shell.home.no_file_yet"),
+            SaveState::Saving => tr!("shell.status_bar.saving"),
+            SaveState::NotWritten(_) => tr!("shell.status_bar.not_in_the_file_yet"),
+            SaveState::Saved => tr!("developer.debugger.saved"),
+        }
+        .into()
+    }
+
+    /// The whole of it in a sentence or two: what Ctrl+S says and the pill's hover text.
+    pub fn sentence(&self) -> String {
         match self {
             SaveState::NoProject => tr!("shell.status_bar.no_project").into(),
-            SaveState::ReadOnly => tr!("settings.sheets.read_only").into(),
-            SaveState::Unsaved(n) => tr!("shell.status_bar.unsaved_changes_unsaved", unsaved = n.to_string()),
-            SaveState::NotSavedYet => tr!("shell.status_bar.not_saved_yet").into(),
-            SaveState::Saved => tr!("developer.debugger.saved").into(),
+            SaveState::Saved | SaveState::Saving => tr!("shell.status_bar.all_changes_are_saved").into(),
+            SaveState::ReadOnly(why) => tr!("shell.status_bar.read_only_why", why = why.clone()),
+            SaveState::NoFile => tr!("shell.status_bar.no_file_yet_kept").into(),
+            SaveState::NotWritten(why) => tr!("shell.status_bar.not_in_the_file_yet_why", why = why.clone()),
         }
+    }
+
+    /// Whether Save As is the way on: a click on the pill asks for a file.
+    pub fn offers_save_as(&self) -> bool {
+        matches!(self, SaveState::ReadOnly(_) | SaveState::NoFile | SaveState::NotWritten(_))
     }
 }
 
@@ -414,22 +436,40 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
-    let saved_text = match (save, &t.shell.saved_at) {
+    let saved_text = match (&save, &t.shell.saved_at) {
         (SaveState::Saved, Some((at, Since::Saved))) => tr!("shell.status_bar.saved_at", at = at.to_string()),
         (SaveState::Saved, Some((at, Since::Opened))) => tr!("shell.status_bar.opened_at", at = at.to_string()),
         _ => save.shown(),
     };
+    // Saving is the ordinary state of a moment ago: same dot, same width, so nothing moves while a person works.
     let dot = match save {
-        SaveState::Saved => Some(s.ok),
+        SaveState::Saved | SaveState::Saving => Some(s.ok),
         SaveState::NoProject => None,
-        SaveState::ReadOnly => Some(s.error),
-        SaveState::Unsaved(_) | SaveState::NotSavedYet => Some(s.warning),
+        SaveState::ReadOnly(_) => Some(s.error),
+        SaveState::NotWritten(_) | SaveState::NoFile => Some(s.warning),
     };
-    let w = bar::text_width(ui, &saved_text, ui_type::SMALL) + 2.0 * space::M + if dot.is_some() { 12.0 } else { 0.0 };
+    let widest = match (&save, &t.shell.saved_at) {
+        (SaveState::Saving | SaveState::Saved, Some((at, _))) => {
+            let words = [
+                tr!("shell.status_bar.saved_at", at = at.to_string()),
+                tr!("shell.status_bar.opened_at", at = at.to_string()),
+                SaveState::Saving.shown(),
+            ];
+            words.iter().map(|w| bar::text_width(ui, w, ui_type::SMALL)).fold(0.0, f32::max)
+        }
+        _ => bar::text_width(ui, &saved_text, ui_type::SMALL),
+    };
+    let w = widest + 2.0 * space::M + if dot.is_some() { 12.0 } else { 0.0 };
     let saved = pill_at(rect.left() + space::M, w);
     bar::pill(ui, saved);
-    let r = ui.interact(saved, egui::Id::unique(SAVE_STATE), egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {}", crate::text::label(SAVE_STATE), save.shown())));
+    let ways_on = save.offers_save_as();
+    let (sense, role) = if ways_on { (egui::Sense::click(), egui::Role::Button) } else { (egui::Sense::hover(), egui::Role::Label) };
+    let r = ui.interact(saved, egui::Id::unique(SAVE_STATE), sense);
+    r.widget_info(|| egui::WidgetInfo::labeled(role, true, format!("{}: {}", crate::text::label(SAVE_STATE), save.shown())));
+    let ask_save_as = r.clicked();
+    if save != SaveState::NoProject {
+        r.on_hover_text(save.sentence());
+    }
     let mut x = saved.left() + space::M;
     if let Some(c) = dot {
         bar::dot(ui, pos2(x + 3.0, y), 3.5, ecad_widgets::color(c));
@@ -511,14 +551,24 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // A result said for a moment.
     let now = ui.input(|i| i.time);
     if let Some((words, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(egui::Id::unique(SAID))).filter(|(_, at)| now - at < SAID_FOR) {
-        let end = bar::text_at(ui, status_right + space::M, y, &words, ui_type::SMALL, ecad_widgets::color(s.text_2));
+        // Long words are cut (the whole is in the tooltip) so the page shown, at the bar's centre, stays clear.
+        let x = status_right + space::M;
+        let room = (rect.center().x - SAID_CLEAR - x).max(0.0);
+        let line = ecad_widgets::table::cells::fitted(ui, &words, ui_type::SMALL, ecad_widgets::color(s.text_2), room);
+        let end = x + line.size().x;
+        let top = y - line.size().y / 2.0;
+        ui.painter().galley(pos2(x, top), line, ecad_widgets::color(s.text_2));
         let shown = Rect::from_min_max(pos2(status_right + space::M, rect.top()), pos2(end, rect.bottom()));
         ui.interact(shown, egui::Id::unique(SAID).with("shown"), egui::Sense::hover())
+            .on_hover_text(&words)
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
         ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64((SAID_FOR - (now - at)).max(0.0)));
         status_right = end;
     }
 
+    if ask_save_as {
+        t.request_save_as();
+    }
     if open_history {
         t.set_workspace(Workspace::Draw);
         t.set_left_tab(crate::shell::LeftTab::History);
@@ -1005,25 +1055,29 @@ impl App {
         name.map_or_else(|| crate::text::label(STANDARD).to_string(), |n| tr!("shell.status_bar.standard_n", n = n.to_string()))
     }
 
-    /// Whether the open project is saved, and if not, why.
+    /// How the open project's work is kept.
     pub fn save_state(&mut self) -> SaveState {
+        use ecad_engine::Saving as S;
         let state = match self.status() {
             None => SaveState::NoProject,
-            Some(s) if s.file.read_only.is_some() => SaveState::ReadOnly,
-            Some(s) if s.unsaved > 0 => SaveState::Unsaved(s.unsaved),
-            Some(s) if s.file.path.is_none() => SaveState::NotSavedYet,
-            Some(_) => SaveState::Saved,
+            Some(st) => match st.saving {
+                S::Saved => SaveState::Saved,
+                S::Writing => SaveState::Saving,
+                S::NotWritten(why) => SaveState::NotWritten(why),
+                S::ReadOnly => SaveState::ReadOnly(st.file.read_only.unwrap_or_default()),
+                S::NoFile => SaveState::NoFile,
+            },
         };
         // The time it became saved (this session; local time from the host), and how: a project
         // just opened (or another one) is "Opened", never "Saved", until it is saved.
         let serial = self.seen.project_serial;
-        let was = self.shell.saved_was.filter(|(_, s)| *s == serial).map(|(st, _)| st);
+        let was = self.shell.saved_was.take().filter(|(_, s)| *s == serial).map(|(st, _)| st);
         if state == SaveState::Saved && was != Some(SaveState::Saved) {
             let since = if was.is_none() { Since::Opened } else { Since::Saved };
             let h = crate::shell::host::host();
             self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), since));
         }
-        self.shell.saved_was = Some((state, serial));
+        self.shell.saved_was = Some((state.clone(), serial));
         state
     }
 

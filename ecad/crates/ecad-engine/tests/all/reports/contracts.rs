@@ -1507,13 +1507,13 @@ fn merging_a_branch_with_a_box_edited_on_both_sides() {
     let hd = h.handle_of(page, item).hex();
     h.run("move", json!({"handles": [hd], "delta": [150, 0]})).unwrap();
     h.run("setprop", json!({"aids": [bc.hex()], "key": "location", "value": "+JB2"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     // Main: stretch the same box and give it another label.
     h.activate(page);
     let hd = h.handle_of(page, item).hex();
     h.run("grip.stretch", json!({"handle": hd, "index": 2, "to": [200, 160]})).unwrap();
     h.run("setprop", json!({"aids": [bc.hex()], "key": "location", "value": "+JB3"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     keep_models(&mut h);
     let v = raw(&mut h, "merge", json!({"from": "B", "preview": true})).unwrap();
     let mut choices = serde_json::Map::new();
@@ -1542,7 +1542,7 @@ fn merging_a_branch_with_a_box_edited_on_both_sides() {
     raw(&mut h, "undomerge", json!({})).unwrap();
     verify(&mut h, "after undomerge");
     // Update the branch from main (the other direction), with the same edits.
-    raw(&mut h, "switchbranch", json!({"branch": "B", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "B"})).unwrap();
     keep_models(&mut h);
     let v = raw(&mut h, "merge", json!({"from": "main", "into": "B", "preview": true}));
     if let Ok(v) = v {
