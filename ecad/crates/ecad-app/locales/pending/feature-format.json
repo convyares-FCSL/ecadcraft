@@ -35,6 +35,8 @@
       "other": "{n} potentials not checked"
     },
     "settings.potentials.type_its_voltage": "Type its voltage under Voltage",
+    "settings.potentials.clear_it_under_voltage": "To have no voltage, clear it under Voltage",
+    "settings.potentials.choose_the_incoming_supply_first": "Choose the incoming supply first",
     "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} is between two lines: the voltage between them is not typed, {from}"
   },
   "fr": {
@@ -73,6 +75,8 @@
       "other": "{n} potentiels non vérifiés"
     },
     "settings.potentials.type_its_voltage": "Saisissez sa tension sous Tension",
+    "settings.potentials.clear_it_under_voltage": "Pour n’avoir aucune tension, effacez-la sous Tension",
+    "settings.potentials.choose_the_incoming_supply_first": "Choisissez d’abord l’alimentation d’arrivée",
     "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} est entre deux phases : la tension entre elles n'est pas saisie, {from}"
   },
   "de": {
@@ -111,6 +115,8 @@
       "other": "{n} Potenziale nicht geprüft"
     },
     "settings.potentials.type_its_voltage": "Geben Sie seine Spannung unter Spannung ein",
+    "settings.potentials.clear_it_under_voltage": "Für keine Spannung löschen Sie sie unter Spannung",
+    "settings.potentials.choose_the_incoming_supply_first": "Wählen Sie zuerst die Einspeisung",
     "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} liegt zwischen zwei Außenleitern: Die Spannung zwischen ihnen ist nicht eingegeben, {from}"
   }
 }

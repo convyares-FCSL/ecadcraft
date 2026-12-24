@@ -282,6 +282,15 @@ impl Potentials {
                     if own && r.supply.is_none() {
                         return Err(AppError::refused(tr!("settings.potentials.type_its_voltage")));
                     }
+                    // A typed voltage goes only when its own cell is cleared, or for the incoming supply there is.
+                    if !own && !r.follows_incoming && r.supply.is_some() {
+                        if v != FOLLOWS {
+                            return Err(AppError::refused(tr!("settings.potentials.clear_it_under_voltage")));
+                        }
+                        if self.source.incoming.supply.is_none() {
+                            return Err(AppError::refused(tr!("settings.potentials.choose_the_incoming_supply_first")));
+                        }
+                    }
                     row.supply = r.supply.filter(|_| own).map(SupplyInput::Fields);
                     row.follows_incoming = (v == FOLLOWS).then_some(true);
                 }

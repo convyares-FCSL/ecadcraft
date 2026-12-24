@@ -146,7 +146,7 @@ nets are numbered, and, when typed:
 goes to `L`, `L1`–`L3`, `N` and `PEN` where they have no voltage, in one undo step, and to every potential that had
 the supply before. An earth (`PE`) is at 0 V, so it is given none; one you type on it stays. **Voltage from** says which follow it (**Incoming supply**) and which have a voltage of their **Own**:
 those keep it when the incoming supply changes. To put a potential on a supply of its own, type it in its row: it is its
-own from then on, the same as the incoming supply or not. To put it back, pick **Incoming supply** under **Voltage from**. **Not chosen**, the start of every project, takes the voltage off the rows
+own from then on, the same as the incoming supply or not. To put it back, pick **Incoming supply** under **Voltage from** (with none chosen it is refused: a typed voltage goes only when you clear it in its row). **Not chosen**, the start of every project, takes the voltage off the rows
 that follow, until another is picked: no voltage is assumed, and the figures that need one say so.
 
 A company sets its usual supply in its standard ([Styles](styles.md)): **Incoming supply** under **Wires** in Settings ▸

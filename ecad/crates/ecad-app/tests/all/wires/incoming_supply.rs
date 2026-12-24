@@ -174,6 +174,47 @@ fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
     assert_eq!(row(&mut h, "PE2"), (Some(EUROPE.into()), false));
 }
 
+/// Nothing on the tab but typing in its own row takes a typed voltage away: not the incoming supply chosen, changed or
+/// taken off, not **Check**, and not **Voltage from** set to nothing or to an incoming supply nobody chose.
+#[test]
+fn a_typed_voltage_is_never_cleared_by_another_choice() {
+    use ecad_app::settings::potentials::FROM;
+    let (_tmp, mut h) = demo(Deltas::default());
+    own(&mut h, "24V", "24 V DC");
+    h.state_mut().open_potentials();
+    h.run_steps(6);
+    let kept = (Some("24 V DC".to_string()), false);
+    // From Own up to Incoming supply, and up again to nothing.
+    for (ups, says) in [(1, "Choose the incoming supply first"), (2, "clear it under Voltage")] {
+        open_cell(&mut h, "24V", FROM);
+        for _ in 0..ups {
+            h.key_press(Key::ArrowUp);
+            h.run_steps(2);
+        }
+        h.key_press(Key::Enter);
+        h.run_steps(6);
+        assert_eq!(row(&mut h, "24V"), kept, "{says}");
+        assert!(h.query_all_by_label_contains(says).next().is_some(), "{says}");
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+    }
+    for supply in [EUROPE, US, "none", EUROPE] {
+        pick(&mut h, supply);
+        h.run_steps(4);
+        assert_eq!(row(&mut h, "24V"), kept, "{supply}");
+    }
+    let k = h.state().settings.potentials.source.rows.iter().position(|r| r.name.as_str() == "24V").unwrap();
+    let mut ticks: Vec<_> = h.get_all_by_label("Tick").map(|n| n.rect()).collect();
+    ticks.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    for on in [false, true] {
+        crate::common::click(&mut h, ticks[k].center());
+        h.run_steps(6);
+        let p = &h.state().settings.potentials.source;
+        assert_eq!(p.rows[k].checked, on);
+        assert_eq!(row(&mut h, "24V"), kept, "Check {on}");
+    }
+}
+
 /// **Check** is a tick in the table, one undo step, and the row shows it.
 #[test]
 fn a_potential_is_left_out_of_the_checks_in_the_table() {
