@@ -185,11 +185,8 @@ fn the_demo_nets_and_wire_numbers() {
             "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against the 4 A it gives",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
-            // -W01's cable type gives the diameter its glands are chosen for; a typed cable is rated, and the demo has chosen no rating table.
+            // The built-in gland types have no diameters, so none is chosen for -W01. A typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
-            // They are standard sizes, with no part.
-            "NoPart 2/D1 -W01's gland M20, cabinet end",
-            "NoPart 2/D1 -W01's gland M20, field end",
             // -W01 has no length: its own row (the cable type's used length leaves it out).
             "CableNoLength 2/D1 -W01",
             "NoPart 3/A1 -Q03",
