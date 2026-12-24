@@ -54,6 +54,15 @@ impl Language {
         }
     }
 
+    /// The app's choice that is drawing language `l`.
+    pub const fn of_drawing(l: ecad_model::Language) -> Language {
+        match l {
+            ecad_model::Language::English => Language::English,
+            ecad_model::Language::German => Language::German,
+            ecad_model::Language::French => Language::French,
+        }
+    }
+
     /// The language's name in its own words, never translated; `None` for Auto.
     pub const fn native_name(self) -> Option<&'static str> {
         match self {

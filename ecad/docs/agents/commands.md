@@ -75,7 +75,9 @@ with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full o
 below), `pages`, `pages_under` and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
 `parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
 `designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
-answers what went in `removed`. No device is written by a rename or a move.
+answers what went in `removed`. `designationadd` and `designationedit` take the `language` their `description` is in
+(`english`, `german`, `french`; default: the drawing language, `print.language`); `null` clears that one alone. A row's
+`description` is the one the drawing shows, its `descriptions` all of them by language. No device is written by a rename or a move.
 
 ## Values for one cable, wire or gland
 
@@ -88,8 +90,9 @@ with no `fields`, and keeps them as a named type with `save_as`. A value left ou
 `images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
 `placed` id) and the devices that link to it. `addimage` and `replaceimage` keep a PNG or JPEG file (`path`) or base64
 `data`, made smaller unless `keep_original` is true; `renameimage` and `removeimage` do what they say. `placeimage`,
-`modifyplacedimage` and `deleteplacedimage` keep an image's place on a page, and their replies say that pages do not draw
-images yet. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
+`modifyplacedimage` and `deleteplacedimage` put an image on a page, change it and take it off; a placed image is also moved,
+copied, turned (in quarters), scaled and erased by its handle like any object. It lies under everything else on the page.
+With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
 it is not a step and cannot be undone.
 
 ## Report rows

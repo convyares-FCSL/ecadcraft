@@ -34,8 +34,6 @@ use crate::{ModelError, Word};
 pub const MAX_CODE: usize = 16;
 /// Most characters of one description of a list entry.
 pub(crate) const MAX_LIST_DESCRIPTION: usize = 128;
-/// Most descriptions one entry holds.
-pub(crate) const MAX_DESCRIPTIONS: usize = 8;
 /// Most levels of a location or a function.
 pub const MAX_LEVELS: usize = 8;
 /// Most entries in one tree (a bound on hostile files).
@@ -45,6 +43,21 @@ pub(crate) const MAX_ENTRIES: usize = 10_000;
 pub type ListCode = Text<MAX_CODE>;
 /// One description of a list entry.
 pub type ListDescription = Text<MAX_LIST_DESCRIPTION>;
+
+crate::word_enum! {
+    /// A language a project's pages and reports can print in, and a description can be typed in.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum Language {
+        #[default]
+        English,
+        German,
+        French,
+    }
+}
+
+/// The descriptions of a list entry, at most one per language, in the order of [`Language`]. A language without one is
+/// not in it.
+pub type Descriptions = BTreeMap<Language, ListDescription>;
 
 /// One entry of the location or function tree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,9 +69,9 @@ pub struct ListEntry<I> {
     pub parent: Option<I>,
     /// Its own level's code, with its sign: `+CP1`. Not the full designation.
     pub code: ListCode,
-    /// Its descriptions, one per language, in order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub descriptions: Vec<ListDescription>,
+    /// Its descriptions, each under the language it was typed in.
+    #[serde(default, skip_serializing_if = "Descriptions::is_empty")]
+    pub descriptions: Descriptions,
 }
 
 fn none<I>() -> Option<I> {
@@ -68,12 +81,21 @@ fn none<I>() -> Option<I> {
 impl<I> ListEntry<I> {
     /// A top-level entry with `code` and nothing else.
     pub fn new(id: I, code: ListCode) -> Self {
-        ListEntry { id, parent: None, code, descriptions: Vec::new() }
+        ListEntry { id, parent: None, code, descriptions: Descriptions::new() }
     }
 
-    /// The description shown: the first, while the project holds no language of its own.
-    pub fn description(&self) -> Option<&ListDescription> {
-        self.descriptions.first()
+    /// The description a project drawn in `language` shows: the one in it, else the first there is.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::{Language, ListEntry, LocationId};
+    /// let mut e = ListEntry::new(LocationId(1), "+CP1".parse().unwrap());
+    /// assert_eq!(e.description(Language::French), None);
+    /// e.descriptions.insert(Language::German, "Pumpenrahmen".parse().unwrap());
+    /// assert_eq!(e.description(Language::French).unwrap().as_str(), "Pumpenrahmen");
+    /// ```
+    pub fn description(&self, language: Language) -> Option<&ListDescription> {
+        self.descriptions.get(&language).or_else(|| self.descriptions.values().next())
     }
 }
 
@@ -116,7 +138,7 @@ impl DesignationEntry {
     }
 
     /// Its descriptions.
-    pub fn descriptions(&self) -> &[ListDescription] {
+    pub fn descriptions(&self) -> &Descriptions {
         match self {
             DesignationEntry::Location(e) => &e.descriptions,
             DesignationEntry::Function(e) => &e.descriptions,
@@ -124,7 +146,7 @@ impl DesignationEntry {
     }
 
     /// Itself with `code` and `descriptions`, under the entry numbered `parent` of its tree.
-    pub fn with(&self, parent: Option<u128>, code: ListCode, descriptions: Vec<ListDescription>) -> DesignationEntry {
+    pub fn with(&self, parent: Option<u128>, code: ListCode, descriptions: Descriptions) -> DesignationEntry {
         match self {
             DesignationEntry::Location(e) => DesignationEntry::Location(ListEntry { id: e.id, parent: parent.map(LocationId), code, descriptions }),
             DesignationEntry::Function(e) => DesignationEntry::Function(ListEntry { id: e.id, parent: parent.map(FunctionId), code, descriptions }),
@@ -249,8 +271,8 @@ impl Project {
     }
 
     /// Why the project is not well formed, if it is not: an id twice in a tree, a parent that is not there, an entry
-    /// inside itself, too many levels or entries, a code twice under one parent (ignoring case), a code that is not
-    /// one level of its tree (`+CP1`, `=F1`), or too many descriptions.
+    /// inside itself, too many levels or entries, a code twice under one parent (ignoring case), or a code that is not
+    /// one level of its tree (`+CP1`, `=F1`).
     pub fn problem(&self) -> Option<String> {
         list_problem(&self.locations, '+', "location")
             .or_else(|| list_problem(&self.functions, '=', "function"))
@@ -367,9 +389,6 @@ fn list_problem<I: Copy + Ord + std::fmt::Display>(list: &[ListEntry<I>], sign: 
         }
         if !codes.insert((e.parent, e.code.as_str().to_uppercase())) {
             return Some(format!("{what} code {} is there twice under one parent", e.code));
-        }
-        if e.descriptions.len() > MAX_DESCRIPTIONS {
-            return Some(format!("{what} {} has more than {MAX_DESCRIPTIONS} descriptions", e.code));
         }
     }
     for e in list {

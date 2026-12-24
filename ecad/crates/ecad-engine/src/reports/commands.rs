@@ -106,6 +106,7 @@ pub(crate) fn print_project(
     let o = Options { pending: p.frame.pending, ..o };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
+    let _images = p.images_for(doc, &resolved.pages);
     let done = printbook::print(doc, &resolved.pages, &resolved.only, &p.display.views, p.tolerance, p.kept_reports(), o, path, progress)
         .map_err(CmdError::from)?;
     let files: Vec<PrintedFile> = done

@@ -218,6 +218,7 @@ pub fn kind_name(kind: &EntityKind) -> &'static str {
         EntityKind::Insert(_) => "block reference",
         EntityKind::Solid(_) => "filled shape",
         EntityKind::Wipeout(_) => "wipeout",
+        EntityKind::Picture(_) => "image",
     }
 }
 

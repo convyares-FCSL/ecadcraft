@@ -8,6 +8,7 @@ use super::draw::{GpuHighlight, list_mesh_key};
 use super::gpu::{GpuTarget, MeshSlot};
 use super::grip_values::GripValues;
 use super::list::{HoverPart, ListKey, MarkIndex};
+use super::pictures::{Pictures, Seen};
 use super::press::Press;
 use super::rebuild::{Built, Job};
 use super::xf::Xf;
@@ -55,6 +56,9 @@ pub struct CanvasState {
     pub(super) drag_slot: MeshSlot,
     pub(super) drag_origin: Vec2,
     pub(super) highlight: GpuHighlight,
+    /// The photos and logos on the graphics card, and those among what is dragged.
+    pub(super) pictures: Pictures,
+    pub(super) drag_pictures: Vec<Seen>,
 
     pub(super) snap: Option<SnapHit>,
     /// Tab was pressed on a snap: show the next one there.

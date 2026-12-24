@@ -249,6 +249,8 @@ pub enum ImagesRun {
     Replace,
     /// The picked image out of the project.
     Remove,
+    /// The picked image onto a page: it follows the pointer.
+    Place,
     /// The first page or device that uses the picked image.
     GoTo,
     /// Pictures nothing needs any more out of the file.
@@ -488,6 +490,7 @@ const SCHEMATIC: &[Group] = &[
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
@@ -577,6 +580,7 @@ const LAYOUT: &[Group] = &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -1029,6 +1033,7 @@ const THREE_D: &[Group] = &[
             off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -1178,6 +1183,7 @@ const IMAGES: &[Group] = &[
         "Image",
         2,
         &[
+            b("Place", Icon::Pin, None, images(ImagesRun::Place)),
             b("Go to", Icon::GoTo, None, images(ImagesRun::GoTo)),
             b("Replace", Icon::Folder, None, images(ImagesRun::Replace)),
             b("Remove", Icon::Delete, None, images(ImagesRun::Remove)),

@@ -70,6 +70,11 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         },
         // A symbol link's line: whose it is, and how it goes.
         Mapped::SymbolLink(c, _) => vec![ecad_electrical::devices::commands::symbol_links::hover(doc, c).into()],
+        // An image: its name.
+        Mapped::Image(i) => {
+            let image = doc.placed_images().get(&i).and_then(|x| doc.images().get(&x.image))?;
+            vec![format!("Image {}", image.name).into()]
+        }
         // A jumper bar's line.
         Mapped::JumperBar(c, n) => {
             vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, p.kept_reports().and_then(|o| o.strips.get(c)), c, n).into()]

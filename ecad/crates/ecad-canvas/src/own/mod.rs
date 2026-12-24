@@ -8,6 +8,7 @@
 //! - [`grips`]: what dragging a shape's grips does.
 //! - [`text`]: fonts, how wide a text is, and where its characters are drawn.
 //! - [`pick`]: what a click, a window or a fence selects.
+//! - [`pictures`]: the pixels of the pictures on a page.
 //! - [`render`]: the picture of a drawing, for the page view, print and images.
 //! - [`session`]: the open drawings, the command that runs and what it asks, the selection, undo and the owner hooks.
 //! - [`cmd`]: the drawing and editing commands.
@@ -20,6 +21,7 @@ pub mod doc;
 pub mod geom;
 pub mod grips;
 pub mod pick;
+pub mod pictures;
 pub mod render;
 pub mod session;
 pub mod snap;

@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::project::ChecksLeftOut;
+use ecad_model::naming::numbering::Places;
 use ecad_model::{Document, Op, Transaction};
 
 use crate::checks::{Check, Listed, Sentence, Severity};
@@ -187,10 +188,11 @@ pub fn left_out_words(left: &ChecksLeftOut) -> Option<String> {
 /// ones, then a line for each check that is off and each potential left out.
 pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accepted: bool) -> Table {
     let word = Cell::word;
-    let line = |c: &Check, acc: &'static str, ignored: &'static str, reason: &str| {
+    let mut places = Places::new(doc);
+    let mut line = |c: &Check, acc: &'static str, ignored: &'static str, reason: &str| {
         let g = group_of(c);
         let which = Cell::said(c.said.clone());
-        let head = [word(c.severity().name()), word(g.words()), word(c.kind.words()), Cell::ok(c.locator(doc)), which];
+        let head = [word(c.severity().name()), word(g.words()), word(c.kind.words()), Cell::ok(c.locator(&mut places)), which];
         (g, head.into_iter().chain([word(acc), word(ignored), Cell::ok(reason)]).collect::<Vec<_>>())
     };
     let mut out: Vec<(Group, Vec<Cell>)> =
@@ -221,7 +223,7 @@ pub fn errors_refusal_of(doc: &Document, errors: usize, first: Option<&Check>) -
     if errors == 0 {
         return None;
     }
-    let what = first.map(|c| format!(" ({}, {})", c.kind.words(), c.locator(doc))).unwrap_or_default();
+    let what = first.map(|c| format!(" ({}, {})", c.kind.words(), c.locator(&mut Places::new(doc)))).unwrap_or_default();
     let open = if errors == 1 { "1 error is open".to_string() } else { format!("{errors} errors are open") };
     let it = if errors == 1 { "it" } else { "them" };
     Some(format!("{open}{what}. Fix {it}, or give accept: \"errors\" to release with {it}; checks.csv lists {it}."))

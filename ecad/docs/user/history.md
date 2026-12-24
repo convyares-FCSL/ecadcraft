@@ -118,6 +118,19 @@ When main and the branch changed the same value, the dialog lists each conflict 
 **Merge** stays disabled until every conflict has a choice. **Keep main for all** and **Keep branch
 for all** answer every open conflict at once.
 
+### One code on both branches
+
+A project never has two locations, or two functions, with one code under the same parent.
+
+- **Both branches added `+CP1`**, or one added it and the other renamed an entry to it: they are the same place, so the merge
+  makes them one entry with the devices, pages and boxes of both. Under **After the merge** the dialog says
+  `+CP1 is on both branches: the merge makes one of the two.` What is under them is made one the same way. A description typed on
+  both sides in one language, and not alike, is a conflict; in two languages both are kept.
+- **Each branch renamed or moved another entry to `+CP1`:** these are two places, so it is a conflict. The side you keep has the
+  code; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
+- **Both gave their new `+CP1` an enclosure:** a location has one, so the merge waits and says so. Delete one enclosure on its
+  branch, then merge.
+
 ## Update a branch from main
 
 On a branch, after main has changed, click **Update from main…** in the branch bar. The dialog

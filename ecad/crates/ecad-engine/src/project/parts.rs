@@ -87,6 +87,8 @@ pub struct Counts {
     pub(super) branch_gen: u64,
     /// How many times a frame was worked out again (tests and bench: only when it can differ).
     pub frame_builds: u64,
+    /// Check rows gone through to say what the agent's last command left ([`Project::moved_checks`]).
+    pub checks_compared: usize,
     /// How many times a page in the window was projected again after a change or a view switch
     /// ([`super::Project::refresh_page`]; tests: a commit that touched another page projects
     /// nothing).

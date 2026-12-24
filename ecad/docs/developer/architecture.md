@@ -480,7 +480,9 @@ project's `Views`, its one way in. Each rebuilds from scratch after a commit unl
 than about 5 ms per edit on the large bench project; only then does it keep an **update map**, which says which
 effects change what it shows, what it does for each, and that every other effect does nothing. Views stay live:
 there are no refresh buttons. Only the page on screen redraws; other open pages are marked stale and redraw when
-brought to the front. A project opens on demand, and opening does not grow with history.
+brought to the front. The gate round an agent's command follows the same rule: its reply is worked out from the
+check rows the command changed, not from the whole list. A project opens on demand, and opening does not grow with
+history.
 
 ## Never crash
 

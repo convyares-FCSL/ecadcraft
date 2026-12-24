@@ -3,12 +3,13 @@
 
 use super::areas::{self, FillRule, WideLine};
 use super::dashes::{Dashes, Layout};
-use super::{DisplayList, Kind, MAX_TRANSPARENCY, Mark, Options, PlotText, Room, glyphs};
+use super::{DisplayList, Kind, MAX_TRANSPARENCY, Mark, Options, Placed, PlotText, Room, glyphs};
 use crate::own::doc::color::{Color, Rgb};
 use crate::own::doc::{
     Common, DOT, Drawing, Entity, EntityKind, FillPattern, Handle, Insert, Layer, Linetype, Lineweight, LwPolyline, MAX_BLOCK_DEPTH, Transparency,
     fill_dots, fill_lines,
 };
+use crate::own::doc::{HAlign, Picture, Text, VAlign};
 use crate::own::geom::{Bounds2, Mat3, Polyline, Vec2, Vec3};
 use crate::own::text::{Fonts, PlacedGlyph, place};
 
@@ -19,7 +20,7 @@ const LOCKED_FADE: u8 = 50;
 const DEFAULT_LINEWEIGHT: f32 = 0.25;
 
 pub(super) fn draw<'a>(d: &Drawing, shapes: impl IntoIterator<Item = &'a Entity>, options: &Options) -> DisplayList {
-    let mut b = Builder { d, options, fonts: Fonts::shared(), list: DisplayList::default(), room: Room::new(), fills: false };
+    let mut b = Builder { d, options, fonts: Fonts::shared(), list: DisplayList::default(), room: Room::new(), pass: Pass::Rest };
     let page = Place {
         to_page: Mat3::IDENTITY,
         color: Color::Index(7),
@@ -31,11 +32,15 @@ pub(super) fn draw<'a>(d: &Drawing, shapes: impl IntoIterator<Item = &'a Entity>
         depth: 0,
     };
     let shapes: Vec<&Entity> = shapes.into_iter().collect();
+    b.pass = Pass::Pictures;
+    let pictures = shapes.iter().filter(|e| matches!(e.kind, EntityKind::Picture(_)));
+    pictures.take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
+    b.pass = Pass::Rest;
     let filled = |e: &Entity| e.kind.fill().is_some();
     if shapes.iter().any(|e| filled(e)) || d.blocks.values().any(|block| block.entities.iter().any(|e| filled(e))) {
-        b.fills = true;
+        b.pass = Pass::Fills;
         shapes.iter().take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
-        b.fills = false;
+        b.pass = Pass::Rest;
         b.room.in_blocks = Room::new().in_blocks;
     }
     shapes.iter().take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
@@ -86,9 +91,19 @@ struct Builder<'a> {
     fonts: &'static Fonts,
     list: DisplayList,
     room: Room,
-    /// Drawing the fills, which lie under everything else, and nothing but them.
-    fills: bool,
+    pass: Pass,
 }
+
+/// What is being drawn: each lies under the ones after it.
+#[derive(Clone, Copy, PartialEq)]
+enum Pass {
+    Pictures,
+    Fills,
+    Rest,
+}
+
+/// The height of a lost picture's name, in millimetres, where the picture leaves room for it.
+const LOST_NAME: f64 = 2.5;
 
 /// A length on the page in the units of a block placed with `m`.
 fn within(m: &Mat3, length: f64) -> f64 {
@@ -121,7 +136,7 @@ impl<'a> Builder<'a> {
         };
         let color = resolved(c.color);
         let fill = e.kind.fill();
-        if self.fills && fill.is_none() && !matches!(e.kind, EntityKind::Insert(_)) {
+        if self.pass == Pass::Fills && fill.is_none() && !matches!(e.kind, EntityKind::Insert(_)) {
             return;
         }
         let lineweight = match c.lineweight {
@@ -170,7 +185,7 @@ impl<'a> Builder<'a> {
             transparency: if faded { own_transparency.max(LOCKED_FADE) } else { own_transparency },
             to_page: at.to_page,
         };
-        match fill.filter(|_| self.fills) {
+        match fill.filter(|_| self.pass == Pass::Fills) {
             Some(f) => self.fill(&Look { ink: self.fill_ink(f.pattern, resolved(f.color)), dashes: None, ..look }, &e.kind, f.pattern),
             None => self.shape(&look, &e.kind),
         }
@@ -277,8 +292,44 @@ impl<'a> Builder<'a> {
                 }
                 self.line(look, &outline);
             }
+            EntityKind::Picture(p) if self.pass == Pass::Pictures => self.picture(look, p),
+            EntityKind::Picture(_) => {}
             // Drawn by `insert`.
             EntityKind::Insert(_) => {}
+        }
+    }
+
+    /// A picture, or the frame and the name of a lost one.
+    fn picture(&mut self, look: &Look<'_>, p: &Picture) {
+        let [a, b, c, d] = p.corners();
+        let round = [a, b, c, d, a];
+        let at = self.list.marks.len();
+        if p.source.bytes.is_none() {
+            self.mark(look, Kind::Polyline, look.lw, &round);
+            let letters = p.name.chars().count().max(1) as f64;
+            let height = LOST_NAME.min(p.size.y * 0.3).min(p.size.x * 1.4 / letters);
+            let middle = p.center.to3(0.0);
+            let name = Text {
+                insert: middle,
+                align_pt: Some(middle),
+                height,
+                value: p.name.clone(),
+                rotation: p.rotation,
+                width_factor: 1.0,
+                oblique: 0.0,
+                style: "Standard".into(),
+                halign: HAlign::Center,
+                valign: VAlign::Middle,
+                backwards: false,
+                upside_down: false,
+            };
+            return self.shape(look, &EntityKind::Text(name));
+        }
+        self.mark(look, Kind::Picture, 0.0, &round);
+        if self.list.marks.len() > at
+            && let Ok(mark) = u32::try_from(at)
+        {
+            self.list.pictures.push(Placed { mark, picture: p.clone() });
         }
     }
 
@@ -348,7 +399,7 @@ impl<'a> Builder<'a> {
     /// Adds a mark. A line of less than two points and an area of less than three are nothing.
     fn mark(&mut self, look: &Look<'_>, kind: Kind, lw: f32, pts: &[Vec2]) {
         let area = matches!(kind, Kind::Tris | Kind::Mask);
-        let least = if area { 3 } else { 1 + usize::from(kind == Kind::Polyline) };
+        let least = if area { 3 } else { 1 + usize::from(matches!(kind, Kind::Polyline | Kind::Picture)) };
         if pts.len() < least {
             return;
         }

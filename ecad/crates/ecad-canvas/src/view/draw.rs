@@ -8,6 +8,7 @@ use egui::{Color32, Pos2, Rect, Shape, Stroke, vec2};
 
 use super::gpu;
 use super::list::{ListKey, preview_options};
+use super::pictures;
 use super::state::CanvasState;
 use super::xf::Xf;
 use crate::own::doc::color::{Rgb, aci_rgb};
@@ -131,6 +132,8 @@ pub(super) fn draw_list(p: &egui::Painter, xf: &Xf, list: &DisplayList, bg: Rgb,
                     shapes.push(Shape::rect_filled(Rect::from_center_size(xf.to_screen(*q), vec2(1.5, 1.5)), 0.0, col));
                 }
             }
+            // Drawn before, by `super::pictures`.
+            Kind::Picture => {}
         }
     }
     p.extend(shapes);
@@ -229,12 +232,14 @@ pub(super) fn draw_drag_gpu(c: &mut CanvasState, p: &egui::Painter, xf: &Xf, wha
         };
         let origin = if list.bounds.is_empty() { Vec2::ZERO } else { list.bounds.center() };
         let mesh = gpu::build_mesh(&list, origin, bg, false);
+        c.drag_pictures = pictures::of(&list);
         if let Ok(mut slot) = c.drag_slot.lock() {
             *slot = Some(mesh);
         }
         c.drag_key = Some(key);
         c.drag_origin = origin;
     }
+    pictures::draw(&mut c.pictures, p, xf, &c.drag_pictures, &drag.matrix);
     p.add(callback(xf, key, &c.drag_slot, c.drag_origin, drag.matrix, gpu::LAYER_DRAG, 0.0));
 }
 
@@ -304,7 +309,7 @@ pub(super) fn draw_highlight(p: &egui::Painter, xf: &Xf, list: &DisplayList, mar
     for prim in marks.iter().filter_map(|&i| list.marks.get(i)) {
         let pts = list.points(prim);
         match prim.kind {
-            Kind::Polyline => line(pts, &mut shapes),
+            Kind::Polyline | Kind::Picture => line(pts, &mut shapes),
             Kind::Point => {
                 if let Some(q) = pts.first() {
                     shapes.push(Shape::circle_stroke(xf.to_screen(*q), 3.0, Stroke::new(1.0, color)));

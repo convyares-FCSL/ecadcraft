@@ -22,6 +22,7 @@ use crate::common::{self, Opts, Tmp, click, pointer_to};
 use ecad_app::shell::app::App;
 use ecad_canvas::geom::Vec2;
 use ecad_engine::cables::views::{self};
+use ecad_model::palette::Meaning;
 use eframe::egui::{self, Key, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -283,30 +284,6 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
     Some(image)
 }
 
-fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
-    let (x, y) = (at.x.round() as usize, at.y.round() as usize);
-    img.pixels.get(y * img.size[0] + x).copied().unwrap_or_default()
-}
-
-fn magenta_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            c.r() > 180 && c.b() > 180 && c.g() < 90
-        })
-    })
-}
-
-/// Anything brighter than the background (a drawn line) within `r` px.
-fn drawn_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b()) > 300
-        })
-    })
-}
-
 /// The entry's id, label, group, tooltip and place.
 /// By label, both ways, banner unchanged, `u` undoes the slash,
 /// the reference screenshots.
@@ -393,24 +370,33 @@ fn cable_view_by_label_with_screenshots() {
         eprintln!("ECAD_TESTER_SHOTS not set or no wgpu adapter: screenshots skipped");
         return;
     };
-    // Traditional: magenta crossing dots on the slash; W0 drawn at (40,0); no magenta on the trunk
-    // line between fan-out points away from the slash.
+    // The cable's own lines are in the drawing's ink, its crossing dots in the cable colour. Read between the grid's
+    // dots, which are drawn over the lines.
+    let (ink, dot) = (common::drawn_colour(&mut h), common::sheet_colour(&mut h, Meaning::Cable));
+    let paper = common::sheet_colour(&mut h, Meaning::Sheet);
+    // Traditional: crossing dots on the slash; W0 drawn at (42,0); W5 no thicker where the fan's trunk runs.
     let crossing = |y: f64| screen(&h, 28.0 + 4.0 * (y + 3.0) / 21.0, y);
     for y in [0.0, 5.0, 10.0] {
-        assert!(magenta_near(&trad, crossing(y), 2), "crossing dot at y {y} in 005-traditional.png");
+        assert!(common::colour_near(&trad, crossing(y), 2, dot), "crossing dot at y {y} in 005-traditional.png");
     }
-    assert!(drawn_near(&trad, screen(&h, 40.0, 0.0), 1), "W0 drawn in traditional");
-    assert!(!magenta_near(&trad, screen(&h, 24.0, 5.0), 1), "no magenta trunk in traditional");
-    // Fan: magenta trunk at (24,5) and tails at (10,0) and
-    // (50,10); the routes not drawn between the spines (x = 30); no crossing dots at the slash.
-    assert!(magenta_near(&fan, screen(&h, 24.0, 5.0), 1), "trunk in 005-fan.png");
-    assert!(magenta_near(&fan, screen(&h, 10.0, 0.0), 1), "tail in 005-fan.png");
-    assert!(magenta_near(&fan, screen(&h, 50.0, 10.0), 1), "tail in 005-fan.png");
+    assert!(common::colour_near(&trad, screen(&h, 42.0, 0.0), 1, ink), "W0 drawn in traditional");
+    let thick = |img: &egui::ColorImage, x: f64| common::thickness(img, screen(&h, x, 5.0), 6, ink, paper);
+    let wire = thick(&trad, 12.0);
+    assert!(wire > 0, "W5 drawn in traditional");
+    assert_eq!(thick(&trad, 24.0), wire, "no trunk in traditional");
+    // Fan: a thick trunk at (24,5) and tails at (12,0) and (52,10); the routes not drawn between the spines (x = 32);
+    // no crossing dots at the slash.
+    assert!(thick(&fan, 24.0) > thick(&fan, 12.0), "trunk in 005-fan.png");
+    assert!(common::colour_near(&fan, screen(&h, 12.0, 0.0), 1, ink), "tail in 005-fan.png");
+    assert!(common::colour_near(&fan, screen(&h, 52.0, 10.0), 1, ink), "tail in 005-fan.png");
     // y = 5 is the trunk's line now, so only the outer routes are checked.
     for y in [0.0, 10.0] {
-        assert!(!drawn_near(&fan, screen(&h, 30.0, y), 1), "route at y {y} hidden in 005-fan.png");
+        assert!(common::colour_near(&trad, screen(&h, 32.0, y), 1, ink), "route at y {y} drawn in 005-traditional.png");
+        assert!(!common::colour_near(&fan, screen(&h, 32.0, y), 1, ink), "route at y {y} hidden in 005-fan.png");
     }
-    assert!(!magenta_near(&fan, crossing(0.0), 2), "no crossing dot in fan view");
+    for y in [0.0, 5.0, 10.0] {
+        assert!(!common::colour_near(&fan, crossing(y), 2, dot), "no crossing dot at y {y} in fan view");
+    }
 }
 
 /// Each cable reopens in its view through the app's open path, in a child process (see the module docs).

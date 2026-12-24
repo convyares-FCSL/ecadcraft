@@ -130,6 +130,9 @@ impl DocumentOwner for Project {
             for (id, h) in &t.new_items {
                 v.map.insert_item(*id, *h);
             }
+            for (id, h) in &t.new_images {
+                v.map.insert_image(*id, *h);
+            }
             for ((r, term), h) in &t.new_markers {
                 v.map.insert_marker(*r, *term, *h);
             }

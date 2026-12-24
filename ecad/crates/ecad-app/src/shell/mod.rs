@@ -227,7 +227,7 @@ pub struct Shell {
     /// go-to keeps the view it set.
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
-    pub(crate) text_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
     /// The zoom % being typed in the bottom bar, while its box is open.
     pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
@@ -299,7 +299,7 @@ impl Shell {
             head_rows: crate::workspace::frame::HeadRows::One,
             page_rect: None,
             restore_view: false,
-            text_drag: None,
+            grip_drag: None,
             zoom_edit: None,
             search_from_library: false,
             view_of: None,

@@ -12,7 +12,7 @@ use crate::common::{H, close_all, id, reopen};
 use crate::history::branches_and_versions::{TempDir, raw, saved, verify};
 
 /// Adds the picture `bytes` as a file called `name`.
-fn add(h: &mut H, d: &TempDir, name: &str, bytes: &[u8]) -> Value {
+pub(super) fn add(h: &mut H, d: &TempDir, name: &str, bytes: &[u8]) -> Value {
     let file = d.path(name);
     std::fs::write(&file, bytes).unwrap();
     let v = h.run("addimage", json!({"path": file})).unwrap();
@@ -20,7 +20,7 @@ fn add(h: &mut H, d: &TempDir, name: &str, bytes: &[u8]) -> Value {
     v
 }
 
-fn close(mut h: H) {
+pub(super) fn close(mut h: H) {
     close_all(&mut h.s);
 }
 
@@ -267,12 +267,9 @@ fn a_missing_or_damaged_picture_is_named_in_checks_and_replace_puts_it_back() {
         break_asset(&path, &hash, damaged);
 
         let mut h = reopen(&path, 10);
-        if damaged {
-            // Opening read no picture, so the damage is found when it is first shown.
-            assert_eq!(image_checks(&mut h), Vec::<String>::new());
-        }
-        assert!(shown_bytes(&mut h, &hash).is_err());
+        // The page shown on opening has the picture on it, so its damage is found at once.
         let rows = image_checks(&mut h);
+        assert!(shown_bytes(&mut h, &hash).is_err());
         let word = if damaged { "damaged" } else { "missing" };
         assert!(rows.len() == 1 && rows[0].contains("Logo") && rows[0].contains(word), "{rows:?}");
         // Nothing else stops: an edit, a save, a report and an export.
@@ -294,7 +291,7 @@ fn a_missing_or_damaged_picture_is_named_in_checks_and_replace_puts_it_back() {
 }
 
 /// Take the bytes of `hash` out of the file, or change one of them.
-fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
+pub(super) fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
     use redb::ReadableTable as _;
     let table = redb::TableDefinition::<[u8; 32], &[u8]>::new("assets");
     let db = redb::Database::open(path).unwrap();

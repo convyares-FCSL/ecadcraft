@@ -1,5 +1,6 @@
 //! Images kept in the project: the pictures made ready to keep, the commands that add, replace, remove and clean up,
-//! and a picture whose bytes are lost.
+//! a picture whose bytes are lost, and how one is seen and changed on its page.
 mod commands;
+mod drawn;
 mod pictures;
 mod ready;

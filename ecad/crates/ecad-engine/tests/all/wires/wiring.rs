@@ -62,7 +62,8 @@ fn connection_point(h: &mut H, at: (f64, f64), tag: &str) -> ecad_model::Connect
 }
 
 fn rows(doc: &Document, ch: &Checks) -> Vec<String> {
-    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which(), c.locator(doc))).collect()
+    let mut places = ecad_model::naming::numbering::Places::new(doc);
+    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which(), c.locator(&mut places))).collect()
 }
 
 /// A T drawn with join off is a line with a free end and a Checks row with Join; joined (the row's
@@ -310,7 +311,7 @@ fn each_seeded_fault_appears_once_where_it_is() {
     let lamp = all.iter().find(|c| c.kind == Kind::Unconnected).unwrap();
     assert_eq!(lamp.page, Some(page));
     // Places read page-column-row on the page's sheet.
-    assert_eq!(lamp.locator(&doc), "1/D4");
+    assert_eq!(lamp.locator(&mut ecad_model::naming::numbering::Places::new(&doc)), "1/D4");
     assert_eq!(all.first().map(|c| c.severity()), Some(ecad_electrical::checks::Severity::Error));
     // Put the drawn-away end back (written past the commands, it is undone the same way).
     h.cfg(|p| p.ledger.undo(Author::User).unwrap());
@@ -1129,8 +1130,9 @@ fn same_reports_as_built(h: &mut H) {
         let kept = p.reports().clone();
         let doc = p.ledger.document();
         let built = ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
-        let kc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &kept).iter().map(|c| c.to_json(doc).to_string()).collect();
-        let bc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &built).iter().map(|c| c.to_json(doc).to_string()).collect();
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        let kc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &kept).iter().map(|c| c.to_json(&mut places).to_string()).collect();
+        let bc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &built).iter().map(|c| c.to_json(&mut places).to_string()).collect();
         (kept, built, kc, bc)
     });
     assert_eq!(kept.cable_table(), built.cable_table(), "kept cable table = rebuild");

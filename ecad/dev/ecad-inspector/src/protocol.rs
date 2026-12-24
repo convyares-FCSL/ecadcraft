@@ -471,7 +471,7 @@ fn project(d: &Document) -> Value {
     let revisions: BTreeMap<String, Value> = d.project().revisions.iter().zip(1u32..).map(|(r, n)| (n.to_string(), json!(r))).collect();
     // The locations and functions, each with its full designation, and the project's defaults.
     let p = d.project();
-    let entry = |id: String, parent: Option<String>, code: &ecad_model::ListCode, full: Option<String>, ds: &[ecad_model::ListDescription]| json!({"id": id, "parent": parent, "code": code, "designation": full, "descriptions": ds});
+    let entry = |id: String, parent: Option<String>, code: &ecad_model::ListCode, full: Option<String>, ds: &ecad_model::Descriptions| json!({"id": id, "parent": parent, "code": code, "designation": full, "descriptions": ds});
     let locations: Vec<Value> = p
         .locations
         .iter()

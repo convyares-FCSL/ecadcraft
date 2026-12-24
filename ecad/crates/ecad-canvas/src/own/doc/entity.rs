@@ -9,8 +9,8 @@ use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
-use super::Fill;
 use super::color::Color;
+use super::{Fill, Picture};
 use crate::own::geom::{self, Mat3, PolyVertex, Polyline, Segment, Vec2, Vec3, norm_angle};
 
 /// A shape's number, unique in its drawing.
@@ -151,6 +151,7 @@ impl Entity {
                 EntityKind::Insert(i) => p3(&i.insert) && p3(&i.scale) && i.rotation.is_finite(),
                 EntityKind::Solid(s) => s.corners.iter().all(p3),
                 EntityKind::Wipeout(w) => w.boundary.iter().all(|p| p.is_finite()),
+                EntityKind::Picture(p) => p.center.is_finite() && p.size.is_finite() && p.rotation.is_finite(),
             }
     }
 }
@@ -408,6 +409,7 @@ pub enum EntityKind {
     Insert(Insert),
     Solid(Solid),
     Wipeout(Wipeout),
+    Picture(Picture),
 }
 
 /// A piece of a shape that can be measured, picked and snapped to.
@@ -452,6 +454,7 @@ impl EntityKind {
             EntityKind::Insert(_) => "Block Reference",
             EntityKind::Solid(_) => "2D Solid",
             EntityKind::Wipeout(_) => "Wipeout",
+            EntityKind::Picture(_) => "Image",
         }
     }
 
@@ -467,6 +470,7 @@ impl EntityKind {
             EntityKind::Insert(_) => "INSERT",
             EntityKind::Solid(_) => "SOLID",
             EntityKind::Wipeout(_) => "WIPEOUT",
+            EntityKind::Picture(_) => "IMAGE",
         }
     }
 
@@ -485,6 +489,7 @@ impl EntityKind {
                 vec![Prim::Fill([a, b, d, c].map(Vec3::xy).to_vec())]
             }
             EntityKind::Wipeout(w) => joined(&w.closed_boundary()),
+            EntityKind::Picture(p) => vec![Prim::Fill(p.corners().to_vec())],
         }
     }
 
@@ -545,6 +550,12 @@ impl EntityKind {
             }
             EntityKind::Solid(so) => so.corners.iter_mut().for_each(place),
             EntityKind::Wipeout(w) => w.boundary.iter_mut().for_each(|p| *p = m.apply(*p)),
+            EntityKind::Picture(p) => {
+                p.center = m.apply(p.center);
+                p.size = p.size * s;
+                // A mirrored picture still reads left to right, as a text does.
+                p.rotation = norm_angle(p.rotation + if mirror { 0.0 } else { turn });
+            }
         }
     }
 
@@ -569,6 +580,7 @@ impl EntityKind {
             EntityKind::Insert(i) => vec![i.insert.xy()],
             EntityKind::Solid(s) => s.corners.map(Vec3::xy).to_vec(),
             EntityKind::Wipeout(w) => w.vertices().to_vec(),
+            EntityKind::Picture(p) => std::iter::once(p.center).chain(p.corners()).collect(),
         }
     }
 }

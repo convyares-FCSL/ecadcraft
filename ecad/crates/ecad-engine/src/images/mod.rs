@@ -7,11 +7,15 @@
 //! - A picture's bytes are read by [`Project::picture`], which checks them against their hash. Bytes that are missing
 //!   or damaged are told to the Checks list, and nothing else of the project stops.
 //! - The recovery journal holds steps and no bytes, so a step that brings new bytes is written to the file at once.
+//! - A page is drawn with the bytes of its images ([`draw`]).
 //!
-//! This module excludes the images' names, uses and places on pages (ecad-electrical `images`) and drawing one.
+//! This module excludes the images' names, uses and places on pages (ecad-electrical `images`), and reading pixels and
+//! drawing them (ecad-canvas `pictures` and `render`).
 
 pub mod commands;
 mod data;
+pub mod draw;
+pub(crate) mod interact;
 pub mod shrink;
 
 use std::sync::Arc;
@@ -69,12 +73,9 @@ impl Project {
     /// # Errors
     /// [`Lost`]: the file has no such bytes, or other ones.
     pub(crate) fn picture(&mut self, hash: &AssetHash) -> Result<Arc<[u8]>, Lost> {
-        let found = match self.ledger.asset(hash) {
-            Some(a) if ecad_file::schema::asset_hash(&a.bytes) == hash.0 => return Ok(a.bytes),
-            Some(_) => Lost::Damaged,
-            // A row that does not read is damaged; one that is not there is missing.
-            None if self.stored().is_some_and(|f| f.has_asset(hash).unwrap_or(false)) => Lost::Damaged,
-            None => Lost::Missing,
+        let found = match self.read_picture(hash) {
+            Ok(bytes) => return Ok(bytes),
+            Err(lost) => lost,
         };
         let known = &self.derived.inputs().lost_images;
         if known.get(hash) != Some(&found) {
@@ -83,5 +84,16 @@ impl Project {
             self.set_lost_images(lost);
         }
         Err(found)
+    }
+
+    /// [`Project::picture`] without telling the Checks list.
+    fn read_picture(&self, hash: &AssetHash) -> Result<Arc<[u8]>, Lost> {
+        match self.ledger.asset(hash) {
+            Some(a) if ecad_file::schema::asset_hash(&a.bytes) == hash.0 => Ok(a.bytes),
+            Some(_) => Err(Lost::Damaged),
+            // A row that does not read is damaged; one that is not there is missing.
+            None if self.stored().is_some_and(|f| f.has_asset(hash).unwrap_or(false)) => Err(Lost::Damaged),
+            None => Err(Lost::Missing),
+        }
     }
 }

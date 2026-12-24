@@ -17,7 +17,7 @@ use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::collections::BTreeMap;
 
 use crate::checks::{Fill, Sentence};
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::plc::rack::RackRef;
 use crate::plc::{CardData, ChannelState, channels, kept::Plc};
 use crate::reports::{Cell, Table};

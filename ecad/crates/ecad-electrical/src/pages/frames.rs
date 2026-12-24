@@ -10,7 +10,7 @@ use ecad_model::{Document, LengthUnit, ObjectRef, Op, PageId};
 
 use ecad_model::objects::title_block::{Binding, BlockItem, PrintField};
 
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use crate::releases::revisions::Column;
 use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look};
 

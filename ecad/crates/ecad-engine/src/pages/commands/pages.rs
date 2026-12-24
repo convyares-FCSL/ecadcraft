@@ -11,6 +11,7 @@ use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::language::Prints;
 use ecad_electrical::pages::commands::sheets as rules;
 use ecad_electrical::panel::commands as panel_rules;
 use ecad_model::{DeviceId, FolderId, PageId};

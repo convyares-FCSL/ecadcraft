@@ -191,6 +191,12 @@ pub fn verify_page_pending(
     for part in crate::underlay::draw::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::underlay::draw::entity(&part, Handle(0), colours))).or_default() += 1;
     }
+    // The page's images.
+    for (_, placed) in ecad_electrical::images::on_page(doc, page) {
+        if let Some(e) = crate::images::draw::entity(doc, placed, Handle(0)) {
+            *fan_expected.entry(image_key(&e)).or_default() += 1;
+        }
+    }
     // Location box labels, derived the same way.
     for l in ecad_electrical::locations::labels_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::locations::draw::styled_label_entity(doc, &draw, &l, Handle(0)))).or_default() += 1;
@@ -281,6 +287,13 @@ pub fn verify_page_pending(
                 problems.push(format!("a fan line is not on layer {}", crate::cables::views::LAYER));
             }
             *fan_shown.entry(computed_key(e)).or_default() += 1;
+            continue;
+        }
+        if let Some(Mapped::Image(i)) = map.get(e.handle) {
+            if doc.placed_images().get(&i).is_none_or(|x| x.page != page) {
+                problems.push(format!("an image is drawn for {i}, which is not on the page"));
+            }
+            *fan_shown.entry(image_key(e)).or_default() += 1;
             continue;
         }
         // A reference end's text (the live text in the marker): one of the computed
@@ -510,6 +523,15 @@ pub fn verify_page_pending(
     v.items = items;
     v.problems = problems;
     v
+}
+
+/// What an image's entity shows, whether or not its bytes are there.
+fn image_key(e: &Entity) -> String {
+    let mut e = e.clone();
+    if let EntityKind::Picture(p) = &mut e.kind {
+        p.source.bytes = None;
+    }
+    computed_key(&e)
 }
 
 /// What a computed entity draws, for comparing multisets: its kind, lineweight and colour.

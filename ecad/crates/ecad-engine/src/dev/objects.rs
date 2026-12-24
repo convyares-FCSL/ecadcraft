@@ -345,6 +345,8 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::Tee(_) => {}
         // A footprint's outline or label stands for its footprint; a face or panel item for nothing with items.
         Mapped::Panel(of) => r.representation = of.footprint(),
+        // An image stands for its place on the page.
+        Mapped::Image(i) => r.ids.push(ObjectId::PlacedImage(i)),
     }
     r.subject = match mapped {
         Mapped::Fan(k) => Some(Subject::Cable(k)),

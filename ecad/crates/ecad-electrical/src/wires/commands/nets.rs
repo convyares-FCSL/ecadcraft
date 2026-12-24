@@ -843,12 +843,13 @@ impl Generic for Checks {
         let reports = cx.derived.reports(cx.doc);
         let asked = |k: crate::checks::Kind| kinds.as_ref().is_none_or(|kinds| kinds.contains(&k));
         let all = crate::checks::listed(cx.doc, cx.tolerance, reports, cx.look, cx.registry, &lost);
+        let mut places = ecad_model::naming::numbering::Places::new(cx.doc);
         let rows: Vec<_> = all.open.into_iter().filter(|c| asked(c.kind)).collect();
         let ignored = all.ignored.into_iter().filter(|r| after == 0 && asked(r.check.kind));
-        let ignored = ignored.take(crate::checks::MAX_LIMIT).map(|r| IgnoredCheck { row: r.check.row(cx.doc), reason: r.reason }).collect();
+        let ignored = ignored.take(crate::checks::MAX_LIMIT).map(|r| IgnoredCheck { row: r.check.row(&mut places), reason: r.reason }).collect();
         let off = crate::checks::choice::off(cx.doc).into_iter().filter(|k| asked(*k)).map(|k| k.name().to_string()).collect();
         let potentials_not_checked = crate::checks::choice::potentials_left_out(cx.doc).iter().map(ToString::to_string).collect();
-        let checks = rows.iter().skip(after).take(limit).map(|c| c.row(cx.doc)).collect();
+        let checks = rows.iter().skip(after).take(limit).map(|c| c.row(&mut places)).collect();
         let next = (rows.len() > after + limit).then_some(after + limit);
         Ok(Outcome::answer(ChecksReply { checks, total: rows.len(), ignored, off, potentials_not_checked, next }))
     }

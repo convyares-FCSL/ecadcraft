@@ -55,7 +55,9 @@ The same can go in a project's `.mcp.json`:
 **What the agent is told.** The server's instructions (sent on `initialize`) give a workflow: plan the devices
 and their tags first (a terminal strip is one device: every terminal of `-X1` has the tag `-X1`), place and wire
 them, then run `checks` and fix every error and warning. A command that leaves new Checks errors or warnings lists
-them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20.
+them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20. They are worked
+out from the check rows the command changed, so a reply takes no longer on a large project; a new problem is named
+even when another object already has one in the same words.
 
 A headless server holds the project file's writer lock, so the app opens that file read-only meanwhile. A live
 server opens its headless project only at the first headless call, and closes the file after every request until

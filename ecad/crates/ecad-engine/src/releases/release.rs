@@ -42,6 +42,7 @@ use serde_json::{Map, Value, json};
 use crate::releases::commands::{
     CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
 };
+use ecad_electrical::language::Prints;
 use ecad_electrical::releases::release::{Existing, Provisional};
 
 use crate::access::Pages;
@@ -950,10 +951,11 @@ impl View {
             return self;
         }
         self.unfinished = false;
-        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(doc)).collect()).collect();
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(&mut places)).collect()).collect();
         for (_, _, rows) in &mut self.groups {
             for (c, place) in rows {
-                *place = c.locator(doc);
+                *place = c.locator(&mut places);
             }
         }
         if let Some(r) = self.pending.take() {
@@ -1167,6 +1169,7 @@ pub(crate) fn release_pending(
             accepted,
             chosen,
         };
+        let _images = p.images_for(b.doc, b.doc.page_order());
         let built = fail.and_then(|()| stage(&b, &staging, progress));
         match built.and_then(|st| landing(&target, &st, existing).map(|l| (st, l))) {
             Ok(x) => (x, b.stem.clone(), b.options),
@@ -1293,6 +1296,7 @@ pub(crate) fn release_issued(
     let fan = p.display.views.clone();
     let b =
         Build { doc: &then, reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem: stem(p), rev: rev.clone(), accepted: false, chosen };
+    let _images = p.images_for(b.doc, b.doc.page_order());
     let built =
         injected(p, Step::Partial).and_then(|()| stage(&b, &staging, progress)).and_then(|st| landing(&target, &st, existing).map(|l| (st, l)));
     let (st, l) = match built {

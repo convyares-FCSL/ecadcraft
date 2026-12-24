@@ -16,7 +16,7 @@
 
 use crate::CmdError;
 use crate::checks::Sentence;
-use crate::language::Language;
+use crate::language::{Language, Prints};
 use ecad_model::document::book::MAX_FOLDER_DEPTH;
 use ecad_model::{Document, FolderId, ObjectRef, Op, PointName, Project, Rev, RevField, RevValue, Word};
 
