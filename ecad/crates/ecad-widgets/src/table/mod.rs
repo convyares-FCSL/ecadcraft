@@ -990,7 +990,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 drawn += 1;
                 let Some(r) = rows.get(row.index()) else { return };
                 match r {
-                    Row::Group { label, count, open } => {
+                    Row::Group { label, count, open, depth } => {
                         let name = if label.is_empty() { "(none)" } else { label.as_str() };
                         // A source that says more about its group gives a title, words and a summary.
                         let head = src.group_head(label);
@@ -1013,7 +1013,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 let x0 = *start.get_or_insert(rect.left());
                                 let full = Rect::from_min_size(pos2(x0, rect.top()), vec2(total, rect.height()));
                                 let icon = Rect::from_center_size(
-                                    pos2(full.left() + space::M + size::ICON / 2.0, rect.center().y),
+                                    pos2(full.left() + space::M + size::ICON / 2.0 + *depth as f32 * space::L, rect.center().y),
                                     vec2(size::ICON, size::ICON),
                                 );
                                 if i == 0 {

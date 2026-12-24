@@ -20,12 +20,13 @@ pub enum Dir {
 /// One visible row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row<K> {
-    /// A group heading: the group's text, how many rows it holds (after the filter), and whether
-    /// it is open.
+    /// A group heading: the group's text, how many rows it holds (after the filter), those of the groups in it
+    /// with them, whether it is open, and how many groups it is in.
     Group {
         label: String,
         count: usize,
         open: bool,
+        depth: usize,
     },
     Item(K),
 }
@@ -67,7 +68,8 @@ struct Entry<K> {
     key: K,
     /// Its place in the source's order when last read.
     idx: usize,
-    group: String,
+    /// The groups it is in, from the top down ([`TableSource::group_levels`]).
+    groups: Vec<String>,
     sort: SortVal,
     /// Its shown texts, lower-cased, for the search field.
     hay: String,
@@ -111,6 +113,12 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
             }
         }
     }
+}
+
+/// A group before those in it, and those of one group in natural order.
+fn cmp_groups(a: &[String], b: &[String]) -> Ordering {
+    let differs = a.iter().zip(b).map(|(x, y)| natural_cmp(x, y)).find(|o| *o != Ordering::Equal);
+    differs.unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
 /// The visible order of a table.
@@ -251,7 +259,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         let cols = src.columns();
         let mut hay = String::new();
         let mut prints = Vec::with_capacity(cols.len());
-        let mut group = String::new();
+        let mut groups = Vec::new();
         let mut sort = SortVal::None;
         for c in cols {
             let cell = src.cell(key, c.id);
@@ -262,7 +270,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
                 hay.push('\u{1f}');
             }
             if self.group_by == Some(c.id) {
-                group = text.into_owned();
+                groups = src.group_levels(c.id, &text);
             }
             if self.sort.is_some_and(|(s, _)| s == c.id) {
                 sort = SortVal::of(&cell, &self.words);
@@ -273,7 +281,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         if let Some(g) = self.group_by
             && !cols.iter().any(|c| c.id == g)
         {
-            group = src.cell(key, g).text(&self.words).into_owned();
+            groups = src.group_levels(g, &src.cell(key, g).text(&self.words));
         }
         let mut chips = 0u64;
         for i in 0..src.chips().len().min(64) {
@@ -281,7 +289,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
                 chips |= 1 << i;
             }
         }
-        Entry { key, idx, group, sort, hay, chips, prints }
+        Entry { key, idx, groups, sort, hay, chips, prints }
     }
 
     fn cmp_entries(&self, a: &Entry<K>, b: &Entry<K>) -> Ordering {
@@ -290,7 +298,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
             Dir::Asc => a.sort.cmp(&b.sort),
             Dir::Desc => b.sort.cmp(&a.sort),
         };
-        natural_cmp(&a.group, &b.group).then(by_sort).then(a.idx.cmp(&b.idx)).then(a.key.cmp(&b.key))
+        cmp_groups(&a.groups, &b.groups).then(by_sort).then(a.idx.cmp(&b.idx)).then(a.key.cmp(&b.key))
     }
 
     fn resort(&mut self) {
@@ -322,7 +330,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         let (group_by, sort) = (self.group_by, self.sort);
         let words = &self.words;
         for e in self.entries.values_mut() {
-            e.group = group_by.map(|c| src.cell(e.key, c).text(words).into_owned()).unwrap_or_default();
+            e.groups = group_by.map(|c| src.group_levels(c, &src.cell(e.key, c).text(words))).unwrap_or_default();
             e.sort = sort.map_or(SortVal::None, |(c, _)| SortVal::of(&src.cell(e.key, c), words));
         }
         self.resort();
@@ -461,15 +469,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     fn layout<S: TableSource<Key = K>>(&mut self, src: &S) {
         self.apart = src.apart();
         let mut rows = Vec::with_capacity(self.order.len());
-        let grouped = self.group_by.is_some();
-        let mut current: Option<(usize, String)> = None;
-        let mut count = 0usize;
+        // The groups the row at hand is in: each one's text, its heading's row (none under a folded group) and its count.
+        let mut within: Vec<(&String, Option<usize>, usize)> = Vec::new();
         let mut items = 0usize;
-        fn close<K>(rows: &mut [Row<K>], current: &Option<(usize, String)>, count: usize) {
-            if let Some((at, _)) = current
-                && let Some(Row::Group { count: c, .. }) = rows.get_mut(*at)
-            {
-                *c = count;
+        fn close<K>(rows: &mut [Row<K>], within: &mut Vec<(&String, Option<usize>, usize)>, keep: usize) {
+            for (_, at, n) in within.drain(keep..) {
+                if let Some(Row::Group { count, .. }) = at.and_then(|at| rows.get_mut(at)) {
+                    *count = n;
+                }
             }
         }
         for k in &self.order {
@@ -478,22 +485,21 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
                 continue;
             }
             items += 1;
-            if grouped {
-                if current.as_ref().is_none_or(|(_, g)| *g != e.group) {
-                    close(&mut rows, &current, count);
-                    count = 0;
-                    let open = !self.collapsed.contains(&e.group);
-                    current = Some((rows.len(), e.group.clone()));
-                    rows.push(Row::Group { label: e.group.clone(), count: 0, open });
-                }
-                count += 1;
-                if self.collapsed.contains(&e.group) {
-                    continue;
+            let shared = within.iter().zip(&e.groups).take_while(|((g, ..), own)| g == own).count();
+            close(&mut rows, &mut within, shared);
+            for (depth, g) in e.groups.iter().enumerate().skip(shared) {
+                let shown = within.iter().all(|(g, ..)| !self.collapsed.contains(*g));
+                within.push((g, shown.then_some(rows.len()), 0));
+                if shown {
+                    rows.push(Row::Group { label: g.clone(), count: 0, open: !self.collapsed.contains(g), depth });
                 }
             }
-            rows.push(Row::Item(*k));
+            within.iter_mut().for_each(|(.., n)| *n += 1);
+            if within.iter().all(|(g, ..)| !self.collapsed.contains(*g)) {
+                rows.push(Row::Item(*k));
+            }
         }
-        close(&mut rows, &current, count);
+        close(&mut rows, &mut within, 0);
         self.rows = rows;
         self.items = items;
         self.layouts += 1;

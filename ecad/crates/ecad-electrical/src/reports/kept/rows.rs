@@ -17,12 +17,12 @@ impl ReportModels {
             }
         };
         let mut rows = if self.view.nested {
-            let mut r = self.loc_nested_rows.clone();
+            let mut r = self.set_counts(&self.nested, &self.loc_nested_rows);
             for (k, n) in &self.loc_lines {
-                *r.entry(k.clone()).or_default() += n;
+                *r.entry(self.gathered_key(k)).or_default() += n;
             }
             for (loc, n) in &self.strips.bom_rows {
-                *r.entry(loc_key(loc.as_deref())).or_default() += n;
+                *r.entry(loc_key(self.listed_at(loc.as_deref()))).or_default() += n;
             }
             let halves: BTreeSet<_> = self.half_keys().collect();
             for (k, _) in halves {
@@ -276,15 +276,18 @@ impl ReportModels {
         match group {
             Group::Location if nested => self.nested_rows(),
             Group::Location => {
-                let mut v: Vec<(LocKey, EntrySort, BomRow)> = self
-                    .by_location
+                let sets = self.gathered(&self.by_location);
+                let mut v: Vec<(LocKey, EntrySort, BomRow)> = sets
                     .iter()
                     .filter_map(|((lk, _), set)| {
                         let first = set.iter().next()?.clone();
                         Some((lk.clone(), first, self.entry_row(set, lk.location())))
                     })
                     .collect();
-                v.extend(self.other_rows().map(|(sort, r)| (r.loc_key(), sort, r)));
+                v.extend(self.other_rows().map(|(sort, r)| {
+                    let r = self.gathered_row(r);
+                    (r.loc_key(), sort, r)
+                }));
                 v.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
                 let pieces = v.into_iter().map(|(group, _, row)| Piece { group, at: BTreeMap::new(), row });
                 one_row_per_part(pieces).into_iter().map(|p| p.row).collect()
@@ -326,8 +329,8 @@ impl ReportModels {
 
     /// The nested layout by location: each device with part lines on a row of its own, its lines under it.
     fn nested_rows(&self) -> Vec<BomRow> {
-        let mut v: Vec<(LocKey, EntrySort, Vec<BomRow>)> = self
-            .nested
+        let sets = self.gathered(&self.nested);
+        let mut v: Vec<(LocKey, EntrySort, Vec<BomRow>)> = sets
             .iter()
             .filter_map(|((lk, pk), set)| {
                 let first = set.iter().next()?.clone();
@@ -337,7 +340,7 @@ impl ReportModels {
                 if let (Some((Owner::Device(c), 0)), false) = (pk.3, lk.section == Section::Consumables) {
                     let halves = self.headed_halves(c);
                     // A connector's line whose half is somewhere else is listed there.
-                    let elsewhere = |e: &Entry| halves.contains(&e.tag.as_str()) || e.location != loc;
+                    let elsewhere = |e: &Entry| halves.contains(&e.tag.as_str()) || self.listed_at(e.location.as_deref()) != loc.as_deref();
                     let not_here = |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(elsewhere);
                     rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !not_here(r)));
                 }
@@ -346,14 +349,15 @@ impl ReportModels {
             .collect();
         for s in self.strips.strips.values() {
             let sort = (false, tag_key(&s.tag), Owner::Device(s.component), 0);
-            let (used_up, mut rows): (Vec<BomRow>, Vec<BomRow>) = self.strip_bom(s, s.location.clone()).into_iter().partition(BomRow::consumable);
-            rows.extend(self.line_rows(s.component, &s.location));
-            v.push((loc_key(s.location.as_deref()), sort.clone(), rows));
+            let at = self.listed_at(s.location.as_deref()).map(str::to_string);
+            let (used_up, mut rows): (Vec<BomRow>, Vec<BomRow>) = self.strip_bom(s, at.clone()).into_iter().partition(BomRow::consumable);
+            rows.extend(self.line_rows(s.component, &at));
+            v.push((loc_key(at.as_deref()), sort.clone(), rows));
             v.extend(used_up.into_iter().map(|r| (r.loc_key(), sort.clone(), vec![r])));
         }
         // One row per drawn half, grouped like devices, each followed by its part lines (`part.<n>.half`).
         self.half_groupings.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        for r in group_halves(self.connectors.values().flatten()) {
+        for r in group_halves(self.connectors.values().flatten().map(|r| self.gathered_row(r.clone()))) {
             let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
             let sort = (false, first, Owner::Device(r.devices.first().copied().unwrap_or(DeviceId(0))), 0);
             let mut rows = vec![r.clone()];
@@ -384,14 +388,15 @@ impl ReportModels {
         for c in with_lines.filter(|c| !self.strips.strips.contains_key(c)).collect::<BTreeSet<_>>() {
             let o = Owner::Device(c);
             let headed = self.headed_halves(c);
-            let main = self.entry(o, 0).filter(|m| !m.consumable()).map(|m| &m.location);
+            let main = self.entry(o, 0).filter(|m| !m.consumable()).map(|m| self.listed_at(m.location.as_deref()));
             for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
-                if headed.contains(&e.tag.as_str()) || main == Some(&e.location) {
+                let at = self.listed_at(e.location.as_deref());
+                if headed.contains(&e.tag.as_str()) || main == Some(at) {
                     continue;
                 }
-                let Some(mut r) = self.line_rows(c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };
+                let Some(mut r) = self.line_rows(c, &at.map(str::to_string)).into_iter().find(|r| r.line == Some(k.1)) else { continue };
                 r.tags = if e.tag.is_empty() { Vec::new() } else { vec![e.tag.clone()] };
-                out.push((e.loc_key(), (false, tag_key(&e.tag), o, k.1), vec![r]));
+                out.push((self.gathered_key(&e.loc_key()), (false, tag_key(&e.tag), o, k.1), vec![r]));
             }
         }
         out
@@ -419,11 +424,7 @@ impl ReportModels {
     /// The wire rows, sorted by wire number naturally, then conductor ID.
     pub fn wires(&self) -> Vec<&WireRow> {
         let mut v: Vec<&WireRow> = self.wires.values().collect();
-        v.sort_by(|a, b| {
-            let ka = loc_key(a.wire_number.as_deref());
-            let kb = loc_key(b.wire_number.as_deref());
-            ka.cmp(&kb).then(a.conductor.cmp(&b.conductor))
-        });
+        v.sort_by(|a, b| name_key(a.wire_number.as_deref()).cmp(&name_key(b.wire_number.as_deref())).then(a.conductor.cmp(&b.conductor)));
         v
     }
 
@@ -441,7 +442,7 @@ impl ReportModels {
     pub fn cables(&self) -> Vec<&CableRow> {
         self.sorts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut v: Vec<&CableRow> = self.cables.values().collect();
-        v.sort_by(|a, b| loc_key(a.tag.as_deref()).cmp(&loc_key(b.tag.as_deref())).then(a.cable.cmp(&b.cable)));
+        v.sort_by(|a, b| name_key(a.tag.as_deref()).cmp(&name_key(b.tag.as_deref())).then(a.cable.cmp(&b.cable)));
         v
     }
 

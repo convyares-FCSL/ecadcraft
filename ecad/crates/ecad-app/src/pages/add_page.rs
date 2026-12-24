@@ -85,6 +85,8 @@ pub struct Book {
     pub strips: Vec<(DeviceId, String)>,
     /// How the project's BOM is made.
     pub bom: Setup,
+    /// The levels of its locations.
+    pub places: Vec<String>,
 }
 
 /// The dialog's state.
@@ -211,7 +213,7 @@ impl AddPage {
             });
         }
         if self.chosen().kind == GenKind::BomLocation {
-            crate::reports::bom_setup::fields(ui, &mut self.bom);
+            crate::reports::bom_setup::fields(ui, &mut self.bom, &self.book.places);
         }
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
@@ -284,6 +286,7 @@ impl crate::shell::app::App {
                 next_start: ecad_electrical::pages::page_types::next_start(doc),
                 strips: strips_of(doc),
                 bom: Setup::of(doc),
+                places: crate::reports::bom_setup::location_levels(doc),
             }
         });
         let Ok(book) = book else { return };

@@ -415,6 +415,12 @@ pub trait TableSource {
         typed.to_string()
     }
 
+    /// The groups that group `group` of column `col` is in, from the top one down to itself: a tree's branches, listed in
+    /// this order. One group: itself.
+    fn group_levels(&self, _col: ColumnId, group: &str) -> Vec<String> {
+        vec![group.to_string()]
+    }
+
     /// What group `group`'s row says (its title, words and summary); `None`: its value and count.
     fn group_head(&self, _group: &str) -> Option<GroupHead> {
         None

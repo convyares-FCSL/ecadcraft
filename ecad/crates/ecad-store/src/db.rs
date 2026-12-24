@@ -334,20 +334,30 @@ impl Database {
         })
     }
 
+    /// Open the database at `path` for writing, held for reading until the first write: nothing is written here, and
+    /// one that needs redb's repair (it was not closed cleanly, or it is damaged) is refused.
+    ///
+    /// # Errors
+    /// The file could not be opened, is not a redb database, or needs a repair.
+    pub fn open_as_is(path: &std::path::Path) -> Result<Self, DbError> {
+        let halt = Halt::new();
+        let db = halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))??;
+        let mut me = Self::new(Db::ReadOnly(db), Self::reopen_path(path, true), false, halt);
+        me.lazy = Some(path.to_path_buf());
+        Ok(me)
+    }
+
     /// Open the database at `path`, for writing or read-only.
     ///
     /// # Errors
     /// The file could not be opened, is not a redb database, or [`DbError::Busy`].
     pub fn open(path: &std::path::Path, writable: bool) -> Result<Self, DbError> {
-        // For writing: held for reading until the first write, when the file reads cleanly so (one not closed
-        // cleanly needs redb's repair, which only a writable open makes: it is opened for writing at once).
+        // One not closed cleanly needs redb's repair, which only a writable open makes: it is opened for writing at
+        // once.
         if writable {
-            let halt = Halt::new();
-            let read = halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))?;
-            if let Ok(db) = read {
-                let mut me = Self::new(Db::ReadOnly(db), Self::reopen_path(path, true), false, halt);
-                me.lazy = Some(path.to_path_buf());
-                return Ok(me);
+            match Self::open_as_is(path) {
+                Err(DbError::Engine(_) | DbError::Busy | DbError::Denied(_)) => {}
+                opened => return opened,
             }
         }
         let flag = Arc::new(AtomicBool::new(false));
@@ -433,9 +443,14 @@ impl Database {
             Err(DbError::PreviousIo) => {
                 {
                     let mut g = self.db.write().map_err(|_| poisoned())?;
+                    let written = matches!(g.as_ref(), Some(Db::Writable(_)));
                     // The failed handle goes first: the file allows one writer.
                     self.halt.drop_guarded(g.take());
-                    *g = Some((self.reopen)()?);
+                    *g = Some(match &self.lazy {
+                        // Nothing was written through it: reading a file again, damaged or not, does not write it.
+                        Some(path) if !written => Db::ReadOnly(open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err)?),
+                        _ => (self.reopen)()?,
+                    });
                 }
                 let g = self.db.read().map_err(|_| poisoned())?;
                 match g.as_ref() {

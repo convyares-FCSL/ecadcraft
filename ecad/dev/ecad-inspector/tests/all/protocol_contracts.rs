@@ -340,8 +340,8 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
 
 #[test]
 fn a_damaged_history_opens_read_only_at_the_last_good_transaction() {
-    // Row 11: the summary says where, the model views show the state before it, and the Checks
-    // views (chain, Verify) name it.
+    // Row 11: the summary says which state it is in the app's words (here all of it: the snapshot at the head is
+    // whole), the model views show it, and the Checks views (chain, Verify) name the damaged transaction.
     let dir = TempDir::new("damage");
     let path = rich(&dir, "Main");
     let main = ecad_file::schema::BranchId::main_of(PROJECT.0);
@@ -362,6 +362,8 @@ fn a_damaged_history_opens_read_only_at_the_last_good_transaction() {
     let f = FileSource::from_path(&path);
     let s = ask(src(&f), json!({"op": "summary"}));
     assert_eq!(ok(&s)["open"]["state"], "damaged", "{s:#}");
+    let said = ok(&s)["open"]["said"].as_str().unwrap();
+    assert!(said.starts_with("Opened read-only: the file is damaged") && said.contains("with every change that was saved"), "{said}");
     assert_eq!(ok(&s)["chain"]["ok"], false);
     assert!(ask(src(&f), json!({"op": "devices"})).get("ok").is_some(), "the model views still answer");
     match f.wait_verified(Duration::from_secs(60)) {
