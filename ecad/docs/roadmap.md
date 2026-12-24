@@ -411,6 +411,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-12 | Show a whole potential, all open ends or a device's other symbols on the page | Greyed | Design |
 | DRW-13 | Selection filters, and zoom to what is selected | Greyed | Design |
 | DRW-14 | One box for function and location, drawn by dragging, and an outline box for a device or PLC | Greyed | Design |
+| DRW-32 | A location and a function each have a **Tag** (`+CP1`, IEC 81346) and a **Description** (Main room), named so everywhere; a box shows its tag, its description or both, by project setting and per box | Both are kept, but the tag is called Code on screen, and a box always shows both. To check: words typed as a tag are offered as the description. With DRW-14 | Owner |
 | DRW-15 | A symbol locked in place, or changed to another variant | Shown, does nothing | Design |
 | DRW-16 | A drawn table that stays a table, from a button | Command only, drawn as plain lines | Owner |
 | DRW-17 | A symbol dropped on a wire's free end joins it | To check | Use |
