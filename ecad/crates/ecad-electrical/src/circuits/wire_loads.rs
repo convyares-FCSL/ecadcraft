@@ -1,40 +1,47 @@
 //! What each wire of a net carries: the loads past it, by the drawn wires, not all the net's.
 //!
 //! # Semantics
-//! - Current comes into a net at one connection point: the source's own output, or the point it was crossed to from the
-//!   net before ([`To::Output`]…). It leaves at the points of its loads, of the sources under it and of what is crossed to
-//!   the next net.
+//! - Current comes into a net at the source's own output, or where a device is crossed from another net on a way to a load
+//!   ([`super::ways`]). It leaves at the points of its loads, of the sources under it and of what is crossed to the next net.
 //! - A net's points are joined by its wires, by a jumper bar, by a bridge inside a device and by a device that is crossed
-//!   back to the same net. A wire that is the only way to some points carries what leaves at them, on the side away from
-//!   where the current comes in: the first wire of a loop from terminal to terminal carries all, the last its own load's.
-//! - **Not known**, so the whole net's current, which is never less than the wire's: a wire in a ring; a wire with current
-//!   coming in on both its sides; every wire of a net fed by two sources, of one reached through a potential only, of one
-//!   whose lines are drawn in a ring, of one that something past it leads back to by another way, and of one whose points
-//!   are not all joined by what is listed here.
+//!   back to the same net. A wire that is the only join between two parts of a net carries what leaves on one side when
+//!   current comes in on the other: the first wire of a loop from terminal to terminal carries all, the last its own load's.
+//! - Between two contacts in parallel current can come in on both sides of a wire. It carries all it can by any of the
+//!   contacts being closed.
+//! - The lines of a net can be drawn in a ring its wires do not show, as the wires join the points without one. A wire that
+//!   runs along such a ring is in it; one that hangs from it, a lamp's own lead, is not.
+//! - **Not known**, so the whole net's current, which is never less than the wire's: a wire in a ring of the net's own joins
+//!   or of its lines; every wire of a net fed by two sources, of one reached through a potential only, and of one whose
+//!   points are not all joined by what is listed here.
+//! - Arrows of one name do not close a ring of lines.
 //!
 //! Excludes: what a load draws and what a net carries ([`super::load`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 use ecad_model::objects::route::RouteEnd;
-use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, RouteId, WireId};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetData, NetKey, RouteId, WireId};
 
-use super::load_tree::{LoadTree, SourceKey, To, Walk};
+use super::graph::Graph;
+use super::load_tree::{LoadTree, SourceKey, To};
+use super::ways::{Around, Exit, Place, Reached, Ways};
 
-/// A net's wires with what is past each: the places in `out` of what leaves there. A wire that is not there may carry all
-/// the net does.
-pub(super) struct Sides<'a> {
-    /// What leaves the net, in the order the wires lead to it.
-    pub(super) out: Vec<&'a To>,
-    pub(super) past: BTreeMap<WireId, Range<usize>>,
+/// The most joins of one ring that is looked at for each net on it. The wires on a larger one count all their net's.
+const MOST_ROUND: usize = 512;
+
+/// What each wire of a net carries. A wire that is not there may carry all the net does.
+#[derive(Default)]
+pub(super) struct Carried<'a> {
+    pub(super) wires: BTreeMap<WireId, usize>,
+    /// What several wires carry is there once.
+    pub(super) reached: Vec<Reached<'a>>,
 }
 
 /// The nets of the load tree whose wires have a direction, and the jumper bars that join their points.
 pub(super) struct Directions<'a> {
     doc: &'a Document,
     tree: &'a LoadTree,
-    /// The nets where the way from the source is not one way.
+    /// The nets where the way from the source is not known.
     unclear: BTreeSet<NetKey>,
     /// The jumper bars of the strips asked for so far: the joined groups of each, by point.
     bars: BTreeMap<DeviceId, BTreeMap<ConnectionPointId, Vec<usize>>>,
@@ -48,45 +55,104 @@ impl<'a> Directions<'a> {
             unclear.extend(walk.nets.iter().filter(|n| !walked.insert(**n)));
             if walk.bounded {
                 unclear.extend(&walk.nets);
-                continue;
-            }
-            for (n, at) in &walk.at {
-                for (_, to) in at {
-                    let To::Net(m) = to else { continue };
-                    if walk.parent.get(m) != Some(n) && walk.parent.get(n) != Some(m) {
-                        // Two ways to one net: what is past it may come by either.
-                        unclear.extend(walk.chain(*n).chain(walk.chain(*m)));
-                    }
-                }
             }
         }
         Directions { doc, tree, unclear, bars: BTreeMap::new() }
     }
 
-    /// What is past each wire of net `n`, which source `key` walked; none when no wire of it has a direction.
-    pub(super) fn sides(&mut self, key: &SourceKey, n: NetKey) -> Option<Sides<'a>> {
+    /// What each wire of net `n`, which source `key` walked by `ways`, carries; none when no wire of it has a direction.
+    pub(super) fn carried(&mut self, ways: &Ways<'a>, key: &SourceKey, n: NetKey) -> Option<Carried<'a>> {
         let (_, walk) = self.tree.sources.get(key)?;
-        let net = self.doc.connectivity().net(n)?;
-        if self.unclear.contains(&n) || drawn_in_a_ring(self.doc, &net.routes) {
+        if self.unclear.contains(&n) {
             return None;
         }
         let at = walk.at.get(&n)?;
-        let mut g = Graph::default();
-        for t in &net.connection_points {
-            g.node(Node::Point(*t));
+        let outputs: Vec<ConnectionPointId> = at.iter().filter(|(_, to)| matches!(to, To::Output)).map(|(t, _)| *t).collect();
+        let (inside, wires) = self.inside(n, at, &outputs)?;
+        let mut on: BTreeMap<WireId, Vec<usize>> = BTreeMap::new();
+        let mut reached: Vec<Reached<'a>> = Vec::new();
+        let around = ways.around(n);
+        for a in &around {
+            if a.ring.len() > MOST_ROUND {
+                return None;
+            }
+            let from = match a.from {
+                Some(Place::Net(m)) => Node::Net(m),
+                Some(Place::Cross(t)) => Node::Cross(t),
+                None if outputs.is_empty() => return None,
+                None => Node::Output,
+            };
+            let (graph, exits) = with_surroundings(inside.clone(), n, a, at);
+            let found = graph.search(graph.get(from)?, &BTreeSet::new());
+            // Something the wires and joins do not lead to is joined in a way that is not known here.
+            let number = |p: Node| found.number(graph.get(p)?);
+            let mut out: Vec<(usize, &Leaves<'_, '_>)> = exits.iter().map(|(p, to)| Some((number(*p)?, to))).collect::<Option<_>>()?;
+            out.sort_by_key(|(at, _)| *at);
+            // Wires one after the other often have the same past them.
+            let mut known: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+            for (w, join) in &wires {
+                let past = found.over(*join)?.past;
+                let upto = |end: usize| out.partition_point(|(at, _)| *at < end);
+                let part = (upto(past.start), upto(past.end));
+                let i = *known.entry(part).or_insert_with(|| {
+                    let mut r = Reached::default();
+                    for (_, to) in out.get(part.0..part.1).unwrap_or_default() {
+                        match to {
+                            Leaves::By(To::Load(d)) => {
+                                r.loads.insert(*d);
+                            }
+                            Leaves::By(To::Source(k)) => r.source(k, n),
+                            Leaves::By(_) => {}
+                            Leaves::On(exit) => ways.add(a.of, exit, &mut r),
+                        }
+                    }
+                    reached.push(r);
+                    reached.len() - 1
+                });
+                on.entry(*w).or_default().push(i);
+            }
         }
-        let mut wires: Vec<(usize, WireId)> = Vec::new();
+        if around.len() < 2 {
+            let wires = on.into_iter().filter_map(|(w, i)| Some((w, *i.first()?))).collect();
+            return Some(Carried { wires, reached });
+        }
+        // By the ways from each output, together.
+        let mut out = Carried::default();
+        let mut known: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
+        for (w, by) in on {
+            let i = *known.entry(by).or_insert_with_key(|by| {
+                let mut all = Reached::default();
+                by.iter().filter_map(|i| reached.get(*i)).for_each(|r| all.add(r));
+                out.reached.push(all);
+                out.reached.len() - 1
+            });
+            out.wires.insert(w, i);
+        }
+        Some(out)
+    }
+
+    /// The points of net `n` and what joins them, with the source's `outputs` on it, and its wires that lie on no ring
+    /// of it, each with its join. None when it is joined in a way that is not known here.
+    fn inside(&mut self, n: NetKey, at: &[(ConnectionPointId, To)], outputs: &[ConnectionPointId]) -> Option<(Graph<Node>, Vec<(WireId, usize)>)> {
+        let net = self.doc.connectivity().net(n)?;
+        let mut g: Graph<Node> = Graph::default();
+        for t in &net.connection_points {
+            g.place(Node::Point(*t));
+        }
+        let mut wires: Vec<(WireId, usize)> = Vec::new();
         for w in &net.wires {
             let [a, b] = self.doc.wires().get(w)?.ends;
-            wires.push((g.join(Node::Point(a), Node::Point(b)), *w));
+            wires.push((*w, g.join(Node::Point(a), Node::Point(b))));
         }
+        // What joins its points beside the wires.
+        let mut beside: Vec<(Node, Node)> = Vec::new();
         for t in &net.connection_points {
             let inside = ecad_model::connectivity::bridged(self.doc, *t);
             if let Some(first) = inside.iter().min() {
-                g.join(Node::Point(*t), Node::Bridge(*first.min(t)));
+                beside.push((Node::Point(*t), Node::Bridge(*first.min(t))));
             }
             for (strip, bar) in self.bars_of(*t) {
-                g.join(Node::Point(*t), Node::Bar(strip, bar));
+                beside.push((Node::Point(*t), Node::Bar(strip, bar)));
             }
         }
         for (t, to) in at {
@@ -94,29 +160,19 @@ impl<'a> Directions<'a> {
             if let To::Point(x) = to
                 && t < x
             {
-                g.join(Node::Point(*t), Node::Point(*x));
+                beside.push((Node::Point(*t), Node::Point(*x)));
             }
         }
-        let (ins, outs): (Vec<_>, Vec<_>) = at.iter().filter(|(_, to)| !matches!(to, To::Point(_))).partition(|(_, to)| comes_in(walk, n, to));
-        let ins: Vec<usize> = ins.into_iter().map(|(t, _)| g.node(Node::Point(*t))).collect();
-        let outs: Vec<(usize, &To)> = outs.into_iter().map(|(t, to)| (g.node(Node::Point(*t)), to)).collect();
-        let found = g.search(*ins.first()?);
-        // Something the wires and joins do not lead to: joined in a way that is not known here.
-        let mut order: Vec<(usize, &To)> = outs.into_iter().map(|(x, to)| Some((found.place(x)?, to))).collect::<Option<_>>()?;
-        let ins: Vec<usize> = ins.into_iter().map(|x| found.place(x)).collect::<Option<_>>()?;
-        order.sort_by_key(|(place, _)| *place);
-        let past = wires
-            .into_iter()
-            .filter_map(|(edge, w)| {
-                let far = found.far.get(&edge)?;
-                if ins.iter().any(|x| far.contains(x)) {
-                    return None;
-                }
-                let upto = |end: usize| order.partition_point(|(place, _)| *place < end);
-                Some((w, upto(far.start)..upto(far.end)))
-            })
-            .collect();
-        Some(Sides { out: order.into_iter().map(|(_, to)| to).collect(), past })
+        for (a, b) in drawn_rings(self.doc, net, &beside)?.into_iter().chain(beside) {
+            g.join(a, b);
+        }
+        for t in outputs {
+            g.join(Node::Output, Node::Point(*t));
+        }
+        let first = at.first().map(|(t, _)| *t)?;
+        let found = g.search(g.get(Node::Point(first))?, &BTreeSet::new());
+        wires.retain(|(_, join)| found.over(*join).is_some_and(|o| o.alone));
+        Some((g, wires))
     }
 
     /// The jumper bars that name connection point `t`.
@@ -137,51 +193,175 @@ impl<'a> Directions<'a> {
     }
 }
 
-/// Whether current comes into net `n` there: the source's output, or the net it was crossed from.
-fn comes_in(walk: &Walk, n: NetKey, to: &To) -> bool {
-    match to {
-        To::Output => true,
-        To::Net(m) => walk.parent.get(m) != Some(&n),
-        To::Load(_) | To::Source(_) | To::Point(_) => false,
-    }
+/// What leaves a net at a point of it, or a place beside it.
+enum Leaves<'a, 'x> {
+    By(&'a To),
+    On(&'x Exit),
 }
 
-/// Whether the lines `routes` of a net are drawn in a ring. Arrows of one name are no line: they do not close one.
-fn drawn_in_a_ring(doc: &Document, routes: &BTreeSet<RouteId>) -> bool {
-    #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
-    enum At {
-        Line(RouteId),
-        Point(ConnectionPointId),
+/// `inside`, the points of net `n`, with the ring around it, and what leaves at each place.
+fn with_surroundings<'a, 'x>(
+    mut inside: Graph<Node>, n: NetKey, around: &'x Around, at: &'a [(ConnectionPointId, To)],
+) -> (Graph<Node>, Vec<(Node, Leaves<'a, 'x>)>) {
+    for p in &around.ring {
+        let here = if p.net == n { Node::Point(p.point) } else { Node::Net(p.net) };
+        inside.join(here, Node::Cross(p.cross));
     }
-    fn top(of: &mut BTreeMap<At, At>, mut x: At) -> At {
-        while let Some(up) = of.get(&x).copied() {
-            // Halve the way up for the next one that asks.
-            if let Some(above) = of.get(&up).copied() {
-                of.insert(x, above);
-            }
-            x = up;
+    let mut out: Vec<(Node, Leaves<'a, 'x>)> = Vec::new();
+    out.extend(at.iter().filter(|(_, to)| matches!(to, To::Load(_) | To::Source(_))).map(|(t, to)| (Node::Point(*t), Leaves::By(to))));
+    out.extend(around.out.iter().map(|(t, exit)| (Node::Point(*t), Leaves::On(exit))));
+    out.extend(around.beside.iter().map(|(p, exit)| {
+        let at = match p {
+            Place::Net(m) => Node::Net(*m),
+            Place::Cross(t) => Node::Cross(*t),
+        };
+        (at, Leaves::On(exit))
+    }));
+    (inside, out)
+}
+
+/// The rings the lines of `net` are drawn in, each as joins from the ring to the points on it and to both ends of every wire
+/// that runs along it. `beside` is what joins the net's points beside its lines. None when a line cannot be placed.
+fn drawn_rings(doc: &Document, net: &NetData, beside: &[(Node, Node)]) -> Option<Vec<(Node, Node)>> {
+    let mut joins: Vec<(Node, Node)> = segments(doc, &net.routes)?;
+    let pieces = joins.len();
+    // A ring of lines often closes through a terminal, from one of its clamps to another.
+    joins.extend(beside);
+    let mut lines: Graph<Node> = Graph::default();
+    for (a, b) in &joins {
+        lines.join(*a, *b);
+    }
+    // Each ring's joins, by the search that found it and its first place there.
+    let mut rings: BTreeMap<(usize, usize), BTreeSet<usize>> = BTreeMap::new();
+    let mut seen: BTreeSet<Node> = BTreeSet::new();
+    let mut searches = Vec::new();
+    for (a, _) in &joins {
+        if seen.contains(a) {
+            continue;
         }
-        x
+        let found = lines.search(lines.get(*a)?, &BTreeSet::new());
+        seen.extend(found.names_in(&(0..usize::MAX)));
+        searches.push(found);
     }
-    let mut of: BTreeMap<At, At> = BTreeMap::new();
+    for (search, found) in searches.iter().enumerate() {
+        for join in 0..joins.len() {
+            if found.over(join).is_some_and(|o| !o.alone)
+                && let Some(top) = found.top_of(join)
+            {
+                rings.entry((search, top)).or_default().insert(join);
+            }
+        }
+    }
+    // One of joins beside the lines alone is a ring already.
+    rings.retain(|_, on| on.first().is_some_and(|j| *j < pieces));
+    if rings.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut next: BTreeMap<Node, Vec<(Node, Option<usize>)>> = BTreeMap::new();
+    let mut link = |a: Node, b: Node, join: Option<usize>| {
+        next.entry(a).or_default().push((b, join));
+        next.entry(b).or_default().push((a, join));
+    };
+    joins.iter().enumerate().for_each(|(i, (a, b))| link(*a, *b, Some(i)));
+    let named: BTreeSet<ConnectionPointId> = joins.iter().flat_map(|(a, b)| [a, b]).filter_map(|n| n.point()).collect();
+    for t in named {
+        let all = doc.named_points(t).unwrap_or_default();
+        if let Some(first) = all.iter().min() {
+            link(Node::Point(t), Node::Named(*first), None);
+        }
+    }
+    let mut out = Vec::new();
+    for (ring, on) in rings.values().enumerate() {
+        let places: BTreeSet<Node> = on.iter().filter_map(|j| joins.get(*j)).flat_map(|(a, b)| [*a, *b]).collect();
+        let from = hangs_from(&places, on, &next);
+        let mut hub: BTreeSet<Node> = places.iter().copied().filter(|p| p.point().is_some()).collect();
+        for w in &net.wires {
+            let [a, b] = doc.wires().get(w)?.ends.map(Node::Point);
+            // It leaves the ring where it came to it, so it does not run along it.
+            if from.get(&a).is_none_or(|p| from.get(&b) != Some(p)) {
+                hub.extend([a, b]);
+            }
+        }
+        out.extend(hub.into_iter().map(|p| (p, Node::Ring(ring))));
+    }
+    Some(out)
+}
+
+/// The place of the ring `places` that each thing hangs from, when it is one place only: reached by `next` without the
+/// ring's own joins `on`.
+fn hangs_from(places: &BTreeSet<Node>, on: &BTreeSet<usize>, next: &BTreeMap<Node, Vec<(Node, Option<usize>)>>) -> BTreeMap<Node, Node> {
+    let mut from: BTreeMap<Node, Node> = places.iter().map(|p| (*p, *p)).collect();
+    let mut two: BTreeSet<Node> = BTreeSet::new();
+    let mut left: Vec<Node> = places.iter().copied().collect();
+    while let Some(x) = left.pop() {
+        let Some(at) = from.get(&x).copied() else { continue };
+        for (y, _) in next.get(&x).into_iter().flatten().filter(|(_, j)| j.is_none_or(|j| !on.contains(&j))) {
+            match from.get(y) {
+                Some(other) if *other == at => {}
+                Some(other) => two.extend([at, *other]),
+                None => {
+                    from.insert(*y, at);
+                    left.push(*y);
+                }
+            }
+        }
+    }
+    from.retain(|_, at| !two.contains(at));
+    from
+}
+
+/// The lines of a net cut at each place where another line meets them: what each piece runs between. None when a line
+/// meets one that is not there.
+fn segments(doc: &Document, routes: &BTreeSet<RouteId>) -> Option<Vec<(Node, Node)>> {
+    // How near two places on a line are one (mm).
+    const ONE: f64 = 1e-6;
+    let ends = |r: &RouteId| doc.routes().get(r).map(|x| x.ends);
+    let mut met: BTreeMap<RouteId, Vec<f64>> = BTreeMap::new();
     for r in routes {
-        for e in doc.routes().get(r).into_iter().flat_map(|r| r.ends) {
-            let other = match e {
-                RouteEnd::Point(t) => At::Point(t),
-                RouteEnd::On { route, .. } => At::Line(route),
-                RouteEnd::Free => continue,
-            };
-            let (a, b) = (top(&mut of, At::Line(*r)), top(&mut of, other));
-            if a == b {
-                return true;
+        for e in ends(r)? {
+            if let RouteEnd::On { route, at } = e {
+                routes.get(&route)?;
+                met.entry(route).or_default().push(doc.routes().get(&route)?.along(at)?.0);
             }
-            of.insert(a, b);
         }
     }
-    false
+    met.values_mut().for_each(|at| {
+        at.sort_by(f64::total_cmp);
+        at.dedup_by(|a, b| (*a - *b).abs() <= ONE);
+    });
+    // The place `s` along line `r`: its own end's, when it is there.
+    let place = |r: RouteId, s: f64| -> Option<Node> {
+        let route = doc.routes().get(&r)?;
+        let long: f64 = route.points.windows(2).filter_map(|w| Some(w.first()?.dist(*w.get(1)?))).sum();
+        let [first, last] = route.ends;
+        for (end, at) in [(first, 0.0), (last, long)] {
+            if let (RouteEnd::Point(t), true) = (end, (s - at).abs() <= ONE) {
+                return Some(Node::Point(t));
+            }
+        }
+        let i = met.get(&r)?.iter().position(|x| (x - s).abs() <= ONE)?;
+        Some(Node::Line(r, i))
+    };
+    let mut out = Vec::new();
+    for r in routes {
+        let end = |e: RouteEnd| match e {
+            RouteEnd::Point(t) => Some(Some(Node::Point(t))),
+            RouteEnd::On { route, at } => Some(Some(place(route, doc.routes().get(&route)?.along(at)?.0)?)),
+            RouteEnd::Free => Some(None),
+        };
+        let [first, last] = ends(r)?;
+        let mut on: Vec<Node> = Vec::new();
+        on.extend(end(first)?);
+        for s in met.get(r).into_iter().flatten() {
+            on.push(place(*r, *s)?);
+        }
+        on.extend(end(last)?);
+        out.extend(on.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).filter(|(a, b)| a != b));
+    }
+    Some(out)
 }
 
-/// What the wires and joins of a net run between: its points, and what joins several of them at once.
+/// What the wires and joins of a net run between: its points, what joins several of them at once, and what is around it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     Point(ConnectionPointId),
@@ -189,99 +369,22 @@ enum Node {
     Bridge(ConnectionPointId),
     /// A strip's jumper bar.
     Bar(DeviceId, usize),
+    /// A place on a line where others meet it, by its order along the line.
+    Line(RouteId, usize),
+    /// The arrows of one name, or a core's points on its cable's references, by the first of them.
+    Named(ConnectionPointId),
+    /// A ring the net's lines are drawn in.
+    Ring(usize),
+    /// The source itself, behind its outputs.
+    Output,
+    /// Another net of a ring this one is on.
+    Net(NetKey),
+    /// A device crossed, by one of its points.
+    Cross(ConnectionPointId),
 }
 
-/// The points of a net and what joins them.
-#[derive(Default)]
-struct Graph {
-    places: BTreeMap<Node, usize>,
-    /// Each node's joins: the other node and the join's number.
-    next: Vec<Vec<(usize, usize)>>,
-    joins: usize,
-}
-
-/// A search from where the current comes in: each node's place in the order it was found, and what is past each join
-/// that is the only way there, as places.
-struct Found {
-    place: Vec<Option<usize>>,
-    far: BTreeMap<usize, Range<usize>>,
-}
-
-impl Found {
-    fn place(&self, node: usize) -> Option<usize> {
-        self.place.get(node).copied().flatten()
-    }
-}
-
-impl Graph {
-    fn node(&mut self, n: Node) -> usize {
-        let next = &mut self.next;
-        *self.places.entry(n).or_insert_with(|| {
-            next.push(Vec::new());
-            next.len() - 1
-        })
-    }
-
-    /// Join `a` and `b`; the join's number.
-    fn join(&mut self, a: Node, b: Node) -> usize {
-        let (a, b, edge) = (self.node(a), self.node(b), self.joins);
-        self.joins += 1;
-        for (x, y) in [(a, b), (b, a)] {
-            if let Some(v) = self.next.get_mut(x) {
-                v.push((y, edge));
-            }
-        }
-        edge
-    }
-
-    /// Search depth-first from `from`. What is found past a join has its places in one run; the join is the only way
-    /// there when nothing found past it is joined to a node found before.
-    fn search(&self, from: usize) -> Found {
-        struct Step {
-            node: usize,
-            /// The join it was found by.
-            by: Option<usize>,
-            place: usize,
-            /// The earliest place reached from here or past here.
-            back: usize,
-            tried: usize,
-        }
-        let mut found = Found { place: vec![None; self.next.len()], far: BTreeMap::new() };
-        let mut count = 0;
-        let mut open = |place: &mut Vec<Option<usize>>, node: usize, by: Option<usize>| {
-            let at = count;
-            count += 1;
-            if let Some(p) = place.get_mut(node) {
-                *p = Some(at);
-            }
-            Step { node, by, place: at, back: at, tried: 0 }
-        };
-        let mut way = vec![open(&mut found.place, from, None)];
-        let mut last = 0;
-        while let Some(here) = way.last_mut() {
-            if let Some((to, edge)) = self.next.get(here.node).and_then(|v| v.get(here.tried)).copied() {
-                here.tried += 1;
-                if here.by == Some(edge) {
-                    continue;
-                }
-                match found.place(to) {
-                    Some(p) => here.back = here.back.min(p),
-                    None => {
-                        let step = open(&mut found.place, to, Some(edge));
-                        last = step.place;
-                        way.push(step);
-                    }
-                }
-                continue;
-            }
-            let Some(done) = way.pop() else { break };
-            if let Some(up) = way.last_mut() {
-                up.back = up.back.min(done.back);
-                if let Some(edge) = done.by.filter(|_| done.back == done.place) {
-                    found.far.insert(edge, done.place..last + 1);
-                }
-            }
-        }
-        found
+impl Node {
+    fn point(self) -> Option<ConnectionPointId> {
+        if let Node::Point(t) = self { Some(t) } else { None }
     }
 }
