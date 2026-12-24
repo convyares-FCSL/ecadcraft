@@ -54,8 +54,10 @@ from terminal to terminal to loads of 4 A, 2 A and 1 A carries 7 A in its first 
 last. Which way a wire is fed cannot always be known: it is in a ring, its net is fed by two sources, or
 its source is found by the potential only. It then counts all the current of its net, never less than its own, and the
 **Load** row says whose: `all of L1-03`. In a ring that is the wires that run along it, whether the wires make the ring
-or the lines are drawn in one. A lamp's own lead from a terminal of the ring still reads just the lamp. A net fed by two sources takes the larger. If you know what the wire carries,
-type its **Load**.
+or the lines are drawn in one. A ring can go on by an arrow and come back by another of its name, on this page or
+another. A rail with an arrow of its own name at both ends is no ring by itself. A lamp's own lead from a terminal of the
+ring still reads just the lamp. A net fed by two sources takes the larger. If you know what the wire carries, type its
+**Load**.
 
 When there is more than one way to a load, such as two contacts in parallel, which of them carries it depends on which
 are closed. Each way then reads all of the load, and so does each wire on it: with -K91 beside -K92 and -K93 in front

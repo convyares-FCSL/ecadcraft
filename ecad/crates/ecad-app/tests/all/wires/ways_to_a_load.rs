@@ -182,3 +182,62 @@ fn a_lead_off_a_ring_reads_what_is_past_it() {
     }
     assert_eq!((amps(&mut h, lead), amps(&mut h, feed)), (0.5, 7.5), "off the ring");
 }
+
+/// An arrow named `name` at `at`; its point.
+fn arrow(h: &mut H, at: [f64; 2], name: &str) -> [f64; 2] {
+    let before = doc(h);
+    run(h, "place", json!({"symbol": "continuation", "at": at, "name": name}));
+    let d = doc(h);
+    let new = d.connection_points().iter().find(|(t, p)| p.owner.aid().is_some() && !before.connection_points().contains_key(t));
+    let (t, p) = new.unwrap_or_else(|| panic!("the arrow {name}"));
+    let page = d.representations_of(ecad_model::Subject::Aid(p.owner.aid().unwrap())).next().unwrap().1.page;
+    let at = ecad_model::connectivity::derive::connection_point_position(&d, page, *t).unwrap();
+    [at.x, at.y]
+}
+
+/// The feed to -H95 (4 A) goes on to -H96 (2 A). A line that leaves -H95 by an arrow and comes back to -H96 by another of
+/// its name closes a ring, so the wire between the lamps may carry either's share of all.
+#[test]
+fn a_ring_closed_by_two_arrows_of_one_name_is_a_ring() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    let (a, b) = (lamp(&mut h, page, "H95", [100.0, 200.0], "4"), lamp(&mut h, page, "H96", [160.0, 200.0], "2"));
+    let feed = line(&mut h, &[out, [out[0], a[1]], a], None).unwrap();
+    let between = line(&mut h, &[a, [a[0], a[1] + 10.0], [b[0], b[1] + 10.0], b], None).unwrap();
+    let away = arrow(&mut h, [100.0, 240.0], "ROUND");
+    line(&mut h, &[a, [a[0] - 6.0, a[1] + 14.0], [away[0] - 6.0, away[1]], away], None);
+    assert_eq!((amps(&mut h, feed), amps(&mut h, between)), (6.0, 2.0), "one arrow is no ring");
+    let back = arrow(&mut h, [160.0, 240.0], "ROUND");
+    line(&mut h, &[b, [b[0] - 6.0, b[1] + 14.0], [back[0] - 6.0, back[1]], back], None);
+    let l = load(&mut h, between);
+    assert!(l["amps"].as_f64() == Some(6.0) && l["all_of"].is_string(), "along the ring: {l}");
+    assert_eq!(amps(&mut h, feed), 6.0, "off the ring");
+}
+
+/// A rail with an arrow of its own name at both ends, as it goes on to the next page: the lamps tapped from it are in no
+/// ring, and each lead reads its own.
+#[test]
+fn a_rail_between_two_arrows_of_its_name_is_no_ring() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    let (from, to) = (arrow(&mut h, [40.0, 215.0], "RAIL"), arrow(&mut h, [200.0, 235.0], "RAIL"));
+    line(&mut h, &[from, [to[0], from[1]], to], None);
+    let lamps = [("H95", 80.0, "4"), ("H96", 120.0, "2"), ("H97", 160.0, "1")].map(|(tag, x, a)| lamp(&mut h, page, tag, [x, 170.0], a));
+    for p in [out].into_iter().chain(lamps) {
+        run(&mut h, "wire", json!({"points": [p, [p[0], from[1]]], "join": true}));
+    }
+    let (d, q) = (doc(&mut h), device(&mut h, "Q92"));
+    let point = d.connection_points_of(q).find(|(_, p)| p.label.as_deref() == Some("2")).unwrap().0;
+    let conn = d.connectivity();
+    let wires = conn.net(conn.net_of(&ecad_model::Node::ConnectionPoint(point)).unwrap()).unwrap().wires.clone();
+    assert_eq!(wires.len(), 3, "a wire for each lamp");
+    let mut from_the_breaker = 0.0;
+    for w in wires {
+        run(&mut h, "rating", json!({"wire": w.hex(), "basis": "manual", "manual": 10}));
+        let own = amps(&mut h, w);
+        if d.wires()[&w].ends.contains(&point) {
+            from_the_breaker += own;
+        }
+    }
+    assert_eq!(from_the_breaker, 7.0, "what leaves the breaker is what the lamps draw");
+}

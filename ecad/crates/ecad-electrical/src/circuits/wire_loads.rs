@@ -13,7 +13,8 @@
 //! - **Not known**, so the whole net's current, which is never less than the wire's: a wire in a ring of the net's own joins
 //!   or of its lines; every wire of a net fed by two sources, of one reached through a potential only, and of one whose
 //!   points are not all joined by what is listed here.
-//! - Arrows of one name do not close a ring of lines.
+//! - A ring of lines can go on by an arrow and come back by another of its name. Arrows of one name with only lines between
+//!   them, as at the two ends of a rail, are one place of it, so a rail is no ring by itself.
 //!
 //! Excludes: what a load draws and what a net carries ([`super::load`]).
 
@@ -225,8 +226,10 @@ fn with_surroundings<'a, 'x>(
 fn drawn_rings(doc: &Document, net: &NetData, beside: &[(Node, Node)]) -> Option<Vec<(Node, Node)>> {
     let mut joins: Vec<(Node, Node)> = segments(doc, &net.routes)?;
     let pieces = joins.len();
-    // A ring of lines often closes through a terminal, from one of its clamps to another.
+    // A ring of lines often closes through a terminal, from one of its clamps to another, or by arrows of one name.
+    let named = arrows(doc, &joins);
     joins.extend(beside);
+    joins.extend(named);
     let mut lines: Graph<Node> = Graph::default();
     for (a, b) in &joins {
         lines.join(*a, *b);
@@ -263,13 +266,6 @@ fn drawn_rings(doc: &Document, net: &NetData, beside: &[(Node, Node)]) -> Option
         next.entry(b).or_default().push((a, join));
     };
     joins.iter().enumerate().for_each(|(i, (a, b))| link(*a, *b, Some(i)));
-    let named: BTreeSet<ConnectionPointId> = joins.iter().flat_map(|(a, b)| [a, b]).filter_map(|n| n.point()).collect();
-    for t in named {
-        let all = doc.named_points(t).unwrap_or_default();
-        if let Some(first) = all.iter().min() {
-            link(Node::Point(t), Node::Named(*first), None);
-        }
-    }
     let mut out = Vec::new();
     for (ring, on) in rings.values().enumerate() {
         let places: BTreeSet<Node> = on.iter().filter_map(|j| joins.get(*j)).flat_map(|(a, b)| [*a, *b]).collect();
@@ -285,6 +281,49 @@ fn drawn_rings(doc: &Document, net: &NetData, beside: &[(Node, Node)]) -> Option
         out.extend(hub.into_iter().map(|p| (p, Node::Ring(ring))));
     }
     Some(out)
+}
+
+/// The arrows among `pieces`, the pieces of a net's lines, each with the place all of its name are. Of those of one name with
+/// only lines between them the first alone is there.
+fn arrows(doc: &Document, pieces: &[(Node, Node)]) -> Vec<(Node, Node)> {
+    // The first point of its name, for each point of a name; the points of devices have none.
+    let mut first: BTreeMap<ConnectionPointId, Option<ConnectionPointId>> = BTreeMap::new();
+    for t in pieces.iter().flat_map(|(a, b)| [a, b]).filter_map(|n| n.point()) {
+        if !first.contains_key(&t) {
+            let all = doc.named_points(t).unwrap_or_default();
+            let of = all.iter().min().copied();
+            first.extend(all.into_iter().chain([t]).map(|x| (x, of)));
+        }
+    }
+    let name = |n: &Node| n.point().and_then(|t| first.get(&t).copied().flatten());
+    let of_lines = |n: &Node| n.point().is_none() || name(n).is_some();
+    let mut next: BTreeMap<Node, Vec<Node>> = BTreeMap::new();
+    for (a, b) in pieces {
+        for (x, y) in [(a, b), (b, a)] {
+            let to = next.entry(*x).or_default();
+            if of_lines(x) && of_lines(y) {
+                to.push(*y);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen: BTreeSet<Node> = BTreeSet::new();
+    for start in next.keys().filter(|n| name(n).is_some()) {
+        let mut here: BTreeSet<ConnectionPointId> = BTreeSet::new();
+        let mut left = vec![*start];
+        while let Some(x) = left.pop() {
+            if !seen.insert(x) {
+                continue;
+            }
+            if let Some(of) = name(&x)
+                && here.insert(of)
+            {
+                out.push((x, Node::Named(of)));
+            }
+            left.extend(next.get(&x).into_iter().flatten());
+        }
+    }
+    out
 }
 
 /// The place of the ring `places` that each thing hangs from, when it is one place only: reached by `next` without the
