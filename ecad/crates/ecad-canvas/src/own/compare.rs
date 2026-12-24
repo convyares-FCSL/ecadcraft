@@ -670,7 +670,7 @@ pub fn picture_differences(d: &old::Drawing, near: f64) -> Vec<String> {
 }
 
 /// Where the images of `d` differ, `side` pixels wide and high: how many pixels by more than `shade` of 255. None may with
-/// every letter drawn in full; with small ones drawn simpler, as the screen has them, up to `most`.
+/// every letter drawn in full; with small ones drawn simpler, as the screen has them, up to `most` in a thousand of the pixels that are drawn on.
 pub fn image_differences(d: &old::Drawing, side: u32, shade: u8, most: usize) -> Vec<String> {
     use cadcraft_engine::render as old_render;
     let (ours, mut out) = drawing(d);
@@ -711,7 +711,9 @@ pub fn image_differences(d: &old::Drawing, side: u32, shade: u8, most: usize) ->
         let differ = |(p, q): (&[u8; 4], &[u8; 4])| p.iter().zip(q).any(|(x, y)| x.abs_diff(*y) > shade);
         let pairs = || a.data().as_chunks::<4>().0.iter().zip(b.data().as_chunks::<4>().0);
         let apart = pairs().filter(|p| differ(*p)).count();
-        if apart > if simpler { most } else { 0 } {
+        let paper = a.pixel(0, 0);
+        let drawn = a.pixels().iter().filter(|p| Some(**p) != paper).count();
+        if apart > if simpler { drawn * most / 1000 } else { 0 } {
             let first = pairs().position(differ).unwrap_or_default();
             let side = side as usize;
             out.push(format!("at {zoom} times, simpler {simpler}: {apart} pixels differ, the first at {}, {}", first % side, first / side));
