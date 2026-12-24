@@ -257,6 +257,9 @@ pub struct Rating {
     pub iz: Option<f64>,
     pub device: Option<Device>,
     pub load: Option<Load>,
+    /// The net all of whose current the load counts, as which way the wire is fed is not known ([`Load::all_of`]): `L1-03`, or
+    /// nothing for a net with no name.
+    pub all_of: Option<String>,
     /// Its length (m).
     pub metres: Option<f64>,
     /// The volt drop of this wire or cable alone, or everything that is missing for it.
@@ -820,6 +823,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         iz,
         device,
         load,
+        all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
         metres: circuit.and_then(|c| c.length()),
         voltdrop,
         size,
@@ -874,7 +878,7 @@ fn volt_drop_of(
     let nets = super::supply::nets_of(doc, s);
     let lines = match &supply {
         Ok((_, system, SupplyFrom::Potentials(_))) if *system == "ac3" && matches!(s, RatedSubject::Cable(_)) => {
-            super::supply::three_phase_of(doc, &nets).and_then(|on| super::worst_line::Lines::of(doc, &nets, power, on))
+            super::supply::three_phase_of(doc, &nets).and_then(|on| super::worst_line::Lines::of(doc, s, power, on))
         }
         _ => None,
     };
@@ -977,6 +981,13 @@ fn volt_drop_of(
         supply,
         supply_from,
     })
+}
+
+/// Net `n` as it is named: its number, else its potential, else what its arrows are called.
+fn net_words(doc: &Document, n: ecad_model::NetKey) -> Option<String> {
+    use ecad_model::connectivity::wiring;
+    let net = doc.connectivity().net(n)?;
+    Some(wiring::net_number(doc, net).or_else(|| wiring::net_potential(doc, net).name).or_else(|| net.names.first().cloned()).unwrap_or_default())
 }
 
 /// Every rated subject of `doc`.

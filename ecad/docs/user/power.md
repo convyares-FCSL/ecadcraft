@@ -69,9 +69,16 @@ A load's running current is, in order: its typed current; its power over the sup
 over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
 is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
-its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is the sum of its own
-loads (`its loads`); a power supply under a source with neither input current nor efficiency counts as no
+its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
+(`its loads`); a power supply under a source with neither input current nor efficiency counts as no
 load data.
+
+**A breaker or fuse of several poles** runs what its most loaded line does. Each load counts on the poles that feed it,
+through the breakers between, and the line with the most is what is held against the rating: lamps of 4, 10 and 1 A from
+L1, L2 and L3 to N run 10 A, not 15 A, and Properties says `L2, the most loaded line`. A three-phase load counts its
+current in each line, a load between two lines in both. With one pole, or the same in every line, no line is named. Its
+peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
+what those give is not held by line.
 
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
 multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
@@ -129,6 +136,12 @@ layout is drawn.
   (`× load²`); everything else **fixed**. A power supply with no dissipation and an efficiency typed
   loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
   having no dissipation typed.
+- A supply's or breaker's load may rest on the loads whose current is known only ("A load with no current" above). Its
+  load and heat, the enclosure's heat in and its inside temperature then read `at least 38 W`, with `known loads only`,
+  on the card, in the table and its CSV, in Properties, in Panels and on a location box. What is over already is found
+  (`+CAB1 makes at least 320 W, by the loads whose current is known; it can lose 226.9 W at 40 °C`); below the warn
+  level the check is not made, the check reads `no load data` and Checks says so in one note for the enclosure. A device
+  counted at its rated loss is counted in full.
 - The **free surface** is the faces in free air: every face, less the back when on a wall, less the
   floor when free-standing, less each side against a neighbour. An 800 × 1200 × 300 enclosure on a wall
   with both sides free has 2.16 m².
@@ -183,7 +196,7 @@ others in [properties](properties.md)). The enclosure's conditions are keys of `
 `"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
 none follows the project's defaults. `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
 temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
-`heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
+`heater short`, `no load data`), `at_least` when a load's current is not known; `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
 heat), the faces counted, its fans and its heaters.
 
 ## Checks
@@ -201,7 +214,7 @@ potential's **Open potentials** (Wiring ▸ Potentials).
 - No trip curves, selectivity or short-circuit currents.
 - Fans and heaters only: no air conditioners or heat exchangers.
 - A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
-- Phases are not modelled: a three-phase power supply's input from its efficiency is worked out at the
+- Phases are modelled for breakers and fuses only: a three-phase power supply's input from its efficiency is worked out at the
   voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
   secondary voltage, both as for one phase.
 - A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not

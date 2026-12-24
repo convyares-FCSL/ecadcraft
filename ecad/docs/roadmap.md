@@ -257,9 +257,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-37 | Moving the end of a core's line keeps its wire along that line when a drain lands on it | The core is listed between the two points of the device at its other end | Use |
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
 | WIR-41 | A gland is a type with fields, as a cable type has its Outer diameter and a breaker its current: **Gland size** (`M20`, `PG16`), **Cable diameter** from and to, two ticks, **For shielded cable** and **For armoured cable**, and the part fields. A cable type says the same of the cable: its Shield, and a new **Armoured** tick. The standard sizes come with the app, M12 to M63 and PG7 to PG48, each with the diameters every maker compared takes. Each cable end picks one or has it chosen for the cable's Outer diameter, by diameter, shield and armour. Checks warns when a gland does not suit its cable, and changing a cable or its type says so at once: a cable changed to a shielded one with its standard gland left on is the usual mistake, found only when building. A cable end can be marked **Shield connected inside**, and a standard gland is then right for a shielded cable. Glands with a part are on the BOM. Replaces the typed list of WIR-14, and covers WIR-39 and WIR-40 | Text on each cable end, and one typed list of sizes and diameters. Agreed: new fields in the file, made with the other file changes | Owner |
-| WIR-42 | A wire carries the current of the loads past it, not its whole net's: a feed looped from terminal to terminal | Every wire of a net carries the net's current, so the rating and the volt drop read high | Use |
 | WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
+| WIR-50 | A net on a second way to a load, through other contacts, carries that load's current | Power goes on through a net once, by the first way it finds, so the wires between two contacts in parallel with another have no load, or too low a one, and are not said to be `known loads only` | Use |
+| WIR-51 | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | The walk leaves out every point of the source's own strip, so the first fuse runs 0 A and the second the load's; Power, the wires between and the first fuse's check read low | Use |
 
 **Checks**
 
@@ -628,8 +629,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-22 | A busbar on the panel is the same busbar as in the circuit; with PAN-6 | Two objects, each with a part | Review |
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
-| PAN-25 | Power counts a breaker's loads by its poles: the most loaded line against its rating | All added together: 4, 10 and 1 A on the three lines are checked as 15 A, so a breaker can be called over when it is not | Use |
-| PAN-26 | Heat says when it rests on the known loads only | A supply's loss is worked out from the loads whose current is known, so the heat can read low without saying so | Use |
+| PAN-27 | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | The temperature reads `at least`, but the capacity derated by it does not say it may be less | Use |
 
 **Checks**
 

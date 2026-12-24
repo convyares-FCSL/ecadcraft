@@ -14,6 +14,10 @@
 //!   diversified again. With diversity off every group counts all on.
 //! - **Peak**: running plus the largest step (`peak − running`) of one load or branch; with the project's
 //!   starts at `all`, the sum of every peak. A load's peak is its datasheet peak current, else its running.
+//! - A **protective device** is checked by its poles: it runs what its most loaded line does (each load and branch on the
+//!   poles that feed it, [`super::load::Flows::most_loaded`]), and peaks as the line with the largest peak. A three-phase
+//!   load counts its current once in each line. Under a power supply or a transformer it counts all its loads together, as
+//!   the capacity of those is not by line.
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
 //!   current, a transformer's power over its secondary voltage, a station's backplane current supplied),
 //!   derated by its datasheet derating where the inside temperature at its location is above the start;
@@ -31,7 +35,7 @@ use ecad_model::objects::power::OnAtOnce;
 use ecad_model::{DeviceId, DeviceType, Document, NetKey};
 
 use super::circuit::RestsOn;
-use super::load::LoadFrom;
+use super::load::{Flows, LoadFrom};
 use super::load_tree::{LoadTree, SourceKey, SourceType};
 
 /// How the sums are taken: the Power tab's toggles and the project's starts rule.
@@ -148,8 +152,14 @@ pub struct SourceBudget {
     /// What it may deliver: rated × derate.
     pub capacity: Option<f64>,
     pub peak_limit: Option<f64>,
+    /// What it runs: of a protective device, the most loaded of its lines; of any other source, all its loads together.
     pub running: f64,
     pub peak: f64,
+    /// The line `running` is of, when another carries less and it can be told.
+    pub line: Option<String>,
+    /// All its loads together, whatever line they are on, and their peak: what it counts under a power supply or a
+    /// transformer, whose capacity is not by line.
+    together: (f64, f64),
     pub loads: Vec<LoadCurrent>,
     pub branches: Vec<BranchDraw>,
     pub groups: Vec<GroupUse>,
@@ -449,18 +459,29 @@ pub struct Budget {
 /// Work out every source's sums from `tree`. `temperature` gives the inside temperature at a device's
 /// location, if known.
 pub fn budget(doc: &Document, tree: &LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>) -> Budget {
+    budget_with(doc, tree, opts, temperature, &mut Flows::new(doc, tree, opts))
+}
+
+/// [`budget`], with the currents of `flows`, of the same tree and options and not read before.
+pub(super) fn budget_with<'a>(
+    doc: &'a Document, tree: &'a LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>, flows: &mut Flows<'a>,
+) -> Budget {
     let mut b = Budget::default();
-    let keys: Vec<SourceKey> = tree.sources.keys().cloned().collect();
     let mut busy = BTreeSet::new();
-    for k in keys {
-        sum(doc, tree, &k, opts, temperature, &mut b, &mut busy);
+    for k in tree.sources.keys() {
+        sum(doc, tree, k, opts, temperature, &mut b, &mut busy, flows);
     }
     b
 }
 
-fn sum(
-    doc: &Document, tree: &LoadTree, key: &SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
-    busy: &mut BTreeSet<SourceKey>,
+/// The peak of loads that run `running` together, from each one's step to its own peak.
+pub(super) fn peak(running: f64, steps: impl Iterator<Item = f64>, opts: Options) -> f64 {
+    if opts.all_start { running + steps.filter(|s| *s > 0.0).sum::<f64>() } else { running + steps.fold(0.0, f64::max) }
+}
+
+fn sum<'a>(
+    doc: &'a Document, tree: &'a LoadTree, key: &'a SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
+    busy: &mut BTreeSet<SourceKey>, flows: &mut Flows<'a>,
 ) {
     if b.sources.contains_key(key) || !busy.insert(key.clone()) {
         return;
@@ -477,7 +498,7 @@ fn sum(
     }
     let mut branches = Vec::new();
     for k in &walk.branches {
-        sum(doc, tree, k, opts, temp, b, busy);
+        sum(doc, tree, k, opts, temp, b, busy, flows);
         let Some(sb) = b.sources.get(k) else {
             if busy.contains(k) && tree.sources.contains_key(k) {
                 b.loops.insert((key.clone(), k.clone()));
@@ -495,9 +516,11 @@ fn sum(
         branches.push(draw);
     }
     let (mut running, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
-    running += branches.iter().map(|d| d.amps).sum::<f64>();
-    let steps = loads.iter().map(|l| l.peak - l.amps).chain(branches.iter().map(|d| d.peak - d.amps));
-    let peak = if opts.all_start { running + steps.filter(|s| *s > 0.0).sum::<f64>() } else { running + steps.fold(0.0, f64::max) };
+    let drawn: Vec<(f64, f64)> =
+        branches.iter().map(|d| b.sources.get(&d.key).filter(|s| s.ty.passes_through()).map_or((d.amps, d.peak), |s| s.together)).collect();
+    running += drawn.iter().map(|(amps, _)| amps).sum::<f64>();
+    let steps = loads.iter().map(|l| l.peak - l.amps).chain(drawn.iter().map(|(amps, peak)| peak - amps));
+    let peak = peak(running, steps, opts);
     let rated = rated_of(doc, key, *ty);
     let derate = temp(key.device).and_then(|t| derate_at(doc, key.device, t).map(|f| (f, t)));
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
@@ -507,8 +530,31 @@ fn sum(
     let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(
         key.clone(),
-        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, partial, potentials },
+        SourceBudget {
+            ty: *ty,
+            rated,
+            derate,
+            capacity,
+            peak_limit,
+            running,
+            peak,
+            line: None,
+            together: (running, peak),
+            loads,
+            branches,
+            groups,
+            no_data,
+            partial,
+            potentials,
+        },
     );
+    // By its lines, from its own loads and the sums under it.
+    if ty.passes_through()
+        && let Some(most) = flows.most_loaded(b, key)
+        && let Some(s) = b.sources.get_mut(key)
+    {
+        (s.running, s.peak, s.line) = (most.running, most.peak, most.line);
+    }
 }
 
 /// The running current of `loads` (each its running current and diversity group): the loads in no

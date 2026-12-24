@@ -30,6 +30,8 @@ pub struct EnclosureRow {
     pub size: String,
     /// What its devices give off, watts.
     pub heat_in: f64,
+    /// A load past one of its supplies or breakers has no known current: `heat_in`, `used` and `inside` are at least this.
+    pub at_least: bool,
     /// What it can lose at its inside limit, watts; none without a heat transfer, or with a limit not
     /// above its ambient.
     pub can_lose: Option<f64>,
@@ -55,7 +57,7 @@ pub struct EnclosureRow {
     pub devices: usize,
     pub not_placed: usize,
     pub no_loss: usize,
-    /// `ok`, `above <n> %`, `over`, `limit not above ambient`, `no heat transfer`, `heater short`.
+    /// `ok`, `above <n> %`, `over`, `limit not above ambient`, `no heat transfer`, `heater short`, `no load data`.
     pub check: String,
 }
 
@@ -73,6 +75,8 @@ pub struct HeatSourceRow {
     pub scaling: String,
     /// What it gives off now, watts.
     pub heat: f64,
+    /// A load past it has no known current: `load` and `heat` are at least this.
+    pub at_least: bool,
     /// `no loss typed`, `from efficiency`, or empty.
     pub note: String,
 }
@@ -122,6 +126,9 @@ pub fn check_word(b: &EnclosureBudget, warn: f64) -> String {
     if b.heater_needed().is_some_and(|n| b.heating() < n) {
         return "heater short".into();
     }
+    if b.at_least() {
+        return "no load data".into();
+    }
     "ok".into()
 }
 
@@ -141,6 +148,7 @@ pub fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
         enclosure: enclosure_code(doc, b.enclosure),
         size,
         heat_in: b.heat_in,
+        at_least: b.at_least(),
         can_lose: b.can_lose(),
         used: b.used().map(|u| u * 100.0),
         inside: b.inside(),
@@ -175,6 +183,7 @@ pub fn source_row(doc: &Document, s: &crate::panel::heat::HeatSource) -> HeatSou
         load: s.load.map(|l| l * 100.0),
         scaling: s.scaling.words().into(),
         heat: s.heat,
+        at_least: s.at_least,
         note: if s.no_loss() {
             "no loss typed".into()
         } else if s.from_efficiency {

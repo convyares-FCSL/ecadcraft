@@ -203,9 +203,9 @@ impl HeatTable {
         v.extend([
             Column::read(PLACED.0, en!("power.list.placed"), Width::Initial(100.0)),
             Column::read(LOSS.0, en!("power.list.loss_at_rated"), Width::Initial(110.0)).align(Align::Right),
-            Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(80.0)).align(Align::Right),
+            Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(110.0)).align(Align::Right),
             Column::read(SCALING.0, en!("power.list.scaling"), Width::Initial(90.0)),
-            Column::read(HEAT.0, en!("power.list.heat"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(HEAT.0, en!("power.list.heat"), Width::Initial(120.0)).align(Align::Right),
             Column::read(HEAT_CHECK.0, en!("power.list.check"), Width::Remainder),
         ]);
         v
@@ -228,14 +228,15 @@ impl TableSource for HeatTable {
             ENCLOSURE => Cell::read(code.clone()),
             PLACED => Cell::read(placed_words(src.placed)),
             LOSS => r.loss.map_or_else(|| Cell::read(DASH), |w| Cell::Number(round(w), "W")),
-            LOAD => r.load.map_or_else(|| Cell::read(DASH), |p| Cell::Number(p.round(), "%")),
+            LOAD => r.load.map_or_else(|| Cell::read(DASH), |p| at_least(Cell::Number(p.round(), "%"), r.at_least)),
             SCALING => Cell::read(scaling_words(src.scaling)),
-            HEAT => Cell::Number(round(r.heat), "W"),
+            HEAT => at_least(Cell::Number(round(r.heat), "W"), r.at_least),
             // Counted at its rated loss, its load not being known.
             HEAT_CHECK if r.note.is_empty() && r.load.is_none() && r.loss.is_some() && src.scaling != Scaling::Fixed => {
                 Cell::Badge(tr!("power.list.rated").to_string(), Tone::Neutral)
             }
             HEAT_CHECK if src.no_loss() => Cell::Badge(tr!("power.list.no_loss_typed").into(), Tone::Neutral),
+            HEAT_CHECK if r.at_least => Cell::Badge(tr!("wires.rating.only_known_loads").into(), Tone::Neutral),
             HEAT_CHECK if src.from_efficiency => Cell::read(tr!("power.list.from_efficiency")),
             HEAT_CHECK => Cell::Empty,
             _ => Cell::Empty,
@@ -382,16 +383,21 @@ impl CardSize {
     }
 }
 
+/// A card's figure `v`, `at least` that when a load's current is not known.
+fn least(c: &EnclosureRow, v: String) -> String {
+    if c.at_least { tr!("power.list.at_least", value = v) } else { v }
+}
+
 /// A card's heat and inside lines, each one whole sentence with its values in it.
 fn card_lines(c: &EnclosureRow) -> (String, String) {
-    let heat = c.heat_in.round().to_string();
+    let heat = least(c, c.heat_in.round().to_string());
     let heat_words = match c.can_lose {
         Some(l) => tr!("power.list.heat_in_heat_w_of_lose", heat = heat, lose = l.round().to_string()),
         None => tr!("power.list.heat_in_heat_w_no_heat", heat = heat),
     };
     let limit = c.limit.to_string();
     let inside_words = match c.inside {
-        Some(t) => tr!("power.list.inside_inside_c_of_limit_c", inside = format!("{t:.1}"), limit = limit),
+        Some(t) => tr!("power.list.inside_inside_c_of_limit_c", inside = least(c, format!("{t:.1}")), limit = limit),
         None => tr!("power.list.inside_not_known_limit_limit_c", limit = limit),
     };
     (heat_words, inside_words)
@@ -627,7 +633,9 @@ impl PowerView {
             if not_placed > 0 {
                 v.push((tr!("power.list.n_not_placed", n = not_placed.to_string()), Tone::Warning));
             }
-            v.push((format!("{} W", ecad_model::geometry::units::number_text((watts * 10.0).round() / 10.0, "")), Tone::Neutral));
+            let watts = format!("{} W", ecad_model::geometry::units::number_text((watts * 10.0).round() / 10.0, ""));
+            let some = shown.iter().any(|(_, c)| c.at_least);
+            v.push((if some { tr!("power.list.at_least", value = watts) } else { watts }, Tone::Neutral));
             if no_loss > 0 {
                 v.push((tr!("power.list.n_with_no_dissipation_typed", n = no_loss.to_string()), Tone::Neutral));
             }
@@ -768,7 +776,7 @@ impl PowerView {
             // while that is not known, the words that say why.
             match (c.used, c.can_lose) {
                 (Some(u), Some(lose)) => {
-                    let watts = tr!("power.list.heat_w_of_lose_w", heat = c.heat_in.round().to_string(), lose = lose.round().to_string());
+                    let watts = tr!("power.list.heat_w_of_lose_w", heat = least(c, c.heat_in.round().to_string()), lose = lose.round().to_string());
                     let words_w = cell_w(ui, &watts);
                     let bar =
                         egui::Rect::from_min_max(row(1.0).min, egui::pos2((row(1.0).right() - words_w).max(row(1.0).left()), row(1.0).bottom()));
