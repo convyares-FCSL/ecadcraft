@@ -9,7 +9,7 @@ use crate::common::{H, pts, small_project};
 use std::path::PathBuf;
 
 use crate::common::close_all;
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::Document;
 use serde_json::{Value, json};

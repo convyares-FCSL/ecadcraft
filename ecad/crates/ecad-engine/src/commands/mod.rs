@@ -18,7 +18,7 @@
 pub(crate) mod input;
 pub mod reply;
 
-use cadcraft_engine::{CommandSpec, EngineError, Session};
+use ecad_canvas::{CommandSpec, EngineError, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::Request;
 use ecad_model::{Color, PageId, Style};
@@ -288,9 +288,7 @@ pub(crate) fn err(m: impl std::fmt::Display) -> EngineError {
 /// session, so it cannot call an owner-aware session method while the project is locked; the lock
 /// is taken with `try_lock`, so a re-entrant command is refused instead of deadlocking. The
 /// closure refuses with a [`CmdError`], which becomes text here, at the edge.
-pub(crate) fn on_project<R>(
-    s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>, PageId) -> Result<R, CmdError>,
-) -> cadcraft_engine::Result<R> {
+pub(crate) fn on_project<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>, PageId) -> Result<R, CmdError>) -> ecad_canvas::Result<R> {
     in_project(s, f).map_err(|e| refusal(s, e))
 }
 
@@ -318,7 +316,7 @@ pub(crate) fn in_project<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut P
 ///
 /// # Example
 /// ```no_run
-/// # fn f(s: &mut ecad_engine::cad::Session) -> Result<(), ecad_electrical::CmdError> {
+/// # fn f(s: &mut ecad_canvas::Session) -> Result<(), ecad_electrical::CmdError> {
 /// use ecad_electrical::wires::commands::nets::{Net, NetParams};
 /// let net = ecad_engine::commands::call::<Net>(s, NetParams { number: Some("24V-01".into()), ..NetParams::default() })?;
 /// println!("{} wires", net.wires.len());
@@ -358,7 +356,7 @@ pub fn reply_of<C: Request>(reply: Value) -> Result<C::Reply, CmdError> {
 }
 
 /// Like [`on_project`] for commands that also work on an unavailable page (open, inspect).
-pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> cadcraft_engine::Result<R> {
+pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> ecad_canvas::Result<R> {
     in_any_page(s, f).map_err(|e| refusal(s, e))
 }
 

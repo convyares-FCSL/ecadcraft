@@ -104,7 +104,7 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
         assert_eq!(p.cards.len(), 1, "+CP1's card");
         // Under a card, the table when empty (a filter, a card with no device) says there is no heat source, not no enclosure.
-        assert_eq!(p.heat_table.empty, cadcraft_ui_egui::i18n::t(ecad_app::power::list::EMPTY_HEAT_SOURCES));
+        assert_eq!(p.heat_table.empty, ecad_canvas::view::i18n::t(ecad_app::power::list::EMPTY_HEAT_SOURCES));
     }
     assert!(h.query_all_by_label_contains("No enclosures yet").next().is_none(), "no enclosure-less words beside a card");
     // The card's panel: each value with its room; the faces as lines, the loss per kelvin a row.
@@ -123,7 +123,7 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
 /// language the app is set to (as the desktop window draws it).
 fn narrow(width: f32) -> egui_kittest::Harness<'static, ecad_app::shell::app::App> {
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(egui::vec2(width, 900.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -131,7 +131,7 @@ fn narrow(width: f32) -> egui_kittest::Harness<'static, ecad_app::shell::app::Ap
                 let r = ui.ctx().content_rect();
                 ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                     ui.set_clip_rect(r);
-                    cadcraft_ui_egui::i18n::with_language(t.cad.language(), || {
+                    ecad_canvas::view::i18n::with_language(t.cad.language(), || {
                         t.logic(&ui.ctx().clone());
                         t.ui(ui);
                     });
@@ -189,7 +189,7 @@ fn cut_text(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area:
 fn the_head_never_covers_the_tabs_at_any_width() {
     let tmp = tempfile::Builder::new().prefix("ecad-power-head-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    use cadcraft_ui_egui::i18n::Preference;
+    use ecad_canvas::view::i18n::Preference;
     let mut h = narrow(820.0);
     project(&mut h, &dir);
     h.state_mut().open_card(ecad_app::shell::cards::Card::Device);

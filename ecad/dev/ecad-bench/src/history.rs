@@ -20,7 +20,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::history;
 use serde_json::json;
 

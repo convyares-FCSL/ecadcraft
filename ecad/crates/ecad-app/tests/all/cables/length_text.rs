@@ -2,7 +2,7 @@
 //! the other side of the wire, from the cable's typed length; none while it has no length. The project's **Cable length**
 //! setting hides it, as it hides the length at a slash.
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_model::{PageId, WireId};
 use serde_json::json;
 

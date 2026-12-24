@@ -23,7 +23,7 @@ use crate::ProjectError;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::Request;
 use ecad_file::schema::{BranchId, BranchStatus};

@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
 use crate::common::writer;
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::agent::MAX_BATCH;
 use ecad_engine::agent::MAX_REQUEST_BYTES;
 use ecad_engine::agent::policy;

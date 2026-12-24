@@ -64,7 +64,7 @@ pub(crate) fn offered(id: &str) -> Option<Offered> {
 mod tests {
     use super::*;
     use crate::agent::policy::NEVER_COMMANDS;
-    use cadcraft_engine::file_access::commands::{FILES, NO_FILES, REFUSED};
+    use ecad_canvas::file_access::commands::{FILES, NO_FILES, REFUSED};
 
     /// CADCraft commands reviewed and not offered to agents: 3D, dimensions, layers and styles,
     /// blocks, selection and view state, the clipboard, settings and the interface. Refused as
@@ -473,7 +473,7 @@ mod tests {
         // for every other test in this binary.
         crate::install();
         let ours: Vec<&str> = crate::commands::specs().iter().map(|c| c.id).collect();
-        let specs = cadcraft_engine::command_specs();
+        let specs = ecad_canvas::command_specs();
         let offered: Vec<&str> = UPSTREAM_COMMANDS.iter().map(|(c, _)| *c).collect();
         let lists = [offered.as_slice(), NEVER_COMMANDS, NOT_OFFERED];
         for spec in specs.iter().filter(|s| !ours.contains(&s.id)) {

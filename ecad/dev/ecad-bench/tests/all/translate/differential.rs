@@ -8,9 +8,9 @@
 //! document. The sequence is fixed by [`SEED`]; `ECAD_DIFF_SEED=<n>` replays another, and the seed
 //! in use is printed first.
 
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::Handle;
 use ecad_bench::generate::{Variant, generate, tier};
+use ecad_canvas::Session;
+use ecad_canvas::doc::Handle;
 use ecad_engine::{Mapped, ProjectHandle};
 use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::{ItemKind, PageId, Primitive, Pt, Subject};

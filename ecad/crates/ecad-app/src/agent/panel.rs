@@ -502,7 +502,7 @@ impl App {
         self.show_page(page)?;
         let Some(p) = self.project.clone() else { return Ok(()) };
         let boxes = p.read(&mut self.cad.session, |p, pages| crate::agent::last_write::boxes_of(p, pages, seq, page))?;
-        let mut all = ecad_engine::cad::Bounds2::EMPTY;
+        let mut all = ecad_canvas::geom::Bounds2::EMPTY;
         for b in &boxes {
             all = all.union(b);
         }
@@ -512,7 +512,7 @@ impl App {
             let center = (all.min + all.max) * 0.5;
             let height = ((all.max.y - all.min.y).max(all.max.x - all.min.x) * 1.5)
                 .clamp(crate::shell::app::GOTO_MIN_HEIGHT, crate::shell::app::GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_engine::cad::View { center, height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center, height, twist: 0.0 });
         }
         Ok(())
     }

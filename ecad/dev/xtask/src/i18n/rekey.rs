@@ -198,7 +198,7 @@ struct Call {
 }
 
 /// The app's lookup calls in `code` (`i18n::t(`, `format(` and `count(`, bare or as
-/// `cadcraft_ui_egui::i18n::…`; the UI kit's are left).
+/// `ecad_canvas::view::i18n::…`; the UI kit's are left).
 fn calls(code: &str) -> Vec<Call> {
     let mut out = Vec::new();
     for kind in ["t", "format", "count"] {
@@ -208,7 +208,7 @@ fn calls(code: &str) -> Vec<Call> {
             from = at + needle.len();
             let start = code[..at].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':')).map_or(0, |n| n + 1);
             let path = &code[start..at];
-            if !(path.is_empty() || path == "cadcraft_ui_egui::") {
+            if !(path.is_empty() || path == "ecad_canvas::view::") {
                 continue;
             }
             let open = at + needle.len() - 1;
@@ -340,7 +340,7 @@ fn named_values(text: &str, code: &str, lits: &[Literal], (a, b): (usize, usize)
 }
 
 /// `text` with every app lookup call rewritten (innermost first, until none is left), and its imports
-/// fixed: `use ecad_text_macros::tr;` added where `tr!` is now used, `use cadcraft_ui_egui::i18n;`
+/// fixed: `use ecad_text_macros::tr;` added where `tr!` is now used, `use ecad_canvas::view::i18n;`
 /// dropped where nothing uses it any more. Test modules are rewritten too.
 pub(crate) fn rewrite_file(text: &str, area: &str, ids: &mut Ids, done: &mut Rewrote) -> String {
     let mut whole = text.to_string();
@@ -359,7 +359,7 @@ pub(crate) fn rewrite_file(text: &str, area: &str, ids: &mut Ids, done: &mut Rew
             whole.insert_str(at, "use ecad_text_macros::tr;\n");
         }
     }
-    let import = "use cadcraft_ui_egui::i18n;\n";
+    let import = "use ecad_canvas::view::i18n;\n";
     let (code, _) = lex_blank(&whole);
     let bare_use = code.match_indices("i18n::").any(|(i, _)| !code[..i].ends_with(|c: char| c == ':' || c == '_' || c.is_ascii_alphanumeric()));
     if whole.contains(import) && !bare_use {
@@ -492,12 +492,12 @@ mod tests {
 
     #[test]
     fn lookups_with_literals_are_read_by_id_and_the_rest_by_english() {
-        let src = "use cadcraft_ui_egui::i18n;\n\nfn f(n: usize) {\n    ui.label(i18n::t(\"Search\"));\n    ui.label(i18n::t(SAVE));\n    let s = i18n::format(\n        \"Page {n} of {total}\",\n        &[(\"n\", n.to_string()), (\"total\", i18n::count(n as u64, \"{n} page\", \"{n} pages\"))],\n    );\n    let w = i18n::format(\"Wire {w}\", &values);\n    let c = i18n::format(\"Kept, {b} (open\", &[(\"b\", b)]);\n    let e = ecad_widgets::i18n::t(ui.ctx(), \"Kept\");\n}\n";
+        let src = "use ecad_canvas::view::i18n;\n\nfn f(n: usize) {\n    ui.label(i18n::t(\"Search\"));\n    ui.label(i18n::t(SAVE));\n    let s = i18n::format(\n        \"Page {n} of {total}\",\n        &[(\"n\", n.to_string()), (\"total\", i18n::count(n as u64, \"{n} page\", \"{n} pages\"))],\n    );\n    let w = i18n::format(\"Wire {w}\", &values);\n    let c = i18n::format(\"Kept, {b} (open\", &[(\"b\", b)]);\n    let e = ecad_widgets::i18n::t(ui.ctx(), \"Kept\");\n}\n";
         let mut ids = ids();
         let mut done = Rewrote::default();
         let out = rewrite_file(src, "pages.list", &mut ids, &mut done);
         assert!(out.starts_with("use ecad_text_macros::tr;\n"), "{out}");
-        assert!(!out.contains("use cadcraft_ui_egui::i18n;"), "the old import goes once nothing uses it: {out}");
+        assert!(!out.contains("use ecad_canvas::view::i18n;"), "the old import goes once nothing uses it: {out}");
         assert!(out.contains("tr!(\"pages.list.search\")"), "{out}");
         assert!(out.contains("crate::text::label(SAVE)"), "{out}");
         assert!(out.contains("tr!(\"pages.list.page_n_of_total\", n = n.to_string(), total = tr!(\"pages.list.n_page\", n = n as u64))"), "{out}");

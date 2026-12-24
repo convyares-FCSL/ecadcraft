@@ -18,10 +18,10 @@
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts};
 use crate::common::{Tmp, click, pointer_to};
-use cadcraft_engine::Input;
-use cadcraft_engine::geom::Vec2;
 use ecad_app::commands::tools;
 use ecad_app::shell::app::App;
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_model::{Document, PageId};
 use eframe::egui::{self, Key, Pos2};
 use egui_kittest::Harness;
@@ -209,7 +209,7 @@ fn drawn_ref_texts(t: &mut App) -> (Option<ecad_model::PageId>, Vec<String>) {
             .ref_text_handles()
             .filter_map(|hd| d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).find(|e| e.handle == hd))
             .filter_map(|e| match &e.kind {
-                cadcraft_engine::doc::EntityKind::Text(x) => Some(x.value.clone()),
+                ecad_canvas::doc::EntityKind::Text(x) => Some(x.value.clone()),
                 _ => None,
             })
             .collect();
@@ -456,7 +456,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = cadcraft_ui_egui::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
+    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
     assert_eq!(r["ok"], true, "{r}");
     Some(image)
 }
@@ -542,7 +542,7 @@ fn zoom_e(h: &mut Harness<'static, App>) {
 }
 
 /// The drawn handle of `page`'s reference point.
-fn reference_point(h: &mut Harness<'static, App>, page: PageId) -> cadcraft_engine::doc::Handle {
+fn reference_point(h: &mut Harness<'static, App>, page: PageId) -> ecad_canvas::doc::Handle {
     let d = doc(h);
     let r = ecad_electrical::references::cables::references_on_page(&d, page).into_iter().next().expect("a reference");
     let t = h.state_mut();

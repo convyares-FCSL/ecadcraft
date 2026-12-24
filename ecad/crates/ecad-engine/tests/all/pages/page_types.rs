@@ -20,7 +20,7 @@
 use crate::common::tmp_dir;
 use crate::common::{H, id};
 use crate::styles::contracts::{checks_of, field_text, inject, one_tx, refused, s, save_and_reopen, style_row, styles, undo};
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
 use ecad_electrical::styles::page as ptype;
 use ecad_model::DeviceId;
@@ -321,7 +321,7 @@ fn cover_texts(h: &mut H, cover: PageId) -> Vec<String> {
     ecad_engine::pages::generated::parts_of(&d, cover, ecad_engine::project::engine_views().report_models(&d).as_ref())
         .into_iter()
         .filter_map(|p| match p.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
             _ => None,
         })
         .collect()
@@ -513,7 +513,7 @@ fn cover_rows_hide_reorder_and_relabel_the_generated_legend() {
     let texts: Vec<String> = ecad_engine::pages::generated::parts_of(&d, cover, ecad_engine::project::engine_views().report_models(&d).as_ref())
         .into_iter()
         .filter_map(|p| match p.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
             _ => None,
         })
         .collect();

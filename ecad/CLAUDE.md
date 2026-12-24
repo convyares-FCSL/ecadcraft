@@ -154,12 +154,13 @@ cargo xtask patches               # only when files outside ecad/ changed
   CADCraft crates' tests.
 - **Layers (`docs/developer/architecture.md`; the table is `dev/xtask/src/layers.rs`).** **Core** (what a project is and
   means), in this order: `ecad-model` (definitions), `ecad-store`, `ecad-file`, `ecad-electrical`
-  (what things mean electrically), `ecad-drawing-style` (how they look). **Engine** (the link to CADCraft): `ecad-engine`. **UI kit**: `ecad-widgets`
+  (what things mean electrically), `ecad-drawing-style` (how they look). **Canvas** (the one doorway to CADCraft): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
   (with its `tokens` module). **App**: `ecad-app`. **Programs** (one `main` each): `ecad-desktop` and
   `ecad-mcp` (headless use goes through `ecad-mcp`). **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `dev/`.
   A crate uses only layers above it; `cargo xtask layers` enforces the table.
-- No Core crate depends on a `cadcraft-*` crate. Only `ecad-engine` touches the engine; App and
-  Programs reach it through `ecad_engine::cad`.
+- Only `ecad-canvas` depends on a `cadcraft-*` crate or names one, tests included. Everything else uses
+  `ecad_canvas::…`, and Core uses neither. A new name goes on its list on purpose, in review. Its window part
+  (`ecad_canvas::view`) is for `ecad-app` and `ecad-desktop` only.
 - **ECAD is desktop-only (owner ruling, 2026-11-15):** no web or wasm product, so no ECAD crate
   has to build for wasm and there is no `cargo xtask wasm`. CADCraft's own wasm build is not
   affected.

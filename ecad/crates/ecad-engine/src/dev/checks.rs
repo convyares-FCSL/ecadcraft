@@ -4,7 +4,7 @@ use crate::ProjectError;
 use std::path::Path;
 use std::sync::Arc;
 
-use cadcraft_engine::doc::Drawing;
+use ecad_canvas::doc::Drawing;
 use ecad_model::{Document, Ledger, PageId, Transaction};
 use serde_json::Value;
 

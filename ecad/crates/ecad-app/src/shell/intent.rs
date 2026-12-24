@@ -21,7 +21,7 @@
 //! change count moved, and only while a tool runs; at rest nothing reads the project
 //! ([`Intent::reads`] counts reads).
 
-use ecad_engine::cad::Input;
+use ecad_canvas::Input;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::space;
@@ -64,7 +64,7 @@ pub struct Intent {
 /// A command's name as a person reads it, in the language shown: its title (`deviceprops` is
 /// "Device Properties"), never its id; the id only for a command with no registration.
 fn command_label(id: &str) -> String {
-    ecad_engine::cad::find_command(id).map_or_else(|| id.to_string(), |c| crate::text::label(c.label).to_string())
+    ecad_canvas::find_command(id).map_or_else(|| id.to_string(), |c| crate::text::label(c.label).to_string())
 }
 
 impl Intent {
@@ -386,7 +386,7 @@ impl App {
         }
         if let (Some(at), Ok(st)) = (rf.at, self.cad.session.state_mut()) {
             let mut v = st.view();
-            v.center = ecad_engine::cad::Vec2::new(at[0], at[1]);
+            v.center = ecad_canvas::geom::Vec2::new(at[0], at[1]);
             let _ = st.set_view(v);
         }
     }

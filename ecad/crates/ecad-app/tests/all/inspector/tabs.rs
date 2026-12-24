@@ -23,7 +23,7 @@ fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (tempfile::TempDir, 
     ecad_app::canvas::register_sheet_faces();
     let tmp = tempfile::Builder::new().prefix("ecad-uiv3-b-").tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
-    let mut b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0));
+    let mut b = Harness::builder().with_context_setup(ecad_canvas::view::framework::install_headless).with_size(vec2(1920.0, 1080.0));
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }
@@ -363,7 +363,7 @@ fn opening_a_section_folds_the_others_unless_pinned() {
 }
 
 /// The handles of `rep`'s contact table on its page.
-fn table_handles(h: &mut H, rep: RepresentationId) -> Vec<ecad_engine::cad::Handle> {
+fn table_handles(h: &mut H, rep: RepresentationId) -> Vec<ecad_canvas::doc::Handle> {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {

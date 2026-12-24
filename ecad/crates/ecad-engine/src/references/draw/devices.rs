@@ -12,21 +12,21 @@ use {
 };
 
 /// CADCraft's horizontal alignment of a reference text.
-pub(crate) fn engine_halign(h: HAlign) -> cadcraft_engine::doc::HAlign {
+pub(crate) fn engine_halign(h: HAlign) -> ecad_canvas::doc::HAlign {
     match h {
-        HAlign::Left => cadcraft_engine::doc::HAlign::Left,
-        HAlign::Center => cadcraft_engine::doc::HAlign::Center,
-        HAlign::Right => cadcraft_engine::doc::HAlign::Right,
+        HAlign::Left => ecad_canvas::doc::HAlign::Left,
+        HAlign::Center => ecad_canvas::doc::HAlign::Center,
+        HAlign::Right => ecad_canvas::doc::HAlign::Right,
     }
 }
 
 /// CADCraft's vertical alignment of a reference text.
-pub(crate) fn engine_valign(v: VAlign) -> cadcraft_engine::doc::VAlign {
+pub(crate) fn engine_valign(v: VAlign) -> ecad_canvas::doc::VAlign {
     match v {
-        VAlign::Baseline => cadcraft_engine::doc::VAlign::Baseline,
-        VAlign::Bottom => cadcraft_engine::doc::VAlign::Bottom,
-        VAlign::Middle => cadcraft_engine::doc::VAlign::Middle,
-        VAlign::Top => cadcraft_engine::doc::VAlign::Top,
+        VAlign::Baseline => ecad_canvas::doc::VAlign::Baseline,
+        VAlign::Bottom => ecad_canvas::doc::VAlign::Bottom,
+        VAlign::Middle => ecad_canvas::doc::VAlign::Middle,
+        VAlign::Top => ecad_canvas::doc::VAlign::Top,
     }
 }
 

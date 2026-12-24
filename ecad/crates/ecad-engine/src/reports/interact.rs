@@ -2,7 +2,7 @@
 //! description, quantity, unit, location, part number, maker; then one commit of the JSON form.
 //! Enter on an optional prompt keeps its default; Esc writes nothing.
 
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use serde_json::{Map, Value, json};
 
 use crate::pointer::pick::can_start;

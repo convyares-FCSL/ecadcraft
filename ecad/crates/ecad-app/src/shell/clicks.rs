@@ -16,7 +16,8 @@
 //! dragged, and otherwise taken back and read as the click above. A window a command asks for
 //! ("Select objects") is CADCraft's own and left as it is.
 
-use ecad_engine::cad::{Handle, Vec2};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::geom::Vec2;
 use eframe::egui;
 
 use crate::shell::app::App;
@@ -82,7 +83,7 @@ impl App {
         }
         self.cad.canvas.hot_grips.clear();
         let rep = self.symbol_of_tag(h);
-        let mode = ecad_engine::cad::GripMode::Stretch;
+        let mode = ecad_canvas::grips::GripMode::Stretch;
         if let Err(e) = self.cad.session.grip_edit(h, i, xf.to_world(to), mode) {
             self.cad.session.echo(e.to_string());
         }
@@ -94,13 +95,13 @@ impl App {
     }
 
     /// The grip under screen point `at` of a text on the tags layer that is selected, or whose symbol is.
-    fn text_grip_at(&mut self, xf: &cadcraft_ui_egui::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
+    fn text_grip_at(&mut self, xf: &ecad_canvas::view::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
         let selection = self.cad.session.selection();
         let under: Vec<(Handle, usize)> = {
             let d = self.cad.session.doc().ok()?;
             d.model
                 .iter()
-                .filter(|e| matches!(e.kind, ecad_engine::cad::EntityKind::Text(_)) && e.common.layer == ecad_electrical::devices::TAG_LAYER)
+                .filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)) && e.common.layer == ecad_electrical::devices::TAG_LAYER)
                 .filter_map(|e| {
                     let grips = self.cad.session.grips_of(e.handle).ok()?;
                     grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (e.handle, i))
@@ -144,7 +145,7 @@ impl App {
 
     /// The symbol whose drawn box holds `at` on the page shown, the smallest when several do.
     fn symbol_under(&mut self, at: Vec2) -> Option<Handle> {
-        if self.cad.session.layout_space() != ecad_engine::cad::Space::Model {
+        if self.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
             return None;
         }
         let st = self.cad.session.state().ok()?;
@@ -153,7 +154,7 @@ impl App {
             .model
             .iter()
             .filter_map(|e| {
-                let b = ecad_engine::cad::entity_bounds(d, e, 0);
+                let b = ecad_canvas::doc::entity_bounds(d, e, 0);
                 b.contains(at).then(|| (b.width() * b.height(), e.handle))
             })
             .collect();

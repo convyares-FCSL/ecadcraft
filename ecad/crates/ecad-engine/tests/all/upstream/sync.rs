@@ -14,11 +14,11 @@
 //! editing commands on an ECAD page, and picking after edits (the `rstar` spatial index).
 
 use crate::common;
-use cadcraft_engine::Input;
-use cadcraft_engine::doc::{EntityKind, Handle, Space};
-use cadcraft_engine::geom::Vec2;
 use common::small_project;
 use common::{H, pts};
+use ecad_canvas::Input;
+use ecad_canvas::doc::{EntityKind, Handle, Space};
+use ecad_canvas::geom::Vec2;
 use ecad_model::{PageId, TxKind, WireId};
 use serde_json::Value;
 use serde_json::json;
@@ -206,7 +206,7 @@ fn a_plain_drawing_keeps_upstream_lisp_undo_grouping() {
     // Documents without an owner behave exactly as upstream: a routine that runs two commands is
     // one engine undo step.
     ecad_engine::install();
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     s.execute("new", &json!({})).unwrap();
     let before = s.state().map(|st| st.undo.len()).unwrap();
     let r = s.lisp_eval("(command \"line\" \"0,0\" \"10,0\" \"\") (command \"line\" \"0,5\" \"10,5\" \"\")", false, true, Vec::new());
@@ -228,7 +228,7 @@ const REFUSED: &str = "not available on ECAD pages";
 struct Before {
     doc: ecad_model::Document,
     head: u64,
-    drawing: std::sync::Arc<cadcraft_engine::doc::Drawing>,
+    drawing: std::sync::Arc<ecad_canvas::doc::Drawing>,
     log: usize,
 }
 
@@ -268,7 +268,7 @@ fn refused_names() -> Vec<String> {
     let ids = ["bedit", "bsave", "bsaveas", "bclose", "refedit", "refset", "refclose", "appload", "lisp"];
     let mut out = Vec::new();
     for id in ids {
-        let spec = cadcraft_engine::find_command(id).unwrap_or_else(|| panic!("{id} is not a command"));
+        let spec = ecad_canvas::find_command(id).unwrap_or_else(|| panic!("{id} is not a command"));
         out.push(spec.id.to_string());
         out.push(spec.id.to_ascii_uppercase());
         out.extend(spec.aliases.iter().map(|a| a.to_string()));
@@ -376,7 +376,7 @@ fn a_script_with_block_editor_and_lisp_lines_on_an_ecad_page_changes_nothing() {
     }
 }
 
-type Attempt = (&'static str, fn(&mut cadcraft_ui_egui::CadApp) -> Result<(), String>);
+type Attempt = (&'static str, fn(&mut ecad_canvas::view::CadApp) -> Result<(), String>);
 
 #[test]
 fn the_ui_entry_points_on_an_ecad_page_change_nothing() {
@@ -397,11 +397,11 @@ fn the_ui_entry_points_on_an_ecad_page_change_nothing() {
     for (what, f) in attempts {
         let mut h = fixture();
         let b = before(&mut h);
-        let s = std::mem::replace(&mut h.s, cadcraft_engine::Session::empty());
-        let mut app = cadcraft_ui_egui::CadApp::new(s, cadcraft_ui_egui::Services::default());
+        let s = std::mem::replace(&mut h.s, ecad_canvas::Session::empty());
+        let mut app = ecad_canvas::view::CadApp::new(s, ecad_canvas::view::Services::default());
         let r = f(&mut app);
         let dialog = app.ui.dialog.take();
-        h.s = std::mem::replace(&mut app.session, cadcraft_engine::Session::empty());
+        h.s = std::mem::replace(&mut app.session, ecad_canvas::Session::empty());
         if h.s.running.is_some() {
             h.s.cancel();
         }
@@ -497,7 +497,7 @@ fn every_command_started_interactively_and_answered_with_enter_leaves_the_projec
     ecad_engine::install();
     let ours: Vec<&str> = ecad_engine::commands::specs().iter().map(|c| c.id).collect();
     let mut broken = Vec::new();
-    for spec in cadcraft_engine::command_specs().iter().filter(|c| !SKIP.contains(&c.id) && !ours.contains(&c.id)) {
+    for spec in ecad_canvas::command_specs().iter().filter(|c| !SKIP.contains(&c.id) && !ours.contains(&c.id)) {
         let mut h = fixture();
         let page = h.first_page();
         let all: Vec<_> = h.pv(|p, pg| pg.entities_of(p, page)).iter().map(|e| e.handle).collect();
@@ -527,7 +527,7 @@ fn active_page(h: &mut H) -> PageId {
 }
 
 /// The page's model space as drawn.
-fn model(h: &mut H, page: PageId) -> cadcraft_engine::doc::EntityStore {
+fn model(h: &mut H, page: PageId) -> ecad_canvas::doc::EntityStore {
     h.pv(|p, pg| pg.drawing_of(p, page).unwrap().space(&Space::Model).unwrap().clone())
 }
 
@@ -860,7 +860,7 @@ fn transparent_zoom_and_pan_inside_wire_and_place_leave_one_transaction() {
 /// drawing is there, no page is.
 #[test]
 fn autosave_save_now_and_emergency_save_never_write_an_ecad_page() {
-    use cadcraft_engine::autosave::{self, Autosaver, Job};
+    use ecad_canvas::autosave::{self, Autosaver, Job};
     let (mut h, _, _) = fixture_seams(2370);
     // Unsaved edits on two pages.
     h.run("newpage", json!({"title": "2"})).unwrap();
@@ -951,7 +951,7 @@ fn picking_and_snapping_on_an_ecad_page_after_edits_find_what_is_drawn() {
         assert!(h.s.pick_candidates(mid).contains(&wire), "round {round}: hover candidates hold the wire");
         // Endpoint snap at the component's connection point (40, 10).
         let d = h.s.doc().unwrap().clone();
-        let hit = cadcraft_engine::snap::osnap(&d, &space, Vec2::new(40.3, 10.2), ap, 1, None, false);
+        let hit = ecad_canvas::snap::osnap(&d, &space, Vec2::new(40.3, 10.2), ap, 1, None, false);
         let hit = hit.map(|s| s.point);
         assert!(hit.is_some_and(|p| (p.x - 40.0).abs() < 1e-9 && (p.y - 10.0).abs() < 1e-9), "round {round}: endpoint snap {hit:?}");
         // Every pick result is a mapped handle of the page.
@@ -1034,9 +1034,9 @@ fn child_with_file_formats() {
     if std::env::var_os("ECAD_TEST_CHILD").is_none() {
         return;
     }
-    use cadcraft_engine::autosave::{self, Autosaver};
-    use cadcraft_engine::cmd::file::{IoHooks, set_io};
-    set_io(IoHooks { read: |_, _| Ok(cadcraft_engine::doc::Drawing::new_metric()), write: |_, _| Ok(b"0\nEOF\n".to_vec()), plot: None });
+    use ecad_canvas::autosave::{self, Autosaver};
+    use ecad_canvas::cmd::file::{IoHooks, set_io};
+    set_io(IoHooks { read: |_, _| Ok(ecad_canvas::doc::Drawing::new_metric()), write: |_, _| Ok(b"0\nEOF\n".to_vec()), plot: None });
     let dir = std::env::temp_dir().join(format!("ecad-t023-io-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.display().to_string().replace('\\', "/");

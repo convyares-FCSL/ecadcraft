@@ -21,7 +21,7 @@ fn a_project_symbol_is_named_in_the_devices_read() {
         .unwrap()
         .model
         .iter()
-        .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER && matches!(e.kind, cadcraft_engine::doc::EntityKind::Line(_)))
+        .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER && matches!(e.kind, ecad_canvas::doc::EntityKind::Line(_)))
         .map(|e| e.handle.hex())
         .collect();
     let made = h

@@ -7,7 +7,7 @@
 //! reply. Opening a page is the session's. `ecadinspect` answers with the debugger's snapshot
 //! ([`InspectSnapshot`]), a JSON document in the inspector's own format.
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::{Reply, Request};

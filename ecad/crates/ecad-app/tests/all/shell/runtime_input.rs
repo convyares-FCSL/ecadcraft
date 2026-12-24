@@ -11,9 +11,9 @@
 //! - Theme and interface-language switches keep ECAD's font set, with the language's script fallbacks.
 //! - The window's close button asks about unsaved work and holds the window; with nothing unsaved it closes at once.
 
-use cadcraft_engine::geom::Vec2;
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::LeftTab;
+use ecad_canvas::geom::Vec2;
 use ecad_model::DeviceId;
 use eframe::egui::{self, Event, FontFamily, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
@@ -26,7 +26,7 @@ type H = Harness<'static, App>;
 
 fn shell() -> H {
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -419,7 +419,7 @@ fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
     ecad_engine::install();
     // CADCraft's file readers and writers, as the desktop app installs them at start.
     ecad_engine::export::printbook::install_io();
-    let mut src = cadcraft_engine::Session::new();
+    let mut src = ecad_canvas::Session::new();
     src.execute("line", &json!({"points": [[0, 0], [10, 0]]})).unwrap();
     src.execute("saveas", &json!({"path": dxf.to_string_lossy()})).unwrap();
     let (mut h, _, _) = coil();
@@ -445,7 +445,7 @@ fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
     let mut h = shell();
     let installed = |h: &H| h.ctx.fonts(|f| f.definitions().families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
     let expected = |lang: &str| {
-        ecad_widgets::fonts::with_ecad_faces(cadcraft_ui_egui::theme::font_definitions(lang))
+        ecad_widgets::fonts::with_ecad_faces(ecad_canvas::view::theme::font_definitions(lang))
             .families
             .get(&FontFamily::Proportional)
             .cloned()
@@ -467,7 +467,7 @@ fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
     check(&mut h, "light theme");
     h.state_mut().cad.run("ui.language", json!({"lang": "zh"})).unwrap();
     let zh = check(&mut h, "Chinese");
-    if cadcraft_ui_egui::theme::can_show("zh") {
+    if ecad_canvas::view::theme::can_show("zh") {
         assert!(zh.iter().any(|f| f.contains("cjk")), "a CJK fallback behind IBM Plex Sans: {zh:?}");
         let ui = h.ctx.fonts(|f| f.definitions().families.get(&FontFamily::Name(ecad_widgets::fonts::UI.into())).cloned().unwrap_or_default());
         assert!(ui.iter().any(|f| f.contains("cjk")), "the ui family falls back to CJK too: {ui:?}");

@@ -10,15 +10,15 @@ pub(crate) mod wire;
 use crate::commands::on_project;
 #[cfg(feature = "fault-injection")]
 use crate::pointer::pick::read;
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, EngineError, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, EngineError, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::End;
 use serde_json::Value;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub(crate) type R<T> = cadcraft_engine::Result<T>;
+pub(crate) type R<T> = ecad_canvas::Result<T>;
 
 pub(crate) fn other(m: impl std::fmt::Display) -> EngineError {
     EngineError::Other(m.to_string())

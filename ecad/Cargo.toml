@@ -19,6 +19,8 @@ ecad-store = { path = "crates/ecad-store" }
 ecad-file = { path = "crates/ecad-file" }
 ecad-drawing-style = { path = "crates/ecad-drawing-style" }
 ecad-electrical = { path = "crates/ecad-electrical" }
+# The one doorway to CADCraft.
+ecad-canvas = { path = "crates/ecad-canvas" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"

@@ -5,7 +5,7 @@
 //! [`ecad_electrical::pages::erase::erase_pages`] gives what erasing everything drawn on the pages records, and the shim opens the page shown, commits
 //! the ops, echoes and answers with its typed reply. `folderprops` and `renumberpages` are generic.
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::pages::commands::page_types::{self as rules, MAX_PAGES};

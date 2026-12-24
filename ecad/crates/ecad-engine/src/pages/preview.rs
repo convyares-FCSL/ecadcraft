@@ -12,9 +12,9 @@
 use crate::ProjectError;
 use std::collections::BTreeSet;
 
-use cadcraft_engine::doc::{Drawing, EntityStore, Space, color::Color};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::render::{self as pipeline, raster};
+use ecad_canvas::doc::{Drawing, EntityStore, Space, color::Color};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::render::{self as pipeline, raster};
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
 
 use crate::project::{HandleMap, Project, base_drawing, project_page_with};
@@ -119,11 +119,11 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
 
 /// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left
 /// out (no check highlight is ever output); anything else as it is.
-pub(crate) fn as_output(e: &cadcraft_engine::doc::Entity) -> Option<cadcraft_engine::doc::Entity> {
+pub(crate) fn as_output(e: &ecad_canvas::doc::Entity) -> Option<ecad_canvas::doc::Entity> {
     use ecad_electrical::pages::generated::{FLAGGED_ACI, FLAGGED_PRINT_ACI, LAYER};
     let mut e = e.clone();
     if e.common.layer == LAYER && e.common.color == Color::Index(FLAGGED_ACI) {
-        if !matches!(e.kind, cadcraft_engine::doc::EntityKind::Text(_)) {
+        if !matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)) {
             return None;
         }
         e.common.color = Color::Index(FLAGGED_PRINT_ACI);
@@ -214,7 +214,7 @@ pub fn rasterise(
     };
     let list = pipeline::build(drawing, &Space::Model, &opts);
     let ro = raster::RasterOptions {
-        background: cadcraft_engine::doc::color::Rgb(background[0], background[1], background[2]),
+        background: ecad_canvas::doc::color::Rgb(background[0], background[1], background[2]),
         hairline: 1.0,
         px_per_mm,
         antialias: true,
@@ -225,7 +225,7 @@ pub fn rasterise(
 
 /// The cable reference the selection `handles` on document `uid` names (its point or its text),
 /// for Preview Reference.
-pub fn selected_reference(p: &Project, uid: u64, handles: &[cadcraft_engine::doc::Handle]) -> Option<RepresentationId> {
+pub fn selected_reference(p: &Project, uid: u64, handles: &[ecad_canvas::doc::Handle]) -> Option<RepresentationId> {
     let page = p.page_of(uid)?;
     let map = &p.pages.get(&page)?.map;
     let doc = p.ledger.document();

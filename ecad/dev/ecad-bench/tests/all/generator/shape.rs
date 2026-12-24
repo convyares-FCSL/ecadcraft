@@ -130,7 +130,7 @@ fn a_generated_project_opens_in_a_session_and_shows_every_page() {
     let (m, doc) = ecad_bench::measure::measure(&v2, 1, &dir).unwrap();
     assert_eq!(m.transactions, g.ledger.head());
     assert_eq!(&doc, g.ledger.document());
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) =
         ecad_engine::ProjectHandle::open_file_in(&mut s, v2.to_str().unwrap(), 9, ecad_engine::cables::views::Settings::none()).unwrap();
     for page in &g.pages {

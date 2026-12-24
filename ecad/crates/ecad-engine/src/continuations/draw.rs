@@ -23,10 +23,10 @@ pub fn shown(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<String>) 
 /// Colour a drawn continuation part (canvas colours): an
 /// arrow's other-end text in Ink 2 of `sheet`, the sheet the page is projected for, as zone labels,
 /// pin labels and references are; the bracket and caption stay ByLayer (ink). Other parts unchanged.
-pub fn colour(doc: &Document, part: &Part, e: &mut cadcraft_engine::doc::Entity, sheet: &ecad_model::palette::Sheet) {
+pub fn colour(doc: &Document, part: &Part, e: &mut ecad_canvas::doc::Entity, sheet: &ecad_model::palette::Sheet) {
     if part.index == ecad_electrical::continuations::REF_INDEX && ecad_electrical::continuations::arrow(doc, part.rep).is_some() {
         let ink2 = sheet.color(ecad_model::palette::Meaning::Ink2);
-        e.common.color = cadcraft_engine::doc::color::Color::True(crate::cables::draw::rgb(ink2));
+        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(ink2));
     }
 }
 
@@ -59,14 +59,14 @@ mod tests {
             row: None,
             bar: false,
         };
-        let h = cadcraft_engine::doc::Handle(0x42);
+        let h = ecad_canvas::doc::Handle(0x42);
         let draw = crate::styles::draw::DrawStyles::new(&ecad_model::Document::default(), &ecad_model::palette::sheet::PAPER);
         let mut before = crate::devices::draw::text_entity_with(
             "100-B-3",
             Pt::new(1.0, 2.0),
             2.5,
-            cadcraft_engine::doc::HAlign::Left,
-            cadcraft_engine::doc::VAlign::Top,
+            ecad_canvas::doc::HAlign::Left,
+            ecad_canvas::doc::VAlign::Top,
             h,
             ecad_electrical::devices::TAG_LAYER,
         );

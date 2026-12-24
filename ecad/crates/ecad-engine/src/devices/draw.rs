@@ -2,8 +2,8 @@
 //! text styles, the rules' text layout measured with CADCraft's fonts, and the tag preview read
 //! from a live [`crate::Project`].
 
-use cadcraft_engine::doc::{Common, Entity, EntityKind, HAlign as EHAlign, Handle, Text, VAlign as EVAlign};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign as EHAlign, Handle, Text, VAlign as EVAlign};
+use ecad_canvas::geom::Vec3;
 use ecad_model::{DeviceId, Document, PageId, Pt, RepresentationId};
 
 use crate::styles::draw::{DrawApply as _, LOOK};
@@ -63,7 +63,7 @@ pub(crate) fn text_entity(draw: &crate::styles::draw::DrawStyles, t: &DerivedTex
         x.rotation = t.rotation.radians();
     }
     if let Some(aci) = t.aci {
-        e.common.color = cadcraft_engine::doc::color::Color::Index(aci);
+        e.common.color = ecad_canvas::doc::color::Color::Index(aci);
     }
     e
 }

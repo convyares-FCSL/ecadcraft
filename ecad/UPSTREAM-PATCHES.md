@@ -36,10 +36,12 @@ not patches, so `cargo xtask patches` does not list them, but each upstream sync
 upstream changed in them, as it does for the patched files below.
 
 - `apps/cadcraft/src/control_server.rs`: CADCraft's loopback control server (port, token, request
-  bounds and replies). `ecad-app` compiles it as `agent::control_server`
-  (`ecad/crates/ecad-app/src/agent/mod.rs`) and starts it from the agent bridge when the control
+  bounds and replies). `ecad-canvas` compiles it as `view::control_server`
+  (`ecad/crates/ecad-canvas/src/view.rs`) and `ecad-app` starts it from the agent bridge when the control
   channel is turned on. A change to its `start` signature, its request or reply shapes, or its
   bounds changes ECAD's control channel (`ecad/docs/agents/`).
+- `apps/cadcraft/src/system_animations.rs`: whether the system asks for reduced motion. `ecad-canvas` compiles it as
+  `view::system_animations` and `ecad-desktop` reads it.
 
 ## Code patches to upstream crates: the generic extension interface
 

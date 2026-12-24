@@ -2,7 +2,7 @@
 //! block's item. It reads the DXF with CADCraft's reader ([`crate::title_blocks::dxf`]), so it is the
 //! engine's; the other title block commands are generic ([`ecad_drawing_style::title_blocks::commands`]).
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use schemars::JsonSchema;

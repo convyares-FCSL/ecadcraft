@@ -4,8 +4,8 @@
 
 #![allow(dead_code)]
 
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::{EntityKind, Handle, Space};
+use ecad_canvas::Session;
+use ecad_canvas::doc::{EntityKind, Handle, Space};
 use ecad_engine::{Mapped, PagesRef, Project, ProjectHandle};
 use ecad_model::connectivity::derive::mismatches;
 use ecad_model::{ConnectionPointId, DeviceId, Document, ItemKind, PageId, Pt, WireId};

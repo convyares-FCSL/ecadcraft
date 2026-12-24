@@ -24,8 +24,8 @@
 use ecad_text_macros::tr;
 use std::collections::{BTreeSet, HashMap};
 
-use cadcraft_ui_egui::palettes::{ExtraTool, ExtraToolGroup, ExtraToolTab};
-use ecad_engine::cad::Handle;
+use ecad_canvas::doc::Handle;
+use ecad_canvas::view::palettes::{ExtraTool, ExtraToolGroup, ExtraToolTab};
 use ecad_engine::{Mapped, Project};
 use ecad_model::{CableId, ConnectionPointId, DeviceId, ItemId, PageId, Subject, WireId};
 

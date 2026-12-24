@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::{Author, ObjectRef, Op};
 use serde_json::json;

@@ -2,8 +2,8 @@
 //! and resolves values; each click commits the command's JSON form (`showtext`).
 
 use crate::ProjectError;
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::Word;
 use ecad_model::{DeviceId, Form, PageId, RepresentationId, Subject};
 

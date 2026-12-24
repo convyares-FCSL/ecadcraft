@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::cables::commands::draw::{self as rules, SlashTarget};
 use ecad_electrical::commands::run::{Reply, Request};

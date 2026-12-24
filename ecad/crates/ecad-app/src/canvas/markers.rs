@@ -7,10 +7,10 @@
 //!
 //! None of it is an entity: it is painted over CADCraft's drawing and never reaches a plot.
 
-use cadcraft_ui_egui::canvas::Xf;
+use ecad_canvas::doc::Handle;
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::view::canvas::Xf;
 use ecad_engine::cables::draw::Painted;
-use ecad_engine::cad::Handle;
-use ecad_engine::cad::Vec2;
 use eframe::egui::{self, Pos2, Rect, Stroke, pos2, vec2};
 
 use crate::canvas::PageData;
@@ -47,7 +47,7 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::She
     let Ok(d) = t.cad.session.doc() else { return };
     let bounds = |h: &Handle| {
         let e = d.entity(*h)?;
-        let b = ecad_engine::cad::extent_bounds(d, e);
+        let b = ecad_canvas::doc::extent_bounds(d, e);
         let r = Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max));
         (r.is_finite() && r.width() >= 0.0).then_some(r)
     };

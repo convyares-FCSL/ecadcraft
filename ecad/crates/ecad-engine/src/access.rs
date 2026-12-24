@@ -2,7 +2,7 @@
 //!
 //! # Ownership and re-entry contract
 //! A [`Project`] is the owner of its page documents. The engine locks it (with `try_lock`) while it
-//! runs one of the project's [`DocumentOwner`](cadcraft_engine::ext::DocumentOwner) callbacks; the
+//! runs one of the project's [`DocumentOwner`](ecad_canvas::ext::DocumentOwner) callbacks; the
 //! adapter locks it while an ECAD command or a caller reads it. Calling an owner-aware session
 //! method (`execute`, `cmdline`, `undo`, `redo`, `doc_unsaved`, `close_needs_prompt`,
 //! `has_unsaved_work`, save or close) while the project is locked cannot succeed: the engine finds
@@ -19,7 +19,7 @@
 //!   open page drawings, bind them, echo) and none of the owner-aware methods.
 //!
 //! ```compile_fail,E0502
-//! # use cadcraft_engine::Session;
+//! # use ecad_canvas::Session;
 //! # fn f(project: &ecad_engine::ProjectHandle, s: &mut Session) {
 //! // Rejected: the session is borrowed by `read` while the closure runs.
 //! project.read(s, |p, _| s.doc_unsaved(0) == p.ledger.is_unsaved());
@@ -27,7 +27,7 @@
 //! ```
 //!
 //! ```
-//! # use cadcraft_engine::Session;
+//! # use ecad_canvas::Session;
 //! # fn f(project: &ecad_engine::ProjectHandle, s: &mut Session) -> Result<bool, ecad_engine::ProjectError> {
 //! // Take what is needed from the project, release it, then ask the session.
 //! let unsaved = project.read(s, |p, _| p.ledger.is_unsaved())?;
@@ -37,9 +37,9 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
-use cadcraft_engine::doc::{Drawing, Entity, Space};
-use cadcraft_engine::ext::OwnerRef;
-use cadcraft_engine::{DocState, Session};
+use ecad_canvas::doc::{Drawing, Entity, Space};
+use ecad_canvas::ext::OwnerRef;
+use ecad_canvas::{DocState, Session};
 use ecad_model::PageId;
 use serde_json::Value;
 
@@ -313,7 +313,7 @@ impl PagesRef<'_> {
     }
 
     /// The active document's uid and selection.
-    pub(crate) fn active(&self) -> Option<(u64, Vec<cadcraft_engine::doc::Handle>)> {
+    pub(crate) fn active(&self) -> Option<(u64, Vec<ecad_canvas::doc::Handle>)> {
         self.0.state().ok().map(|st| (st.uid, st.selection.clone()))
     }
 

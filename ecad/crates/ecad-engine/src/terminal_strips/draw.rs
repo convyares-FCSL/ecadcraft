@@ -14,8 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::FRAC_PI_2;
 
-use cadcraft_engine::doc::{EntityKind, HAlign, Text, VAlign};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{EntityKind, HAlign, Text, VAlign};
+use ecad_canvas::geom::Vec3;
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 

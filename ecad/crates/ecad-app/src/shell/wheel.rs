@@ -12,11 +12,11 @@
 
 use crate::AppError;
 use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
-use ecad_engine::cad::Input;
-use ecad_engine::cad::Vec2;
 use ecad_engine::pointer::kind::{self, Target};
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
@@ -311,7 +311,7 @@ impl crate::shell::app::App {
     }
 
     /// The symbol whose tag is drawn as `h` on the page shown.
-    pub(crate) fn symbol_of_tag(&mut self, h: ecad_engine::cad::Handle) -> Option<ecad_model::RepresentationId> {
+    pub(crate) fn symbol_of_tag(&mut self, h: ecad_canvas::doc::Handle) -> Option<ecad_model::RepresentationId> {
         let uid = self.cad.session.state().ok()?.uid;
         let p = self.project.clone()?;
         p.read(&mut self.cad.session, |p, _| p.page_of(uid).and_then(|pg| p.pages.get(&pg)).and_then(|v| v.map.tag_text_of(h)).map(|(r, _)| r))

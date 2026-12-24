@@ -175,9 +175,9 @@ fn a_page_first_opens_with_the_sheet_fitted_24_px_inside_the_canvas() {
     let main = h.state().shell.slots.map(|s| s.clear()).unwrap();
     let xf = h.state().cad.canvas.xf.unwrap();
     let d = h.state().cad.session.doc().unwrap();
-    let mut b = cadcraft_engine::geom::Bounds2::default();
+    let mut b = ecad_canvas::geom::Bounds2::default();
     for e in d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER) {
-        b = b.union(&cadcraft_engine::doc::entity_bounds(d, e, 0));
+        b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
     }
     assert!(!b.is_empty(), "the page has a frame");
     let r = Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max));
@@ -295,7 +295,7 @@ fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     // The whole window, as the app's root `Ui` (the harness keeps an 8 px margin round its own).
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

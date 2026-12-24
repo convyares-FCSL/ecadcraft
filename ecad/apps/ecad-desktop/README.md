@@ -5,7 +5,7 @@ Layer: Programs
 ## Purpose
 The ECAD desktop program. It reads the command line, sizes and places the window, times start-up,
 and runs `ecad_app::App` in an `eframe` window, hosting the craft-ui runtime CADCraft's interface runs on
-(`cadcraft_ui_egui::framework`: installed once, then its input and pass hooks each frame; ECAD's own close
+(`ecad_canvas::view::framework`: installed once, then its input and pass hooks each frame; ECAD's own close
 handling replaces the runtime's close path). What a person sees and clicks inside the window is `ecad-app`.
 
 ## Contents
@@ -17,8 +17,8 @@ handling replaces the runtime's close path). What a person sees and clicks insid
 - `startup`: start-up timing.
 
 ## Must not depend on
-Programs rules: no `cadcraft-engine` directly and no Dev crate. It uses `ecad-app`, `ecad-engine`, `ecad-file`,
-`ecad-model`, `cadcraft-ui-egui`, `eframe`, `ron`, `chrono`, and `craft-dialogs` and `craft-host` for the file pickers. It holds nothing a person sees inside the window.
+Programs rules: no `cadcraft-*` crate directly and no Dev crate. It uses `ecad-app`, `ecad-canvas`, `ecad-engine`, `ecad-file`,
+`ecad-model`, `eframe`, `ron`, `chrono`, and `craft-dialogs` and `craft-host` for the file pickers. It holds nothing a person sees inside the window.
 
 ## Key types
 `args::parse_args`, `args::Invocation`, `window`, `startup`, and `ecad_app::App`.

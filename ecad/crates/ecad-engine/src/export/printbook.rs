@@ -19,8 +19,8 @@
 use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
 
-use cadcraft_engine::doc::{Drawing, EntityStore, color::Color};
-use cadcraft_engine::geom::{Mat3, Vec2};
+use ecad_canvas::doc::{Drawing, EntityStore, color::Color};
+use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
 use serde_json::{Value, json};
@@ -339,14 +339,14 @@ impl Default for Options {
 /// # Errors
 /// No plotter installed, or the plotter's error.
 pub fn plot(scratch: &Drawing, sheets: &[Sheet], o: Options) -> Result<Vec<u8>, ProjectError> {
-    let hook = cadcraft_engine::cmd::file::io().and_then(|h| h.plot).ok_or(ProjectError::refused(NO_PLOTTER))?;
+    let hook = ecad_canvas::cmd::file::io().and_then(|h| h.plot).ok_or(ProjectError::refused(NO_PLOTTER))?;
     let pages: Vec<Value> =
         sheets.iter().map(|s| json!({ "window": [[s.lo.x, s.lo.y], [s.hi.x, s.hi.y]], "paper": s.paper, "landscape": s.landscape })).collect();
     let mut opts = json!({ "layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "lineweights": o.lineweights });
     if o.mono {
         opts["plotStyleTable"] = json!("monochrome.ctb");
     }
-    hook(scratch, &cadcraft_engine::doc::Space::Model, &opts).map_err(ProjectError::refused)
+    hook(scratch, &ecad_canvas::doc::Space::Model, &opts).map_err(ProjectError::refused)
 }
 
 /// The file of volume `i` (0-based) of `path`: `demo.pdf`, `demo-2.pdf`, …
@@ -447,7 +447,7 @@ pub fn print(
 /// # Errors
 /// The file system's error, in words.
 pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), ProjectError> {
-    cadcraft_engine::atomic_write::write_atomic_making_folders(std::path::Path::new(path), bytes)
+    ecad_canvas::atomic_write::write_atomic_making_folders(std::path::Path::new(path), bytes)
         .map_err(|e| ProjectError::refused(format!("{path}: {e}")))
 }
 
@@ -484,10 +484,10 @@ pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usiz
 /// Install CADCraft's file hooks (reading, writing and the PDF plotter) for an ECAD app, as
 /// CADCraft's own apps do. Call once at start; later calls do nothing.
 pub fn install_io() {
-    cadcraft_engine::cmd::file::set_io(cadcraft_engine::cmd::file::IoHooks {
-        read: |b, name| cadcraft_io::read(b, name).map_err(|e| e.to_string()),
-        write: |d, name| cadcraft_io::write(d, name).map_err(|e| e.to_string()),
-        plot: Some(|d, space, opts| cadcraft_io::plotter::plot(d, space, opts).map_err(|e| e.to_string())),
+    ecad_canvas::cmd::file::set_io(ecad_canvas::cmd::file::IoHooks {
+        read: |b, name| ecad_canvas::io::read(b, name).map_err(|e| e.to_string()),
+        write: |d, name| ecad_canvas::io::write(d, name).map_err(|e| e.to_string()),
+        plot: Some(|d, space, opts| ecad_canvas::io::plotter::plot(d, space, opts).map_err(|e| e.to_string())),
     });
 }
 

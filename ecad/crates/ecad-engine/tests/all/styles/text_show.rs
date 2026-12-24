@@ -3,7 +3,7 @@
 
 use crate::common::{H, id};
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_model::{DeviceId, PageId, RepresentationId, Subject};
 use serde_json::{Value, json};

@@ -20,8 +20,8 @@
 
 use std::collections::BTreeMap;
 
-use cadcraft_engine::cmd::Factory;
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::cmd::Factory;
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::dry_run::{Diff, DryRun};
 use ecad_electrical::commands::input::{params_schema, schema};
@@ -141,7 +141,7 @@ enum Held {
 /// # Errors
 /// Parameters that do not read, a project that cannot be taken, the command's refusal, or a file
 /// it returned that could not be written.
-pub(crate) fn run<P: Declared>(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
+pub(crate) fn run<P: Declared>(s: &mut Session, params: &Value) -> ecad_canvas::Result<Value> {
     crate::commands::clear_refusal(s);
     let p = crate::commands::input::read::<P::Params>(s, params)?;
     P::check(&p).map_err(|e| err(e.to_string()))?;
@@ -445,7 +445,7 @@ fn run_and_write<P: Declared>(
     let mut written = false;
     let mut unwritten = Vec::new();
     for (target, bytes) in files {
-        match cadcraft_engine::atomic_write::write_atomic_making_folders(std::path::Path::new(&target), &bytes) {
+        match ecad_canvas::atomic_write::write_atomic_making_folders(std::path::Path::new(&target), &bytes) {
             Ok(()) => written = true,
             Err(e) => unwritten.push((target, e.to_string())),
         }

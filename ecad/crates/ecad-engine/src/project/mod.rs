@@ -10,9 +10,9 @@ use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 
-use cadcraft_engine::doc::{Block, Common, Drawing, Entity, EntityKind, EntityStore, Group, Handle, Layer as CLayer, Lineweight, Text};
-use cadcraft_engine::ext::{Commit, DocumentOwner, OwnerRef, Start, Verdict};
-use cadcraft_engine::{EngineError, Session};
+use ecad_canvas::doc::{Block, Common, Drawing, Entity, EntityKind, EntityStore, Group, Handle, Layer as CLayer, Lineweight, Text};
+use ecad_canvas::ext::{Commit, DocumentOwner, OwnerRef, Start, Verdict};
+use ecad_canvas::{EngineError, Session};
 
 use crate::access::{Pages, PagesRef, ProjectHandle};
 use crate::dev::snapshot::{LiveFacts, PageInfo};
@@ -201,7 +201,7 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
         Weight::Wire => Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
         Weight::Text => Lineweight::ByLayer,
     };
-    let color = part.color.map_or(cadcraft_engine::doc::color::Color::ByLayer, cadcraft_engine::doc::color::Color::Index);
+    let color = part.color.map_or(ecad_canvas::doc::color::Color::ByLayer, ecad_canvas::doc::color::Color::Index);
     let mut e = Entity { handle, common: Common { layer: crate::cables::views::LAYER.into(), lineweight, color, ..Common::default() }, kind };
     if matches!(part.shape, Shape::Text { .. }) {
         draw.apply(&mut e, text_kind);
@@ -245,7 +245,7 @@ pub(crate) fn device_reference_entity(
         e.common.lineweight = Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT);
     }
     if let Some(aci) = part.aci {
-        e.common.color = cadcraft_engine::doc::color::Color::Index(aci);
+        e.common.color = ecad_canvas::doc::color::Color::Index(aci);
     }
     e
 }
@@ -287,12 +287,12 @@ pub(crate) fn base_drawing() -> Drawing {
     if d.layer(MARKER_LAYER).is_none() {
         let mut l = CLayer::new(MARKER_LAYER);
         l.plot = false;
-        l.color = cadcraft_engine::doc::color::Color::Index(8);
+        l.color = ecad_canvas::doc::color::Color::Index(8);
         d.layers.push(l);
     }
     // The starter symbols' terminals lie on a 5 mm grid (`ecad.symbol-grid`): snap
     // and grid spacing of an ECAD page follow it.
-    let grid = cadcraft_engine::doc::HVal::Point(cadcraft_engine::geom::Vec3::new(
+    let grid = ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::new(
         ecad_electrical::symbols::SYMBOL_GRID_MM,
         ecad_electrical::symbols::SYMBOL_GRID_MM,
         0.0,
@@ -300,7 +300,7 @@ pub(crate) fn base_drawing() -> Drawing {
     d.header.set("SNAPUNIT", grid.clone());
     d.header.set("GRIDUNIT", grid);
     // An ECAD page has no user coordinate system to show: no UCS icon (UCSICON off).
-    d.header.set("UCSICON", cadcraft_engine::doc::HVal::Int(0));
+    d.header.set("UCSICON", ecad_canvas::doc::HVal::Int(0));
     d
 }
 
@@ -317,7 +317,7 @@ fn placeholder_drawing() -> Drawing {
     // The built-in `Free` text style; the page could not be read.
     let free = ecad_drawing_style::text::text_style(&ecad_model::Document::default(), ecad_model::look::TextKind::Free);
     let text = Text {
-        insert: cadcraft_engine::geom::Vec3::new(0.0, 0.0, 0.0),
+        insert: ecad_canvas::geom::Vec3::new(0.0, 0.0, 0.0),
         align_pt: None,
         height: free.height,
         value: PLACEHOLDER_TEXT.into(),
@@ -435,7 +435,7 @@ pub(crate) fn project_page_kept(
     }
     if d.layer(ecad_electrical::wires::LABEL_LAYER).is_none() {
         let mut l = CLayer::new(ecad_electrical::wires::LABEL_LAYER);
-        l.color = cadcraft_engine::doc::color::Color::Index(ecad_electrical::wires::LABEL_ACI);
+        l.color = ecad_canvas::doc::color::Color::Index(ecad_electrical::wires::LABEL_ACI);
         d.layers.push(l);
     }
     if d.layer(ecad_electrical::pages::frames::LAYER).is_none() {
@@ -486,7 +486,7 @@ pub(crate) fn project_page_kept(
         let mut b = Block::new(&name);
         for g in &def.graphics {
             let h = d.new_handle();
-            let common = cadcraft_engine::doc::Common { layer: "0".into(), color: cadcraft_engine::doc::color::Color::ByBlock, ..Default::default() };
+            let common = ecad_canvas::doc::Common { layer: "0".into(), color: ecad_canvas::doc::color::Color::ByBlock, ..Default::default() };
             b.entities.push(Entity { handle: h, common, kind: kind_for_primitive(g) });
         }
         for t in &def.connection_points {
@@ -1014,7 +1014,7 @@ impl Project {
                 st.title = title.clone();
                 st.selection.clear();
                 st.previous_selection.clear();
-                st.space = cadcraft_engine::doc::Space::Model;
+                st.space = ecad_canvas::doc::Space::Model;
                 st.mspace = None;
                 st.view_history.clear();
                 st.undo.clear();
@@ -1218,7 +1218,7 @@ impl Project {
     }
 
     /// Positions of attached route ends that follow the dragged terminals (drag preview, M2).
-    fn following_routes(&self, page: PageId, moved: &dyn Fn(ConnectionPointId) -> Option<Pt>) -> Vec<cadcraft_engine::doc::EntityKind> {
+    fn following_routes(&self, page: PageId, moved: &dyn Fn(ConnectionPointId) -> Option<Pt>) -> Vec<ecad_canvas::doc::EntityKind> {
         let doc = self.ledger.document();
         let mut out = Vec::new();
         for r in doc.routes_on(page) {
@@ -1245,6 +1245,6 @@ impl Project {
 }
 
 /// A piece of a broken core line as drawn: an open polyline.
-fn piece_kind(vertices: Vec<ecad_model::Pt>) -> cadcraft_engine::doc::EntityKind {
+fn piece_kind(vertices: Vec<ecad_model::Pt>) -> ecad_canvas::doc::EntityKind {
     kind_for_primitive(&ecad_model::Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT })
 }

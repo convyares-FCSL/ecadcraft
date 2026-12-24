@@ -23,7 +23,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use cadcraft_ui_egui::i18n;
+use ecad_canvas::view::i18n;
 use ecad_electrical::checks::{Sentence, Tongue};
 use serde_json::Value;
 

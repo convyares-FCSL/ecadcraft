@@ -3,7 +3,7 @@
 //! the tag; undo takes it back; deleting the second symbol drops it from the link in the same step, and undo brings
 //! both back.
 
-use cadcraft_engine::Input;
+use ecad_canvas::Input;
 use ecad_electrical::devices::commands::symbol_links::LAYER;
 use ecad_model::{DeviceId, RepresentationId};
 use serde_json::{Value, json};
@@ -35,7 +35,7 @@ fn links(h: &mut H, c: DeviceId) -> usize {
 }
 
 /// The drawn handle of symbol `r`'s first item.
-fn handle_of(h: &mut H, r: RepresentationId) -> cadcraft_engine::doc::Handle {
+fn handle_of(h: &mut H, r: RepresentationId) -> ecad_canvas::doc::Handle {
     let (page, item) = {
         let d = doc(h);
         (d.representations()[&r].page, d.representations()[&r].items[0])

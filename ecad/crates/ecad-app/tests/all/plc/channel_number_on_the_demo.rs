@@ -15,7 +15,7 @@ fn drawn(h: &mut H, page: ecad_model::PageId) -> Vec<String> {
     d.model
         .iter()
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
         })
         .collect()

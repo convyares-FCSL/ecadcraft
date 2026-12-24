@@ -7,9 +7,9 @@
 //! another" as the other answer.
 
 use crate::ProjectError;
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
 
@@ -741,7 +741,7 @@ impl Interactive for Place {
             };
             for (_, value, p, h, ha, va) in ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes) {
                 let (ha, va) = (crate::convert::engine_halign(ha), crate::convert::engine_valign(va));
-                let e = crate::devices::draw::text_entity_with(&value, p, h, ha, va, cadcraft_engine::doc::Handle(0), "0");
+                let e = crate::devices::draw::text_entity_with(&value, p, h, ha, va, ecad_canvas::doc::Handle(0), "0");
                 out.push(preview_entity(s, e.kind, CONNECTION_POINT_ACI));
             }
         }
@@ -755,7 +755,7 @@ const NOT_A_DEVICE: &str = "That is not a device.";
 const NOTHING_THERE: &str = "Nothing there. Click a device.";
 
 /// The device an object names: any item, tag text, terminal label or marker of a component.
-fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, ProjectError> {
+fn device_of(s: &Session, h: ecad_canvas::doc::Handle) -> Result<DeviceId, ProjectError> {
     read(s, |p, page| {
         let map = &p.pages.get(&page).ok_or(ProjectError::refused(NOTHING_THERE))?.map;
         let doc = p.ledger.document();

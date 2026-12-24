@@ -21,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_model::{CableId, DeviceId, Document, PageId, Pt, Subject, WireId};
 use serde_json::{Value, json};
 

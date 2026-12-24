@@ -18,10 +18,10 @@
 use crate::common::pts;
 use crate::common::{H, id};
 use crate::common::{reopen, tmp_dir};
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::doc::Lineweight;
-use cadcraft_engine::doc::color::Color;
-use cadcraft_engine::doc::color::Rgb;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::doc::Lineweight;
+use ecad_canvas::doc::color::Color;
+use ecad_canvas::doc::color::Rgb;
 use ecad_electrical::styles;
 use ecad_model::Author;
 use ecad_model::Transaction;
@@ -220,7 +220,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
     h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "continuous", "line_weight": 0.5}})).unwrap();
     let b = boxes(&mut h);
     assert_eq!(b.first().map(|b| b.0.as_str()), Some("CONTINUOUS"), "{b:?}");
-    assert_eq!(b.first().map(|b| b.1), Some(cadcraft_engine::doc::Lineweight::Mm100(50)));
+    assert_eq!(b.first().map(|b| b.1), Some(ecad_canvas::doc::Lineweight::Mm100(50)));
     // The page still verifies (a reopened page is not unavailable).
     let ok = h.pv(|p, pg| {
         let d = pg.drawing_of(p, page).unwrap();
@@ -483,7 +483,7 @@ fn mono_prints_wires_in_ink_and_colour_prints_their_line_colours() {
     assert_eq!(colour.model.iter().filter(|e| matches!(e.common.color, Color::True(_))).count(), 1, "only the 24V wire (power is ink)");
     // The heavier power line prints in mono too (weight is not colour). The frame border has the
     // same weight, so the line is found by where it runs.
-    assert!(mono.model.iter().any(|e| e.common.lineweight == cadcraft_engine::doc::Lineweight::Mm100(35)
+    assert!(mono.model.iter().any(|e| e.common.lineweight == ecad_canvas::doc::Lineweight::Mm100(35)
         && matches!(&e.kind, EntityKind::LwPolyline(l) if l.vertices.iter().all(|v| (v.p.y - 170.0).abs() < 1e-9))));
 }
 
@@ -621,7 +621,7 @@ pub(crate) fn code_colour(code: &str) -> Color {
 pub(crate) const INK: Color = Color::Index(7);
 
 /// The text entities on `page` whose value is `text`.
-pub(crate) fn texts_on(h: &mut H, page: PageId, text: &str) -> Vec<std::sync::Arc<cadcraft_engine::doc::Entity>> {
+pub(crate) fn texts_on(h: &mut H, page: PageId, text: &str) -> Vec<std::sync::Arc<ecad_canvas::doc::Entity>> {
     h.pv(|p, pg| pg.entities_of(p, page)).into_iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == text)).collect()
 }
 
@@ -1086,7 +1086,7 @@ fn tag_colour_and_height_in_one_transaction() {
     let d = h.doc();
     let fan = Default::default();
     let (colour, _) = printbook::build_in(&d, &[page], &fan, 0.01, None, false, true).unwrap();
-    let tags = |m: &cadcraft_engine::doc::Drawing| {
+    let tags = |m: &ecad_canvas::doc::Drawing| {
         m.model.iter().filter(|e| matches!(&e.kind, EntityKind::Text(x) if x.value == t)).map(|e| e.common.color).collect::<Vec<_>>()
     };
     assert!(tags(&colour).iter().all(|c| *c == red) && !tags(&colour).is_empty(), "red in colour print");

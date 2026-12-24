@@ -454,7 +454,7 @@ fn a_go_to_keeps_its_view_on_a_page_seen_before() {
     let rep = doc(&mut h).representations_of(ecad_model::Subject::Device(coil)).next().unwrap().0;
     // Page 2 seen far from the coil, then page 1.
     let mut far = h.state().cad.session.state().unwrap().view();
-    far.center = cadcraft_engine::geom::Vec2::new(5000.0, 5000.0);
+    far.center = ecad_canvas::geom::Vec2::new(5000.0, 5000.0);
     h.state_mut().cad.session.state_mut().unwrap().set_view(far);
     h.run_steps(2);
     h.state_mut().panel_action(project_panel::Action::Open(p1));

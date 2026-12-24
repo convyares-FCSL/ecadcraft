@@ -18,19 +18,22 @@ How the guards are written:
 ## Layers
 
 `layers.rs`. The crate map: the layer table (`TABLE`), the order inside Core (`CORE_ORDER`), what the UI kit may
-use (`UIKIT_ALLOWED`), the CADCraft crates the Engine may use (`ENGINE_CADCRAFT`), and the source checks that go
+use (`UIKIT_ALLOWED`), which crates may use the Canvas's view (`VIEW_OK`), and the source checks that go
 with them. [`architecture.md`](architecture.md#the-layers) gives the rules in full. It prevents:
 
 - **A crate outside the map.** A workspace member not in `TABLE` fails; a crate is under `ecad/dev/` exactly when
   it is Dev.
-- **A dependency on the wrong layer.** Core using CADCraft, a UI toolkit, the UI kit, the Engine or anything
-  above; a Core crate using one later in `CORE_ORDER` (a cycle); the Engine using a UI crate or another
-  `cadcraft-*` crate; the UI kit using anything but `egui`, `epaint`, `egui_extras` and `ecad-model`; App or
-  Programs using `cadcraft-engine`. A dev-dependency is held to the layer order only: no crate depends on a layer
+- **A dependency on the wrong layer.** Core using the Canvas, a UI toolkit, the UI kit, the Engine or anything
+  above; a Core crate using one later in `CORE_ORDER` (a cycle); the Engine using a UI crate or
+  the Canvas's view; the Canvas using another ECAD crate, or a UI toolkit outside its `view` feature; the UI kit using anything but `egui`, `epaint`, `egui_extras` and `ecad-model`;
+  `ecad-mcp` using the Canvas's view. A dev-dependency is held to the layer order only: no crate depends on a layer
   above it, not even in tests.
-- **The engine reached around `ecad-engine`.** App and Programs sources may not name `cadcraft_engine`, because
-  `cadcraft-ui-egui` and `cadcraft-mcp` could hand engine types through; they use `ecad_engine::cad`.
-  `ecad-electrical`'s sources may not name any `cadcraft_` path.
+- **CADCraft reached around `ecad-canvas`.** No other crate depends on a `cadcraft-*` crate, names a `cadcraft_` path
+  or builds one of CADCraft's files, tests included. The doorway hands names on one by one, never by a glob, and their
+  number is fixed (`APPROVED_NAMES` in `canvas_guards.rs`): lower it when the list shrinks, raise it only in review.
+- **A window where there is none.** The Engine's sources may not name the Canvas's view or agent server, nor
+  `ecad-mcp`'s its view, because a workspace build turns the view on for every crate. `ecad-electrical`'s sources may
+  name no drawing crate.
 - **OS access in Core, the engine and the app.** Core crates other than `ecad-store` may not reach the file system
   (`std::fs`, and a path's own `is_file()`, `exists()`, `metadata()` and the like), environment, processes, network,
   clock or OS randomness (`CORE_OS`), or depend on a crate that finds the user's folders

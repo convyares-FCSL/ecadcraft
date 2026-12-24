@@ -2,9 +2,9 @@
 //! every ECAD form they only collect and resolve values; each commit runs the command's JSON form
 //! (`accessory`, `jumper`).
 
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::{ConnectionPointId, DeviceId, Pt};
 use serde_json::{Value, json};
 

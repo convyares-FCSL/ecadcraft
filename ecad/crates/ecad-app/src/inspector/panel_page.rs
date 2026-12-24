@@ -16,8 +16,8 @@
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_canvas::doc::Handle;
 use ecad_electrical::panel::fill::Fill;
-use ecad_engine::cad::Handle;
 use ecad_model::Word;
 use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, RailProfile, Scale, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;

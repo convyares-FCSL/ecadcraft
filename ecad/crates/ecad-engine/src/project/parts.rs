@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use cadcraft_engine::doc::Drawing;
+use ecad_canvas::doc::Drawing;
 use ecad_model::{Author, CableId, PageId, Pt};
 
 use super::{Change, MemoryStore, Persistence};
@@ -55,7 +55,7 @@ pub struct Display {
     /// The page shown in the page window, if any.
     pub(super) active: Option<PageId>,
     /// Each page's views as the user left them.
-    pub(super) page_views: HashMap<PageId, Vec<(cadcraft_engine::doc::Space, cadcraft_engine::View)>>,
+    pub(super) page_views: HashMap<PageId, Vec<(ecad_canvas::doc::Space, ecad_canvas::View)>>,
     /// The sheet (0-based) each generated page of several sheets shows in the page window; the
     /// first when not set. Display only, like the views; clamped to the page's sheets when drawn.
     pub(super) sheets: HashMap<PageId, usize>,

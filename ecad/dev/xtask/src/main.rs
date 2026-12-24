@@ -50,6 +50,7 @@ use readme_shots::{exe, release_dir};
 use ui_style::*;
 
 mod bench_gate;
+mod canvas_guards;
 mod clean;
 mod drawn_text;
 mod engine_guards;
@@ -199,6 +200,7 @@ fn layers() -> Result<(), String> {
     let mut v = layer_violations(&meta)?;
     v.extend(source_violations(&meta)?);
     v.extend(path_violations(&meta)?);
+    v.extend(canvas_guards::canvas_violations(&meta)?);
     v.extend(dependency_rule_violations(&meta)?);
     v.extend(os_violations(&meta)?);
     v.extend(readme_violations(&meta)?);
@@ -590,7 +592,8 @@ mod tests {
             {"name": "mystery", "dependencies": []}
         ], "workspace_root": ""});
         let v = layer_violations(&meta).unwrap();
-        assert_eq!(v.len(), 3, "{v:?}");
+        // In the store's tests too: only the Canvas may.
+        assert_eq!(v.len(), 5, "{v:?}");
     }
 
     /// A product crate may depend on a `dev/` crate only
@@ -704,6 +707,7 @@ mod tests {
         assert_eq!(layer_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(source_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(path_violations(&meta).unwrap(), Vec::<String>::new());
+        assert_eq!(canvas_guards::canvas_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(dependency_rule_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(os_violations(&meta).unwrap(), Vec::<String>::new());
         assert_eq!(readme_violations(&meta).unwrap(), Vec::<String>::new());
@@ -811,7 +815,7 @@ mod tests {
                 "ecad-store"
             ]
         );
-        assert_eq!(pick("crates/engine/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
+        assert_eq!(pick("crates/engine/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("ecad/docs/user/quick-start.md").is_empty());
         // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-mcp"]);
@@ -989,23 +993,24 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// App and Programs sources name no `cadcraft_engine` path, ecad-electrical's
-    /// no `cadcraft_` path; comments and longer names do not count, and other layers are free.
+    /// The Engine's sources name no view and no agent server, `ecad-mcp`'s no view, ecad-electrical's no drawing
+    /// crate at all; comments and longer names do not count, and the app and the desktop program are free.
     #[test]
     fn forbidden_paths_are_found_in_app_programs_and_the_rules() {
         let rows: &[(&str, &str, usize)] = &[
-            ("ecad-app", "use cadcraft_engine::Document;", 1),
-            ("ecad-desktop", "fn f(e: &cadcraft_engine::Entity) {}", 1),
-            ("ecad-mcp", "use cadcraft_engine as e;", 1),
-            ("ecad-mcp", "use ecad_engine::cad::Entity;", 0),
-            ("ecad-app", "// cadcraft_engine::Document in a comment", 0),
-            ("ecad-app", "use cadcraft_ui_egui::App;", 0),
+            ("ecad-engine", "use ecad_canvas::view::CadApp;", 1),
+            ("ecad-engine", "fn f(b: &ecad_canvas::mcp::Backend) {}", 1),
+            ("ecad-mcp", "use ecad_canvas::view::CadApp;", 1),
+            ("ecad-mcp", "use ecad_canvas::mcp::Server;", 0),
+            ("ecad-engine", "// ecad_canvas::view::CadApp in a comment", 0),
+            ("ecad-app", "use ecad_canvas::view::CadApp;", 0),
+            ("ecad-desktop", "use ecad_canvas::view::CadApp;", 0),
+            ("ecad-electrical", "use ecad_canvas::doc::Entity;", 1),
             ("ecad-electrical", "use cadcraft_io::dxf;", 1),
             ("ecad-electrical", "let m = ecad_engine_like::x();", 0),
             ("ecad-electrical", "use ecad_model::Document; // not cadcraft_engine", 0),
-            ("ecad-model", "use cadcraft_engine::Document;", 0),
-            ("ecad-engine", "use cadcraft_engine::Document;", 0),
-            ("ecad-bench", "use cadcraft_engine::Document;", 0),
+            ("ecad-engine", "use ecad_canvas::doc::Entity;", 0),
+            ("ecad-bench", "use ecad_canvas::doc::Entity;", 0),
         ];
         for (krate, text, n) in rows {
             let class = class_of(krate).unwrap();
@@ -1111,35 +1116,69 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
-    /// App and Programs reach the engine only through ecad-engine; App may
-    /// dev-depend on a program (ecad-app's tests use ecad-desktop's startup), never depend on one.
+    /// Only the Canvas depends on CADCraft, in tests too; the app and the programs keep to the layer order.
     #[test]
-    fn app_and_programs_do_not_use_the_engine_directly() {
+    fn only_the_canvas_uses_cadcraft() {
         let rows: &[(&str, &str, Value, usize, &str)] = &[
             ("ecad-mcp", "cadcraft-engine", Value::Null, 1, "a program on the engine"),
             ("ecad-app", "cadcraft-engine", Value::Null, 1, "the app on the engine"),
-            ("ecad-app", "cadcraft-engine", "dev".into(), 0, "the app's tests on the engine"),
+            ("ecad-app", "cadcraft-engine", "dev".into(), 1, "the app's tests on the engine"),
+            ("ecad-app", "ecad-canvas", Value::Null, 0, "the app on the Canvas"),
+            ("ecad-canvas", "cadcraft-engine", Value::Null, 0, "the Canvas on the engine"),
+            ("ecad-canvas", "cadcraft-io", Value::Null, 0, "the Canvas on CADCraft's io"),
+            ("ecad-canvas", "ecad-model", Value::Null, 1, "the Canvas on Core"),
+            ("ecad-canvas", "ecad-engine", Value::Null, 1, "the Canvas on the Engine"),
+            ("ecad-model", "ecad-canvas", Value::Null, 1, "Core on the Canvas"),
+            ("ecad-model", "ecad-canvas", "dev".into(), 1, "Core's tests on the Canvas"),
+            ("ecad-widgets", "ecad-canvas", Value::Null, 1, "the UI kit on the Canvas"),
             ("ecad-app", "ecad-desktop", Value::Null, 1, "the app on a program"),
             ("ecad-app", "ecad-desktop", "dev".into(), 1, "the app's tests on a program"),
-            ("ecad-app", "cadcraft-ui-egui", Value::Null, 0, "the app on CADCraft's window"),
+            ("ecad-app", "cadcraft-ui-egui", Value::Null, 1, "the app on CADCraft's window"),
             ("ecad-desktop", "ecad-app", Value::Null, 0, "a program on the app"),
             ("ecad-mcp", "ecad-desktop", Value::Null, 0, "a program on another program"),
-            ("ecad-mcp", "cadcraft-mcp", Value::Null, 0, "a program on CADCraft's MCP"),
-            ("ecad-engine", "cadcraft-engine", Value::Null, 0, "the Engine on the engine"),
-            ("ecad-engine", "cadcraft-io", Value::Null, 0, "the Engine on CADCraft's io"),
+            ("ecad-mcp", "cadcraft-mcp", Value::Null, 1, "a program on CADCraft's MCP"),
+            ("ecad-engine", "ecad-canvas", Value::Null, 0, "the Engine on the Canvas"),
+            ("ecad-engine", "cadcraft-engine", Value::Null, 1, "the Engine on the engine"),
+            ("ecad-engine", "cadcraft-io", Value::Null, 1, "the Engine on CADCraft's io"),
             ("ecad-engine", "cadcraft-ui-egui", Value::Null, 1, "the Engine on CADCraft's window"),
             ("ecad-engine", "cadcraft-fonts", Value::Null, 1, "the Engine on another CADCraft crate"),
-            ("ecad-engine", "cadcraft-ui-egui", "dev".into(), 0, "the Engine's tests on CADCraft's window"),
+            ("ecad-engine", "cadcraft-ui-egui", "dev".into(), 1, "the Engine's tests on CADCraft's window"),
             ("ecad-engine", "ecad-app", Value::Null, 1, "the Engine on the app"),
             ("ecad-engine", "ecad-mcp", Value::Null, 1, "the Engine on a program"),
             ("ecad-electrical", "ecad-engine", Value::Null, 1, "Core on the Engine"),
             ("ecad-model", "ecad-app", Value::Null, 1, "Core on the app"),
             ("ecad-model", "ecad-mcp", Value::Null, 1, "Core on a program"),
-            ("ecad-xtask", "cadcraft-engine", Value::Null, 0, "xtask on the engine"),
+            ("ecad-xtask", "cadcraft-engine", Value::Null, 1, "xtask on the engine"),
+            ("ecad-bench", "cadcraft-engine", Value::Null, 1, "the benchmark on the engine"),
         ];
         for (krate, dep, kind, n, what) in rows {
-            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if *krate == "ecad-xtask" { "/dev/xtask/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
+            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if matches!(*krate, "ecad-xtask" | "ecad-bench") { "/dev/x/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
             assert_eq!(layer_violations(&meta).unwrap().len(), *n, "{what}: {krate} -> {dep}");
+        }
+    }
+
+    /// The window comes only through the Canvas's `view` feature: the Canvas takes a UI toolkit as an optional
+    /// dependency of that feature, and only the app and the desktop program turn it on (and tests).
+    #[test]
+    fn the_window_comes_only_through_the_canvas_view() {
+        let on = |krate: &str, kind: Value| serde_json::json!({"name": krate, "dependencies": [{"name": "ecad-canvas", "kind": kind, "features": ["view"]}]});
+        let canvas = |optional: bool, features: Value| serde_json::json!({"name": "ecad-canvas", "dependencies": [{"name": "cadcraft-ui-egui", "kind": null, "optional": optional}], "features": features});
+        let by_view = serde_json::json!({"view": ["dep:cadcraft-ui-egui"]});
+        let rows: Vec<(Value, usize, &str)> = vec![
+            (on("ecad-app", Value::Null), 0, "the app"),
+            (on("ecad-desktop", Value::Null), 0, "the desktop program"),
+            (on("ecad-mcp", Value::Null), 1, "the MCP server"),
+            (on("ecad-mcp", "dev".into()), 0, "the MCP server's tests"),
+            (on("ecad-engine", Value::Null), 1, "the engine"),
+            (on("ecad-engine", "dev".into()), 0, "the engine's tests"),
+            (canvas(true, by_view.clone()), 0, "optional, by view"),
+            (canvas(false, by_view), 1, "always there"),
+            (canvas(true, serde_json::json!({"view": ["dep:cadcraft-ui-egui"], "more": ["dep:cadcraft-ui-egui"]})), 1, "by another feature too"),
+            (canvas(true, serde_json::json!({"default": ["view"], "view": ["dep:cadcraft-ui-egui"]})), 1, "on by default"),
+        ];
+        for (package, n, what) in rows {
+            let meta = serde_json::json!({"packages": [package], "workspace_root": ""});
+            assert_eq!(layer_violations(&meta).unwrap().len(), n, "{what}");
         }
     }
 

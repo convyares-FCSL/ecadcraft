@@ -13,7 +13,7 @@
 //! - [`access`]: the per-user agent access preference.
 //! - [`session`]: `agentsession`, the person's controls of the agent session the window shows.
 //!
-//! Excluded: the MCP protocol and its server (`ecad-mcp`, over `cadcraft-mcp`), the bridge's
+//! Excluded: the MCP protocol and its server (`ecad-mcp`, over `ecad_canvas::mcp`), the bridge's
 //! transport, launching the window, and anything a host shows.
 
 pub mod access;

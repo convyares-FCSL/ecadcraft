@@ -22,14 +22,14 @@
 
 use crate::common;
 use crate::common::close_all;
-use cadcraft_engine::Input;
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::Drawing;
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::doc::color::Color as CColor;
-use cadcraft_engine::ext::MarkShape;
-use cadcraft_engine::geom::Vec2;
 use common::{H, id};
+use ecad_canvas::Input;
+use ecad_canvas::Session;
+use ecad_canvas::doc::Drawing;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::doc::color::Color as CColor;
+use ecad_canvas::ext::MarkShape;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::references::cables::diagnostics;
 use ecad_electrical::references::cables::markers_on_page;
 use ecad_electrical::references::cables::plan_continue;
@@ -1177,7 +1177,7 @@ fn undo_from_another_page_brings_the_page_of_the_edit_to_the_front() {
     let mut r = paired();
     r.h.activate(r.field);
     let doc = r.h.doc();
-    let keep: Vec<cadcraft_engine::doc::Handle> = doc
+    let keep: Vec<ecad_canvas::doc::Handle> = doc
         .representations()
         .values()
         .filter(|x| x.page == r.field && matches!(x.subject, Subject::Device(_)))
@@ -1769,7 +1769,7 @@ fn erasing_the_other_end_orphans_this_one_and_undo_redo_round_trip() {
     let sid = ref_on(&mut r.h, r.supply).unwrap();
     let text = r.h.p(|p| p.pages[&r.supply].map.ref_text(sid)).unwrap();
     let e = r.h.pv(|p, pg| pg.entities_of(p, r.supply)).into_iter().find(|e| e.handle == text).unwrap();
-    assert_eq!(format!("{:?}", e.common.color), format!("{:?}", cadcraft_engine::doc::color::Color::Index(1)), "red text");
+    assert_eq!(format!("{:?}", e.common.color), format!("{:?}", ecad_canvas::doc::color::Color::Index(1)), "red text");
     assert_eq!(diagnostics(&orphaned), vec!["Orphan: cable -C01 on page 1 (?)".to_string()]);
     // The wires and their attachments stay: only the reference went.
     assert_eq!(orphaned.wires(), linked.wires());

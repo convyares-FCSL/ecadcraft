@@ -23,8 +23,8 @@
 
 use crate::common;
 use crate::common::close_all;
-use cadcraft_engine::Session;
 use common::{H, id, pts};
+use ecad_canvas::Session;
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::project::Mapped;
 use ecad_engine::{Persistence, ProjectHandle};

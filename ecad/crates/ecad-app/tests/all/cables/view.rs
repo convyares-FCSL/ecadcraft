@@ -19,7 +19,7 @@
 
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, Tmp, click, pointer_to};
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::geom::Vec2;
 use ecad_engine::cables::views::{self};
 use eframe::egui::{self, Key, Pos2};
 use egui_kittest::Harness;
@@ -281,7 +281,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = cadcraft_ui_egui::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
+    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
     assert_eq!(r["ok"], true, "{r}");
     Some(image)
 }

@@ -1,6 +1,6 @@
 //! ecad-mcp: ECAD over the Model Context Protocol, headless.
 //!
-//! It composes CADCraft's MCP server (`cadcraft-mcp`) from ECAD's side, with no upstream change:
+//! It composes CADCraft's MCP server (`ecad_canvas::mcp`) from ECAD's side, with no upstream change:
 //! one headless CADCraft session with the ECAD commands installed and one ECAD project open, as
 //! the desktop app does. On top of CADCraft's server it adds:
 //!
@@ -38,9 +38,9 @@ use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
 
-use cadcraft_mcp::{Backend, Headless, Server};
+use ecad_canvas::Session;
+use ecad_canvas::mcp::{Backend, Headless, Server};
 use ecad_engine::agent::{CADCRAFT_TOOLS, MAX_BATCH, MAX_REQUEST_BYTES, UNNAMED_AGENT, agent_name, gate, not_offered, tools};
-use ecad_engine::cad::Session;
 use ecad_engine::{Persistence, Project, ProjectHandle};
 use ecad_model::Author;
 use serde_json::{Value, json};
@@ -310,7 +310,7 @@ fn install() -> Result<(), String> {
     ecad_engine::install();
     // `printbook` plots through CADCraft's PDF plotter.
     ecad_engine::export::printbook::install_io();
-    if ecad_engine::cad::find_command("wire").is_none() {
+    if ecad_canvas::find_command("wire").is_none() {
         return Err("the ECAD commands could not be installed (the command list was built first)".into());
     }
     Ok(())

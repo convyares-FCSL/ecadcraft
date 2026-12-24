@@ -5,8 +5,8 @@
 //! Excludes: reading the parameters ([`ecad_electrical::commands::input`]) and generic commands
 //! ([`crate::generic`]).
 
-use cadcraft_engine::Session;
-use cadcraft_engine::cmd::Run;
+use ecad_canvas::Session;
+use ecad_canvas::cmd::Run;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{params_schema, parse, schema};
 use ecad_electrical::commands::names::resolved;
@@ -35,7 +35,7 @@ pub(crate) trait Command: Request {
 ///
 /// # Errors
 /// Parameters that do not read, or a name the project does not have, in words.
-pub(crate) fn read<P: DeserializeOwned + JsonSchema>(s: &Session, params: &Value) -> cadcraft_engine::Result<P> {
+pub(crate) fn read<P: DeserializeOwned + JsonSchema>(s: &Session, params: &Value) -> ecad_canvas::Result<P> {
     // Names are looked for only when the parameters do not read as they are.
     let refused = match parse::<P>(params) {
         Ok(p) => return Ok(p),
@@ -57,7 +57,7 @@ pub(crate) fn read<P: DeserializeOwned + JsonSchema>(s: &Session, params: &Value
 ///
 /// # Errors
 /// Parameters that do not read ([`parse`]), or the command's own refusal, in words.
-pub(crate) fn typed<C: Command>(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
+pub(crate) fn typed<C: Command>(s: &mut Session, params: &Value) -> ecad_canvas::Result<Value> {
     super::clear_refusal(s);
     let p = read::<C::Params>(s, params)?;
     let reply = C::run(p, s).map_err(|e| super::refusal(s, e))?;

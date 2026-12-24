@@ -432,7 +432,7 @@ fn the_slash_tool_picks_a_cable_by_its_cable_keyword() {
     h.cmdline("Cable");
     h.cmdline("-W01");
     h.cmdline("-5,25");
-    let _ = h.s.input(cadcraft_engine::Input::Cancel);
+    let _ = h.s.input(ecad_canvas::Input::Cancel);
     assert_eq!(h.head(), head, "Esc writes nothing");
     h.cmdline("cableslash");
     h.cmdline("Cable");
@@ -1465,7 +1465,7 @@ fn esc_after_picking_writes_nothing_and_a_cable_slashed_here_is_refused_at_the_p
     let head = h.head();
     let before = h.doc();
     typed(&mut h, &["cableslash", "Cable", "-W05", "-5,25"]);
-    h.s.input(cadcraft_engine::Input::Cancel).unwrap();
+    h.s.input(ecad_canvas::Input::Cancel).unwrap();
     assert!(h.s.running.is_none());
     assert_eq!(h.head(), head, "Esc writes nothing");
     assert!(h.doc() == before);
@@ -1475,7 +1475,7 @@ fn esc_after_picking_writes_nothing_and_a_cable_slashed_here_is_refused_at_the_p
     h.cmdline("cableslash");
     h.cmdline("Cable");
     let r = h.s.cmdline("-W05");
-    let _ = h.s.input(cadcraft_engine::Input::Cancel);
+    let _ = h.s.input(ecad_canvas::Input::Cancel);
     assert_eq!(h.head(), head, "nothing written: {r:?}");
 }
 
@@ -1490,7 +1490,7 @@ fn more_wires_than_free_cores_at_the_tool_is_refused_and_writes_nothing() {
     h.cmdline("-W05");
     h.cmdline("-5,25");
     let _ = h.s.cmdline("35,25");
-    let _ = h.s.input(cadcraft_engine::Input::Cancel);
+    let _ = h.s.input(ecad_canvas::Input::Cancel);
     assert_eq!(h.head(), head, "refused: nothing written");
 }
 

@@ -78,7 +78,7 @@ fn row(h: &H, tag: &str) -> Pos2 {
 /// What the tool shows at the cursor: how many drawn pieces, and the prompt that says what the click makes.
 fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
     let s = &h.state().cad.session;
-    let at = cadcraft_engine::geom::Vec2::new(x, y);
+    let at = ecad_canvas::geom::Vec2::new(x, y);
     let n = s.running.as_ref().map_or(0, |r| r.machine.preview(s, at).len() + r.machine.preview_objects(s, at).len());
     (n, prompt(h))
 }

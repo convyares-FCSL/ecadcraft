@@ -5,7 +5,7 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
 use ecad_model::look::TextKind;
 use ecad_model::{PageId, PanelItemId};
@@ -155,7 +155,7 @@ fn a_tag_too_wide_for_its_footprint_is_written_above_it() {
     let mut above = 0;
     for f in ecad_electrical::panel::footprints(&d, d.enclosures().keys().copied().next().unwrap()) {
         let tag = ecad_electrical::devices::tags::tag_words(&d, f.device);
-        let tags: Vec<&cadcraft_engine::doc::Text> = cut
+        let tags: Vec<&ecad_canvas::doc::Text> = cut
             .iter()
             .filter(|p| p.of == PanelObject::Footprint(f.rep) && p.text == Some(TextKind::Tag))
             .filter_map(|p| match &p.kind {

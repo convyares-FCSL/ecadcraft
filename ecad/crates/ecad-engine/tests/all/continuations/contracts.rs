@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::common::{H, id};
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::project::Mapped;
 use ecad_model::{AidId, DeviceId, ObjectRef, PageId, Pt, RepresentationId, Subject};
 use serde_json::{Value, json};
@@ -517,7 +517,7 @@ fn references_on_a_name_of(m: usize) {
 /// An arrow's other-end text is drawn in Ink 2 of the sheet, not in a cable colour; its caption and bracket in ink (ByLayer).
 #[test]
 fn the_reference_text_is_ink_2_and_the_caption_ink() {
-    use cadcraft_engine::doc::color::Color;
+    use ecad_canvas::doc::color::Color;
     let mut f = fixture(0x4916);
     let (a_c, a) = f.arrows[0];
     f.h.activate(f.pages[0]);
@@ -530,7 +530,7 @@ fn the_reference_text_is_ink_2_and_the_caption_ink() {
         })
     };
     let ink2 = ecad_model::palette::sheet::PAPER.color(ecad_model::palette::Meaning::Ink2);
-    assert_eq!(colour_of(&mut f.h, 0), Color::True(cadcraft_engine::doc::color::Rgb(ink2.r, ink2.g, ink2.b)));
+    assert_eq!(colour_of(&mut f.h, 0), Color::True(ecad_canvas::doc::color::Rgb(ink2.r, ink2.g, ink2.b)));
     assert_eq!(colour_of(&mut f.h, 1), Color::ByLayer, "the bracket");
     assert_eq!(colour_of(&mut f.h, 4), Color::ByLayer, "the caption");
 }

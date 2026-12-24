@@ -7,7 +7,7 @@
 //! `wiresettings`, `renumberwires`, `checks`, `category`, `connect`, `disconnect`) are generic, in
 //! [`ecad_electrical::wires::commands`].
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::wires::commands::connect::EndParam;

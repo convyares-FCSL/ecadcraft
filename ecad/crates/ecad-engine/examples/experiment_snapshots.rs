@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::{Project, session_seed};
 use serde_json::{Value, json};
 

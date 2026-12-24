@@ -2,7 +2,7 @@
 //! engine's; its interactive form is in [`crate::references::interact::devices`]. The other cross-reference commands
 //! are generic ([`ecad_electrical::references::commands::devices`]).
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::references::commands::devices as rules;
@@ -71,7 +71,7 @@ impl Command for Refgoto {
         }
         if let Ok(st) = s.state_mut() {
             let height = st.view().height;
-            let _ = st.set_view(cadcraft_engine::View { center: cadcraft_engine::geom::Vec2::new(jump.at.x, jump.at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(jump.at.x, jump.at.y), height, twist: 0.0 });
         }
         let page = jump.page;
         let item = jump.item;

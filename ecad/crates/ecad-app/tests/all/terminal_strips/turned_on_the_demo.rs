@@ -3,9 +3,9 @@
 
 use super::strip_tags_on_the_demo::{Box2, demo_page, faults, lines, overlap, terminals, texts, wires};
 use crate::canvas::mouse::doc;
-use cadcraft_engine::Input;
-use cadcraft_engine::geom::Vec2;
 use ecad_app::shell::app::App;
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::terminal_strips::terminal_blocks::{TYPE_WORDS, level_of, position_label};
 use ecad_model::{DeviceId, Document, PageId, Primitive, Pt, RouteEnd, Subject};
 use egui_kittest::Harness;
@@ -150,12 +150,12 @@ fn the_place_tool_shows_and_places_the_terminal_along_the_wire() {
     let s = &mut h.state_mut().cad.session;
     s.start("place").unwrap();
     s.input(Input::Text("terminal_block_fuse".into())).unwrap();
-    let size = |s: &cadcraft_engine::Session, y: f64| {
+    let size = |s: &ecad_canvas::Session, y: f64| {
         let ps: Vec<(f64, f64)> = s
             .preview(Vec2::new(f64::from(X), y))
             .iter()
             .filter_map(|e| match &e.kind {
-                cadcraft_engine::doc::EntityKind::Line(l) => Some([(l.a.x, l.a.y), (l.b.x, l.b.y)]),
+                ecad_canvas::doc::EntityKind::Line(l) => Some([(l.a.x, l.a.y), (l.b.x, l.b.y)]),
                 _ => None,
             })
             .flatten()

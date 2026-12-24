@@ -279,7 +279,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<(Measured, Do
 
 /// Time from nothing to page 1 projected in a fresh headless session.
 fn first_page(path: &str) -> Result<f64, String> {
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let t = Instant::now();
     let (project, _) =
         ecad_engine::ProjectHandle::open_file_in(&mut s, path, OPEN_SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
@@ -528,16 +528,16 @@ struct DrawTarget {
     /// routes, not wire ends: a move with wires leaves the far ends free, so the
     /// component keeps its routes but not its wires until the next run's move back re-lands them,
     /// and every run must pick the same component.
-    symbol: cadcraft_engine::doc::Handle,
+    symbol: ecad_canvas::doc::Handle,
     /// That symbol and the routes on page 1 of every wire attached to the component, as a window
     /// around the component and its wiring selects them.
-    with_wires: Vec<cadcraft_engine::doc::Handle>,
+    with_wires: Vec<ecad_canvas::doc::Handle>,
     /// Two terminal positions on page 1, of other components.
     from: ecad_model::Pt,
     to: ecad_model::Pt,
 }
 
-fn draw_target(project: &ecad_engine::ProjectHandle, s: &mut cadcraft_engine::Session) -> Result<DrawTarget, String> {
+fn draw_target(project: &ecad_engine::ProjectHandle, s: &mut ecad_canvas::Session) -> Result<DrawTarget, String> {
     use ecad_model::{Form, ItemKind, Subject};
     project
         .read(s, |p, _| -> Result<DrawTarget, &'static str> {
@@ -596,7 +596,7 @@ fn draw_edits(path: &Path, copy: &Path, runs: usize) -> Result<DrawTimes, String
     std::fs::copy(path, copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
-        let mut s = cadcraft_engine::Session::empty();
+        let mut s = ecad_canvas::Session::empty();
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
@@ -655,12 +655,12 @@ fn device_edits(path: &Path, copy: &Path, runs: usize) -> Result<DrawTimes, Stri
     std::fs::copy(path, copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
-        let mut s = cadcraft_engine::Session::empty();
+        let mut s = ecad_canvas::Session::empty();
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
-        let head = |s: &mut cadcraft_engine::Session| project.read(s, |p, _| p.ledger.head());
-        let timed = |s: &mut cadcraft_engine::Session, cmd: &str, params: serde_json::Value| {
+        let head = |s: &mut ecad_canvas::Session| project.read(s, |p, _| p.ledger.head());
+        let timed = |s: &mut ecad_canvas::Session, cmd: &str, params: serde_json::Value| {
             let before = head(s).map_err(|e| e.to_string())?;
             let t = Instant::now();
             let r = s.execute(cmd, &params).map_err(|e| format!("{cmd}: {e}"))?;
@@ -703,12 +703,12 @@ fn numbering_edits(path: &Path, copy: &Path, runs: usize) -> Result<NumberingTim
     std::fs::copy(path, copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
-        let mut s = cadcraft_engine::Session::empty();
+        let mut s = ecad_canvas::Session::empty();
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
-        let head = |s: &mut cadcraft_engine::Session| project.read(s, |p, _| p.ledger.head());
-        let run = |s: &mut cadcraft_engine::Session, cmd: &str, params: serde_json::Value| -> Result<(f64, serde_json::Value), String> {
+        let head = |s: &mut ecad_canvas::Session| project.read(s, |p, _| p.ledger.head());
+        let run = |s: &mut ecad_canvas::Session, cmd: &str, params: serde_json::Value| -> Result<(f64, serde_json::Value), String> {
             let before = head(s).map_err(|e| e.to_string())?;
             let t = Instant::now();
             let r = s.execute(cmd, &params).map_err(|e| format!("{cmd}: {e}"))?;
@@ -817,11 +817,11 @@ fn device_reference_edits(path: &Path, copy: &Path, runs: usize) -> Result<Devic
         };
         release_lock_file(copy);
         ecad_engine::install();
-        let mut s = cadcraft_engine::Session::empty();
+        let mut s = ecad_canvas::Session::empty();
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
-        let head = |s: &mut cadcraft_engine::Session| project.read(s, |p, _| p.ledger.head());
+        let head = |s: &mut ecad_canvas::Session| project.read(s, |p, _| p.ledger.head());
         let mut out = DeviceReferenceTimes::default();
         for _ in 0..runs {
             let t = project
@@ -961,11 +961,11 @@ fn sheet_edits(path: &Path, copy: &Path, runs: usize) -> Result<SheetTimes, Stri
     std::fs::copy(path, copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
-        let mut s = cadcraft_engine::Session::empty();
+        let mut s = ecad_canvas::Session::empty();
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
-        let run = |s: &mut cadcraft_engine::Session, cmd: &str, params: serde_json::Value| {
+        let run = |s: &mut ecad_canvas::Session, cmd: &str, params: serde_json::Value| {
             let t = Instant::now();
             s.execute(cmd, &params).map_err(|e| format!("{cmd}: {e}"))?;
             Ok::<f64, String>(ms(t))
@@ -1031,7 +1031,7 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
     std::fs::copy(path, copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
-        let mut s = cadcraft_engine::Session::empty();
+        let mut s = ecad_canvas::Session::empty();
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
@@ -1041,7 +1041,7 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
         if pages.is_empty() {
             return Err("the project has only one page; nothing to switch to".into());
         }
-        let shown = |project: &ecad_engine::ProjectHandle, s: &mut cadcraft_engine::Session| {
+        let shown = |project: &ecad_engine::ProjectHandle, s: &mut ecad_canvas::Session| {
             let uid = s.state().map(|st| st.uid).ok();
             project.read(s, |p, _| (uid.and_then(|u| p.page_of(u)), p.open_pages()))
         };

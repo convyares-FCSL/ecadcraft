@@ -1,7 +1,7 @@
 //! The tile model, `plcpage`, the
 //! ruled I/O sheet and the `plcrack` sheet.
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::plc::overview::{self, Square, TileKind};
 use ecad_electrical::plc::sheets::{self, Seg};
 use ecad_model::{DeviceId, PageId};
@@ -445,7 +445,7 @@ fn review_2_the_frame_stands_for_the_card() {
         .expect("the name block's tag");
     let handle = h.p(|p| p.pages.get(&page).and_then(|v| v.map.reference(part.rep, part.index))).expect("mapped");
     let u = h.s.state().unwrap().uid;
-    let t = h.p(|p| ecad_engine::pointer::kind::classify(p, u, cadcraft_engine::geom::Vec2::new(0.0, 0.0), 0.5, Some(handle), &[], false));
+    let t = h.p(|p| ecad_engine::pointer::kind::classify(p, u, ecad_canvas::geom::Vec2::new(0.0, 0.0), 0.5, Some(handle), &[], false));
     assert_eq!(t.kind, ecad_electrical::devices::kinds::ObjectKind::Device, "{t:?}");
     assert_eq!(t.component, Some(di));
     let words = ecad_engine::references::draw::devices::refusal(&d, Some(ecad_engine::project::Mapped::DeviceReference(part.rep)));

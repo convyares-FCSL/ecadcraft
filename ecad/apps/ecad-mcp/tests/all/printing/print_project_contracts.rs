@@ -77,7 +77,7 @@ fn table_is_refused_on_an_ecad_page_in_clean_words() {
         assert_eq!(c.log(), before, "nothing recorded");
     }
     ecad_engine::install();
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     ecad_engine::Project::create_with(&mut s, "table", WRITER_SEED, ecad_engine::Persistence::File).unwrap();
     let m = s.execute("table", &json!({"at": [100, 100], "rows": 2, "cols": 2})).unwrap_err().to_string();
     assert!(m.contains(ecad_engine::convert::TABLE_REFUSED), "{m}");

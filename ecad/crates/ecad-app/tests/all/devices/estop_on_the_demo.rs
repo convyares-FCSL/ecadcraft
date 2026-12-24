@@ -43,7 +43,7 @@ fn a_push_button_block_on_another_page_prints_where_the_push_button_is() {
         .model
         .iter()
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
         })
         .collect();

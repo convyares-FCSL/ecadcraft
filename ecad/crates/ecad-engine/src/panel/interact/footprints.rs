@@ -10,9 +10,9 @@
 //!   proposed the enclosure's.
 //! - Moving is a base point and a second point; over the other face it moves there.
 
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_rect};
 use ecad_electrical::panel::pick::{PanelHit, object_at, on_rail, problem, rail_under};
 use ecad_electrical::panel::{footprint_area, footprint_size, to_place};

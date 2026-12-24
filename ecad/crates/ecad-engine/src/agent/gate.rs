@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::ProjectHandle;
-use crate::cad::Session;
+use ecad_canvas::Session;
 use ecad_model::{Author, Transaction, TxId, TxKind};
 use serde_json::{Value, json};
 
@@ -295,8 +295,8 @@ fn set_dry_run(s: &mut Session, p: &ProjectHandle, dry: bool) -> Result<(), Proj
 pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Value) -> Result<Value, ProjectError> {
     let given = req.get("command").and_then(Value::as_str).ok_or(ProjectError::refused("missing `command`"))?.to_string();
     let params = req.get("params").cloned().filter(|v| !v.is_null()).unwrap_or_else(|| json!({}));
-    let Some(id) = crate::cad::find_command(&given).map(|c| c.id.to_string()) else {
-        let near = policy::near_commands(&given, cadcraft_engine::command_specs().iter().map(|c| c.id));
+    let Some(id) = ecad_canvas::find_command(&given).map(|c| c.id.to_string()) else {
+        let near = policy::near_commands(&given, ecad_canvas::command_specs().iter().map(|c| c.id));
         return Err(ProjectError::refused(policy::no_such_command(&given, &near)));
     };
     let dry = dry_run_of(req)?;

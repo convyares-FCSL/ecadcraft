@@ -4,10 +4,10 @@
 
 use crate::common;
 
-use cadcraft_engine::Input;
-use cadcraft_engine::doc::{EntityKind, Handle};
-use cadcraft_engine::geom::Vec2;
 use common::H;
+use ecad_canvas::Input;
+use ecad_canvas::doc::{EntityKind, Handle};
+use ecad_canvas::geom::Vec2;
 use ecad_model::DeviceId;
 use serde_json::json;
 

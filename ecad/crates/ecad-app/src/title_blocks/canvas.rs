@@ -711,7 +711,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let Some(d) = ed.draft.as_mut() else { return acts };
 
     // Keys, while the pointer is over the canvas and nothing takes typing.
-    let typing = cadcraft_ui_egui::framework::widget_has_keyboard(ui.ctx());
+    let typing = ecad_canvas::view::framework::widget_has_keyboard(ui.ctx());
     if resp.hovered() && !typing {
         ui.input(|i| {
             for t in Tool::ALL {

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::pages::StripPages;
 use ecad_engine::pages::frame::Part;

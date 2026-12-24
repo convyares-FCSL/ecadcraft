@@ -12,9 +12,9 @@
 
 use crate::common::{H, id, pts, sides_of};
 use crate::common::{place, reopen, tmp_dir};
-use cadcraft_engine::Input;
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Input;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::geom::Vec2;
 use ecad_engine::Persistence;
 use ecad_model::Document;
 use ecad_model::PageId;
@@ -656,7 +656,7 @@ fn net_number(h: &mut H, t: ConnectionPointId) -> Value {
     h.run("net", json!({"connection_point": t.hex()})).unwrap()["number"].clone()
 }
 
-fn click(h: &mut H, at: ecad_model::Pt) -> cadcraft_engine::Result<()> {
+fn click(h: &mut H, at: ecad_model::Pt) -> ecad_canvas::Result<()> {
     let p = Vec2::new(at.x, at.y);
     h.s.cursor = p;
     h.s.input(Input::Point(p))
@@ -674,7 +674,7 @@ fn last_echo(h: &H) -> String {
 const OLD_MAPPED: [&str; 8] = ["Item(", "Marker(", "Fan(", "RefText(", "Tag(", "Label(", "Frame(", "DeviceReference("];
 
 struct Drawn {
-    handle: cadcraft_engine::doc::Handle,
+    handle: ecad_canvas::doc::Handle,
     linetype: String,
     pts: Vec<(f64, f64)>,
 }

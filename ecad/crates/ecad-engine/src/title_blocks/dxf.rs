@@ -14,7 +14,7 @@
 //! Only DXF: a raster logo would need CADCraft to write images to PDF.
 
 use crate::ProjectError;
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_model::document::sheet::{FRAME_CATALOGUE, SheetSpec};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};

@@ -13,7 +13,7 @@
 //! Textual, like the other guards: over `crates/ecad-engine/src/`, outside `//` comments and
 //! outside a file's trailing `#[cfg(test)]` module. A type counts as Core when a Core crate
 //! declares it `pub` ([`CORE_CRATES`]) or it is a standard one ([`STD_TYPES`]); one the engine
-//! crate declares, or a file imports from `cadcraft_*`, is an engine type even when a Core crate
+//! crate declares, or a file imports from `ecad_canvas`, is an engine type even when a Core crate
 //! has the same name (the engine's font wrappers `FrameText` and `FrameInput`, for example).
 //! Types a Core macro declares (ids, units, text types: [`DECLARING_MACROS`]) count as Core.
 //! Unknown names count as engine, so the guard never flags what it cannot place. Methods with a
@@ -120,12 +120,12 @@ fn split_top(list: &str) -> Vec<&str> {
     out.into_iter().map(str::trim).filter(|p| !p.is_empty()).collect()
 }
 
-/// The type names in `ty`: its identifiers that start with a capital letter, plus `cadcraft` when
+/// The type names in `ty`: its identifiers that start with a capital letter, plus `ecad_canvas` when
 /// it names a CADCraft path.
 fn type_names(ty: &str) -> Vec<String> {
     let mut out = Vec::new();
-    if ty.contains("cadcraft") {
-        out.push("cadcraft".to_string());
+    if ty.contains("ecad_canvas") {
+        out.push("ecad_canvas".to_string());
     }
     let mut cur = String::new();
     for c in ty.chars().chain(std::iter::once(' ')) {
@@ -202,14 +202,14 @@ fn pub_types(text: &str) -> Vec<String> {
     out
 }
 
-/// The names `code` imports from a `cadcraft_*` crate (`use cadcraft_engine::doc::{Entity, …}`).
-fn cadcraft_imports(code: &str) -> BTreeSet<String> {
+/// The names `code` imports from the doorway (`use ecad_canvas::doc::{Entity, …}`).
+fn canvas_imports(code: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut rest = code;
-    while let Some(at) = rest.find("use cadcraft") {
+    while let Some(at) = rest.find("use ecad_canvas") {
         let tail = &rest[at..];
         let end = tail.find(';').unwrap_or(tail.len());
-        out.extend(type_names(&tail[..end]).into_iter().filter(|n| n != "cadcraft"));
+        out.extend(type_names(&tail[..end]).into_iter().filter(|n| n != "ecad_canvas"));
         rest = &tail[end..];
     }
     out
@@ -224,7 +224,7 @@ pub(crate) fn product_code(text: &str) -> String {
 
 /// The rule functions in one file's product code, as `rel:line: fn name`.
 fn places(rel: &str, code: &str, names: &Names) -> Vec<String> {
-    let local = cadcraft_imports(code);
+    let local = canvas_imports(code);
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(found) = code.get(from..).and_then(|c| c.find("fn ")) {
@@ -413,7 +413,7 @@ mod tests {
             ("fn run(s: &mut Session) -> Result<Value, CmdError> {", 0),
             ("fn apply(p: &mut Project, doc: &Document) -> bool {", 0),
             ("fn layout(doc: &Document, text: &FrameText) -> String {", 0),
-            ("fn draw(e: &cadcraft_engine::doc::Entity) -> bool {", 0),
+            ("fn draw(e: &ecad_canvas::doc::Entity) -> bool {", 0),
             ("fn commit(doc: &Document) {", 0),
             ("fn constant() -> usize {", 0),
             ("fn width(text: &str, size: f64) -> f64 {", 0),
@@ -436,10 +436,10 @@ mod tests {
     }
 
     #[test]
-    fn cadcraft_imports_are_engine_types() {
-        let code = "use cadcraft_engine::doc::{Entity, Handle};\nfn f(doc: &Document, h: Handle) -> bool {";
+    fn canvas_imports_are_engine_types() {
+        let code = "use ecad_canvas::doc::{Entity, Handle};\nfn f(doc: &Document, h: Handle) -> bool {";
         assert_eq!(places("f.rs", code, &names()).len(), 0);
-        assert_eq!(cadcraft_imports(code), ["Entity", "Handle"].iter().map(|s| s.to_string()).collect());
+        assert_eq!(canvas_imports(code), ["Entity", "Handle"].iter().map(|s| s.to_string()).collect());
     }
 
     #[test]

@@ -34,7 +34,6 @@ mod access;
 pub mod agent;
 pub mod background;
 pub mod cables;
-pub mod cad;
 pub mod checks;
 pub mod commands;
 pub mod connectors;
@@ -84,7 +83,7 @@ pub const UPSTREAM_COMMIT: &str = "e07c3f0c11f5bf5e6c1101c3f6fc6f41cafd1236";
 pub fn install() -> bool {
     // The sheet font for every page drawn or printed, in the window or headless.
     styles::draw::register_sheet_font();
-    cadcraft_engine::cmd::set_extension_commands(commands::specs)
+    ecad_canvas::cmd::set_extension_commands(commands::specs)
 }
 
 /// Fault injection (`Faults::panic_in_commit`): a deliberate panic inside a document owner callback,

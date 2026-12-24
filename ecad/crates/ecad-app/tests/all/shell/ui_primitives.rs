@@ -61,13 +61,13 @@ fn the_showcase_screenshot_for_the_owner() {
     let deltas: Deltas = Arc::default();
     let mut first = true;
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(egui::vec2(1100.0, 1500.0))
         .renderer(Collect(deltas.clone()))
         .build_ui_state(
             move |ui, s: &mut ecad_widgets::showcase::Showcase| {
                 if std::mem::take(&mut first) {
-                    ecad_widgets::fonts::install(ui.ctx(), cadcraft_ui_egui::theme::font_definitions("en"));
+                    ecad_widgets::fonts::install(ui.ctx(), ecad_canvas::view::theme::font_definitions("en"));
                 }
                 ecad_widgets::style::apply(ui.ctx());
                 ecad_widgets::showcase::show(ui, s);
@@ -91,13 +91,13 @@ fn the_component_gallery_shows_every_component_in_both_themes() {
         let deltas: Deltas = Arc::default();
         let mut first = true;
         let mut h = egui_kittest::Harness::builder()
-            .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+            .with_context_setup(ecad_canvas::view::framework::install_headless)
             .with_size(egui::vec2(1460.0, 1260.0))
             .renderer(Collect(deltas.clone()))
             .build_ui_state(
                 move |ui, s: &mut ecad_widgets::showcase::Showcase| {
                     if std::mem::take(&mut first) {
-                        ecad_widgets::fonts::install(ui.ctx(), cadcraft_ui_egui::theme::font_definitions("en"));
+                        ecad_widgets::fonts::install(ui.ctx(), ecad_canvas::view::theme::font_definitions("en"));
                     }
                     ecad_widgets::set_theme(theme);
                     ecad_widgets::style::apply(ui.ctx());

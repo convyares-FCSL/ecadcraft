@@ -18,7 +18,7 @@
 //!
 //! Excluded: drawing.
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Said;
 use ecad_electrical::commands::run::{Reply, Request};

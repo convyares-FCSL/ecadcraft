@@ -17,18 +17,13 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use cadcraft_ui_egui::switch::Switch;
 use ecad_app::shell::app::{App, TITLE};
+use ecad_canvas::view::switch::Switch;
+use ecad_canvas::view::system_animations;
 use ecad_desktop::startup::{Adapter, StartupTiming, Step, preferred_folder};
 use ecad_desktop::window::{self, STENCIL_BITS};
 use ecad_desktop::{Invocation, USAGE, parse_args};
 use eframe::egui;
-
-// Whether the system asks for reduced motion: CADCraft's desktop app's own reader, used as it is
-// (`#[path]` is relative to this file's folder, `src`).
-#[path = "../../../../apps/cadcraft/src/system_animations.rs"]
-#[allow(unreachable_pub)]
-mod system_animations;
 
 /// The app, start-up timing, the first launch's fit, the system's animation setting (read
 /// once a frame into `CadApp::system_animations`, so reduced motion stills what moves), and the
@@ -73,7 +68,7 @@ impl eframe::App for Desktop {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         // The runtime's native window, first in each pass.
-        cadcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
+        ecad_canvas::view::framework::before_ui(ui.ctx(), &*frame);
         self.0.ui(ui);
         // The picker the app asked for this frame, owned by the window; its answer comes on a later frame.
         self.4.pump(Some(&*frame));
@@ -150,7 +145,7 @@ fn main() -> eframe::Result {
     if let Some(t) = &mut timing {
         t.mark(Step::Install);
     }
-    let surface = cadcraft_ui_egui::gpu::surface_config(
+    let surface = ecad_canvas::view::gpu::surface_config(
         Switch::parse("CADCRAFT_VSYNC", std::env::var("CADCRAFT_VSYNC").ok().as_deref()),
         cfg!(all(unix, not(target_os = "macos"))),
     );
@@ -160,8 +155,8 @@ fn main() -> eframe::Result {
     // ECAD draws the title bar, as the suite's apps do: craft-window decides whether the desktop
     // leaves the frame to the app (Windows and most Linux desktops) or draws it (macOS, tiling
     // window managers), and CADCRAFT_TITLEBAR=system gives it back to the desktop.
-    let frame = cadcraft_ui_egui::title_bar::decide(false, false).map(|t| t.decision().clone());
-    options.viewport = cadcraft_ui_egui::framework::apply_frame(options.viewport, frame.as_ref());
+    let frame = ecad_canvas::view::title_bar::decide(false, false).map(|t| t.decision().clone());
+    options.viewport = ecad_canvas::view::framework::apply_frame(options.viewport, frame.as_ref());
     options.wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default().with_surface_config(surface);
     // As in CADCraft's desktop app: large command previews outgrow wgpu's default buffer cap.
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
@@ -199,8 +194,8 @@ fn main() -> eframe::Result {
             // The craft-ui runtime CADCraft's interface runs on, before the first pass, with the
             // frame decided above. The runtime's close path runs in `App::logic` with ECAD's quit as
             // its decision: unsaved work is asked about first.
-            let draws_frame = cadcraft_ui_egui::framework::draws_title_row(frame.as_ref()) && !cc.egui_ctx.os().is_mac();
-            cadcraft_ui_egui::framework::install(&cc.egui_ctx, false, frame)?;
+            let draws_frame = ecad_canvas::view::framework::draws_title_row(frame.as_ref()) && !cc.egui_ctx.os().is_mac();
+            ecad_canvas::view::framework::install(&cc.egui_ctx, false, frame)?;
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;
             app.shell.window_buttons = draws_frame;
             app.cad.services = ecad_desktop::host::services(app.save_as_flag());

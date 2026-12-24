@@ -107,7 +107,7 @@ fn a_two_deck_sensor_terminal_labels_each_deck_and_role() {
         h.run_steps(4);
         let Ok(d) = h.state().cad.session.doc() else { continue };
         printed.extend(d.model.iter().filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
         }));
     }

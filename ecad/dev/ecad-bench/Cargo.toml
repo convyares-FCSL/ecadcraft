@@ -19,7 +19,7 @@ ecad-store = { workspace = true }
 ecad-file = { workspace = true }
 # The first-page timing only: open a project in a headless CADCraft session and project page 1.
 ecad-engine = { path = "../../crates/ecad-engine" }
-cadcraft-engine = { path = "../../../crates/engine" }
+ecad-canvas = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 # The Zstandard comparison (zstd levels).

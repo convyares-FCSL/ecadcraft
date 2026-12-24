@@ -2,7 +2,7 @@
 //! generated page's parts ([`crate::pages::generated::Draw`]), in paper millimetres. Packing and the
 //! sheet counts are [`ecad_electrical::plc::sheets`].
 
-use cadcraft_engine::doc::HAlign;
+use ecad_canvas::doc::HAlign;
 use ecad_model::{Document, LengthUnit, PageId};
 
 use ecad_electrical::pages::frames::LABEL_ACI;

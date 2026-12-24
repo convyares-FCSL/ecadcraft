@@ -6,7 +6,7 @@ mod hover_and_marks {
     //! UI checks of terminal hover priority, paper-space marks and layout switching while a form
     //! runs, at their edges.
 
-    use cadcraft_engine::geom::Vec2;
+    use ecad_canvas::geom::Vec2;
     use ecad_model::Document;
     use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2};
     use egui_kittest::Harness;
@@ -113,7 +113,7 @@ mod hover_and_marks {
                 .iter()
                 .find(|e| {
                     e.common.layer != ecad_electrical::pages::frames::LAYER
-                        && matches!(&e.kind, cadcraft_engine::doc::EntityKind::Line(l) if l.a.x == x && l.b.x == x)
+                        && matches!(&e.kind, ecad_canvas::doc::EntityKind::Line(l) if l.a.x == x && l.b.x == x)
                 })
                 .map(|e| e.handle.hex())
                 .unwrap()
@@ -182,7 +182,7 @@ mod hover_and_marks {
     }
 
     fn in_model(h: &Harness<'static, App>) -> bool {
-        h.state().cad.session.space() == cadcraft_engine::doc::Space::Model
+        h.state().cad.session.space() == ecad_canvas::doc::Space::Model
     }
 
     /// In a paper-space layout: no marks, and no terminal tooltip at the screen spot where a model
@@ -306,7 +306,7 @@ mod layout_refusals {
     //! start in a paper-space layout with the exact message; switching to a layout mid-form refuses
     //! points and picks without a crash; Esc and undo stay clean afterwards.
 
-    use cadcraft_engine::geom::Vec2;
+    use ecad_canvas::geom::Vec2;
     use ecad_model::Document;
     use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2};
     use egui_kittest::Harness;
@@ -414,7 +414,7 @@ mod layout_refusals {
             .iter()
             .find(|e| {
                 e.common.layer != ecad_electrical::pages::frames::LAYER
-                    && matches!(&e.kind, cadcraft_engine::doc::EntityKind::Line(l) if l.a.x == 40.0 && l.b.x == 40.0)
+                    && matches!(&e.kind, ecad_canvas::doc::EntityKind::Line(l) if l.a.x == 40.0 && l.b.x == 40.0)
             })
             .map(|e| e.handle.hex())
             .unwrap();
@@ -560,8 +560,8 @@ mod layout_refusals {
     /// recorded or refused), then enters it as a double-click does.
     #[test]
     fn inside_a_layout_viewport_the_tools_are_refused_and_nothing_is_marked() {
-        use cadcraft_engine::doc::{Common, EntityKind, Space, Viewport};
-        use cadcraft_engine::geom::Vec3;
+        use ecad_canvas::doc::{Common, EntityKind, Space, Viewport};
+        use ecad_canvas::geom::Vec3;
         let mut h = harness();
         scene(&mut h);
         to_layout(&mut h, "Layout1");

@@ -4,8 +4,8 @@
 
 use std::collections::BTreeSet;
 
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::{AidId, Subject};
 
 use crate::pointer::pick::{can_start, in_range, pick, read};

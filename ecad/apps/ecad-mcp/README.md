@@ -20,7 +20,7 @@ what is never offered), `gate` (one `execute` call, its transaction cap `MAX_TRA
 as author, and dry runs), `tools` (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
 
 ## Must not depend on
-Programs rule: no `cadcraft-engine` directly (it uses `ecad-engine` and `cadcraft-mcp`), and no
+Programs rule: no `cadcraft-*` crate directly (it uses `ecad-engine`, and `ecad-canvas` without its view), and no
 Dev crate. Left out on purpose: several agents writing at once, proposals held outside the log,
 library tools, and anything beyond loopback on this machine.
 

@@ -2,8 +2,8 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::fonts::TextFont;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::fonts::TextFont;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_model::{DeviceType, GenKind, Word};
 use serde_json::json;

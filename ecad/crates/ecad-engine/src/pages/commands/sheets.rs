@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::pages::commands::sheets::{self as rules, RevisionFields, revision_fields};

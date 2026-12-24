@@ -8,8 +8,8 @@
 //! - Connect, on a connection point: `connects to A1 of -K01`.
 //! - Every other tool: `None` (the line shows its prompt).
 
-use cadcraft_engine::Session;
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Session;
+use ecad_canvas::geom::Vec2;
 use ecad_model::Subject;
 
 use crate::pointer::pick::{capture, pick, pixel, read};
@@ -27,7 +27,7 @@ pub fn at_cursor(s: &Session, command: &str, cursor: Vec2) -> Option<String> {
 }
 
 /// [`at_cursor`] on a project already read: `picked` is the drawing object under the pick box.
-pub fn sentence(p: &Project, uid: u64, command: &str, cursor: Vec2, aperture: f64, picked: Option<cadcraft_engine::doc::Handle>) -> Option<String> {
+pub fn sentence(p: &Project, uid: u64, command: &str, cursor: Vec2, aperture: f64, picked: Option<ecad_canvas::doc::Handle>) -> Option<String> {
     let page = p.page_of(uid)?;
     let doc = p.ledger.document();
     let point = capture(p, page, cursor, aperture);

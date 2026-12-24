@@ -6,7 +6,7 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::panel::layout::{FaceLayout, Window};
 use ecad_engine::panel::draw::{PanelObject, PanelPart};
 use ecad_model::look::TextKind;
@@ -48,8 +48,8 @@ fn layout_of(h: &mut H, page: PageId) -> FaceLayout {
 }
 
 /// A text part's box on the page, its width counted as the drawing does (a character 0.62 of its height).
-fn text_box(t: &cadcraft_engine::doc::Text) -> (Pt, Pt) {
-    use cadcraft_engine::doc::{HAlign, VAlign};
+fn text_box(t: &ecad_canvas::doc::Text) -> (Pt, Pt) {
+    use ecad_canvas::doc::{HAlign, VAlign};
     let w = t.value.chars().count() as f64 * t.height * 0.62 * t.width_factor;
     let at = t.align_pt.unwrap_or(t.insert);
     let x0 = match t.halign {
@@ -97,7 +97,7 @@ fn leaders(cut: &[PanelPart], item: PanelItemId, win: (Pt, Pt)) -> Vec<(Pt, Pt)>
 }
 
 /// The texts drawn for `item` whose value starts with `words`.
-fn note_texts<'a>(cut: &'a [PanelPart], item: PanelItemId, words: &str) -> Vec<&'a cadcraft_engine::doc::Text> {
+fn note_texts<'a>(cut: &'a [PanelPart], item: PanelItemId, words: &str) -> Vec<&'a ecad_canvas::doc::Text> {
     cut.iter()
         .filter(|p| p.of == PanelObject::Item(item))
         .filter_map(|p| match &p.kind {

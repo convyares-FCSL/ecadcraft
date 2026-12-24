@@ -31,8 +31,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use cadcraft_engine::doc::{Drawing, EntityKind, EntityStore, HVal, color::Color};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, HVal, color::Color};
+use ecad_canvas::geom::Vec3;
 use ecad_model::{CableId, Document, LengthUnit, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -72,14 +72,14 @@ impl DxfVersion {
         [DxfVersion::V2000, DxfVersion::V2004, DxfVersion::V2007, DxfVersion::V2010, DxfVersion::V2013, DxfVersion::V2018];
 
     /// The writer's version.
-    pub fn writer(self) -> cadcraft_io::Version {
+    pub fn writer(self) -> ecad_canvas::io::Version {
         match self {
-            DxfVersion::V2000 => cadcraft_io::Version::R2000,
-            DxfVersion::V2004 => cadcraft_io::Version::R2004,
-            DxfVersion::V2007 => cadcraft_io::Version::R2007,
-            DxfVersion::V2010 => cadcraft_io::Version::R2010,
-            DxfVersion::V2013 => cadcraft_io::Version::R2013,
-            DxfVersion::V2018 => cadcraft_io::Version::R2018,
+            DxfVersion::V2000 => ecad_canvas::io::Version::R2000,
+            DxfVersion::V2004 => ecad_canvas::io::Version::R2004,
+            DxfVersion::V2007 => ecad_canvas::io::Version::R2007,
+            DxfVersion::V2010 => ecad_canvas::io::Version::R2010,
+            DxfVersion::V2013 => ecad_canvas::io::Version::R2013,
+            DxfVersion::V2018 => ecad_canvas::io::Version::R2018,
         }
     }
 
@@ -378,7 +378,7 @@ pub fn export(
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);
         }
-        let bytes = cadcraft_io::write_with(&d, "page.dxf", &cadcraft_io::SaveOptions { version: Some(o.version.writer()), binary: false })
+        let bytes = ecad_canvas::io::write_with(&d, "page.dxf", &ecad_canvas::io::SaveOptions { version: Some(o.version.writer()), binary: false })
             .map_err(|e| ProjectError::refused(e.to_string()))?;
         let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
         let name = file_name(project, &shown, &title);

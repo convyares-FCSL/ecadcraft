@@ -25,12 +25,12 @@
 //!   end present.
 
 use crate::common;
-use cadcraft_engine::Input;
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::{EntityKind, Handle, Lineweight};
-use cadcraft_engine::ext::MarkShape;
-use cadcraft_engine::geom::Vec2;
 use common::{H, id};
+use ecad_canvas::Input;
+use ecad_canvas::Session;
+use ecad_canvas::doc::{EntityKind, Handle, Lineweight};
+use ecad_canvas::ext::MarkShape;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::cables::layout::{self, MarkerEnd, Role, Shape};
 use ecad_engine::cables::draw;
 use ecad_engine::cables::views::Settings;
@@ -138,7 +138,7 @@ fn same_segment(p: &[Pt], a: Pt, b: Pt) -> bool {
     matches!(p, [x, y] if (near(*x, a) && near(*y, b)) || (near(*x, b) && near(*y, a)))
 }
 
-fn click(h: &mut H, x: f64, y: f64) -> cadcraft_engine::Result<()> {
+fn click(h: &mut H, x: f64, y: f64) -> ecad_canvas::Result<()> {
     let at = Vec2::new(x, y);
     h.s.cursor = at;
     h.s.input(Input::Point(at))
@@ -149,7 +149,7 @@ fn prompt(h: &H) -> String {
 }
 
 /// What a refused input said: its error, or the line the engine echoed for it.
-fn said(h: &H, r: cadcraft_engine::Result<()>) -> String {
+fn said(h: &H, r: ecad_canvas::Result<()>) -> String {
     match r {
         Err(e) => e.to_string(),
         Ok(()) => last_echo(h),
@@ -1046,7 +1046,7 @@ fn store_core_raw(h: &mut H, cable: CableId, index: usize, core: Option<&str>) {
 /// The squares (loose ends) of the overlay on `page`.
 fn squares(h: &mut H, page: PageId) -> Vec<Vec2> {
     let uid = h.p(|p| p.pages[&page].uid).unwrap();
-    h.p(|p| overlay_marks(p, uid)).into_iter().filter(|m| m.shape == cadcraft_engine::ext::MarkShape::Square).map(|m| m.at).collect()
+    h.p(|p| overlay_marks(p, uid)).into_iter().filter(|m| m.shape == ecad_canvas::ext::MarkShape::Square).map(|m| m.at).collect()
 }
 
 /// Texts on the reserved layer on `page`: (insert, rotation, value).

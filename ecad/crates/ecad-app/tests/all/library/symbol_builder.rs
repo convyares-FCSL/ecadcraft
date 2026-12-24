@@ -5,13 +5,13 @@
 //! screenshots (written only when `ECAD_TESTER_SHOTS` names a folder).
 
 use crate::common::ById;
-use cadcraft_engine::doc::Handle;
 use ecad_app::commands::actions::{self, Slot};
 use ecad_app::library::builder::{self, Tool};
 use ecad_app::library::draft::Picked;
 use ecad_app::library::{browser, details, review};
 use ecad_app::shell::Workspace;
 use ecad_app::shell::app::App;
+use ecad_canvas::doc::Handle;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_electrical::symbols;
 use ecad_model::{DeviceId, Pt, RepresentationId, Subject};
@@ -25,8 +25,10 @@ use crate::pages::project_panel::{doc, head, new_app};
 type H = Harness<'static, App>;
 
 fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let mut b =
-        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
+    let mut b = Harness::builder()
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }

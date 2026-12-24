@@ -12,9 +12,9 @@
 //!
 //! The tokens are the Panel layout section of `docs/reference/tokens.md`.
 
-use cadcraft_engine::doc::color::Color;
-use cadcraft_engine::doc::{Common, Entity, EntityKind, HAlign, Handle, Lineweight, Text, VAlign};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::color::Color;
+use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign, Handle, Lineweight, Text, VAlign};
+use ecad_canvas::geom::Vec3;
 use ecad_electrical::panel::geometry::{Rect, item_point, item_rect};
 use ecad_electrical::panel::layout::{FaceLayout, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
@@ -783,8 +783,8 @@ pub fn entity(draw: &DrawStyles, part: &PanelPart, handle: Handle, sheet: &ecad_
 }
 
 /// The new layer [`LAYER`]: locked, so CADCraft's own edits and grips never touch the computed drawing.
-pub fn layer() -> cadcraft_engine::doc::Layer {
-    let mut l = cadcraft_engine::doc::Layer::new(LAYER);
+pub fn layer() -> ecad_canvas::doc::Layer {
+    let mut l = ecad_canvas::doc::Layer::new(LAYER);
     l.locked = true;
     l
 }

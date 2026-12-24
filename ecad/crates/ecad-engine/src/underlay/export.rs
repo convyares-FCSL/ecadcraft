@@ -6,7 +6,7 @@
 //!   recorded.
 //! - The echo counts what was written: `Wrote +CP1 for 3D: 38 devices, 4 rails, 6 trunking runs, <path>.`
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_electrical::panel::exchange::{self, PanelExchange};

@@ -5,9 +5,9 @@
 //! is over the page ([`App::drop_dragged`]), so the page shows the symbol at the cursor, snapped, as it does for a click;
 //! letting go there answers the tool's point.
 
+use ecad_canvas::Input;
 use ecad_electrical::devices::next_symbol::{self, Next, NextSymbol, NoneLeft, What};
 use ecad_electrical::symbols::StarterKey;
-use ecad_engine::cad::Input;
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_text_macros::tr;
 use eframe::egui;

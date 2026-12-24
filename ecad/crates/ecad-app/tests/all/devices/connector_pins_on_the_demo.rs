@@ -166,7 +166,7 @@ fn pins_on_wires_are_placed_swapped_and_turned() {
 /// In the tool, X swaps the halves and R turns the pins before the line across the wires is drawn, or half way.
 #[test]
 fn the_connector_tool_swaps_and_turns_pins_while_placing() {
-    use cadcraft_engine::{Input, geom::Vec2};
+    use ecad_canvas::{Input, geom::Vec2};
     let tmp = tempfile::Builder::new().prefix("ecad-connector-tool-").tempdir().unwrap();
     let mut h = opened(&demo_file(tmp.path()));
     for (keys, half_way, reversed) in [(vec![], vec![], false), (vec!["X"], vec![], true), (vec![], vec!["R"], true), (vec!["R"], vec!["X"], false)] {
@@ -186,7 +186,7 @@ fn the_connector_tool_swaps_and_turns_pins_while_placing() {
         let marks = s.preview(Vec2::new(115.0, 150.0));
         let mark = |name: &str| {
             let y = marks.iter().find_map(|e| match &e.kind {
-                cadcraft_engine::doc::EntityKind::Text(t) if t.value == name => Some(t.insert.y),
+                ecad_canvas::doc::EntityKind::Text(t) if t.value == name => Some(t.insert.y),
                 _ => None,
             });
             y.unwrap_or_else(|| panic!("{name} is not shown"))

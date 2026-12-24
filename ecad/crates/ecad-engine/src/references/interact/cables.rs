@@ -7,9 +7,9 @@ use crate::ProjectError;
 use std::collections::BTreeSet;
 
 use crate::references::commands::cables::{Cablegoto, CablegotoParams};
-use cadcraft_engine::doc::{Entity, EntityKind, Handle};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind, Handle};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::commands::input::Point;
 use ecad_electrical::references::commands::cables::{CableReferenceParams, Cablecontinue, CablecontinueParams, Cablereference};
 use ecad_model::connectivity::derive::CableReference;

@@ -207,8 +207,8 @@ impl App {
             Some(tag) => self
                 .cad
                 .session
-                .input(ecad_engine::cad::Input::Keyword(tr!("commands.actions.device").into()))
-                .and_then(|()| self.cad.session.input(ecad_engine::cad::Input::Text(tag.clone())))
+                .input(ecad_canvas::Input::Keyword(tr!("commands.actions.device").into()))
+                .and_then(|()| self.cad.session.input(ecad_canvas::Input::Text(tag.clone())))
                 .map_err(|e| e.to_string()),
             None => Ok(()),
         };
@@ -241,7 +241,7 @@ impl App {
         {
             let mut r = self.cad.session.start("cablemark");
             if r.is_ok() && k == ecad_electrical::symbols::StarterKey::Screen {
-                r = self.cad.session.input(ecad_engine::cad::Input::Keyword(ecad_electrical::cables::cable_marks::SCREEN_KEYWORD.into()));
+                r = self.cad.session.input(ecad_canvas::Input::Keyword(ecad_electrical::cables::cable_marks::SCREEN_KEYWORD.into()));
             }
             let r = r.map_err(|e| e.to_string());
             if let Err(e) = &r {
@@ -258,7 +258,7 @@ impl App {
             // Pages and actions are run by the shell, and a row of the Devices list by `place_device`.
             crate::library::search::Pick::Next(_) | crate::library::search::Pick::Page(_) | crate::library::search::Pick::Action(_) => return Ok(()),
         };
-        let r = self.cad.session.start("place").and_then(|()| self.cad.session.input(ecad_engine::cad::Input::Text(text))).map_err(|e| e.to_string());
+        let r = self.cad.session.start("place").and_then(|()| self.cad.session.input(ecad_canvas::Input::Text(text))).map_err(|e| e.to_string());
         if let Err(e) = &r {
             self.cad.session.echo(e.clone());
         }
@@ -270,7 +270,7 @@ impl App {
     /// What the picker's search does when it finds nothing: Place Symbol asks for a symbol again and offers none, so the
     /// symbol placed before is not on the cursor as if it had been found.
     pub(crate) fn place_no_symbol(&mut self) {
-        if let Err(e) = self.cad.session.input(ecad_engine::cad::Input::Keyword(ecad_engine::devices::NO_SYMBOL.into())) {
+        if let Err(e) = self.cad.session.input(ecad_canvas::Input::Keyword(ecad_engine::devices::NO_SYMBOL.into())) {
             self.cad.session.echo(e.to_string());
         }
         self.after_logic();
@@ -1004,7 +1004,7 @@ impl App {
             // The current zoom, as Go to Reference keeps it, within a readable range (a page shown
             // only while empty may have a tiny or a huge view).
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_engine::cad::View { center: ecad_engine::cad::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
         }
         self.cad.session.set_selection(handles);
         Ok(())
@@ -1033,7 +1033,7 @@ impl App {
         })?;
         if let (Some(at), Ok(st)) = (at, self.cad.session.state_mut()) {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_engine::cad::View { center: ecad_engine::cad::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
         }
         self.cad.session.set_selection(handles);
         Ok(())
@@ -1139,7 +1139,7 @@ impl App {
             .unwrap_or_default();
         if let (Some(at), Ok(st)) = (at, self.cad.session.state_mut()) {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_engine::cad::View { center: ecad_engine::cad::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
         }
         self.cad.session.set_selection(handles);
     }
@@ -1150,7 +1150,7 @@ impl App {
             && let Ok(st) = self.cad.session.state_mut()
         {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_engine::cad::View { center: ecad_engine::cad::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
         }
     }
 }

@@ -16,9 +16,9 @@ mod items;
 pub(crate) use footprints::{deletepanelitem, panelmove, panelrotate, placefootprint, removefootprint};
 pub(crate) use items::{cutout, dimension, rail, trunking};
 
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Session;
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::panel::geometry::Rect;
 use ecad_electrical::panel::layout::FaceLayout;
 use ecad_model::objects::panel::{Face, FacePt};

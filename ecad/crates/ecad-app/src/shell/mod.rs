@@ -68,7 +68,7 @@ pub(crate) mod wheel;
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
-use cadcraft_ui_egui::Embedding;
+use ecad_canvas::view::Embedding;
 use ecad_model::PageId;
 use eframe::egui::{self, Rect};
 
@@ -233,7 +233,7 @@ pub struct Shell {
     /// go-to keeps the view it set.
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
-    pub(crate) text_drag: Option<(ecad_engine::cad::Handle, usize, egui::Pos2)>,
+    pub(crate) text_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
     /// The zoom % being typed in the bottom bar, while its box is open.
     pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
@@ -516,7 +516,7 @@ impl App {
 
     /// Lay out the shell and everything in it, for one frame.
     pub(crate) fn shell_ui(&mut self, ui: &mut egui::Ui) {
-        let t0 = cadcraft_ui_egui::now_ms();
+        let t0 = ecad_canvas::view::now_ms();
         for line in std::mem::take(&mut self.shell.notes) {
             self.cad.session.echo(line);
         }
@@ -557,7 +557,7 @@ impl App {
         // With no project open only the title bar and Home show.
         if !self.project_open() {
             self.home_frame(ui, &slots);
-            self.shell.frame_ms = cadcraft_ui_egui::now_ms() - t0;
+            self.shell.frame_ms = ecad_canvas::view::now_ms() - t0;
             return;
         }
         // Home over the project: the workspace is drawn under it and takes no keys.
@@ -610,7 +610,7 @@ impl App {
         {
             crate::library::builder::strip(ui, r, b);
         }
-        self.shell.frame_ms = cadcraft_ui_egui::now_ms() - t0;
+        self.shell.frame_ms = ecad_canvas::view::now_ms() - t0;
         self.main_view(ui, &slots);
         self.take_props();
         if home {
@@ -729,9 +729,9 @@ impl App {
     /// [`App::fit_sheet`] in `rect`.
     pub fn fit_sheet_in(&mut self, rect: Rect) -> bool {
         let Ok(d) = self.cad.session.doc() else { return false };
-        let mut b = ecad_engine::cad::Bounds2::default();
+        let mut b = ecad_canvas::geom::Bounds2::default();
         for e in d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER) {
-            b = b.union(&ecad_engine::cad::entity_bounds(d, e, 0));
+            b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
         }
         if b.is_empty() {
             return self.zoom_to_drawing();
@@ -740,7 +740,7 @@ impl App {
     }
 
     /// Fit `b` (drawing units) in `rect` with [`FIT_MARGIN`] px all round.
-    pub fn fit_bounds(&mut self, b: ecad_engine::cad::Bounds2, rect: Rect) -> bool {
+    pub fn fit_bounds(&mut self, b: ecad_canvas::geom::Bounds2, rect: Rect) -> bool {
         let (bw, bh) = (b.max.x - b.min.x, b.max.y - b.min.y);
         let (w, h) = (f64::from(rect.width() - 2.0 * FIT_MARGIN), f64::from(rect.height() - 2.0 * FIT_MARGIN));
         if !(bw > 0.0 && bh > 0.0 && w > 0.0 && h > 0.0) {
@@ -753,7 +753,7 @@ impl App {
         let (dx, dy) = (f64::from(canvas.center().x - rect.center().x) / scale, f64::from(rect.center().y - canvas.center().y) / scale);
         let Ok(st) = self.cad.session.state_mut() else { return false };
         let mut view = st.view();
-        view.center = ecad_engine::cad::Vec2::new((b.min.x + b.max.x) / 2.0 + dx, (b.min.y + b.max.y) / 2.0 + dy);
+        view.center = ecad_canvas::geom::Vec2::new((b.min.x + b.max.x) / 2.0 + dx, (b.min.y + b.max.y) / 2.0 + dy);
         view.height = f64::from(canvas.height()) / scale;
         view.height.is_finite() && st.set_view(view)
     }
@@ -949,7 +949,7 @@ impl App {
                 && let Ok(st) = self.cad.session.state_mut()
             {
                 let mut view = st.view();
-                view.center = ecad_engine::cad::Vec2::new(v.cx, v.cy);
+                view.center = ecad_canvas::geom::Vec2::new(v.cx, v.cy);
                 view.height = v.height;
                 let _ = st.set_view(view);
             }

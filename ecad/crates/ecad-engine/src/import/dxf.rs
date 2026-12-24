@@ -18,8 +18,8 @@
 
 use std::collections::BTreeMap;
 
-use cadcraft_engine::doc::{Drawing, Entity, EntityKind, Prim};
-use cadcraft_engine::geom::{Mat3, Segment, Vec2};
+use ecad_canvas::doc::{Drawing, Entity, EntityKind, Prim};
+use ecad_canvas::geom::{Mat3, Segment, Vec2};
 use ecad_model::geometry::units::Radians;
 
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
@@ -137,7 +137,7 @@ pub fn read(bytes: &[u8], caps: &Caps) -> Result<Read, ProjectError> {
     if bytes.len() > caps.max_bytes {
         return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", caps.max_bytes / (1024 * 1024)))));
     }
-    let d = cadcraft_io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
+    let d = ecad_canvas::io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
     let mut w = Walk { d: &d, caps, out: Read::default(), names: BTreeMap::new(), points: 0, visits: 0 };
     let ents: Vec<&Entity> = d.model.iter().map(|e| &**e).collect();
     w.walk(&ents, Mat3::translate(Vec2::new(0.0, 0.0)), 0, None);
