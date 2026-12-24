@@ -110,10 +110,10 @@ pub struct Reports {
     pub only_flagged: bool,
     /// Sort column and direction (kept for the session).
     pub sort: Option<(usize, bool)>,
-    /// The project's table copy and the (serial, revision, tab, group) it was taken at.
+    /// The project's table copy and the (serial, revision, tab and whether by type, group) it was taken at.
     table: Table,
     counts: [usize; 4],
-    seen: Option<(u64, u64, Tab, Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
+    seen: Option<(u64, u64, (Tab, bool), Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
     /// The (project, models revision) the tab counts were taken at.
     counted: Option<(u64, u64, Group)>,
     /// The strips revision the strip picker was taken at.
@@ -126,6 +126,8 @@ pub struct Reports {
     /// Include not-drawn cables is off for this run (view only;
     /// on by default).
     pub hide_not_drawn: bool,
+    /// The Wires tab shows the wire types, not each wire (view only).
+    pub by_type: bool,
     /// The cable whose core list the Cables tab shows instead of the schedule.
     pub cores_of: Option<ecad_model::CableId>,
     /// Where each Terminals row goes.
@@ -267,7 +269,7 @@ impl Reports {
         if self.tab == Tab::TerminalBlocks {
             self.connection_points.sync(serial, o, self.strip, !self.hide_accessories, reference_style);
         }
-        let key = (serial, revision, self.tab, self.group, self.strip, self.cores_of);
+        let key = (serial, revision, (self.tab, self.by_type), self.group, self.strip, self.cores_of);
         if self.seen == Some(key) {
             self.filter();
             return;
@@ -285,6 +287,8 @@ impl Reports {
         }
         self.table = match (self.tab, self.cores_of) {
             (Tab::Bom, _) => o.bom_table(self.group),
+            // The types read the project too: below.
+            (Tab::Wires, _) if self.by_type => Table::default(),
             (Tab::Wires, _) => o.wire_table(),
             (Tab::Cables, Some(k)) => o.core_table(k),
             (Tab::Cables, None) => o.cable_table_with(!self.hide_not_drawn),
@@ -297,6 +301,12 @@ impl Reports {
         if self.strips_seen != Some((serial, o.strips.revision)) {
             self.strips = o.strips.sorted().iter().map(|s| (s.component, s.tag.clone())).collect();
             self.strips_seen = Some((serial, o.strips.revision));
+        }
+        if self.tab == Tab::Wires
+            && self.by_type
+            && let Some(o) = p.kept_reports()
+        {
+            self.table = o.wire_type_table(&ecad_electrical::reports::wire_types::rows(p.ledger.document(), o.wires()));
         }
         self.seen = Some(key);
         self.copies += 1;
@@ -495,6 +505,20 @@ impl Reports {
                             menu.response.on_disabled_hover_text(tr!("reports.panel.pick_one_strip_or_place_terminals"));
                         });
                     }
+                    // Each wire, or the wire types.
+                    if self.tab == Tab::Wires {
+                        prim::body(ui, tr!("reports.panel.group"), true);
+                        let mut k = usize::from(self.by_type);
+                        if Select::new(&mut k, &[tr!("reports.panel.each_wire"), tr!("reports.panel.by_wire_type")], tr!("reports.panel.group"))
+                            .author_id("ecad.reports.wires.group")
+                            .width(size::LABEL_COLUMN * 1.25)
+                            .show(ui)
+                            .changed()
+                        {
+                            self.by_type = k == 1;
+                            self.sort = None;
+                        }
+                    }
                     // Include not-drawn cables, for this run.
                     if self.tab == Tab::Cables && self.cores_of.is_none() {
                         let mut on = !self.hide_not_drawn;
@@ -547,7 +571,7 @@ impl Reports {
                     let export = ui.add(Button::new(tr!("reports.panel.export_csv")).small());
                     prim::author_id(&export, "ecad.reports.export");
                     if export.clicked() {
-                        self.export = Some(format!("{}-{}.csv", self.stem, self.tab.file()));
+                        self.export = Some(format!("{}-{}.csv", self.stem, self.file()));
                     }
                 });
                 if let Some(path) = &mut self.export {
@@ -703,6 +727,11 @@ impl Reports {
         out
     }
 
+    /// The name its export starts from, after the project's.
+    fn file(&self) -> &'static str {
+        if self.tab == Tab::Wires && self.by_type { "wire_types" } else { self.tab.file() }
+    }
+
     fn widths(&self, ui: &egui::Ui) -> Vec<f32> {
         let total = ui.available_width().max(200.0);
         let weights: Vec<f32> = match self.tab {
@@ -711,6 +740,7 @@ impl Reports {
                 v.extend(std::iter::repeat_n(1.2, self.table.headers.len().saturating_sub(6)));
                 v
             }
+            Tab::Wires if self.by_type => vec![1.6, 1.6, 1.2, 1.4, 0.6, 0.8, 0.6, 1.6, 0.9],
             Tab::Wires => vec![1.0, 1.4, 1.0, 1.4, 1.0, 0.9, 0.8, 0.8, 1.2, 0.9],
             Tab::Cables if self.cores_of.is_some() => vec![0.6, 1.0, 1.4, 1.4, 0.6],
             Tab::Cables => {

@@ -64,6 +64,11 @@ impl ReportModels {
         Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r)).with_names(WireColumn::ALL, &self.field_names)
     }
 
+    /// The wire types as a table (`wire_types`, a row per type, size and colour).
+    pub fn wire_type_table(&self, rows: &[wire_types::WireTypeRow]) -> Table {
+        wire_types::table(rows).with_names(wire_types::WireTypeColumn::ALL, &self.field_names)
+    }
+
     /// The cable report as a table; `Manufacturer`, `Length` and `Designation` follow when any cable
     /// has them. Cables not drawn are listed; see
     /// [`ReportModels::cable_table_with`].

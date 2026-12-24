@@ -701,18 +701,8 @@ impl ReportModels {
                 ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "allowance", None).map_or(0.0, |r| r.number());
             Some((pn, f("maker"), f("description"), allowance))
         });
-        let cable = doc
-            .cables_of(w)
-            .into_iter()
-            .filter_map(|k| {
-                let cab = doc.cables().get(&k)?;
-                let tag = cab.tag_shown().unwrap_or_else(|| "?".into());
-                let i = cab.cores.iter().position(|m| m.wire() == Some(w))?;
-                let core = cab.cores.get(i).and_then(|m| m.label_str().map(str::to_string)).unwrap_or_else(|| (i + 1).to_string());
-                Some(format!("{tag} core {core}"))
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let cores = crate::reports::cores_of_wire(doc, w);
+        let cable = cores.iter().map(|(_, tag, core)| format!("{tag} core {core}")).collect::<Vec<_>>().join(", ");
         // A wire between two terminals of one strip is a bridge.
         let cable = match crate::terminal_strips::bridge_of(doc, w) {
             Some(strip) if cable.is_empty() => format!("Bridge {}", crate::devices::tags::tag_shown_of(doc, strip).unwrap_or_else(|| "?".into())),
@@ -724,7 +714,7 @@ impl ReportModels {
             Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
             None => cable,
         };
-        let part = if busbar.is_some() { None } else { part };
+        let part = part.filter(|_| crate::reports::wire_types::is_cut(doc, w));
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.by_potential.entry(potential.as_deref().unwrap_or("").trim().to_lowercase()).or_default().insert(w);

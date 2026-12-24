@@ -37,11 +37,17 @@ impl CableTypeRow {
     /// The Used length cell: the sum in metres (`12.5`), then `+ 2 without length` when cables have none; only
     /// `2 without length` when none has one.
     pub fn used_length_text(&self) -> String {
-        match (self.without_length, self.cables.saturating_sub(self.without_length)) {
-            (0, _) => crate::cables::marks::metres(self.length),
-            (n, 0) => format!("{n} without length"),
-            (n, _) => format!("{} + {n} without length", crate::cables::marks::metres(self.length)),
-        }
+        length_text(self.length, self.cables, self.without_length)
+    }
+}
+
+/// The metres `length` of `all` cables or wires, `without` of which have no length: `12.5`, `90 + 2 without length`, or
+/// `2 without length` when none has one.
+pub(crate) fn length_text(length: f64, all: usize, without: usize) -> String {
+    match (without, all.saturating_sub(without)) {
+        (0, _) => crate::cables::marks::metres(length),
+        (n, 0) => format!("{n} without length"),
+        (n, _) => format!("{} + {n} without length", crate::cables::marks::metres(length)),
     }
 }
 

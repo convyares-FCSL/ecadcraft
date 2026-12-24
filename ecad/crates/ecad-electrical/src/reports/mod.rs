@@ -62,6 +62,7 @@ pub mod fuses;
 pub mod kept;
 pub mod repeats;
 pub(crate) mod view;
+pub mod wire_types;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.
 pub const DEFAULT_LIMIT: usize = 500;
@@ -376,7 +377,7 @@ pub struct WireRow {
     pub colour_own: bool,
     pub cross_section_own: bool,
     /// The category's BOM part (part number, maker, description,
-    /// allowance in metres per wire), when the category has a part number.
+    /// allowance in metres per wire), when the category has a part number; none for a cable's core.
     pub part: Option<(String, Option<String>, Option<String>, f64)>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
@@ -1337,6 +1338,19 @@ fn group_halves<'a>(rows: impl Iterator<Item = &'a BomRow>) -> Vec<BomRow> {
         e.devices.extend(r.devices.iter().copied());
     }
     groups.into_values().collect()
+}
+
+/// The cables wire `w` is a core of, each with its tag and the core.
+pub(crate) fn cores_of_wire(doc: &Document, w: WireId) -> Vec<(CableId, String, String)> {
+    doc.cables_of(w)
+        .into_iter()
+        .filter_map(|k| {
+            let cable = doc.cables().get(&k)?;
+            let i = cable.cores.iter().position(|m| m.wire() == Some(w))?;
+            let core = cable.cores.get(i).and_then(|m| m.label_str().map(str::to_string)).unwrap_or_else(|| (i + 1).to_string());
+            Some((k, cable.tag_shown().unwrap_or_else(|| "?".into()), core))
+        })
+        .collect()
 }
 
 /// Whether `page` exists and is drawn from the report models.

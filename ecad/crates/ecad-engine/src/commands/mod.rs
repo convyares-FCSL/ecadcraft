@@ -140,6 +140,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
     Entry::of::<lists::Bom>(),
     Entry::of::<lists::Wirelist>(),
+    Entry::of::<lists::Wiretypes>(),
     Entry::of::<lists::Cablelist>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocks>()
         .interactive(crate::terminal_strips::interact::terminal_blocks::terminal_blocks),

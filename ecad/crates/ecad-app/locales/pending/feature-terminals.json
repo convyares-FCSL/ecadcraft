@@ -25,7 +25,14 @@
     "checks.which.strip_a_terminal_joins_its_own_levels_a_short_circuit": "{strip}: a terminal joins its own levels {first} to {others}: a short circuit",
     "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: a terminal joins its own levels {first} to {others}: check that it is meant",
     "checks.which.1_item": "1 item",
-    "checks.which.n_items": "{n} items"
+    "checks.which.n_items": "{n} items",
+    "cmd.wiretypes": "Wire Types",
+    "generated.cable_types": "Cable types",
+    "generated.wire_types": "Wire types",
+    "reports.panel.each_wire": "Each wire",
+    "reports.panel.by_wire_type": "By wire type",
+    "reports.wire_types.run_length": "Run length (m)",
+    "reports.wire_types.estimate": "Estimate (m)"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -40,7 +47,14 @@
     "checks.which.strip_a_terminal_joins_its_own_levels_a_short_circuit": "{strip} : une borne relie ses propres étages {first} à {others} : court-circuit",
     "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip} : une borne relie ses propres étages {first} à {others} : vérifiez que c'est voulu",
     "checks.which.1_item": "1 article",
-    "checks.which.n_items": "{n} articles"
+    "checks.which.n_items": "{n} articles",
+    "cmd.wiretypes": "Types de fil",
+    "generated.cable_types": "Types de câble",
+    "generated.wire_types": "Types de fil",
+    "reports.panel.each_wire": "Chaque fil",
+    "reports.panel.by_wire_type": "Par type de fil",
+    "reports.wire_types.run_length": "Longueur de tirage (m)",
+    "reports.wire_types.estimate": "Estimation (m)"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -55,6 +69,13 @@
     "checks.which.strip_a_terminal_joins_its_own_levels_a_short_circuit": "{strip}: Eine Klemme verbindet ihre eigenen Etagen {first} mit {others}: Kurzschluss",
     "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: Eine Klemme verbindet ihre eigenen Etagen {first} mit {others}: Bitte prüfen, ob das gewollt ist",
     "checks.which.1_item": "1 Position",
-    "checks.which.n_items": "{n} Positionen"
+    "checks.which.n_items": "{n} Positionen",
+    "cmd.wiretypes": "Drahttypen",
+    "generated.cable_types": "Kabeltypen",
+    "generated.wire_types": "Drahttypen",
+    "reports.panel.each_wire": "Jeder Draht",
+    "reports.panel.by_wire_type": "Nach Drahttyp",
+    "reports.wire_types.run_length": "Verlegelänge (m)",
+    "reports.wire_types.estimate": "Schätzung (m)"
   }
 }

@@ -140,6 +140,7 @@ The kinds:
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
 | Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-form) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
+| Wire list, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
 | PLC nodes, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
