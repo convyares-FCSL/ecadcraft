@@ -171,7 +171,9 @@ As in [`layout.md`](layout.md), and:
 - A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A clean close deletes the
   lock file (while still holding the lock; a writer counts as holding it only once the file it locked is still at
   the lock path). A crash never locks a project out, and a lock file left by a crash is reported when reclaimed.
-- Save refuses when the file was replaced, moved or removed by something else, and offers Save As.
+- **There is no Save.** Every change goes into the recovery journal at once and into the file by itself; closing
+  and opening ask nothing, and Save As makes a copy ([saving.md](saving.md)).
+- Nothing is written to a file that was replaced, moved or removed by something else; Save As is offered.
 - A drawing from 3D is an `Underlay` record (one per drawn page) whose DXF is a kept copy in `assets`, named by
   hash; the project never reads the DXF from its path again on its own, so it opens the same anywhere. Agents
   pass the drawing as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
