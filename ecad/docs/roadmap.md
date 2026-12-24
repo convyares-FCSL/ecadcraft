@@ -132,7 +132,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
+| FIL-26 ✓ | On Windows, saving while another program has the file open does not freeze, and a project opened while another session saves it is not called damaged | Built. The hour on GitHub was the test waiting for itself. The storage engine's own locks have no time limit: a program halted at the instant it holds one would hold up a save until it ends | Review |
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 W | Saving tested on OneDrive and on a network drive, and what works said plainly | Built for a network drive and tested on a simulated one: no folder flush, a drive that goes and comes back, somebody else in the file meanwhile. Waits for the PC: the same on a real Windows share, and the Windows code itself. An OneDrive folder passed on the PC on 24 December (131 edits in 80 s, 8 kills, nothing lost); whether OneDrive had uploaded it was not seen | Review |
 | FIL-7 W | A loaded project is checked in the released app too: the drawing as it opens, the history just after | Built | Design |

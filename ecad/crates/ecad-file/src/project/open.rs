@@ -141,12 +141,12 @@ pub(super) struct Loaded {
 
 /// Load `branch`: its latest snapshot and the transactions after it; a
 /// branch with no snapshot of its own starts from its parent's state at the fork point. Damage
-/// found loads the last state that verifies, with a report.
+/// found loads the last state that verifies, with a report. `rec` was read through `r`, and everything else is too:
+/// another session may save meanwhile, and the head of one moment beside the rows of the next would look like damage.
 pub(super) fn load_branch(
-    store: &Arc<Store>, project: ProjectId, cache: &Cache, branch: BranchId, rec: &BranchRecord, seed: u64,
+    store: &Arc<Store>, r: &Reader, project: ProjectId, cache: &Cache, branch: BranchId, rec: &BranchRecord, seed: u64,
 ) -> Result<Loaded, OpenError> {
-    let r = store.reader()?;
-    let lineage = lineage(&r, project, branch).map_err(OpenError::Damaged)?;
+    let lineage = lineage(r, project, branch).map_err(OpenError::Damaged)?;
     let own = lineage.first().cloned().ok_or(OpenError::Damaged(FileError::EmptyLineage))?;
     let seed_chain = own.seed;
     let head = rec.head.seq;
@@ -167,7 +167,7 @@ pub(super) fn load_branch(
     let mut snap_ref = None;
     if let Some(s) = latest {
         match r.version(branch, s.kind, &s.name)? {
-            Some(v) if v.point.seq == s.seq => match load_snapshot(&r, &v) {
+            Some(v) if v.point.seq == s.seq => match load_snapshot(r, &v) {
                 Ok((doc, meta)) => {
                     // Every invariant, at every open: tens of milliseconds on the large project. Whether the
                     // history gives this snapshot is asked beside the open project (`HistoryCheck`).
@@ -206,14 +206,14 @@ pub(super) fn load_branch(
                     // history).
                     let high = match meta {
                         Some(m) => m.tag_high,
-                        None => line_high(&r, &lineage, 0, v.point.seq)?,
+                        None => line_high(r, &lineage, 0, v.point.seq)?,
                     };
                     (v.point.seq, chain, doc, stacks, Some(set), high)
                 }
                 None => match own.fork {
                     // A branch without a snapshot of its own: its parent's state at the fork.
                     Some((pi, fseq)) => {
-                        let (mut doc, high) = line_state(&r, &lineage, pi, fseq)?;
+                        let (mut doc, high) = line_state(r, &lineage, pi, fseq)?;
                         // Its steps were replayed: a missed update of the nets does not outlive the opening.
                         doc.renew_nets();
                         (0, seed_chain, doc, StackState::default(), None, high)
@@ -221,7 +221,7 @@ pub(super) fn load_branch(
                     None => (0, seed_chain, Document::default(), StackState::default(), Some(ChunkSet::default()), HighWater::new()),
                 },
             };
-            let (tail, verified_chain, row_damage) = read_rows(&r, branch, snap_seq.saturating_add(1), to, snap_chain)?;
+            let (tail, verified_chain, row_damage) = read_rows(r, branch, snap_seq.saturating_add(1), to, snap_chain)?;
             let history: Arc<dyn History> =
                 Arc::new(StoreHistory { store: Arc::downgrade(store), branch, seed: seed_chain, lineage: lineage.clone() });
             let base = Base {
@@ -247,7 +247,6 @@ pub(super) fn load_branch(
             (Err(e), None) => return Err(OpenError::Damaged(e)),
         }
     };
-    drop(r);
     let damage = damage.or(row_damage);
     let damage =
         damage.or(failure.map(|(i, e)| Damage { seq: snap_seq.checked_add(i as u64).and_then(|n| n.checked_add(1)), detail: e.to_string() }));
@@ -256,11 +255,11 @@ pub(super) fn load_branch(
         verified_chain
     } else {
         // Replay stopped early: the chain value of the last good row.
-        store.reader()?.tx(branch, verified)?.map(|(_, c, _)| c).unwrap_or(snap_chain)
+        r.tx(branch, verified)?.map(|(_, c, _)| c).unwrap_or(snap_chain)
     };
     // An underlay whose kept DXF the file lacks: the project opens read-only, naming it.
     let mut ledger = ledger;
-    let missing = keep_assets(store, &mut ledger)?;
+    let missing = keep_assets(r, &mut ledger)?;
     let damage_text = damage.as_ref().map(|d| format!("the file is damaged ({})", d.detail)).or_else(|| missing.clone());
     let damage = damage.or(missing.map(|detail| Damage { seq: None, detail }));
     let report = Report { head, verified_seq: verified, snapshot_seq: snap_seq, tail: verified - snap_seq, repaired: store.repaired(), damage };
@@ -278,15 +277,14 @@ pub(super) fn load_branch(
 }
 
 /// Keep in `ledger` the bytes of every asset its document's underlays and its in-memory transactions name, read
-/// from `store`; in words, the first underlay whose kept DXF the file lacks (`None` when every one is there).
-pub(crate) fn keep_assets(store: &Store, ledger: &mut ecad_model::Ledger) -> Result<Option<String>, OpenError> {
+/// through `r`; in words, the first underlay whose kept DXF the file lacks (`None` when every one is there).
+pub(crate) fn keep_assets(r: &Reader, ledger: &mut ecad_model::Ledger) -> Result<Option<String>, OpenError> {
     let doc = ledger.document();
     let mut wanted: std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> = doc.underlays().values().map(|u| u.dxf).collect();
     wanted.extend(ledger.log().iter().flat_map(|t| t.ops.iter()).flat_map(ecad_model::Op::assets));
     if wanted.is_empty() {
         return Ok(None);
     }
-    let r = store.reader()?;
     let mut missing = None;
     let mut kept = Vec::new();
     for hash in wanted {
@@ -333,10 +331,14 @@ impl Project {
     }
 
     fn open_store(store: &Arc<Store>, seed: u64, writer: &str) -> Result<Opened, OpenError> {
+        Self::open_at(store, &store.reader()?, seed, writer)
+    }
+
+    /// The project as `r` sees it, whatever is saved meanwhile.
+    fn open_at(store: &Arc<Store>, r: &Reader, seed: u64, writer: &str) -> Result<Opened, OpenError> {
         let store = store.clone();
-        let r = store.reader()?;
-        let facts = read_facts(&r)?;
-        let (main, main_rec) = main_branch(&r, facts.project)?;
+        let facts = read_facts(r)?;
+        let (main, main_rec) = main_branch(r, facts.project)?;
         let (branch, rec) = match facts.active.filter(|a| *a != main) {
             Some(a) => match r.branch(a)? {
                 Some(rec) if rec.status == BranchStatus::Open => (a, rec),
@@ -344,8 +346,7 @@ impl Project {
             },
             None => (main, main_rec),
         };
-        drop(r);
-        let mut l = load_branch(&store, facts.project, &facts.cache, branch, &rec, seed)?;
+        let mut l = load_branch(&store, r, facts.project, &facts.cache, branch, &rec, seed)?;
         if let Some(detail) = facts.active_damage
             && l.damage.is_none()
         {
@@ -517,5 +518,38 @@ impl Project {
             reopened: BTreeMap::new(),
         };
         Ok((me, saved))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ecad_model::{Author, ObjectRef, Op};
+    use ecad_store::dev::power::PowerLoss;
+
+    /// Another session saves while this one opens: the project opens at the state it began to read, undamaged.
+    #[test]
+    fn a_save_during_an_open_does_not_look_like_damage() -> Result<(), Box<dyn std::error::Error>> {
+        let edit = |l: &mut Ledger, key: &str| {
+            let op = Op::SetProperty { object: ObjectRef::Project, key: key.into(), before: None, after: Some("v".into()) };
+            l.commit(Author::User, "Property", vec![op]).map(|_| ())
+        };
+        let mut ledger = Ledger::new(1);
+        edit(&mut ledger, "one")?;
+        let store = Store::with_backend(PowerLoss::default())?;
+        let (mut p, _) = Project::create(store, ProjectId(7), &ledger, None, "first", 500)?;
+        ledger.mark_persisted(ledger.head())?;
+        let before = (ledger.head(), ledger.document().clone());
+
+        let r = p.store.reader()?;
+        for key in ["two", "three"] {
+            edit(&mut ledger, key)?;
+            p.save(&mut ledger)?;
+        }
+
+        let o = Project::open_at(&p.store, &r, 9, "second")?;
+        assert_eq!(o.report.damage.map(|d| d.detail), None);
+        assert_eq!((o.ledger.head(), o.ledger.document()), (before.0, &before.1));
+        Ok(())
     }
 }
