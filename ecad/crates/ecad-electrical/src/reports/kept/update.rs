@@ -352,7 +352,7 @@ impl ReportModels {
             entries.push(Entry {
                 owner: Owner::Device(c),
                 line: l.n,
-                tag: half.map_or_else(|| tag.clone(), |h| h.tag.clone()),
+                tag: half.filter(|_| !tag.is_empty()).map_or_else(|| tag.clone(), |h| h.tag.clone()),
                 spans: Vec::new(),
                 location: half.map_or_else(|| location.clone(), |h| h.location.value.clone()),
                 description: l.description.clone(),
@@ -539,7 +539,9 @@ impl ReportModels {
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
         self.remove_device(c);
         self.remove_entries(Owner::Device(c));
-        let Some(comp) = doc.devices().get(&c).filter(|_| locations::is_device(doc, c)) else {
+        // One with no tag (a sub-part taken off its device) is there for the parts it holds only.
+        let named = locations::is_device(doc, c);
+        let Some(comp) = doc.devices().get(&c).filter(|d| named || bom::holds_parts(d)) else {
             if self.no_part.remove(&c) {
                 self.checks_changed += 1;
             }
@@ -577,6 +579,7 @@ impl ReportModels {
         if !strip && !connector && !bought {
             unbought = true;
         }
+        let unbought = unbought && named;
         if unbought != self.no_part.contains(&c) {
             if unbought {
                 self.no_part.insert(c);

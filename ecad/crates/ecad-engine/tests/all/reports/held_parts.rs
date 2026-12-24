@@ -1,7 +1,7 @@
 //! A part the project holds is on the BOM (docs/user/reports.md, "What the BOM lists"): on a connector half that is not
-//! drawn.
+//! drawn, and on a device with no tag.
 
-use crate::common::H;
+use crate::common::{H, place};
 
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
@@ -60,4 +60,24 @@ fn the_part_of_the_half_that_is_not_drawn_is_listed() {
     once(&mut h, "SOCKET-1", Some("+CP1"), &["-X10.S"]);
     // A line that names no half stays with the half that is drawn.
     once(&mut h, "HOOD-1", Some("+CP1"), &["-X10.P"]);
+}
+
+#[test]
+fn the_parts_of_a_device_with_no_tag_are_listed() {
+    let mut h = H::new(0x48_01);
+    h.run("designationadd", json!({"aspect": "location", "code": "+FIELD"})).unwrap();
+    let id = |v: Value| v["device"].as_str().unwrap().to_string();
+    let sensor = id(place(&mut h, "prox3", (100.0, 100.0)));
+    let plug = id(place(&mut h, "coil", (160.0, 100.0)));
+    h.run("subpart", json!({"device": plug, "of": sensor, "name": "X01"})).unwrap();
+    h.run("setlocation", json!({"device": plug, "value": "+FIELD"})).unwrap();
+    part(&mut h, &plug, "PLUG-4");
+    h.run("partline", json!({"device": plug, "add": {"part_number": "CLIP-1", "maker": "Generic"}})).unwrap();
+    // Taken off its device it has no name of its own yet; what was bought for it still is.
+    h.run("subpart", json!({"device": plug})).unwrap();
+    once(&mut h, "PLUG-4", Some("+FIELD"), &[]);
+    once(&mut h, "CLIP-1", Some("+FIELD"), &[]);
+    // With no main part its lines are still listed.
+    h.run("partset", json!({"device": plug, "remove": true})).unwrap();
+    once(&mut h, "CLIP-1", Some("+FIELD"), &[]);
 }

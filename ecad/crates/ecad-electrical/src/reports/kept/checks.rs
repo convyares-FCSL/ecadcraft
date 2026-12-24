@@ -351,7 +351,7 @@ impl ReportModels {
                 (false, true) => Sentence::new("{tag} line {n} names fuse {names}, which {tag} does not have"),
                 (false, false) => Sentence::new("{tag} line {n} names fuses {names}, which {tag} does not have"),
             }
-            .with("tag", Fill::own(e.tag.clone()))
+            .with("tag", Fill::own(e.device_words()))
             .with("n", *n)
             .with("names", e.missing.join(", "));
             out.push(Check {
@@ -371,7 +371,7 @@ impl ReportModels {
                 page: main.map(|(_, p, _)| p),
                 at: main.and_then(|(_, _, a)| a),
                 object: Object::Device(*c),
-                said: t.said(&e.tag, e.part_number.as_deref().unwrap_or_default()),
+                said: t.said(&e.device_words(), e.part_number.as_deref().unwrap_or_default()),
                 fix: t.kept.is_ok().then_some(Fix::PartTwice(*c, *line, t.sum)),
             });
         }
@@ -380,7 +380,7 @@ impl ReportModels {
             let goto = o.device().and_then(|c| self.devices.get(&c)).and_then(|d| d.goto);
             let what = e.description.clone().or_else(|| e.part_number.clone()).unwrap_or_else(|| "?".into());
             // A device's part is named with its tag, anything else with where it goes.
-            let of = if e.is_item() { e.location.clone() } else { Some(e.tag.clone()) };
+            let of = if e.is_item() { e.location.clone() } else { Some(e.device_words()) };
             let said = match of {
                 Some(of) => Sentence::new("{what} on {of}: a cut of {cut} m is longer than its stock length, {stock} m").with("of", Fill::own(of)),
                 None => Sentence::new("{what}: a cut of {cut} m is longer than its stock length, {stock} m"),

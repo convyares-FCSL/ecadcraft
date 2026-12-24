@@ -173,11 +173,7 @@ impl ReportModels {
             ..ReportModels::default()
         };
         let mut cache = BoxCache::default();
-        for (_, c) in doc.tagged() {
-            o.set_device(doc, c, &mut cache);
-        }
-        // Sub-parts have no tag of their own.
-        for (c, _) in doc.devices().iter().filter(|(_, d)| d.part_of.is_some()) {
+        for c in doc.devices().keys() {
             o.set_device(doc, *c, &mut cache);
         }
         // Items (loose parts, on no page).

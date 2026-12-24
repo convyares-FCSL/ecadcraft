@@ -188,7 +188,7 @@ have an `X01`.
 - A name is 1 to 16 characters with no spaces, dots or colons, and one device uses a name once (`x01` and `X01`
   are the same). A sub-part has no sub-parts of its own and is never part of itself.
 - **Make it a device of its own again**: clear **Part of** (`subpart {"device": "-B07 X01"}`). It then has no tag
-  until one is given.
+  until one is given; its parts stay on the BOM, under no tag.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
 - Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
 - In the BOM, in Draw's **Devices** panel and in **Devices ▸ Devices** a sub-part follows its device, under its full name;

@@ -145,10 +145,17 @@ fn code(doc: &Document, l: &ecad_model::LocationId) -> Option<String> {
 }
 
 fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
-    // A device with no tag (a sub-part taken off its device) is on no BOM, and no check names it: a known gap.
+    // One with no tag (a sub-part taken off its device) buys what is typed on it, under no tag, and is asked for nothing.
+    let (first_need, left_out, over_offer) = (out.needs.len(), out.left_out.len(), out.over_offer.len());
+    parts_of(doc, plans, c, out);
     if !locations::is_device(doc, c) {
-        return;
+        out.needs[first_need..].iter_mut().for_each(|n| n.tag = None);
+        out.left_out.truncate(left_out);
+        out.over_offer.truncate(over_offer);
     }
+}
+
+fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
     let d = &doc.devices()[&c];
     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
     let at = locations::resolve(doc, c).value;

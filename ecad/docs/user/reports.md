@@ -48,6 +48,7 @@ what it is, and it is a Checks row, **No part chosen** (`no-part`, a note), whos
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
 device's lines are listed under its tag, and a line of a connector half at another location is listed there.
 A device is bought before it is drawn too: one not on a page yet is listed, a copied connector with both its halves.
+One with no tag, such as a sub-part taken off its device, is listed for the parts it holds, with an empty Tags cell.
 Enclosures, rails and trunking with no manufacturer part number yet add up by manufacturer and description.
 
 - **One part is one row**, whatever each device that uses it is called, and whether a device, a strip's terminals or
