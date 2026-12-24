@@ -321,7 +321,6 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
 /// overflow onto more sheets and count in Total; Print Book prints them.
 #[test]
 fn generated_pages_follow_the_project_and_print() {
-    ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x24_06);
     h.run("projectprops", json!({"title": "Pump panel", "location": "+CP1"})).unwrap();
     let mut coils = vec![bought(&mut h, "coil", (100.0, 150.0))];
@@ -540,10 +539,16 @@ fn verify(h: &mut H, what: &str) {
         assert_eq!(kept.device(c).map(|d| d.location.clone()), Some(want), "{what}: kept location of {c:?}");
         assert_eq!(kept.device(c), built.device(c), "{what}: device row {c:?}");
     }
-    // No wire on the BOM: every BOM row is made of devices only.
+    // Every BOM row is made of devices of the project; one with no tag is there only for a part it holds.
     for r in kept.bom(Group::Location) {
         for d in &r.devices {
-            assert!(ecad_electrical::locations::is_device(&doc, *d), "{what}: a BOM row holds {d:?}, not a device");
+            let x = doc.devices().get(d).unwrap_or_else(|| panic!("{what}: a BOM row holds {d:?}, not a device"));
+            let bought = [&r.maker, &r.part_number].iter().any(|v| v.is_some()) || r.supplier.is_some() || !x.accessories.is_empty();
+            if ecad_electrical::locations::is_device(&doc, *d) {
+                assert!(!r.tags.is_empty() || r.line.is_some(), "{what}: {d:?} has a tag, its row none: {r:?}");
+            } else {
+                assert!(bought, "{what}: {d:?} has no tag and buys nothing: {r:?}");
+            }
         }
     }
     for p in doc.page_order() {
@@ -1560,7 +1565,6 @@ fn merging_a_branch_with_a_box_edited_on_both_sides() {
 /// one base64 PDF with one page per sheet.
 #[test]
 fn printbook_of_more_than_ten_pages_returns_one_pdf_with_every_sheet() {
-    ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x24_7601);
     h.run("projectprops", json!({"title": "Big", "location": "+CP1"})).unwrap();
     for g in ["cover", "contents", "revisions", "bom-location"] {

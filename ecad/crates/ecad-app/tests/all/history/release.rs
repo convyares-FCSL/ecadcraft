@@ -34,7 +34,6 @@ fn click(h: &mut H, label: &str) {
 fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let tmp = tempfile::Builder::new().prefix("ecad-027-ui-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    ecad_engine::export::printbook::install_io();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));

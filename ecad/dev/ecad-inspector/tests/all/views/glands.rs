@@ -34,7 +34,7 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
         from: EndPlan { gland: EndGland::Type(id), shield_inside: true, ..EndPlan::default() },
         to: EndPlan { gland: EndGland::None, ..EndPlan::default() },
     };
-    let cable = Op::CreateCable { id: IdAllocator::seeded(0x91).fresh(), cable: Cable { ends, ..Cable::default() } };
+    let cable = Op::CreateCable { id: IdAllocator::seeded(0x91).fresh(), cable: Cable { ends: Box::new(ends), ..Cable::default() } };
     l.commit(Author::User, "glands", vec![style, cable]).unwrap();
     let path = written(&dir, &l);
 

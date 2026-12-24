@@ -108,7 +108,7 @@ pub(crate) fn backdrop_dots(p: &egui::Painter, rect: Rect, band: Rect) {
 /// stronger; at a zoom where the pitch is too close, only the major lines.
 fn lines(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet: Rect, grid: Grid) {
     let px = grid.pitch * xf.scale;
-    if !px.is_finite() || grid.pitch <= 0.0 || xf.twist != 0.0 {
+    if !px.is_finite() || grid.pitch <= 0.0 {
         return;
     }
     let major = grid.major.max(1);
@@ -148,7 +148,7 @@ fn lines(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet:
 /// The dot grid inside `sheet` (screen) at `pitch` mm, clipped to what shows.
 fn dots(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet: Rect, grid_mm: f64) {
     let pitch = grid_mm * xf.scale;
-    if !pitch.is_finite() || grid_mm <= 0.0 || pitch < MIN_PITCH_PX || xf.twist != 0.0 {
+    if !pitch.is_finite() || grid_mm <= 0.0 || pitch < MIN_PITCH_PX {
         return;
     }
     let visible = sheet.intersect(p.clip_rect());

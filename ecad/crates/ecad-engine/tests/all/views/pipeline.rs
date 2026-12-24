@@ -297,8 +297,8 @@ fn the_connectors_view_follows_the_document() {
     for _ in 0..6 {
         h.cmdline("u");
     }
-    h.cmdline("r");
-    h.cmdline("r");
+    h.cmdline("redo");
+    h.cmdline("redo");
     let log = h.p(|p| p.ledger.log().to_vec());
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
     let mut views =

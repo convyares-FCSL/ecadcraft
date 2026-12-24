@@ -1,4 +1,4 @@
-//! What the app runs: command lines, Tool Sets buttons, the Project panel's, history's and
+//! What the app runs: command lines, tools, the Project panel's, history's and
 //! debugger's actions, branch and merge questions, Renumber, and going to places in the drawing.
 
 use crate::AppError;
@@ -13,15 +13,15 @@ use eframe::egui::{self};
 use serde_json::json;
 
 impl App {
-    /// Run one whole command line, as typed in the banner's field: `name {json}` runs an ECAD or
-    /// CADCraft command with parameters; anything else is read like a script line (spaces separate
+    /// Run one whole command line, as typed in the banner's field: `name {json}` runs an ECAD or a
+    /// drawing command with parameters; anything else is read like a script line (spaces separate
     /// inputs). Returns the error, which is also echoed at the command line.
     ///
     /// Spaces are inputs: a trailing space is an Enter (`line 0,0 10,0 ` ends LINE), and while a
     /// command is running an empty line is an Enter too. Only leading spaces before a new command
     /// are dropped.
     ///
-    /// A line still holding a `<placeholder>` of a template put there by an ECAD Tool Sets button
+    /// A line still holding a `<placeholder>` of a template put there by a tool
     /// is refused, so a template is never run with its placeholders.
     pub fn submit_command(&mut self, text: &str) -> Option<String> {
         let running = self.cad.session.running.is_some();
@@ -82,12 +82,12 @@ impl App {
         self.command.hint
     }
 
-    /// Act on a click of an ECAD Tool Sets button (see [`super::tools`]): start its command's interactive
+    /// Act on a tool (see [`super::tools`]): start its command's interactive
     /// form (as typing its bare name does; the Command field is cleared and the drawing gets the
     /// keyboard, so the next key answers the prompt), run its command through the command line
     /// (the same path as typing it), or put its template in the command field. The selection is
-    /// left as it is. A command waiting at a prompt is cancelled first, as CADCraft's own Tool Sets
-    /// buttons do, so the button's line is never taken as prompt input.
+    /// left as it is. A command waiting at a prompt is cancelled first, as the tool strip's
+    /// buttons do, so the tool's line is never taken as prompt input.
     ///
     /// # Errors
     /// An unknown tool, or the command's own refusal (also echoed at the command line).
@@ -183,14 +183,6 @@ impl App {
         let Some(p) = self.project.as_ref() else { return crate::commands::tools::Picked { handles, ..Default::default() } };
         let fallback = crate::commands::tools::Picked { handles: handles.clone(), ..Default::default() };
         p.read(&mut self.cad.session, |p, _| crate::commands::tools::Picked::from_selection(p, uid, handles)).unwrap_or(fallback)
-    }
-
-    /// Act on every ECAD Tool Sets click waiting since the last frame, each once.
-    pub(crate) fn handle_tools(&mut self) {
-        for id in self.cad.take_tool_requests() {
-            // Refusals are echoed at the command line by the command path itself.
-            let _ = self.tool(&id);
-        }
     }
 
     /// Start Place Symbol for a choice of the search window's second step: the symbol, and the
@@ -1004,7 +996,7 @@ impl App {
             // The current zoom, as Go to Reference keeps it, within a readable range (a page shown
             // only while empty may have a tiny or a huge view).
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });
         }
         self.cad.session.set_selection(handles);
         Ok(())
@@ -1033,7 +1025,7 @@ impl App {
         })?;
         if let (Some(at), Ok(st)) = (at, self.cad.session.state_mut()) {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });
         }
         self.cad.session.set_selection(handles);
         Ok(())
@@ -1054,7 +1046,7 @@ impl App {
     }
 
     /// Open the page name box for a new page, prefilled with its number (the panel's **+** and
-    /// Tool Sets' New Page).
+    /// the New Page tool).
     /// Where the + Page picker opens when a panel + asked for it: at the pointer, worked out when
     /// it is first drawn.
     fn picker_anchor(&self) -> (Option<egui::Pos2>, bool) {
@@ -1093,10 +1085,9 @@ impl App {
     pub(crate) fn call<C: ecad_electrical::commands::request::Request>(&mut self, params: C::Params) -> Result<C::Reply, ecad_electrical::CmdError> {
         let params = ecad_engine::commands::params_json::<C>(&params)?;
         let _ = ecad_engine::commands::take_refusal(&mut self.cad.session);
-        let r = self
-            .cad
-            .run(C::ID, params)
-            .map_err(|e| ecad_engine::commands::take_refusal(&mut self.cad.session).unwrap_or_else(|| ecad_electrical::CmdError::refused(e)));
+        let r = self.cad.run(C::ID, params).map_err(|e| {
+            ecad_engine::commands::take_refusal(&mut self.cad.session).unwrap_or_else(|| ecad_electrical::CmdError::refused(e.to_string()))
+        });
         self.after_logic();
         ecad_engine::commands::reply_of::<C>(r?)
     }
@@ -1139,7 +1130,7 @@ impl App {
             .unwrap_or_default();
         if let (Some(at), Ok(st)) = (at, self.cad.session.state_mut()) {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });
         }
         self.cad.session.set_selection(handles);
     }
@@ -1150,7 +1141,7 @@ impl App {
             && let Ok(st) = self.cad.session.state_mut()
         {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });
         }
     }
 }

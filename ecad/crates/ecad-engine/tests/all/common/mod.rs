@@ -5,7 +5,7 @@
 #![allow(dead_code)]
 
 use ecad_canvas::Session;
-use ecad_canvas::doc::{EntityKind, Handle, Space};
+use ecad_canvas::doc::{EntityKind, Handle};
 use ecad_engine::{Mapped, PagesRef, Project, ProjectHandle};
 use ecad_model::connectivity::derive::mismatches;
 use ecad_model::{ConnectionPointId, DeviceId, Document, ItemKind, PageId, Pt, WireId};
@@ -321,7 +321,7 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
             assert_eq!(map, view.map, "page {page}: handle map differs from a fresh projection");
             // 3. the map is one-to-one and every mapped handle exists (and every entity is mapped).
             assert!(view.map.is_consistent());
-            let model = st.doc.space(&Space::Model).unwrap();
+            let model = &st.doc.model;
             for h in view.map.handles() {
                 assert!(model.contains(h), "mapped handle {h:?} missing from the drawing");
             }
@@ -769,10 +769,10 @@ pub(crate) fn plc_station(doc: &Document, c: DeviceId) -> ecad_model::objects::p
 /// positions), `start`, `end`, `after.<label>` (the gap's items, `end_plate,end_stop`), `on.<label>` (`marker`),
 /// `level_label.<position>.<level>`, else the device's own value.
 pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<String> {
-    use ecad_model::naming::words::Word;
     let d = doc.devices().get(&c)?;
     let Some(s) = d.device_type.as_strip() else { return d.value(key) };
-    let gaps = |v: &[ecad_model::objects::devices::GapItem]| (!v.is_empty()).then(|| v.iter().map(|g| g.word()).collect::<Vec<_>>().join(","));
+    use ecad_electrical::terminal_strips::accessories::{Spot, positions};
+    let at = |spot: Spot| Some(spot.items(s, &positions(doc, c)).iter().map(|a| a.key()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
     if key == "offer" {
         return ecad_electrical::terminal_strips::offer_of(doc, c).map(|o| o.text());
     }
@@ -781,7 +781,7 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
         let j = s.jumper_bars.get(&n.parse::<u32>().ok()?)?;
         let part = j.part.as_ref();
         return match field {
-            None => Some(j.positions.text()),
+            None => Some(s.positions_of(j).text()),
             Some("part_number") => part?.part_number().map(str::to_string),
             Some("maker") => part?.maker().map(str::to_string),
             Some("order_code") => part?.order_code().map(str::to_string),
@@ -789,15 +789,15 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
         };
     }
     match key {
-        "start" => return gaps(&s.accessories.start),
-        "end" => return gaps(&s.accessories.end),
+        "start" => return at(Spot::Start),
+        "end" => return at(Spot::End),
         _ => {}
     }
     if let Some(l) = key.strip_prefix("after.") {
-        return s.accessories.after.iter().find(|(k, _)| k.as_str() == l).and_then(|(_, v)| gaps(v));
+        return at(Spot::After(l.to_string()));
     }
     if let Some(l) = key.strip_prefix("on.") {
-        return s.accessories.markers.iter().any(|k| k.as_str() == l).then(|| "marker".to_string());
+        return at(Spot::On(l.to_string()));
     }
     if let Some((p, n)) = key.strip_prefix("level_label.").and_then(|r| r.rsplit_once('.')) {
         return s.level_label(p, n.parse().ok()?).map(|l| l.as_str().to_string());

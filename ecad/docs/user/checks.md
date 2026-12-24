@@ -242,6 +242,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
 | Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
+| Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
 | Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
 
@@ -287,7 +288,6 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
-| Accessory at a position the strip lacks | `accessory-orphan` | Warning |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |

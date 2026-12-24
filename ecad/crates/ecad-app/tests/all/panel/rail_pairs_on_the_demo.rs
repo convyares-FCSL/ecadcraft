@@ -1,6 +1,6 @@
 //! Panel pages as a printed panel pack lays them out, on the demo project's +CP1: one page of two rails with
 //! everything mounted in their band of the plate, a terminal strip's front numbered in strip order, and a tag too wide
-//! for its footprint written in full above it. (See `docs/user/panel-layout.md`, "Views".) The tests check what is
+//! for its footprint written in full beside it. (See `docs/user/panel-layout.md`, "Views".) The tests check what is
 //! drawn and where it lies relative to the items, never the layout's numbers.
 
 use crate::canvas::mouse::{doc, harness_with};
@@ -110,7 +110,7 @@ fn a_page_of_two_rails_shows_their_band_of_the_plate() {
     let cut = parts(&mut h, low);
     assert!(drawn(&cut, PanelObject::Item(third)) && !drawn(&cut, PanelObject::Item(first)), "the area shows what lies in it");
     let e = h.state_mut().cad.run("newpage", json!({"location": "+CP1", "area": {"lo": {"x": 0, "y": 0}, "hi": {"x": 99999, "y": 50}}}));
-    assert!(e.is_err_and(|m| m.contains("runs off")), "an area off the plate is refused");
+    assert!(e.is_err_and(|m| m.to_string().contains("runs off")), "an area off the plate is refused");
 }
 
 /// A terminal strip's front numbers its screws in strip order, however the schematics draw its terminals: position 1
@@ -144,15 +144,15 @@ fn a_strip_front_numbers_its_screws_in_strip_order() {
     assert_eq!(row, order, "the front reads the strip's positions in strip order");
 }
 
-/// A footprint too narrow for its tag has the tag in full above it, turned up; a tag that fits stays inside.
+/// A footprint too narrow for its tag has the tag in full beside it, with a leader line; a tag that fits stays inside.
 #[test]
-fn a_tag_too_wide_for_its_footprint_is_written_above_it() {
+fn a_tag_too_wide_for_its_footprint_is_written_beside_it() {
     let (_tmp, mut h) = opened("tags");
     let overview = page_of(&run(&mut h, "newpage", json!({"location": "+CP1"})));
     run(&mut h, "pageprops", json!({"page": overview.hex(), "scale": "1:10"}));
     let d = doc(&mut h);
     let cut = parts(&mut h, overview);
-    let mut above = 0;
+    let mut outside = 0;
     for f in ecad_electrical::panel::footprints(&d, d.enclosures().keys().copied().next().unwrap()) {
         let tag = ecad_electrical::devices::tags::tag_words(&d, f.device);
         let tags: Vec<&ecad_canvas::doc::Text> = cut
@@ -166,21 +166,24 @@ fn a_tag_too_wide_for_its_footprint_is_written_above_it() {
         assert_eq!(tags.len(), 1, "{tag}: one tag");
         let t = tags[0];
         assert_eq!(t.value, tag, "{tag} is written in full");
-        if t.rotation != 0.0 {
-            above += 1;
-            let top = cut
-                .iter()
-                .filter(|p| p.of == PanelObject::Footprint(f.rep) && p.text.is_none())
-                .flat_map(|p| match &p.kind {
-                    EntityKind::LwPolyline(l) => l.vertices.iter().map(|v| v.p.y).collect(),
-                    EntityKind::Line(l) => vec![l.a.y, l.b.y],
-                    _ => Vec::new(),
-                })
-                .fold(f64::NEG_INFINITY, f64::max);
-            assert!(t.insert.y > top, "{tag}: turned up above its footprint");
+        // Its outline is the only closed shape drawn for it here.
+        let outline: Vec<(f64, f64)> = cut
+            .iter()
+            .filter(|p| p.of == PanelObject::Footprint(f.rep))
+            .flat_map(|p| match &p.kind {
+                EntityKind::LwPolyline(l) if l.closed => l.vertices.iter().map(|v| (v.p.x, v.p.y)).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        let within = |v: Vec<f64>, x: f64| v.iter().any(|a| *a <= x) && v.iter().any(|a| *a >= x);
+        let at = t.align_pt.unwrap_or(t.insert);
+        if !(within(outline.iter().map(|p| p.0).collect(), at.x) && within(outline.iter().map(|p| p.1).collect(), at.y)) {
+            outside += 1;
+            let led = cut.iter().any(|p| p.of == PanelObject::Footprint(f.rep) && matches!(p.kind, EntityKind::Line(_)));
+            assert!(led, "{tag}: a leader line goes to its footprint");
         }
     }
-    assert!(above > 0, "at 1:10 some footprint is too narrow for its tag");
+    assert!(outside > 0, "at 1:10 some footprint is too narrow for its tag");
 }
 
 /// A rail carries what is mounted on it: moving the demo's rail with `rail {item, from}` moves every device on it by

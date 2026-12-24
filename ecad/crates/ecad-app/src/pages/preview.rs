@@ -14,7 +14,6 @@ use ecad_text_macros::tr;
 use std::sync::Arc;
 
 use ecad_canvas::doc::Drawing;
-use ecad_canvas::view::icons::{self, Icon};
 use ecad_engine::ProjectHandle;
 use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, preview_drawing, rasterise};
 use ecad_model::{PageId, Pt};
@@ -261,7 +260,7 @@ impl Preview {
             ui.horizontal(|ui| {
                 ui.set_height(22.0);
                 let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::size::ICON), Sense::hover());
-                icons::paint(ui.painter(), r, Icon::Lock, true);
+                ecad_widgets::icons::paint(ui.painter(), r, ecad_widgets::tokens::Icon::Lock, col(s.text_3));
                 ui.label(RichText::new(tr!("pages.preview.preview_caption")).small().strong().color(col(s.text_3)));
                 ui.label(RichText::new(&self.title).small().color(col(s.text)));
                 ui.label(RichText::new("read-only").small().color(col(s.text_3)));

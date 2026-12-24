@@ -1,4 +1,4 @@
-//! The canvas in the app. The paper sheet and CADCraft's view switches at
+//! The canvas in the app. The paper sheet and the page view's view switches at
 //! 1920 × 1080, `ui.sheet` switching to the dark sheet and remembered, the painter reading the
 //! project only when its key moves, the related placements of a selected device, nothing painted
 //! while the page is hidden, and the first-open zoom.
@@ -16,7 +16,7 @@ use crate::common::{self, Opts};
 use crate::pages::project_panel::{click, new_app};
 
 fn harness() -> Harness<'static, App> {
-    common::harness(Opts::new().size(1920.0, 1080.0).chrome(false).app(new_app()))
+    common::harness(Opts::new().size(1920.0, 1080.0).app(new_app()))
 }
 
 fn exec(h: &mut Harness<'static, App>, cmd: &str, params: Value) -> Value {
@@ -35,31 +35,16 @@ fn reads(h: &Harness<'static, App>) -> u64 {
     canvas::with_state(&h.ctx, |s| s.reads)
 }
 
-/// Whether any text painted in the last frame contains `needle`.
-fn painted_text(h: &Harness<'static, App>, needle: &str) -> bool {
-    fn walk(s: &eframe::egui::Shape, needle: &str) -> bool {
-        match s {
-            eframe::egui::Shape::Text(t) => t.galley.text().contains(needle),
-            eframe::egui::Shape::Vec(v) => v.iter().any(|s| walk(s, needle)),
-            _ => false,
-        }
-    }
-    h.output().shapes.iter().any(|c| walk(&c.shape, needle))
-}
-
 #[test]
-fn the_page_is_paper_without_viewcube_ucs_icon_label_or_grid_and_dark_is_one_command_away() {
+fn the_page_is_paper_without_the_canvas_grid_and_dark_is_one_command_away() {
     let mut h = harness();
     let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
     {
         let t = h.state();
-        assert_eq!(t.cad.options.model_background, Some(paper), "#F6F4EF");
+        assert_eq!(t.cad.options.background, Some(paper), "#F6F4EF");
         assert_eq!(t.cad.options.selection_color, Some(ecad_widgets::color(ecad_model::palette::sheet::PAPER.selection)));
-        assert!(!t.cad.ui.show_viewcube, "no ViewCube");
-        assert_eq!(t.cad.session.ucsicon_bits() & 1, 0, "no UCS icon: the page has UCSICON off");
-        assert!(!t.cad.session.settings.gridmode, "CADCraft's grid off: ECAD paints the dots");
+        assert!(!t.cad.session.settings.gridmode, "the canvas's own grid is off: ECAD paints the dots");
     }
-    assert!(!painted_text(&h, "2D Wireframe"), "no viewport label");
     // `ui.sheet dark` in the Text panel's Commands tab: the dark set, no restart, remembered.
     h.state_mut().shell.state.text_panel = true;
     h.run_steps(2);
@@ -68,14 +53,10 @@ fn the_page_is_paper_without_viewcube_ucs_icon_label_or_grid_and_dark_is_one_com
     click(&mut h, "Run");
     h.run_steps(2);
     assert_eq!(h.state().shell_state().sheet, Sheet::Dark);
-    assert_eq!(h.state().cad.options.model_background, Some(ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet)));
+    assert_eq!(h.state().cad.options.background, Some(ecad_widgets::color(ecad_model::palette::sheet::DARK.sheet)));
     let stored = h.state().shell_state().to_stored();
     assert_eq!(ShellState::from_stored(Some(&stored)).0.sheet, Sheet::Dark, "kept with the shell state");
     assert_eq!(ShellState::from_stored(Some("{}")).0.sheet, Sheet::Paper, "paper by default");
-    // The developer switch brings CADCraft's ViewCube back.
-    h.state_mut().set_cad_chrome(true);
-    h.run_steps(3);
-    assert!(h.state().cad.ui.show_viewcube);
 }
 
 /// The coil `-K01` and two contacts on page 1, a third contact on page 2; back on page 1.

@@ -688,23 +688,21 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// While an ECAD form is prompting, LISP typed at an ECAD prompt and the Block Editor typed as a
-/// transparent or plain line change nothing.
+/// While a tool is asking, words that are no answer (a routine in brackets, a command of another program) change nothing.
 #[test]
-fn block_editor_and_lisp_stay_refused_at_ecad_prompts() {
+fn words_that_are_no_answer_change_nothing_at_a_prompt() {
     let mut h = new_h();
     base(&mut h);
     for tool in ["addconnectionpoint", "place", "wire", "connect", "disconnect", "convertcomponent"] {
         let before = (h.head(), h.doc(), h.s.doc().unwrap().model.len());
         start(&mut h, tool);
-        for line in ["(command \"erase\" \"all\" \"\")", "(entdel (entlast))", "'bedit", "bedit", "lisp", "appload"] {
+        for line in ["(command \"erase\" \"all\" \"\")", "(entdel (entlast))", "'bedit", "bedit"] {
             let _ = h.s.cmdline(line);
             if h.s.running.is_none() {
                 start(&mut h, tool);
             }
         }
         h.s.cancel();
-        assert!(!h.s.lisp_running(), "{tool}: a LISP routine is left running");
         let after = (h.head(), h.doc(), h.s.doc().unwrap().model.len());
         assert!(after == before, "{tool}: a refused line changed something");
         h.check();

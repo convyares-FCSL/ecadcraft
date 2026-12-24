@@ -215,9 +215,10 @@ pub struct Cable {
     #[merge(skip)]
     pub length: Option<crate::objects::loose_part::Qty>,
     /// What each end is planned to be: its gland and the location and function it is at; left out while none is set.
+    /// (Boxed: it keeps every op small.)
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
     #[merge(show = cable_ends_shown)]
-    pub ends: CableEnds,
+    pub ends: Box<CableEnds>,
     /// Its designation, as the cable list shows it (one line).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designation: Option<CableDesignation>,
@@ -354,7 +355,7 @@ impl CableEnds {
 }
 
 /// A cable's planned ends in words, as a merge shows them.
-fn cable_ends_shown(e: &CableEnds, _: &[&crate::Document]) -> String {
+fn cable_ends_shown(e: &impl std::ops::Deref<Target = CableEnds>, _: &[&crate::Document]) -> String {
     let side = |p: &EndPlan| p.gland.text().unwrap_or_else(|| if p.is_empty() { "none".to_string() } else { "set".to_string() });
     format!("from {}, to {}", side(&e.from), side(&e.to))
 }

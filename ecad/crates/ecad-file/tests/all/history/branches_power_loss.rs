@@ -151,7 +151,7 @@ fn branch_round(seed: u64, mode: CrashMode, cut: Option<u64>) -> Result<(u64, &'
         let layer = *ledger.document().layers().keys().next().unwrap();
         let id = ItemId(u128::from(rng.next_u64()) << 64 | 7);
         let item = Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(1.0, 1.0), b: Pt::new(2.0, 8.0) }) };
-        let tx = ledger.commit_merge(Author::User, "Merge \"C\"", kind, vec![Op::AddItem { id, item }], None).unwrap();
+        let tx = ledger.commit_merge(Author::User, "Merge \"C\"", kind, vec![Op::AddItem { id, item }], None, ecad_model::Passes::default()).unwrap();
         proj.close_on_save(tx, ids["C"]);
         let mut next = exp.clone();
         next.branches.insert("main".into(), (BranchStatus::Open, ledger.document().clone()));

@@ -20,7 +20,7 @@ type H = Harness<'static, App>;
 
 fn harness(deltas: Deltas) -> H {
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .renderer(Collect(deltas))
@@ -261,7 +261,7 @@ fn screenshots_of_the_io_and_rack_sheets() {
     let page = doc(&mut h).page_order().last().copied().unwrap();
     h.state_mut().goto_place(page, ecad_model::Pt::new(130.0, 240.0));
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(190.0, 205.0), height: 230.0, twist: 0.0 });
+        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(190.0, 205.0), height: 230.0 });
     }
     h.run_steps(6);
     take(&h, &deltas, "051-iolist-sheet-zoom.png");
@@ -282,7 +282,7 @@ fn screenshots_of_the_cards_on_the_page() {
     let (first, last) = (d.page_order()[0], *d.page_order().last().unwrap());
     let view = |h: &mut H, x: f64, y: f64, height: f64| {
         if let Ok(st) = h.state_mut().cad.session.state_mut() {
-            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(x, y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(x, y), height });
         }
         h.run_steps(6);
     };

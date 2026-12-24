@@ -36,7 +36,6 @@ struct F {
 /// one reference end on Supply (an orphan until continued), an issued Rev A, a pending Rev B
 /// (`Terminals added`, drawn `CVA`), and a project file in a folder of its own.
 fn fixture(name: &str) -> F {
-    ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x0270);
     let supply = h.first_page();
     h.run("renamepage", json!({"page": supply.hex(), "title": "Supply"})).unwrap();
@@ -154,7 +153,8 @@ fn prerelease_groups_the_check_and_records_nothing() {
     assert!(group("errors").is_null());
     assert_eq!(v["writes"][0]["file"], "D-1001 Rev B.pdf");
     assert!(v["writes"].as_array().unwrap().iter().any(|w| w["file"] == "D-1001 Rev B checks.csv"));
-    assert_eq!(v["not_included"][0], json!({"slot": "terminal-block-plan", "why": ecad_electrical::releases::release::NO_STRIPS}));
+    let left_out = json!({"slot": "terminal-block-plan", "why": ecad_electrical::releases::release::NO_STRIPS});
+    assert!(v["not_included"].as_array().unwrap().contains(&left_out), "{v}");
     assert_eq!(v["folder"], json!(folder(&f, "B").to_string_lossy()));
     assert_eq!(v["exists"], false);
     // Each refusal is said up front: never saved, a needed field empty, read-only.
@@ -254,8 +254,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; no PLC cards: no I/O list and no PLC racks.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 3, "no strips, no PLC cards");
+    // No strips: no terminal plan; only cable cores: no wire types; no PLC cards: no I/O list and no PLC nodes.
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 4, "no strips, no loose wire, no PLC cards: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -430,7 +430,7 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     assert!(e.contains("exists (6 files the same)"), "{e}");
     assert!(e.contains("Give existing: \"add-missing\", \"replace\""), "{e}");
     assert!(!release::partial_of(&a).exists());
-    // Keep both: `Rev A (2)`, byte-equal (the PDF too: CADCraft's writer embeds no time).
+    // Keep both: `Rev A (2)`, byte-equal (the PDF too: the writer embeds no time).
     let v = f.h.run("release", json!({"rev": "A", "existing": "keep-both"})).unwrap();
     let a2 = f.dir.join("release").join("Rev A (2)");
     assert_eq!(v["folder"], json!(a2.to_string_lossy()));
@@ -648,11 +648,9 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Only the PLC lists are left out (no PLC cards): the I/O list and the PLC racks.
-    assert!(
-        pre.get("not_included").is_none_or(|n| n.as_array().is_some_and(|a| a.iter().all(|x| x["slot"] == "io-list" || x["slot"] == "plc-racks"))),
-        "{pre}"
-    );
+    // Left out: the PLC lists (no PLC cards) and the wire types (every wire is a cable's core).
+    let left_out: Vec<&str> = pre["not_included"].as_array().unwrap().iter().map(|x| x["slot"].as_str().unwrap()).collect();
+    assert_eq!(left_out, ["wire-types", "plc-racks", "io-list"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
     assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");
@@ -742,7 +740,6 @@ fn tmp_json(name: &str) -> PathBuf {
 /// cable C1 with an orphan reference end, drawing number `D-1001`, Rev A issued,
 /// Rev B pending.
 fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
-    ecad_engine::export::printbook::install_io();
     let mut h = H::new(0x0E27_0001);
     for y in [0.0, 5.0, 10.0] {
         h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();

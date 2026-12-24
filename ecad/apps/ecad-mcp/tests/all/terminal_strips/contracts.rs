@@ -58,10 +58,10 @@ fn terminal_strip_commands_through_execute() {
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Renumber terminal blocks");
     assert!(ops.iter().any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.label.as_deref() == Some("5"))));
-    // The offers.
+    // The offers: the offer, and the spares it puts on the strip's list, are changes to the strip alone.
     c.exec("strip", json!({"strip": strip, "offer": "8+1PE"}));
     let ops = last_by_agent(&mut c).1;
-    assert!(matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "offer"), "{ops:?}");
+    assert!(ops.iter().all(|o| matches!(o, Op::ModifyDevice { .. })) && crate::common::changes_strip(&ops, "offer"), "{ops:?}");
     c.exec("setprop", json!({"cable": cable, "key": "cores", "value": "5G"}));
     assert!(
         matches!(&last_by_agent(&mut c).1[..], [Op::ModifyCable { after, .. }] if after.offer.as_ref().map(ToString::to_string).as_deref() == Some("5G"))

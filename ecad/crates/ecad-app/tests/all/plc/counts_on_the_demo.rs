@@ -212,7 +212,7 @@ fn the_printed_node_has_each_slots_tag_under_it() {
     let slots = [slot(&mut h, &n, "plcdi", 16), slot(&mut h, &n, "plcdq", 16), slot(&mut h, &n, "plcai", 4)];
     printed(&mut h, "plcrack");
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(122.0, 255.0), height: 75.0, twist: 0.0 });
+        let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(122.0, 255.0), height: 75.0 });
     }
     h.run_steps(4);
     take(&h, &deltas, "printed-node.png");

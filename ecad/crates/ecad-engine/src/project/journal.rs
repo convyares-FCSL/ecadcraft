@@ -866,7 +866,7 @@ impl Project {
         }
         ledger.mark_persisted(0)?;
         let doc = ledger.document();
-        let layer = doc.layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or_else(|| ProjectError::refused("no layer 0"))?;
+        let layer = doc.drawing_layer().ok_or_else(|| ProjectError::refused("no layer 0"))?;
         let pages: Vec<PageId> = doc.page_order().to_vec();
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
         let id = offer.found.header.project;

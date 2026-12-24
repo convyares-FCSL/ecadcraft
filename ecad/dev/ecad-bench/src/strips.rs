@@ -158,6 +158,7 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 }
             }
             p.ledger.commit(Author::User, "bench wires", ops).map_err(|e| e.to_string())?;
+            let passes = ecad_model::Passes { first: Some(&ecad_electrical::terminal_strips::items::follow), last: None };
             // A strip on each page, with bridges and cables (tags -W90001…, clear of the generator's).
             let mut serial = 0usize;
             let mut made: Vec<DeviceId> = Vec::new();
@@ -213,14 +214,15 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                         .collect();
                     ops.push(Op::CreateCable { id: k, cable });
                 }
-                p.ledger.commit(Author::User, "bench strip", ops).map_err(|e| e.to_string())?;
+                p.ledger.commit_extended(Author::User, "bench strip", ops, None, passes).map_err(|e| e.to_string())?;
             }
             // Accessories, parts and links, one transaction.
             let mut ops = Vec::new();
             let doc = p.ledger.document();
+            use ecad_electrical::terminal_strips::accessories::{Acc, Spot};
             use ecad_model::naming::words::Word;
-            use ecad_model::objects::devices::{GapItem, PositionLabel, StripPart};
-            let label = |n: usize| PositionLabel::new(&n.to_string()).map_err(|e| e.to_string());
+            use ecad_model::objects::devices::StripPart;
+            let positions: Vec<String> = (1..=TERMINAL_BLOCKS).map(|n| n.to_string()).collect();
             let before = doc.settings().clone();
             let mut after = before.clone();
             for item in <StripPart as Word>::ALL {
@@ -237,20 +239,22 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 let Some(d) = doc.devices().get(c) else { continue };
                 let Some(s) = d.device_type.as_strip() else { continue };
                 let mut s = s.clone();
-                s.accessories.start = vec![GapItem::EndStop];
-                s.accessories.end = vec![GapItem::EndPlate, GapItem::EndStop];
+                let mut put = |spot: Spot, items: &[Acc]| spot.put(&mut s, &positions, items, &mut p.ids).map_err(|e| e.to_string());
+                put(Spot::Start, &[Acc::EndStop])?;
+                put(Spot::End, &[Acc::EndPlate, Acc::EndStop])?;
                 if i < 50 {
                     for n in (5..=TERMINAL_BLOCKS).step_by(5) {
-                        s.accessories.after.insert(label(n)?, vec![GapItem::Partition]);
+                        put(Spot::After(n.to_string()), &[Acc::Partition])?;
                     }
                 } else if i < 100 {
                     for n in 1..=TERMINAL_BLOCKS {
-                        s.accessories.markers.insert(label(n)?);
+                        put(Spot::On(n.to_string()), &[Acc::Marker])?;
                     }
                 }
                 for (n, text) in [(1, "1-4"), (2, "7, 9, 11")] {
                     let positions = ecad_model::connectivity::jumper_bars::parse(text).map_err(|e| e.to_string())?;
-                    s.jumper_bars.insert(n, ecad_model::connectivity::jumper_bars::JumperBar::of(positions));
+                    let ends = ecad_electrical::terminal_strips::items::ends_of(&mut s, *c, &positions);
+                    s.jumper_bars.insert(n, ecad_model::connectivity::jumper_bars::JumperBar::of(ends));
                 }
                 let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..d.clone() };
                 ops.push(Op::ModifyDevice { id: *c, before: d.clone(), after });

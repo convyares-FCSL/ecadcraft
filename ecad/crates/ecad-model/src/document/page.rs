@@ -52,6 +52,11 @@ crate::word_enum! {
         CableTypes,
         /// Every fuse, a bank's outputs one by one, with what each supplies.
         Fuses,
+        /// Every wire from end to end, in the order a panel is wired.
+        Wires,
+        /// The wire types used: manufacturer, part number, size, colour, number of wires and length per type.
+        #[strum(serialize = "wire-types")]
+        WireTypes,
     }
 }
 
@@ -65,7 +70,9 @@ impl GenKind {
             | GenKind::PlcRack
             | GenKind::IoList
             | GenKind::CableTypes
-            | GenKind::Fuses => true,
+            | GenKind::Fuses
+            | GenKind::Wires
+            | GenKind::WireTypes => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
     }
@@ -81,7 +88,9 @@ impl GenKind {
             | GenKind::PlcRack
             | GenKind::IoList
             | GenKind::CableTypes
-            | GenKind::Fuses => false,
+            | GenKind::Fuses
+            | GenKind::Wires
+            | GenKind::WireTypes => false,
         }
     }
 
@@ -99,6 +108,8 @@ impl GenKind {
             GenKind::IoList => "I/O list",
             GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",
+            GenKind::Wires => "Wire list",
+            GenKind::WireTypes => "Wire types",
         }
     }
 }

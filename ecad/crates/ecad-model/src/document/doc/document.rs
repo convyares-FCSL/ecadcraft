@@ -477,6 +477,11 @@ impl Document {
         &self.layers
     }
 
+    /// The layer everything is drawn on, `0`: made with the project, and needed to open it.
+    pub fn drawing_layer(&self) -> Option<LayerId> {
+        self.layers.iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id)
+    }
+
     /// The `items` of the document.
     #[must_use]
     pub fn items(&self) -> &BTreeMap<ItemId, Item> {

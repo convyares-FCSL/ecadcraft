@@ -5,6 +5,7 @@
 
 mod background;
 mod cables;
+mod canvas_commands;
 mod circuits;
 mod commands;
 mod common;
@@ -33,6 +34,5 @@ mod terminal_strips;
 mod title_blocks;
 mod translate;
 mod underlay;
-mod upstream;
 mod views;
 mod wires;

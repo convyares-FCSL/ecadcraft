@@ -29,10 +29,8 @@ fn shell() -> H {
 }
 
 fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let mut b = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
-        .with_step_dt(1.0 / 60.0);
+    let mut b =
+        Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }
@@ -187,12 +185,9 @@ fn while_wire_runs_right_click_finishes_the_segment_and_the_intent_line_replaces
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
-    // At rest: the intent line, no command line.
-    assert!(!h.state().cad.ui.show_command_line);
     assert_eq!(h.state().intent_text(), "", "UI rev 3: nothing over the sheet at rest");
     keys(&mut h, Modifiers::NONE, Key::W);
     assert_eq!(running(&h).as_deref(), Some("wire"));
-    assert!(!h.state().cad.ui.show_command_line, "no command line while prompting");
     assert!(h.state().intent_text().starts_with("WIRE:"), "{}", h.state().intent_text());
     // Hovering A1 of -K01 says what the click will join.
     let a1s = to_screen(&h, a1);

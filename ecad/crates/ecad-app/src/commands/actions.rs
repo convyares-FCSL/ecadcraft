@@ -1282,6 +1282,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("wiresettings", "Settings ▸ Wires and cables, and Wiring ▸ Potentials"),
     ("bom", "Release and Lists ▸ Reports"),
     ("wirelist", "Release and Lists ▸ Reports"),
+    ("wiretypes", "Release and Lists ▸ Reports"),
     ("cablelist", "Release and Lists ▸ Reports"),
     ("printbook", "Release ▸ Publish ▸ Print Book"),
     ("exportdxf", "Release ▸ Publish ▸ DXF"),

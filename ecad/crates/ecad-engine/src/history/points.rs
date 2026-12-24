@@ -201,13 +201,16 @@ fn restore_target(p: &Project, pt: &Point) -> Result<Document, ProjectError> {
 /// back the point is), without version names or revision fields.
 ///
 /// # Errors
-/// Not on the branch shown's line, or the history could not be read.
+/// Not on the branch shown's line, a point with nothing to draw on, or the history could not be read.
 pub(crate) fn plan_restore(p: &Project, pt: &Point) -> Result<RestorePlan, ProjectError> {
     if !on_current_line(p, pt)? {
         return Err(ProjectError::refused(format!("{} is on another branch: branch from here, or merge that branch.", pt.title)));
     }
     let live = p.ledger.document();
     let then = restore_target(p, pt)?;
+    if then.drawing_layer().is_none() {
+        return Err(ProjectError::refused(pt.before_creation()));
+    }
     let ops = ecad_model::document::diff::ops_between(live, &then, &restores_key);
     let objects = ecad_model::document::diff::objects(&ops);
     let mut pages = BTreeSet::new();
@@ -510,6 +513,9 @@ impl Command for Restore {
     }
 }
 
+/// How a Restore's label starts, before the point's name.
+pub(crate) const RESTORE_LABEL: &str = "Restore ";
+
 /// `restore`'s work.
 fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -> Result<RestoreReply, CmdError> {
     let pt = point_at(p, q)?;
@@ -528,7 +534,7 @@ fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -
     // Restoring a point shown read-only makes it the current project: the view closes first, so the
     // restore is the one write and the project shown is the one edited.
     p.display.revision_view = None;
-    p.apply_edit_with(pg, "restore", &format!("Restore {quoted}"), plan.ops.clone(), false)?;
+    p.apply_edit_with(pg, "restore", &format!("{RESTORE_LABEL}{quoted}"), plan.ops.clone(), false)?;
     let line = format!("Restored {quoted} ({} changes). Undo takes it back.", plan.objects);
     pg.echo(line.clone());
     Ok(RestoreReply::Restored { restored: pt.title, objects: plan.objects, pages: plan.pages, transaction: p.ledger.head(), message: line })

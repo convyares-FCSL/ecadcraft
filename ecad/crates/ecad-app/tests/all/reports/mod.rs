@@ -1,5 +1,6 @@
 pub(crate) mod bom;
 pub(crate) mod bom_bought;
+pub(crate) mod bom_items;
 pub(crate) mod bom_page;
 pub(crate) mod cable_lists;
 pub(crate) mod consumables;
@@ -9,3 +10,4 @@ pub(crate) mod pages;
 pub(crate) mod part_lines;
 pub(crate) mod printed;
 pub(crate) mod ui;
+pub(crate) mod wire_lists;

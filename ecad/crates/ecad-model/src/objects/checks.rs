@@ -269,7 +269,6 @@ check_kinds! {
     /// A cable reference end with no other end.
     OrphanReference = "orphan-reference", Cables, Warning, "Cable reference with no other end";
     /// An accessory placed after or on a position the strip lacks.
-    AccessoryOrphan = "accessory-orphan", TerminalStrips, Warning, "Accessory at a position the strip lacks";
     /// A jumper bar spanning a partition.
     JumperBarAcrossPartition = "jumper-bar-across-partition", TerminalStrips, Warning, "Jumper bar crosses a partition";
     /// A jumper bar naming positions the strip does not have.
@@ -349,6 +348,8 @@ check_kinds! {
     PartForMissing = "part-for-missing", Parts, Warning, "Part line names a fuse or position the device lacks";
     /// A device lists one part on two or more lines that serve the same thing: two of a part is quantity 2 on one line.
     PartTwice = "part-twice", Parts, Warning, "Same part listed twice on one device";
+    /// A connector has a part for the whole and parts for its halves: all of them are on the BOM, so it may be bought twice.
+    ConnectorPartTwice = "connector-part-twice", Parts, Warning, "Part on a whole connector and on its halves";
     /// A length to cut that is longer than the stock length its part is sold in: it cannot be one piece.
     CutTooLong = "cut-too-long", Parts, Warning, "Cut longer than its stock length";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an

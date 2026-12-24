@@ -15,7 +15,7 @@ type H = Harness<'static, App>;
 
 fn demo(deltas: Deltas, size: egui::Vec2, tag: &str) -> (tempfile::TempDir, H) {
     let mut h = Harness::builder()
-        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_context_setup(ecad_app::shell::runtime::install_headless)
         .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .renderer(Collect(deltas))

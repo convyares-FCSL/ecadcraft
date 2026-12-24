@@ -149,10 +149,10 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     let doc = project();
     let p = parts(&doc);
     let t = texts(&p);
-    for want in ["Mounting plate 530 \u{d7} 730", "Door (outside) 600 \u{d7} 800", "530", "730", "600", "800", "60\u{d7}80", "CT-9A", "size?", "100"]
-    {
+    for want in ["Mounting plate 530 \u{d7} 730", "Door (outside) 600 \u{d7} 800", "530", "730", "600", "800", "60\u{d7}80", "size?", "100"] {
         assert!(t.iter().any(|x| x == want), "{want} not drawn: {t:?}");
     }
+    assert!(!t.iter().any(|x| x == "CT-9A"), "-K1's part number is on the BOM, not on the panel: {t:?}");
     for of in [
         PanelObject::Face(ENC, Face::Plate),
         PanelObject::Face(ENC, Face::Door),

@@ -214,7 +214,7 @@ pub(crate) struct PartLine {
     pub(crate) n: u8,
     pub(crate) qty: String,
     pub(crate) description: String,
-    /// What the BOM calls it with no description of its own (an enclosure's size).
+    /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
     pub(crate) described: String,
     pub(crate) maker: String,
     pub(crate) part_number: String,
@@ -956,7 +956,8 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
         ui.spacing_mut().item_spacing.x = space::XS;
         if ui.add_enabled(can, prim::Button::new(add).small()).clicked() {
             let line = bom::LineParams {
-                description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
+                // One piece, and nothing typed yet.
+                qty: Some(Some(ecad_electrical::commands::input::TextOrNumber::Number(1.into()))),
                 ..Default::default()
             };
             out.push(run(&bom::PartlineParams { device: Some(c.into()), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
@@ -1296,7 +1297,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             // What is typed is the line's own quantity; `parts_rows` says the total beside it.
             qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),
-            described: String::new(),
+            // The hint where none is typed; never stored, nor on the BOM.
+            described: tr!("workspace.detail.new_part").to_string(),
             maker: own(&r.maker),
             part_number: own(&r.part_number),
             supplier: own(&r.supplier),

@@ -1,6 +1,5 @@
 //! The engine half of how a cable looks on a page: text measured with the
-//! drafting font CADCraft draws text with ([`font_width`]), the box a reference end's marker covers
-//! ([`marker_box`]), and the canvas: the sheet a project is shown on, coloured routes and painted
+//! drafting font CADCraft draws text with ([`font_width`]), and the canvas: the sheet a project is shown on, coloured routes and painted
 //! marks.
 //!
 //! The fan, the marker and the core labels themselves are computed over the document in
@@ -10,20 +9,12 @@
 
 use ecad_model::{Document, ItemKind, PageId, Pt, Subject, WireId};
 
-use ecad_electrical::cables::words::FlagSide;
-use ecad_electrical::cables::words::{conductor_colour_in, shorten, wire_colours};
+use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
 /// The width of `text` per unit of text height in the drafting font CADCraft draws text with (0
 /// for anything that does not measure): multiply by the height it is drawn at.
 pub fn font_width(text: &str) -> f64 {
     let w = ecad_canvas::fonts::line_width(text, 1.0, 1.0);
     if w.is_finite() && w >= 0.0 { w } else { 0.0 }
-}
-
-/// The box a reference end's marker covers on the page (its flag, point included), for a
-/// reference end at `at` showing `text` with its flag on `side`: what a pick of the marker hits
-/// (the pick-first rule). It follows the flag to whichever side it is drawn.
-pub fn marker_box(at: Pt, text: &str, side: FlagSide, h: f64) -> (Pt, Pt) {
-    ecad_electrical::cables::words::flag_box(at, font_width(&shorten(text, 64)) * h, side, h)
 }
 
 // ---------------------------------------------------------------- the canvas
@@ -220,7 +211,7 @@ pub(crate) fn colour_rgb(value: &str, sheet: &ecad_model::palette::Sheet) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use ecad_electrical::cables::words::shorten;
 
     #[test]
     fn shortening_counts_characters_and_hides_controls() {

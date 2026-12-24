@@ -42,6 +42,7 @@ The ribbon acts on the list you last clicked in.
   A description is typed the same way.
 - **Merge into** opens a line to type the code of the entry to merge the picked one into (it moves every
   user, then removes the entry).
+- What uses an entry is counted beside it: devices, boxes, pages and items of the BOM (parts bought with no device).
 - **Remove** removes the picked entry, only when nothing uses it; **Remove unused** removes every entry
   of that list nothing uses, in one step.
 - A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed, and it is not

@@ -34,12 +34,12 @@ fn contactor(h: &mut H, x: f64, what: &str, maker: &str, part: &str) -> String {
 }
 
 #[test]
-fn one_part_is_one_bom_row_and_two_that_look_alike_are_two() {
+fn one_part_is_one_bom_row_in_upper_or_lower_case() {
     let (_tmp, mut h, _) = demo("bom-one-part");
-    let fan = contactor(&mut h, 40.0, "Fan contactor", "Generic", "ZZ-9");
-    let conveyor = contactor(&mut h, 70.0, "Conveyor contactor", "Generic", " ZZ-9 ");
-    let other = contactor(&mut h, 100.0, "Fan contactor", "Other", "ZZ-9");
-    let lower = contactor(&mut h, 130.0, "Fan contactor", "Generic", "zz-9");
+    let lower = contactor(&mut h, 40.0, "Fan contactor", "generic", "zz-9");
+    let fan = contactor(&mut h, 70.0, "Fan contactor", "Generic", "ZZ-9");
+    let conveyor = contactor(&mut h, 100.0, "Conveyor contactor", "Generic", " ZZ-9 ");
+    let other = contactor(&mut h, 130.0, "Fan contactor", "Other", "ZZ-9");
     // A strip's end stop bought as the same part is one more of it.
     let strip = doc(&mut h).components_tagged("-X01")[0].hex();
     run(&mut h, "setlocation", json!({"device": strip, "value": "+CP1"}));
@@ -48,17 +48,44 @@ fn one_part_is_one_bom_row_and_two_that_look_alike_are_two() {
     let d = doc(&mut h);
     let o = reports(&d);
     for group in [Group::Location, Group::Part] {
-        let rows: Vec<_> = o.bom(group).into_iter().filter(|r| r.part_number.as_deref().map(str::trim) == Some("ZZ-9")).collect();
+        let same = |r: &ecad_electrical::reports::BomRow| r.part_number.as_deref().is_some_and(|p| p.trim().eq_ignore_ascii_case("zz-9"));
+        let rows: Vec<_> = o.bom(group).into_iter().filter(same).collect();
         let hexes = |r: &ecad_electrical::reports::BomRow| r.devices.iter().map(|c| c.hex()).collect::<Vec<_>>();
         assert_eq!(rows.len(), 2, "one row for each manufacturer's part: {rows:?}");
-        let shared = rows.iter().find(|r| r.maker.as_deref() == Some("Generic")).unwrap();
-        assert!(
-            [&fan, &conveyor, &strip].iter().all(|c| hexes(shared).contains(c)) && ![&other, &lower].iter().any(|c| hexes(shared).contains(c)),
-            "{shared:?}"
-        );
+        let shared = rows.iter().find(|r| r.maker.as_deref() != Some("Other")).unwrap();
+        assert!([&fan, &conveyor, &strip, &lower].iter().all(|c| hexes(shared).contains(c)) && !hexes(shared).contains(&other), "{shared:?}");
+        assert_eq!((shared.maker.as_deref(), shared.part_number.as_deref()), (Some("Generic"), Some("ZZ-9")), "as most of its lines spell it");
         assert!(shared.qty > rows.iter().find(|r| r.maker.as_deref() == Some("Other")).unwrap().qty, "the quantities add up");
         assert_eq!(o.bom(group).len(), o.bom_count(group), "the count is the rows listed");
     }
+}
+
+#[test]
+fn a_row_says_what_a_device_is_for_only_when_all_its_devices_say_it() {
+    let (_tmp, mut h, _) = demo("bom-described");
+    let fan = contactor(&mut h, 40.0, "Fan contactor", "Generic", "ZZ-9");
+    let second = contactor(&mut h, 70.0, "Fan contactor", "Generic", "zz-9");
+    // The description its row shows in each BOM, as the window and the CSV print it.
+    let shown = |h: &mut H| {
+        let d = doc(h);
+        let o = reports(&d);
+        let mut said = Vec::new();
+        for (group, csv) in [(Group::Location, false), (Group::Location, true), (Group::Part, false)] {
+            let t = o.bom_table_with(group, ecad_electrical::reports::BomView::of(&d), csv);
+            let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap();
+            let row = t.rows.iter().find(|r| r[at("Manufacturer Part No")].text.eq_ignore_ascii_case("zz-9")).unwrap();
+            assert!(row[at("Description")].flag.is_none());
+            said.push(row[at("Description")].text.clone());
+        }
+        said.dedup();
+        assert_eq!(said.len(), 1, "every BOM says the same: {said:?}");
+        said.remove(0)
+    };
+    assert_eq!(shown(&mut h), "Fan contactor");
+    run(&mut h, "setprop", json!({"device": second, "key": "description", "value": "Conveyor contactor"}));
+    assert_eq!(shown(&mut h), "", "it is not two fan contactors");
+    run(&mut h, "partset", json!({"device": fan, "description": "Contactor 9 A"}));
+    assert_eq!(shown(&mut h), "Contactor 9 A", "the part's own words");
 }
 
 #[test]

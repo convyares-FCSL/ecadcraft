@@ -11,7 +11,7 @@
 //! workspace forbids, and no crate already in the lock file wraps it) the origin is `main`, and the
 //! JSON records `main`'s wall-clock time so that a launcher can measure the gap before `main`.
 //!
-//! This module excludes any timing inside eframe, egui, wgpu or CADCraft (the window, adapter,
+//! This module excludes any timing inside eframe, egui, wgpu or the page view (the window, adapter,
 //! device, font atlas and canvas pipelines each fall inside one step here); splitting those would
 //! need upstream changes.
 //!
@@ -22,7 +22,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ecad_canvas::view::switch::Switch;
+use crate::args::switch;
 use serde_json::json;
 
 /// The environment variable that switches timing on.
@@ -30,7 +30,7 @@ pub const ENV: &str = "ECAD_STARTUP_TIMING";
 
 /// Whether `value` (of [`ENV`]) switches timing on: `1/on/true/yes`; off when unset or anything else.
 pub fn enabled(value: Option<&str>) -> bool {
-    Switch::parse(ENV, value).or(false)
+    switch(ENV, value).unwrap_or(false)
 }
 
 /// A start-up step, in the order the app reaches them.
@@ -46,11 +46,11 @@ pub enum Step {
     /// the wgpu instance, adapter, device and surface, and egui's context. Not egui's fonts: egui
     /// builds its font atlas during the first frame (step 7).
     Creator,
-    /// CADCraft's app and shell built (`CadApp::new` and the app around it).
+    /// The page view and shell built (`CadApp::new` and the app around it).
     Shell,
     /// ECAD's project opened or created.
     Project,
-    /// CADCraft's GPU canvas set up (`set_wgpu`: pipelines and shaders).
+    /// The page view's GPU drawing set up (`set_wgpu`: pipelines and shaders).
     SetWgpu,
     /// The first `ui` pass finished (first frame built, including egui's font atlas).
     FirstUpdate,
@@ -103,7 +103,7 @@ impl Step {
             Step::Install => "ecad_engine::install() done",
             Step::RunNative => "run_native called",
             Step::Creator => "creator entered (window, wgpu device, egui context)",
-            Step::Shell => "CADCraft app and shell built",
+            Step::Shell => "page view and shell built",
             Step::Project => "ECAD project opened",
             Step::SetWgpu => "set_wgpu done (canvas pipelines)",
             Step::FirstUpdate => "first update built (incl. font atlas)",

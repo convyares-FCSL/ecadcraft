@@ -129,6 +129,9 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo; also while a tool runs |
 
+A copied device takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol
+copied by itself is a device of its own.
+
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
 `move` in the command window and give a base point and a second point. A wire attached to a moved
 connection point follows it.
@@ -191,8 +194,5 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
   (`"rotation"` on `place`).
 - Tab does not cycle through connection points under the cursor. A typed point attaches only when
   it is exactly a connection point's point.
-- ECAD objects are drawn in model space only; ECAD tools do not run in a paper-space layout.
 - Markers are drawn only in the main drawing area.
 - Grid dots are painted over the drawing, so a dot can sit on a wire.
-- CADCraft's own interface (menus, Tool Sets, command line) is hidden. **Settings ▸ Appearance**
-  has the developer switch that shows it; see [the developer guides](../developer/architecture.md).

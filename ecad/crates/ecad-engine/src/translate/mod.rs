@@ -77,22 +77,12 @@ pub(crate) struct Translation {
 fn table_changes(last: &Drawing, now: &Drawing) -> Vec<&'static str> {
     let mut out = Vec::new();
     let user_groups = |d: &Drawing| d.groups.iter().filter(|g| !g.name.starts_with(ECAD_PREFIX)).cloned().collect::<Vec<_>>();
-    let checks: [(&'static str, bool); 15] = [
+    let checks: [(&'static str, bool); 5] = [
         ("layers", last.layers != now.layers),
         ("linetypes", last.linetypes != now.linetypes),
         ("text styles", last.text_styles != now.text_styles),
-        ("dimension styles", last.dim_styles != now.dim_styles),
-        ("multileader styles", last.mleader_styles != now.mleader_styles),
-        ("table styles", last.table_styles != now.table_styles),
-        ("multiline styles", last.mline_styles != now.mline_styles),
         ("block definitions", last.blocks != now.blocks),
-        ("layouts", last.layouts.iter().map(|l| (&l.name, &l.entities)).ne(now.layouts.iter().map(|l| (&l.name, &l.entities)))),
-        ("named views", last.views != now.views),
-        ("UCSs", last.ucss != now.ucss),
-        ("layer states", last.layer_states != now.layer_states),
         ("groups", user_groups(last) != user_groups(now)),
-        ("constraints", last.constraints != now.constraints),
-        ("plot style tables", last.plot_style_tables != now.plot_style_tables),
     ];
     for (name, changed) in checks {
         if changed {
@@ -569,13 +559,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let doc = cx.ledger.document();
         let Some(d) = doc.devices().get(&c) else { continue };
         let Some(s) = d.device_type.as_strip() else { continue };
+        let was = s;
         let mut s = s.clone();
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
                 t.notes.push(format!(
                     "Deleted jumper bar {} {} (Hide, under Jumper bar, keeps a jumper bar and stops drawing it).",
                     ecad_electrical::devices::tags::tag_words(doc, c),
-                    j.positions.text()
+                    was.positions_of(&j).text()
                 ));
             }
         }
@@ -893,7 +884,8 @@ fn copy_batch(
     let mut consumed: BTreeSet<Handle> = BTreeSet::new();
     let mut point_map: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
 
-    // Whole component representations: independent copies.
+    // Whole component representations: independent copies. Each source device's copy, and its symbols with theirs.
+    let mut devices: BTreeMap<DeviceId, (DeviceId, Vec<(RepresentationId, RepresentationId)>)> = BTreeMap::new();
     for (rid, r) in sdoc.representations_on(cx.page) {
         let Subject::Device(src_comp) = r.subject else { continue };
         let item_handles: Vec<Handle> = r.items.iter().filter_map(|i| smap.item(*i)).collect();
@@ -906,29 +898,36 @@ fn copy_batch(
         if !all_copied || item_handles.is_empty() {
             continue;
         }
-        let comp = sdoc.device(src_comp).cloned().ok_or(ProjectError::refused("source component missing"))?;
-        if let Some(def) = comp.definition
-            && !cx.ledger.document().definitions().contains_key(&def)
-        {
-            let d = sdoc.definition(def).cloned().ok_or(ProjectError::refused("source definition missing"))?;
-            t.ops.push(Op::EmbedDefinition { id: def, definition: d });
-        }
-        let new_comp: DeviceId = cx.ids.fresh();
-        // A copied device gets the next tag of its prefix.
-        let mut comp = comp;
-        if !comp.tag.is_none() {
-            let tag = ecad_electrical::devices::merge::copy_tag(cx.ledger.document(), cx.tags, &comp);
-            comp = match tag {
-                Some(g) => comp.with_tag(Some(&g.text), g.state),
-                None => comp.with_tag(None, ecad_model::naming::tag::TagState::Automatic),
-            };
-        }
-        t.ops.push(Op::CreateDevice { id: new_comp, device: Device { ..comp } });
-        for (src_t, term) in sdoc.connection_points_of(src_comp) {
-            let nt: ConnectionPointId = cx.ids.fresh();
-            point_map.insert(src_t, nt);
-            t.ops.push(Op::AddConnectionPoint { id: nt, connection_point: ConnectionPoint { owner: new_comp.into(), ..term.clone() } });
-        }
+        // Its symbols copied together are one new device, made with the first of them.
+        let new_comp = if let Some((made, _)) = devices.get(&src_comp) {
+            *made
+        } else {
+            let comp = sdoc.device(src_comp).cloned().ok_or(ProjectError::refused("source component missing"))?;
+            if let Some(def) = comp.definition
+                && !cx.ledger.document().definitions().contains_key(&def)
+            {
+                let d = sdoc.definition(def).cloned().ok_or(ProjectError::refused("source definition missing"))?;
+                t.ops.push(Op::EmbedDefinition { id: def, definition: d });
+            }
+            let new_comp: DeviceId = cx.ids.fresh();
+            // A copied device gets the next tag of its prefix.
+            let mut comp = comp;
+            if !comp.tag.is_none() {
+                let tag = ecad_electrical::devices::merge::copy_tag(cx.ledger.document(), cx.tags, &comp);
+                comp = match tag {
+                    Some(g) => comp.with_tag(Some(&g.text), g.state),
+                    None => comp.with_tag(None, ecad_model::naming::tag::TagState::Automatic),
+                };
+            }
+            t.ops.push(Op::CreateDevice { id: new_comp, device: Device { ..comp } });
+            for (src_t, term) in sdoc.connection_points_of(src_comp) {
+                let nt: ConnectionPointId = cx.ids.fresh();
+                point_map.insert(src_t, nt);
+                t.ops.push(Op::AddConnectionPoint { id: nt, connection_point: ConnectionPoint { owner: new_comp.into(), ..term.clone() } });
+            }
+            devices.insert(src_comp, (new_comp, Vec::new()));
+            new_comp
+        };
         let new_rep: RepresentationId = cx.ids.fresh();
         let mut items = Vec::new();
         for (src_item, sh) in r.items.iter().zip(&item_handles) {
@@ -957,14 +956,8 @@ fn copy_batch(
             t.new_markers.push(((new_rep, nt), nh));
             consumed.insert(nh);
         }
-        // The copy keeps its symbol's own text keys, under the new representation.
-        for op in t.ops.iter_mut().rev() {
-            if let Op::CreateDevice { id, device: component } = op
-                && *id == new_comp
-            {
-                ecad_electrical::devices::text_place::copy_symbol_keys(&mut component.properties, *rid, new_rep);
-                break;
-            }
+        if let Some((_, symbols)) = devices.get_mut(&src_comp) {
+            symbols.push((*rid, new_rep));
         }
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
@@ -980,6 +973,16 @@ fn copy_batch(
             },
         });
         counts[3] += 1;
+    }
+
+    // The copies keep their symbols' own text keys, under the new representations.
+    let symbols: BTreeMap<DeviceId, Vec<(RepresentationId, RepresentationId)>> = devices.into_values().collect();
+    for op in &mut t.ops {
+        if let Op::CreateDevice { id, device } = op
+            && let Some(symbols) = symbols.get(id)
+        {
+            ecad_electrical::devices::text_place::copy_symbol_keys(&mut device.properties, symbols);
+        }
     }
 
     // Whole routes: new routes; ends follow copied connection points, else are resolved later.

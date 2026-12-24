@@ -360,11 +360,11 @@ fn relabel_moves_every_position_keyed_property() {
     let strip = &doc.devices()[&x1];
     let s = strip.device_type.as_strip().unwrap();
     assert_eq!((s.level_label("2", 1), s.level_label("7", 1).map(|l| l.as_str())), (None, Some("2A")), "the level label moved to 7");
-    let after = |l: &str| s.accessories.after.iter().find(|(k, _)| k.as_str() == l).map(|(_, v)| v.clone());
-    assert_eq!((after("2"), after("7").map(|v| v.len())), (None, Some(1)), "the partition moved to 7");
-    let marked: Vec<&str> = s.accessories.markers.iter().map(|k| k.as_str()).collect();
+    let value = |key: &str| crate::common::strip_value(&doc, x1, key);
+    assert_eq!((value("after.2"), value("after.7").as_deref()), (None, Some("partition")), "the partition moved to 7");
+    let marked: Vec<&str> = s.blocks().filter(|(_, b)| b.marker).map(|(_, b)| b.label.as_str()).collect();
     assert_eq!(marked, ["7"], "the marker moved to 7");
-    assert_eq!(s.jumper_bars.get(&1).map(|j| j.positions.text()).as_deref(), Some("1, 7"));
+    assert_eq!(value("jumper_bar.1").as_deref(), Some("1, 7"));
     assert_eq!((strip.value("rating.2"), strip.value("rating.7").as_deref()), (None, Some("2 A")), "the fuse rating moved to 7");
     same_as_built(&mut h);
 }
@@ -403,7 +403,8 @@ fn a_part_line_follows_a_terminal_given_another_number() {
         let is = bought(&mut h);
         assert_eq!(names, [now.clone(), "3".to_string()].into(), "{change}: was {was:?}, is {is:?}");
         assert_eq!(is.0, was.0, "as many are bought: {is:?}");
-        let marked: Vec<String> = doc.devices()[&x1].device_type.as_strip().unwrap().accessories.markers.iter().map(ToString::to_string).collect();
+        let blocks = doc.devices()[&x1].device_type.as_strip().unwrap().blocks();
+        let marked: Vec<String> = blocks.filter(|(_, b)| b.marker).map(|(_, b)| b.label.to_string()).collect();
         assert_eq!(marked, [now], "{change}: the marker goes along");
         same_as_built(&mut h);
         h.run("undo", json!({})).unwrap();
@@ -1372,8 +1373,9 @@ fn bar_raw(h: &mut H, c: DeviceId, positions: &str) {
     let before = h.doc().devices()[&c].clone();
     let mut after = before.clone();
     let ecad_model::DeviceType::TerminalStrip(strip) = &mut after.device_type else { panic!("a strip") };
-    let bar = ecad_model::connectivity::jumper_bars::JumperBar::of(ecad_model::connectivity::jumper_bars::parse(positions).unwrap());
-    strip.jumper_bars.insert(1, bar);
+    let typed = ecad_model::connectivity::jumper_bars::parse(positions).unwrap();
+    let ends = ecad_electrical::terminal_strips::items::ends_of(strip, c, &typed);
+    strip.jumper_bars.insert(1, ecad_model::connectivity::jumper_bars::JumperBar::of(ends));
     h.cfg(|p| p.ledger.commit(Author::User, "hand-made", vec![Op::ModifyDevice { id: c, before, after }])).unwrap();
 }
 

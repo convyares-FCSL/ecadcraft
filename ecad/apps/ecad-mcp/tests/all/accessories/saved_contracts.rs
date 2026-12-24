@@ -28,7 +28,7 @@ fn reads(c: &mut Client) -> Value {
         "stripplan": c.exec("stripplan", json!({})),
         "bom": c.exec("bom", json!({})),
         "bom_part": c.exec("bom", json!({"group": "part"})),
-        "checks": c.exec("checks", json!({"kinds": ["accessory-orphan", "required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]})),
+        "checks": c.exec("checks", json!({"kinds": ["required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]})),
         "preview": preview,
     })
 }
@@ -90,7 +90,7 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
         let links: Vec<String> = d.devices()[&sp]
             .device_type
             .as_strip()
-            .map(|s| s.jumper_bars.values().map(|j| j.positions.text().replace(' ', "")).collect())
+            .map(|s| s.jumper_bars.values().map(|j| s.positions_of(j).text().replace(' ', "")).collect())
             .unwrap_or_default();
         assert!(links.contains(&"5-7".to_string()), "link 1-3 → 5-7: {links:?}");
         // A link that joins two nets records the numbering pass's ops in the same transaction.

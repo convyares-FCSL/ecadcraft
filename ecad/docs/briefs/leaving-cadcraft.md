@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), not started: work waits for the owner's word
+Status: Approved (owner, 2026-12-23), under way: steps 0 to 3 are in `dev`; steps 4 and 5, the canvas and the switch, are on the branch, and nothing in them waits for 0.2.8
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 
@@ -54,7 +54,9 @@ Measured at `7cd5b8b34`, source lines without test folders.
 | Drawing, snaps, grips, selection, prompts, drawing commands, page view | `ecad-canvas` |
 | LISP, dynamic blocks, dimension styles, layouts, constraints, tables, DWG, 3D stubs | nothing: left behind |
 
-- `craft-libs` stays pinned to one revision and moves only on purpose.
+- `craft-libs` has no numbered releases, so it stays at one exact commit of its `main`, checked by `cargo xtask layers`.
+  It moves when a newer commit has something ECAD wants, in a change of its own, and does not wait for CADCraft. While
+  CADCraft's crates are in the tree they move to the same commit together.
 - `craft-ui-canvas` is a container with pan, zoom, rulers and a navigator. CADCraft does not use it. Try it for the
   view; do not bend the canvas to fit it.
 - Leaving `cadcraft-io` should also drop `craft-dwg` and with it the one MPL dependency. Check with `cargo tree`.
@@ -117,7 +119,7 @@ the interactive prompts were not tested.
 
 A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. These
 rows change the file format, so they belong to the format work of [0.2.8](release-0.2.8.md), before the freeze; this
-branch then only draws and edits them.
+branch only draws and edits them, and storing them is joined on at the [bring-together](#bringing-the-halves-together).
 
 Three fills are the whole list: solid, 45° lines, dots. Another is added when a real drawing needs it. No pattern
 library, pattern files, gradients or free angles. Spacing is in paper millimetres, so a hatch looks the same on a 1:1
@@ -166,12 +168,14 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
 1. **Prove the outputs.** One page to DXF and to PDF through `craft-dxf` and `craft-pdf`, compared with today's files.
 2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from the doorway.
 3. **The shell off `cadcraft-ui-egui`,** except the canvas: window, dialogs, keys, theme, fonts, control channel.
-4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands. `ecad-engine` and
-   `ecad-mcp` run on it.
-5. **The canvas view:** pages first, then the symbol builder, then the title block editor. Their own canvases go.
+4. **The canvas, headless:** objects, geometry, selection, snaps, prompts and the kept commands, built beside CADCraft's
+   and tested against it ([the plan](#step-4-in-pieces)). Nothing in ECAD runs on it yet.
+5. **The canvas view, and the switch:** the page view, then `ecad-engine`, `ecad-mcp` and the app go over to the new canvas
+   together. Then the symbol builder, then the title block editor. Their own canvases go.
 6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
 7. **In 0.3.0, once the 0.2.x releases and this branch are both done:** merge, then one reorganisation. The seam and the
-   CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends.
+   CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends
+   ([the layout](#6-the-repository-afterwards)).
    Copyright notices, `ATTRIBUTION.md` and `NOTICE` stay. Then full testing, then the release.
 
 Since nothing reaches `dev` until the end, steps 2 to 6 each finish with the demo project's outputs and screenshots and a
@@ -179,18 +183,232 @@ reference-pack run on the branch, compared with `dev`.
 
 Agree the look of any new tool on screen before writing its tests.
 
+### Step 4 in pieces
+
+The engine and the page view hold the same live drawing (`Session`), so they can't change canvas one at a time. The new
+canvas is therefore built complete beside the old one, inside `ecad-canvas`, and ECAD switches to it once.
+
+| Piece | What | State |
+| --- | --- | --- |
+| A | **Shapes and geometry:** line, polyline, arc, circle, text, point and placed symbol, with their styles, blocks and layers. | done |
+| B1 | **Finding points:** object snaps, ortho, polar and the grid, grips. | done |
+| B2 | **Picking:** a click, a window, a fence, a polygon. A placed symbol and a text are picked by what is drawn. | done |
+| C | **Working:** the session, prompts, typed distances and points, one-step undo, the owner hooks as ordinary parts. | done |
+| D | **Commands in use today** (list below). | done |
+| E | **The picture:** text, the display list and the image made from it, for the window, PDF and agents. | done |
+| F | **Commands to add,** agreed in section 3. | done; their ribbon buttons come in step 6 |
+| G | **Fill and multi-line text** | done on this side: drawn, printed, exported and edited by command. Multi-line text is kept by a page already; a fill waits for a place in the file |
+| H | **The translator** (`convert.rs`, `translate/`) and the switch, with the page view of step 5: done | ECAD's programs run on our canvas and link none of CADCraft's code |
+
+- **How each piece is proved.** The same input goes to CADCraft's canvas and to ours, and the results are compared:
+  the shapes after a command, what a click picks, which snap wins, the picture. The input is the demo project and awkward
+  cases. A difference is a fault, or is agreed and written down. These tests stay until CADCraft goes; each piece
+  keeps ordinary tests of its own.
+- **Text, in piece E.** CADCraft lays text out with a crate of its own (`crates/fonts`, about 9,000 lines). Most of that is
+  in craft-libs already, so it is used from there and not copied: `craft-font-catalog` finds the installed fonts and a
+  stand-in for a missing letter, and gives a letter's outline and the shaping of a run; `craft-text` orders right-to-left
+  text. FontCraft, the font manager, is an application built on the same crates and has no code for us to use; fonts
+  installed with it are found through the catalog. What becomes ours is small: the line font, and placing a text by its
+  height, alignment and width. Every text of the demo must keep its width and outline.
+- **craft-libs is looked at first, for every piece.** What it covers at the commit we pin:
+
+  | Piece | Used from craft-libs | Ours, and why |
+  | --- | --- | --- |
+  | A shapes, B1 snaps and grips | Nothing: its geometry is for photos and has no arc, circle or crossing | The CAD shapes, exact to the drawing's units |
+  | C session, prompts | Nothing found | Prompts and typed distances are CAD's own |
+  | E text | `craft-font-catalog`; `craft-shx` reads SHX fonts and draws their characters | The line font, finding an SHX file, and placing a text |
+  | E picture | `craft-image-codecs` writes the PNG; `craft-pdf` writes the PDF already (step 2) | The display list. Areas are filled with `lyon_tessellation` and the image is drawn with `tiny-skia`, as now |
+  | Step 5, the page view | `craft-automation` (screenshots), `craft-ui` (focus, the embedded area, fonts fetched when needed), `craft-host`, `craft-theme` (light and dark), `craft-keymap` (changed keys) | The page, tools, snap marks and rubber bands. `craft-ui-canvas` is not used: it zooms and pans a container, and the page's zoom also decides line widths, snaps and picking. `craft-i18n` is not used directly: ECAD has its own catalogs |
+
+  Piece F's offset, fillet and chamfer are ours: craft-libs has nothing for them at the commit we pin. A newer one has
+  `craft-geom`, rewritten for drawn paths, and `craft-pathops`, but both work on Bézier curves and an offset arc must stay
+  an arc.
+- **Where our snaps differ from CADCraft's, agreed:** a circle in a symbol placed with a different scale each way is
+  followed as short lines, so it has no centre or quadrants (ECAD places every symbol evenly); and a point or a text does
+  not use up one of the 200 pieces searched for crossings.
+- **Where our picking differs from CADCraft's, agreed:** a text is picked in the box it is drawn in, turned with it, not in
+  one guessed from its number of letters; a turned symbol is inside a window when what it draws is, not when an upright
+  box round it is; and a polyline of one corner, which draws nothing, can't be selected.
+  To show Carl: a window polygon does not take a small circle that reaches just outside it, as curves are followed more closely.
+- **Where our session differs from CADCraft's, agreed:** while a window or a polygon is picked, the prompt text asks for its
+  next point; `line` with one point says it needs two different ones; and a line from a tangent or perpendicular start
+  takes a typed `@distance<angle` the same way as any other point.
+- **Object tracking and typed point helpers are kept,** Carl's decision: they help most when drawing symbols. Resting the
+  cursor on a point sends dotted lines from it to line up with, and a typed distance goes along the line the cursor is on
+  (`otrack`, F11, on at the start). Where a point is asked for, `mid` and other snaps by name, `from`, `m2p`, `.x` and `.y`
+  help to give it.
+  Where they differ from CADCraft's, to show Carl: a temporary tracking point (`tt`, `tk`), a locked angle (`<45`) and
+  `.xy` are not there; after `non` the dotted lines still hold the cursor. The page view draws the lines and marks: piece H.
+- **SHX fonts are read,** Carl's decision: they are what drawings from other offices use. ECAD brings none; the file is
+  looked for in the folders it is told, and the built-in line font draws the text when it isn't there. At the switch the
+  folders are the drawing's own and one the user chooses. Left out: big fonts, the second font of East Asian characters,
+  and text that runs down the page. Our text style has no place for either.
+- **Where our commands differ from CADCraft's, to show Carl:**
+  - ROTATE and SCALE with Reference and Points show the shapes following the cursor, where CADCraft shows only a line.
+  - STRETCH selects like every other command: groups go together, and the window is the page view's own.
+  - What is copied can be pasted in every drawing open in the program. Pasting into another program's window passes the
+    shapes as DXF text, so it comes with the DXF writer in piece H.
+  - RECTANG has no Elevation and Thickness, which a flat page has no place for. A value it can't use is asked for again.
+  - REVCLOUD asks for one arc length. CADCraft asks for a longest one too, and does nothing with it.
+  - TEXT does not offer Align and Fit, which need two points and are asked for one, nor Style, which does nothing.
+  - TRIM and EXTEND have no Project option, which means something in 3D only.
+  - EXPLODE makes a curve in a block that is scaled unevenly into short lines: our drawing has no ellipses.
+  - ARRAY copies the shapes, as CADCraft's `-array` does. Its array that stays one object is not on the list. One array makes
+    at most 100,000 shapes.
+  - ZOOM has no Dynamic, All, Real time or paper scale (nXP), and PAN asks for two points: the wheel and the middle button do
+    the rest. Typed, it is PAN, where CADCraft's PAN waits for a drag and `-pan` asks.
+  - The reads agents use give the same figures, and leave out what a flat page has not: layouts, dimension and leader styles,
+    attributes. GETVAR knows the canvas's own settings and what the drawing keeps, not CADCraft's 90 others.
+  - FILLET and CHAMFER leave a line running the way it was drawn, where CADCraft may turn it round. A corner too large for its
+    lines is refused, where CADCraft turns them inside out. Shift for a sharp corner is not there: a radius of 0 makes one.
+  - OFFSET always meets corners sharply. A gap can't be rounded or cut off.
+  - ALIGN takes one or two pairs of points; the third is for 3D.
+  - POLYGON always offers "inscribed" first, and LENGTHEN no last value: CADCraft offers the last one used.
+  - DIVIDE places points, not blocks. PEDIT closes, opens, joins and undoes; it has no curve fitting, widths or editing of one
+    corner. MATCHPROP gives every property when it asks, and the ones named when an agent runs it.
+  - SELECTSIMILAR looks at the kind, layer and block, with no settings. FIND searches texts only.
+  - DIST and AREA say nothing of height, and have no Arc or Length option.
+- **Where our picture differs from CADCraft's, agreed:** a character a font lacks is taken from an everyday font (Segoe UI,
+  Arial) before an East Asian one, and a Chinese character may come from another installed font than CADCraft's. A small letter on the screen may keep another point of a curve, less than a quarter
+  of a pixel away; drawn in full, on paper or large, not one pixel of the demo differs. Of the plot styles only black is
+  kept. The agent's `render` offers grey and named ones too: they go at the switch, unless one is wanted.
+- **Two shapes more than the list, in piece A.** ECAD draws them already: the filled four-corner shape (a wire colour on
+  the panel's front) and the wipeout (the box behind a wire number).
+- **What our drawing has no place for:** layouts, 3D, splines and ellipses, dimensions, leaders, tables, attributes,
+  clipped or gridded placed blocks, annotation scales, text inside a line type. No page of the demo uses any of them; the
+  comparison names one that does. Reading a DXF passes through some of them on the way in: piece H.
+- **Commands in use today, all kept:** line, polyline, rectangle, circle, arc, text, edit text, revision cloud; move, copy,
+  rotate, mirror, scale, stretch, erase, oops, explode, join, trim, extend, array; undo, redo; cut, copy, paste, select,
+  select all; zoom and pan; snap, grid, ortho, polar; and the reads agents use (`entities`, `texts`, `shapes`, `usage`,
+  `loops`, `drawing.inspect`, `getvar`).
+- **Added in F:** the first table of section 3, nothing else.
+- **Everything else is not copied.** It stops being available when ECAD switches, CADCraft's own interface (`--cad-ui`)
+  included.
+- **Size.** CADCraft's drawing engine is about 108,000 lines without its tests, 79,000 of them commands. The pieces above
+  come from about 40,000 to 45,000 lines of it and of the crates beside it, before trimming (an estimate).
+- **Not in our page view, to show Carl:** layouts and viewports, tiled views, a turned view, the axes icon, the view cube,
+  the isometric grid, block editing, comparing drawings, constraint marks, the hatch dialog, stepping through objects that
+  lie over each other, real-time zoom and pan commands, the 3D mouse, the web build, LISP, and CADCraft's menus, command
+  line, tool tabs and grip menu. Its interface switch (`--cad-ui`) is gone.
+- **What works differently in the window, to show Carl:** letters typed over the page while no command runs start nothing:
+  a command starts from the ribbon, a key, Ctrl+K or the command field. A drawing without a project is not saved on its
+  own while it is open. A text is clicked in the box of its letters, which goes below the line only where a letter does.
+- **Commands that are no commands now:** `table`, `hatch`, `mtext`, `layer.new`, `setvar`, `audit`, the draw order
+  commands, block editing and LISP. An agent that asks for one is told it is not a command.
+
+- **Fills and text of several lines, what is not there yet:** buttons for them; a fill on a page (the file has no place for
+  one); picking a fill by clicking inside it (its outline picks it); copying a fill with Match Properties; and bringing a
+  DXF file's hatches in, or its paragraphs as one text.
+- **What a project puts out, old against new.** The demo's DXF files, PDF books and page pictures from `dev` at
+  `d982ae987` against this branch's: the same objects, texts and pictures. In a DXF file, a colour's nearest number
+  may be a different one, as craft-dxf picks it (the exact colour is beside it from version 2004), and the empty second paper
+  space is no longer written.
+  Speed, release builds on a project of 32 pages: PDF books three times as fast, DXF files, pictures and opening the
+  window the same. Without a window the first page waits about half a second for the list of installed fonts.
+
 ## 5. Beside the other work
 
 | Other work | Where it meets this | Rule |
 | --- | --- | --- |
-| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | 0.2.8 lands first; step 4 starts after it |
+| 0.2.8: field-level operations, the format changes of section 3 | `translate/`, `convert.rs` | Side by side: this branch works against `dev` at `d982ae987` and takes in nothing later until the bring-together |
 | 0.2.8: saving without Save | CADCraft's save and close prompts | Built in ECAD's own code, not as another CADCraft patch |
 | 0.2.12 and 0.2.13: door drawing at true size, printing | `export/` | Goes ahead in `dev`: the scale is ECAD's own code, above the DXF writer. The branch takes it in |
 | 0.2.14: theme | `cadcraft-ui-egui` theme | On ECAD's own tokens, in `dev`; the branch takes it in |
 
-- Merge `dev` into the branch at least weekly.
+- `dev` is not merged into the branch before the [bring-together](#bringing-the-halves-together).
 - No more full CADCraft syncs. A single fix is copied when ECAD needs it.
 - No new `ECAD-SEAM` patches from now on.
+
+### Bringing the halves together
+
+Two halves are built side by side: the file, saving, devices, terminals, wires, PLC and BOM in `dev`, and the canvas, the
+translator, the page view and the switch on this branch.
+
+- Neither half changes the names or the meaning of the `ecad_canvas` doorway without telling the other.
+- This branch changes nothing in the other half's area. What the switch needs there is listed here.
+- The comparisons of CADCraft's canvas with ours stay, to be run again on the joined code. CADCraft stays in the tree
+  until they pass.
+- Then: merge, compare, several full runs, remove CADCraft and the stitching, and sort out the repository's folders.
+- No PR into `dev` before that.
+
+**Needed from the other half:**
+
+- A place in the file for a fill: `fill` on a closed polyline and a circle (`Fill`: solid, lines or dots, a colour, and a
+  spacing in millimetres on the page). Then `convert.rs` hands it on, the refusal in `item_from` goes, and `fill` and
+  `note` get their ribbon buttons and are offered to agents. Trunking and cut-outs take theirs from the panel's style.
+- A page's text keeps line breaks already, so multi-line text needs nothing from the file. Whether a symbol's and a title
+  block's text may have them is for the file to say.
+- `project/mod.rs` stops putting back `space`, `mspace` and `block_edit`, and `project/parts.rs` keeps a page's view
+  without a `Space`: our drawing has one space. Then those names, and `layout_space` in `project/owner.rs`, can go.
+- `project/owner.rs` stops refusing commands that no longer exist (LISP, block editing, draw order) and answering
+  `Start::Lisp`.
+- New names in the doorway: `fill` on `doc::Circle` and `doc::LwPolyline`, `doc::Fill`, `doc::FillPattern`,
+  `doc::LINE_STEP`, and the commands `fill` and `note`. Code that makes a circle or a polyline gives `fill: None`.
+- Opening a project tells the fonts its folder (`Fonts::shared().look_in`), so a text style that names an SHX font finds
+  the file beside the project, in the window and for agents. A folder the user chooses is a setting still to be made.
+- The comments in `ecad-engine` that say CADCraft where our canvas is meant are reworded when the halves are joined, so
+  that both sides don't change the same lines now.
+- `UPSTREAM_COMMIT`, kept with each release and history record, goes with CADCraft or gets another meaning.
+
+## 6. The repository afterwards
+
+Decided (owner, 2026-12-24):
+
+- **A new repository, with ECAD's history.** GitHub shows this one as a fork; the new one is not. This one stays, for
+  reading only, so that what an old commit, issue or pull request says can still be looked up.
+- **The archive comes along,** as `docs/archive/`: it gives the reasons behind what is there.
+- **The layout:**
+
+```text
+README.md            what ECADCraft is, a picture, how to install it, links
+CONTRIBUTING.md      build, test and send a change
+HOW-WE-WORK.md       our own rules; AGENTS.md and CLAUDE.md point here
+SECURITY.md, NOTICE, ATTRIBUTION.md, LICENSE-MIT, LICENSE-APACHE
+Cargo.toml           one workspace, one lock file
+apps/                programs people run: the desktop app, the agent server
+crates/              the library crates, one job each, with the names they have
+plugins/             add-ons for other programs (SolidCraft)
+assets/              fonts, app icons, brand, with each one's licence beside it
+examples/            the demo project
+tests/               test files several crates share
+tools/               for developers, never shipped: xtask, the bench, the inspector (`dev/` until then)
+packaging/           installers for Windows, Linux and macOS
+vendor/              another project's code that we patch, with why and until when (`wgpu-hal`)
+docs/roadmap.md      the one list of open work
+docs/user/           how to use it, also the help in the app
+docs/agents/         commands, the control protocol, MCP
+docs/developer/      architecture, build, testing, guards
+docs/design/         what each thing is, and why
+docs/reference/      the file format, fields, the glossary
+docs/briefs/         work in progress only
+docs/archive/        finished briefs, designs, reviews and plans, as they were written
+docs/images/         the pictures the README shows
+.github/             our own checks, release and templates
+```
+
+- **What goes:** CADCraft's `crates/`, `apps/`, `docs/`, `lint/`, `xtask/` and other folders, `UPSTREAM.md`,
+  `UPSTREAM-PATCHES.md` with the check that reads it, and the `compare` feature. The commit our canvas was taken from is
+  kept in `ATTRIBUTION.md`.
+- **What is written new, not moved:** the README, the contributing guide, the packaging and the workflows at the root, all
+  CADCraft's today.
+- **No `scripts/` folder.** A script is a command of `tools/xtask`, in Rust: the same on Windows and Linux, and tested.
+  Installer scripts stay in `packaging/`.
+- **A README in every folder at the root, every crate and every section of `docs/`,** under the same headings: what it is,
+  what it is not, what is in it, what it may depend on, how to test or change it. A folder inside a crate is described in
+  the crate's README. `cargo xtask layers`, which checks the crates' READMEs, checks all of them: one that is missing, or
+  that names a file that is not there, fails.
+
+In this order, each step a commit or more of its own:
+
+1. The halves are joined, the comparisons pass, and CADCraft and the stitching are gone.
+2. The moves, and nothing else, so that a file's history can be followed.
+3. Paths and names: the workspace, the files read from other folders, links in the docs, the guards.
+4. The READMEs and their check; then the root documents, packaging and workflows.
+5. The new repository, made from ECAD's part of the history. A commit named in the archive may have another number
+   there; the old repository has the one it names.
+6. Every test, a release build and an install on a clean machine. Then the old repository is set to read only.
+
+Making the new repository, and closing the old one to changes, are the owner's to do or to approve at the time.
 
 ## Done when
 
@@ -204,3 +422,4 @@ Agree the look of any new tool on screen before writing its tests.
 - Opening, drawing and editing the large project is no slower on the bench.
 - Copyright notices, `ATTRIBUTION.md` and `NOTICE` are checked against every copied file.
 - `docs/design/decisions.md` (Upstream CADCraft), `architecture.md` and the layer table describe the new shape.
+- The repository has the layout of section 6, is not a fork, and every README check passes.

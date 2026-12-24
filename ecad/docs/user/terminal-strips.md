@@ -136,7 +136,7 @@ The ribbon edits the strip shown and the terminal picked in the table. Each is o
 - **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
   it, and the strip's own ends and markers.
 
-A terminal keeps its rating, marker, accessories and jumper bars when its number changes, and a part line stays with
+A terminal keeps its rating, marker, the accessory after it and its jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.
 
 Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
@@ -148,7 +148,8 @@ the **Accessory ▾** menu for a strip's ends and markers.
 ## Accessories
 
 End stops, end plates, partitions, strip labels and markers are parts you place where you want them.
-ECAD adds nothing by a rule. They appear in the terminal plan in position order and on the BOM.
+ECAD adds nothing by a rule. They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
+place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
 - **Strip accessory** (search with Ctrl+K, or **Accessory** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition.
@@ -201,8 +202,11 @@ level are one run, and each part's runs are cut from bars of the bar size (10 un
 otherwise). A run longer than a bar is a row, bought as whole bars of its own (a 24-position row takes 3 bars of
 10); its offcut stays with it, and two rows' offcuts never share a bar. The shorter runs are pieces, cut from the
 rows' offcuts first, then from as few new bars as hold them. A row that fills its bars exactly leaves no offcut. A
-jumper bar between the levels of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`), is a
-piece one position long.
+jumper bar between the levels of one position, written as a range (`1.1-1.3`) or as its points (`1, 1.2, 1.3`, which reads back as the
+range), is a piece one position long.
+
+A jumper bar joins the terminals it was made on and no others, whatever their numbers become: a terminal placed later
+between two of them is not on the bar until you extend it, and the bar then reads `1, 3` where it read `1-3`.
 
 A jumper bar is strip data: typed positions may name a level that no page draws. To join 2.1 on one page to 3.2 on
 another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
@@ -222,7 +226,8 @@ Add a generated page from **New page ▾** in the Book, for every strip, or from
 strips, whose **Strip** picks every strip or one (see [Pages](pages.md#generated-pages)). A book may hold both kinds, for
 the same strips. Typed: `newpage {"generated": "terminal_blocks", "style": "table", "strip": "<id>"}` (`"style": "graphic"`
 for the drawn strip; no `strip` for all of them). A page of one strip is titled by it, `Terminal plan -X01` or
-`Terminal strip -X01`, unless you give it a title; the title is the page's own, so rename the page if the strip's tag changes.
+`Terminal strip -X01`, unless you give it a title, and the title
+follows when the strip's tag changes. A page you rename keeps your name.
 
 - **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's
   name is on its first core's line, and a line down the Cable column runs past every core of it that follows. A cable that runs on
@@ -267,7 +272,7 @@ is (typed: `setdefault {"key": "strippage.end_devices", "level": "page", "page":
 ## Checks
 
 Besides those above: **Terminal drawn twice**, **Terminal level drawn twice**, **Terminal level with one clamp**, **Position mixes terminal
-types**, **Accessory at a position the strip lacks**.
+types**.
 
 ## Command window
 

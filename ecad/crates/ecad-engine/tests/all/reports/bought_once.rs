@@ -1,0 +1,1134 @@
+//! Every part typed anywhere in a project is on the BOM once with the right quantity, or a Checks row names it as left
+//! out. Random projects with parts in every place one can be typed are edited at random; after every edit the BOM is
+//! compared with a slow, plain count of the document and with one built from scratch.
+//!
+//! At length: `BOUGHT_ONCE_SEEDS=0..2000 cargo test -p ecad-engine bought_once -- --ignored`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_electrical::checks::{Check, Kind, Object};
+use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::reports::{Agreed, BomRow, BomView, Group};
+use ecad_electrical::symbols::Side;
+use ecad_electrical::terminal_strips::strip_model::Strips;
+use ecad_electrical::terminal_strips::{parts, terminal_blocks};
+use ecad_electrical::{connectors, locations, panel};
+use ecad_model::objects::devices::{Protection, StripPart};
+use ecad_model::objects::loose_part::ItemUnit;
+use ecad_model::objects::parts::{Half, PartLine};
+use ecad_model::{CableId, DeviceId, DeviceType, Document, LoosePartId, PanelItemId, WireId};
+use serde_json::{Value, json};
+
+use crate::common::H;
+
+// ------------------------------------------------------------------------------------------------ the plain count
+
+/// What a quantity counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Counts {
+    Each,
+    Metres,
+    Packs(u32),
+    /// Whole pieces of one length, in thousandths of a metre.
+    Stock(u64),
+}
+
+/// One thing to buy, as the document says it: `least` to `most` thousandths (they differ only for jumper bars cut from
+/// longer ones, where how the pieces share a bar is the terminals' own test).
+#[derive(Debug, Clone)]
+struct Need {
+    whose: String,
+    /// The tag its row shows, when it has one.
+    tag: Option<String>,
+    at: Option<String>,
+    maker: String,
+    part_number: String,
+    supplier: Option<String>,
+    order_code: Option<String>,
+    counts: Counts,
+    /// Whether it is listed with the Consumables.
+    consumable: bool,
+    /// Of a stock length: the cuts made from it, in thousandths of a metre.
+    cuts: Vec<u64>,
+    least: u64,
+    most: u64,
+}
+
+/// What the document says to buy, and what it names with nothing to buy: the object a Checks row must point at, or
+/// `None` for a strip's parts, which Checks counts together.
+#[derive(Default)]
+struct Count {
+    needs: Vec<Need>,
+    left_out: Vec<(String, Option<Object>)>,
+    /// The strips with more terminals of a type than they offer: those take another type's spares.
+    over_offer: Vec<String>,
+    /// The connectors with a part of their own beside a part of a half: Checks says they may be bought twice.
+    whole_and_halves: Vec<DeviceId>,
+}
+
+fn low(v: Option<&str>) -> String {
+    v.unwrap_or_default().trim().to_lowercase()
+}
+
+impl Count {
+    fn buy(&mut self, whose: String, tag: Option<String>, at: Option<String>, line: &PartLine, qty: u64) {
+        self.buy_times(whose, tag, at, line, qty, 1);
+    }
+
+    /// `each` of a part, `times` over: of a stock length, that many cuts.
+    fn buy_times(&mut self, whose: String, tag: Option<String>, at: Option<String>, line: &PartLine, each: u64, times: usize) {
+        let counts = match (line.counted_in(), line.stock_length, line.pack) {
+            (ItemUnit::Metres, Some(l), _) => Counts::Stock(l.0),
+            (ItemUnit::Metres, None, _) => Counts::Metres,
+            (ItemUnit::Pcs, _, Some(p)) => Counts::Packs(p.get()),
+            (ItemUnit::Pcs, _, None) => Counts::Each,
+        };
+        let (cuts, qty) = match counts {
+            // How many pieces is said for all the cuts of a part together.
+            Counts::Stock(_) => (vec![each; times], 0),
+            _ => (Vec::new(), each * times as u64),
+        };
+        self.needs.push(Need {
+            whose,
+            tag,
+            at,
+            maker: low(line.maker()),
+            part_number: low(line.part_number()),
+            supplier: line.supplier().map(str::to_string),
+            order_code: line.order_code().map(str::to_string),
+            counts,
+            consumable: line.consumable == Some(true),
+            cuts,
+            least: qty,
+            most: qty,
+        });
+    }
+}
+
+fn pieces(n: usize) -> u64 {
+    n as u64 * 1000
+}
+
+/// The plain count of `doc`: every place a part can be typed, one after the other.
+fn count(doc: &Document, plans: &Strips) -> Count {
+    let mut out = Count::default();
+    for c in doc.devices().keys() {
+        device(doc, plans, *c, &mut out);
+    }
+    for (id, p) in doc.loose_parts() {
+        let at = p.location.or(doc.project().location).and_then(|l| code(doc, &l));
+        out.buy(format!("item {}", id.hex()), None, at, &p.part, p.part.count().0);
+    }
+    for (id, e) in doc.enclosures() {
+        match e.part.is_bought() {
+            true => out.buy(format!("enclosure {}", id.hex()), None, code(doc, &e.location), &e.part, 1000),
+            false => out.left_out.push((format!("enclosure {}", id.hex()), Some(Object::Enclosure(*id)))),
+        }
+    }
+    for (id, it) in doc.panel_items() {
+        let Some(part) = panel::run_part(&it.kind) else { continue };
+        let at = doc.enclosures().get(&it.enclosure).and_then(|e| code(doc, &e.location));
+        match (part.is_bought(), panel::cut_length(doc, it)) {
+            (true, Some(mm)) => {
+                // A run is a consumable by what it is; a cut is never shorter than it is drawn.
+                let consumable = Some(part.consumable.unwrap_or(true));
+                let metres = PartLine { unit: Some(ItemUnit::Metres), pack: None, consumable, ..part.clone() };
+                let length = if part.stock_length.is_some() { mm.ceil() } else { mm.round() };
+                out.buy(format!("run {}", id.hex()), None, at, &metres, length as u64);
+            }
+            _ => out.left_out.push((format!("run {}", id.hex()), Some(Object::PanelItem(*id)))),
+        }
+    }
+    out
+}
+
+fn code(doc: &Document, l: &ecad_model::LocationId) -> Option<String> {
+    doc.project().locations.iter().find(|x| x.id == *l).map(|x| x.code.to_string())
+}
+
+fn device(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
+    // One with no tag (a sub-part taken off its device) buys what is typed on it, under no tag, and is asked for nothing.
+    let (first_need, left_out, over_offer) = (out.needs.len(), out.left_out.len(), out.over_offer.len());
+    parts_of(doc, plans, c, out);
+    if !locations::is_device(doc, c) {
+        out.needs[first_need..].iter_mut().for_each(|n| n.tag = None);
+        out.left_out.truncate(left_out);
+        out.over_offer.truncate(over_offer);
+    }
+}
+
+fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
+    let d = &doc.devices()[&c];
+    let tag = ecad_electrical::devices::tags::tag_words(doc, c);
+    let at = locations::resolve(doc, c).value;
+    let main = d.main.as_deref().filter(|m| m.is_bought());
+    let mut halves: Vec<Side> = Vec::new();
+    match &d.device_type {
+        DeviceType::TerminalStrip(_) => strip(doc, plans, c, &tag, &at, out),
+        DeviceType::Connector(x) if connectors::connector_of(doc, c).is_some_and(|x| x.mating) => {
+            let drawn = |s: &Side| connectors::half_goto(doc, c, *s).is_some();
+            let mut bare = false;
+            for side in [Side::Socket, Side::Plug] {
+                let half = x.half(side == Side::Plug);
+                let part = PartLine {
+                    made_by: Some(ecad_model::objects::parts::PartRef { company: half.manufacturer.clone(), part_number: half.part_number.clone() }),
+                    ..PartLine::default()
+                };
+                let tag = connectors::half_tag(doc, c, side);
+                // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
+                if part.is_bought() {
+                    halves.push(side);
+                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, 1000);
+                } else if drawn(&side) {
+                    halves.push(side);
+                    bare = true;
+                }
+            }
+            if main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+                out.whole_and_halves.push(c);
+            }
+            // A line that names no half goes with one that is drawn.
+            halves.sort_by_key(|s| !drawn(s));
+            match main {
+                Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
+                None if bare || halves.is_empty() => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
+                None => {}
+            }
+        }
+        _ => match main {
+            Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
+            None => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
+        },
+    }
+    // Its further lines, each for the whole device or for each sub-item it names that the device has.
+    let subs: BTreeSet<String> = match &d.device_type {
+        DeviceType::TerminalStrip(_) => terminal_blocks::positions(doc, c).into_iter().map(|p| p.label).collect(),
+        DeviceType::Protection(Protection::FuseBank(b)) => (1..=b.ways).map(|n| n.to_string()).collect(),
+        _ => BTreeSet::new(),
+    };
+    for (i, a) in d.accessories.iter().enumerate() {
+        let whose = format!("{tag} line {}", i + 1);
+        let named: BTreeSet<&str> = a.applies_to.iter().map(|s| s.as_str()).collect();
+        let have = named.iter().filter(|n| subs.contains(**n)).count();
+        if have < named.len() {
+            out.left_out.push((format!("{whose}, for {named:?}"), Some(Object::Device(c))));
+        }
+        let times = if named.is_empty() { 1 } else { have };
+        let side = a.half.map(|h| if h == Half::Plug { Side::Plug } else { Side::Socket }).filter(|s| halves.contains(s)).or(halves.first().copied());
+        let (tag, at) = match side {
+            Some(s) => (connectors::half_tag(doc, c, s), locations::half_location(doc, c, s).value),
+            None => (tag.clone(), at.clone()),
+        };
+        out.buy_times(whose, (named.is_empty()).then_some(tag), at, &a.line, a.line.count().0, times);
+    }
+}
+
+/// A strip: its terminals by type, what is placed between them, its markers and its jumper bars.
+fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<String>, out: &mut Count) {
+    use parts::Slot;
+    let DeviceType::TerminalStrip(s) = &doc.devices()[&c].device_type else { return };
+    let drawn = terminal_blocks::positions(doc, c);
+    // The offer names what is bought, more where more are drawn.
+    let offered = ecad_electrical::terminal_strips::offer_of(doc, c);
+    let of = |t: &terminal_blocks::BlockType| (offered.map_or(0, |o| o.of(t) as usize), drawn.iter().filter(|p| p.ty.key == t.key).count());
+    // One type drawn beyond the offer takes another's spare positions, and Checks says so.
+    let over = offered.is_some() && terminal_blocks::TYPES.iter().map(of).any(|(offered, drawn)| drawn > offered);
+    if over {
+        out.over_offer.push(tag.to_string());
+    }
+    let mut buy = |what: String, line: PartLine, least: usize, most: usize| {
+        if most == 0 {
+            return;
+        }
+        // A strip's parts are counted in pieces, whatever pack they come in, and are listed with the devices, ticked
+        // Consumable or not.
+        let line = PartLine { pack: None, unit: None, quantity: None, stock_length: None, consumable: None, ..line };
+        if line.is_bought() {
+            out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, pieces(least));
+            if let Some(n) = out.needs.last_mut() {
+                n.most = pieces(most);
+            }
+        } else {
+            out.left_out.push((format!("{tag} {what}"), None));
+        }
+    };
+    for t in terminal_blocks::TYPES.iter() {
+        let (offered, drawn) = of(t);
+        let most = offered.max(drawn);
+        buy(format!("{:?}", t.key), parts::resolved(doc, c, Slot::Type(t)), if over { drawn } else { most }, most);
+    }
+    // Its positions in the plan's order, drawn and spare, with their levels; `true` for PE.
+    let mut positions: Vec<(&str, BTreeSet<u32>, bool)> = Vec::new();
+    for r in plans.strips.get(&c).into_iter().flat_map(|s| &s.rows) {
+        match positions.last_mut() {
+            Some(p) if p.0 == r.label => {
+                p.1.insert(r.level);
+                p.2 = r.pe;
+            }
+            _ => positions.push((&r.label, [r.level].into(), r.pe)),
+        }
+    }
+    let place = |l: &str| positions.iter().position(|p| p.0 == l);
+    let pe = |l: Option<&str>| l.and_then(place).is_some_and(|i| positions[i].2);
+    let mut gaps: BTreeMap<StripPart, usize> = BTreeMap::new();
+    // An accessory stands after the terminal block before it on the rail.
+    let mut after = None;
+    for item in &s.items {
+        if let Some(b) = item.as_block() {
+            after = Some(b.label.as_str());
+        }
+        if let Some(a) = item.as_accessory() {
+            let own = StripPart::of_gap(a.item, pe(after));
+            // The PE end plate only where one is chosen by number.
+            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(a.item, false) };
+            *gaps.entry(one).or_default() += 1;
+        }
+    }
+    for (p, n) in gaps {
+        buy(format!("{p:?}"), parts::resolved(doc, c, Slot::Part(p)), n, n);
+    }
+    let marked = s.blocks().filter(|(_, b)| b.marker).filter_map(|(_, b)| place(b.label.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
+    let card = s.marker_card.or(doc.settings().strips.marker_card).map_or(1, |n| n.max(1) as usize);
+    buy("markers".into(), parts::resolved(doc, c, Slot::Part(StripPart::Marker)), marked.div_ceil(card), marked.div_ceil(card));
+    // The bars, per part: at least their positions end to end, at most each cut from bars of its own.
+    let bar = s.bar_length.or(doc.settings().strips.bar_length).unwrap_or(10) as usize;
+    for (n, j) in &s.jumper_bars {
+        // Checks names a bar whose terminals are gone.
+        if !s.blocks().any(|(i, b)| j.ends.iter().any(|e| e.item == i) && place(b.label.as_str()).is_some()) {
+            continue;
+        }
+        let line = parts::resolved(doc, c, Slot::Jumper(*n));
+        buy(format!("jumper bar {n}"), line, 0, positions.len().div_ceil(bar).max(1));
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ the comparison
+
+/// Where it is listed (its location, and whether among the Consumables), its part and what its quantity counts.
+type Key = (Option<Option<String>>, String, String, Counts, bool);
+
+fn key(at: Option<Option<String>>, maker: &str, pn: &str, counts: Counts, consumable: bool) -> Key {
+    (at, maker.to_string(), pn.to_string(), counts, consumable)
+}
+
+fn row_counts(r: &BomRow) -> Counts {
+    match (&r.stock, r.metres, r.pack) {
+        (Some(s), ..) => Counts::Stock(s.length.0),
+        (None, true, _) => Counts::Metres,
+        (None, false, Some(p)) => Counts::Packs(p.get()),
+        (None, false, None) => Counts::Each,
+    }
+}
+
+/// The pieces bought for the cuts of row `r` give every one of them, the saw's loss between two included; a cut longer
+/// than a piece has pieces of its own that cover it.
+fn enough_pieces(r: &BomRow) -> Result<(), String> {
+    let Some(s) = &r.stock else { return Ok(()) };
+    let mut plan = s.plan();
+    if r.qty.0 != pieces(plan.len()) {
+        return Err(format!("{} pieces listed, {} planned: {r:?}", r.qty, plan.len()));
+    }
+    let length = s.length.0 * 1000;
+    let mut planned: Vec<_> = plan.iter().flatten().copied().collect();
+    planned.sort_by(|a, b| b.cmp(a));
+    let too_long = plan.iter().flatten().filter(|c| c.0 * 1000 > length).map(|c| (c.0 * 1000).div_ceil(length) - 1).sum::<u64>();
+    let empty = plan.iter().filter(|p| p.is_empty()).count() as u64;
+    plan.retain(|p| p.iter().all(|c| c.0 * 1000 <= length));
+    let fits = plan.iter().all(|p| p.iter().map(|c| c.0 * 1000).sum::<u64>() + u64::from(s.saw) * p.len().saturating_sub(1) as u64 <= length);
+    if planned != s.cuts || !fits || empty != too_long {
+        return Err(format!("the pieces do not give the cuts: {r:?}, planned {plan:?}"));
+    }
+    Ok(())
+}
+
+/// `rows` against what is needed: every part's quantity, at each location when `by_location`; every tag on a row of its
+/// part; no supplier or supplier part number that is another entry's.
+fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<(), String> {
+    let at = |a: &Option<String>| by_location.then(|| a.clone());
+    let mut listed: BTreeMap<Key, u64> = BTreeMap::new();
+    let mut cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
+    for r in rows {
+        enough_pieces(r).map_err(|e| format!("{what}: {e}"))?;
+        let k = key(at(&r.location), &low(r.maker.as_deref()), &low(r.part_number.as_deref()), row_counts(r), r.consumable);
+        if let Some(s) = &r.stock {
+            cut.entry(k.clone()).or_default().extend(s.cuts.iter().map(|c| c.0));
+        }
+        *listed.entry(k).or_default() += r.qty.0;
+    }
+    let mut wanted: BTreeMap<Key, (u64, u64, Vec<&str>)> = BTreeMap::new();
+    let mut to_cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
+    for n in &c.needs {
+        let k = key(at(&n.at), &n.maker, &n.part_number, n.counts, n.consumable);
+        if let Counts::Stock(_) = n.counts {
+            to_cut.entry(k.clone()).or_default().extend(&n.cuts);
+        }
+        let w = wanted.entry(k).or_default();
+        w.0 += n.least;
+        w.1 += n.most;
+        w.2.push(&n.whose);
+    }
+    for v in cut.values_mut().chain(to_cut.values_mut()) {
+        v.sort_unstable();
+    }
+    to_cut.retain(|_, v| !v.is_empty());
+    if cut != to_cut {
+        return Err(format!("{what}: the cuts listed are {cut:?}, those needed {to_cut:?}"));
+    }
+    // At least the cuts end to end, at most each from pieces of its own.
+    for (k, cuts) in &to_cut {
+        if let (Counts::Stock(length), Some(w)) = (k.3, wanted.get_mut(k)) {
+            w.0 = cuts.iter().sum::<u64>().div_ceil(length) * 1000;
+            w.1 = cuts.iter().map(|c| c.div_ceil(length)).sum::<u64>() * 1000;
+        }
+    }
+    let both: BTreeSet<&Key> = listed.keys().chain(wanted.keys()).collect();
+    for k in both {
+        let got = listed.get(k).copied();
+        let (least, most, whose) = wanted.get(k).cloned().unwrap_or_default();
+        if got.is_none() && most > 0 || got.is_some_and(|q| q < least || q > most) {
+            let near: Vec<String> = rows
+                .iter()
+                .filter(|r| low(r.maker.as_deref()) == k.1 && low(r.part_number.as_deref()) == k.2)
+                .map(|r| format!("{} of {:?} {:?} {:?} at {:?}", r.qty, r.description, r.tags, r.supplier, r.location))
+                .collect();
+            let same: Vec<_> = wanted.iter().filter(|(w, _)| w.1 == k.1 && w.2 == k.2).collect();
+            return Err(format!(
+                "{what}: {k:?} is listed {got:?} thousandths, {least} to {most} wanted for {whose:?}; rows: {near:?}; wanted of that part: {same:?}"
+            ));
+        }
+    }
+    for n in &c.needs {
+        let mine = |r: &&BomRow| {
+            (!by_location || r.location == n.at)
+                && low(r.maker.as_deref()) == n.maker
+                && low(r.part_number.as_deref()) == n.part_number
+                && row_counts(r) == n.counts
+                && r.consumable == n.consumable
+        };
+        // A nested line shows no tag of its own: it is under its device's row.
+        let tagged = |r: &&BomRow| n.tag.as_ref().is_none_or(|t| r.tags.contains(t) || r.line.is_some());
+        let says = |shown: &Option<Agreed>, own: &Option<String>| match shown {
+            None => own.is_none(),
+            Some(Agreed::All(v)) => own.as_ref() == Some(v),
+            Some(Agreed::Differ(_)) => true,
+        };
+        if (n.most > 0 && n.least > 0 || !n.cuts.is_empty())
+            && !rows.iter().filter(mine).filter(tagged).any(|r| says(&r.supplier, &n.supplier) && says(&r.article, &n.order_code))
+        {
+            return Err(format!("{what}: no row of {} names its tag, supplier and supplier part number: {n:?}", n.whose));
+        }
+    }
+    Ok(())
+}
+
+/// The BOM as printed and written: a Qty cell reads back as its row's quantity, and no row is dropped on the way.
+fn written(doc: &Document, o: &ReportModels) -> Result<(), String> {
+    for g in [Group::Location, Group::Part] {
+        let rows = o.bom_with(g, false);
+        for csv in [false, true] {
+            let t = o.bom_table_with(g, BomView { article: true, ratings: Vec::new(), nested: false }, csv);
+            let at = t.headers.iter().position(|h| *h == "Qty").ok_or("no Qty column")?;
+            let cells: Vec<String> = t.rows.iter().map(|r| r[at].text.clone()).collect();
+            let own: Vec<String> = rows.iter().map(|r| if csv && !r.no_qty() { r.qty.to_string() } else { r.qty_text() }).collect();
+            if cells != own {
+                return Err(format!("{g:?} csv {csv}: {cells:?} is written for {own:?}"));
+            }
+        }
+    }
+    let Some(page) = doc.page_order().iter().find(|p| ecad_electrical::pages::generated::kind_of(doc, **p) == Some(ecad_model::GenKind::BomLocation))
+    else {
+        return Ok(());
+    };
+    let laid = ecad_electrical::pages::generated::Laid::of(doc, *page, ecad_model::GenKind::BomLocation, Some(o));
+    let at = laid.cols.iter().position(|(n, _)| n == "Qty").ok_or("no Qty column on the page")?;
+    let mut printed: Vec<String> =
+        laid.rows.iter().filter(|r| !r.heading && !r.marks.header).filter_map(|r| r.cells.get(at)).filter(|t| !t.is_empty()).cloned().collect();
+    let mut own: Vec<String> = o.bom(Group::Location).iter().map(BomRow::qty_text).filter(|t| !t.is_empty()).collect();
+    printed.sort();
+    own.sort();
+    if printed != own { Err(format!("the page prints {printed:?} for {own:?}")) } else { Ok(()) }
+}
+
+/// The kept BOM and Checks rows equal ones built from scratch.
+fn as_built(o: &ReportModels, built: &ReportModels) -> Result<(), String> {
+    for g in [Group::Location, Group::Part] {
+        for nested in [false, true] {
+            let (a, b) = (o.bom_with(g, nested), built.bom_with(g, nested));
+            if a != b {
+                let odd = |x: &[BomRow], y: &[BomRow]| x.iter().filter(|r| !y.contains(r)).cloned().collect::<Vec<_>>();
+                return Err(format!("{g:?} nested {nested}: kept {:#?}\nbuilt {:#?}", odd(&a, &b), odd(&b, &a)));
+            }
+        }
+        if o.bom_count(g) + o.wire_bom().len() != o.bom_with(g, o.view.nested).len() {
+            return Err(format!("{g:?}: {} rows counted, {} listed", o.bom_count(g), o.bom_with(g, o.view.nested).len()));
+        }
+    }
+    if o.check_counts() != built.check_counts() {
+        return Err(format!("checks kept {:?}, built {:?}", o.check_counts(), built.check_counts()));
+    }
+    Ok(())
+}
+
+/// Everything the review asks of one state of the project.
+fn judge(h: &mut H) -> Result<(), String> {
+    let (doc, kept, built, checks) = h.cfg(|p| {
+        let kept = p.reports().clone();
+        let mut checks: Vec<Check> = p.checks().rows().cloned().collect();
+        checks.extend(kept.checks());
+        checks.extend(kept.required_checks());
+        let doc = p.ledger.document().clone();
+        let built = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+        (doc, kept, built, checks)
+    });
+    as_built(&kept, &built)?;
+    let c = count(&doc, &built.strips);
+    let wires = |v: Vec<BomRow>| -> Vec<BomRow> { v.into_iter().filter(|r| !kept.wire_bom().contains(r)).collect() };
+    compare("by location", &wires(kept.bom_with(Group::Location, false)), &c, true)?;
+    compare("by location, nested", &wires(kept.bom_with(Group::Location, true)), &c, true)?;
+    compare("by part", &wires(kept.bom_with(Group::Part, false)), &c, false)?;
+    for by in [ecad_electrical::defaults::bom::PageGroup::Function, ecad_electrical::defaults::bom::PageGroup::Type] {
+        compare("on the page", &wires(kept.bom_page(&doc, by).into_iter().map(|(_, r)| r).collect()), &c, false)?;
+    }
+    written(&doc, &kept)?;
+    wire_metres(&doc, &kept)?;
+    for strip in &c.over_offer {
+        if !checks.iter().any(|x| x.kind == Kind::TooManyTerminalBlocks && x.said.english().contains(strip)) {
+            return Err(format!("{strip} has more of a type than it offers and no Checks row says so"));
+        }
+    }
+    let twice: Vec<Object> = checks.iter().filter(|x| x.kind == Kind::ConnectorPartTwice).map(|x| x.object).collect();
+    if twice.len() != c.whole_and_halves.len() || !c.whole_and_halves.iter().all(|d| twice.contains(&Object::Device(*d))) {
+        return Err(format!("Checks says {twice:?} may be bought twice, wanted {:?}", c.whole_and_halves));
+    }
+    for (who, object) in &c.left_out {
+        let named = match object {
+            Some(o) => checks.iter().any(|x| x.object == *o && matches!(x.kind, Kind::NoPart | Kind::PartForMissing | Kind::BusbarOffRail)),
+            None => checks.iter().any(|x| x.kind == Kind::RequiredBlank && x.said.english().contains("strip")),
+        };
+        if !named {
+            return Err(format!("{who} is left out and no Checks row says so"));
+        }
+    }
+    Ok(())
+}
+
+/// The wire by the metre: per part number, colour and size, each wire that is no cable's core and no busbar's run times
+/// its type's allowance, up to the next half metre.
+fn wire_metres(doc: &Document, o: &ReportModels) -> Result<(), String> {
+    let mut want: BTreeMap<String, (f64, usize)> = BTreeMap::new();
+    for (w, wire) in doc.wires() {
+        if wire.busbar.is_some() || !doc.cables_of(*w).is_empty() {
+            continue;
+        }
+        let Some(ty) = &wire.wire_type else { continue };
+        let f = |k: &str| {
+            ecad_model::registry::styles::field_of(doc, &ecad_electrical::styles::wire::CATALOGUE, ty, k, None)
+                .map(|r| (r.text().to_string(), r.number()))
+        };
+        let Some((pn, _)) = f("part_number").filter(|(t, _)| !t.trim().is_empty() && t != "none") else { continue };
+        let e = want.entry(pn).or_default();
+        e.0 += f("allowance").map_or(0.0, |x| x.1);
+        e.1 += 1;
+    }
+    for (pn, (metres, n)) in &want {
+        let rows: Vec<BomRow> = o.wire_bom().into_iter().filter(|r| r.part_number.as_ref() == Some(pn)).collect();
+        let got = rows.iter().map(|r| r.qty.0 as f64 / 1000.0).sum::<f64>();
+        // Rounded up to 0.5 m per colour and size.
+        if got < *metres - 1e-6 || got > metres + 0.5 * rows.len() as f64 {
+            return Err(format!("{n} wires of {pn} need {metres} m, {got} m listed"));
+        }
+    }
+    match o.wire_bom().iter().find(|r| !want.contains_key(r.part_number.as_deref().unwrap_or_default())) {
+        Some(r) => Err(format!("no wire is of {r:?}")),
+        None => Ok(()),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ the random project
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+    fn one<'a, T>(&mut self, v: &'a [T]) -> &'a T {
+        &v[self.below(v.len())]
+    }
+    fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+}
+
+impl Rng {
+    /// `maker`, `part_number`, `supplier`, `article_number` and `description` at random, as most commands take them.
+    fn fields(&mut self) -> Value {
+        let mut v = json!({});
+        for (k, from) in [
+            ("maker", &MAKERS[..]),
+            ("part_number", &NUMBERS[..]),
+            ("supplier", &SUPPLIERS[..]),
+            ("article_number", &CODES[..]),
+            ("description", &WORDS[..]),
+        ] {
+            if self.chance(60) {
+                v[k] = some(self, from);
+            }
+        }
+        v
+    }
+
+    /// [`Rng::fields`] with a quantity, a unit and a pack.
+    fn line(&mut self) -> Value {
+        let mut v = self.fields();
+        match self.below(5) {
+            0 => v["qty"] = json!(1 + self.below(4)),
+            1 => {
+                v["unit"] = json!("m");
+                v["qty"] = json!(self.one(&["1.25", "0.4", "2.6"]));
+                if self.chance(60) {
+                    v["stock_length"] = json!(self.one(&["1", "2"]));
+                }
+            }
+            2 => {
+                v["pack"] = json!(10);
+                v["qty"] = json!(2);
+            }
+            3 => v["pack"] = json!(25),
+            _ => {}
+        }
+        self.tick(&mut v);
+        v
+    }
+
+    /// The tick **Consumable** set, cleared or left alone.
+    fn tick(&mut self, v: &mut Value) {
+        if self.chance(30) {
+            v["consumable"] = json!(self.chance(70));
+        }
+    }
+
+    /// A drawn run's tick and stock length.
+    fn cut_from(&mut self, v: &mut Value) {
+        self.tick(v);
+        if self.chance(50) {
+            v["stock_length"] = self.one(&[json!("0.2"), json!("1"), json!("2"), Value::Null]).clone();
+        }
+    }
+}
+
+const LOCATIONS: [&str; 4] = ["+CP1", "+CP2", "+FIELD", "+JB1"];
+const MAKERS: [&str; 3] = ["Acme", "ACME", "Bolt"];
+const NUMBERS: [&str; 5] = ["P-1", "p-1", "P-2", "P-3", "P-4"];
+const SUPPLIERS: [&str; 2] = ["Shop", "Depot"];
+const CODES: [&str; 3] = ["S-10", "S-20", "S-30"];
+const WORDS: [&str; 3] = ["Relay", "End cap", "Lead"];
+
+/// How many edits of each kind ran and were refused, so the test cannot pass by being refused everything.
+type Tally = BTreeMap<&'static str, [usize; 2]>;
+
+/// The commands run, in order (a refused one in brackets).
+#[derive(Default)]
+struct Log {
+    said: Vec<String>,
+    tally: Tally,
+}
+
+struct Hand {
+    r: Rng,
+    x: f64,
+    log: Log,
+}
+
+impl Log {
+    fn run(&mut self, h: &mut H, cmd: &'static str, params: Value) -> Option<Value> {
+        let answer = h.run(cmd, params.clone());
+        self.said.push(match &answer {
+            Ok(_) => format!("{cmd} {params}"),
+            Err(e) => format!("({cmd} {params}: {e})"),
+        });
+        self.tally.entry(cmd).or_default()[usize::from(answer.is_err())] += 1;
+        answer.ok()
+    }
+}
+
+/// A part field, blank now and then.
+fn some(r: &mut Rng, v: &[&str]) -> Value {
+    if r.chance(25) { Value::Null } else { json!(r.one(v)) }
+}
+
+impl Hand {
+    fn at(&mut self) -> [f64; 2] {
+        self.x += 1.0;
+        let n = self.x as usize;
+        [20.0 + 25.0 * (n % 14) as f64, 30.0 + 45.0 * ((n / 14) % 5) as f64]
+    }
+
+    fn device(&mut self, h: &mut H) -> DeviceId {
+        let all: Vec<DeviceId> = h.p(|p| p.ledger.document().devices().keys().copied().collect());
+        *self.r.one(&all)
+    }
+
+    fn of_type(&mut self, h: &mut H, is: impl Fn(&DeviceType) -> bool) -> Option<DeviceId> {
+        let all: Vec<DeviceId> = h.p(|p| p.ledger.document().devices().iter().filter(|(_, d)| is(&d.device_type)).map(|(c, _)| *c).collect());
+        (!all.is_empty()).then(|| *self.r.one(&all))
+    }
+
+    fn strip(&mut self, h: &mut H) -> Option<DeviceId> {
+        self.of_type(h, |t| t.as_strip().is_some())
+    }
+
+    fn connector(&mut self, h: &mut H) -> Option<DeviceId> {
+        self.of_type(h, |t| matches!(t, DeviceType::Connector(_)))
+    }
+
+    /// The project every run starts from: one of each place a part can be typed.
+    fn start(&mut self, h: &mut H) {
+        self.log.run(h, "projectprops", json!({"location": "+CP1"}));
+        for l in LOCATIONS {
+            self.log.run(h, "designationadd", json!({"aspect": "location", "code": l}));
+        }
+        for symbol in ["coil", "coil", "motor3", "fusebank4", "fuse_terminal_block", "psu"] {
+            let at = self.at();
+            self.log.run(h, "place", json!({"symbol": symbol, "at": at}));
+        }
+        for symbol in ["terminal_block", "terminal_block", "terminal_block_pe", "terminal_block_fuse", "terminal_block"] {
+            let at = self.at();
+            self.log.run(h, "place", json!({"symbol": symbol, "at": at, "tag": "X01"}));
+        }
+        let at = self.at();
+        self.log.run(h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": at}));
+        let at = self.at();
+        self.log.run(h, "connector", json!({"halves": "plug", "family": "plain", "pins": 2, "layout": "row", "at": at}));
+        self.log.run(h, "stripnew", json!({"offer": "6+2PE"}));
+        let node = self.log.run(h, "plcadd", json!({"symbol": "plccpu"})).map(|v| v["device"].clone());
+        self.log.run(h, "plcadd", json!({"symbol": "plcdi", "rack": node}));
+        self.log.run(h, "enclosure", json!({"location": "+CP1"}));
+        self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 412.5}));
+        self.log.run(h, "trunking", json!({"location": "+CP1", "from": [20, 500], "length": 300}));
+        self.busbar(h);
+        self.log.run(h, "bomitem", json!({"description": "Ferrules", "qty": 3, "pack": 100, "part_number": "P-1"}));
+        self.log.run(h, "cablenew", json!({"cores": "3", "part_number": "CBL-1", "maker": "Acme"}));
+        if self.r.chance(50) {
+            self.log.run(h, "newpage", json!({"generated": "bom_location"}));
+            let first = h.first_page();
+            h.activate(first);
+        }
+        for name in ["Red wire", "Blue wire"] {
+            let fields = json!({"part_number": "WIRE-1", "maker": "Acme", "allowance": if name == "Red wire" { "1.2" } else { "3" }});
+            self.log.run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": name, "fields": fields}));
+        }
+        let first = self.device(h);
+        self.log.run(h, "partset", json!({"device": first.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
+    }
+
+    /// Two coils side by side on a rail of +CP1, under one busbar.
+    fn busbar(&mut self, h: &mut H) {
+        let first = h.first_page();
+        let page = self.log.run(h, "newpage", json!({"location": "+CP1"})).map(|v| v["page"].clone());
+        let rail = self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 800], "length": 400})).map(|v| v["item"].clone());
+        h.activate(first);
+        let mut ends = Vec::new();
+        for x in [100.0, 145.0] {
+            let at = self.at();
+            let Some(d) = self.log.run(h, "place", json!({"symbol": "coil", "at": at})).map(|v| v["device"].clone()) else { return };
+            for (key, value) in [("location", "+CP1"), ("size", "45x90x75"), ("mounting", "rail")] {
+                self.log.run(h, "setprop", json!({"device": d, "key": key, "value": value}));
+            }
+            self.log.run(h, "placefootprint", json!({"device": d, "page": page, "at": [x, 800], "rail": rail}));
+            ends.push(d);
+        }
+        self.log.run(h, "panelbusbar", json!({"from": ends[0], "to": ends[1], "part_number": "P-1", "maker": "Acme", "stock_length": "1"}));
+    }
+
+    /// One edit at random.
+    fn edit(&mut self, h: &mut H) {
+        match self.r.below(34) {
+            0..=2 => {
+                let d = self.device(h).hex();
+                let (company, pn) = (some(&mut self.r, &MAKERS), some(&mut self.r, &NUMBERS));
+                let mut p = json!({"device": d, "made_by": {"company": company, "part_number": pn}});
+                self.r.tick(&mut p);
+                match self.r.below(6) {
+                    0 => p["quantity"] = json!("3"),
+                    1 => p["pack"] = json!(10),
+                    2 => p["bought_from"] = json!({"company": some(&mut self.r, &SUPPLIERS), "part_number": some(&mut self.r, &CODES)}),
+                    3 => p["description"] = some(&mut self.r, &WORDS),
+                    4 => {
+                        p["unit"] = json!("m");
+                        p["quantity"] = json!("0.251");
+                        p["stock_length"] = json!("1");
+                    }
+                    _ => {}
+                }
+                self.log.run(h, "partset", p);
+            }
+            3 => {
+                let d = self.device(h).hex();
+                self.log.run(h, "partset", json!({"device": d, "remove": true}));
+            }
+            4 | 5 => {
+                let d = self.device(h).hex();
+                let (key, from): (_, &[&str]) = *self.r.one(&[
+                    ("maker", &MAKERS[..]),
+                    ("part_number", &NUMBERS[..]),
+                    ("supplier", &SUPPLIERS[..]),
+                    ("article_number", &CODES[..]),
+                    ("description", &WORDS[..]),
+                ]);
+                let value = some(&mut self.r, from);
+                self.log.run(h, "setprop", json!({"device": d, "key": key, "value": value}));
+            }
+            6..=8 => {
+                let d = self.device(h).hex();
+                let mut add = self.r.line();
+                if self.r.chance(30) {
+                    add["for"] = json!(self.r.one(&["1", "1-2", "2, 4", "1-3"]));
+                }
+                self.log.run(h, "partline", json!({"device": d, "add": add}));
+            }
+            9 | 10 => {
+                let d = self.device(h).hex();
+                let line = 1 + self.r.below(2);
+                let p = match self.r.below(4) {
+                    0 => json!({"device": d, "line": line, "remove": true}),
+                    1 => json!({"device": d, "line": 0, "repeats": "merge"}),
+                    _ => json!({"device": d, "line": line, "set": self.r.line()}),
+                };
+                self.log.run(h, "partline", p);
+            }
+            11 => {
+                let mut p = self.r.line();
+                p["location"] = some(&mut self.r, &LOCATIONS);
+                self.log.run(h, "bomitem", p);
+            }
+            12 => {
+                let items: Vec<LoosePartId> = h.p(|p| p.ledger.document().loose_parts().keys().copied().collect());
+                if items.is_empty() {
+                    return;
+                }
+                let item = self.r.one(&items).hex();
+                let p = if self.r.chance(25) { json!({"item": item, "delete": true}) } else { json!({"item": item, "set": self.r.line()}) };
+                self.log.run(h, "bomitem", p);
+            }
+            13 => {
+                let (pn, code) = (*self.r.one(&NUMBERS), some(&mut self.r, &CODES));
+                self.log.run(h, "article", json!({"part_number": pn, "article_number": code}));
+            }
+            14..=16 => {
+                let item = *self.r.one(&[
+                    "feed-through",
+                    "PE",
+                    "FUSE",
+                    "end_stop",
+                    "end_plate",
+                    "end_plate_pe",
+                    "partition",
+                    "marker",
+                    "strip_label",
+                    "jumper",
+                ]);
+                let mut p = self.r.fields();
+                if let Some(o) = p.as_object_mut()
+                    && let Some(code) = o.remove("article_number")
+                {
+                    o.insert("order_code".into(), code);
+                }
+                p["item"] = json!(item);
+                match self.strip(h).filter(|_| self.r.chance(65)) {
+                    Some(s) => p["strip"] = json!(s.hex()),
+                    None => p["project"] = json!(true),
+                }
+                self.log.run(h, "strippart", p);
+            }
+            17 => {
+                let Some(s) = self.strip(h) else { return };
+                let p = match self.r.below(3) {
+                    0 => json!({"strip": s.hex(), "marker_card": self.r.one(&[json!(10), json!(3), Value::Null])}),
+                    _ => json!({"strip": s.hex(), "offer": self.r.one(&[json!("6+2PE"), json!("8+1PE+1FUSE"), json!("5+2x3"), Value::Null])}),
+                };
+                self.log.run(h, "strip", p);
+            }
+            18 => {
+                let Some(s) = self.strip(h) else { return };
+                let at = *self.r.one(&["start", "end", "1", "2", "3"]);
+                let p = match self.r.chance(30) {
+                    true => json!({"strip": s.hex(), "at": ["1", "2", "3"], "on": self.r.chance(70), "items": ["marker"]}),
+                    false => json!({"strip": s.hex(), "at": at, "items": [self.r.one(&["end_stop", "end_plate", "partition", "strip_label"])]}),
+                };
+                self.log.run(h, "accessory", p);
+            }
+            19 => {
+                let Some(s) = self.strip(h) else { return };
+                self.log.run(h, "jumper", json!({"strip": s.hex(), "positions": self.r.one(&["1-2", "1-3", "2-4"])}));
+            }
+            20 => {
+                let mut p = self.r.fields();
+                p["location"] = json!(self.r.one(&LOCATIONS[..2]));
+                if self.r.chance(30) {
+                    p["pack"] = json!(2);
+                }
+                self.log.run(h, "enclosure", nulls_as_blank(p));
+            }
+            21 | 22 => {
+                use ecad_model::PanelItemKind as Run;
+                let runs: Vec<(PanelItemId, &str)> = h.p(|p| {
+                    let of = |k: &Run| match k {
+                        Run::Rail { .. } => Some("rail"),
+                        Run::Trunking { .. } => Some("trunking"),
+                        Run::Busbar { .. } => Some("panelbusbar"),
+                        Run::CutOut { .. } | Run::Dimension { .. } => None,
+                    };
+                    p.ledger.document().panel_items().iter().filter_map(|(i, it)| Some((*i, of(&it.kind)?))).collect()
+                });
+                let mut p = self.r.fields();
+                self.r.cut_from(&mut p);
+                let y = 100 + 10 * self.r.below(40);
+                p["length"] = json!(100.0 + self.r.below(3000) as f64 / 10.0);
+                let (cmd, item) = match self.r.below(3) {
+                    0 if !runs.is_empty() => {
+                        let (i, _) = *self.r.one(&runs);
+                        self.log.run(h, "deletepanelitem", json!({"item": i.hex()}));
+                        return;
+                    }
+                    1 if !runs.is_empty() => {
+                        let (i, cmd) = *self.r.one(&runs);
+                        // A busbar is as long as the devices it lies across.
+                        if let (true, Some(o)) = (cmd == "panelbusbar", p.as_object_mut()) {
+                            o.remove("length");
+                        }
+                        (cmd, Some(i))
+                    }
+                    _ => (if self.r.chance(50) { "rail" } else { "trunking" }, None),
+                };
+                match item {
+                    Some(i) => p["item"] = json!(i.hex()),
+                    None => {
+                        p["location"] = json!("+CP1");
+                        p["from"] = json!([20, y]);
+                    }
+                }
+                self.log.run(h, cmd, nulls_as_blank(p));
+            }
+            23 | 24 => {
+                let Some(x) = self.connector(h) else { return };
+                let doc = h.doc();
+                let side = *self.r.one(&[Side::Socket, Side::Plug]);
+                let half = connectors::half_tag(&doc, x, side);
+                match self.r.below(4) {
+                    0 => self.log.run(h, "setlocation", json!({"device": half, "value": self.r.one(&LOCATIONS)})),
+                    1 => {
+                        let add = self.r.line();
+                        self.log.run(h, "partline", json!({"device": half, "add": add}))
+                    }
+                    _ => {
+                        let (company, pn) = (some(&mut self.r, &MAKERS), some(&mut self.r, &NUMBERS));
+                        self.log.run(h, "partset", json!({"device": half, "made_by": {"company": company, "part_number": pn}}))
+                    }
+                };
+            }
+            25 => {
+                let d = self.device(h);
+                // A sub-part drawn where its device is not keeps the old location in its printed name until its page is
+                // drawn again, and every command here is checked for a drawing out of date.
+                if h.p(|p| p.ledger.document().devices().values().any(|x| x.part_of.as_ref().is_some_and(|p| p.device == d))) {
+                    return;
+                }
+                let value = some(&mut self.r, &LOCATIONS);
+                self.log.run(h, "setlocation", json!({"device": d.hex(), "value": value}));
+            }
+            26 => {
+                let codes: Vec<String> = h.p(|p| p.ledger.document().project().locations.iter().map(|l| l.code.to_string()).collect());
+                let from = self.r.one(&codes).clone();
+                let to = if from.ends_with('9') { from.trim_end_matches('9').to_string() } else { format!("{from}9") };
+                self.log.run(h, "designationedit", json!({"aspect": "location", "code": from, "to": to}));
+            }
+            27 => {
+                let (d, of) = (self.device(h), self.device(h));
+                let name = format!("S{}", self.r.below(20));
+                let p = if self.r.chance(75) { json!({"device": d.hex(), "of": of.hex(), "name": name}) } else { json!({"device": d.hex()}) };
+                self.log.run(h, "subpart", p);
+            }
+            28 => {
+                let (d, before) = (self.device(h), h.doc());
+                if self.log.run(h, "ecadduplicate", json!({"device": d.hex()})).is_some() {
+                    let with_sub_parts = before.devices().iter().filter(|(c, x)| **c == d || x.part_of.as_ref().is_some_and(|p| p.device == d));
+                    same_parts(&before, with_sub_parts.map(|(c, _)| *c).collect(), h);
+                }
+            }
+            29 => {
+                let d = self.device(h);
+                let cmd = if self.r.chance(50) { "devicedelete" } else { "ecaddelete" };
+                self.log.run(h, cmd, json!({"device": d.hex()}));
+            }
+            30 => self.symbol(h),
+            31 => self.wire(h),
+            32 => match self.r.below(4) {
+                3 => {
+                    self.log.run(h, "setdefault", json!({"key": "bom.saw_cut", "value": self.r.one(&[0, 2, 3])}));
+                }
+                0 => {
+                    let value = if self.r.chance(50) { "nested" } else { "flat" };
+                    self.log.run(h, "setdefault", json!({"key": "bom.lines", "value": value}));
+                }
+                1 => {
+                    let tag = format!("K{}", 50 + self.r.below(40));
+                    let d = self.device(h).hex();
+                    self.log.run(h, "setprop", json!({"device": d, "key": "tag", "value": tag}));
+                }
+                _ => {
+                    let at = self.at();
+                    let symbol = *self.r.one(&["coil", "terminal_block", "terminal_block_pe", "lamp", "fusebank4"]);
+                    self.log.run(h, "place", json!({"symbol": symbol, "at": at}));
+                }
+            },
+            _ => {
+                let cmd = if self.r.chance(65) { "u" } else { "redo" };
+                h.cmdline(cmd);
+                self.log.said.push(cmd.into());
+            }
+        }
+    }
+
+    /// A drawn symbol: erased from its page, or copied and pasted (with its device).
+    fn symbol(&mut self, h: &mut H) {
+        let page = h.first_page();
+        let d = self.device(h);
+        let handles = h.rep_handles(page, d);
+        if handles.is_empty() {
+            return;
+        }
+        if self.r.chance(50) {
+            self.log.run(h, "erase", json!({"handles": [self.r.one(&handles)]}));
+        } else if self.log.run(h, "copyclip", json!({"handles": handles})).is_some() {
+            let base = h.s.clipboard.as_ref().unwrap().base;
+            let to = self.at();
+            let before = h.doc();
+            self.log.run(h, "pasteclip", json!({"at": [base.x + 200.0 + to[0], base.y + to[1]]}));
+            same_parts(&before, vec![d], h);
+        }
+    }
+
+    /// A wire drawn, given a type that is bought, or put in a cable.
+    fn wire(&mut self, h: &mut H) {
+        let (wires, cables): (Vec<WireId>, Vec<CableId>) =
+            h.p(|p| (p.ledger.document().wires().keys().copied().collect(), p.ledger.document().cables().keys().copied().collect()));
+        match self.r.below(4) {
+            0 if !wires.is_empty() => {
+                let (w, k) = (self.r.one(&wires).hex(), cables.first().map(|k| k.hex()));
+                self.log.run(h, "cableadd", json!({"cable": k, "wires": [w]}));
+            }
+            1 | 2 if !wires.is_empty() => {
+                let (w, value) = (self.r.one(&wires).hex(), *self.r.one(&["Red wire", "Blue wire"]));
+                self.log.run(h, "category", json!({"wire": w, "value": value}));
+            }
+            _ => {
+                let y = 260.0 + 2.0 * wires.len() as f64;
+                self.log.run(h, "wire", json!({"points": [[20.0, y], [80.0, y]]}));
+            }
+        }
+    }
+}
+
+/// The devices made since `before` are made of what `sources` are; none made is no copy (a pasted symbol of one device).
+fn same_parts(before: &Document, sources: Vec<DeviceId>, h: &mut H) {
+    let after = h.doc();
+    let parts = |doc: &Document, c: &DeviceId| {
+        let d = &doc.devices()[c];
+        let own = match &d.device_type {
+            DeviceType::TerminalStrip(s) => format!("{:?} {:?}", s.parts, s.terminal_parts),
+            DeviceType::Connector(x) => format!("{:?} {:?}", x.half(false), x.half(true)),
+            _ => String::new(),
+        };
+        format!("{:?} {:?} {own}", d.main, d.accessories)
+    };
+    let mut made: Vec<String> = after.devices().keys().filter(|c| !before.devices().contains_key(c)).map(|c| parts(&after, c)).collect();
+    let mut wanted: Vec<String> = sources.iter().map(|c| parts(before, c)).collect();
+    made.sort();
+    wanted.sort();
+    assert!(made.is_empty() || made == wanted, "a copy is made of {made:#?}, its source of {wanted:#?}");
+}
+
+/// The panel commands clear a field with a blank.
+fn nulls_as_blank(mut v: Value) -> Value {
+    for x in v.as_object_mut().into_iter().flat_map(|o| o.values_mut()) {
+        if x.is_null() {
+            *x = json!("");
+        }
+    }
+    v
+}
+
+fn project(seed: u64, steps: usize) -> (Tally, Result<(), String>) {
+    let mut h = H::new(0xB0_0000 + seed);
+    let mut hand = Hand { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1), x: 0.0, log: Log::default() };
+    hand.start(&mut h);
+    let mut found = judge(&mut h);
+    for _ in 0..steps {
+        if found.is_err() {
+            break;
+        }
+        hand.edit(&mut h);
+        found = judge(&mut h);
+    }
+    let last: Vec<String> = hand.log.said.iter().rev().take(6).rev().cloned().collect();
+    (hand.log.tally, found.map_err(|e| format!("seed {seed}, after {} edits: {e}\n  last: {}", hand.log.said.len(), last.join("\n        "))))
+}
+
+/// Every seed of `seeds`; the faults found, with their seeds.
+fn projects(seeds: impl IntoIterator<Item = u64>, steps: usize) -> (Tally, Vec<String>) {
+    let (mut tally, mut faults) = (Tally::new(), Vec::new());
+    for seed in seeds {
+        match std::panic::catch_unwind(|| project(seed, steps)) {
+            Ok((t, r)) => {
+                for (k, [ran, refused]) in t {
+                    let e = tally.entry(k).or_default();
+                    e[0] += ran;
+                    e[1] += refused;
+                }
+                faults.extend(r.err());
+            }
+            Err(p) => faults.push(format!("seed {seed}: panic: {}", p.downcast_ref::<String>().cloned().unwrap_or_default())),
+        }
+    }
+    (tally, faults)
+}
+
+#[test]
+fn every_part_is_bought_once_or_named_as_left_out() {
+    let (tally, faults) = projects(0..5, 30);
+    assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
+    for cmd in ["partset", "partline", "bomitem", "strippart", "accessory", "rail", "panelbusbar", "enclosure", "ecadduplicate", "setlocation"] {
+        assert!(tally.get(cmd).is_some_and(|t| t[0] > 0), "{cmd} never ran: {tally:?}");
+    }
+}
+
+/// `BOUGHT_ONCE_SEEDS=from..to` chooses the seeds.
+#[test]
+#[ignore = "slow: many projects, for a change to the BOM or to what a part is typed on"]
+fn every_part_is_bought_once_at_length() {
+    let given = std::env::var("BOUGHT_ONCE_SEEDS").ok().and_then(|s| s.split_once("..").and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
+    let (from, to): (u64, u64) = given.unwrap_or((0, 300));
+    let threads = 8u64;
+    let (mut tally, mut faults) = (Tally::new(), Vec::new());
+    std::thread::scope(|s| {
+        let runs: Vec<_> = (0..threads).map(|t| s.spawn(move || projects((from..to).filter(|x| x % threads == t), 60))).collect();
+        for r in runs {
+            let (t, f) = r.join().unwrap();
+            for (k, [ran, refused]) in t {
+                let e = tally.entry(k).or_default();
+                e[0] += ran;
+                e[1] += refused;
+            }
+            faults.extend(f);
+        }
+    });
+    println!("{tally:?}");
+    assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
+}

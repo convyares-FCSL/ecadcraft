@@ -1,7 +1,6 @@
-//! The project dialogs and the ECAD section of CADCraft's Properties palette:
-//! the **Project Properties** dialog, the **Revisions** dialog with Issue and Open, the question
-//! a plain undo across an issued revision stops at, and the section drawn through CADCraft's
-//! `owner_properties` seam.
+//! The project dialogs: the **Project Properties** dialog, the **Revisions** dialog with Issue and Open, and the
+//! question a plain undo across an issued revision stops at; and what the inspector's property rows show and ask for
+//! ([`PropsShared`]).
 //!
 //! Everything here only shows copies and returns what the user asked for; the app runs it
 //! through the commands' JSON forms (`projectprops`, `revision`, `issuerevision`, `openrevision`,
@@ -17,7 +16,6 @@ use std::sync::{Arc, Mutex};
 
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
 use ecad_electrical::pages::commands::sheets::{ProjectReply, ReferenceStyleWord};
-use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{PropsView, Target};
 use ecad_electrical::releases::revisions::PendingStyle;
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams, WiresettingsReply};
@@ -1017,8 +1015,8 @@ pub(crate) fn issue_undo(ctx: &egui::Context, question: &str) -> Option<bool> {
     shown.footer.or(shown.closed.then_some(false))
 }
 
-/// What the Properties section shares between the app and the seam closure: the copy it draws,
-/// and what the user asked for, taken by the app after CADCraft's frame.
+/// What the app and the inspector share: the copy the inspector draws,
+/// and what the user asked for, taken by the app after the frame.
 #[derive(Debug, Default)]
 pub struct PropsShared {
     pub view: PropsView,
@@ -1038,141 +1036,12 @@ pub struct PropsShared {
     /// A note per row key, shown under the field: what an edit that went through did beyond what was typed (a
     /// short tag written with the project's digits).
     pub notes: BTreeMap<String, String>,
-    /// How many frames drew the section (tests).
+    /// How many frames drew the inspector (tests).
     pub frames: u64,
 }
 
 /// The shared state's handle.
 pub type Shared = Arc<Mutex<PropsShared>>;
-
-/// The closure CADCraft calls at the top of its Properties palette.
-pub fn section(shared: Shared) -> Box<dyn FnMut(&mut egui::Ui)> {
-    Box::new(move |ui: &mut egui::Ui| {
-        let Ok(mut sh) = shared.lock() else { return };
-        sh.frames += 1;
-        draw(ui, &mut sh);
-    })
-}
-
-fn draw(ui: &mut egui::Ui, sh: &mut PropsShared) {
-    if sh.view.sections.is_empty() {
-        return;
-    }
-    // Borrowed out for the frame (moved, not copied) and put back after.
-    let view = std::mem::take(&mut sh.view);
-    for s in &view.sections {
-        ui.add_space(space::XS);
-        let head = prim::body(ui, &s.title, false);
-        head.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &s.title));
-        prim::author_id(&head, &format!("ecad.props.{}", s.kind.word()));
-        for row in &s.rows {
-            prop_row(ui, sh, &s.target, s.kind.word(), row);
-        }
-        if let Some(n) = &s.note {
-            prim::note(ui, n, Tone::Neutral);
-        }
-        if !s.buttons.is_empty() {
-            ui.horizontal(|ui| {
-                for b in &s.buttons {
-                    let label = b.label();
-                    if ui.add(Button::new(label).small()).clicked() {
-                        sh.buttons.push(b.clone());
-                    }
-                }
-            });
-        }
-    }
-    sh.view = view;
-    ui.separator();
-}
-
-/// One property: its label in the label column, then the value, editable in its box when it can
-/// be set here, else read (plain grey).
-fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, kind: &str, row: &Row) {
-    let name = format!("ecad.props.{kind}.{}", row.key);
-    let error = sh.errors.get(&row.key).cloned();
-    prim::property_row(ui, &row.label, |ui| {
-        let writable = sh.writable && row.editable && target.is_some();
-        if !writable {
-            let why = if sh.writable { tr!("settings.sheets.read_only") } else { tr!("inspector.checks_tab.the_project_is_read_only") };
-            let shown = if row.varies { format!("{} (varies)", row.value) } else { row.value.clone() };
-            let r = control::read_text(ui, &shown, Decor::default(), &row.label).on_hover_text(why);
-            prim::author_id(&r, &name);
-            return;
-        }
-        let id = ui.make_persistent_id(&name);
-        let shown = if row.varies || row.inherited { String::new() } else { row.value.clone() };
-        let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
-        let width = ui.available_width() - space::M - if row.choices.is_empty() { 0.0 } else { size::CONTROL };
-        let placeholder = if row.varies || row.inherited { row.value.as_str() } else { "" };
-        let resp =
-            TextEntry::new(&mut buf, &row.label).author_id(&name).placeholder(placeholder).invalid(error.as_ref().map(|_| "")).width(width).show(ui);
-        let mut commit: Option<String> = None;
-        if resp.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-        } else {
-            ui.data_mut(|d| d.remove::<String>(id));
-        }
-        if resp.lost_focus() {
-            if crate::shell::keys::escape_pressed(ui.ctx()) {
-                ui.data_mut(|d| d.remove::<String>(id));
-            } else if buf != shown {
-                commit = Some(buf.clone());
-            }
-        }
-        if !row.choices.is_empty() {
-            ui.menu_button("\u{25be}", |ui| {
-                for c in &row.choices {
-                    if ui.add(Button::new(c).kind(Kind::Quiet).small()).clicked() {
-                        commit = Some(c.clone());
-                        ui.close();
-                    }
-                }
-            });
-        }
-        if let (Some(v), Some(tg)) = (commit, target) {
-            let value = if v.trim().is_empty() { None } else { Some(v) };
-            sh.edits.push((tg.clone(), row.key.clone(), value));
-        }
-    });
-    if let Some(e) = error {
-        prim::note(ui, &e.to_string(), Tone::Error);
-        // A taken tag offers Swap first, then the same device, then the
-        // next free tag. Nothing is written until a button is clicked.
-        if row.key == "tag"
-            && let Some(tg) = target
-            && let Some(t) = e.tag_taken()
-        {
-            let typed = t.tag.clone();
-            let next = t.next.clone();
-            let same_kind = t.same_kind();
-            let noun = if matches!(tg, ecad_electrical::properties::Target::Cable(_)) { "cable" } else { "device" };
-            ui.horizontal(|ui| {
-                if same_kind {
-                    let swap = ui.add(Button::new(tr!("devices.panel.swap")).kind(Kind::Primary).small());
-                    prim::author_id(&swap, "ecad.tagclash.swap");
-                    if swap.clicked() {
-                        sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
-                    }
-                    let same = tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string());
-                    let merge = ui.add(Button::new(&same).small());
-                    prim::author_id(&merge, "ecad.tagclash.merge");
-                    if merge.clicked() {
-                        sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("merge"), Some(typed.clone())));
-                    }
-                }
-                let label = next
-                    .as_deref()
-                    .map_or_else(|| tr!("devices.panel.use_the_next_free").to_string(), |n| tr!("devices.panel.use_n", n = n.to_string()));
-                let use_next = ui.add(Button::new(&label).small());
-                prim::author_id(&use_next, "ecad.tagclash.next");
-                if use_next.clicked() {
-                    sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("next"), Some(typed.clone())));
-                }
-            });
-        }
-    }
-}
 
 /// `Rev A, 2026-11-08: read-only` (the revision bar's text).
 pub(crate) fn revision_bar(rev: &str, date: &str) -> String {

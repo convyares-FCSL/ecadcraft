@@ -1,7 +1,7 @@
 //! `ecad-desktop`: the ECAD desktop program. It runs ecad-app's [`ecad_app::shell::app::App`] in an
 //! eframe window.
 //!
-//! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [--cad-ui] [<project.ecad>]` (see
+//! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecad>]` (see
 //! [`ecad_desktop::args`]).
 //!
 //! With a project file, the app opens it; otherwise it starts a new, unsaved project.
@@ -12,23 +12,23 @@
 //! `ECAD_STARTUP_TIMING=1` prints start-up timing marks on stderr and writes them to
 //! `ecad-startup-<time>.json` in the snapshots folder (or the temp folder); see [`ecad_desktop::startup`].
 //!
-//! Release builds on Windows open no console window beside the app, as CADCraft's desktop app;
+//! Release builds on Windows open no console window beside the app;
 //! their `--help`, `--version` and usage errors are then not shown (use a debug build).
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+use craft_platform::appearance::SystemReader;
 use ecad_app::shell::app::{App, TITLE};
-use ecad_canvas::view::switch::Switch;
-use ecad_canvas::view::system_animations;
 use ecad_desktop::startup::{Adapter, StartupTiming, Step, preferred_folder};
+use ecad_desktop::surface;
 use ecad_desktop::window::{self, STENCIL_BITS};
-use ecad_desktop::{Invocation, USAGE, parse_args};
+use ecad_desktop::{Invocation, USAGE, parse_args, switch};
 use eframe::egui;
 
 /// The app, start-up timing, the first launch's fit, the system's animation setting (read
 /// once a frame into `CadApp::system_animations`, so reduced motion stills what moves), and the
 /// system's file pickers the app asks for (shown at the end of each frame, never blocking it).
-struct Desktop(App, Option<Timing>, window::FirstFit, system_animations::SystemAnimations, craft_dialogs::service::FilePanels);
+struct Desktop(App, Option<Timing>, window::FirstFit, SystemReader, craft_dialogs::service::FilePanels);
 
 /// Start-up timing still running (only with `ECAD_STARTUP_TIMING` on).
 struct Timing {
@@ -47,10 +47,10 @@ impl eframe::App for Desktop {
                 ctx.send_viewport_cmd(c);
             }
         }
-        self.0.cad.system_animations = self.3.current();
+        self.0.cad.system_animations = self.3.read().reduced_motion.map(|reduced| !reduced);
         self.0.logic(ctx);
     }
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw: &mut egui::RawInput) {
         // Called at the start of every frame, logic-only ones (minimised or occluded) included. A
         // full `ui` pass is painted and presented in the same frame, so the first call after it
         // follows the first present.
@@ -61,14 +61,13 @@ impl eframe::App for Desktop {
             t.marks.finish(t.dir.as_deref());
             self.1 = None;
         }
-        self.0.cad.raw_input_hook(ctx, raw);
-        // CADCraft's part of the craft-ui runtime: what it gathered since the last frame, and
+        // The page view's part of the craft-ui runtime: what it gathered since the last frame, and
         // this frame's root values.
         self.0.cad.before_input(ctx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         // The runtime's native window, first in each pass.
-        ecad_canvas::view::framework::before_ui(ui.ctx(), &*frame);
+        craft_ui::shell::embed::before_ui(ui.ctx(), &*frame);
         self.0.ui(ui);
         // The picker the app asked for this frame, owned by the window; its answer comes on a later frame.
         self.4.pump(Some(&*frame));
@@ -120,14 +119,14 @@ fn main() -> eframe::Result {
         std::env::var_os("ECAD_VERIFY_INVARIANTS").as_deref(),
     ));
     let mut timing = StartupTiming::from_env();
-    let (snapshots, project, control, cad_ui) = match parse_args(std::env::args_os().skip(1)) {
-        Ok(Invocation::Run { snapshots, project, control, cad_ui }) => (snapshots, project, control, cad_ui),
+    let (snapshots, project, control) = match parse_args(std::env::args_os().skip(1)) {
+        Ok(Invocation::Run { snapshots, project, control }) => (snapshots, project, control),
         Ok(Invocation::Help) => {
             println!("{USAGE}");
             return Ok(());
         }
         Ok(Invocation::Version) => {
-            println!("ecad-desktop {} (CADCraft {})", env!("CARGO_PKG_VERSION"), ecad_engine::UPSTREAM_COMMIT);
+            println!("ecad-desktop {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Err(e) => {
@@ -140,25 +139,19 @@ fn main() -> eframe::Result {
     ecad_engine::install();
     // The sheet font for the page, before any text is drawn.
     ecad_app::canvas::register_sheet_faces();
-    // Print Book plots through CADCraft's PDF plotter.
-    ecad_engine::export::printbook::install_io();
     if let Some(t) = &mut timing {
         t.mark(Step::Install);
     }
-    let surface = ecad_canvas::view::gpu::surface_config(
-        Switch::parse("CADCRAFT_VSYNC", std::env::var("CADCRAFT_VSYNC").ok().as_deref()),
-        cfg!(all(unix, not(target_os = "macos"))),
-    );
+    let surface = surface::config(switch(surface::VSYNC, std::env::var(surface::VSYNC).ok().as_deref()), cfg!(all(unix, not(target_os = "macos"))));
     // The window's size and position are remembered between sessions.
     let restoring = window::restores_window();
     let mut options = window::options(restoring);
-    // ECAD draws the title bar, as the suite's apps do: craft-window decides whether the desktop
-    // leaves the frame to the app (Windows and most Linux desktops) or draws it (macOS, tiling
-    // window managers), and CADCRAFT_TITLEBAR=system gives it back to the desktop.
-    let frame = ecad_canvas::view::title_bar::decide(false, false).map(|t| t.decision().clone());
-    options.viewport = ecad_canvas::view::framework::apply_frame(options.viewport, frame.as_ref());
+    let frame = window::frame();
+    if let Some(decision) = &frame {
+        options.viewport = craft_window::policy::apply(options.viewport, &decision.frame);
+    }
     options.wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default().with_surface_config(surface);
-    // As in CADCraft's desktop app: large command previews outgrow wgpu's default buffer cap.
+    // Large command previews outgrow wgpu's default buffer cap.
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
         let base = std::sync::Arc::clone(&create.device_descriptor);
         create.device_descriptor = std::sync::Arc::new(move |adapter| {
@@ -191,17 +184,15 @@ fn main() -> eframe::Result {
                     });
                 }
             }
-            // The craft-ui runtime CADCraft's interface runs on, before the first pass, with the
+            // The craft-ui runtime the page view runs on, before the first pass, with the
             // frame decided above. The runtime's close path runs in `App::logic` with ECAD's quit as
             // its decision: unsaved work is asked about first.
-            let draws_frame = ecad_canvas::view::framework::draws_title_row(frame.as_ref()) && !cc.egui_ctx.os().is_mac();
-            ecad_canvas::view::framework::install(&cc.egui_ctx, false, frame)?;
+            let draws_buttons = window::draws_buttons(frame.as_ref(), cc.egui_ctx.os().is_mac());
+            ecad_app::shell::runtime::install(&cc.egui_ctx, window::APP_ID, frame)?;
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;
-            app.shell.window_buttons = draws_frame;
+            app.shell.window_buttons = draws_buttons;
             app.cad.services = ecad_desktop::host::services(app.save_as_flag());
-            // The shell's remembered state and page views; `--cad-ui` turns the
-            // developer switch on.
-            app.shell.state.cad_chrome = cad_ui;
+            // The shell's remembered state and page views.
             let stored = |k: &str| cc.storage.and_then(|s| s.get_string(k));
             app.shell.load(stored(ecad_app::shell::state::SHELL_KEY).as_deref(), stored(ecad_app::shell::state::VIEWS_KEY).as_deref());
             app.library.load(stored(ecad_app::library::draft::DRAFTS_KEY).as_deref());
@@ -221,7 +212,7 @@ fn main() -> eframe::Result {
             let timing =
                 timing.map(|marks| Timing { marks, dir: preferred_folder(snapshots_for_timing.as_deref(), app.files.home.as_deref()), built: false });
             let wake = cc.egui_ctx.clone();
-            let animations = system_animations::SystemAnimations::start(move || wake.request_repaint());
+            let animations = SystemReader::start(move || wake.request_repaint());
             let wake = cc.egui_ctx.clone();
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels)))

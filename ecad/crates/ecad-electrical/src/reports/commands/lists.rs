@@ -1,4 +1,4 @@
-//! The report lists: `bom`, `wirelist` and `cablelist`
+//! The report lists: `bom`, `wirelist`, `wiretypes` and `cablelist`
 //! read the kept report models and answer a page of rows, or write the CSV. Their parameters, the
 //! paging, each row's ids and the replies sit here; each column's key is its column type's
 //! ([`crate::reports::kept::WireColumn`], [`crate::reports::kept::CableColumn`], [`crate::reports::kept::BomColumn`]); the commands are generic
@@ -378,6 +378,55 @@ impl Generic for Wirelist {
         let o = cx.derived.reports(cx.doc);
         let t = o.wire_table();
         report_result(&t, WireColumn::ALL, wire_ids(o), pg, "wire")
+    }
+}
+
+/// The wire types, a page at a time, or written to a CSV file. Changes nothing in the project.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WiretypesParams {
+    /// Write the CSV to this file instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Guard cells a spreadsheet would read as a formula (default true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excel_safe: Option<bool>,
+    /// At most this many rows (default 500, at most 5000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    /// Skip this many rows (the `next` a previous call gave).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
+}
+
+/// The ids of a `wiretypes` row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct WireTypeRowIds {
+    /// The wires of this type, size and colour (its cell `wires` is their number).
+    pub wire_ids: Vec<WireId>,
+}
+
+/// `wiretypes`: the wire to buy, by its type.
+pub enum Wiretypes {}
+impl Request for Wiretypes {
+    const ID: &'static str = "wiretypes";
+    type Params = WiretypesParams;
+    type Reply = ReportReply<WireTypeRowIds>;
+}
+
+impl Generic for Wiretypes {
+    const TITLE: &'static str = "Wire Types";
+    const PAGES: Pages = Pages::Any;
+    const ACCESS: Access = Access::Reads;
+    const IO: Io = CSV;
+
+    fn run(p: WiretypesParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireTypeRowIds>>, CmdError> {
+        let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
+        let o = cx.derived.reports(cx.doc);
+        let rows = reports::wire_types::rows(cx.doc, o.wires());
+        let t = o.wire_type_table(&rows);
+        let ids = rows.into_iter().map(|r| WireTypeRowIds { wire_ids: r.wires }).collect();
+        report_result(&t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type")
     }
 }
 

@@ -687,10 +687,6 @@
     "en": "Move table…",
     "status": "draft"
   },
-  "checks.panel.move_to_end": {
-    "en": "Move to end",
-    "status": "draft"
-  },
   "checks.panel.move_to_free_slot": {
     "en": "Move to free slot",
     "status": "draft"
@@ -853,6 +849,10 @@
   },
   "cmd.category": {
     "en": "Wire Category",
+    "status": "draft"
+  },
+  "cmd.checkpoint": {
+    "en": "New Version",
     "status": "draft"
   },
   "cmd.closepoint": {
@@ -1185,10 +1185,6 @@
   },
   "cmd.userfield": {
     "en": "User Field",
-    "status": "draft"
-  },
-  "cmd.checkpoint": {
-    "en": "New Version",
     "status": "draft"
   },
   "cmd.wirelist": {
@@ -6847,10 +6843,6 @@
     "en": "unused",
     "status": "draft"
   },
-  "settings.developer.cadcraft_s_menus_toolbar_tool_sets": {
-    "en": "CADCraft's menus, toolbar, Tool Sets, layers, layouts and command line, inside the main view. Also --cad-ui or ui.cadchrome.",
-    "status": "draft"
-  },
   "settings.developer.the_ecad_command_field_the_debugger": {
     "en": "The ECAD command field, the debugger and Inspect Project are in the Commands panel (Ctrl+/).",
     "status": "draft"
@@ -7883,6 +7875,10 @@
     "en": "Whether an agent may read this project, or read and change it.",
     "status": "draft"
   },
+  "shell.app.a_drawing_without_a_project_cannot_be_saved": {
+    "en": "A drawing without a project cannot be saved in ECAD.",
+    "status": "draft"
+  },
   "shell.app.branch_b_status": {
     "en": "Branch {b} · {status}",
     "status": "draft"
@@ -7933,10 +7929,6 @@
   },
   "shell.app.parent_name_step_seq": {
     "en": "{parent_name}, step {seq}",
-    "status": "draft"
-  },
-  "shell.app.plain_cadcraft_drawings_cannot_be_saved": {
-    "en": "Plain CADCraft drawings cannot be saved in ECADCraft.",
     "status": "draft"
   },
   "shell.app.project_name_pages_file_changes": {
@@ -8427,10 +8419,6 @@
     "en": "Shell",
     "status": "draft"
   },
-  "shell.show_cadcraft_s_interface_developer": {
-    "en": "Show CADCraft's interface (developer)",
-    "status": "draft"
-  },
   "shell.state.library": {
     "en": "Library",
     "status": "draft"
@@ -8595,20 +8583,8 @@
     "en": "Up",
     "status": "draft"
   },
-  "shell.text_panel.cadcraft_s_interface_is_on": {
-    "en": "CADCraft's interface is {on}.",
-    "status": "draft"
-  },
   "shell.text_panel.close_the_text_panel": {
     "en": "Close the Text panel",
-    "status": "draft"
-  },
-  "shell.text_panel.shown_in_the_main_view": {
-    "en": "shown in the main view",
-    "status": "draft"
-  },
-  "shell.text_panel.ui_cadchrome_takes_on_or_off": {
-    "en": "ui.cadchrome takes on or off, not {other}.",
     "status": "draft"
   },
   "shell.the_checks_are_shown_in_project": {

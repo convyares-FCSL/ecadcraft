@@ -267,7 +267,7 @@ impl FlagSide {
 /// A reference end's flag laid out at `at` around a text `w` wide, on `side`: the rectangle
 /// `(lo, hi)`, where the text starts (bottom left, height `h`, [`label_height`]), the closed outline
 /// (rectangle plus a point of depth h on `side`) and the attach point M (middle of the flat side).
-/// The reference point stays inside the rectangle, h/2 from the flat side.
+/// Before it takes in its cores ([`FlagShape::taking`]) the reference point is inside the rectangle, h/2 from the flat side.
 pub struct FlagShape {
     pub lo: Pt,
     pub hi: Pt,
@@ -289,6 +289,11 @@ pub fn flag_shape(at: Pt, w: f64, side: FlagSide, h: f64) -> FlagShape {
             (Pt::new(at.x - 0.5 * w - 0.5 * h, at.y - 1.5 * h), Pt::new(at.x + 0.5 * w + 0.5 * h, at.y + 0.5 * h), Pt::new(at.x - 0.5 * w, at.y - h))
         }
     };
+    outlined(lo, hi, text_at, side, h)
+}
+
+/// The flag of rectangle `lo`..`hi`, its point on `side`.
+fn outlined(lo: Pt, hi: Pt, text_at: Pt, side: FlagSide, h: f64) -> FlagShape {
     let xm = lo.x + 0.5 * (hi.x - lo.x);
     let ym = lo.y + 0.5 * (hi.y - lo.y);
     let (outline, attach) = match side {
@@ -300,13 +305,56 @@ pub fn flag_shape(at: Pt, w: f64, side: FlagSide, h: f64) -> FlagShape {
     FlagShape { lo, hi, text_at, outline, attach }
 }
 
-/// The box a reference end's flag `w` wide covers at `at` on `side`, its point included: what a
-/// pick of the marker hits (the pick-first rule; `draw::marker_box`).
-pub fn flag_box(at: Pt, w: f64, side: FlagSide, h: f64) -> (Pt, Pt) {
-    let f = flag_shape(at, w, side, h);
-    let lo = f.outline.iter().fold(f.lo, |a, p| Pt::new(a.x.min(p.x), a.y.min(p.y)));
-    let hi = f.outline.iter().fold(f.hi, |a, p| Pt::new(a.x.max(p.x), a.y.max(p.y)));
-    (lo, hi)
+impl FlagShape {
+    /// The flag taking in the cores that end at `ends`: its flat side reaches past the outermost of them and stands where
+    /// the furthest one stops (or where it stood, when they all stop short of it), the text in its middle.
+    pub fn taking(self, ends: &[Pt], side: FlagSide, h: f64) -> FlagShape {
+        if ends.is_empty() {
+            return self;
+        }
+        let (mut lo, mut hi) = (self.lo, self.hi);
+        let pad = 0.5 * h;
+        let across = |v: fn(&Pt) -> f64, lo: f64, hi: f64| ends.iter().map(v).fold((lo, hi), |(a, b), x| (a.min(x - pad), b.max(x + pad)));
+        let most = |v: fn(&Pt) -> f64, at: f64| ends.iter().map(v).fold(at, f64::max) - at;
+        let least = |v: fn(&Pt) -> f64, at: f64| ends.iter().map(v).fold(at, f64::min) - at;
+        let out = match side {
+            FlagSide::Right => Pt::new(most(|p| p.x, lo.x), 0.0),
+            FlagSide::Left => Pt::new(least(|p| p.x, hi.x), 0.0),
+            FlagSide::Up => Pt::new(0.0, most(|p| p.y, lo.y)),
+            FlagSide::Down => Pt::new(0.0, least(|p| p.y, hi.y)),
+        };
+        // The text keeps its place in the rectangle along the flag, and stands in the middle across it.
+        let mut text_at = Pt::new(self.text_at.x + out.x, self.text_at.y + out.y);
+        match side {
+            FlagSide::Right | FlagSide::Left => {
+                (lo.y, hi.y) = across(|p| p.y, lo.y, hi.y);
+                (lo.x, hi.x) = (lo.x + out.x, hi.x + out.x);
+                text_at.y = lo.y + 0.5 * (hi.y - lo.y) - 0.5 * h;
+            }
+            FlagSide::Up | FlagSide::Down => {
+                let w = hi.x - lo.x - h;
+                (lo.x, hi.x) = across(|p| p.x, lo.x, hi.x);
+                (lo.y, hi.y) = (lo.y + out.y, hi.y + out.y);
+                text_at.x = lo.x + 0.5 * (hi.x - lo.x) - 0.5 * w;
+            }
+        }
+        outlined(lo, hi, text_at, side, h)
+    }
+
+    /// Where the flat side meets a core that ends at `end`.
+    pub fn meets(&self, end: Pt, side: FlagSide) -> Pt {
+        match side {
+            FlagSide::Right | FlagSide::Left => Pt::new(self.attach.x, end.y),
+            FlagSide::Up | FlagSide::Down => Pt::new(end.x, self.attach.y),
+        }
+    }
+
+    /// The box it covers, its point included: what a pick of the marker hits.
+    pub fn covers(&self) -> (Pt, Pt) {
+        let lo = self.outline.iter().fold(self.lo, |a, p| Pt::new(a.x.min(p.x), a.y.min(p.y)));
+        let hi = self.outline.iter().fold(self.hi, |a, p| Pt::new(a.x.max(p.x), a.y.max(p.y)));
+        (lo, hi)
+    }
 }
 
 /// The colour code of core `i` of a cable (in its core order) labelled `label`: the label itself when it is a

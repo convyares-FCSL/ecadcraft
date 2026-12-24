@@ -89,11 +89,13 @@ Nets are kept up to date with every op, never rebuilt per edit:
   those cuts the points concerned as they were and joins them as they are, so the order of a step's ops never
   matters: a merge writes a symbol's definition after the symbol, a person's edit before it.
 
-A full build happens on open, reload, branch switch and merge. After a merge, and after the steps since the last
-snapshot are read back on opening, the kept nets are compared with a full build, which replaces them if they
-differ, so no missed update leaves a wrong net there. It adds about a quarter to the merge step on the large
-project. An undo or redo of a merge, and a look at an older version, keep to the updates per op. Tests compare the
-kept nets with a full build after each step of random edits, undos, refusals and merges.
+A full build happens on open, reload, branch switch, merge and Restore. A merge and a Restore write the difference of
+two states, not one edit: after either, after its undo or redo, and after the steps since the last snapshot are read
+back on opening, the kept nets are compared with a full build, which replaces them if they differ, so no missed update
+leaves a wrong net there. Every other step (an edit, its undo and redo) and a look at an older version keep to the
+updates per op: the comparison costs in proportion to the project, which one edit must not. Tests compare the kept nets
+with a full build, and the full build with nets worked out the slow, plain way, after each step of random edits, undos,
+refusals, Restores and merges.
 
 ## Wire numbers
 

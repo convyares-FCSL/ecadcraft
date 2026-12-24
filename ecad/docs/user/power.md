@@ -60,6 +60,8 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
   device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.
+- The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
+  the breaker, and in every source above it.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
@@ -81,6 +83,9 @@ L1, L2 and L3 to N run 10 A, not 15 A, and Properties says `L2, the most loaded 
 current in each line, a load between two lines in both. With one pole, or the same in every line, no line is named. Its
 peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
 what those give is not held by line.
+
+**Two fuses or breakers side by side** to one load each count all of it, as either may carry it alone. What feeds both
+counts it once, and so do the wires there.
 
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
 multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
@@ -106,6 +111,24 @@ power supplies between, are of the loads whose current is known: **Load** and **
 `no load data`. What is over already is still found (`-Q03 runs at least 5 A, the loads whose current is known; it gives
 4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
 one note for the source.
+
+**Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
+source above and the wires between and above read `at least` too. The wire that brings the draw left
+out has no load given. A lamp's own lead still reads the lamp.
+
+**What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
+current goes on past it to something that no source counts:
+
+- from a change-over contact's second way out, a breaker fed from its load side, a sensor's output, or a device whose
+  inside ECAD does not know. Checks names the device (`-S92 leads on to loads that no source counts`);
+- into a power supply whose points have no side;
+- round a breaker whose poles feed each other in a ring, or where one is fed by the breaker's other poles and by another
+  source: at which of them it comes in is not known;
+- past the 4,096 nets a trace goes;
+- on a potential that more than one supply gives, to loads or breakers that are joined to it by name only.
+
+With one supply on a potential, what is joined to it by name only counts in that supply, a breaker elsewhere included. By
+which of the supply's own wires it comes is not known, so those read `at least`.
 
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.

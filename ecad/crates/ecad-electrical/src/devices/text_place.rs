@@ -87,14 +87,15 @@ pub(crate) fn is_symbol_key(key: &str) -> bool {
     key.strip_prefix("text.").and_then(|r| r.split_once('.')).is_some_and(|(id, _)| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// The properties of a copy of symbol `old` that is now symbol `new`: every symbol key of the
-/// source component is dropped, and `old`'s own keys come back under `new`.
-pub fn copy_symbol_keys(props: &mut ecad_model::Properties, old: RepresentationId, new: RepresentationId) {
-    let mine = symbol_text_keys(props, old);
-    props.retain(|k, _| !is_symbol_key(k));
-    for (k, v) in mine {
-        props.insert(rename_symbol_key(&k, old, new), v);
+/// The properties of a copy of a device with its symbols, each `(old, new)`: every symbol key of the
+/// source device is dropped, and each `old`'s own keys come back under its `new`.
+pub fn copy_symbol_keys(props: &mut ecad_model::Properties, symbols: &[(RepresentationId, RepresentationId)]) {
+    let mut mine = Vec::new();
+    for (old, new) in symbols {
+        mine.extend(symbol_text_keys(props, *old).into_iter().map(|(k, v)| (rename_symbol_key(&k, *old, *new), v)));
     }
+    props.retain(|k, _| !is_symbol_key(k));
+    props.extend(mine);
 }
 
 /// `key` of symbol `old` as the same key of symbol `new`.

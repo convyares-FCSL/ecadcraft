@@ -192,7 +192,10 @@ fn edit(rng: &mut Rng, st: &Page, s: &Session) -> Option<(&'static str, &'static
             let _ = s;
             ("copyclip", "copyclip", json!({"handles": hexes(&hs)}))
         }
-        78..=81 => ("pasteclip", "pasteclip", json!({"at": [s.clipboard_base.x + 20.0, s.clipboard_base.y - 80.0]})),
+        78..=81 => {
+            let base = s.clipboard.as_ref().map_or_else(Default::default, |c| c.base);
+            ("pasteclip", "pasteclip", json!({"at": [base.x + 20.0, base.y - 80.0]}))
+        }
         // Draw a plain line, sometimes from a terminal.
         82..=86 => {
             let a = rng.pick(&st.connection_points).unwrap_or(Pt::new(0.0, 0.0));

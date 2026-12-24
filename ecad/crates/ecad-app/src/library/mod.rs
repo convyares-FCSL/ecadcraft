@@ -309,15 +309,15 @@ impl App {
                 if let Some(f) = &d.from {
                     params["from"] = json!(f);
                 }
-                self.cad.run("symbolnew", params).map_err(AppError::refused)
+                self.cad.run("symbolnew", params).map_err(AppError::from)
             }
             Source::Edit { definition, builtin, .. } => {
                 params["definition"] = json!(definition.hex());
                 if as_new {
                     params["update"] = json!("new");
-                    self.cad.run("symboledit", params).map_err(AppError::refused)
+                    self.cad.run("symboledit", params).map_err(AppError::from)
                 } else {
-                    match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::refused)) {
+                    match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::from)) {
                         Ok(v) => {
                             let mut review = Review::of(&v, params, *builtin, d.shown_name());
                             if let Some(p) = self.project.clone() {
@@ -336,7 +336,7 @@ impl App {
                 params["handles"] = json!(handles.iter().map(|h| format!("{h:x}")).collect::<Vec<_>>());
                 params["at"] = json!(at);
                 params["replace"] = json!(replace);
-                self.cad.run("makesymbol", params).map_err(AppError::refused)
+                self.cad.run("makesymbol", params).map_err(AppError::from)
             }
             Source::Promote { component, at, .. } => {
                 params["device"] = json!(component);
@@ -349,7 +349,7 @@ impl App {
                         }
                     }
                 }
-                self.cad.run("makesymbol", params).map_err(AppError::refused)
+                self.cad.run("makesymbol", params).map_err(AppError::from)
             }
         };
         self.after_logic();
@@ -395,7 +395,7 @@ impl App {
         }
         let res = self.cad.run("symboledit", params);
         self.after_logic();
-        self.saved(res.map_err(AppError::refused));
+        self.saved(res.map_err(AppError::from));
     }
 
     /// Compare: the review row of copy `rep` against its newest version, in
@@ -415,7 +415,7 @@ impl App {
         };
         let mut params = Draft::of_content(&content, Source::New).params();
         params["definition"] = json!(shown.hex());
-        match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::refused)) {
+        match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::from)) {
             Ok(v) => {
                 let mut review = Review::of(&v, params, false, &name);
                 review.only(rep);

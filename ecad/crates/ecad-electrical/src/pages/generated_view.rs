@@ -95,7 +95,9 @@ fn changed(kind: GenKind, k: Kinds) -> bool {
         | GenKind::PlcRack
         | GenKind::IoList
         | GenKind::CableTypes
-        | GenKind::Fuses => false,
+        | GenKind::Fuses
+        | GenKind::Wires
+        | GenKind::WireTypes => false,
     }
 }
 

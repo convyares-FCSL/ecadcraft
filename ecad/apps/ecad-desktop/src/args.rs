@@ -1,4 +1,4 @@
-//! The program's command line: [`parse_args`] and [`USAGE`]. The default projects folder it names is
+//! The program's command line: [`parse_args`] and [`USAGE`], and its on/off environment variables ([`switch`]). The default projects folder it names is
 //! [`crate::folder::DEFAULT_FOLDER`].
 
 use std::ffi::OsString;
@@ -6,13 +6,12 @@ use std::path::PathBuf;
 
 /// Command-line usage.
 pub const USAGE: &str = concat!(
-    "usage: ecad-desktop [--snapshots <dir>] [--control <port>] [--cad-ui] [<project.ecad>]\n\n\
+    "usage: ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecad>]\n\n\
 ECAD. Opens <project.ecad> if given, otherwise starts a new\n\
 project. Save and Save As write .ecad project files; keep them in a local folder such as ",
     crate::default_folder!(),
     ".\n--snapshots <dir>  allow exporting inspector snapshots (diagnostic files, not saved projects)\n\
 --control <port>   agent access on for this run (Read and change, 127.0.0.1:<port>; not remembered)\n\
---cad-ui           show CADCraft's own interface inside the main view (the developer switch)\n\
 See ecad/docs/user/quick-start.md."
 );
 
@@ -21,8 +20,7 @@ See ecad/docs/user/quick-start.md."
 pub enum Invocation {
     /// Start the app: open `project` if given, allow snapshots into `snapshots` if given, and
     /// turn agent access on for this run on port `control` if given.
-    /// `cad_ui`: the shell's developer switch on from the start (`--cad-ui`).
-    Run { snapshots: Option<PathBuf>, project: Option<String>, control: Option<u16>, cad_ui: bool },
+    Run { snapshots: Option<PathBuf>, project: Option<String>, control: Option<u16> },
     /// Print [`USAGE`].
     Help,
     /// Print the version.
@@ -38,7 +36,6 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
     let mut snapshots = None;
     let mut project: Option<String> = None;
     let mut control = None;
-    let mut cad_ui = false;
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match a.to_str() {
@@ -50,7 +47,6 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
                 Some(p) => control = Some(p),
                 None => return Err("--control needs a port from 1024 to 65535".into()),
             },
-            Some("--cad-ui") => cad_ui = true,
             Some("--help" | "-h") => return Ok(Invocation::Help),
             Some("--version" | "-V") => return Ok(Invocation::Version),
             Some(other) if other.starts_with('-') => return Err(format!("unknown argument {other:?}")),
@@ -61,5 +57,15 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
             }
         }
     }
-    Ok(Invocation::Run { snapshots, project, control, cad_ui })
+    Ok(Invocation::Run { snapshots, project, control })
+}
+
+/// The environment variable `name`'s `value` as on or off; `None` when it is unset, blank or neither (logged).
+pub fn switch(name: &str, value: Option<&str>) -> Option<bool> {
+    let value = value.filter(|v| !v.trim().is_empty())?;
+    let on = ecad_model::naming::words::flag(value);
+    if on.is_none() {
+        log::warn!("{name}={value:?} is neither on nor off; using the default");
+    }
+    on
 }

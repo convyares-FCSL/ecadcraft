@@ -194,26 +194,13 @@ fn renumbering_moves_accessory_keys_and_jumper_bars() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4"));
 }
 
-/// Orphans and jumper bar checks have working fixes.
+/// Lowering the offer leaves an accessory on the rail where it is; the jumper bar checks have working fixes.
 #[test]
 fn checks_rows_have_working_fixes() {
     let mut f = fixture(0x30_03);
     f.acc(json!({"at": "11", "add": ["partition"]}));
     f.h.run("strip", json!({"strip": f.strip.hex(), "offer": "8"})).unwrap();
-    let v = f.h.run("checks", json!({"kinds": ["accessory-orphan"]})).unwrap();
-    assert!(v.to_string().contains("-X01: partition after 11, but -X01 has no position 11"), "{v}");
-    let fixes = f.h.cfg(|p| {
-        let o = p.reports().clone();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::AccessoryOrphan).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(&o, fix)
-    });
-    assert_eq!(fixes.len(), 2);
-    assert_eq!(fixes[0].0, "Move to end");
-    let head = f.h.head();
-    f.h.run(fixes[0].1, fixes[0].2.clone()).unwrap();
-    assert_eq!(f.h.head(), head + 1, "Move to end is one transaction");
-    assert_eq!(f.prop("after.11"), None);
-    assert_eq!(f.prop("end").as_deref(), Some("partition"));
+    assert_eq!((f.prop("after.11"), f.prop("after.8").as_deref()), (None, Some("partition")), "it is after the last position now");
     // A jumper bar across a partition; split it there.
     f.acc(json!({"at": "4", "add": ["partition"]}));
     f.jumper(json!({"strip": f.strip.hex(), "positions": "3-5"}));
@@ -439,7 +426,7 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     let pv = f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "preview": true})).unwrap();
     let lines = pv["accessories"].to_string();
     assert!(lines.contains("jumper bar 2-3 removed (3 now drawn by a renumbered terminal)"), "{pv}");
-    assert!(lines.contains("joined into end_plate,partition"), "{pv}");
+    assert!(lines.contains("partition after 5 → after 3"), "{pv}");
     let head = f.h.head();
     f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all"})).unwrap();
     assert_eq!(f.h.head(), head + 1, "one transaction");
@@ -566,13 +553,24 @@ fn props(h: &mut H, c: DeviceId) -> BTreeMap<String, String> {
     let doc = h.doc();
     let d = &doc.devices()[&c];
     let mut out: BTreeMap<String, String> = d.properties.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for (n, j) in d.device_type.as_strip().map(|s| &s.jumper_bars).into_iter().flatten() {
-        out.insert(format!("jumper_bar.{n}"), j.positions.text());
+    let strip = d.device_type.as_strip();
+    for (s, (n, j)) in strip.into_iter().flat_map(|s| s.jumper_bars.iter().map(move |j| (s, j))) {
+        out.insert(format!("jumper_bar.{n}"), s.positions_of(j).text());
         if let Some(p) = j.part.as_ref().and_then(|p| p.part_number()) {
             out.insert(format!("jumper_bar.{n}.part_number"), p.to_string());
         }
     }
     out
+}
+
+/// What is on strip `c`'s rail, in order: each block's label, each accessory's word.
+fn rail(doc: &Document, c: DeviceId) -> Vec<String> {
+    use ecad_model::Word;
+    let of = |i: &ecad_model::objects::devices::StripItem| match i.as_accessory() {
+        Some(a) => a.item.word().to_string(),
+        None => i.as_block().unwrap().label.to_string(),
+    };
+    doc.devices()[&c].device_type.as_strip().unwrap().items.iter().map(of).collect()
 }
 
 fn prop(h: &mut H, c: DeviceId, key: &str) -> Option<String> {
@@ -887,29 +885,21 @@ fn renumber_moves_acc_and_jumper_bar_keys_in_one_transaction() {
     a.h.check();
 }
 
-/// Orphan and jumper bar rows: every Checks row has a way out, and the fixes' effects
-/// clear the row.
+/// Positions that go: the accessory after one stays on the rail, and the jumper bar's Checks row has ways out that clear it.
 #[test]
-fn orphans_and_their_fixes() {
+fn positions_that_go_and_their_fixes() {
     let mut a = fixture_json(0x7030_0005, true);
     let s = a.x1.hex();
     a.h.run("accessory", json!({"strip": s, "at": "10", "items": ["partition"]})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "3-6"})).unwrap();
-    assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Lower the offer: 10, 5 and 6 are gone; nothing is refused.
     a.h.run("strip", json!({"strip": s, "offer": "4+1PE"})).unwrap();
-    assert_eq!(prop(&mut a.h, a.x1, "after.10").as_deref(), Some("partition"), "the key is kept");
-    let rows = checks_of(&mut a.h, "accessory-orphan");
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["which"], "-X01: partition after 10, but -X01 has no position 10", "{}", rows[0]);
-    rows_have_a_way_out(&mut a.h, "accessory-orphan");
+    let kept = rail(&a.h.doc(), a.x1);
+    assert_eq!(kept.iter().filter(|w| *w == "partition").count(), 1, "the partition is still on the rail: {kept:?}");
     let rows = checks_of(&mut a.h, "jumper-bar-orphan");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0]["which"].as_str().unwrap_or("").contains("jumper bar 3-6"), "{}", rows[0]);
     rows_have_a_way_out(&mut a.h, "jumper-bar-orphan");
-    // Remove: the key cleared.
-    step(&mut a.h, "accessory", json!({"strip": s, "clear": ["10"]}));
-    assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Drop missing positions.
     let head = a.h.head();
     a.h.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": "3-4"})).unwrap();

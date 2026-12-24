@@ -79,11 +79,10 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
                 .collect(),
             closed: *closed,
             const_width: 0.0,
-            elevation: 0.0,
-            plinegen: false,
+            fill: None,
         }),
         Primitive::Arc { center, radius, start, end } => EntityKind::Arc(CArc { center: v3(*center), radius: *radius, start: *start, end: *end }),
-        Primitive::Circle { center, radius } => EntityKind::Circle(Circle { center: v3(*center), radius: *radius }),
+        Primitive::Circle { center, radius } => EntityKind::Circle(Circle { center: v3(*center), radius: *radius, fill: None }),
         Primitive::Text { at, height, rotation, value, halign, valign } => {
             // A justified text keeps its alignment point.
             let (h, v) = (engine_halign(*halign), engine_valign(*valign));
@@ -133,12 +132,6 @@ fn kind_for_symbol(s: &SymbolInstance) -> EntityKind {
         insert: v3(s.placement.origin),
         scale: Vec3::new(sx, s.placement.scale, 1.0),
         rotation: s.placement.rotation.0,
-        attribs: Vec::new(),
-        clip: None,
-        cols: 1,
-        rows: 1,
-        col_spacing: 0.0,
-        row_spacing: 0.0,
     })
 }
 
@@ -223,42 +216,17 @@ pub fn kind_name(kind: &EntityKind) -> &'static str {
         EntityKind::Text(_) => "text",
         EntityKind::Point(_) => "point",
         EntityKind::Insert(_) => "block reference",
-        EntityKind::Hatch(_) => "hatch",
-        EntityKind::Dimension(_) => "dimension",
-        EntityKind::MText(_) => "multiline text",
-        _ => "object of this kind",
+        EntityKind::Solid(_) => "filled shape",
+        EntityKind::Wipeout(_) => "wipeout",
     }
 }
-
-/// The xdata application a revision cloud carries (its arc length and style, for editing it again as a cloud).
-const CLOUD_PROPS: &str = "RevcloudProps";
-
-/// `e` without a revision cloud's own xdata. A page records the cloud's outline (its bulged polyline); the arc
-/// length it was drawn with is not kept, as nothing printed depends on it.
-fn without_cloud_props(e: &Entity) -> Entity {
-    let mut e = e.clone();
-    let mut keep = true;
-    e.common.xdata.retain(|t| {
-        if t.code == 1001 {
-            keep = !t.value.trim().eq_ignore_ascii_case(CLOUD_PROPS);
-        }
-        keep
-    });
-    e
-}
-
-/// Refusal of a CADCraft `table` on an ECAD page.
-pub const TABLE_REFUSED: &str =
-    "Tables can't be placed on ECAD pages. Draw one as lines and text with DRAWTABLE, or add a generated page for lists (New Page ▸ Generated).";
 
 /// Why an entity of `kind` cannot be placed on an ECAD page: each kind has its
 /// own plural phrase, never a name with `s` added ("hatchs", "object of this kinds").
 pub(crate) fn not_placeable(kind: &EntityKind) -> String {
     match kind {
-        EntityKind::Table(_) => TABLE_REFUSED.into(),
-        EntityKind::Hatch(_) => "Hatches can't be placed on ECAD pages yet. Draw the outline with lines.".into(),
-        EntityKind::Dimension(_) => "Dimensions can't be placed on ECAD pages yet.".into(),
-        EntityKind::MText(_) => "Multiline text can't be placed on ECAD pages yet. Use single-line text.".into(),
+        EntityKind::Solid(_) => "Filled shapes can't be placed on ECAD pages yet.".into(),
+        EntityKind::Wipeout(_) => "Wipeouts can't be placed on ECAD pages yet.".into(),
         _ => "Objects of this kind can't be placed on ECAD pages yet.".into(),
     }
 }
@@ -271,16 +239,14 @@ pub(crate) fn not_placeable(kind: &EntityKind) -> String {
 /// # Errors
 /// A message naming what ECAD pages do not support yet.
 pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, ProjectError> {
-    // A table is refused first, whatever its layer, so its words
-    // are the ones the user sees; the commit is refused, so nothing is written.
-    if matches!(e.kind, EntityKind::Table(_)) {
-        return Err(ProjectError::refused(TABLE_REFUSED));
-    }
     if e.common.layer == MARKER_LAYER {
         return Err(ProjectError::refused(format!("the {MARKER_LAYER} layer is reserved for connection point markers")));
     }
     if e.common.layer == crate::cables::views::LAYER {
         return Err(ProjectError::refused(crate::cables::views::LAYER_RESERVED));
+    }
+    if e.kind.fill().is_some() {
+        return Err(ProjectError::refused("Fills can't be kept on ECAD pages yet."));
     }
     let layer: LayerId = doc
         .layers()
@@ -300,7 +266,7 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, Proje
     };
     let item = Item { page, style, kind };
     match entity_for(doc, &item, e.handle) {
-        Some(back) if back == without_cloud_props(e) => Ok(item),
+        Some(back) if back == *e => Ok(item),
         _ => Err(ProjectError::refused(format!("this {} has properties ECAD pages do not record yet", kind_name(&e.kind)))),
     }
 }

@@ -78,7 +78,7 @@ dialog, saves the project and says `Rev B released to …: n sheets, n lists, �
 The folder holds:
 
 - `<project> Rev B.pdf`: the whole book, with the title blocks' revision box reading `B`;
-- `… BOM.csv`, `… wires.csv`, `… cables.csv`, and, when the project has them, `… terminal plan.csv`,
+- `… BOM.csv`, `… wires.csv`, `… cables.csv`, and, when the project has them, `… wire types.csv`, `… terminal plan.csv`,
   `… cable schedule.csv`, `… PLC nodes.csv` and `… IO list.csv`. The BOM is in its
   [CSV form](reports.md): a plain `Qty` with `Unit` and `Pack size`, each part's `Function`, and `Consumable`, `Stock length` and `Cut lengths`. The terminal plan has a line per terminal
   and conductor, with the cable and core on each clamp (`Clamp 1 cable`, `Clamp 1 core`, `Clamp 2 cable`, `Clamp 2 core`), and one

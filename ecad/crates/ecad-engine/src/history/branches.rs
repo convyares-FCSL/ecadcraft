@@ -118,6 +118,9 @@ impl Command for Branch {
         in_any_page(s, |p, pg| {
             branch_file(p).map_err(CmdError::from)?;
             let from = fork_of(p, from.as_ref())?;
+            if from.branch == main_of(p) && from.seq == 0 {
+                return Err(CmdError::refused(from.before_creation()));
+            }
             ecad_file::project::check_branch_name(&name).map_err(|e| CmdError::refused(e.to_string()))?;
             // Saved first: the fork point and the branch row are in the file.
             p.save_pending(pg).map_err(|e| CmdError::refused(e.to_string()))?;
