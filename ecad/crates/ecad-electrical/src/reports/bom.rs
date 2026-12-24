@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
-//!   `part.<n>.part_number | maker | description | article_number | qty | unit | kit | for`, `<n>`
+//!   `part.<n>.part_number | maker | description | article_number | qty | unit | consumable | stock_length | kit | for`, `<n>`
 //!   1…99 with no leading zero. A line exists when any of its keys is set. The
 //!   device's own `part_number`, `maker`, `description` and `article_number` are line 0, its main
 //!   part.
@@ -79,10 +79,14 @@ pub enum Field {
     For,
     /// On a connector, the half the line belongs to (`s` or `p`).
     Half,
+    /// Whether the line is listed with the Consumables (`yes` or `no`).
+    Consumable,
+    /// The length one piece is sold in, in metres.
+    StockLength,
 }
 
 impl Field {
-    pub const ALL: [Field; 11] = [
+    pub const ALL: [Field; 13] = [
         Field::PartNumber,
         Field::Maker,
         Field::Description,
@@ -94,6 +98,8 @@ impl Field {
         Field::Kit,
         Field::For,
         Field::Half,
+        Field::Consumable,
+        Field::StockLength,
     ];
 
     /// The key's last part (`part_number`).
@@ -110,6 +116,8 @@ impl Field {
             Field::Kit => "kit",
             Field::For => "for",
             Field::Half => "half",
+            Field::Consumable => "consumable",
+            Field::StockLength => "stock_length",
         }
     }
 
@@ -154,6 +162,36 @@ pub fn parse_pack(text: &str) -> Result<ecad_model::objects::loose_part::Pack, C
     ecad_model::naming::words::uint_canonical(text.trim(), MAX_PACK)
         .and_then(ecad_model::objects::loose_part::Pack::new)
         .ok_or_else(|| CmdError::refused(format!("A pack is a whole number of pieces, 1 to {MAX_PACK}.")))
+}
+
+/// A tick as typed: `yes` or `no` (`on`, `off`, `true`, `false`).
+///
+/// # Errors
+/// Any other word.
+pub(crate) fn parse_tick(text: &str) -> Result<bool, CmdError> {
+    ecad_model::naming::words::flag(text).ok_or_else(|| CmdError::refused("`consumable` is yes or no."))
+}
+
+/// A stock length as typed, in metres: `2`, `2.5`, `2,5` or `2.5 m`.
+///
+/// # Errors
+/// Anything else, in words.
+pub fn parse_stock_length(text: &str) -> Result<Qty, CmdError> {
+    let t = text.trim();
+    let number = t.strip_suffix(['m', 'M']).unwrap_or(t).trim().replace(',', ".");
+    parse_qty(&number, true).map_err(|_| {
+        let shown: String = t.chars().take(20).collect();
+        CmdError::refused(format!("\"{shown}\" is not a stock length. Write the length of one piece in metres, like 2 or 2.5."))
+    })
+}
+
+/// The refusal of a stock length on a line that counts pieces.
+pub(crate) const STOCK_NEEDS_METRES: &str = "A stock length is for a part counted in metres. Set the unit to m first.";
+
+/// What one saw cut takes from a piece, in thousandths of a millimetre (`bom.saw_cut`; 0 when none was typed).
+pub(crate) fn saw_cut(doc: &Document) -> u32 {
+    let mm = ecad_model::registry::resolve(doc, &defaults::bom::SAW_CUT, Scope::project()).number();
+    (mm.max(0.0) * 1000.0).round() as u32
 }
 
 /// A quantity in thousandths: a count of pieces, or metres.
@@ -448,6 +486,10 @@ pub struct Line {
     pub pack: Option<ecad_model::objects::loose_part::Pack>,
     pub qty: Qty,
     pub metres: bool,
+    /// Whether it is listed with the Consumables, when that was chosen.
+    pub consumable: Option<bool>,
+    /// The length one piece is sold in, in metres.
+    pub stock_length: Option<Qty>,
     pub kit: Option<String>,
     /// The `for` value as stored, and the names it lists (empty: the device as a whole).
     pub for_text: Option<String>,
@@ -495,6 +537,14 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                         "s" | "S" => line.half = Some(crate::symbols::Side::Socket),
                         "p" | "P" => line.half = Some(crate::symbols::Side::Plug),
                         _ => note(k, &mut bad),
+                    },
+                    Field::Consumable => match parse_tick(v) {
+                        Ok(t) => line.consumable = Some(t),
+                        Err(_) => note(k, &mut bad),
+                    },
+                    Field::StockLength => match parse_stock_length(v) {
+                        Ok(l) => line.stock_length = Some(l),
+                        Err(_) => note(k, &mut bad),
                     },
                     Field::Unit => match parse_unit(v) {
                         Ok(m) => line.metres = m,
@@ -558,8 +608,20 @@ pub struct PartSetRow {
     pub supplier: Option<String>,
     /// Pieces per pack: `qty` then counts packs.
     pub pack: Option<String>,
+    /// Whether it is listed with the Consumables: the tick, or what the thing is.
+    pub consumable: bool,
+    /// The length one piece is sold in, in metres.
+    pub stock_length: Option<String>,
+    /// Whether it is counted in metres, so may have a stock length.
+    pub metres: bool,
     /// `kit Starter set`, `for 1,2,4`.
     pub note: Option<String>,
+}
+
+/// Whether device `d`'s main part is listed with the Consumables: its tick, else whether it is a busbar.
+pub(crate) fn main_consumable(d: &ecad_model::Device) -> bool {
+    let ticked = d.main.as_deref().and_then(|m| m.consumable);
+    ticked.unwrap_or(matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)))
 }
 
 /// The part set of `c`, line 0 first; empty when `c` has no part lines (the section is then not
@@ -587,6 +649,9 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         article_number: clean(comp.article_number()),
         supplier: clean(main.and_then(|m| m.supplier())),
         pack: main.and_then(|m| m.pack).map(|p| p.to_string()),
+        consumable: main_consumable(comp),
+        stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
+        metres,
         note: None,
     }];
     for l in lines {
@@ -609,6 +674,9 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             article_number: l.article_number,
             supplier: l.supplier,
             pack: l.pack.map(|p| p.to_string()),
+            consumable: l.consumable == Some(true),
+            stock_length: l.stock_length.map(|l| l.to_string()),
+            metres: l.metres,
             note,
         });
     }
@@ -667,6 +735,15 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
             None => Ok(None),
             Some(_) if metres => Err(CmdError::refused("A line counted in metres comes in no pack.")),
             Some(v) => parse_pack(v).map(|p| Some(p.to_string())),
+        },
+        Field::Consumable => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(v) => parse_tick(v).map(|t| Some(ecad_model::naming::words::flag_word(t).to_string())),
+        },
+        Field::StockLength => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(_) if !metres => Err(CmdError::refused(STOCK_NEEDS_METRES)),
+            Some(v) => parse_stock_length(v).map(|l| Some(l.to_string())),
         },
         Field::Kit => plain(key, value, MAX_KIT_CHARS),
         Field::Qty => match value.map(str::trim).filter(|v| !v.is_empty()) {

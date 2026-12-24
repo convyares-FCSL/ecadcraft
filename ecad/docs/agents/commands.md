@@ -85,4 +85,5 @@ headers, so the keys and the cells always line up.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
-  `rating.<word>` per rating column.
+  `rating.<word>` per rating column. `consumable` is `yes` on a row of the Consumables; a row cut from
+  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.

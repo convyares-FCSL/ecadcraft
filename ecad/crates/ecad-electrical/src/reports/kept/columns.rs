@@ -10,7 +10,7 @@ use ecad_model::Word;
 use ecad_model::objects::fields::FieldId;
 
 use super::ReportModels;
-use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, ends_text};
+use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, cuts, ends_text};
 
 ecad_model::word_enum! {
     /// A column of the wire report, by what it shows. Its word is its key in the agent's rows.
@@ -284,6 +284,12 @@ ecad_model::word_enum! {
         /// Who the part is ordered from (shown with its number for the part).
         Supplier,
         ArticleNumber,
+        /// `yes` for a row of the Consumables, so a buyer can filter for them.
+        Consumable,
+        /// The CSV: the length one piece is sold in, in metres.
+        StockLength,
+        /// The CSV: the cuts to make from the pieces, longest first.
+        CutLengths,
     }
 }
 
@@ -304,6 +310,9 @@ impl BomField {
             BomField::PartNumber => FieldId::PartNumber.label(),
             BomField::ArticleNumber => FieldId::PartOrderCode.label(),
             BomField::Supplier => FieldId::PartSupplier.label(),
+            BomField::Consumable => ecad_model::objects::parts::CONSUMABLE,
+            BomField::StockLength => ecad_model::objects::parts::STOCK_LENGTH,
+            BomField::CutLengths => "Cut lengths",
         }
     }
 
@@ -313,10 +322,16 @@ impl BomField {
         match self {
             BomField::Location => group == Group::Location,
             BomField::Locations => group == Group::Part,
-            BomField::Unit | BomField::PackSize | BomField::Function => csv,
+            BomField::Unit | BomField::PackSize | BomField::Function | BomField::StockLength => csv,
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::ArticleNumber | BomField::Supplier => view.article,
-            BomField::Qty | BomField::Tags | BomField::Description | BomField::Maker | BomField::PartNumber => true,
+            BomField::Qty
+            | BomField::Tags
+            | BomField::Description
+            | BomField::Maker
+            | BomField::PartNumber
+            | BomField::Consumable
+            | BomField::CutLengths => true,
         }
     }
 }
@@ -367,6 +382,9 @@ impl BomColumn {
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
+            BomColumn::Field(BomField::Consumable) => Cell::ok(if r.consumable { "yes" } else { "" }),
+            BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
+            BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
         }
     }
@@ -402,7 +420,7 @@ impl ReportColumn for BomColumn {
         }
     }
     fn number(self) -> bool {
-        matches!(self, BomColumn::Field(BomField::Qty | BomField::PackSize))
+        matches!(self, BomColumn::Field(BomField::Qty | BomField::PackSize | BomField::StockLength))
     }
 }
 

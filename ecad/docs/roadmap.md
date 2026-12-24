@@ -196,11 +196,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-35 | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | The point prompt covers it | Use |
 | DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
 | DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |
-| DEV-38 | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Mixed in with the devices, in metres only: a busbar sold by the piece lists as 0.251 m | Owner |
 | DEV-40 | A strip's undrawn terminals and a PLC card's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 | DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
+| DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
 
 **Terminals**
 
@@ -410,7 +410,7 @@ What a small team does with a finished drawing.
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
-| REP-25 | An item's quantity, unit, location and function as fields in Devices ▸ Parts list | Typed as `bomitem` only | Use |
+| REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
 | REP-26 | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Items are not counted | Use |
 
 **Files, history and format**

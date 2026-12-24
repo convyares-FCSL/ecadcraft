@@ -295,7 +295,7 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         PartField::Supplier => p.supplier = Some(v),
         PartField::OrderCode => p.order_code = Some(v),
         PartField::Description => p.description = Some(v),
-        PartField::Quantity | PartField::Unit | PartField::Pack => return None,
+        PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => return None,
     }
     line::<Strippart>(&p).ok()
 }

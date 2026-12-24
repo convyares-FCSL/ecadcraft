@@ -347,6 +347,15 @@ pub(crate) fn fixture() -> Fixture {
     );
     packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
     packed.part.pack = ecad_model::objects::loose_part::Pack::new(100);
+    packed.part.consumable = Some(true);
+    // A rail cut from pieces of 2 m.
+    let cut: ecad_model::LoosePartId = f.ids.fresh();
+    let mut rail = ecad_model::objects::loose_part::LoosePart::new(
+        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::loose_part::Qty(1200),
+    );
+    rail.part.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
+    rail.part.stock_length = Some(ecad_model::objects::loose_part::Qty(2000));
     f.commit(
         "Supplier",
         vec![
@@ -368,6 +377,7 @@ pub(crate) fn fixture() -> Fixture {
                 },
             },
             Op::CreateLoosePart { id: item, part: packed },
+            Op::CreateLoosePart { id: cut, part: rail },
         ],
     );
     // A wire type that draws its labels inline.

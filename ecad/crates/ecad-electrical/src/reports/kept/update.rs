@@ -47,6 +47,7 @@ impl ReportModels {
         self.colour_style = doc.settings().wiring.colour_style();
         if scope.bom_view {
             self.view = BomView::of(doc);
+            self.saw_cut = bom::saw_cut(doc);
         }
         for k in &scope.potentials {
             scope.wires.extend(self.by_potential.get(k).into_iter().flatten().copied());
@@ -234,11 +235,12 @@ impl ReportModels {
         for k in keys {
             let Some(e) = self.entries.remove(&k) else { continue };
             let (sort, pk, lk) = (e.sort(), e.part_key(), e.loc_key());
+            self.cut_too_long.remove(&k);
             if remove_from(&mut self.by_location, &(lk.clone(), pk.clone()), &sort) {
                 count_down(&mut self.loc_rows, &lk);
             }
             remove_from(&mut self.by_part, &pk, &sort);
-            if e.line == 0 {
+            if e.line == 0 || e.consumable {
                 let nk = (lk.clone(), self.nested_key(&e, &pk));
                 if remove_from(&mut self.nested, &nk, &sort) {
                     count_down(&mut self.loc_nested_rows, &lk);
@@ -276,10 +278,10 @@ impl ReportModels {
         }
     }
 
-    /// The nested layout's row key of main part or item `e`: a device with part lines is a row of
-    /// its own (its lines follow it).
+    /// The nested layout's row key of main part, item or consumable `e`: a device with part lines is a row of
+    /// its own (its lines follow it). The Consumables are one row per part, never under a device.
     pub(super) fn nested_key(&self, e: &Entry, pk: &PartKey) -> PartKey {
-        let has_lines = self.entries.range((e.owner, 1)..=(e.owner, u8::MAX)).next().is_some();
+        let has_lines = !e.consumable && self.entries.range((e.owner, 1)..=(e.owner, u8::MAX)).any(|(_, l)| !l.consumable);
         if has_lines { pk.alone((e.owner, 0)) } else { pk.clone() }
     }
 
@@ -292,7 +294,7 @@ impl ReportModels {
         }
         group.insert(sort.clone());
         self.by_part.entry(pk.clone()).or_default().insert(sort.clone());
-        if e.line == 0 {
+        if e.line == 0 || e.consumable {
             let nk = (lk.clone(), self.nested_key(&e, &pk));
             let group = self.nested.entry(nk).or_default();
             if group.is_empty() {
@@ -303,6 +305,10 @@ impl ReportModels {
             *self.loc_lines.entry(lk).or_default() += 1;
         }
         if e.is_item() || e.line > 0 {
+            self.checks_changed += 1;
+        }
+        if e.stock.is_some_and(|s| cuts::too_long(e.qty, s)) {
+            self.cut_too_long.insert((e.owner, e.line), None);
             self.checks_changed += 1;
         }
         if let Some(a) = &e.article_number
@@ -359,6 +365,8 @@ impl ReportModels {
                 ratings: Vec::new(),
                 qty: l.qty,
                 metres: l.metres,
+                consumable: l.consumable == Some(true),
+                stock: l.stock_length.filter(|_| l.metres),
                 kit: l.kit.clone(),
                 subs: have,
                 missing,
@@ -435,6 +443,8 @@ impl ReportModels {
                 ratings: Vec::new(),
                 qty: Qty(line.qty.0),
                 metres: line.unit == ItemUnit::Metres,
+                consumable: line.consumable == Some(true),
+                stock: line.stock_length.filter(|_| line.unit == ItemUnit::Metres).map(|q| Qty(q.0)),
                 kit: None,
                 subs: Vec::new(),
                 missing: Vec::new(),
@@ -511,12 +521,19 @@ impl ReportModels {
         }
         self.set_panel_no_part(doc, Owner::PanelItem(id), Some(it.enclosure), false);
         let location = doc.enclosures().get(&it.enclosure).and_then(|e| code_of(doc, Aspect::Location, &e.location.hex()));
-        let qty = Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64);
+        // A cut from a stock length is never written shorter than it is drawn.
+        let qty = match part.stock_length {
+            Some(_) => cuts::drawn_cut(length),
+            None => Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64),
+        };
         let spans = crate::panel::busbar_devices(doc, it)
             .into_iter()
             .map(|d| crate::devices::tags::tag_shown_of(doc, d).unwrap_or_else(|| "?".into()))
             .collect();
         self.add_entry(Entry { spans, ..panel_entry(Owner::PanelItem(id), location, description, part, qty, true) });
+        if let Some(page) = self.cut_too_long.get_mut(&(Owner::PanelItem(id), 0)) {
+            *page = crate::panel::page_of(doc, it.enclosure);
+        }
     }
 
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
@@ -590,6 +607,8 @@ impl ReportModels {
             ratings: comp.device_type.rating_parts(),
             qty: Qty(part.count().0),
             metres: part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres,
+            consumable: bom::main_consumable(comp),
+            stock: part.stock_length.filter(|_| part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres).map(|q| Qty(q.0)),
             kit: None,
             subs: Vec::new(),
             missing: Vec::new(),
@@ -904,6 +923,9 @@ fn panel_entry(
         ratings: Vec::new(),
         qty,
         metres,
+        // What a layout draws and somebody cuts; an enclosure and a gland are neither.
+        consumable: part.consumable.unwrap_or(matches!(owner, Owner::PanelItem(_))),
+        stock: part.stock_length.filter(|_| metres).map(|q| Qty(q.0)),
         kit: None,
         subs: Vec::new(),
         missing: Vec::new(),

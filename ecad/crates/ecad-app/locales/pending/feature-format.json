@@ -64,7 +64,17 @@
     "styles.gland.for_shielded": "For shielded cable",
     "styles.gland.for_armoured": "For armoured cable",
     "styles.cable.armoured": "Armoured",
-    "settings.standards.no_gland_types_in_this_standard": "No gland types in this standard yet."
+    "settings.standards.no_gland_types_in_this_standard": "No gland types in this standard yet.",
+    "workspace.detail.stock_length": "Stock length",
+    "workspace.detail.stock_length_buys": "The length one piece is sold in. The BOM buys whole pieces and lists the cuts.",
+    "workspace.detail.stock_length_needs_m": "For a part counted in metres: type Qty with m, like 1.2 m.",
+    "workspace.detail.consumable": "Consumable",
+    "workspace.detail.consumable_group": "Listed with the Consumables of the BOM, after the devices.",
+    "reports.detail.loose_item": "Loose item",
+    "checks.kind.cut_too_long": "Cut longer than its stock length",
+    "checks.which.what_on_of_a_cut_of_cut_m_is_longer": "{what} on {of}: a cut of {cut} m is longer than its stock length, {stock} m",
+    "checks.which.what_a_cut_of_cut_m_is_longer": "{what}: a cut of {cut} m is longer than its stock length, {stock} m",
+    "reports.headers.cut_lengths": "Cut lengths"
   },
   "fr": {
     "checks.list.ignored": "Ignorés",
@@ -131,7 +141,17 @@
     "styles.gland.for_shielded": "Pour câble blindé",
     "styles.gland.for_armoured": "Pour câble armé",
     "styles.cable.armoured": "Armé",
-    "settings.standards.no_gland_types_in_this_standard": "Aucun type de presse-étoupe dans cette norme pour l'instant."
+    "settings.standards.no_gland_types_in_this_standard": "Aucun type de presse-étoupe dans cette norme pour l'instant.",
+    "workspace.detail.stock_length": "Longueur commerciale",
+    "workspace.detail.stock_length_buys": "La longueur d'une pièce telle que vendue. La nomenclature achète des pièces entières et liste les coupes.",
+    "workspace.detail.stock_length_needs_m": "Pour une pièce comptée en mètres : saisissez Qté avec m, comme 1.2 m.",
+    "workspace.detail.consumable": "Consommable",
+    "workspace.detail.consumable_group": "Listé avec les consommables de la nomenclature, après les appareils.",
+    "reports.detail.loose_item": "Article libre",
+    "checks.kind.cut_too_long": "Coupe plus longue que la longueur commerciale",
+    "checks.which.what_on_of_a_cut_of_cut_m_is_longer": "{what} sur {of} : une coupe de {cut} m est plus longue que la longueur commerciale, {stock} m",
+    "checks.which.what_a_cut_of_cut_m_is_longer": "{what} : une coupe de {cut} m est plus longue que la longueur commerciale, {stock} m",
+    "reports.headers.cut_lengths": "Longueurs de coupe"
   },
   "de": {
     "checks.list.ignored": "Ignoriert",
@@ -198,6 +218,16 @@
     "styles.gland.for_shielded": "Für geschirmtes Kabel",
     "styles.gland.for_armoured": "Für armiertes Kabel",
     "styles.cable.armoured": "Armiert",
-    "settings.standards.no_gland_types_in_this_standard": "Noch keine Verschraubungstypen in dieser Norm."
+    "settings.standards.no_gland_types_in_this_standard": "Noch keine Verschraubungstypen in dieser Norm.",
+    "workspace.detail.stock_length": "Lieferlänge",
+    "workspace.detail.stock_length_buys": "Die Länge, in der ein Stück verkauft wird. Die Stückliste kauft ganze Stücke und nennt die Zuschnitte.",
+    "workspace.detail.stock_length_needs_m": "Für ein Teil in Metern: die Menge mit m eingeben, etwa 1.2 m.",
+    "workspace.detail.consumable": "Verbrauchsmaterial",
+    "workspace.detail.consumable_group": "In der Stückliste beim Verbrauchsmaterial, nach den Geräten.",
+    "reports.detail.loose_item": "Loser Artikel",
+    "checks.kind.cut_too_long": "Zuschnitt länger als die Lieferlänge",
+    "checks.which.what_on_of_a_cut_of_cut_m_is_longer": "{what} an {of}: Ein Zuschnitt von {cut} m ist länger als die Lieferlänge, {stock} m",
+    "checks.which.what_a_cut_of_cut_m_is_longer": "{what}: Ein Zuschnitt von {cut} m ist länger als die Lieferlänge, {stock} m",
+    "reports.headers.cut_lengths": "Zuschnittlängen"
   }
 }

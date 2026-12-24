@@ -35,8 +35,11 @@ language has a second word for a part's field.
 | Supplier | Who it is bought from | |
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
-| Unit | What Qty counts: `each`, `m`, `pack of 10` | Style; `pcs` |
+| Unit | What Qty counts: `each`, `m`, `pack of 10`, `length of 2 m` | Style; `pcs` |
 | Pack size | Pieces in one pack | Pack |
+| Consumable | Whether the BOM lists it with what is cut or used up | |
+| Stock length | The length one piece is sold in, for a part cut to length | Bar length |
+| Cut lengths | The lengths to cut from the pieces bought | |
 | Gland size | A gland's thread size: `M20`, `PG16` | Gland, on its own, for the size |
 | Cable diameter from, Cable diameter to | The thinnest and thickest cable a gland takes, in mm | Clamping range |
 | For shielded cable, For armoured cable | What a gland type is made to connect | EMC, SWA |
@@ -89,6 +92,8 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Qty | typed | yes |
 | Unit (pcs, m) | typed | yes |
 | Pack size | typed | no |
+| Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
+| Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
 
 ## Loose BOM item
@@ -97,7 +102,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | --- | --- | --- |
 | Item id | identity | identity |
 | Description | typed | yes |
-| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
+| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
 | Location, function | typed | no |
 
 ## Enclosure, rail and trunking run
@@ -105,7 +110,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, pack) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, pack; a run: consumable, stock length) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
