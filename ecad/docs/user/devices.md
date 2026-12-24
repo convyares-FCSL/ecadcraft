@@ -21,7 +21,8 @@ points are in [Wires](wires.md).
 
 Ctrl+K finds symbols too. **Place on page N** in the Library places the selected symbol. A new
 device takes the next free number of its prefix. Tags and connection point labels are drawn
-beside every symbol.
+beside every symbol. A label sits beside its lead; where it would cross the symbol's own drawing (the bar of a normally
+closed contact), it moves along the lead, or to the lead's other side, until it is clear.
 
 Typed, in the command window:
 `place {"symbol":"coil","at":[0,0]}` makes a new device;
