@@ -80,7 +80,7 @@ pub fn plan_panel_page(
     };
     let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
     let scale = crate::styles::page::scale_of(doc, &page_type);
-    let shown = doc.project().location(loc).map_or_else(|| location.trim().to_string(), |l| l.code.to_string());
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| location.trim().to_string());
     Ok(PanelPage::New {
         ops,
         kind: PageKind::PanelLayout { enclosure, scale, view: Default::default() },
@@ -109,7 +109,7 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         Face::Plate => ViewFaces::Plate,
         Face::Door => ViewFaces::Door,
     };
-    let shown = doc.project().location(loc).map_or_else(|| location.trim().to_string(), |l| l.code.to_string());
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| location.trim().to_string());
     let name = crate::language::rails_shown(doc, enclosure, &[rail]);
     Ok(PanelPage::New {
         ops: Vec::new(),
@@ -158,7 +158,7 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         return Ok(PanelPage::Open(page));
     }
     let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
-    let shown = doc.project().location(loc).map_or_else(|| code.to_string(), |l| l.code.to_string());
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| code.to_string());
     Ok(PanelPage::New {
         ops: Vec::new(),
         kind: PageKind::PanelLayout { enclosure, scale: DETAIL_SCALE, view },

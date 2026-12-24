@@ -8,17 +8,21 @@
 //!   margin of [`MARGIN`] mm, at the largest scale of [`SCALES`] that fits, centred ([`fit`]).
 //! - Its status ([`status`]) is worked out from what the engine found on disk ([`OnDisk`]) and the document:
 //!   changed on disk first, then missing, out of date (the map's `built_from` is not the enclosure's fingerprint
-//!   now), devices the project lacks, lines only, placed from data, current.
+//!   now), a device changed in 3D, devices the project lacks, lines only, placed from data, current.
 //! - [`changes`] says, by tag, what differs between the map and the enclosure now, as far as the map can tell.
 //! - [`device_at`] is the device whose map outline holds a page point: the first view's outline that does.
 //!
 //! Excludes: reading the DXF and the files on disk (the engine's), the drawing map file (`drawing_map`).
 
-use ecad_model::objects::underlay::{DrawingMap, MapText};
-use ecad_model::{DeviceId, Document, PageId, Primitive, Pt, Underlay, UnderlayId};
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::objects::panel::FacePt;
+use ecad_model::objects::underlay::{DrawingMap, MapBuilt, MapPlace, MapState, MapText};
+use ecad_model::{DeviceId, Document, EnclosureId, PageId, PanelItemId, Primitive, Pt, Underlay, UnderlayId};
 
 use crate::CmdError;
-use crate::checks::Sentence;
+use crate::checks::{Fill, Sentence};
+use crate::panel::checks::{RunName, face_word, run_names};
 use crate::panel::exchange;
 
 /// The scales a new underlay is placed at (paper mm per sheet mm), largest first.
@@ -30,6 +34,9 @@ pub const TAG_MM: f64 = 2.5;
 /// The smallest height a tag is drawn at, paper millimetres: below it a tag would not read, so it runs past its
 /// outline instead.
 pub const MIN_TAG_MM: f64 = 1.5;
+/// How far apart two lengths may be and still be the same place or size, millimetres: what rounding in a file or a 3D
+/// program moves, and less than anyone sets on a panel.
+pub const SAME_MM: f64 = 0.5;
 /// The most shapes an underlay's DXF may hold.
 pub const MAX_SHAPES: usize = 200_000;
 
@@ -181,6 +188,12 @@ pub enum Status {
     OutOfDate {
         devices: usize,
     },
+    /// The panel is as exported, but `devices` of its devices were moved, resized or given another part in 3D.
+    Differs {
+        devices: usize,
+        /// Every one was only moved.
+        moved_only: bool,
+    },
     /// The map names devices the project lacks, with the tags it gives.
     UnknownDevices(Vec<String>),
     /// No map: lines only.
@@ -200,6 +213,7 @@ impl Status {
             Status::EnclosureGone => "out of date",
             Status::Unchecked => "cannot be checked",
             Status::OutOfDate { .. } => "out of date",
+            Status::Differs { .. } => "differs",
             Status::UnknownDevices(_) => "unknown devices",
             Status::LinesOnly => "no device map",
             Status::FromData => "from data",
@@ -226,6 +240,8 @@ impl Status {
             Status::OutOfDate { devices: 0 } => Sentence::new("Out of date: the panel changed"),
             Status::OutOfDate { devices: 1 } => Sentence::new("Out of date: 1 device changed"),
             Status::OutOfDate { devices } => Sentence::new("Out of date: {n} devices changed").with("n", *devices),
+            Status::Differs { devices: 1, .. } => Sentence::new("1 device changed in 3D"),
+            Status::Differs { devices, .. } => Sentence::new("{n} devices changed in 3D").with("n", *devices),
             Status::UnknownDevices(t) if t.len() == 1 => Sentence::new("1 device not in the project"),
             Status::UnknownDevices(t) => Sentence::new("{n} devices not in the project").with("n", t.len()),
             Status::LinesOnly => Sentence::new("Lines only"),
@@ -250,8 +266,24 @@ pub fn status(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> Status {
     status_and_changes(doc, u, disk).0
 }
 
+/// One difference between a drawing from 3D and the enclosure now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    /// The device that differs; none for the one line that names no device.
+    pub device: Option<DeviceId>,
+    /// What differs, by tag.
+    pub said: Sentence,
+    /// Only where it stands, not what it is: laying a panel out in 3D is the usual way.
+    pub place_only: bool,
+}
+
+/// How many devices `changes` name.
+fn devices_named(changes: &[Change]) -> usize {
+    changes.iter().filter_map(|c| c.device).collect::<BTreeSet<_>>().len()
+}
+
 /// The status of underlay `u` and its [`changes`], from one export of its enclosure.
-pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> (Status, Vec<String>) {
+pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> (Status, Vec<Change>) {
     if let Some(d) = disk {
         if d.changed {
             return (Status::Changed, Vec::new());
@@ -268,10 +300,13 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
     };
     let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return (Status::EnclosureGone, Vec::new()) };
     let Ok(now) = exchange::export(doc, e) else { return (Status::Unchecked, Vec::new()) };
+    let changes = changes_from(doc, e, map, &now);
+    let devices = devices_named(&changes);
     if now.fingerprint.0 != map.built_from.hex() {
-        let changes = changes_from(map, &now);
-        let devices = changes.iter().filter(|c| !c.starts_with("something else")).count();
         return (Status::OutOfDate { devices }, changes);
+    }
+    if devices > 0 {
+        return (Status::Differs { devices, moved_only: changes.iter().all(|c| c.place_only) }, changes);
     }
     let unknown = unknown_devices(doc, map);
     if !unknown.is_empty() {
@@ -280,48 +315,179 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
     (if disk.is_none() { Status::FromData } else { Status::Current }, Vec::new())
 }
 
-/// What differs between `u`'s map and its enclosure now, by tag: `-K07: added`, `-K03: removed`,
-/// `-K01: tag (was -K1)`, and `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when
-/// the fingerprint differs but no device does. Empty when the map is current or there is none.
-pub fn changes(doc: &Document, u: &Underlay) -> Vec<String> {
+/// What differs between `u`'s map and its enclosure now, by tag.
+///
+/// - A device added, removed or with another tag since the export (`-K07: added`, `-K03: removed`,
+///   `-K01: tag (was -K1)`).
+/// - A device moved, resized or given another part, when the map says what it was built from: since the export in
+///   ECAD (`-K01 moved from rail 1 to rail 2`), or in 3D (`-Q02 was 18 × 90 mm, now 36 × 90 mm in 3D`). A value
+///   that is the same on both sides now is no difference, whoever changed it; one that a side does not give
+///   says nothing; a length within [`SAME_MM`] is the same.
+/// - `something else changed (…)` when the fingerprint differs but no device does.
+///
+/// Empty when the two agree or there is no map.
+pub fn changes(doc: &Document, u: &Underlay) -> Vec<Change> {
     let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };
     let Ok(now) = exchange::export(doc, e) else { return Vec::new() };
-    if now.fingerprint.0 == map.built_from.hex() {
-        return Vec::new();
-    }
-    changes_from(map, &now)
+    changes_from(doc, e, map, &now)
 }
 
-fn changes_from(map: &ecad_model::DrawingMap, now: &exchange::PanelExchange) -> Vec<String> {
-    let mut out = Vec::new();
-    let in_map = |d: DeviceId| map.first_view_of(d).map(|(_, m)| m);
+fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange::PanelExchange) -> Vec<Change> {
+    let same_export = now.fingerprint.0 == map.built_from.hex();
+    let mut out: Vec<Change> = Vec::new();
+    let built: BTreeMap<DeviceId, &MapBuilt> = map.devices.iter().map(|b| (b.id, b)).collect();
+    let names = run_names(doc, e);
     for x in &now.devices {
         let Some(id) = exchange::device_id(&x.id) else { continue };
         let tag = x.tag.clone().unwrap_or_else(|| "?".to_string());
-        match in_map(id) {
-            None if x.placement.is_some() => out.push(format!("{tag}: added")),
-            None => {}
-            Some(m) => {
-                let was = m.tag.as_ref().map(ToString::to_string);
-                if was.as_deref().is_some_and(|w| w != tag) {
-                    out.push(format!("{tag}: tag (was {})", was.unwrap_or_default()));
+        if !same_export {
+            match map.first_view_of(id).map(|(_, m)| m) {
+                None if x.placement.is_some() => {
+                    out.push(Change { device: Some(id), said: Sentence::new("{tag}: added").with("tag", tag.clone()), place_only: false })
+                }
+                None => {}
+                Some(m) => {
+                    if let Some(was) = m.tag.as_ref().map(ToString::to_string).filter(|w| *w != tag) {
+                        let said = Sentence::new("{tag}: tag (was {was})").with("tag", tag.clone()).with("was", was);
+                        out.push(Change { device: Some(id), said, place_only: false });
+                    }
                 }
             }
         }
+        if let Some(b) = built.get(&id) {
+            let said = differences(doc, e, &names, &tag, b, &state_of(x));
+            out.extend(said.into_iter().map(|(said, place_only)| Change { device: Some(id), said, place_only }));
+        }
     }
-    for (id, tag) in
-        map.views.iter().flat_map(|v| v.devices.iter()).map(|d| (d.id, d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string)))
-    {
-        let gone = !now.devices.iter().any(|x| exchange::device_id(&x.id) == Some(id));
-        let line = format!("{tag}: removed");
-        if gone && !out.contains(&line) {
-            out.push(line);
+    if same_export {
+        return out;
+    }
+    let mut gone = BTreeSet::new();
+    for d in map.views.iter().flat_map(|v| v.devices.iter()) {
+        if !now.devices.iter().any(|x| exchange::device_id(&x.id) == Some(d.id)) && gone.insert(d.id) {
+            let tag = d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string);
+            out.push(Change { device: Some(d.id), said: Sentence::new("{tag}: removed").with("tag", tag), place_only: false });
         }
     }
     if out.is_empty() {
-        out.push("something else changed (sizes, parts, places, rails, trunking or the enclosure)".to_string());
+        out.push(Change {
+            device: None,
+            said: Sentence::new("something else changed (rails, trunking, the enclosure or a detail of a device)"),
+            place_only: false,
+        });
     }
     out
+}
+
+/// Device `x` of an export as a drawing map gives one.
+fn state_of(x: &exchange::ExchangeDevice) -> MapState {
+    let text = |t: &Option<String>| t.as_ref().and_then(|t| t.parse().ok());
+    MapState {
+        place: x.placement.as_ref().map(|p| MapPlace { face: p.face, at: p.at, rail: p.rail.as_deref().and_then(exchange::item_id) }),
+        size: x.size,
+        manufacturer: text(&x.part.manufacturer),
+        part_number: text(&x.part.part_number),
+    }
+}
+
+fn near(a: &[f64], b: &[f64]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() <= SAME_MM)
+}
+
+fn same_place(a: &MapPlace, b: &MapPlace) -> bool {
+    a.face == b.face && near(&a.at, &b.at)
+}
+
+fn same_size(a: &[f64; 3], b: &[f64; 3]) -> bool {
+    near(a, b)
+}
+
+/// Whether two parts are the same as far as both sides give them.
+fn same_part(a: &MapState, b: &MapState) -> bool {
+    let same = |a: &Option<MapText>, b: &Option<MapText>| a.is_none() || b.is_none() || a == b;
+    same(&a.manufacturer, &b.manufacturer) && same(&a.part_number, &b.part_number)
+}
+
+/// How the device built as `b` differs from ECAD's `now`: its place, its size, its part, each changed in ECAD since
+/// the export, in 3D, or both, and whether it is only its place.
+fn differences(doc: &Document, e: EnclosureId, names: &[(PanelItemId, RunName)], tag: &str, b: &MapBuilt, now: &MapState) -> Vec<(Sentence, bool)> {
+    let was = &b.exported;
+    let model = b.in_3d.as_ref();
+    let mut out = Vec::new();
+    if let Some(from) = &was.place {
+        let mut model = model.and_then(|m| m.place.clone());
+        // A 3D program knows no rails: the one under it is named, for a device that was on one.
+        if let Some(p) = model.as_mut().filter(|p| p.rail.is_none() && from.rail.is_some()) {
+            p.rail = crate::panel::pick::rail_under(doc, e, p.face, FacePt::new(p.at[0], p.at[1]));
+        }
+        for (to, in_3d) in changed(from, now.place.as_ref(), model.as_ref(), same_place) {
+            out.push((moved(names, tag, from, to, in_3d), true));
+        }
+    }
+    if let Some(from) = &was.size {
+        for (to, in_3d) in changed(from, now.size.as_ref(), model.and_then(|m| m.size.as_ref()), same_size) {
+            let said = if in_3d { Sentence::new("{tag} was {from}, now {to} in 3D") } else { Sentence::new("{tag} was {from}, now {to}") };
+            // The depth is said only when it is what differs.
+            let deep = !near(&from[2..], &to[2..]);
+            out.push((said.with("tag", tag).with("from", size_words(from, deep)).with("to", size_words(to, deep)), false));
+        }
+    }
+    for (to, in_3d) in changed(was, Some(now), model, same_part) {
+        let said =
+            if in_3d { Sentence::new("{tag}: another part in 3D, {from} → {to}") } else { Sentence::new("{tag}: another part, {from} → {to}") };
+        out.push((said.with("tag", tag).with("from", part_words(was, to)).with("to", part_words(to, was)), false));
+    }
+    out
+}
+
+/// What `from` became: in ECAD (`false`) and in 3D (`true`), where each is known and not the same; nothing when the
+/// two agree now.
+fn changed<'a, T>(from: &T, ecad: Option<&'a T>, model: Option<&'a T>, same: impl Fn(&T, &T) -> bool) -> Vec<(&'a T, bool)> {
+    if ecad.zip(model).is_some_and(|(e, m)| same(e, m)) {
+        return Vec::new();
+    }
+    [(ecad, false), (model, true)].into_iter().filter_map(|(to, in_3d)| Some((to?, in_3d))).filter(|(to, _)| !same(from, to)).collect()
+}
+
+/// `-K01 moved from rail 1 to rail 2`; on the same rail or face, from point to point.
+fn moved(names: &[(PanelItemId, RunName)], tag: &str, from: &MapPlace, to: &MapPlace, in_3d: bool) -> Sentence {
+    let place = |p: &MapPlace| match p.rail {
+        Some(r) => match names.iter().find(|(id, _)| *id == r) {
+            Some((_, n)) => n.lower().into(),
+            None => Fill::Word("a rail that is gone"),
+        },
+        None => face_word(p.face),
+    };
+    let point = |p: &MapPlace| Sentence::new("x {x}, y {y} mm").with("x", length(p.at[0])).with("y", length(p.at[1]));
+    if (from.face, from.rail) == (to.face, to.rail) {
+        let said = if in_3d {
+            Sentence::new("{tag} moved in 3D on {where} from {from} to {to}")
+        } else {
+            Sentence::new("{tag} moved on {where} from {from} to {to}")
+        };
+        return said.with("tag", tag).with("where", place(from)).with("from", point(from)).with("to", point(to));
+    }
+    let said = if in_3d { Sentence::new("{tag} moved in 3D from {from} to {to}") } else { Sentence::new("{tag} moved from {from} to {to}") };
+    said.with("tag", tag).with("from", place(from)).with("to", place(to))
+}
+
+/// A length as a difference shows it: two decimals at most, and never `-0`.
+fn length(v: f64) -> Fill {
+    let v = (v * 100.0).round() / 100.0;
+    Fill::Number(if v == 0.0 { 0.0 } else { v }, 2)
+}
+
+fn size_words(s: &[f64; 3], deep: bool) -> Sentence {
+    let said = if deep { Sentence::new("{w} × {h} × {d} mm").with("d", length(s[2])) } else { Sentence::new("{w} × {h} mm") };
+    said.with("w", length(s[0])).with("h", length(s[1]))
+}
+
+/// The part of `s` as a difference from `other` shows it: its part number, after its manufacturer when that differs too.
+/// A value only one side gives is left out.
+fn part_words(s: &MapState, other: &MapState) -> String {
+    let maker = s.manufacturer.as_ref().filter(|m| other.manufacturer.as_ref().is_some_and(|o| o != *m));
+    let number = s.part_number.as_ref().filter(|_| other.part_number.is_some());
+    maker.into_iter().chain(number).map(ToString::to_string).collect::<Vec<_>>().join(" ")
 }
 
 /// Whether shape `p` lies wholly inside the box `[lo, hi]` (a cropped underlay draws only those).

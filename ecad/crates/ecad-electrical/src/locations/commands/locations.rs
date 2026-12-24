@@ -84,7 +84,7 @@ fn stored_key(
 ) -> Result<Option<String>, CmdError> {
     let Some(t) = text.map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
     let k = pending.store(doc, ids, a, t, &mut out.ops)?;
-    let code = designations::code_of(doc, a, &k).or_else(|| pending.new_codes.last().map(|(_, c)| c.clone())).unwrap_or_default();
+    let code = pending.code_of(doc, a, &k).unwrap_or_default();
     out.value = Some((k.clone(), code));
     Ok(Some(k))
 }

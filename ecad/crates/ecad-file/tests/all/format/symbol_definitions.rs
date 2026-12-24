@@ -29,6 +29,7 @@ fn symbol() -> Definition {
         prefix: Some(ecad_model::naming::text::Text::new("B").unwrap()),
         description: Some(ecad_model::naming::text::Text::new("Float switch").unwrap()),
         join: Some(ecad_model::Join::Device),
+        has_polarity: true,
         ..Default::default()
     };
     d.derived_from = from_library(coil(3.0), DefinitionId(0x77), 7).origin;

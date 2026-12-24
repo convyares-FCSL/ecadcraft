@@ -43,7 +43,7 @@ pub use crate::document::doc::definition::{
     TextSlot,
 };
 pub use crate::document::doc::device::{
-    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole,
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole, Polarity,
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
@@ -58,7 +58,8 @@ pub use crate::document::ledger::{Ledger, Pass, Passes};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
-    CustomField, Function, HighMark, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField, RevValue, Revision,
+    CustomField, DesignationEntry, Function, HighMark, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField,
+    RevValue, Revision,
 };
 pub use crate::document::rev::{
     LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,

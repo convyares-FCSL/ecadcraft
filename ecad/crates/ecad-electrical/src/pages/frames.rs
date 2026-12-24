@@ -251,16 +251,15 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,
-        Effect::Project { before, after } => crate::locations::designations::Aspect::ALL.into_iter().any(|a| {
+        Effect::Project { before, after } => crate::locations::designations::Aspect::ALL
+            .into_iter()
+            .any(|a| crate::locations::designations::default_key(before, a) != crate::locations::designations::default_key(after, a)),
+        Effect::Designation { .. } => crate::locations::designations::Aspect::ALL.into_iter().any(|a| {
             let field = match a {
                 crate::locations::designations::Aspect::Function => &shown.function,
                 crate::locations::designations::Aspect::Location => &shown.location,
             };
-            crate::locations::designations::default_key(before, a) != crate::locations::designations::default_key(after, a)
-                || crate::locations::designations::changed_codes(before, after, a).iter().any(|k| {
-                    let old = crate::locations::designations::code_in_project(before, a, k);
-                    old.as_deref().is_some_and(|b| b == field || shown.project.values().any(|v| v == b))
-                })
+            std::iter::once(field).chain(shown.project.values()).any(|v| crate::locations::designations::could_show(effect, a, v))
         }),
         // A project key the block's fields read (its bound key
         // set), and the revision settings; any other key redraws

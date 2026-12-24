@@ -13,7 +13,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::document::op::{ObjectRef, Op};
-use crate::document::project::Project;
+use crate::document::project::{DesignationEntry, Project};
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
 use crate::naming::keys::{Area, area_of};
 use crate::objects::route::Route;
@@ -139,7 +139,13 @@ pub enum Effect<'a> {
     CheckChoice,
     /// The Order qty of a BOM row was typed, changed or cleared (`SetBomOrder`).
     BomOrder,
-    /// The project's own data changed (`ModifyProject`).
+    /// A location or function added, taken out or changed. What stands under it reads differently with it
+    /// ([`DesignationEntry::reads_as`]).
+    Designation {
+        before: Option<&'a DesignationEntry>,
+        after: Option<&'a DesignationEntry>,
+    },
+    /// The project's own data changed, but not its locations and functions (`ModifyProject`).
     Project {
         before: &'a Project,
         after: &'a Project,
@@ -205,6 +211,7 @@ pub enum EffectKind {
     FieldRule,
     CheckChoice,
     BomOrder,
+    Designation,
     Project,
     DeviceLink,
     Aid,
@@ -216,7 +223,7 @@ pub enum EffectKind {
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 27] = [
+    pub const ALL: [EffectKind; 28] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -244,6 +251,7 @@ impl EffectKind {
         EffectKind::FieldRule,
         EffectKind::CheckChoice,
         EffectKind::BomOrder,
+        EffectKind::Designation,
     ];
 
     fn bit(self) -> u32 {
@@ -323,6 +331,7 @@ impl Effect<'_> {
             Effect::FieldRule { .. } => EffectKind::FieldRule,
             Effect::CheckChoice => EffectKind::CheckChoice,
             Effect::BomOrder => EffectKind::BomOrder,
+            Effect::Designation { .. } => EffectKind::Designation,
             Effect::Project { .. } => EffectKind::Project,
             Effect::DeviceLink { .. } => EffectKind::DeviceLink,
             Effect::Aid { .. } => EffectKind::Aid,
@@ -483,6 +492,9 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetFieldRule { at, field, .. } => Effect::FieldRule { at: *at, field: *field },
         Op::SetCheckSwitch { .. } | Op::SetIgnore { .. } => Effect::CheckChoice,
         Op::SetBomOrder { .. } => Effect::BomOrder,
+        Op::AddDesignation(e) => Effect::Designation { before: None, after: Some(e) },
+        Op::RemoveDesignation(e) => Effect::Designation { before: Some(e), after: None },
+        Op::ModifyDesignation { before, after } => Effect::Designation { before: Some(before), after: Some(after) },
         Op::ModifyProject { before, after } => Effect::Project { before, after },
         Op::AddDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: None, after: Some(link) },
         Op::RemoveDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: Some(link), after: None },
@@ -533,6 +545,7 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::DeviceLink { .. }
         | Effect::Aid { .. }

@@ -500,8 +500,9 @@ impl CoverNote {
                     || (codes_on()
                         && crate::locations::designations::Aspect::ALL
                             .into_iter()
-                            .any(|a| crate::locations::designations::shown_changed(before, after, a)))
+                            .any(|a| crate::locations::designations::default_key(before, a) != crate::locations::designations::default_key(after, a)))
             }
+            Effect::Designation { .. } => codes_on(),
             Effect::Page { before: Some(b), after: Some(a), index_before: None, index_after: None, .. } => {
                 let ch = b.change(a);
                 codes_on() && (ch.location || ch.function)
@@ -612,6 +613,7 @@ impl UsesNote {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

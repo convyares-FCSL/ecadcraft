@@ -105,7 +105,7 @@ fn a_device_s_location_and_function_are_shown() {
         function: ecad_model::document::book::Place::Proposed(fun),
         ..before.clone()
     };
-    l.commit(Author::User, "list", vec![Op::ModifyProject { before: Project::default(), after: project }]).unwrap();
+    l.commit(Author::User, "list", Op::of_project(&Project::default(), &project)).unwrap();
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "place", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
@@ -425,7 +425,7 @@ fn user_fields_and_a_device_s_value_are_shown_raw_and_readable() {
     let before = Device::default();
     let mut after = before.clone();
     after.user.insert(f, UserValue::Number(12.5));
-    let setup = vec![Op::ModifyProject { before: Project::default(), after: project }, Op::CreateDevice { id: c, device: before.clone() }];
+    let setup = [Op::of_project(&Project::default(), &project), vec![Op::CreateDevice { id: c, device: before.clone() }]].concat();
     shown("072b-user-value", setup, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "12.5"], "12.5");
 }
 

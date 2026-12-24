@@ -49,12 +49,14 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 label: Some("A1".parse().unwrap()),
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
+                polarity: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
                 label: Some("A2".parse().unwrap()),
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
+                polarity: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -87,6 +89,7 @@ impl Fixture {
                     label: Some("A1".parse().unwrap()),
                     key: Some("A1".parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -98,6 +101,7 @@ impl Fixture {
                     label: Some("A2".parse().unwrap()),
                     key: Some("A2".parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -345,6 +349,7 @@ pub(crate) fn fixture() -> Fixture {
                 label: Some("1".parse().unwrap()),
                 key: Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -572,6 +577,7 @@ pub(crate) fn fixture() -> Fixture {
                 label: Some((n + 1).to_string().parse().unwrap()),
                 key: Some(ecad_model::PointKey::Channel { index: 0, role }),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -649,7 +655,11 @@ pub(crate) fn fixture() -> Fixture {
         let before = doc.devices()[&c1].clone();
         let (second, item_id): (RepresentationId, ItemId) = (f.ids.fresh(), f.ids.fresh());
         let rep = Representation { items: vec![item_id], texts: Default::default(), description: None, ..r };
-        let after = Device { symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }], ..before.clone() };
+        let after = Device {
+            symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }],
+            has_polarity: Some(true),
+            ..before.clone()
+        };
         f.commit(
             "Symbol link",
             vec![Op::AddItem { id: item_id, item }, Op::LinkRepresentation { id: second, rep }, Op::ModifyDevice { id: c1, before, after }],
@@ -706,6 +716,7 @@ pub(crate) fn fixture() -> Fixture {
                     label: Some((4 * n + 1).to_string().parse().unwrap()),
                     key: Some(ecad_model::PointKey::Channel { index: 0, role }),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -1134,6 +1145,7 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
     use ecad_model::objects::underlay::*;
     let doc = f.ledger.document();
     let e = *doc.enclosures().keys().next().expect("the panel's enclosure");
+    let rail = *doc.panel_items().iter().find(|(_, i)| i.is_rail()).expect("the panel's rail").0;
     let hash = AssetHash(ecad_file::schema::asset_hash(DXF));
     f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: DXF.into() });
     let map = DrawingMap {
@@ -1150,6 +1162,21 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
                 outline: vec![[20.0, 20.0], [65.0, 20.0], [65.0, 110.0], [20.0, 110.0]],
             }],
             scale: Some(0.2),
+        }],
+        devices: vec![MapBuilt {
+            id: f.c1,
+            exported: MapState {
+                place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [62.5, 600.0], rail: Some(rail) }),
+                size: Some([45.0, 90.0, 75.0]),
+                manufacturer: Some("ACME".parse().unwrap()),
+                part_number: Some("PSU-5A".parse().unwrap()),
+            },
+            in_3d: Some(MapState {
+                place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [102.5, 600.0], rail: None }),
+                size: Some([45.0, 90.0, 75.0]),
+                manufacturer: None,
+                part_number: Some("PSU-5A".parse().unwrap()),
+            }),
         }],
     };
     vec![Op::CreateUnderlay {
@@ -1196,7 +1223,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let doc = f.ledger.document();
     let before = doc.project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // The panel is in a room: two levels.
+    let room: LocationId = f.ids.fresh();
+    after.locations.push(Location::new(room, ListCode::new("+ROOM").unwrap()));
+    after.locations.push(Location { parent: Some(room), ..Location::new(loc, ListCode::new("+CP1").unwrap()) });
     // A tag high-water mark, as a renumber writes it.
     after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
@@ -1221,14 +1251,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
-    // One of its points marked as an output: a connection point's role and the op that sets it.
+    // One of its points marked as an output: a connection point's role and polarity and the op that sets them.
     let (role_point, point_before) = doc
         .connection_points()
         .iter()
         .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
         .map(|(t, x)| (*t, x.clone()))
         .expect("a device's point");
-    let point_after = ConnectionPoint { role: Some(PointRole::Output), ..point_before.clone() };
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point_before.clone() };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings
@@ -1312,8 +1342,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
-    vec![
-        Op::ModifyProject { before, after },
+    let mut ops = Op::of_project(&before, &after);
+    ops.extend([
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
         Op::SetProjectSettings { before: settings, after: settings_factor },
         Op::ModifyDevice { id: other, before: other_before, after: other_after },
@@ -1410,7 +1440,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 connection_points: Default::default(),
             },
         },
-    ]
+    ]);
+    ops
 }
 
 /// A part line with only a part number.

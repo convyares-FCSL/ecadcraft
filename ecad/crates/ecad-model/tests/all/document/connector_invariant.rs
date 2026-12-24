@@ -13,6 +13,7 @@ fn def(bridges: &[&[&str]]) -> Definition {
             label: Some("1".parse().unwrap()),
             at: Pt::new(0.0, 0.0),
             accepts: Default::default(),
+            polarity: None,
         }],
         bridges: bridges.iter().map(|g| g.iter().map(|k| k.parse().unwrap()).collect()).collect(),
         ..Definition::new("d".parse().unwrap())

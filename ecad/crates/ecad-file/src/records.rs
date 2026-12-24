@@ -222,6 +222,10 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
+    /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
+    /// symbol says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_polarity: Option<bool>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -252,6 +256,9 @@ pub struct ConnectionPoint {
     /// Its side of a device that passes power through (`supply`, `output`); left out when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<m::PointRole>,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none or it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -498,6 +505,9 @@ pub struct ConnectionPointDef {
     /// definition without it is written, and hashed, exactly as before.
     #[serde(default, skip_serializing_if = "m::Accepts::is_two")]
     pub accepts: m::Accepts,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1116,6 +1126,14 @@ pub enum Op {
         before: Option<m::objects::checks::Ignore>,
         after: Option<m::objects::checks::Ignore>,
     },
+    /// A location or function added, taken out, or changed (renamed, described, put under another parent); the
+    /// model's strict records.
+    AddDesignation(m::DesignationEntry),
+    RemoveDesignation(m::DesignationEntry),
+    ModifyDesignation {
+        before: m::DesignationEntry,
+        after: m::DesignationEntry,
+    },
     /// The project's own data, the model's strict record.
     ModifyProject {
         before: m::Project,
@@ -1301,6 +1319,7 @@ impl From<&m::Device> for Device {
             function: c.function,
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1318,6 +1337,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             label: t.label.clone(),
             key: t.key.clone(),
             accepts: t.accepts,
+            polarity: t.polarity,
             protective_earth: t.protective_earth,
             role: t.role,
         }
@@ -1456,7 +1476,7 @@ impl From<&m::Definition> for Definition {
             connection_points: d
                 .connection_points
                 .iter()
-                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts })
+                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1609,6 +1629,9 @@ impl From<&m::Op> for Op {
             m::Op::SetFieldRule { at, field, before, after } => {
                 Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
             }
+            m::Op::AddDesignation(e) => Op::AddDesignation(e.clone()),
+            m::Op::RemoveDesignation(e) => Op::RemoveDesignation(e.clone()),
+            m::Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: before.clone(), after: after.clone() },
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
             m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
@@ -1731,6 +1754,7 @@ impl From<Device> for m::Device {
             function: c.function,
             part_of: c.part_of,
             symbol_links: c.symbol_links,
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,
@@ -1743,7 +1767,15 @@ impl From<Device> for m::Device {
 
 impl From<ConnectionPoint> for m::ConnectionPoint {
     fn from(t: ConnectionPoint) -> Self {
-        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth, role: t.role }
+        m::ConnectionPoint {
+            owner: t.owner,
+            label: t.label,
+            key: t.key,
+            accepts: t.accepts,
+            polarity: t.polarity,
+            protective_earth: t.protective_earth,
+            role: t.role,
+        }
     }
 }
 
@@ -1845,7 +1877,7 @@ impl From<Definition> for m::Definition {
             connection_points: d
                 .connection_points
                 .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts })
+                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1944,6 +1976,9 @@ impl TryFrom<Op> for m::Op {
             Op::SetStyle { layer: l, catalogue, id, before, after } => m::Op::SetStyle { layer: mlayer(l), catalogue, id, before, after },
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
             Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
+            Op::AddDesignation(e) => m::Op::AddDesignation(e),
+            Op::RemoveDesignation(e) => m::Op::RemoveDesignation(e),
+            Op::ModifyDesignation { before, after } => m::Op::ModifyDesignation { before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },

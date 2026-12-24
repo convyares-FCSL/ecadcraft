@@ -212,6 +212,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
                 label: Some(format!("A{t}").parse().unwrap()),
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },

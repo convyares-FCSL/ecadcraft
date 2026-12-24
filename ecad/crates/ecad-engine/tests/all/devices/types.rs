@@ -173,7 +173,7 @@ fn location_and_function_are_written_as_modify_device() {
         let value = if key == "location" { "+CP1" } else { "=F1" };
         h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
-        assert!(matches!(ops.as_slice(), [Op::ModifyProject { .. }, Op::ModifyDevice { .. }]), "{key}: {ops:?}");
+        assert!(matches!(ops.as_slice(), [Op::AddDesignation(_), Op::ModifyDevice { .. }]), "{key}: {ops:?}");
     }
     let d = h.doc().devices()[&c].clone();
     assert!(

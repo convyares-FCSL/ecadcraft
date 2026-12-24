@@ -35,7 +35,7 @@
 //! | I19 | The folder order lists each folder exactly once | folders, folder order | any folder added or removed (whole order, which is short) |
 //! | I20 | A folder's parent exists, the parents form no cycle and it nests at most 8 deep | folder → parent folders | touched folders, their sub-folders (all levels) and the sub-folders of a removed one |
 //! | I21 | A page's `folder` property names an existing folder | page → folder | touched pages and pages whose properties changed; pages in a touched folder |
-//! | I22 | The location and function lists hold each id and code once, codes with their sign | project | any change to the project's own data |
+//! | I22 | The location and function trees are well formed: each id once, every parent there, no entry inside itself, a code one level with its sign and once under its parent | project | any change to the project's own data |
 //! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, connection points, routes | touched routes; routes on a touched page, landing on a touched connection point (a cable's or a cable reference's named points count as touched with it) or on a touched route |
 //! | I25 | A drawing aid is well formed: a box's panel temperature is a number | aid | touched aids |
 //! | I26 | A loose part is well formed: a description, a quantity more than 0 and at most 9 999, whole for pieces | loose part | touched loose parts |
@@ -230,7 +230,7 @@ impl Touched {
             Effect::Style { .. } | Effect::Standard { .. } => self.styles = true,
             // A rule is read by checks and reports only; no stored object refers to it.
             Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
-            Effect::Project { .. } => {
+            Effect::Designation { .. } | Effect::Project { .. } => {
                 self.project = true;
                 // An enclosure's location entry may be gone (I27).
                 self.panel = true;

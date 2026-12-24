@@ -198,6 +198,7 @@ pub fn touched(effects: &Effects<'_>) -> bool {
         | Effect::Style { .. }
         | Effect::FieldRule { .. }
         | Effect::Project { .. }
+        | Effect::Designation { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
@@ -246,7 +247,7 @@ fn title_of_panel(doc: &Document, e: EnclosureId, crop: Crop) -> Option<Sentence
         }
         Crop::Rect { .. } => Some(Sentence::new(DETAIL)),
     };
-    let code = doc.project().location(doc.enclosures().get(&e)?.location)?.code.to_string();
+    let code = doc.project().location_designation(doc.enclosures().get(&e)?.location)?;
     Some(panel_title(&code, what))
 }
 

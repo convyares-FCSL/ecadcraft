@@ -58,6 +58,7 @@ fn every_op_inverts_to_the_previous_state() {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -69,6 +70,7 @@ fn every_op_inverts_to_the_previous_state() {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -165,7 +167,15 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
     let (term, terminal_block2) = (f.ids.fresh(), f.ids.fresh());
     let cond = f.ids.fresh();
     let cable = f.ids.fresh();
-    let t = ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None };
+    let t = ConnectionPoint {
+        owner: comp.into(),
+        label: None,
+        key: None,
+        accepts: Default::default(),
+        polarity: None,
+        protective_earth: false,
+        role: None,
+    };
     let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, terminal_block2);
     let with_member = ecad_model::Cable { cores: vec![Core::on_wire(cond, None)], ..Default::default() };
     f.ledger
@@ -306,8 +316,14 @@ fn definitions_with_non_finite_geometry_or_repeated_keys_are_refused() {
         origin: None,
         graphics: vec![Primitive::Line { a: Pt::new(0.0, 0.0), b: at }],
         connection_points: vec![
-            ecad_model::ConnectionPointDef { key: "A1".parse().unwrap(), label: None, at, accepts: Default::default() },
-            ecad_model::ConnectionPointDef { key: key2.parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default() },
+            ecad_model::ConnectionPointDef { key: "A1".parse().unwrap(), label: None, at, accepts: Default::default(), polarity: None },
+            ecad_model::ConnectionPointDef {
+                key: key2.parse().unwrap(),
+                label: None,
+                at: Pt::new(0.0, 1.0),
+                accepts: Default::default(),
+                polarity: None,
+            },
         ],
         ..ecad_model::Definition::new("d".parse().unwrap())
     };

@@ -264,6 +264,7 @@ Each element of `ops` is a flat object:
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
+| Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
 | The BOM's orders | `SetBomOrder` |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
@@ -369,6 +370,16 @@ breaks a rule here is a read error, naming the field.
 
 ### Project and settings
 
+- `locations` and `functions` (each left out while empty, kept in id order) are two trees. An entry is `{"id",
+  "parent", "code", "descriptions"}`: `parent` (left out at the top level) is the id of an entry of the same tree, `code`
+  the code of its own level alone (at most 16 characters: `+` or `=`, then at least one character that is not that sign),
+  and `descriptions` (left out while empty) its texts, the first the one shown. The full designation (`+SITE+ROOM+CP1`)
+  is the codes from the top down; it is never stored, so a rename or a move writes one entry. A tree is well formed when
+  every parent is there, none is inside itself, no two entries under one parent have the same code (ignoring case), it is
+  at most 8 levels deep and it holds at most 10,000 entries.
+- `AddDesignation` and `RemoveDesignation` carry `{"location": <entry>}` or `{"function": <entry>}`, `ModifyDesignation`
+  one of those as `before` and as `after`, of the same id. `ModifyProject` carries the trees as they are and is refused
+  when it changes one.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
   built-in `WB`. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
@@ -429,7 +440,11 @@ breaks a rule here is a read error, naming the field.
 
 ### Connection points
 
-- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role.
+- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role and the polarity.
+- `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
+  of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
+  definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a
+  device has its own `has_polarity` (`true` or `false`, over its symbol's; left out when it is as its symbol says).
 - A **point key** says which point of its owner it is. A terminal level's points are its clamps: `.n.c` is clamp c of
   level n, both from 1 (a built-in level has two; clamp 1 and clamp 2 of a disconnect or fuse level are not joined). A
   point on one side of a terminal's circle is `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. A PLC channel's point is the
@@ -551,7 +566,10 @@ Each field is left out while empty.
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
 - An **underlay** is a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm,
-  left out when the map gives none); its DXF is kept in `assets`.
+  left out when the map gives none); its DXF is kept in `assets`. The map's `devices` (left out when it gives none) are
+  `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
+  it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
+  "manufacturer", "part_number"}`, in mm, whatever is not known left out.
 
 ## Canonical JSON
 

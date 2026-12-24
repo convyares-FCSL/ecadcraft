@@ -10,6 +10,7 @@
 pub mod labels;
 pub mod three_d;
 
+use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
 use ecad_model::objects::panel::{CutOutShape, Face, PanelItemKind};
 use ecad_model::{EnclosureId, PageId};
@@ -291,13 +292,12 @@ impl PanelsView {
 
     /// Read every location again.
     fn read_rows(&mut self, doc: &ecad_model::Document, heat: &dyn Fn(EnclosureId) -> Option<(f64, bool)>, number: &dyn Fn(PageId) -> String) {
-        let mut rows: Vec<Row> = doc
-            .project()
-            .locations
-            .iter()
+        let mut rows: Vec<Row> = designations::entries(doc, designations::Aspect::Location)
+            .into_iter()
             .map(|l| {
-                let mut row = Row { code: l.code.to_string(), name: l.description().map(ToString::to_string).unwrap_or_default(), ..Row::default() };
-                let Some(e) = panel::enclosure_at(doc, l.id) else { return row };
+                let mut row = Row { code: l.designation, name: l.description.unwrap_or_default(), ..Row::default() };
+                let id = ecad_model::hex_id(&l.key).map(ecad_model::LocationId);
+                let Some(e) = id.and_then(|id| panel::enclosure_at(doc, id)) else { return row };
                 let Some(enc) = doc.enclosures().get(&e) else { return row };
                 row.enclosure = Some(e);
                 row.size = format!("{} \u{d7} {} \u{d7} {}", num(enc.size.width.0), num(enc.size.height.0), num(enc.size.depth.0));

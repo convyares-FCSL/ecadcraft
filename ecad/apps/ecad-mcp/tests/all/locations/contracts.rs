@@ -30,7 +30,7 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["location"], "+CP1");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Set location +CP1");
-    assert!(ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.locations.iter().any(|e| e.code == "+CP1"))), "entry added");
+    assert!(ops.iter().any(|o| matches!(o, Op::AddDesignation(e) if e.code().as_str() == "+CP1")), "entry added");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Manual(_))))
     );
@@ -98,6 +98,7 @@ fn with_writes_off_the_location_writes_are_refused_and_the_list_reads() {
         ("designationadd", json!({"aspect": "location", "code": "+CP1"})),
         ("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})),
+        ("designationmove", json!({"aspect": "location", "from": "+CP1", "parent": null})),
         ("designationremove", json!({"aspect": "location", "code": "+CP1"})),
         ("place", json!({"symbol": "coil", "at": [0, 0], "location": "move", "function": "keep"})),
         ("locationbox", json!({"location": "+CP1", "corners": [[0, 0], [20, 20]], "proposal": "propose"})),
@@ -114,7 +115,14 @@ fn with_writes_off_the_location_writes_are_refused_and_the_list_reads() {
 
 #[test]
 fn describe_command_shows_the_list_commands() {
-    crate::common::assert_described(&["designations", "designationadd", "designationedit", "designationmerge", "designationremove"]);
+    crate::common::assert_described(&[
+        "designations",
+        "designationadd",
+        "designationedit",
+        "designationmove",
+        "designationmerge",
+        "designationremove",
+    ]);
 }
 
 #[test]
@@ -132,12 +140,38 @@ fn the_list_replies_read_as_their_types() {
     let both: DesignationsReply = as_reply(c.exec("designations", json!({})));
     assert!(both.functions.is_some());
     let m: DesignationmergeReply = as_reply(c.exec("designationmerge", json!({"aspect": "location", "from": "+CP2", "into": "+CP1"})));
-    assert_eq!((m.from.as_str(), m.into.as_str()), ("+CP2", "+CP1"));
+    assert_eq!(m.merged.iter().map(|p| (p.from.as_str(), p.into.as_str())).collect::<Vec<_>>(), [("+CP2", "+CP1")]);
     c.exec("designationadd", json!({"aspect": "function", "code": "=F9"}));
     let r: DesignationremoveReply = as_reply(c.exec("designationremove", json!({"aspect": "function", "code": "=F9"})));
-    assert!(matches!(r, DesignationremoveReply::One { .. }), "{r:?}");
+    assert_eq!(r, DesignationremoveReply { changed: true, removed: vec!["=F9".into()] });
     let r: DesignationremoveReply = as_reply(c.exec("designationremove", json!({"unused": true})));
-    assert!(matches!(r, DesignationremoveReply::Unused { .. }), "{r:?}");
+    assert_eq!(r, DesignationremoveReply { changed: true, removed: vec!["+CP1".into()] });
+}
+
+/// The trees through MCP: an entry under another, a move, a merge with what is under both and a removal of a whole
+/// branch are one transaction each, by the agent, and the replies show full designations.
+#[test]
+fn the_tree_commands_are_one_transaction_each_by_the_agent() {
+    let mut c = writer(WRITER_SEED);
+    let mut one = |cmd: &str, params: serde_json::Value| {
+        let before = c.log().len();
+        let v = c.exec(cmd, params);
+        assert_eq!(c.log().len(), before + 1, "{cmd}: one transaction");
+        assert!(matches!(c.log().last().unwrap().author, ecad_model::Author::Agent(_)), "{cmd}: by the agent");
+        v
+    };
+    one("designationadd", json!({"aspect": "location", "code": "+R1"}));
+    let v = one("designationadd", json!({"aspect": "location", "code": "+CP1", "parent": "+R1"}));
+    assert_eq!((v["code"].as_str(), v["designation"].as_str()), (Some("+CP1"), Some("+R1+CP1")));
+    one("designationadd", json!({"aspect": "location", "code": "+R2+CP1"}));
+    let v = one("designationmove", json!({"aspect": "location", "from": "+R2", "parent": "+R1"}));
+    assert_eq!(v["designation"], "+R1+R2");
+    one("designationmove", json!({"aspect": "location", "from": "+R1+R2", "parent": null}));
+    let v = one("designationmerge", json!({"aspect": "location", "from": "+R2", "into": "+R1"}));
+    assert_eq!(v["merged"][1]["from"], "+R2+CP1", "{v}");
+    c.refused("execute", json!({"command": "designationremove", "params": {"aspect": "location", "code": "+R1"}}));
+    let v = c.exec("designationremove", json!({"aspect": "location", "code": "+R1", "children": true}));
+    assert_eq!(v["removed"], json!(["+R1", "+R1+CP1"]));
 }
 
 #[test]

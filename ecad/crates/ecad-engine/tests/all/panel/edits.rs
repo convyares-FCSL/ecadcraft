@@ -101,8 +101,6 @@ fn a_location_with_an_enclosure_stays() {
 
     let err = h.run("designationremove", json!({"aspect": "location", "code": "+CP1"})).unwrap_err();
     assert!(err.contains("has an enclosure"), "{err}");
-    let err = h.run("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})).unwrap_err();
-    assert!(err.contains("has an enclosure"), "{err}");
     h.run("designationremove", json!({"aspect": "location", "unused": true})).unwrap();
     let codes: Vec<String> = h.doc().project().locations.iter().map(|l| l.code.to_string()).collect();
     assert_eq!(codes, vec!["+CP1".to_string()], "+CP2 was unused, +CP1 has the enclosure");

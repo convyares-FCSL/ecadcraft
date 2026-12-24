@@ -9,12 +9,11 @@
 #   A push to dev (a merged pull request) runs only the quick check's build, to write the cache
 #   the pull requests into dev restore.
 # - Full suite, the QA gate: on pull requests into main (minor releases), pushes to main and by
-#   hand (workflow_dispatch): the CADCraft workspace (formatting, lints, tests) and the ECAD
-#   workspace on Linux and natively on Windows. The ECAD workspace runs what
+#   hand (workflow_dispatch): the workspace on Linux and natively on Windows. It runs what
 #   `cargo xtask ci` runs, split into parallel jobs (2026-11-14; as one job per platform it took
 #   52 min on Linux and 104 min on Windows on PR #99):
-#   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, layers and the
-#     patch guard (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
+#   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, and layers
+#     (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
 #   - every test with all features, the slow set included, through cargo-nextest in three shards:
 #     ecad-bench's tests except the slow translation test (its tier equivalence tests are the
 #     longest), and the rest, with the translation test, split in two;
@@ -22,8 +21,7 @@
 #   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
 #     the slow tests except those that only compute in memory, which run on Linux
 #     (`ci-windows` in ecad/.config/nextest.toml names them and says why; owner, 2026-11-14).
-#     fmt, layers and the patch guard give the same result on any host, so they run on
-#     Linux only;
+#     fmt and layers give the same result on any host, so they run on Linux only;
 #   - the large-tier load bench (`cargo xtask bench --tier large`), on pull requests into main and
 #     by hand; its results are kept as an artifact.
 # Every action is pinned to a commit hash (the tag in the comment); Dependabot proposes updates
@@ -105,86 +103,8 @@ jobs:
         working-directory: ecad
         run: cargo test --workspace --all-features --no-run
 
-  # CADCraft's web app must still build after our seam edits (UPSTREAM-PATCHES.md: engine, fonts,
-  # io, ui-egui, all of which cadcraft-web depends on), so a change here can't break it before it
-  # goes upstream. A wasm32 `cargo check` of cadcraft-web compiles exactly those crates as the web
-  # app does. Pull requests only (owner, 2026-11-22).
-  cadcraft-wasm:
-    name: CADCraft web app builds for wasm32 (our seam edits)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          targets: wasm32-unknown-unknown
-      # No cache: a pull request's copy is visible to that pull request alone and fills the store
-      # (owner, 2026-11-14), and no push runs this job to write one, so every run starts cold.
-      - name: cargo check --target wasm32-unknown-unknown -p cadcraft-web
-        # Upstream's own wasm check (`cargo xtask wasm`) does not deny warnings, and upstream's
-        # canvas/rebuild.rs has wasm-only dead code; any compile error still fails the job.
-        env:
-          RUSTFLAGS: ""
-        run: cargo check --target wasm32-unknown-unknown -p cadcraft-web
-
-  fmt:
-    name: Format
-    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
-    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: rustfmt
-      - run: cargo fmt --all --check
-
-  test:
-    name: Clippy and tests
-    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
-    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      # The packages CADCraft's own CI installs (upstream ci.yml, 0.15.1); mesa-vulkan-drivers gives
-      # the UI tests a software GPU for their wgpu rendering.
-      - name: Install windowing, font and GPU libraries for the desktop app and its tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers libgl1-mesa-dev
-      # Mirrors upstream CADCraft's CI (craft-common-actions gate.yml, called with
-      # craft-fonts-ref in upstream ci.yml at v0.15.1): its tests build with craft-fonts embedded,
-      # and some need its CJK glyphs. Bump the pin with each upstream sync. ECAD jobs build
-      # without craft-fonts, as ECAD code and tests must work without it.
-      - name: Check out craft-fonts
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: storytold/craft-fonts
-          ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-          path: craft-fonts
-          persist-credentials: false
-      - name: Build with craft-fonts
-        run: |
-          echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/craft-fonts" >> "$GITHUB_ENV"
-          echo "CRAFT_FONTS_REQUIRED=1" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Tests
-        run: cargo test --workspace
-
   ecad-lint:
-    name: ECAD lint (fmt, clippy, layers, patch guard)
+    name: ECAD lint (fmt, clippy, layers)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -193,8 +113,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # The upstream patch guard diffs against the incorporated CADCraft commit.
-          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: rustfmt, clippy
@@ -202,7 +120,7 @@ jobs:
         with:
           workspaces: ecad
           shared-key: ecad-lint
-      - name: fmt, clippy, layers, patch guard
+      - name: fmt, clippy, layers
         working-directory: ecad
         run: cargo xtask lint
 

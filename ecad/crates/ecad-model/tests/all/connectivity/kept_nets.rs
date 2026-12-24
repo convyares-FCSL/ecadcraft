@@ -45,7 +45,8 @@ const SYMBOLS: [(DefinitionId, &[&[&str]]); 10] = [
 ];
 
 fn definition(bridges: &[&[&str]]) -> Definition {
-    let point = |k: &str| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: Pt::new(0.0, 0.0), accepts: Default::default() };
+    let point =
+        |k: &str| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: Pt::new(0.0, 0.0), accepts: Default::default(), polarity: None };
     Definition {
         connection_points: ["1", "2", "3"].map(point).to_vec(),
         bridges: bridges.iter().map(|g| g.iter().map(|k| k.parse().unwrap()).collect()).collect(),
@@ -59,6 +60,7 @@ fn point(owner: impl Into<ecad_model::ConnectionPointOwner>, key: Option<&str>, 
         label: label.map(|l| l.parse().unwrap()),
         key: key.map(|k| k.parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     }

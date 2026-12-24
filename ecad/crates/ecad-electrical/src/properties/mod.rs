@@ -288,7 +288,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
 /// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
 fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
     crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.code, e.description.unwrap_or_default())).unzip())
+        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.designation, e.description.unwrap_or_default())).unzip())
         .unwrap_or_default()
 }
 
@@ -740,6 +740,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
     use crate::references::devices;
     let offered = devices::parse::contacts_of(doc, c).map(|s| s.to_string()).unwrap_or_default();
     rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
     if dev.head.is_some() {
         let project = doc.settings().contact_mirror.word();

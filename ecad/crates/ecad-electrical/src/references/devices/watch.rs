@@ -141,6 +141,7 @@ impl Scope {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Designation { .. }
             | Effect::Project { .. } => {}
         }
         // A frame decides its pages' grids and the free
@@ -186,6 +187,7 @@ impl Scope {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
+            | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

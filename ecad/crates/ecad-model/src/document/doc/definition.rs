@@ -170,6 +170,9 @@ pub enum SymbolDefaultError {
     /// A text value that is too long or holds a hidden character.
     #[error("The symbol's {which}: {error}.")]
     Text { which: &'static str, error: crate::naming::text::TextError },
+    /// A `has_polarity` that is neither yes nor no.
+    #[error("A symbol's has_polarity is yes or no.")]
+    HasPolarity,
     /// A `family` that is none of the families' words.
     #[error("A symbol's family is one of: {}.", <SymbolFamily as crate::naming::words::Word>::WORDS.join(", "))]
     Family,
@@ -201,11 +204,12 @@ pub enum SymbolDefault {
     Join,
     Aliases,
     Family,
+    HasPolarity,
 }
 
 impl SymbolDefault {
     /// Every default, in the order a symbol lists them.
-    pub const ALL: [SymbolDefault; 7] = [
+    pub const ALL: [SymbolDefault; 8] = [
         SymbolDefault::Key,
         SymbolDefault::Prefix,
         SymbolDefault::Description,
@@ -213,6 +217,7 @@ impl SymbolDefault {
         SymbolDefault::Join,
         SymbolDefault::Aliases,
         SymbolDefault::Family,
+        SymbolDefault::HasPolarity,
     ];
 
     /// Its name in a command's `defaults` (`prefix`).
@@ -225,6 +230,7 @@ impl SymbolDefault {
             SymbolDefault::Join => "join",
             SymbolDefault::Aliases => "aliases",
             SymbolDefault::Family => "family",
+            SymbolDefault::HasPolarity => "has_polarity",
         }
     }
 
@@ -235,13 +241,16 @@ impl SymbolDefault {
 }
 
 /// A symbol's own default values: typed fields, each left out of
-/// the file when not set. The starters have none.
+/// the file when not set. A starter has none but `has_polarity`.
 ///
 /// # Semantics
 /// - `key` names a project symbol; `prefix` is a new device's tag prefix; `description` and
 ///   `rating` are a new device's texts (the rating read against the definition's device type when
 ///   the symbol is saved); `join` says whether a placed copy is a device of its own or a part of a
 ///   named one; `aliases` are search words; `family` groups symbols in the library.
+/// - `has_polarity` says that a device of the symbol works one way round only, so Checks reports one whose + and - are
+///   swapped; a device may say otherwise ([`Device::has_polarity`](crate::Device)). Which point is + and which is - is
+///   each point's ([`ConnectionPointDef`]).
 /// - Text values are kept trimmed and never empty: [`SymbolDefaults::set`] clears a value given as
 ///   blank. Lengths and shapes are the symbol command's rules.
 ///
@@ -278,6 +287,8 @@ pub struct SymbolDefaults {
     pub aliases: Vec<Text<200>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<SymbolFamily>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_polarity: bool,
 }
 
 impl SymbolDefaults {
@@ -296,6 +307,7 @@ impl SymbolDefaults {
             SymbolDefault::Join => self.join.map(|j| j.word().to_string()),
             SymbolDefault::Aliases => (!self.aliases.is_empty()).then(|| self.aliases.iter().map(Text::as_str).collect::<Vec<_>>().join(", ")),
             SymbolDefault::Family => self.family.map(|f| crate::naming::words::Word::word(f).to_string()),
+            SymbolDefault::HasPolarity => self.has_polarity.then(|| crate::naming::words::flag_word(true).to_string()),
         }
     }
 
@@ -333,6 +345,9 @@ impl SymbolDefaults {
                 self.family =
                     if v.is_empty() { None } else { Some(<SymbolFamily as crate::naming::words::Word>::parse(v).ok_or(SymbolDefaultError::Family)?) };
             }
+            SymbolDefault::HasPolarity => {
+                self.has_polarity = !v.is_empty() && crate::naming::words::flag(v).ok_or(SymbolDefaultError::HasPolarity)?;
+            }
         }
         Ok(())
     }
@@ -361,8 +376,7 @@ pub struct Definition {
     /// anchors are catalogue code; left out of the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<TextSlot>,
-    /// The symbol's own default values. Empty for the starters;
-    /// left out of the file when empty.
+    /// The symbol's own default values; left out of the file when empty.
     #[serde(default, skip_serializing_if = "SymbolDefaults::is_empty")]
     pub defaults: SymbolDefaults,
     /// The origin of the definition an edited copy came from. Never followed by

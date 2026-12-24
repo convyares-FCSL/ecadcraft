@@ -263,7 +263,13 @@ pub fn device_text(d: DeviceId) -> String {
     id_text("cmp", &d.hex())
 }
 
-fn item_text(i: PanelItemId) -> String {
+/// The panel item id a file's `pni-…` names; `None` when it is not one.
+pub fn item_id(text: &str) -> Option<PanelItemId> {
+    text.strip_prefix("pni-").and_then(PanelItemId::parse)
+}
+
+/// Panel item `i`'s id in an exchange file (`pni-…`).
+pub fn item_text(i: PanelItemId) -> String {
     id_text("pni", &i.hex())
 }
 
@@ -320,7 +326,7 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
 pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(CmdError::refused("No such enclosure."))?;
     let location = doc.project().locations.iter().find(|l| l.id == enc.location);
-    let code = location.map_or_else(|| "?".to_string(), |l| l.code.as_str().to_string());
+    let code = doc.project().location_designation(enc.location).unwrap_or_else(|| "?".to_string());
     let mut ids: Vec<(DeviceId, Option<String>)> = doc
         .devices()
         .iter()

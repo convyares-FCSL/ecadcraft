@@ -538,8 +538,10 @@ impl Command for Deleteunderlay {
 /// What a drawing from 3D shows and its status (`{underlay | page}`). Records nothing.
 ///
 /// The status is `current`, `changed` (its file differs from the kept copy), `missing` (its file is gone),
-/// `out of date` (the panel changed since the map was built), `unknown devices`, `no device map` or `from data`.
-/// `changes` lists what differs since the map was built, by tag.
+/// `out of date` (the panel changed since the map was built), `differs` (devices changed in 3D only),
+/// `unknown devices`, `no device map` or `from data`.
+/// `changes` lists what differs between the 3D and the panel now, by tag: added, removed, another tag, moved, resized
+/// or another part, here since the export or `in 3D`. A length within 0.5 mm is the same.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UnderlayinfoParams {
@@ -582,6 +584,7 @@ pub struct UnderlayinfoReply {
     pub devices: Vec<MapDeviceInfo>,
     /// Shapes the DXF holds that are not drawn, in words (`412 hatches`).
     pub skipped: String,
+    /// What differs between the 3D and the panel now, one line each (`-K01 moved from rail 1 to rail 2`).
     pub changes: Vec<String>,
 }
 impl Reply for UnderlayinfoReply {}
@@ -622,7 +625,7 @@ pub fn status_of(p: &Project, u: &Underlay) -> rules::Status {
 }
 
 /// The status of underlay `u` now and what changed since its map was built, from one export.
-pub fn status_and_changes_of(p: &Project, u: &Underlay) -> (rules::Status, Vec<String>) {
+pub fn status_and_changes_of(p: &Project, u: &Underlay) -> (rules::Status, Vec<rules::Change>) {
     rules::status_and_changes(p.ledger.document(), u, on_disk(p, u))
 }
 
@@ -667,7 +670,7 @@ impl Command for Underlayinfo {
                 built_from: u.map.as_ref().map(|m| m.built_from.hex()),
                 devices,
                 skipped,
-                changes: rules::changes(doc, &u),
+                changes: rules::changes(doc, &u).iter().map(|c| c.said.english()).collect(),
             })
         })
     }

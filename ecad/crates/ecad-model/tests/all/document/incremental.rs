@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use ecad_model::{
-    Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, Device, Document, End, Folder, Form, IdAllocator, Item, ItemKind,
-    Layer, LayerId, Ledger, LengthUnit, ModelError, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation,
-    StandardHeader, Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Touched, Wire,
+    Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Document, End, Folder, Form, IdAllocator,
+    Item, ItemKind, Layer, LayerId, Ledger, LengthUnit, ModelError, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt,
+    Representation, StandardHeader, Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Touched, Wire,
 };
 
 /// Every `Op` variant's name, read from `Op` itself: serde's derived `Deserialize`
@@ -103,7 +103,7 @@ pub(crate) struct Base {
     /// A loose part.
     loose: ecad_model::LoosePartId,
     loose_v: ecad_model::objects::loose_part::LoosePart,
-    /// The project's lists: one location, with an enclosure.
+    /// The project's trees: one location, with an enclosure, and one function.
     project_v: ecad_model::Project,
     enclosure: ecad_model::EnclosureId,
     enclosure_v: ecad_model::Enclosure,
@@ -174,7 +174,13 @@ pub(crate) fn base() -> Base {
         name: "K".parse().unwrap(),
         origin: None,
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
-        connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
+        connection_points: vec![ConnectionPointDef {
+            key: "1".parse().unwrap(),
+            label: None,
+            at: Pt::new(0.0, 2.0),
+            accepts: Default::default(),
+            polarity: None,
+        }],
         ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
@@ -186,6 +192,7 @@ pub(crate) fn base() -> Base {
         label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -196,6 +203,7 @@ pub(crate) fn base() -> Base {
         label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -252,6 +260,7 @@ pub(crate) fn base() -> Base {
     let location: ecad_model::LocationId = ids.fresh();
     let project_v = ecad_model::Project {
         locations: vec![ecad_model::Location::new(location, ecad_model::ListCode::new("+CP0").unwrap())],
+        functions: vec![ecad_model::Function::new(ids.fresh(), ecad_model::ListCode::new("=F0").unwrap())],
         ..ecad_model::Project::default()
     };
     let enclosure_id: ecad_model::EnclosureId = ids.fresh();
@@ -287,7 +296,8 @@ pub(crate) fn base() -> Base {
                 Op::AddDeviceLink { id: link, link: link_v },
                 Op::CreateAid { id: aid, aid: aid_v.clone() },
                 Op::CreateLoosePart { id: loose, part: loose_v.clone() },
-                Op::ModifyProject { before: ecad_model::Project::default(), after: project_v.clone() },
+                Op::AddDesignation(DesignationEntry::Location(project_v.locations[0].clone())),
+                Op::AddDesignation(DesignationEntry::Function(project_v.functions[0].clone())),
                 Op::CreateEnclosure { id: enclosure_id, enclosure: enclosure_v.clone() },
                 Op::CreatePanelItem { id: rail_id, item: rail_v.clone() },
                 Op::CreateUnderlay { id: underlay_id, underlay: Box::new(underlay_v.clone()) },
@@ -388,6 +398,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -458,7 +469,17 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
         Op::SetBomOrder { row: order_row(b.comp), before: None, after: Some(order()) },
-        Op::ModifyProject { before: b.project_v.clone(), after: lists(b) },
+        Op::ModifyProject { before: b.project_v.clone(), after: with_default(b) },
+        // A location added under the one there, one that nothing refers to taken out, and one renamed.
+        Op::AddDesignation(DesignationEntry::Location(under(b))),
+        Op::RemoveDesignation(DesignationEntry::Function(b.project_v.functions[0].clone())),
+        Op::ModifyDesignation {
+            before: DesignationEntry::Location(b.project_v.locations[0].clone()),
+            after: DesignationEntry::Location(ecad_model::Location {
+                code: ecad_model::ListCode::new("+CP9").unwrap(),
+                ..b.project_v.locations[0].clone()
+            }),
+        },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
         Op::CreateAid { id: b.ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None } },
@@ -504,12 +525,15 @@ fn finding(d: ecad_model::DeviceId) -> ecad_model::objects::checks::Finding {
     Finding::new(CheckKind::LoadShorted, [About::Device(d)], ["A1".to_string()])
 }
 
-/// The base project with one location more.
-fn lists(b: &mut Base) -> ecad_model::Project {
-    let entry = ecad_model::Location::new(b.ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap());
-    let mut p = b.project_v.clone();
-    p.locations.push(entry);
-    p
+/// The base project with a default location.
+fn with_default(b: &Base) -> ecad_model::Project {
+    ecad_model::Project { location: Some(b.project_v.locations[0].id), ..b.project_v.clone() }
+}
+
+/// A new location under the base project's own.
+fn under(b: &mut Base) -> ecad_model::Location {
+    let parent = Some(b.project_v.locations[0].id);
+    ecad_model::Location { parent, ..ecad_model::Location::new(b.ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap()) }
 }
 
 /// Ops of every type whose preconditions fail on the base document, several of them only after
@@ -627,7 +651,19 @@ fn failing(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
         Op::SetBomOrder { row: order_row(b.comp), before: Some(order()), after: None },
-        Op::ModifyProject { before: lists(b), after: ecad_model::Project::default() },
+        Op::ModifyProject { before: with_default(b), after: b.project_v.clone() },
+        // The trees change by their own ops only.
+        Op::ModifyProject { before: b.project_v.clone(), after: ecad_model::Project::default() },
+        // An entry that is there already, one that is not, and one not as recorded.
+        Op::AddDesignation(DesignationEntry::Location(b.project_v.locations[0].clone())),
+        Op::RemoveDesignation(DesignationEntry::Location(under(b))),
+        Op::ModifyDesignation {
+            before: DesignationEntry::Location(ecad_model::Location {
+                code: ecad_model::ListCode::new("+CP9").unwrap(),
+                ..b.project_v.locations[0].clone()
+            }),
+            after: DesignationEntry::Location(b.project_v.locations[0].clone()),
+        },
         // The same link again; a link that is not there.
         Op::AddDeviceLink { id: b.ids.fresh(), link: b.link_v },
         Op::RemoveDeviceLink { id: b.ids.fresh(), link: b.link_v },
@@ -761,6 +797,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -1067,7 +1104,7 @@ impl Gen {
 
     fn definition(&mut self) -> Definition {
         let mut connection_points =
-            vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default() }];
+            vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default(), polarity: None }];
         if self.rng.chance(20) {
             let key = if self.rng.chance(50) { "1" } else { "2" };
             connection_points.push(ConnectionPointDef {
@@ -1075,6 +1112,7 @@ impl Gen {
                 label: None,
                 at: Pt::new(0.0, -1.0),
                 accepts: Default::default(),
+                polarity: None,
             });
         }
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };
@@ -1158,6 +1196,7 @@ impl Gen {
                         label: None,
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     },
@@ -1171,6 +1210,7 @@ impl Gen {
                         label: None,
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     }),
@@ -1182,6 +1222,7 @@ impl Gen {
                         label: None,
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     },

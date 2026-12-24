@@ -107,7 +107,7 @@ impl Request for Heat {
 /// Enclosure `e`'s location code.
 pub fn enclosure_code(doc: &Document, e: EnclosureId) -> String {
     let loc = doc.enclosures().get(&e).map(|x| x.location);
-    doc.project().locations.iter().find(|l| Some(l.id) == loc).map_or_else(|| e.hex(), |l| l.code.to_string())
+    loc.and_then(|l| doc.project().location_designation(l)).unwrap_or_else(|| e.hex())
 }
 
 /// The check word of `b`, the warn level a share.

@@ -34,6 +34,7 @@ use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::{Document, ObjectRef, Op, PageId, Pt};
 
+use crate::locations::designations::Aspect;
 use crate::reports::Group;
 use crate::reports::kept::ReportModels;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
@@ -577,8 +578,8 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     let heading = |key: &Option<String>| -> Option<String> {
         let k = key.as_ref()?;
         let described = match pv.group {
-            PageGroup::Location => doc.project().locations.iter().find(|l| l.code.as_str() == k).and_then(|l| lang.described(&l.descriptions)),
-            PageGroup::Function => doc.project().functions.iter().find(|f| f.code.as_str() == k).and_then(|f| lang.described(&f.descriptions)),
+            PageGroup::Location => described(doc, Aspect::Location, k),
+            PageGroup::Function => described(doc, Aspect::Function, k),
             PageGroup::None | PageGroup::Type => None,
         };
         Some(described.map_or_else(|| k.clone(), |d| format!("{k} - {d}")))
@@ -908,18 +909,19 @@ fn wrapped_rows(cells: Vec<String>, widths: &[f64], wraps: &[bool]) -> Vec<TRow>
         .collect()
 }
 
-/// A location value as the lists print it: each location's code, then ` - ` and its description when the location
+/// The description of the location or function shown as `designation`, if it has one.
+fn described(doc: &Document, a: Aspect, designation: &str) -> Option<String> {
+    crate::language::description(doc, a, &crate::locations::designations::find(doc, a, designation)?.key)
+}
+
+/// A location value as the lists print it: each location's full designation, then ` - ` and its description when the location
 /// list has one (`+CP1 - Control panel`); a cable reaching several prints each, comma separated.
 fn described_locations(doc: &Document, value: &str) -> String {
-    let lang = Language::of(doc);
     value
         .split(", ")
-        .map(|code| {
-            let entry = doc.project().locations.iter().find(|l| l.code.as_str().eq_ignore_ascii_case(code));
-            match entry.and_then(|l| lang.described(&l.descriptions)) {
-                Some(d) => format!("{code} - {d}"),
-                None => code.to_string(),
-            }
+        .map(|code| match described(doc, Aspect::Location, code) {
+            Some(d) => format!("{code} - {d}"),
+            None => code.to_string(),
         })
         .collect::<Vec<_>>()
         .join(", ")
