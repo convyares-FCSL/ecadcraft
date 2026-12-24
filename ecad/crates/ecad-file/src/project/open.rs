@@ -169,12 +169,9 @@ pub(super) fn load_branch(
         match r.version(branch, s.kind, &s.name)? {
             Some(v) if v.point.seq == s.seq => match load_snapshot(&r, &v) {
                 Ok((doc, meta)) => {
-                    // Every invariant of the snapshot is checked in debug builds and after a
-                    // crash repair (about 38 ms on the large project, so not on every normal
-                    // release open). Its chunks were checked against their hashes in any case,
-                    // and Verify checks everything on request.
-                    let checked = if cfg!(debug_assertions) || store.repaired() { doc.check() } else { Ok(()) };
-                    match checked {
+                    // Every invariant, at every open: tens of milliseconds on the large project. Whether the
+                    // history gives this snapshot is asked beside the open project (`HistoryCheck`).
+                    match doc.check() {
                         Ok(()) => {
                             loaded = Some((v, doc, meta));
                             snap_ref = Some(s.clone());

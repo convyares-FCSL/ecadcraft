@@ -103,12 +103,14 @@ A project opens read-only, with the reason, when:
 - no writer lock can be taken at all (for example the folder cannot be written); this is not
   reported as another session;
 - the file itself cannot be written (a read-only file, or one you may not change);
-- the file is damaged: it is kept exactly as it is;
+- the file is damaged: it is kept exactly as it is. ECAD checks the file as it opens it, and goes on to check its whole
+  history in the background, so on a large project this can be said some seconds after the project is shown;
 - it holds words this build does not know;
   the message names the word, the setting and where it is.
 
 On a read-only project edits still work in memory. Save asks for another file name, so Save As
-keeps your work in a new file and leaves the original untouched.
+keeps your work in a new file and leaves the original untouched. When it is the history of the file that is damaged, the new
+file holds the drawing as it is, without the history, branches and named versions.
 
 A project does not open at all, and the file is kept as it is, when:
 

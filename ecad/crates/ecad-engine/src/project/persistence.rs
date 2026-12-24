@@ -301,10 +301,12 @@ impl Project {
         let head = self.ledger.head();
         let what = if save_as { "saveas" } else { "write" };
         let target = path.filter(|p| !p.trim().is_empty());
+        let rescued = self.storage.file.history_damaged();
         let r: Result<(Option<String>, Option<String>), ProjectFileError> = match target {
             None if save_as => Err(ecad_file::binding::PathError::Empty.into()),
             None => self.storage.file.save(&mut self.ledger).map(|()| (None, None)).map_err(ProjectFileError::from),
             Some(p) => crate::file::normalize(p).map_err(ProjectFileError::from).and_then(|p| {
+                self.storage.history_check.stop();
                 let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms())?;
                 Ok((
                     Some(p),
@@ -319,6 +321,10 @@ impl Project {
             Ok((new_path, unconfirmed)) => {
                 if let Some(p) = &new_path {
                     self.bind(pg, p);
+                }
+                if rescued && !self.storage.file.history_damaged() {
+                    // The new file's history is one step: undo and every view start from it.
+                    self.adopt_branch(pg, self.ledger.clone(), Default::default()).map_err(|e| ProjectFileError::Other(e.to_string()))?;
                 }
                 match unconfirmed {
                     None => Ok(()),

@@ -290,6 +290,23 @@ impl Binding {
         }
     }
 
+    /// The check of the history the project was opened past ([`crate::project::HistoryCheck`]), if there is any.
+    pub fn history_check(&self) -> Option<crate::project::HistoryCheck> {
+        self.disk.as_ref()?.project().history_check()
+    }
+
+    /// Write nothing more to the file: its history is damaged ([`crate::disk::DiskProject::refuse_damaged_history`]).
+    pub fn refuse_damaged_history(&mut self) {
+        if let Some(d) = self.disk.as_mut() {
+            d.refuse_damaged_history();
+        }
+    }
+
+    /// Whether the history of the file was found damaged; Save As then leaves it out.
+    pub fn history_damaged(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.history_damaged())
+    }
+
     /// Where the file stands.
     pub fn status(&self) -> FileStatus {
         let Some(d) = &self.disk else { return FileStatus::default() };

@@ -14,6 +14,8 @@ use super::{Change, MemoryStore, Persistence};
 pub struct Storage {
     /// The writes that put the work in the file by themselves. First, so that it is dropped before the file's lock.
     pub(super) autosave: super::autosave::Autosave,
+    /// The check of the file's history beside the open project; before the file for the same reason.
+    pub(super) history_check: super::history_check::Running,
     /// The test-only project file in memory (`Persistence::TestStore`).
     pub store: MemoryStore,
     /// The project's file on disk (`Persistence::File`).

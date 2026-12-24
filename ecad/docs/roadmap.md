@@ -135,7 +135,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
-| FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
+| FIL-7 W | A loaded project is checked in the released app too: the drawing as it opens, the history just after | Built | Design |
 | FIL-10 W | Locations inside locations (site, room, cabinet) and functions as trees, with move and merge ([brief](briefs/structure-tree-design.md)) | Partly: Model, ops and commands built, and how a tag shows them. Left: moving and adding under an entry in Devices ▸ Structure, and the reach into panels, the BOM and Checks | Owner |
 | FIL-25 W | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | Built: the tag is gone and the first description is the one shown. Showing the project's language waits for a project language (FIL-15) | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
@@ -151,7 +151,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| CHK-2 | A stored value the app cannot read is shown as a check, not quietly replaced | Partly: ratings, cables and power | Design |
+| CHK-2 W | A stored value the app cannot read is shown as a check, not quietly replaced | Built | Design |
 | CHK-6 W | + and − recorded on connection points, so a reversed supply is caught | Built | Owner |
 
 **Panel, power and 3D**

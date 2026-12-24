@@ -7,6 +7,9 @@
 //!   write is due it is made here and handed to a thread; a later call takes the outcome. Whatever else needs the
 //!   file first waits for the write under way ([`Project::settle_write`]).
 //! - **The thread never touches the project**: it holds only the rows and the store.
+//! - **A file being checked is not written to.** While its history is checked beside the project
+//!   ([`super::history_check`]) a write that falls due waits for the answer; the journal has the changes. What must be
+//!   in the file at once (a close, Save As, a release, a branch) does not wait.
 //! - **Nothing is given up.** A write that fails leaves the changes in the journal and is tried again after
 //!   [`RETRY_AFTER`].
 
@@ -81,8 +84,10 @@ impl Project {
     /// Write the file when it is due, and take the outcome of the write under way. Returns when to call again;
     /// `None` when nothing waits.
     pub(crate) fn autosave(&mut self, pg: &mut Pages<'_>, now: Instant) -> Option<Duration> {
+        self.take_history_check(pg);
+        let checking = self.storage.history_check.running().then_some(LOOK_AGAIN);
         if !self.writes_itself() {
-            return None;
+            return checking;
         }
         self.journal_tend();
         if let Some(j) = self.storage.autosave.job.take_if(|j| j.is_finished()) {
@@ -100,7 +105,7 @@ impl Project {
         }
         if !waits {
             a.first = None;
-            return None;
+            return checking;
         }
         let first = *a.first.get_or_insert(now);
         let due = match &a.trouble {
@@ -109,6 +114,9 @@ impl Project {
         };
         if now < due {
             return Some(due.saturating_duration_since(now));
+        }
+        if checking.is_some() {
+            return checking;
         }
         self.start_write(pg, now);
         Some(LOOK_AGAIN)

@@ -110,12 +110,24 @@ impl ProjectHandle {
         }
     }
 
+    /// Wait until the opened file's history is checked, at most `timeout` (tests; the app never waits).
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn settle_history_check(&self, s: &mut Session, timeout: std::time::Duration) -> Result<(), ProjectError> {
+        self.lock(s)?.settle_history_check(&mut Pages(s), timeout);
+        Ok(())
+    }
+
     /// Start writing what the file does not have, without waiting for it (after each agent call).
     pub fn start_write(&self, s: &mut Session) {
         if let Ok(mut p) = self.lock(s) {
             let pg = &mut Pages(s);
             p.settle_write(pg);
-            p.start_write(pg, std::time::Instant::now());
+            p.take_history_check(pg);
+            if !p.checking_history() {
+                p.start_write(pg, std::time::Instant::now());
+            }
         }
     }
 

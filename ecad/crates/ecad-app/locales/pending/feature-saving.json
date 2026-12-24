@@ -21,7 +21,18 @@
     "shell.status_bar.not_in_the_file_yet_why": "Your changes are kept, but not in the file yet; ECAD tries again. Why: {why}.",
     "settings.later.how_your_work_is_kept": "How your work is saved",
     "history.panel.back_to_the_start_of_this_session": "Back to the start of this session",
-    "history.panel.a_new_step_that_undo_takes_back": "Puts the project back as it was when you opened it. It is a new step, so Undo takes it back."
+    "history.panel.a_new_step_that_undo_takes_back": "Puts the project back as it was when you opened it. It is a new step, so Undo takes it back.",
+    "checks.kind.value_unread": "Stored value ECAD cannot use",
+    "checks.which.whose_what_value_is_not_a_value_ecad_reads_so_it_is_not": "{whose}: {what} {value} is not a value ECAD reads, so it is not used.",
+    "checks.which.whose_what_value_is_not_a_value_ecad_reads_used_is_used": "{whose}: {what} {value} is not a value ECAD reads; {used} is used.",
+    "checks.which.whose_its_aspect_is_no_longer_in_the_list": "{whose}: its {aspect} is no longer in the list",
+    "checks.which.whose_was_given_a_potential_no_longer_in_the_list": "{whose} was given a potential that is no longer in the project's list, so it is not used.",
+    "checks.which.whose_is_part_of_a_busbar_not_in_the_project": "{whose} is part of a busbar that is not in the project, so it has no wire number and is not counted with the wires.",
+    "checks.which.wire_wire": "Wire {wire}",
+    "checks.word.a_line": "A line",
+    "checks.word.an_enclosure": "An enclosure",
+    "checks.word.a_loose_part": "A loose part",
+    "checks.word.company_standard": "Company standard"
   },
   "fr": {
     "shell.files.line_its_file_is_path": "{line} Son fichier est {path}.",
@@ -45,7 +56,18 @@
     "shell.status_bar.not_in_the_file_yet_why": "Vos modifications sont conservées, mais pas encore dans le fichier ; ECAD réessaie. Cause : {why}.",
     "settings.later.how_your_work_is_kept": "État de l'enregistrement",
     "history.panel.back_to_the_start_of_this_session": "Revenir au début de cette session",
-    "history.panel.a_new_step_that_undo_takes_back": "Remet le projet comme il était à l'ouverture. C'est une nouvelle étape : Annuler revient dessus."
+    "history.panel.a_new_step_that_undo_takes_back": "Remet le projet comme il était à l'ouverture. C'est une nouvelle étape : Annuler revient dessus.",
+    "checks.kind.value_unread": "Valeur enregistrée qu'ECAD ne peut pas utiliser",
+    "checks.which.whose_what_value_is_not_a_value_ecad_reads_so_it_is_not": "{whose} : {what} {value} n'est pas une valeur qu'ECAD sait lire ; elle n'est pas utilisée.",
+    "checks.which.whose_what_value_is_not_a_value_ecad_reads_used_is_used": "{whose} : {what} {value} n'est pas une valeur qu'ECAD sait lire ; {used} est utilisé.",
+    "checks.which.whose_its_aspect_is_no_longer_in_the_list": "{whose} : {aspect} n'est plus dans la liste",
+    "checks.which.whose_was_given_a_potential_no_longer_in_the_list": "{whose} a reçu un potentiel qui n'est plus dans la liste du projet ; il n'est pas utilisé.",
+    "checks.which.whose_is_part_of_a_busbar_not_in_the_project": "{whose} fait partie d'un jeu de barres absent du projet ; il n'a donc pas de numéro de fil et n'est pas compté avec les fils.",
+    "checks.which.wire_wire": "Fil {wire}",
+    "checks.word.a_line": "Une ligne",
+    "checks.word.an_enclosure": "Une armoire",
+    "checks.word.a_loose_part": "Une pièce sans appareil",
+    "checks.word.company_standard": "Standard de l'entreprise"
   },
   "de": {
     "shell.files.line_its_file_is_path": "{line} Seine Datei ist {path}.",
@@ -69,6 +91,17 @@
     "shell.status_bar.not_in_the_file_yet_why": "Ihre Änderungen sind gesichert, aber noch nicht in der Datei; ECAD versucht es erneut. Grund: {why}.",
     "settings.later.how_your_work_is_kept": "Speicherstand anzeigen",
     "history.panel.back_to_the_start_of_this_session": "Zurück zum Beginn dieser Sitzung",
-    "history.panel.a_new_step_that_undo_takes_back": "Stellt das Projekt so wieder her, wie Sie es geöffnet haben. Das ist ein neuer Schritt, den Rückgängig zurücknimmt."
+    "history.panel.a_new_step_that_undo_takes_back": "Stellt das Projekt so wieder her, wie Sie es geöffnet haben. Das ist ein neuer Schritt, den Rückgängig zurücknimmt.",
+    "checks.kind.value_unread": "Gespeicherter Wert, den ECAD nicht verwenden kann",
+    "checks.which.whose_what_value_is_not_a_value_ecad_reads_so_it_is_not": "{whose}: {what} {value} ist kein Wert, den ECAD lesen kann, und wird nicht verwendet.",
+    "checks.which.whose_what_value_is_not_a_value_ecad_reads_used_is_used": "{whose}: {what} {value} ist kein Wert, den ECAD lesen kann; verwendet wird {used}.",
+    "checks.which.whose_its_aspect_is_no_longer_in_the_list": "{whose}: {aspect} steht nicht mehr in der Liste",
+    "checks.which.whose_was_given_a_potential_no_longer_in_the_list": "{whose} hat ein Potenzial erhalten, das nicht mehr in der Liste des Projekts steht und nicht verwendet wird.",
+    "checks.which.whose_is_part_of_a_busbar_not_in_the_project": "{whose} gehört zu einer Sammelschiene, die nicht im Projekt ist, und hat daher keine Drahtnummer und wird nicht bei den Drähten gezählt.",
+    "checks.which.wire_wire": "Draht {wire}",
+    "checks.word.a_line": "Eine Linie",
+    "checks.word.an_enclosure": "Ein Schaltschrank",
+    "checks.word.a_loose_part": "Ein loses Teil",
+    "checks.word.company_standard": "Firmenstandard"
   }
 }

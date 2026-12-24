@@ -4,13 +4,15 @@
 //!   (the whole active snapshot) and the transactions after it, each checked against its chain value and
 //!   replayed with every check. It never reads other
 //!   branches, older versions, transactions before the snapshot, or assets. Older transactions are
-//!   read on demand through [`StoreHistory`] (undo past the snapshot, `state_at`).
+//!   read on demand through [`StoreHistory`] (undo past the snapshot, `state_at`), and once more beside the open
+//!   project by [`HistoryCheck`].
 //! - **Save** writes the pending transactions, the snapshots of any versions they name and of an
 //!   automatic snapshot every `cache.every` transactions, the branch head and `meta` in one redb
 //!   write transaction. Chunks are built incrementally from the last snapshot ([`crate::chunks::Dirty`]).
 //!   Nothing stored is read back to check it; its cost follows what is written.
 
 mod branches;
+mod history_check;
 mod lineage;
 mod open;
 mod report;
@@ -30,6 +32,7 @@ use ecad_model::naming::tag::HighWater;
 use lineage::StackState;
 
 pub use branches::check_branch_name;
+pub use history_check::HistoryCheck;
 pub use lineage::{Line, StoreHistory, line_state, lineage};
 pub(crate) use lineage::{Lineage, decode_row};
 pub use open::project_id;
@@ -199,6 +202,12 @@ impl Project {
     /// Make the project read-only (another session holds the file's lock).
     pub(crate) fn set_read_only(&mut self, why: String) {
         self.read_only = Some(why);
+    }
+
+    /// Make the file read-only for the rest of the session, whichever branch is shown: its history is damaged.
+    pub(crate) fn refuse_writes(&mut self, why: String) {
+        self.file_read_only.get_or_insert_with(|| why.clone());
+        self.read_only.get_or_insert(why);
     }
 
     /// When the file was created (informational).

@@ -365,6 +365,9 @@ check_kinds! {
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
     /// An object's style choice names no style (drawn with the next level's).
     StyleUnknown = "style-unknown", Pages, Info, "Style not found; drawn without it";
+    /// A value the project holds that ECAD cannot use: text it does not read, a number past its limits, a potential or a
+    /// busbar that is gone. What is used instead is the next value down.
+    ValueUnread = "value-unread", Pages, Warning, "Stored value ECAD cannot use";
     /// Style records past the bounds, ignored.
     StyleLimits = "style-limits", Pages, Info, "Style records past the limits are ignored";
     /// A wire's own category names no category (drawn without one).
