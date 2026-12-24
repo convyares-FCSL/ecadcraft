@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 fn every_list_names_a_bridge_and_never_calls_a_jumper_bar_one() {
     let (_tmp, mut h, s) = strip("joins-words", &[""; 4], &["1-2"]);
     bridge(&mut h, s, &[[(3, 1), (4, 1)]]);
-    for (what, cells) in lists(&mut h, s, "jumper_bars").into_iter().filter(|(what, _)| *what != "the CSV") {
+    for (what, cells) in lists(&mut h, s, "Jumper bars").into_iter().filter(|(what, _)| *what != "the CSV") {
         let named: Vec<bool> = cells.iter().map(|c| c.to_lowercase().contains("bridge")).collect();
         assert_eq!(named, [false, false, true, true], "{what}: {cells:?}");
     }

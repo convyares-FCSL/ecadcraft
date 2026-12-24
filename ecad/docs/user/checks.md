@@ -46,8 +46,8 @@ Each field may also be given the name it is shown by (a company may call Supplie
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
 Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
-wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour, Potential and Wire
+type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
 Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
 and Gland, and a rail's or trunking run's Manufacturer, Manufacturer Part No,

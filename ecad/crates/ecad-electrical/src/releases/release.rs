@@ -258,7 +258,7 @@ pub struct Slot {
 }
 
 fn bom(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.bom_table(crate::reports::Group::Location))
+    Some(o.bom_table_with(crate::reports::Group::Location, o.view.clone(), true))
 }
 fn wires(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     Some(o.wire_table())

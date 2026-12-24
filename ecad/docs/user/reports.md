@@ -153,7 +153,8 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 **Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
-CSV has a `Unit` column after `Qty` (`each`, `m` or `pack of 10`), a `Line` column when lines are nested, and
+CSV has a `Function` column (the functions of the devices in the row), a `Unit` column after `Qty` (`each`, `m` or
+`pack of 10`), a `Pack size` column (the pieces in one pack; empty when it is not sold in packs), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
 **Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
@@ -199,10 +200,10 @@ known and says how many cables it leaves out (`90 + 2 without length`; `2 withou
 each such cable is a Checks row of its own (**Cable with no length**).
 
 **Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
-of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Device type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, part number and
-location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
+of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its **Device type** (what the fuse insert is: its part line's description, else the device's description), its **Rating**, **Manufacturer**,
+**Manufacturer Part No** and location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
 single fuse or fuse terminal, `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` on a bank's output
-(null clears it). A bank output may have a designation of its own, `setprop {"device": "-FB01", "key": "mark.1", "value": "F01"}`, which the list shows after the bank's tag (`-FB01 F01`). A bank output's Type and part are its insert's: the part line whose `for` names it (blank when none does). Location prints its code and description (`+CP9 - Control Panel`). The device's description is never read for Description. When nothing is typed, the
+(null clears it). A bank output may have a designation of its own, `setprop {"device": "-FB01", "key": "mark.1", "value": "F01"}`, which the list shows after the bank's tag (`-FB01 F01`). A bank output's Device type and part are its insert's: the part line whose `for` names it (blank when none does). Location prints its code and description (`+CP9 - Control Panel`). The device's description is never read for Description. When nothing is typed, the
 cell shows the devices the fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty
 when the wiring reaches none.
 
