@@ -54,6 +54,8 @@ pub struct Info {
     pub card: Option<DeviceId>,
     pub tag: String,
     pub ty: Option<CardType>,
+    /// The colour of each PLC type.
+    pub colours: super::colours::Colours,
     pub channels: u32,
     /// It is drawn nowhere yet: its type can be any a slot has.
     pub undrawn: bool,
@@ -165,6 +167,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             card: Some(c),
             tag: card.tag.clone(),
             ty: Some(card.ty),
+            colours: super::colours::Colours::of(doc),
             channels: card.channels,
             undrawn: symbols.is_empty(),
             backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::module_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
@@ -359,8 +362,11 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
             let id = format!("{PANEL}.type");
+            let colour = types.get(picked).and_then(|t| info.colours.hue(*t)).map(|h| (h.shown(), None));
             let r = ui
-                .add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("checks.which.field_card_function")).author_id(&id).show(ui))
+                .add_enabled_ui(writable, |ui| {
+                    Select::new(&mut picked, &options, tr!("checks.which.field_card_function")).author_id(&id).swatch(colour).show(ui)
+                })
                 .inner;
             if r.changed()
                 && let Some(to) = types.get(picked)
@@ -433,16 +439,14 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     error_line(ui, st, "safety");
     w::row(ui, tr!("shell.ribbon.node"), |ui| {
         let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
-        let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));
-        let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));
+        // None is the last, known by its place: its word is another one in another language.
+        let none = info.racks.len();
+        let at = info.rack.as_ref().and_then(|r| info.racks.iter().position(|o| o == r)).unwrap_or(none);
         let mut picked = at;
         let id = format!("{PANEL}.rack");
         let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("shell.ribbon.node")).author_id(&id).show(ui)).inner;
-        if r.changed()
-            && picked != at
-            && let Some(to) = options.get(picked)
-        {
-            let rack = Some((*to != NO_RACK).then(|| (*to).to_string()));
+        if r.changed() && picked != at {
+            let rack = Some(info.racks.get(picked).cloned());
             if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
                 lines.push(("rack", l));
             }

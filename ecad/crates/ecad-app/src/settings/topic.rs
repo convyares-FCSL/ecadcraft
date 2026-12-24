@@ -18,7 +18,9 @@
 
 use std::collections::BTreeMap;
 
+use ecad_electrical::defaults::plc::TypeColour;
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+use ecad_model::Word;
 use ecad_model::registry::{Entry, Kind, Level, Source};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -225,7 +227,13 @@ pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
                         Kind::Choice(words) => {
                             let shown: Vec<&str> = words.iter().map(|w| crate::text::label(w)).collect();
                             let mut k = words.iter().position(|w| w.eq_ignore_ascii_case(current)).unwrap_or(usize::MAX);
-                            let r = ui.add_enabled_ui(on, |ui| Select::new(&mut k, &shown, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                            let colour = TypeColour::parse(current)
+                                .filter(|_| words == TypeColour::WORDS)
+                                .and_then(crate::plc::colours::hue_of)
+                                .map(|h| (h.shown(), None));
+                            let r = ui
+                                .add_enabled_ui(on, |ui| Select::new(&mut k, &shown, label).author_id(&id).swatch(colour).width(VALUE_W).show(ui))
+                                .inner;
                             if r.changed()
                                 && let Some(w) = words.get(k)
                             {

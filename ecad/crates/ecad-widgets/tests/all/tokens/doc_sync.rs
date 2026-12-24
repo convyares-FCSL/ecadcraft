@@ -61,6 +61,9 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     for ((name, c), (_, l)) in ecad_widgets::tokens::SLATE.rows().into_iter().zip(ecad_widgets::tokens::LIGHT.rows()) {
         put(name.into(), vec![c.to_token(), l.to_token()]);
     }
+    for h in ecad_widgets::tokens::hue::ALL {
+        put(h.name.into(), vec![h.dark.to_token(), h.light.to_token()]);
+    }
     put("shell.soft".into(), vec![format!("{} %", ecad_widgets::tokens::shell::SOFT_PERCENT)]);
     put("shell.light_soft".into(), vec![format!("{} %", ecad_widgets::tokens::shell::LIGHT_SOFT_PERCENT)]);
     for (name, s) in ui_type::ALL {

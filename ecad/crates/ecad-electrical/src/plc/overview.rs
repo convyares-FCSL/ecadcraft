@@ -56,6 +56,8 @@ pub enum TileKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tile {
     pub kind: TileKind,
+    /// Its PLC type; none for a free slot.
+    pub ty: Option<CardType>,
     /// Its slot (none for the rack tile and a card in no rack).
     pub slot: Option<u32>,
     /// `Slot 2`, [`HEAD`], `No rack`.
@@ -267,6 +269,7 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
     let (checks, checked) = checks_of(plc, card.id);
     Tile {
         kind: TileKind::Card(card.id),
+        ty: Some(card.ty),
         slot: card.slot.filter(|_| matches!(card.rack, RackRef::Rack(_))),
         head,
         tag: card.tag.clone(),
@@ -288,6 +291,7 @@ pub fn card_tile(doc: &Document, plc: &Plc, card: &CardData, head: String) -> Ti
 fn free_tile(slot: u32) -> Tile {
     Tile {
         kind: TileKind::Free,
+        ty: None,
         slot: Some(slot),
         head: format!("Slot {slot}"),
         tag: "Free".into(),
@@ -357,6 +361,7 @@ pub(crate) fn tile_count(plc: &Plc, rack: &RackData) -> usize {
 pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
     let mut out = vec![Tile {
         kind: TileKind::Rack(rack.id),
+        ty: Some(rack.ty),
         slot: None,
         head: HEAD.into(),
         tag: rack.tag.clone(),

@@ -336,7 +336,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | --- | --- | --- | --- |
 | PLC-1 | Several networks on one node, each with its address | One | Owner |
 | PLC-2 | A slot with its own network and address, the devices on that network being nodes | Not built | Owner |
-| PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
+| PLC-3 | A channel marked not used, with a default text, that quiets its checks | The tick is greyed: the file has no place for it. It needs a stored `not used` on the channel, so with the format | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the slot's own tag | Owner |
 | PLC-18 | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Partly: everything a person reads says so; the names and keys do not | Owner |
 | PLC-20 W | A slot added by its PLC type, a node by its CPU or coupler; an undrawn slot's type can change and keeps its channel count; Make its page draws a node | Built | Review |
@@ -352,8 +352,8 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-29 | A node without slots: a drive, a valve block or a networked IO-Link master, with channels and terminals of its own | A node's channels are on its cards only | Owner |
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
 | PLC-35 | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Found by the PLC lane | Use |
-| PLC-36 | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Found by the PLC lane | Use |
-| PLC-37 | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Found by the PLC lane | Use |
+| PLC-36 W | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Built | Use |
+| PLC-37 W | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Built | Use |
 | PLC-31 W | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
 | PLC-32 W | The PLC racks CSV has the PLC type in its Type column, and the description in one of its own | Built | Review |
 | PLC-33 W | A slot stated to be safety-rated in its Properties | Built | Use |
@@ -361,10 +361,11 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |
 | PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly | Owner |
+| PLC-38 | A symbol drawn on an empty sheet can say what it is: a CPU, a coupler or a slot of a PLC type | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | PLC-8 W | A node's slot limit and backplane current set, and checked against its slots | Built | Owner |
-| PLC-9 | A colour for each PLC type, in the PLC settings | Not built | Owner |
+| PLC-9 W | A colour for each PLC type, in the PLC settings | Built | Owner |
 | PLC-10 W | Addresses given to a whole node in one go, and the slot's address style in its panel | Built | Design |
-| PLC-11 | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Four steps; numbering to check | Use |
+| PLC-11 W | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Built | Use |
 | PLC-12 W | Slot tags printed under the slots | Built | Use |
 | PLC-13 | Network: ports, the cables between them, VLANs and zones, address checks, and a topology page made from them | Greyed | Owner |
 | PLC-34 W | A slot's channel count set in its Properties: today it is set when the slot is added by command, or by `setprop` on `plc.channels` | Built | Owner |

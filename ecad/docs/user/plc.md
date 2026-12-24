@@ -14,6 +14,9 @@ Words used here are in the [glossary](../reference/glossary.md). A command's nam
    (`plcim`) makes a remote I/O node of its own, with a coupler head. No page is added by itself:
    while the book has no **PLC nodes** page, the place line says where to add it (**Project ▸ PLC ▸
    Add to project**, see [Pages](pages.md#generated-pages)).
+   To draw a CPU as your part looks, use **Edit symbol** on the built-in one in the Library, label its connection
+   points as the part's terminals are printed (`X1 P1`), and place that symbol: one placement makes the node, with those
+   terminals.
 2. Place a slot's body (search `card`: `plcdi`, `plcdq`, `plcai`, `plcao`, `plcrtd`, `plciol`, `plcps`,
    `plcpm`, `plccm`). ECAD asks **Node** (the node of the last slot placed, else the only node; `None`
    for no node) and **Slot** (the next free one): Enter, Enter takes both. A number already taken is refused
@@ -143,7 +146,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   **Add a slot** on the free slot (or **Add slot** on the ribbon) asks for its PLC type, `DI` to `CM`, and puts a slot
   of that type there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
   channels, or says why it cannot (a power supply has none).
-  A tile shows the slot number, the tag, its description, what it is (`16 outputs, relay`) and one square per
+  A tile has the colour of its PLC type down its left edge, and shows the slot number, the tag, its description, what
+  it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when used, outlined when spare, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
   the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
@@ -241,7 +245,8 @@ past the **Slot limit** is `Slot number its node does not have`. The slots' back
 **Backplane current**: more than the head supplies is an error, and near it a warning, as for any supply
 ([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
 is known`, and Checks says the node is not checked against its load. Only a slot's backplane current counts: what it draws
-from its field supply is a load of that supply.
+from its field supply is a load of that supply. The backplane is not a second source beside that supply: only a slot
+wired to two supplies is a `Load fed by two sources`.
 
 The head of a node's and a slot's Properties shows what Checks says of it, the worst first.
 
@@ -284,6 +289,11 @@ newpage {"generated": "iolist"}
 setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
 setprop {"device": "-A01", "key": "plc.slots", "value": "12"}
 ```
+
+**A colour for each PLC type.** Settings ▸ Content ▸ PLC has **Colour of a DI slot** and one like it for every type:
+`none`, `blue`, `green`, `teal`, `yellow`, `orange`, `brown`, `purple` or `grey` (`setdefault {"key": "plc.di.colour",
+"value": "blue"}`). It marks the slot's tile, the buttons that add a slot, **PLC type** in Properties and the channels
+table, always beside the type's words. It shows on screen only and is never printed.
 
 **A node's or slot's own values.** The project defaults in Settings ▸ Standards ▸ PLC (slots in a node, first
 slot, first input and output byte, first channel, pin layout, bytes per analogue channel or IO-Link port) apply to

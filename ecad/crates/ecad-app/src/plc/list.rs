@@ -29,6 +29,7 @@ use ecad_electrical::plc::commands::tags::{Plcmaketags, PlcmaketagsParams};
 
 /// The row that asks what to add: the start of its buttons' ids (`ecad.plc.add.DQ`).
 const ADD_ROW: &str = "ecad.plc.add";
+use crate::plc::colours::Colours;
 use ecad_electrical::plc::iolist::{self, Row};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::rack::{CardType, HEAD_TYPES, PlcType, SLOT_TYPES};
@@ -48,6 +49,8 @@ pub const CARD: ColumnId = ColumnId(0);
 pub(crate) const RACK: ColumnId = ColumnId(1);
 pub(crate) const SLOT: ColumnId = ColumnId(2);
 pub(crate) const TYPE: ColumnId = ColumnId(3);
+/// The PLC type column: its colour and its code.
+const TYPE_W: f32 = 60.0;
 pub const CHANNEL: ColumnId = ColumnId(4);
 pub const ADDRESS: ColumnId = ColumnId(5);
 pub const PINS: ColumnId = ColumnId(6);
@@ -202,7 +205,7 @@ pub fn columns(all: bool) -> Vec<Column> {
             Column::read(CARD.0, en!("plc.list.card"), Width::Initial(56.0)).groupable(),
             Column::read(RACK.0, en!("shell.ribbon.node"), Width::Initial(56.0)).groupable(),
             Column::read(SLOT.0, en!("plc.slot"), Width::Initial(40.0)),
-            Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(44.0)).groupable(),
+            Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(TYPE_W)).groupable(),
             Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
             Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
             Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
@@ -220,7 +223,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
         Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(44.0)),
+        Column::read(TYPE.0, en!("checks.which.field_card_function"), Width::Initial(TYPE_W)),
         Column::read(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
         Column::read(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
         Column::read(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
@@ -243,6 +246,8 @@ const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
 #[derive(Debug)]
 pub struct IoSource {
     cols: Vec<Column>,
+    /// The colour of each PLC type, as the project sets it.
+    pub(crate) colours: Colours,
     /// The fields the project renamed: the channel columns are headed by those names.
     names: crate::reports::report::Names,
     keys: Vec<IoKey>,
@@ -267,6 +272,7 @@ impl Default for IoSource {
     fn default() -> Self {
         Self {
             cols: columns(true),
+            colours: Colours::default(),
             names: Default::default(),
             keys: Vec::new(),
             rows: HashMap::new(),
@@ -393,7 +399,10 @@ impl TableSource for IoSource {
                 Some((s, _)) => input(signals::safe_words(s)),
                 None => Cell::read("\u{2014}"),
             },
-            TYPE if self.only.is_some() => Cell::read(r.ty),
+            TYPE => match self.colours.of_code(r.ty) {
+                Some(h) => Cell::Colour(vec![h.shown()], r.ty.into()),
+                None => Cell::read(r.ty),
+            },
             DRIVES => {
                 let (d, _) = signals::drives(&r.targets);
                 let go = d.first().is_some_and(|t| t.page.is_some() && t.at.is_some());
@@ -409,7 +418,6 @@ impl TableSource for IoSource {
             CARD => Cell::read(r.card_tag.clone()),
             RACK => Cell::read(r.rack.clone().unwrap_or_default()),
             SLOT => Cell::read(r.slot.map(|s| s.to_string()).unwrap_or_default()),
-            TYPE => Cell::read(r.ty),
             CHANNEL => Cell::read(r.channel.to_string()),
             ADDRESS => input(iolist::address_words(r)),
             PINS => input(iolist::pins_words(&r.pins)),
@@ -473,7 +481,7 @@ pub(crate) enum TileLink {
 }
 
 /// A tile as the strip draws it, and what its links do.
-fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (strip::Tile, Vec<Vec<TileLink>>) {
+fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colours: &Colours) -> (strip::Tile, Vec<Vec<TileLink>>) {
     let name = format!("ecad.plc.tile.{}", t.element());
     let mut lines = Vec::new();
     let mut acts = Vec::new();
@@ -528,6 +536,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         lines: if free { Vec::new() } else { vec![crate::text::label(&t.title).to_string()] },
         // What it is, unless the line above already says just that (a CPU with no description).
         kind: if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) },
+        hue: t.ty.and_then(|ty| colours.hue(ty)),
         marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
         mark_name: format!("{name}.ch."),
         tips,
@@ -864,7 +873,7 @@ impl IoView {
         }
         self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(plc, c))).unwrap_or_default();
         self.numbers = tiles.iter().map(|t| Self::numbers_of(doc, t)).collect();
-        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc)).collect();
+        let made: Vec<_> = tiles.iter().zip(&self.numbers).map(|(t, n)| strip_tile(t, n, self.source.writable, doc, &self.source.colours)).collect();
         self.strip = made.iter().map(|(t, _)| t.clone()).collect();
         self.links = made.into_iter().map(|(_, l)| l).collect();
         self.symbols = tiles.iter().map(|t| symbols_of(doc, t)).collect();
@@ -882,7 +891,7 @@ impl IoView {
         let head = self.tiles.get(i).map(|t| t.head.clone()).unwrap_or_default();
         let t = overview::card_tile(doc, &o.plc, card, head);
         let numbers = Self::numbers_of(doc, &t);
-        let (st, links) = strip_tile(&t, &numbers, self.source.writable, doc);
+        let (st, links) = strip_tile(&t, &numbers, self.source.writable, doc, &self.source.colours);
         if let Some(s) = self.symbols.get_mut(i) {
             *s = symbols_of(doc, &t);
         }
@@ -918,14 +927,22 @@ impl IoView {
     pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels, writable: bool) {
         let cards: Vec<DeviceId> = iolist::cards_in_order(&o.plc).into_iter().map(|c| c.id).collect();
         // A changed display name heads the columns again: read everything again (rare).
-        if self.source.writable != writable || self.source.names != *o.field_names() {
+        let colours = Colours::of(doc);
+        if self.source.writable != writable || self.source.names != *o.field_names() || self.source.colours != colours {
             self.source.writable = writable;
+            self.source.colours = colours;
             self.built = None;
         }
         if self.built != Some((serial, o.build_id)) {
             let only = self.source.only();
-            self.source =
-                IoSource { writable, names: o.field_names().clone(), per_page: self.source.per_page, page: self.source.page, ..IoSource::default() };
+            self.source = IoSource {
+                writable,
+                colours: self.source.colours.clone(),
+                names: o.field_names().clone(),
+                per_page: self.source.per_page,
+                page: self.source.page,
+                ..IoSource::default()
+            };
             for card in iolist::cards_in_order(&o.plc) {
                 self.source.set_card(card.id, iolist::rows_of(doc, &o.plc, card));
             }
@@ -1138,7 +1155,7 @@ impl IoView {
             let Some(t) = self.tiles.get(i) else { continue };
             let now = Self::numbers_of(doc, t);
             if self.numbers.get(i) != Some(&now) {
-                let (st, links) = strip_tile(t, &now, self.source.writable, doc);
+                let (st, links) = strip_tile(t, &now, self.source.writable, doc, &self.source.colours);
                 if let (Some(b), Some(c), Some(d)) = (self.strip.get_mut(i), self.links.get_mut(i), self.numbers.get_mut(i)) {
                     *b = st;
                     *c = links;
@@ -1512,6 +1529,9 @@ impl IoView {
             for t in types {
                 let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
                 ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
+                if let Some(h) = self.source.colours.hue(*t) {
+                    strip::edge(ui, r.rect, h);
+                }
                 if std::mem::take(&mut self.add_focus) {
                     r.request_focus();
                 }
