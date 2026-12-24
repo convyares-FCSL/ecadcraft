@@ -19,7 +19,7 @@ use ecad_model::{DeviceId, Document};
 
 use crate::defaults::{self};
 use crate::plc::rack::{self, RackRef};
-use ecad_model::objects::plc::{ChannelKind, Direction, PlcModule, Signal};
+use ecad_model::objects::plc::{ChannelGroup, ChannelKind, Direction, PlcModule, Signal};
 use ecad_model::registry::Scope;
 
 /// The `setprop` name of a module's pinned start byte.
@@ -171,24 +171,39 @@ struct Area {
     end: u32,
 }
 
+/// Whether a channel of `signal` is among the slot's outputs, or its inputs.
+fn goes(signal: &Signal, output: bool) -> bool {
+    if output { signal.direction().sets() } else { signal.direction().reads() }
+}
+
+/// How many values of its area channel `x` of group `g` comes after: its own number where the group's channels are
+/// values, else the channels before it that are.
+fn value_at(g: &ChannelGroup, x: u16, output: bool) -> u32 {
+    if !g.signal.kind().is_digital() {
+        return u32::from(x);
+    }
+    let values = g.channels.range(..x).filter_map(|(_, c)| c.signal.as_ref()).filter(|s| !s.kind().is_digital() && goes(s, output));
+    u32::try_from(values.count()).unwrap_or(u32::MAX)
+}
+
 /// The areas of module `m`'s channel groups that go `output` or not, one after another in the order of its channels.
-/// A group's channel keeps its number in the area, so a channel turned round leaves the others' addresses alone.
+/// A group's channel keeps its number in the area, so a channel turned round leaves the others' addresses alone; the
+/// few values in a group of bits follow one another instead ([`value_at`]).
 fn areas(m: &PlcModule, bytes: ChannelBytes, output: bool) -> Vec<Area> {
     let mut start = 0u32;
     m.groups
         .iter()
         .map(|g| {
             let n = u32::from(g.count);
-            let goes = |s: &Signal| if output { s.direction().sets() } else { s.direction().reads() };
             let mut signals: Vec<&Signal> = g.channels.iter().filter(|(x, _)| **x < g.count).filter_map(|(_, c)| c.signal.as_ref()).collect();
             // The group's own signal, unless every channel of it says another.
             if u32::try_from(signals.len()).unwrap_or(u32::MAX) < n {
                 signals.push(&g.signal);
             }
-            signals.retain(|s| goes(s));
+            signals.retain(|s| goes(s, output));
             let bits = if signals.iter().any(|s| s.kind().is_digital()) { n.div_ceil(8) } else { 0 };
             let stride = signals.iter().filter(|s| !s.kind().is_digital()).map(|s| bytes.for_kind(s.kind())).max().unwrap_or(0);
-            let end = start.saturating_add(bits).saturating_add(stride.saturating_mul(n));
+            let end = start.saturating_add(bits).saturating_add(stride.saturating_mul(value_at(g, g.count, output)));
             let a = Area { start, bits, stride, end };
             start = end;
             a
@@ -214,17 +229,18 @@ impl<'a> Layout<'a> {
     pub fn places(&self, i: u32) -> Places {
         let (Some((g, x)), Some(signal)) = (self.module.locate(i), self.module.signal_of(i)) else { return (None, None) };
         let kind = signal.kind();
-        let at = |areas: &[Area]| {
+        let at = |areas: &[Area], output: bool| {
             let a = areas.get(g).copied()?;
             Some(if kind.is_digital() {
                 Place::Bit(a.start.saturating_mul(8).saturating_add(u32::from(x)))
             } else {
                 let size = self.bytes.for_kind(kind);
-                Place::Bytes { at: a.start.saturating_add(a.bits).saturating_add(a.stride.max(size).saturating_mul(u32::from(x))), size }
+                let before = self.module.groups.get(g).map_or(0, |g| value_at(g, x, output));
+                Place::Bytes { at: a.start.saturating_add(a.bits).saturating_add(a.stride.max(size).saturating_mul(before)), size }
             })
         };
         let d = signal.direction();
-        (if d.reads() { at(&self.input) } else { None }, if d.sets() { at(&self.output) } else { None })
+        (if d.reads() { at(&self.input, false) } else { None }, if d.sets() { at(&self.output, true) } else { None })
     }
 }
 

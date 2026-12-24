@@ -86,7 +86,7 @@ of the channels table (empty: as the slot's others), or set it by command, its k
 once is `setprop {"device": "-A05", "key": "plc.signal", "value": "0..10 V"}`, where they are all of one kind.
 
 A channel already drawn whose kind changes stays as drawn, and Checks says so. In a slot of several kinds the inputs and
-the outputs are addressed apart, each from its own first byte: the bits first, then the values.
+the outputs are addressed apart, each from its own first byte: the bits first, then the values, one after another.
 
 **Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"card": "-A02", "channel": 7,
 "not_used": true}`). It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a

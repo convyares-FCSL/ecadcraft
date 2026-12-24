@@ -50,4 +50,11 @@ fn a_mixed_slots_channels_have_places_of_their_own() {
     let outputs: Vec<Place> = turned.iter().filter_map(|p| p.1).collect();
     let distinct = outputs.iter().enumerate().all(|(n, p)| !outputs[..n].contains(p));
     assert!(distinct, "{outputs:?}");
+    // A value among the bits takes its own bytes only: the next slot starts straight after it.
+    let mut di = PlcModule::new(PlcType::DigitalIn, vec![group(Signal::DigitalIn(DigitalSignal::Dc24v), 8)]);
+    for i in [6, 7] {
+        di.edit_channel(i, |c| c.signal = Some(Signal::AnalogIn(AnalogSignal::Pt100)));
+    }
+    let at = |i: usize| places(&di)[i].0;
+    assert_eq!((at(6), at(7)), (Some(Place::Bytes { at: 1, size: 2 }), Some(Place::Bytes { at: 3, size: 2 })));
 }
