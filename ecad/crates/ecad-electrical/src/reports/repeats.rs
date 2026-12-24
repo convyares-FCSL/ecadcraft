@@ -101,6 +101,7 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         bought.company = bought.company.or_else(|| other.and_then(|r| r.company.clone()));
         bought.part_number = bought.part_number.or_else(|| other.and_then(|r| r.part_number.clone()));
         kept.description = kept.description.or_else(|| l.description.clone());
+        kept.consumable = kept.consumable.or(l.consumable);
     }
     kept.bought_from = (!bought.is_blank()).then_some(bought);
     Ok(kept)

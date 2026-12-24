@@ -222,6 +222,34 @@ pub(crate) struct PartLine {
     pub(crate) supplier: String,
     pub(crate) article_number: String,
     pub(crate) pack: String,
+    /// Whether the BOM lists it with the Consumables, the length one piece is sold in, and whether it is counted in
+    /// metres (what a stock length needs): a device's lines and a loose item's only.
+    pub(crate) consumable: bool,
+    pub(crate) stock_length: String,
+    pub(crate) metres: bool,
+}
+
+impl PartLine {
+    /// Loose item `p`'s part, its quantity as it is typed (`3 m`).
+    pub(crate) fn of_item(p: &ecad_model::objects::loose_part::LoosePart) -> PartLine {
+        use ecad_model::objects::loose_part::ItemUnit;
+        let own = |v: Option<&str>| v.unwrap_or_default().to_string();
+        let metres = p.unit() == ItemUnit::Metres;
+        PartLine {
+            n: 0,
+            qty: if metres { format!("{} m", p.qty()) } else { p.qty().to_string() },
+            description: own(p.description.as_ref().map(|d| d.as_str())),
+            described: String::new(),
+            maker: own(p.part.maker()),
+            part_number: own(p.part.part_number()),
+            supplier: own(p.part.supplier()),
+            article_number: own(p.part.order_code()),
+            pack: p.part.pack.map(|n| n.to_string()).unwrap_or_default(),
+            consumable: p.part.consumable == Some(true),
+            stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
+            metres,
+        }
+    }
 }
 
 /// What a part list is set on.
@@ -236,6 +264,8 @@ pub(crate) enum PartsOwner {
     Cable(ecad_model::CableId),
     /// An enclosure: its one line is its own part (`enclosure`, by its location's code).
     Enclosure(ecad_model::EnclosureId, String),
+    /// A loose item: its one line is its own part (`bomitem`).
+    Item(ecad_model::LoosePartId),
 }
 
 impl PartsOwner {
@@ -245,6 +275,7 @@ impl PartsOwner {
             PartsOwner::Device(c) => Some(FieldOwner::Device(*c)),
             PartsOwner::Cable(c) => Some(FieldOwner::Cable(*c)),
             PartsOwner::Enclosure(e, _) => Some(FieldOwner::Enclosure(*e)),
+            PartsOwner::Item(i) => Some(FieldOwner::Item(*i)),
             PartsOwner::Read => None,
         }
     }
@@ -277,6 +308,7 @@ pub(crate) enum FieldOwner {
     Device(DeviceId),
     Enclosure(ecad_model::EnclosureId),
     Cable(ecad_model::CableId),
+    Item(ecad_model::LoosePartId),
 }
 
 impl FieldOn {
@@ -346,6 +378,8 @@ pub struct FieldStore {
     pub(crate) names: crate::reports::report::Names,
     /// The device whose part lines were last read, and the lines.
     pub(crate) part_lines: (Option<DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The loose item picked in Devices ▸ Parts list, and its part.
+    pub(crate) item: Option<(ecad_model::LoosePartId, PartLine)>,
 }
 
 impl FieldStore {
@@ -617,6 +651,37 @@ fn typed_qty(typed: &str) -> (&str, bool) {
     t.strip_suffix('m').map_or((t, false), |n| (n.trim_end(), true))
 }
 
+/// The command that writes `key` of loose item `item`; a quantity with `m` is a length.
+///
+/// # Errors
+/// Never expected: the call does not serialise.
+fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result<String, ecad_electrical::CmdError> {
+    use ecad_electrical::commands::input::{Said, TextOrNumber};
+    use ecad_electrical::reports::commands::bom;
+    let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
+    let mut set = bom::ItemParams::default();
+    match key {
+        "maker" => set.maker = value,
+        "part_number" => set.part_number = value,
+        "supplier" => set.supplier = value,
+        "article_number" => set.article_number = value,
+        "pack" => set.pack = value,
+        "consumable" => set.consumable = Some(Some(v == YES)),
+        "stock_length" => set.stock_length = value,
+        "qty" => {
+            let (number, metres) = typed_qty(v);
+            let number = if metres && number.is_empty() { v.trim() } else { number };
+            set.qty = Some((!number.is_empty()).then(|| TextOrNumber::Text(number.to_string())));
+            set.unit = metres.then_some(Some(Said(ecad_model::objects::loose_part::ItemUnit::Metres)));
+        }
+        _ => set.description = value,
+    }
+    ecad_engine::commands::line::<bom::Bomitem>(&bom::BomitemParams { item: Some(item), set: Some(set), ..Default::default() })
+}
+
+/// What the tick Consumable writes as text.
+const YES: &str = "yes";
+
 /// The command that writes `key` of part line `n` of device `c`: the main part's maker, part number, supplier and
 /// article number are the device's own properties, its quantity and pack the part's; a further line is a part line.
 ///
@@ -632,6 +697,15 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
                 let pack = if v.trim().is_empty() { None } else { Some(ecad_electrical::reports::bom::parse_pack(v)?.get()) };
                 ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), pack: Some(pack), ..Default::default() })
             }
+            "consumable" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
+                device: c.hex(),
+                consumable: Some(Some(v == YES)),
+                ..Default::default()
+            }),
+            "stock_length" => {
+                let stock_length = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
+                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), stock_length, ..Default::default() })
+            }
             _ => Ok(FieldOn::Device(c).line(key, v)),
         };
     }
@@ -643,6 +717,8 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
         "supplier" => set.supplier = value,
         "article_number" => set.article_number = value,
         "pack" => set.pack = value,
+        "consumable" => set.consumable = Some(Some(v == YES)),
+        "stock_length" => set.stock_length = value,
         "qty" => {
             let (number, metres) = typed_qty(v);
             // `m` with no number is passed on as typed, to be refused.
@@ -756,6 +832,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     use ecad_model::objects::fields::FieldId as F;
     // Each owner's part has the same fields by the same names; a display name the project gave is its own.
     let fields = match &parts.owner {
+        PartsOwner::Item(_) => [F::ItemMaker, F::ItemNumber, F::ItemDescription, F::ItemQuantity, F::ItemSupplier, F::ItemOrderCode, F::ItemPack],
         PartsOwner::Device(_) => [F::PartMaker, F::PartNumber, F::PartDescription, F::PartQuantity, F::PartSupplier, F::PartOrderCode, F::PartPack],
         PartsOwner::Cable(_) => {
             [F::CableMaker, F::CableNumber, F::CableDescription, F::PartQuantity, F::CableSupplier, F::CableOrderCode, F::PartPack]
@@ -765,8 +842,9 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         }
         PartsOwner::Read => [F::StripMaker, F::StripNumber, F::PartDescription, F::PartQuantity, F::StripSupplier, F::StripOrderCode, F::PartPack],
     };
-    let names = fields.map(|f| crate::reports::report::field_name(&store.names, f));
-    let values: [(&'static str, &str); 7] = [
+    let mut names: Vec<String> = fields.iter().map(|f| crate::reports::report::field_name(&store.names, *f)).collect();
+    names.push(tr!("workspace.detail.stock_length").to_string());
+    let values: [(&'static str, &str); 8] = [
         ("maker", &l.maker),
         ("part_number", &l.part_number),
         ("description", &l.description),
@@ -774,24 +852,44 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         ("supplier", &l.supplier),
         ("article_number", &l.article_number),
         ("pack", &l.pack),
+        ("stock_length", &l.stock_length),
     ];
     let rows = values.into_iter().zip(&names).map(|((key, value), name)| (key, name.as_str(), value));
     // A cable's one line has its maker, part number and description only; its command writes the rest.
-    let bought = device.is_some() || matches!(parts.owner, PartsOwner::Enclosure(..));
-    let shown = |key: &str| !skip.contains(&key) && (bought || !matches!(key, "supplier" | "article_number" | "pack"));
+    let listed = device.is_some() || matches!(parts.owner, PartsOwner::Item(_));
+    let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..));
+    let shown = |key: &str| {
+        !skip.contains(&key)
+            && match key {
+                "supplier" | "article_number" | "pack" => bought,
+                "stock_length" | "consumable" => listed,
+                _ => true,
+            }
+    };
     for (key, label, value) in rows.filter(|(key, ..)| shown(key)) {
         let name = format!("{ids}.{}.{key}", l.n);
         match parts.owner.fields() {
             // Every value is a field typed here. The main part's description is the device's own.
             Some(o) => {
                 // An enclosure and a cable are one piece each.
-                let one = device.is_none() && key == "qty";
+                let one = !listed && key == "qty";
+                // Only a length is cut from a longer piece.
+                let counted = key == "stock_length" && !l.metres && value.is_empty();
                 let blank = if key == "description" { l.described.as_str() } else { "" };
                 let id = ui.make_persistent_id((&name, o));
                 let e = store.text(o, l.n, key, value);
                 let r = w::row(ui, label, |ui| {
-                    ui.add_enabled_ui(can && !one, |ui| TextEntry::new(&mut e.1, label).placeholder(blank).author_id(&name).id(id).show(ui)).inner
+                    ui.add_enabled_ui(can && !one && !counted, |ui| {
+                        let entry = TextEntry::new(&mut e.1, label).placeholder(blank).author_id(&name).id(id);
+                        if key == "stock_length" { entry.number(METRE).show(ui) } else { entry.show(ui) }
+                    })
+                    .inner
                 });
+                let r = match (key, counted) {
+                    ("stock_length", false) => r.on_hover_text(tr!("workspace.detail.stock_length_buys")),
+                    ("stock_length", true) => r.on_disabled_hover_text(tr!("workspace.detail.stock_length_needs_m")),
+                    _ => r,
+                };
                 let r = if one { r.on_disabled_hover_text(tr!("workspace.detail.one_piece")) } else { r };
                 let r = if key == "pack" { r.on_hover_text(tr!("workspace.detail.pack_counts")) } else { r };
                 if r.lost_focus() && crate::shell::keys::take_escape(ui.ctx()) {
@@ -802,6 +900,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 if done && e.1.trim() != e.0.trim() {
                     match &parts.owner {
                         PartsOwner::Device(c) => out.push(part_cmd(*c, l.n, key, &e.1).map_or_else(Out::Refused, Out::Line)),
+                        PartsOwner::Item(i) => out.push(item_cmd(*i, key, &e.1).map_or_else(Out::Refused, Out::Line)),
                         PartsOwner::Cable(c) => out.extend(cable_part_ask(key, &e.1).map(|a| Out::Cable(*c, a))),
                         PartsOwner::Enclosure(e_id, location) => {
                             out.push(Out::Line(FieldOn::Enclosure(*e_id, location.clone()).line(key, &e.1)));
@@ -824,8 +923,26 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
             ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.total", l.n));
         }
     }
+    if shown("consumable") {
+        let mut on = l.consumable;
+        let words = tr!("workspace.detail.consumable");
+        let r = w::row(ui, tr!("workspace.detail.bom"), |ui| ui.add_enabled_ui(can, |ui| prim::Checkbox::new(&mut on, words).show(ui)).inner);
+        ecad_widgets::prim::author_id(&r, &format!("{ids}.{}.consumable", l.n));
+        if r.clone().on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
+            let v = if on { YES } else { "" };
+            let line = match &parts.owner {
+                PartsOwner::Device(c) => Some(part_cmd(*c, l.n, "consumable", v)),
+                PartsOwner::Item(i) => Some(item_cmd(*i, "consumable", v)),
+                _ => None,
+            };
+            out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
+        }
+    }
     out
 }
+
+/// The unit a stock length is typed in.
+const METRE: &str = "m";
 
 /// The buttons under device `c`'s part lines: add a line (picked, to be typed), add one from the catalogue (`words`:
 /// both names, and why the second does nothing yet), and take the picked accessory off.
@@ -937,6 +1054,13 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_rows(p.ledger.document(), c)).ok())
         .unwrap_or_default();
     t.panel.devices.store.part_lines = (owner, part_lines);
+    let item = match key {
+        Some(Selected::Report(_)) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
+        _ => None,
+    };
+    t.panel.devices.store.item = item.zip(t.project.clone()).and_then(|(i, p)| {
+        p.read(&mut t.cad.session, |p, _| p.ledger.document().loose_parts().get(&i).map(|x| (i, PartLine::of_item(x)))).ok().flatten()
+    });
     if let Some(Selected::Node(_)) = key
         && let Some(node) = t.dialogs.reports.as_ref().and_then(|r| r.io.node())
     {
@@ -1162,6 +1286,9 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
         article_number: stored.map(|r| own(&r.article_number)).unwrap_or_default(),
         pack: stored.map(|r| own(&r.pack)).unwrap_or_default(),
+        consumable: stored.is_some_and(|r| r.consumable),
+        stock_length: stored.map(|r| own(&r.stock_length)).unwrap_or_default(),
+        metres: stored.is_some_and(|r| r.metres),
     };
     std::iter::once(main)
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
@@ -1175,6 +1302,9 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             supplier: own(&r.supplier),
             article_number: own(&r.article_number),
             pack: own(&r.pack),
+            consumable: r.consumable,
+            stock_length: own(&r.stock_length),
+            metres: r.metres,
         }))
         .collect()
 }

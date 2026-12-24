@@ -22,7 +22,7 @@ use ecad_model::objects::parts::PartLine;
 
 use crate::checks::Sentence;
 use crate::reports::DeviceRow;
-use crate::required_fields::{Shown, offered, required, shown};
+use crate::required_fields::{Shown, required, shown};
 
 /// Whether `field` always holds a value, so requiring it lists nothing: a page's title, a connector's
 /// family (plain unless another is chosen), a PLC slot's type and an output's safe state (the project's default when it has
@@ -31,10 +31,10 @@ pub fn never_blank(field: FieldId) -> bool {
     matches!(field, FieldId::PageTitle | FieldId::ConnectorFamily | FieldId::CardFunction | FieldId::ChannelSafeState)
 }
 
-/// Whether a `required-blank` row counts `field`: every field that is offered but a device's rating, whose
+/// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
 /// `no-rating` rows list each device.
 fn counted(field: FieldId) -> bool {
-    field != FieldId::DeviceRating && offered(field)
+    field != FieldId::DeviceRating
 }
 
 /// The channel fields of a PLC card, worded per channel rather than per card.

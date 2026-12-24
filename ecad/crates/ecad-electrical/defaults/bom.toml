@@ -9,6 +9,7 @@
 "bom.column.rating" = "none"
 "bom.lines" = "flat"
 "bom.item.unit" = "pcs"
+"bom.saw_cut" = 0.0
 "bom.page.form" = "list"
 "bom.page.group" = "location"
 "bom.page.tags" = "each"

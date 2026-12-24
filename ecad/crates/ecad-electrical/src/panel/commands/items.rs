@@ -19,6 +19,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::enclosure::{PartTyped, location_of_code, set_part};
+use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
@@ -240,6 +241,12 @@ pub struct RailParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Listed with the BOM's Consumables (null: yes, as a rail, trunking or busbar is one).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: Option<Option<bool>>,
+    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: Option<Option<TextOrNumber>>,
 }
 
 /// `rail`: a DIN rail run.
@@ -268,6 +275,8 @@ impl Generic for RailCmd {
             supplier: p.supplier.as_deref(),
             article_number: p.article_number.as_deref(),
             description: p.description.as_deref(),
+            consumable: p.consumable,
+            stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
         let axis = p.axis.unwrap_or(axis0);
@@ -341,6 +350,12 @@ pub struct TrunkingParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its size and type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Listed with the BOM's Consumables (null: yes, as a rail, trunking or busbar is one).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: Option<Option<bool>>,
+    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: Option<Option<TextOrNumber>>,
 }
 
 /// `trunking`: a wiring duct run.
@@ -382,6 +397,8 @@ impl Generic for TrunkingCmd {
             supplier: p.supplier.as_deref(),
             article_number: p.article_number.as_deref(),
             description: p.description.as_deref(),
+            consumable: p.consumable,
+            stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
         let kind = PanelItemKind::Trunking {
@@ -608,12 +625,21 @@ pub struct PanelbusbarParams {
     /// The maker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maker: Option<String>,
+    /// Who it is bought from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<String>,
     /// The article number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
     /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Listed with the BOM's Consumables (null: yes, as a rail, trunking or busbar is one).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub consumable: Option<Option<bool>>,
+    /// The length one piece is sold in, in metres: the BOM then buys whole pieces (null or empty clears it).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub stock_length: Option<Option<TextOrNumber>>,
 }
 
 /// `panelbusbar`: a busbar across devices on a rail.
@@ -660,9 +686,11 @@ impl Generic for PanelbusbarCmd {
         let typed = PartTyped {
             part_number: p.part_number.as_deref(),
             maker: p.maker.as_deref(),
+            supplier: p.supplier.as_deref(),
             article_number: p.article_number.as_deref(),
             description: p.description.as_deref(),
-            ..PartTyped::default()
+            consumable: p.consumable,
+            stock_length: p.stock_length.as_ref().map(Option::as_ref),
         };
         let part = part(part0, &typed)?;
         finish(doc, cx.look, t, PanelItemKind::Busbar { rail, from, to, part })

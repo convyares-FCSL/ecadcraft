@@ -326,6 +326,7 @@ impl Check {
             | Kind::BusbarOffRail
             | Kind::PanelNoteNotShown
             | Kind::LooseAndDrawn
+            | Kind::CutTooLong
             | Kind::PowerOver
             | Kind::PowerAboveWarn
             | Kind::PowerPeakOver

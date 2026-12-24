@@ -1191,7 +1191,7 @@ fn bom_one_row_per_device() {
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    // The BOM's columns, its CSV's `function`, `unit` and `pack` and the rows' `entries` among them.
+    // The BOM's columns, its CSV's `function`, `unit`, `pack`, `consumable` and lengths and the rows' `entries` among them.
     let allowed = [
         "flags",
         "location",
@@ -1207,6 +1207,9 @@ fn bom_one_row_per_device() {
         "accessory",
         "strip",
         "entries",
+        "consumable",
+        "stock_length",
+        "cut_lengths",
     ];
     for r in &rows {
         for k in r.as_object().unwrap().keys() {

@@ -136,7 +136,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     run(&mut h, "plcchannel", json!({"card": card, "channel": 0, "tag": "Door_Closed"}));
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+QA9"}));
     let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation];
-    for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object()) && ecad_electrical::required_fields::offered(*f)) {
+    for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
         run(&mut h, "fieldrule", json!({"field": f.word(), "required": "yes"}));
     }
     let (kept, fresh) = rows(&mut h);

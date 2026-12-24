@@ -130,7 +130,7 @@ fn item_word(s: Slot) -> Option<&'static str> {
     }
 }
 
-/// A part field's column heading: the name the project gives it, else its own in the language shown.
+/// A part field's heading: the name the project gives it, else its own in the language shown.
 fn field_name(names: &Names, f: PartField) -> String {
     let field = match f {
         PartField::Maker => FieldId::PartMaker,
@@ -141,6 +141,8 @@ fn field_name(names: &Names, f: PartField) -> String {
         PartField::Quantity => FieldId::PartQuantity,
         PartField::Unit => FieldId::PartUnit,
         PartField::Pack => FieldId::PartPack,
+        PartField::Consumable => return tr!("workspace.detail.consumable").to_string(),
+        PartField::StockLength => return tr!("workspace.detail.stock_length").to_string(),
     };
     crate::reports::report::field_name(names, field)
 }
@@ -152,7 +154,7 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::Supplier => line.supplier(),
         PartField::OrderCode => line.order_code(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
-        PartField::Quantity | PartField::Unit | PartField::Pack => None,
+        PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => None,
     };
     v.unwrap_or_default().to_string()
 }
@@ -298,7 +300,7 @@ fn write(t: &mut App, id: String, todo: Do) {
                 PartField::Supplier => p.supplier = value(v),
                 PartField::OrderCode => p.order_code = value(v),
                 PartField::Description => p.description = value(v),
-                PartField::Quantity | PartField::Unit | PartField::Pack => return,
+                PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => return,
             }
             t.run_typed::<Strippart>(&p)
         }
