@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
-use ecad_model::{CableId, DeviceId, Document, ObjectRef, PageId};
+use ecad_model::{CableId, DeviceId, Document, ObjectRef, Op, Page, PageId, PageKind, PageTitle};
 
 use crate::defaults::strip_pages as entries;
 use crate::reports::kept::ReportModels;
@@ -42,6 +42,50 @@ pub const PE_SECOND_LAYER: &str = "ecad.strip.pe-second";
 
 /// The default title of a graphic page (New page ▸ Terminal strips).
 pub const TITLE: &str = "Terminal strips";
+
+/// What a page of one strip is titled, before the strip's tag: a table, a picture.
+const OF_STRIP: [(Style, &str); 2] = [(Style::Table, "Terminal plan"), (Style::Graphic, "Terminal strip")];
+
+/// The title a new page of one strip gets: its kind and the strip's tag, so two read apart in the Book.
+pub fn title_of_strip(doc: &Document, strip: DeviceId, style: Style) -> Option<String> {
+    let tag = crate::devices::tags::tag_shown_of(doc, strip)?;
+    OF_STRIP.iter().find(|(s, _)| *s == style).map(|(_, words)| format!("{words} {tag}"))
+}
+
+/// A page of one strip whose title is still the one [`title_of_strip`] gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TitledByStrip {
+    page: PageId,
+    strip: DeviceId,
+    style: Style,
+    title: PageTitle,
+}
+
+/// The pages titled by their strip; one that somebody renamed is not among them.
+pub fn titled_by_strip(doc: &Document) -> Vec<TitledByStrip> {
+    let mut out = Vec::new();
+    for (page, p) in doc.pages() {
+        let PageKind::TerminalStrip { strip } = p.kind else { continue };
+        let own = |s: &Style| title_of_strip(doc, strip, *s).is_some_and(|t| t == p.title.as_str());
+        if let Some(style) = [Style::Table, Style::Graphic].into_iter().find(own) {
+            out.push(TitledByStrip { page: *page, strip, style, title: p.title.clone() });
+        }
+    }
+    out
+}
+
+/// The ops that give each of `titled` ([`titled_by_strip`] before a change) the title its strip's tag makes in `doc`,
+/// after it. A page the change itself renamed keeps that name; so does one whose strip has no tag any more, or a tag too
+/// long for a title.
+pub fn titles_followed(doc: &Document, titled: &[TitledByStrip]) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for t in titled {
+        let Some(before) = doc.pages().get(&t.page).filter(|p| p.title == t.title) else { continue };
+        let Some(title) = title_of_strip(doc, t.strip, t.style).and_then(|x| PageTitle::new(&x).ok()).filter(|x| *x != t.title) else { continue };
+        ops.push(Op::ModifyPage { id: t.page, before: before.clone(), after: Page { title, ..before.clone() } });
+    }
+    ops
+}
 
 /// The words of an empty page.
 pub const NO_STRIPS: &str = "No terminal strips yet.";

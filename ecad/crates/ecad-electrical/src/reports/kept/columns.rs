@@ -375,7 +375,7 @@ impl BomColumn {
                 (None, false) => "0".into(),
             }),
             BomColumn::Field(BomField::Description) => {
-                let description = if csv { r.description.clone() } else { r.description_text() };
+                let description = if csv { r.description_said() } else { r.description_text() };
                 Cell::opt(&description, || format!("{who} has no description."))
             }
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),

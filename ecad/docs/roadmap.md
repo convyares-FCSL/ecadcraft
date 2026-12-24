@@ -263,7 +263,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-31 W | A PE terminal whose number is hidden shows one earth mark | Built | Use |
 | TER-30 W | The number of a terminal drawn one level at a time is clear of its circle, and a jumper bar is clear of a PE terminal's earth mark | Built | Use |
 | TER-24 W | The small arrow after "jumper bars" and "bridges" on a strip page prints as an arrow | Built | Use |
-| TER-39 | A one-strip page's title follows its strip when the strip's tag changes | `Terminal plan -X01` stays when -X01 becomes -X05, until renamed | Use |
+| TER-39 W | A one-strip page's title follows its strip when the strip's tag changes | Built | Use |
 
 **Wires and cables**
 
@@ -320,6 +320,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-57 | A ring closed through arrows of one name counts as a ring | Lines drawn in a ring are found; one that goes on by an arrow and comes back by another of its name is not, so its wires can read low. A rail with its own name's arrow at both ends is drawn often and is no ring, so the two have to be told apart | Use |
 | WIR-56 | A load fed by two fuses in parallel counts once in what feeds both | The source above adds it for each fuse, so it reads high | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
+| WIR-59 | The flag of a cable that goes on to another page is sized for the text in it, whatever height References are set to | Sized for the Cable text height; a taller reference runs over its edge | Review |
 
 **Checks**
 
@@ -487,7 +488,7 @@ What a small team does with a finished drawing.
 | REP-24 W | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 W | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
-| REP-26 | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Items are not counted | Use |
+| REP-26 W | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
 
 **Files, history and format**
 
@@ -709,6 +710,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | PAN-27 W | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | Built | Use |
+| PAN-30 | Balloons on a panel layout, placed by themselves: a number on each device that matches its row in a parts table on the same page | Tags only | Owner |
 | PAN-25 W | Power counts a breaker's loads by its poles: the most loaded line against its rating | Built | Use |
 | PAN-26 W | Heat says when it rests on the known loads only | Built | Use |
 

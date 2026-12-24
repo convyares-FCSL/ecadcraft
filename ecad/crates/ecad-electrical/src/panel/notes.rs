@@ -145,7 +145,7 @@ pub fn targets(doc: &Document, e: EnclosureId, faces: ViewFaces, shown: Option<W
 }
 
 /// Whether segment `a`–`b` runs through the inside of rectangle `lo`–`hi`.
-fn crosses(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
+pub(crate) fn crosses(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
     // Liang–Barsky against the rectangle shrunk a hair, so a leader ending on an edge does not count.
     let eps = 1e-6;
     let (lo, hi) = (Pt::new(lo.x + eps, lo.y + eps), Pt::new(hi.x - eps, hi.y - eps));

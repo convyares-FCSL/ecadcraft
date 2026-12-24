@@ -23,7 +23,9 @@
     "checks.which.strip_a_wire_bridge_joins_a_short_circuit": "{strip}: a wire bridge joins {first} to {others}: a short circuit",
     "checks.which.strip_a_wire_bridge_joins_check_that_it_is_meant": "{strip}: a wire bridge joins {first} to {others}: check that it is meant",
     "checks.which.strip_a_terminal_joins_its_own_levels_a_short_circuit": "{strip}: a terminal joins its own levels {first} to {others}: a short circuit",
-    "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: a terminal joins its own levels {first} to {others}: check that it is meant"
+    "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: a terminal joins its own levels {first} to {others}: check that it is meant",
+    "checks.which.1_item": "1 item",
+    "checks.which.n_items": "{n} items"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -36,7 +38,9 @@
     "checks.which.strip_a_wire_bridge_joins_a_short_circuit": "{strip} : un pont en fil relie {first} à {others} : court-circuit",
     "checks.which.strip_a_wire_bridge_joins_check_that_it_is_meant": "{strip} : un pont en fil relie {first} à {others} : vérifiez que c'est voulu",
     "checks.which.strip_a_terminal_joins_its_own_levels_a_short_circuit": "{strip} : une borne relie ses propres étages {first} à {others} : court-circuit",
-    "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip} : une borne relie ses propres étages {first} à {others} : vérifiez que c'est voulu"
+    "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip} : une borne relie ses propres étages {first} à {others} : vérifiez que c'est voulu",
+    "checks.which.1_item": "1 article",
+    "checks.which.n_items": "{n} articles"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -49,6 +53,8 @@
     "checks.which.strip_a_wire_bridge_joins_a_short_circuit": "{strip}: Eine Drahtbrücke verbindet {first} mit {others}: Kurzschluss",
     "checks.which.strip_a_wire_bridge_joins_check_that_it_is_meant": "{strip}: Eine Drahtbrücke verbindet {first} mit {others}: Bitte prüfen, ob das gewollt ist",
     "checks.which.strip_a_terminal_joins_its_own_levels_a_short_circuit": "{strip}: Eine Klemme verbindet ihre eigenen Etagen {first} mit {others}: Kurzschluss",
-    "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: Eine Klemme verbindet ihre eigenen Etagen {first} mit {others}: Bitte prüfen, ob das gewollt ist"
+    "checks.which.strip_a_terminal_joins_its_own_levels_check_that_it_is_meant": "{strip}: Eine Klemme verbindet ihre eigenen Etagen {first} mit {others}: Bitte prüfen, ob das gewollt ist",
+    "checks.which.1_item": "1 Position",
+    "checks.which.n_items": "{n} Positionen"
   }
 }

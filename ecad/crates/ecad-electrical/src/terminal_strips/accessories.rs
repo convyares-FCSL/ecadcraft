@@ -377,6 +377,8 @@ pub struct AccBom {
     /// `end_stop`, `end_plate`, `partition`, `strip_label`, `marker`, `jumper`.
     pub accessory: &'static str,
     pub description: String,
+    /// Whether `description` is the part's own words, not a default.
+    pub described: bool,
     pub part_number: Option<String>,
     pub maker: Option<String>,
     pub article_number: Option<String>,
@@ -708,6 +710,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         bom.push(AccBom {
             accessory,
+            described: part.2.is_some(),
             description: part.2.unwrap_or_else(|| words.to_string()),
             part_number: part.0,
             maker: part.1,
@@ -802,6 +805,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         jumpers.push(AccBom {
             accessory: "jumper",
+            described: ds.is_some(),
             description: ds.unwrap_or_else(|| format!("Jumper bar \u{d7}{}", a.bar)),
             part_number: pn,
             maker: mk,

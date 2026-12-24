@@ -166,6 +166,8 @@ pub struct TypeCount {
     pub article_number: Option<String>,
     pub supplier: Option<String>,
     pub description: String,
+    /// Whether `description` is the part's own words, not the strip's or a default.
+    pub described: bool,
 }
 
 impl TypeCount {
@@ -1242,8 +1244,10 @@ fn type_parts(
     let maker = clean(line.maker());
     let article_number = clean(line.order_code());
     let supplier = clean(line.supplier());
-    let own_description = clean(line.description.as_ref().map(|d| d.as_str()))
-        .or_else(|| if ty.key == crate::symbols::StarterKey::TerminalBlock { clean(strip.description.as_ref()) } else { None });
+    let part_says = clean(line.description.as_ref().map(|d| d.as_str()));
+    let described = part_says.is_some();
+    let own_description =
+        part_says.or_else(|| if ty.key == crate::symbols::StarterKey::TerminalBlock { clean(strip.description.as_ref()) } else { None });
     let description = own_description.unwrap_or_else(|| {
         let e = crate::defaults::terminal_blocks::description_entry(ty.key_word());
         if let Some(e) = e {
@@ -1251,7 +1255,7 @@ fn type_parts(
         }
         e.map_or_else(|| ty.name.to_string(), |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text())
     });
-    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description }
+    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description, described }
 }
 
 impl StripData {

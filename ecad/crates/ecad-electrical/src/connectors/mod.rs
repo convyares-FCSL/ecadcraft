@@ -921,6 +921,8 @@ pub struct HalfRow {
     pub side: Side,
     pub tag: String,
     pub description: Option<String>,
+    /// Whether `description` is the half's own words, not a default.
+    pub described: bool,
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub location: Located,
@@ -966,7 +968,9 @@ pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Hal
         if main.is_none() && (any_drawn || maker.is_none() && part_number.is_none()) {
             continue;
         }
-        let description = half_prop(doc, c, side, "description").or_else(|| {
+        let own = half_prop(doc, c, side, "description");
+        let described = own.is_some();
+        let description = own.or_else(|| {
             let v = default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, &d));
             (!v.is_empty()).then_some(v)
         });
@@ -976,6 +980,7 @@ pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Hal
             side,
             tag: half_tag(doc, c, side),
             description,
+            described,
             maker,
             part_number,
             location,

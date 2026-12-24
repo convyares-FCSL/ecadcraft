@@ -338,6 +338,20 @@ impl Project {
         self.apply_tx(pg, "merge", label, ops, false, Some(kind))
     }
 
+    /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
+    /// pages whose strip has a new tag; with `numbering` only (a Restore and a merge record exactly the state they bring back).
+    fn extending(&self, numbering: bool) -> impl FnOnce(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
+        let titled = ecad_electrical::terminal_strips::pages::titled_by_strip(self.ledger.document());
+        move |d: &ecad_model::Document, o: &[Op]| {
+            if !numbering {
+                return Vec::new();
+            }
+            let mut more = ecad_model::connectivity::wiring::assign(d, o);
+            more.extend(ecad_electrical::terminal_strips::pages::titles_followed(d, &titled));
+            more
+        }
+    }
+
     /// What committing `ops` as command `command`'s edit (labelled `label`) would record, without
     /// recording it: the same refusals in the same words, the same ops added (the commit's own
     /// passes and the numbering pass), and `read` on the document as it would then be, given every
@@ -353,7 +367,8 @@ impl Project {
         &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
-        self.ledger.trial(label, &ops, numbering_pass(true), read).map_err(|e| CmdError::refused(e.to_string()))
+        let pass = self.extending(true);
+        self.ledger.trial(label, &ops, pass, read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -397,8 +412,8 @@ impl Project {
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();
         }
-        // The numbering pass extends the same transaction.
-        let pass = numbering_pass(numbering);
+        // The numbering pass and the titles of strip pages extend the same transaction.
+        let pass = self.extending(numbering);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
@@ -539,10 +554,4 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
 /// with a fresh build after it.
 pub(super) fn writes_a_difference(label: &str) -> bool {
     label.starts_with(crate::history::points::RESTORE_LABEL) || crate::history::merging::merge_label(label)
-}
-
-/// The numbering pass that extends a transaction: the wire numbers of the nets it touched, when
-/// `numbering` (a Restore and a merge record exactly the state they bring back).
-fn numbering_pass(numbering: bool) -> impl FnOnce(&ecad_model::Document, &[Op]) -> Vec<Op> {
-    move |d: &ecad_model::Document, o: &[Op]| if numbering { ecad_model::connectivity::wiring::assign(d, o) } else { Vec::new() }
 }

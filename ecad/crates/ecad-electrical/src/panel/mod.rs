@@ -32,6 +32,7 @@ pub mod exchange;
 pub mod fill;
 pub mod geometry;
 pub mod heat;
+pub mod labels;
 pub mod layout;
 pub mod notes;
 pub mod pick;

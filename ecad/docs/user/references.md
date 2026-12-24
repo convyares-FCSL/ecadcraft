@@ -165,7 +165,7 @@ More about cables themselves: [Cables](cables.md).
 
 A continuation arrow joins its net to every arrow with the same name, on any page (see
 [Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
-`102/C2 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
+`102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
 
 - Place an arrow from the Wire group: **Continuation**. Command window:
   `place {"symbol": "continuation", "at": [x, y], "name": "24V"}`.

@@ -724,10 +724,10 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
         texts.dedup();
         let more = texts.len().saturating_sub(MAX_CONNECTOR_PLACES);
         texts.truncate(MAX_CONNECTOR_PLACES);
-        let mut value = texts.join(" ");
         if more > 0 {
-            value.push_str(&format!(" +{more}"));
+            texts.push(format!("+{more}"));
         }
+        let value = texts.join(", ");
         let Some((lo, hi)) = (match (r.form, crate::devices::tags::rep_definition(doc, r)) {
             (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl),
             _ => None,

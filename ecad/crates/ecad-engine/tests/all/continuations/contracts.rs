@@ -99,10 +99,10 @@ fn three_arrows_show_each_other_in_book_order() {
     let mut f = fixture(0x49_01);
     let [(_, a), (_, b), (_, c)] = f.arrows;
     let (pa, pb, pc) = (place(&mut f.h, a), place(&mut f.h, b), place(&mut f.h, c));
-    assert!(pa.starts_with("101/") && pb.starts_with("102/") && pc.starts_with("103/"), "{pa} {pb} {pc}");
-    assert_eq!(text_of(&mut f.h, f.pages[0], a), Some(format!("{pb} {pc}")));
-    assert_eq!(text_of(&mut f.h, f.pages[1], b), Some(format!("{pa} {pc}")));
-    assert_eq!(text_of(&mut f.h, f.pages[2], c), Some(format!("{pa} {pb}")));
+    assert!(pa.starts_with("101/") && pb.starts_with("102/") && pc.starts_with("103/"), "{pa} {pb}, {pc}");
+    assert_eq!(text_of(&mut f.h, f.pages[0], a), Some(format!("{pb}, {pc}")));
+    assert_eq!(text_of(&mut f.h, f.pages[1], b), Some(format!("{pa}, {pc}")));
+    assert_eq!(text_of(&mut f.h, f.pages[2], c), Some(format!("{pa}, {pb}")));
     // A down arrow: rotated 90°, right-aligned, its end just past the tip (300, 145).
     let (_, _, shape) = parts(&mut f.h, f.pages[0]).into_iter().find(|(x, i, _)| *x == a && *i == 0).unwrap();
     let Shape::Text { at, rotation, halign, .. } = shape else { panic!("a text") };
@@ -115,7 +115,7 @@ fn three_arrows_show_each_other_in_book_order() {
     index_matches(&mut f.h);
     // The page on screen draws it.
     f.h.activate(f.pages[0]);
-    assert!(drawn(&mut f.h, f.pages[0]).contains(&format!("{pb} {pc}")));
+    assert!(drawn(&mut f.h, f.pages[0]).contains(&format!("{pb}, {pc}")));
 }
 
 /// Five arrows: three places then `+1`; hover lists all four others.

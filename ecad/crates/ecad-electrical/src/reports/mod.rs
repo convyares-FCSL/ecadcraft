@@ -169,9 +169,9 @@ impl Owner {
     }
 }
 
-/// The key a BOM row is grouped by: one part is one manufacturer's one part number, whatever each device calls it, and one
-/// unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two parts with one number
-/// apart, the description must agree too; an entry with no part number is a group of its own.
+/// The key a BOM row is grouped by: one part is one manufacturer's one part number, in upper or lower case, whatever each
+/// device calls it, and one unit (pieces, metres and packs of each size never add up). With no manufacturer to tell two
+/// parts with one number apart, the description must agree too; an entry with no part number is a group of its own.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PartKey(String, String, String, Option<(Owner, u8)>, Counts, bool);
 
@@ -192,9 +192,9 @@ impl PartKey {
 
     /// The key of what `maker` sells as `part_number`, among the Consumables or not; `None` with no part number.
     fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts, consumable: bool) -> Option<PartKey> {
-        let number = part_number.as_deref()?.trim().to_string();
+        let number = part_number.as_deref()?.trim().to_lowercase();
         Some(match maker.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
-            Some(m) => PartKey(m.to_string(), number, String::new(), None, counts, consumable),
+            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts, consumable),
             None => PartKey(String::new(), number, lower(description), None, counts, consumable),
         })
     }
@@ -270,7 +270,7 @@ impl Entry {
                 Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
                 Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
             };
-            PartKey(self.maker.clone().unwrap_or_default(), String::new(), lower(&self.description), own, counts, self.consumable)
+            PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts, self.consumable)
         })
     }
     fn loc_key(&self) -> LocKey {
@@ -497,9 +497,14 @@ pub struct BomRow {
     pub overflow: bool,
     pub tags: Vec<String>,
     pub devices: Vec<DeviceId>,
+    /// Its part's own words, else what every device in it says ([`Words`]); `None` when they say different things.
     pub description: Option<String>,
+    /// Whether `description` is the part's own words, not a device's or a default.
+    pub described: bool,
     pub maker: Option<String>,
     pub part_number: Option<String>,
+    /// How each line of a row of several writes the part; empty for a row of one line.
+    pub words: Vec<Words>,
     /// The article number: the one all its entries share, or which entries differ; `None` when
     /// no entry has one.
     pub article: Option<Agreed>,
@@ -522,6 +527,29 @@ pub struct BomRow {
     pub accessory: Option<&'static str>,
 }
 
+/// How one line of a BOM row writes the part it buys.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Words {
+    maker: Option<String>,
+    part_number: Option<String>,
+    description: Option<String>,
+    /// Whether `description` is the part's own words.
+    described: bool,
+}
+
+/// The spelling most of `v` have, the first of those as common.
+fn most<'a>(v: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut seen: Vec<(&str, usize)> = Vec::new();
+    for s in v {
+        match seen.iter_mut().find(|(x, _)| *x == s) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((s, 1)),
+        }
+    }
+    let top = seen.iter().map(|(_, n)| *n).max()?;
+    seen.iter().find(|(_, n)| *n == top).map(|(s, _)| (*s).to_string())
+}
+
 /// The word people read for a quantity counted in pieces.
 pub(crate) const EACH: &str = "each";
 
@@ -537,9 +565,36 @@ impl BomRow {
         LocKey { consumable: self.consumable, ..loc_key(self.location.as_deref()) }
     }
 
+    /// How its lines write the part.
+    fn words(&self) -> Vec<Words> {
+        if !self.words.is_empty() {
+            return self.words.clone();
+        }
+        let (maker, part_number) = (self.maker.clone(), self.part_number.clone());
+        vec![Words { maker, part_number, description: self.description.clone(), described: self.described }]
+    }
+
+    /// Writes the part as its lines do: the manufacturer and part number as most of them spell it, and the part's own
+    /// description, else the one all of them give.
+    fn worded(&mut self, words: Vec<Words>) {
+        self.maker = most(words.iter().filter_map(|w| w.maker.as_deref()));
+        self.part_number = most(words.iter().filter_map(|w| w.part_number.as_deref()));
+        let own = most(words.iter().filter(|w| w.described).filter_map(|w| w.description.as_deref()));
+        self.described = own.is_some();
+        self.description = own.or_else(|| {
+            let said = || words.iter().filter_map(|w| w.description.as_deref());
+            let one = said().map(str::to_lowercase).collect::<BTreeSet<_>>().len() == 1;
+            one.then(|| most(said())).flatten()
+        });
+        self.words = words;
+    }
+
     /// Takes in `r`, a row that buys the same part: the quantities add up (the cuts of a stock length are planned again,
     /// all together), and a value the two do not share is `?`.
     fn take_in(&mut self, r: BomRow) {
+        let mut words = self.words();
+        words.extend(r.words());
+        self.worded(words);
         if let (Some(a), Some(b)) = (&mut self.stock, r.stock) {
             *a = cuts::Stock::new(a.length, a.saw, a.cuts.iter().copied().chain(b.cuts).collect());
             self.qty = Qty::count(a.pieces());
@@ -608,9 +663,14 @@ impl BomRow {
         self.metres && self.qty.0 == 0 && self.tags.is_empty() && self.devices.is_empty()
     }
 
+    /// Its description; empty when its devices say different things, `None` when nothing gives it one.
+    pub fn description_said(&self) -> Option<String> {
+        self.description.clone().or_else(|| (self.words.len() > 1).then(String::new))
+    }
+
     /// The Description as shown: a nested line indented with `\u{21b3}` and its kit.
     pub fn description_text(&self) -> Option<String> {
-        let d = self.description.clone()?;
+        let d = self.description_said()?;
         Some(match (self.line, &self.kit) {
             (Some(_), Some(k)) => format!("  \u{21b3} {d} (kit: {k})"),
             (Some(_), None) => format!("  \u{21b3} {d}"),
@@ -1211,6 +1271,7 @@ fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomR
             tags: vec![h.tag],
             devices: vec![c],
             description: h.description,
+            described: h.described,
             maker: h.maker,
             part_number: h.part_number,
             ..BomRow::default()
@@ -1271,6 +1332,11 @@ fn group_halves<'a>(rows: impl Iterator<Item = &'a BomRow>) -> Vec<BomRow> {
             devices: Vec::new(),
             ..r.clone()
         });
+        if !e.tags.is_empty() {
+            let mut words = e.words();
+            words.extend(r.words());
+            e.worded(words);
+        }
         e.qty = Qty(e.qty.0.saturating_add(Qty::ONE.0));
         e.tags.extend(r.tags.iter().cloned());
         e.devices.extend(r.devices.iter().copied());
