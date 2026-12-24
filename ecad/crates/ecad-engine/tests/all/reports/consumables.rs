@@ -165,6 +165,20 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
     assert!(is(&mut h, "RAIL-35"));
 }
 
+/// A main part among the Consumables with no part number is a row of its own there, and its device's lines are listed
+/// once: under their own tag with the devices.
+#[test]
+fn the_lines_of_a_consumable_main_part_are_listed_once() {
+    let mut h = H::new(0x38_06);
+    let k = contactor(&mut h, 100.0, "+CP1");
+    h.run("partset", json!({"device": k, "made_by": {"company": "Generic", "part_number": null}, "consumable": true})).unwrap();
+    h.run("partline", json!({"device": k, "add": {"part_number": "AUX-1", "maker": "Generic"}})).unwrap();
+    h.run("setdefault", json!({"key": "bom.lines", "value": "nested"})).unwrap();
+    bom(&mut h, Group::Location);
+    let rows = h.cfg(|p| p.reports().bom(Group::Location));
+    assert_eq!(bought(&rows, "AUX-1"), [("1".to_string(), None)], "{rows:?}");
+}
+
 #[test]
 fn a_stock_length_is_for_what_is_counted_in_metres() {
     let mut h = H::new(0x38_05);

@@ -46,7 +46,9 @@ busbar with no such part has no row to order; the BOM page lists it at its end u
 what it is, and it is a Checks row, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
-device's lines are listed under its tag.
+device's lines are listed under its tag, and a line of a connector half at another location is listed there.
+A device is bought before it is drawn too: one not on a page yet is listed, a copied connector with both its halves.
+Enclosures, rails and trunking with no manufacturer part number yet add up by manufacturer and description.
 
 - **One part is one row**, whatever each device that uses it is called, and whether a device, a strip's terminals or
   accessories, a connector half or an item needs it: the same manufacturer and the same manufacturer part number, letter
@@ -184,9 +186,9 @@ Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
 
 ### Wire by the metre
 
-A wire type with a part number adds one BOM row in metres per part number, colour and size: the
-number of wires times the type's allowance, rounded up to 0.5 m, marked "estimate". See
-[styles.md](styles.md).
+A wire type with a part number adds one BOM row in metres per part number, manufacturer, colour and size: each
+wire's allowance from its type, added up and rounded up to 0.5 m, marked "estimate". A cable's core adds none: it is
+bought with its cable. See [styles.md](styles.md).
 
 ## Wires and cables
 

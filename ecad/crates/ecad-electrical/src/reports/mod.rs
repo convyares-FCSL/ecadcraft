@@ -260,7 +260,7 @@ impl Entry {
     pub fn is_item(&self) -> bool {
         !matches!(self.owner, Owner::Device(_))
     }
-    /// Its grouping key. Drawn runs and enclosures with no part number group by their description
+    /// Its grouping key. Drawn runs and enclosures with no part number group by their manufacturer and description
     /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
     /// with none is alone.
     fn part_key(&self) -> PartKey {
@@ -376,7 +376,7 @@ pub struct WireRow {
     pub colour_own: bool,
     pub cross_section_own: bool,
     /// The category's BOM part (part number, maker, description,
-    /// allowance in metres per wire), when the category has a part number.
+    /// allowance in metres per wire), when the category has a part number; none for a cable's core.
     pub part: Option<(String, Option<String>, Option<String>, f64)>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
@@ -1111,15 +1111,20 @@ impl Scope {
         if !self.devices.is_empty() {
             self.panel_items.extend(crate::panel::busbars(doc));
         }
-        // The users of a renamed entry, the one wide case.
+        // The users of a renamed entry, the one wide case: also a sub-part where its device is, and an item where the
+        // project is.
         if !self.renamed.is_empty() {
+            let renamed = |l: ecad_model::LocationId| self.renamed.contains(&l.hex());
             for (c, x) in doc.devices() {
-                if crate::locations::designations::device_keys(x).iter().any(|(_, v)| self.renamed.contains(v)) {
+                if crate::locations::designations::device_keys(x).iter().any(|(_, v)| self.renamed.contains(v))
+                    || x.part_of.is_some() && locations::location_id(doc, *c).is_some_and(renamed)
+                {
                     self.devices.insert(*c);
                 }
             }
             for (id, p) in doc.loose_parts() {
-                if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) || p.function.is_some_and(|f| self.renamed.contains(&f.hex())) {
+                let here = p.location.or(doc.project().location).is_some_and(renamed);
+                if here || p.function.is_some_and(|f| self.renamed.contains(&f.hex())) {
                     self.loose.insert(*id);
                 }
             }
@@ -1194,10 +1199,10 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
     }
 }
 
-/// Connector `c`'s BOM rows, one per drawn half, each at its half's stored
+/// Connector `c`'s BOM rows, one per half it has ([`crate::connectors::bom_halves`]), each at its half's stored
 /// location.
 fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
-    let halves = crate::connectors::half_rows(doc, c, cache);
+    let halves = crate::connectors::bom_halves(doc, c, cache);
     halves
         .into_iter()
         .map(|h| BomRow {

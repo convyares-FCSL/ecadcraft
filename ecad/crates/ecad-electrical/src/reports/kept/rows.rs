@@ -227,21 +227,23 @@ impl ReportModels {
         self.bom_with(group, self.view.nested)
     }
 
-    /// One wire row per distinct (part number, colour,
-    /// cross-section) among wires whose category has a part number; Qty in metres, the wires ×
-    /// the category's allowance rounded up to 0.5 m (an estimate); with no allowance, no Qty.
+    /// One wire row per distinct (part number, manufacturer, colour, cross-section) among wires whose category has a part
+    /// number; Qty in metres, each wire's category's allowance together, rounded up to 0.5 m (an estimate); with no
+    /// allowance, no Qty.
     pub fn wire_bom(&self) -> Vec<BomRow> {
-        let mut groups: BTreeMap<(String, String, String), (usize, f64, Option<String>, Option<String>)> = BTreeMap::new();
+        let mut groups: BTreeMap<_, (usize, f64, Option<String>)> = BTreeMap::new();
         for w in self.wires.values() {
             let Some((pn, maker, description, allowance)) = &w.part else { continue };
-            let key = (pn.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
-            let g = groups.entry(key).or_insert((0, *allowance, maker.clone(), description.clone()));
+            let key = (pn.clone(), maker.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
+            let g = groups.entry(key).or_insert((0, 0.0, description.clone()));
             g.0 += 1;
+            g.1 += allowance;
         }
         groups
             .into_iter()
-            .map(|((pn, colour, cs), (n, allowance, maker, description))| {
-                let metres = (n as f64 * allowance * 2.0).ceil() / 2.0;
+            .map(|((pn, maker, colour, cs), (n, metres, description))| {
+                // To the millimetre first: a sum a hair over a half metre is not another half.
+                let metres = ((metres * 1000.0).round() / 500.0).ceil() / 2.0;
                 let qty = if metres.is_finite() && metres > 0.0 { Qty((metres * 1000.0).round().min(u64::MAX as f64 / 2.0) as u64) } else { Qty(0) };
                 let what = [
                     Some(description.unwrap_or_else(|| "Wire".into())),
@@ -339,12 +341,13 @@ impl ReportModels {
                 let first = set.iter().next()?.clone();
                 let loc = lk.location();
                 let mut rows = vec![self.entry_row(set, loc.clone())];
-                // A device row of its own is followed by its lines.
-                if let Some((Owner::Device(c), 0)) = pk.3 {
+                // A device row of its own is followed by its lines; one among the Consumables is not.
+                if let (Some((Owner::Device(c), 0)), false) = (pk.3, lk.consumable) {
                     let halves = self.headed_halves(c);
-                    let under_half =
-                        |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(|e| halves.contains(&e.tag.as_str()));
-                    rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !under_half(r)));
+                    // A connector's line whose half is somewhere else is listed there.
+                    let elsewhere = |e: &Entry| halves.contains(&e.tag.as_str()) || e.location != loc;
+                    let not_here = |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(elsewhere);
+                    rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !not_here(r)));
                 }
                 Some((lk.clone(), first, rows))
             })
@@ -378,16 +381,18 @@ impl ReportModels {
     }
 
     /// Nested layout: the part lines with no row to follow (their device, or their connector half, buys nothing of its
-    /// own, so it has no row), each tagged with its device's or half's tag and sorted as that row would be.
+    /// own, so it has no row, or the connector's row is at another location), each tagged with its device's or half's
+    /// tag and sorted as that row would be.
     fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
         let mut out = Vec::new();
         // A main part among the Consumables is no row to follow either.
         let away = self.entries.values().filter(|e| e.consumable && e.line == 0).filter_map(|e| e.owner.device());
-        for c in away.chain(self.no_part.iter().copied()).collect::<BTreeSet<_>>() {
+        for c in away.chain(self.no_part.iter().copied()).chain(self.connectors.keys().copied()).collect::<BTreeSet<_>>() {
             let o = Owner::Device(c);
             let headed = self.headed_halves(c);
+            let main = self.entry(o, 0).filter(|m| !m.consumable).map(|m| &m.location);
             for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
-                if headed.contains(&e.tag.as_str()) {
+                if headed.contains(&e.tag.as_str()) || main == Some(&e.location) {
                     continue;
                 }
                 let Some(mut r) = self.line_rows(c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };
