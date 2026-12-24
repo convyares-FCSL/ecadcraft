@@ -66,7 +66,7 @@ pub const NO_STRIPS: &str = "No terminal strips in this project.";
 pub(crate) const NO_WIRES: &str = "No loose wires in this project.";
 pub(crate) const NO_CABLES: &str = "No cables in this project.";
 /// Said for a project that was never saved.
-pub const SAVE_FIRST: &str = "Save the project first, so the revision is kept with it and the folder has a place.";
+pub const NEEDS_FILE: &str = "The project has no file yet: use Save As first, so the revision is kept with it and the folder has a place.";
 
 /// A group of the pre-release check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -289,8 +289,8 @@ pub struct Slot {
     pub missing_why: &'static str,
 }
 
-fn bom(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.bom_table_with(crate::reports::Group::Location, o.view.clone(), true))
+fn bom(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    Some(o.bom_table_numbered(doc, crate::reports::Group::Location, o.view.clone(), true))
 }
 fn wires(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     Some(o.wire_table())

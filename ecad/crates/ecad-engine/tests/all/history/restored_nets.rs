@@ -41,7 +41,7 @@ fn restored(mut h: H, path: &str, device: DeviceId, seq: u64, without: (usize, u
     h.run("redo", Value::Null).unwrap();
     assert_eq!(nets_and_shorts(&mut h, device), want, "redone");
     assert!(h.p(|p| p.ledger.diagnostics().is_empty()), "the nets were right without a fresh build");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     close_all(&mut h.s);
     drop(h);
     let mut h = reopen(path, 5);

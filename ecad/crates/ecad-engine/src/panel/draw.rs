@@ -1,13 +1,15 @@
 //! A panel layout page drawn from the records, never stored: the plate and the door at the page's scale with
 //! their captions and overall dimensions, rails, trunking runs, cut-outs, dimensions and footprints, on the
-//! locked layer [`LAYER`]. Every part is ink and prints; a footprint with no size is drawn in the missing-data
+//! locked layer [`LAYER`], and their labels on [`LABEL_LAYER`]. Every part is ink and prints; a footprint with no size is drawn in the missing-data
 //! colour and a dimension that lost an end in the orphan colour.
 //!
 //! # Semantics
 //! - Positions come from [`ecad_electrical::panel::layout`] (face millimetres to the page) and the outlines
 //!   from [`ecad_electrical::panel::geometry`]; a footprint's outline is its device's datasheet size, read
 //!   when the page is drawn, so typing a size redraws it with no other op.
-//! - Each part names what it draws ([`PanelObject`]), so a pick on it finds the face, item or footprint.
+//! - Each part names what it draws ([`PanelObject`]), so a pick on it finds the face, item, footprint or label.
+//! - A label placed by hand is drawn there; the others are placed round it on every draw, inline ones first, so where they
+//!   stand is never read back from the page.
 //! - Paper sizes (offsets, ticks, hatch pitch) are paper millimetres, the same at every scale.
 //!
 //! The tokens are the Panel layout section of `docs/reference/tokens.md`.
@@ -24,13 +26,16 @@ use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, ItemPoint, Mounting, PanelItemKind};
 use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, PanelItemId, Primitive, Pt, RepresentationId};
 
+use ecad_electrical::panel::commands::labelled_box;
 use ecad_electrical::panel::labels::{self, Box2};
+use ecad_electrical::reports::Owner;
+use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
 
 use super::clear;
 use crate::convert::kind_for_primitive;
 use crate::styles::draw::{DrawApply, DrawStyles, width_in};
 
-pub use ecad_electrical::panel::LAYER;
+pub use ecad_electrical::panel::{LABEL_LAYER, LAYER};
 
 /// `ecad.panel.face`: plate and door outlines, `ecad.wire-weight`.
 pub const FACE_WEIGHT: u16 = 25;
@@ -55,8 +60,20 @@ pub enum PanelObject {
     Item(PanelItemId),
     /// A device's footprint, with its door cut-out.
     Footprint(RepresentationId),
+    /// A label: a device's tag or a BOM ref, with its line and circle.
+    Label(LabelKey),
     /// A shape of a drawing from 3D on its page, by underlay: drawn from the kept DXF.
     Underlay(ecad_model::UnderlayId),
+}
+
+impl PanelObject {
+    /// The footprint it is, or labels.
+    pub fn footprint(self) -> Option<RepresentationId> {
+        match self {
+            PanelObject::Footprint(r) | PanelObject::Label(LabelKey { of: Labelled::Footprint(r), .. }) => Some(r),
+            _ => None,
+        }
+    }
 }
 
 /// The colour a part is drawn in.
@@ -171,6 +188,15 @@ impl Pen<'_> {
         self.push(EntityKind::Text(t), THIN_WEIGHT, CONTINUOUS, tone, Some(kind));
     }
 
+    /// Keeps what was written from `start` on when it stands clear of `front`; whether it does.
+    fn keep_clear(&mut self, start: usize, front: &[PanelPart]) -> bool {
+        let clear = self.out[start..].iter().all(|p| clear::stands_clear(p, front, &[], self.draw));
+        if !clear {
+            self.out.truncate(start);
+        }
+        clear
+    }
+
     /// How wide `value` prints at its own size, page units.
     fn wide(&self, value: &str, kind: TextKind) -> f64 {
         width_in(self.draw.fonts_for(kind), self.draw.style(kind), value)
@@ -243,21 +269,17 @@ impl Pen<'_> {
         self.line(FacePt::new(at.x.0, at.y.0 - dy), FacePt::new(at.x.0, at.y.0 + dy), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
     }
 
-    /// A busbar over its devices: a box as long as they span, against their top edge (their right edge on an upright
-    /// rail), holding `BUSBAR [part number]` over `CUT TO LENGTH`.
-    fn busbar(&mut self, span: &ecad_electrical::panel::BusbarSpan, part_number: Option<&str>) {
+    /// A busbar over its devices ([`ecad_electrical::panel::BusbarSpan::drawn`]), holding `BUSBAR` (with its BOM ref when that is `inline`) over
+    /// `CUT TO LENGTH`.
+    fn busbar(&mut self, span: &ecad_electrical::panel::BusbarSpan, inline: Option<&str>) {
         let th = self.text_height(TextKind::Description);
-        let deep = BUSBAR_DEPTH * th;
-        let r = span.over;
-        let (bar, rotation, along) = match span.axis {
-            Axis::Horizontal => (Rect { x0: r.x0, y0: r.y1, x1: r.x1, y1: r.y1 + deep }, 0.0, r.width()),
-            Axis::Vertical => (Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 }, UPWARDS, r.height()),
+        let bar = span.drawn(th);
+        let (rotation, along) = match span.axis {
+            Axis::Horizontal => (0.0, bar.width()),
+            Axis::Vertical => (UPWARDS, bar.height()),
         };
         self.rect(&bar, FOOTPRINT_WEIGHT, CONTINUOUS, Tone::Ink);
-        let first = match part_number.map(str::trim).filter(|p| !p.is_empty()) {
-            Some(p) => format!("{BUSBAR_WORD} [{p}]"),
-            None => BUSBAR_WORD.to_string(),
-        };
+        let first = with_item(BUSBAR_WORD, inline);
         // The two lines either side of the box's middle, across the bar.
         let c = bar.centre();
         let off = 0.7 * th;
@@ -271,9 +293,12 @@ impl Pen<'_> {
     }
 }
 
-/// A busbar's box, across the bar, in text heights: two lines and the room round them.
-const BUSBAR_DEPTH: f64 = 3.2;
-/// What a busbar's box says, the part number after the first word.
+/// `name` with the Item number `inline` of its row on the BOM, when it has one to show there.
+fn with_item(name: &str, inline: Option<&str>) -> String {
+    inline.map_or_else(|| name.to_string(), |n| format!("{name} \u{b7} item {n}"))
+}
+
+/// What a busbar's box says.
 const BUSBAR_WORD: &str = "BUSBAR";
 const CUT_TO_LENGTH: &str = "CUT TO LENGTH";
 
@@ -284,14 +309,16 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     let Some(enc) = doc.enclosures().get(&enclosure) else { return Vec::new() };
     let Some(l) = layout(doc, page, enc) else { return Vec::new() };
     let mut out = Vec::new();
+    let Some(shown) = doc.pages().get(&page).map(|p| &p.panel_labels) else { return Vec::new() };
+    let refs = BomRefs::of(doc, shown, kept);
     // A cropped view draws its face's outline only (cut to the window), no overall dimensions or caption.
-    faces(enclosure, enc, &l, draw, &mut out, l.window.is_none());
+    let on_caption = refs.inline(Labelled::Enclosure, Owner::Enclosure(enclosure));
+    faces(enclosure, enc, &l, draw, &mut out, l.window.is_none().then_some(on_caption.as_deref()));
     let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure) {
         let mut pen = Pen { l: &l, draw, face: it.face, of: PanelObject::Item(*id), out: &mut out };
-        item(doc, enc, it, &mut pen);
+        item(doc, enc, it, refs.inline(Labelled::Item(*id), Owner::PanelItem(*id)).as_deref(), &mut pen);
     }
-    let mut outside: Vec<(Words, Box2)> = Vec::new();
     for f in footprints(doc, enclosure) {
         let mut pen = Pen { l: &l, draw, face: f.place.face, of: PanelObject::Footprint(f.rep), out: &mut out };
         let r = footprint_area(doc, &f);
@@ -311,14 +338,76 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         if l.window.is_some_and(|w| w.face == f.place.face) && !size.placeholder {
             device_front(doc, &f, &mut pen);
         }
-        let tag = ecad_electrical::devices::tags::tag_words(doc, f.device);
-        let under = size.placeholder.then(|| ("size?".to_string(), TextKind::PartNumber, Tone::Missing));
-        let words = Words { of: PanelObject::Footprint(f.rep), face: f.place.face, tag: (tag, TextKind::Tag, tone), under };
-        if !words.inside(&r, &mut pen) {
-            outside.extend(l.box_on_page(f.place.face, &r).map(|to| (words, to)));
+    }
+    // The labels: those placed by hand where they were put, then the inline ones clear of them; what does not fit in
+    // its device stands outside.
+    let mut outside: Vec<(Words, Box2)> = Vec::new();
+    let mut by_hand: Vec<PanelPart> = Vec::new();
+    let mut inline: Vec<(Words, Rect, Box2)> = Vec::new();
+    for f in footprints(doc, enclosure) {
+        let r = footprint_area(doc, &f);
+        let Some(to) = l.box_on_page(f.place.face, &r) else { continue };
+        let size = footprint_size(doc, f.device);
+        let tone = if size.placeholder { Tone::Missing } else { Tone::Ink };
+        for shows in <LabelShows as ecad_model::Word>::ALL {
+            let key = LabelKey { of: Labelled::Footprint(f.rep), shows: *shows };
+            let Some((look, place)) = shown.shown(key) else { continue };
+            let (text, under) = match shows {
+                LabelShows::Tag => {
+                    let under = size.placeholder.then(|| ("size?".to_string(), TextKind::PartNumber, Tone::Missing));
+                    ((ecad_electrical::devices::tags::tag_words(doc, f.device), TextKind::Tag, tone), under)
+                }
+                // Kept off the BOM on purpose: nothing is missing, so there is nothing to say.
+                LabelShows::BomRef if ecad_electrical::reports::left_out(doc, Owner::Device(f.device)) => continue,
+                LabelShows::BomRef => (refs.text(Owner::Device(f.device)), None),
+            };
+            let of = PanelObject::Label(key);
+            let words = Words { of, face: f.place.face, tag: text, under, ring: look == LabelLook::Balloon };
+            match place {
+                LabelPlace::ByHand(at) if l.shows_middle(enc, f.place.face, to) => words.put(&l, draw, to, at, &mut by_hand),
+                LabelPlace::ByHand(_) => {}
+                LabelPlace::Auto if look == LabelLook::Inline => inline.push((words, r, to)),
+                LabelPlace::Auto => outside.push((words, to)),
+            }
         }
     }
+    let written = out.clone();
+    let mut in_place: Vec<PanelPart> = Vec::new();
+    for (words, r, to) in inline {
+        let own = |p: &&PanelPart| p.text.is_some() && matches!(p.of, PanelObject::Footprint(r) if words.of.footprint() == Some(r));
+        let front: Vec<PanelPart> = written.iter().filter(own).chain(&by_hand).chain(&in_place).cloned().collect();
+        let mut pen = Pen { l: &l, draw, face: words.face, of: words.of, out: &mut in_place };
+        if !words.inside(&r, &front, &mut pen) {
+            outside.push((words, to));
+        }
+    }
+    out.append(&mut in_place);
     let devices: Vec<Box2> = footprints(doc, enclosure).iter().filter_map(|f| l.box_on_page(f.place.face, &footprint_area(doc, f))).collect();
+    // The BOM refs beside a busbar, rail or trunking run, and the enclosure's.
+    let mut on_enclosure: Option<Words> = None;
+    let items =
+        doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure).map(|(id, it)| (Labelled::Item(*id), Owner::PanelItem(*id), it.face));
+    let first_face = if l.view.faces.shows(Face::Plate) { Face::Plate } else { Face::Door };
+    for (of, owner, face) in items.chain([(Labelled::Enclosure, Owner::Enclosure(enclosure), first_face)]) {
+        let key = LabelKey { of, shows: LabelShows::BomRef };
+        let Some((look, place)) = shown.shown(key) else { continue };
+        // A busbar on no row says `?`, as a device does; a rail, trunking run or enclosure is only then unlabelled.
+        let busbar = matches!(of, Labelled::Item(i) if doc.panel_items().get(&i).is_some_and(|it| matches!(it.kind, PanelItemKind::Busbar { .. })));
+        let missing = busbar && !ecad_electrical::reports::left_out(doc, owner);
+        if !missing && !refs.refs.contains_key(&owner) {
+            continue;
+        }
+        let Some(to) = labelled_box(doc, page, of) else { continue };
+        let words = Words { of: PanelObject::Label(key), face, tag: refs.text(owner), under: None, ring: look == LabelLook::Balloon };
+        match (place, look, of) {
+            (LabelPlace::ByHand(at), _, _) if l.shows_middle(enc, face, to) => words.put(&l, draw, to, at, &mut by_hand),
+            (LabelPlace::ByHand(_), _, _) | (LabelPlace::Auto, LabelLook::Inline, _) => {}
+            (LabelPlace::Auto, _, Labelled::Enclosure) => on_enclosure = l.window.is_none().then_some(words),
+            // Its leader goes to its box, or to where the run is not under a device.
+            (LabelPlace::Auto, _, _) if busbar => outside.push((words, busbar_on_page(doc, of, &l, draw).unwrap_or(to))),
+            (LabelPlace::Auto, _, _) => outside.push((words, labels::free_stretch(to, &devices))),
+        }
+    }
     // A rail or trunking run is not seen through the device on it. A cut-out is: its dashes say it lies under.
     let runs: std::collections::BTreeSet<PanelItemId> = doc
         .panel_items()
@@ -367,29 +456,37 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         let at = Pt::new((lo.x + hi.x) / 2.0, lo.y - l.paper(CAPTION_OFFSET));
         page_text(&mut out, draw, PanelObject::Face(enclosure, w.face), at, &caption, TextKind::Description, HAlign::Center, VAlign::Top);
     }
+    let mut leaders = by_hand.iter().filter_map(leader_of).collect::<Vec<_>>();
+    out.append(&mut by_hand);
     // Notes first; the cable-entry list fills the column below the lowest one.
     let plan = ecad_electrical::panel::notes::plan(doc, enclosure, &l, draw.style(TextKind::Description).height);
-    let mut leaders = notes(&plan, draw, &mut out);
+    leaders.extend(notes(&plan, draw, &mut out));
     let ceiling = plan.bottom().map(|b| b - l.paper(NOTE_LINE));
     cable_entry(doc, enc, &l, draw, &mut out, kept, PanelObject::Face(enclosure, Face::Plate), ceiling);
     // The names last, so they keep clear of everything else: trunking sizes, rails, then the tags that stand outside
     // their devices.
-    let sizes = trunking_sizes(doc, enclosure, &l, draw, &drafted, &devices, &mut out);
-    let rails = rail_names(doc, enc, enclosure, &l, draw, &devices, &mut out);
-    for wanted in [sizes, rails, outside] {
+    if let Some(words) = on_enclosure {
+        words.at_corner(enc, &l, draw, &mut leaders, &mut out);
+    }
+    let sizes = trunking_sizes(doc, enclosure, &l, draw, &refs, &drafted, &devices, &mut out);
+    let rails = rail_names(doc, enc, enclosure, &l, draw, &refs, &devices, &mut out);
+    let (rings, outside): (Vec<_>, Vec<_>) = outside.into_iter().partition(|(w, _)| w.ring);
+    for wanted in [sizes, rails, outside, rings] {
         beside(doc, enc, &l, draw, &devices, &drafted, wanted, &mut leaders, &mut out);
     }
     clear::off_texts(out, draw)
 }
 
-/// Each face's outline, its overall dimensions and its caption.
-fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>, whole: bool) {
+/// Each face's outline and, on a view that is not cropped (`whole`), its overall dimensions and its caption, the first
+/// one with the enclosure's BOM ref when that is inline.
+fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>, whole: Option<Option<&str>>) {
+    let mut inline = whole.flatten();
     for face in [Face::Plate, Face::Door] {
         let Some(s) = enc.face(face) else { continue };
         let mut pen = Pen { l, draw, face, of: PanelObject::Face(e, face), out };
         let (w, h) = (s.width.0, s.height.0);
         pen.rect(&Rect { x0: 0.0, y0: 0.0, x1: w, y1: h }, FACE_WEIGHT, CONTINUOUS, Tone::Ink);
-        if !whole {
+        if whole.is_none() {
             continue;
         }
         let off = pen.on_face(OVERALL_OFFSET);
@@ -403,6 +500,7 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
             Face::Plate => format!("Mounting plate {} \u{d7} {}", number_text(w, ""), number_text(h, "")),
             Face::Door => format!("Door (outside) {} \u{d7} {}", number_text(w, ""), number_text(h, "")),
         };
+        let caption = with_item(&caption, if l.view.faces.shows(face) { inline.take() } else { None });
         let at = FacePt::new(w / 2.0, -pen.on_face(CAPTION_OFFSET));
         pen.text(at, &caption, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Ink, None);
     }
@@ -446,9 +544,11 @@ fn size_label_at(span: &Rect, axis: Axis, long: f64, taken: &[Box2], pen: &Pen<'
         .find(|at| clear(*at))
 }
 
-/// Each trunking run's size (`60\u{d7}80`) inside it, along it. Those with no room there, to stand beside it.
+/// Each trunking run's size (`60\u{d7}80`), with its BOM ref when that is inline, inside it, along it, on clear ground. Those with no room there, to stand beside it.
+#[allow(clippy::too_many_arguments)]
 fn trunking_sizes(
-    doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, drafted: &[Box2], devices: &[Box2], out: &mut Vec<PanelPart>,
+    doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, refs: &BomRefs<'_>, drafted: &[Box2], devices: &[Box2],
+    out: &mut Vec<PanelPart>,
 ) -> Vec<(Words, Box2)> {
     let taken: Vec<Box2> = drafted.iter().chain(devices).copied().collect();
     let mut outside = Vec::new();
@@ -462,13 +562,18 @@ fn trunking_sizes(
         };
         let Some(to) = l.box_on_page(it.face, &span).filter(|_| span.x0 < span.x1 && span.y0 < span.y1) else { continue };
         let size = format!("{}\u{d7}{}", number_text(width.0, ""), number_text(depth.0, ""));
+        let size = with_item(&size, refs.inline(Labelled::Item(*id), Owner::PanelItem(*id)).as_deref());
         let mut pen = Pen { l, draw, face: it.face, of: PanelObject::Item(*id), out };
         let long = pen.wide(&size, TextKind::Description) / l.face(1.0);
         if let Some(at) = size_label_at(&span, *axis, long, &taken, &pen) {
             let rotation = if *axis == Axis::Vertical { UPWARDS } else { 0.0 };
             pen.text(at, &size, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink2, None);
+            // The hatch stops short of it, more than another line does: it is all round it.
+            let across = if *axis == Axis::Horizontal { span.height() } else { span.width() };
+            let edge = (l.face(across) - draw.style(TextKind::Description).height) / 2.0;
+            *out = clear::hatch_off(std::mem::take(out), PanelObject::Item(*id), edge, draw);
         } else {
-            let words = Words { of: PanelObject::Item(*id), face: it.face, tag: (size, TextKind::Description, Tone::Ink2), under: None };
+            let words = Words { of: PanelObject::Item(*id), face: it.face, tag: (size, TextKind::Description, Tone::Ink2), under: None, ring: false };
             outside.push((words, labels::free_stretch(to, devices)));
         }
     }
@@ -482,37 +587,125 @@ struct Words {
     face: Face,
     tag: (String, TextKind, Tone),
     under: Option<(String, TextKind, Tone)>,
+    /// In a circle, when it stands outside.
+    ring: bool,
 }
 
+/// A balloon's diameter in text heights, wider for a number that needs it.
+const RING: f64 = 2.8;
+
 impl Words {
-    /// Writes the words inside footprint `r` at their own size: the tag with its second line, else the tag alone;
-    /// `false` when the tag does not fit there clear of the device's terminals.
-    fn inside(&self, r: &Rect, pen: &mut Pen<'_>) -> bool {
+    /// The diameter of its circle, page units.
+    fn diameter(&self, draw: &DrawStyles) -> f64 {
+        let (value, kind, _) = &self.tag;
+        let h = draw.style(*kind).height;
+        (width_in(draw.fonts_for(*kind), draw.style(*kind), value) + 1.2 * h).max(RING * h)
+    }
+
+    /// Writes the tag inside footprint `r` turned to read from the right, clear of the device's terminals and of what is
+    /// written there (`front`); `false` when it does not fit.
+    fn upright(&self, r: &Rect, front: &[PanelPart], pen: &mut Pen<'_>) -> bool {
+        let (tag, kind, tone) = &self.tag;
+        if self.under.is_some() || pen.wide(tag, *kind) > pen.l.face(0.9 * r.height()) || r.width() < 1.4 * pen.text_height(*kind) {
+            return false;
+        }
+        let (c, h) = (r.centre(), pen.text_height(*kind));
+        places(r.width(), h).any(|off| {
+            let start = pen.out.len();
+            pen.text(FacePt::new(c.x.0 - off, c.y.0), tag, *kind, HAlign::Center, VAlign::Middle, UPWARDS, *tone, None);
+            pen.keep_clear(start, front)
+        })
+    }
+
+    /// Writes the words inside footprint `r` at their own size: the tag with its second line, else the tag alone, in the
+    /// middle, else above or below it, else upright; `false` when the tag does not fit there clear of what is written on
+    /// the device (`front`).
+    fn inside(&self, r: &Rect, front: &[PanelPart], pen: &mut Pen<'_>) -> bool {
         let c = r.centre();
         let (tag, kind, tone) = &self.tag;
         let tag_h = pen.text_height(*kind);
         let fits = |pen: &Pen<'_>, value: &str, kind: TextKind| pen.wide(value, kind) <= pen.l.face(0.9 * r.width());
-        let on_front = |pen: &Pen<'_>| -> Vec<PanelPart> { pen.out.iter().filter(|p| p.of == self.of && p.text.is_some()).cloned().collect() };
         if !fits(pen, tag, *kind) || r.height() < 1.2 * tag_h {
-            return false;
+            return self.upright(r, front, pen);
         }
-        let front = on_front(pen);
-        let forms = [self.under.as_ref().filter(|(v, k, _)| r.height() >= 2.6 * tag_h && fits(pen, v, *k)), None];
-        for under in forms {
+        if let Some((value, k, t)) = self.under.as_ref().filter(|(v, k, _)| r.height() >= 2.6 * tag_h && fits(pen, v, *k)) {
             let start = pen.out.len();
-            if let Some((value, k, t)) = under {
-                pen.text(FacePt::new(c.x.0, c.y.0 + 0.15 * tag_h), tag, *kind, HAlign::Center, VAlign::Bottom, 0.0, *tone, None);
-                pen.text(FacePt::new(c.x.0, c.y.0 - 0.15 * tag_h), value, *k, HAlign::Center, VAlign::Top, 0.0, *t, None);
-            } else {
-                pen.text(c, tag, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone, None);
-            }
-            let added = pen.out.split_off(start);
-            if added.iter().all(|p| clear::stands_clear(p, &front, &[], pen.draw)) {
-                pen.out.extend(added);
+            pen.text(FacePt::new(c.x.0, c.y.0 + 0.15 * tag_h), tag, *kind, HAlign::Center, VAlign::Bottom, 0.0, *tone, None);
+            pen.text(FacePt::new(c.x.0, c.y.0 - 0.15 * tag_h), value, *k, HAlign::Center, VAlign::Top, 0.0, *t, None);
+            if pen.keep_clear(start, front) {
                 return true;
             }
         }
-        false
+        places(r.height(), tag_h).any(|off| {
+            let start = pen.out.len();
+            pen.text(FacePt::new(c.x.0, c.y.0 + off), tag, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone, None);
+            pen.keep_clear(start, front)
+        })
+    }
+
+    /// Writes it with its middle at `at` from the middle of `to`, with a line to `to` when it stands off it and is not
+    /// inline there.
+    fn put(&self, l: &FaceLayout, draw: &DrawStyles, to: Box2, at: Offset, out: &mut Vec<PanelPart>) {
+        let (value, kind, tone) = &self.tag;
+        let c = Pt::new((to.0.x + to.1.x) / 2.0 + l.paper(at.x.0), (to.0.y + to.1.y) / 2.0 + l.paper(at.y.0));
+        let h = draw.style(*kind).height;
+        let mut pen = Pen { l, draw, face: self.face, of: self.of, out: &mut *out };
+        pen.text_at(c, value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
+        if let Some((value, kind, tone)) = self.under.as_ref().filter(|_| !self.ring) {
+            pen.text_at(Pt::new(c.x, c.y - 1.3 * h), value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
+        }
+        if self.ring {
+            let radius = self.diameter(draw) / 2.0;
+            pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), THIN_WEIGHT, CONTINUOUS, *tone, None);
+        }
+        let end = Pt::new(c.x.clamp(to.0.x, to.1.x), c.y.clamp(to.0.y, to.1.y));
+        // To the middle of the side it stands off, as an automatic one goes, when it stands within that side.
+        let end = if end.x == c.x && c.dist(end) > 0.0 { Pt::new((to.0.x + to.1.x) / 2.0, end.y) } else { end };
+        out.extend(self.leader(c, end, h, draw));
+    }
+
+    /// The line from its circle or text, centred at `c`, to `end`; `None` when `end` lies under it.
+    fn leader(&self, c: Pt, end: Pt, h: f64, draw: &DrawStyles) -> Option<PanelPart> {
+        let (dx, dy, long) = (end.x - c.x, end.y - c.y, c.dist(end));
+        let reach = if self.ring {
+            self.diameter(draw) / 2.0
+        } else {
+            // Out of the text's box, a little clear of it.
+            let (value, kind, _) = &self.tag;
+            let (hw, hh) = (width_in(draw.fonts_for(*kind), draw.style(*kind), value) / 2.0 + 0.35 * h, 0.85 * h);
+            let along = |half: f64, d: f64| if d.abs() > 1e-9 { half * long / d.abs() } else { f64::INFINITY };
+            along(hw, dx).min(along(hh, dy))
+        };
+        (long > reach + 1e-6).then(|| line_part(self.of, Pt::new(c.x + dx * reach / long, c.y + dy * reach / long), end))
+    }
+
+    /// Writes the enclosure's label off a corner of the face it is on, in the first place clear of what the page shows:
+    /// past the lower right corner, the upper right, the upper left, the lower left.
+    fn at_corner(&self, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, leaders: &mut Vec<(Pt, Pt)>, out: &mut Vec<PanelPart>) {
+        let Some((lo, hi)) = l.shown_box(enc, self.face) else { return };
+        let h = draw.style(self.tag.1).height;
+        let off = 0.5 * self.diameter(draw) + 1.5 * h;
+        let corners = [(hi.x, lo.y, 1.0, -1.0), (hi.x, hi.y, 1.0, 1.0), (lo.x, hi.y, -1.0, 1.0), (lo.x, lo.y, -1.0, -1.0)];
+        let boxed = |p: &PanelPart| clear::Area::of_text(p, draw).map(|a| a.around()).or_else(|| clear::extent(p));
+        // The outline's own box is the whole face: a place off its corner is clear of it.
+        let taken: Vec<Box2> = out.iter().filter_map(boxed).collect();
+        let mut tries = corners.into_iter().map(|(x, y, sx, sy)| {
+            let c = Pt::new(x + sx * off, y + sy * off);
+            let mut one = Vec::new();
+            self.put(l, draw, (c, c), Offset::default(), &mut one);
+            let clear = one.iter().filter_map(boxed).all(|own| taken.iter().all(|b| labels::apart(own, *b)));
+            one.extend(self.leader(c, Pt::new(x, y), h, draw));
+            (clear, one)
+        });
+        let first = tries.next();
+        let place = match first {
+            Some((false, one)) => tries.find(|t| t.0).map(|t| t.1).or(Some(one)),
+            other => other.map(|t| t.1),
+        };
+        if let Some(one) = place {
+            leaders.extend(one.iter().filter_map(leader_of));
+            out.extend(one);
+        }
     }
 }
 
@@ -544,15 +737,38 @@ fn beside(
             _ => None,
         };
         let lines = out.iter().filter(|p| matches!(p.of, PanelObject::Item(_)) && p.text.is_none());
-        let around = labels::Around {
+        let circles = out.iter().filter(|p| matches!((&p.of, &p.kind), (PanelObject::Label(_), EntityKind::Circle(_)))).filter_map(clear::extent);
+        let rings = here.iter().any(|(w, _)| w.ring);
+        let mut around = labels::Around {
             devices: devices.to_vec(),
-            texts: out.iter().filter_map(|p| clear::Area::of_text(p, draw)).map(|a| a.around()).chain(drafted.iter().copied()).collect(),
+            texts: out
+                .iter()
+                .filter_map(|p| clear::Area::of_text(p, draw))
+                .map(|a| a.around())
+                .chain(circles)
+                .chain(drafted.iter().copied())
+                .collect(),
             leaders: leaders.clone(),
             runs: lines.filter_map(|p| run(p).or_else(|| clear::extent(p))).collect(),
             bounds: Some(bounds),
             height,
+            balloons: None,
         };
+        if rings && l.window.is_none() {
+            // Balloons may stand above the face, in the drawing area, clear of its edge.
+            let edge = bounds.1.y;
+            around.bounds = Some((bounds.0, Pt::new(bounds.1.x, (edge + 9.0 * height).min(l.paper(l.area.3)))));
+            around.runs.push((Pt::new(bounds.0.x, edge - 0.01 * height), Pt::new(bounds.1.x, edge + 0.01 * height)));
+        }
+        if rings {
+            let trunking = doc.panel_items().values().filter(|it| it.face == face && matches!(it.kind, PanelItemKind::Trunking { .. }));
+            around.balloons = Some(trunking.filter_map(|it| item_rect(&it.kind).and_then(|r| l.box_on_page(face, &r))).collect());
+        }
         let forms = |w: &Words| {
+            if w.ring {
+                let d = w.diameter(draw);
+                return vec![(d, d)];
+            }
             let (tag, under) = (size(&w.tag), w.under.as_ref().map(size));
             under.map(|u| (tag.0.max(u.0), tag.1 + gap + u.1)).into_iter().chain([tag]).collect()
         };
@@ -567,6 +783,18 @@ fn beside(
             };
             let mut pen = Pen { l, draw, face, of: w.of, out: &mut *out };
             let x = (p.area.0.x + p.area.1.x) / 2.0;
+            if w.ring {
+                let c = Pt::new(x, (p.area.0.y + p.area.1.y) / 2.0);
+                let radius = (p.area.1.x - p.area.0.x) / 2.0;
+                let to = p.leader.1;
+                let long = c.dist(to).max(radius);
+                let from = Pt::new(c.x + (to.x - c.x) * radius / long, c.y + (to.y - c.y) * radius / long);
+                pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), THIN_WEIGHT, CONTINUOUS, *tone, None);
+                pen.text_at(c, value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
+                page_line(out, w.of, from, to);
+                leaders.push((from, to));
+                continue;
+            }
             let tag_h = draw.style(*kind).height;
             pen.text_at(Pt::new(x, p.area.1.y - tag_h / 2.0), value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
             if let Some((value, kind, tone)) = w.under.as_ref().filter(|_| p.form == 0) {
@@ -579,8 +807,8 @@ fn beside(
     }
 }
 
-/// A rail, trunking run, cut-out, dimension or busbar.
-fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut Pen<'_>) {
+/// A rail, trunking run, cut-out, dimension or busbar; `inline`, the BOM ref a busbar's box holds.
+fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, inline: Option<&str>, pen: &mut Pen<'_>) {
     let kind = &it.kind;
     match kind {
         PanelItemKind::Rail { from, .. } => {
@@ -611,9 +839,9 @@ fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut P
                 (None, None) => {}
             }
         }
-        PanelItemKind::Busbar { part, .. } => {
+        PanelItemKind::Busbar { .. } => {
             if let Some(span) = ecad_electrical::panel::busbar_span(doc, it) {
-                pen.busbar(&span, part.part_number());
+                pen.busbar(&span, inline);
             }
         }
     }
@@ -647,21 +875,74 @@ fn page_text(out: &mut Vec<PanelPart>, draw: &DrawStyles, of: PanelObject, at: P
 }
 
 fn page_line(out: &mut Vec<PanelPart>, of: PanelObject, a: Pt, b: Pt) {
-    out.push(PanelPart {
-        of,
-        kind: kind_for_primitive(&Primitive::Line { a, b }),
-        weight: THIN_WEIGHT,
-        linetype: CONTINUOUS,
-        tone: Tone::Ink,
-        text: None,
-    });
+    out.push(line_part(of, a, b));
+}
+
+fn line_part(of: PanelObject, a: Pt, b: Pt) -> PanelPart {
+    PanelPart { of, kind: kind_for_primitive(&Primitive::Line { a, b }), weight: THIN_WEIGHT, linetype: CONTINUOUS, tone: Tone::Ink, text: None }
+}
+
+/// The ends of a label's line; `None` for its circle and text.
+fn leader_of(part: &PanelPart) -> Option<(Pt, Pt)> {
+    match &part.kind {
+        EntityKind::Line(x) => Some((Pt::new(x.a.x, x.a.y), Pt::new(x.b.x, x.b.y))),
+        _ => None,
+    }
+}
+
+/// The places for a text `h` high across `room`, from the middle, nearest first: the middle, then a line either side.
+fn places(room: f64, h: f64) -> impl Iterator<Item = f64> {
+    let line = 1.5 * h;
+    [0.0, -line, line].into_iter().filter(move |off| off.abs() + 0.7 * h <= room / 2.0 || *off == 0.0)
+}
+
+/// The box of busbar `of` on the page; `None` when it is not drawn.
+fn busbar_on_page(doc: &Document, of: Labelled, l: &FaceLayout, draw: &DrawStyles) -> Option<Box2> {
+    let Labelled::Item(id) = of else { return None };
+    let it = doc.panel_items().get(&id)?;
+    let span = ecad_electrical::panel::busbar_span(doc, it)?;
+    l.box_on_page(it.face, &span.drawn(draw.style(TextKind::Description).height / l.face(1.0)))
+}
+
+/// The BOM refs a page shows.
+struct BomRefs<'a> {
+    shown: &'a PanelLabels,
+    refs: std::collections::BTreeMap<Owner, String>,
+}
+
+impl<'a> BomRefs<'a> {
+    /// Those of a page with labels `shown`, from `kept`, or worked out here when the caller has no kept report models.
+    fn of(doc: &Document, shown: &'a PanelLabels, kept: Option<&ecad_electrical::reports::kept::ReportModels>) -> BomRefs<'a> {
+        let refs = match kept {
+            _ if !shown.shows_bom_refs() => std::collections::BTreeMap::new(),
+            Some(k) => k.bom_refs(doc),
+            None => ecad_electrical::reports::kept::ReportModels::build_with(doc, &crate::styles::draw::LOOK).bom_refs(doc),
+        };
+        BomRefs { shown, refs }
+    }
+
+    /// What a label for `owner` says: its Item number, or `?` with no part, so no row.
+    fn text(&self, owner: Owner) -> (String, TextKind, Tone) {
+        match self.refs.get(&owner) {
+            Some(n) => (n.clone(), TextKind::Tag, Tone::Ink),
+            None => ("?".to_string(), TextKind::Tag, Tone::Missing),
+        }
+    }
+
+    /// The Item number written with the name of what `of` is, when its label is inline there.
+    fn inline(&self, of: Labelled, owner: Owner) -> Option<String> {
+        let inline = self.shown.shown(LabelKey { of, shows: LabelShows::BomRef }) == Some((LabelLook::Inline, LabelPlace::Auto));
+        self.refs.get(&owner).filter(|_| inline).cloned()
+    }
 }
 
 /// Each rail's name above its left end, or, with something there, against the rail where it is clear; on a view showing
 /// the whole face, the page that shows it in detail. A rail's detail page names only its rail. Those with no room
 /// against their rail, to stand beside it.
+#[allow(clippy::too_many_arguments)]
 fn rail_names(
-    doc: &Document, enc: &Enclosure, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, devices: &[Box2], out: &mut Vec<PanelPart>,
+    doc: &Document, enc: &Enclosure, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, refs: &BomRefs<'_>, devices: &[Box2],
+    out: &mut Vec<PanelPart>,
 ) -> Vec<(Words, Box2)> {
     let mut outside = Vec::new();
     let book = ecad_model::document::book::Book::of(doc);
@@ -679,6 +960,7 @@ fn rail_names(
         if !shown {
             continue;
         }
+        let name = with_item(&name, refs.inline(Labelled::Item(id), Owner::PanelItem(id)).as_deref());
         let words = match ecad_electrical::panel::detail_page_of(doc, id).filter(|_| l.window.is_none()) {
             Some(p) => format!("{name} \u{b7} detail: page {}", book.number(doc, p)),
             None => name,
@@ -707,7 +989,8 @@ fn rail_names(
             Some(name) => out.extend(name),
             None => {
                 let part = shown.map_or((lo, hi), |s| (Pt::new(lo.x.max(s.0.x), lo.y.max(s.0.y)), Pt::new(hi.x.min(s.1.x), hi.y.min(s.1.y))));
-                let words = Words { of: PanelObject::Item(id), face: it.face, tag: (words, TextKind::Description, Tone::Ink), under: None };
+                let words =
+                    Words { of: PanelObject::Item(id), face: it.face, tag: (words, TextKind::Description, Tone::Ink), under: None, ring: false };
                 outside.push((words, labels::free_stretch(part, devices)));
             }
         }
@@ -929,7 +1212,12 @@ fn clipped(part: PanelPart, lo: Pt, hi: Pt) -> Vec<PanelPart> {
 pub fn entity(draw: &DrawStyles, part: &PanelPart, handle: Handle, sheet: &ecad_model::palette::Sheet) -> Entity {
     let mut e = Entity {
         handle,
-        common: Common { layer: LAYER.into(), linetype: part.linetype.into(), lineweight: Lineweight::Mm100(part.weight), ..Common::default() },
+        common: Common {
+            layer: if matches!(part.of, PanelObject::Label(_)) { LABEL_LAYER } else { LAYER }.into(),
+            linetype: part.linetype.into(),
+            lineweight: Lineweight::Mm100(part.weight),
+            ..Common::default()
+        },
         kind: part.kind.clone(),
     };
     if let Some(kind) = part.text {

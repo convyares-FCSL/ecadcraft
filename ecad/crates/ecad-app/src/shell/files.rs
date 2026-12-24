@@ -10,6 +10,9 @@ use ecad_text_macros::tr;
 use serde_json::json;
 use std::path::PathBuf;
 
+/// How many files of one name are looked past for a free number.
+const MOST_SAME_NAMES: u32 = 999;
+
 /// Why the app did not open a project file.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OpenProjectError {
@@ -21,34 +24,10 @@ pub enum OpenProjectError {
     File(#[from] ProjectFileError),
 }
 
-/// Unsaved work a session left, as the Recover / Discard dialog asks about it.
-#[derive(Debug)]
-pub enum RecoveryAsk {
-    /// In the journal beside the open project's file.
-    File { changes: usize, last: Option<String>, cut: Option<String> },
-    /// In the journal of a project that had no file yet (no project is open while it is asked).
-    Untitled(Box<ecad_engine::project::journal::Untitled>),
-}
-
-impl RecoveryAsk {
-    /// How many changes can be recovered, the last one's label, and why only part can be.
-    pub fn summary(&self) -> (usize, Option<&str>, Option<&str>) {
-        match self {
-            RecoveryAsk::File { changes, last, cut } => (*changes, last.as_deref(), cut.as_deref()),
-            RecoveryAsk::Untitled(u) => (u.offer.count(), u.offer.last_label(), u.offer.found.cut.as_deref()),
-        }
-    }
-
-    /// Whether it is the work of a project that had no file yet.
-    pub fn untitled(&self) -> bool {
-        matches!(self, RecoveryAsk::Untitled(_))
-    }
-}
-
 impl App {
-    /// Offer unsaved work of an untitled project a session left, newest first (the others are
-    /// offered at the next start). Returns whether the dialog is up.
-    pub(crate) fn offer_untitled(&mut self) -> bool {
+    /// Open again the work of a project that had no file yet, which a session left, newest first (the others at the
+    /// next start), and give it a file in the default folder. Returns whether there was one.
+    pub(crate) fn open_untitled(&mut self) -> bool {
         let settings = crate::shell::host::host().settings.clone();
         let Some(dir) = settings.dir() else { return false };
         let (mut found, said) = ecad_engine::project::journal::untitled_journals(dir);
@@ -58,56 +37,48 @@ impl App {
         if found.is_empty() {
             return false;
         }
-        let u = found.remove(0);
-        self.dialogs.recovery = Some(RecoveryAsk::Untitled(Box::new(u)));
+        let name = crate::text::label(PROJECT_NAME);
+        let (p, mut line) = match Project::open_untitled(&mut self.cad.session, name, found.remove(0), session_seed(), settings) {
+            Ok(v) => v,
+            Err(e) => {
+                self.dialogs.notice = Some(e.to_string());
+                return false;
+            }
+        };
+        self.attach(p);
+        match self.make_file("", name) {
+            Ok(()) => {
+                let path = self.status().and_then(|s| s.file.path).unwrap_or_default();
+                line = tr!("shell.files.line_its_file_is_path", line = line, path = path);
+            }
+            Err(e) => line = format!("{line} {e}"),
+        }
+        self.cad.session.echo(line.clone());
+        self.dialogs.notice = Some(line);
         true
     }
 
-    /// Unsaved work waiting for Recover or Discard.
-    pub fn recovery(&self) -> Option<&RecoveryAsk> {
-        self.dialogs.recovery.as_ref()
-    }
-
-    /// Answer the recovery dialog: recover the unsaved work, or discard it (its journal is kept
-    /// with `.discarded` added to its name).
-    pub fn answer_recovery(&mut self, recover: bool) {
-        let Some(ask) = self.dialogs.recovery.take() else { return };
-        match ask {
-            RecoveryAsk::File { .. } => {
-                let line = if recover { "recoverjournal {}" } else { "discardjournal {}" };
-                if let Some(refusal) = self.run_line(line) {
-                    self.dialogs.notice = Some(refusal);
-                }
-            }
-            RecoveryAsk::Untitled(u) => {
-                let r = if recover {
-                    let settings = crate::shell::host::host().settings.clone();
-                    Project::recover_untitled(&mut self.cad.session, crate::text::label(PROJECT_NAME), *u, session_seed(), settings).map(
-                        |(p, message)| {
-                            self.attach(p);
-                            message
-                        },
-                    )
-                } else {
-                    u.discard()
-                        .map(|to| tr!("shell.files.the_unsaved_work_was_discarded_its", to = to.display().to_string()))
-                        .map_err(|e| ecad_engine::ProjectError::refused(e.to_string()))
-                };
-                match r {
-                    Ok(message) => self.cad.session.echo(message),
-                    Err(e) => self.dialogs.notice = Some(e.to_string()),
-                }
-                if !self.project_open()
-                    && let Err(e) = self.new_project()
-                {
-                    self.dialogs.notice = Some(e.to_string());
-                }
+    /// Give the project a file named `name` in `folder` (the default folder when empty): `name 2`, `name 3` … when the
+    /// name is taken, so no file is ever replaced.
+    fn make_file(&mut self, folder: &str, name: &str) -> Result<(), AppError> {
+        let folder = match folder.trim() {
+            "" => self.in_default_folder(""),
+            f => f.to_string(),
+        };
+        let folder = folder.trim_end_matches(['/', '\\']);
+        for n in 1..=MOST_SAME_NAMES {
+            let number = if n == 1 { String::new() } else { format!(" {n}") };
+            let path = format!("{folder}{}{name}{number}.ecad", std::path::MAIN_SEPARATOR);
+            match self.save_as_checked(&path, false) {
+                Err(ecad_engine::file::SaveAsError::Refused(ecad_engine::file::SaveAsRefused::Exists(_))) => {}
+                other => return other.map_err(AppError::from),
             }
         }
-        self.after_logic();
+        Err(AppError::refused(tr!("shell.files.every_name_is_taken", folder = folder.to_string(), name = name.to_string())))
     }
 
-    /// Create a new, unsaved project (only when none is open).
+    /// Create a new project (only when none is open), and its file in the folder New project's dialog named. With no
+    /// dialog before it, it has no file yet: its changes are kept in the settings folder until Save As.
     ///
     /// # Errors
     /// A project is already open, or creating it failed.
@@ -125,19 +96,18 @@ impl App {
             self.cad.session.echo(*line);
         }
         // New project's dialog chose another project's standard: it is copied first (one transaction).
-        let (folder, from) = asked.map(|(_, f, s)| (f, s)).unwrap_or_default();
+        let (folder, from) = asked.map(|(_, f, s)| (Some(f), s)).unwrap_or_default();
         if let Some(from) = from {
             let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
             if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
                 self.dialogs.notice = Some(e);
             }
         }
-        // New project's dialog named a folder: the project is saved there at once.
-        if let Some(folder) = Some(folder).filter(|f| !f.trim().is_empty()) {
-            let file = format!("{}{}{}.ecad", folder.trim().trim_end_matches(['/', '\\']), std::path::MAIN_SEPARATOR, name);
-            if let Err(e) = self.save_as_checked(&file, false) {
-                self.dialogs.notice = Some(e.to_string());
-            }
+        // Its file is made at once, so nothing is ever left to save.
+        if let Some(folder) = folder
+            && let Err(e) = self.make_file(&folder, &name)
+        {
+            self.dialogs.notice = Some(e.to_string());
         }
         Ok(())
     }
@@ -208,23 +178,15 @@ impl App {
         self.project_open()
     }
 
-    /// Attach a project just opened: echo what opening found and offer its unsaved work. Returns the summary.
+    /// Attach a project just opened: echo what opening found, and show it when there is more to say than that it opened (changes put back
+    /// from the journal are only echoed). Returns the summary.
     fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
         self.attach(p);
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
-        let offer = self.project.clone().and_then(|p| {
-            p.read(&mut self.cad.session, |p, _| {
-                p.recovery().map(|o| RecoveryAsk::File { changes: o.count(), last: o.last_label().map(str::to_string), cut: o.found.cut.clone() })
-            })
-            .ok()
-            .flatten()
-        });
-        if offer.is_some() {
-            // The recovery dialog says it; the rest of the summary is at the command line.
-            self.dialogs.recovery = offer;
-        } else if summary.lines().count() > 1 {
+        let plain = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.storage.open_plain).unwrap_or(false));
+        if !plain {
             self.dialogs.notice = Some(summary.clone());
         }
         summary
@@ -261,15 +223,31 @@ impl App {
         self.cad.session.settings.snapmode = true;
     }
 
-    /// Save the project to its file (Save As when it has none yet).
+    /// Ctrl+S: say how the project's work is kept, in the bottom bar. It writes nothing; the file is written by itself.
+    pub fn say_saving(&mut self, ctx: &eframe::egui::Context) {
+        if self.project_open() {
+            crate::shell::status_bar::say(ctx, &self.save_state().sentence());
+        }
+    }
+
+    /// Put everything in the file now: before a close, which then has nothing to ask. Nothing in the window offers it.
     ///
     /// # Errors
-    /// No project is open, or the save failed (also shown in a dialog).
-    pub fn save(&mut self) -> Result<(), AppError> {
-        self.focus_project()?;
-        let r = self.cad.run("qsave", serde_json::Value::Null).map(|_| ());
-        self.after_logic();
+    /// No project is open, or its file could not be written; the changes stay in the journal, and it is said.
+    pub fn write_rest(&mut self) -> Result<(), AppError> {
+        let p = self.project.clone().filter(|_| self.project_open()).ok_or(AppError::refused("no ECAD project is open"))?;
+        let r = p.write_rest(&mut self.cad.session);
+        self.report_saves();
         r.map_err(AppError::from)
+    }
+
+    /// Write the project's file when it is due. Called every frame; asks for the next frame by the time it is due again.
+    pub(crate) fn autosave(&mut self, ctx: &eframe::egui::Context) {
+        if let Some(p) = self.project.clone()
+            && let Some(again) = p.autosave(&mut self.cad.session, std::time::Instant::now())
+        {
+            ctx.request_repaint_after(again);
+        }
     }
 
     /// Save the project as `path` (a `.ecad` file; the extension is added when missing; `~` is
@@ -369,9 +347,8 @@ impl App {
         self.choose_file(crate::shell::pick::PickFor::OpenProject);
     }
 
-    /// New or Open from the menus: an open project is closed first, as **Close** does (unsaved
-    /// changes are asked about), and `then` follows once it has closed; cancelling the close
-    /// keeps the project and drops `then`.
+    /// New or Open from the menus: an open project is closed first, as **Close** does, and `then` follows once it has closed; cancelling a close
+    /// that asks keeps the project and drops `then`.
     pub fn close_then(&mut self, then: AfterClose) {
         if !self.project_open() {
             self.files.after_close = None;
@@ -518,53 +495,54 @@ impl App {
             return;
         }
         let Some(title) = self.cad.close_prompt().map(str::to_string) else { return };
+        // Only a close that would lose work comes here: the file and the journal both cannot be written, or the
+        // project is read-only and was changed.
         // The page view switches to the drawing it asks about, so the active document is that one.
         let owned = self.cad.session.state().is_ok_and(|st| self.cad.session.ext.owner_of(st.uid).is_some());
         if !owned {
             return; // a drawing with no project keeps the page view's own question
         }
         let Some(closing) = self.cad.closing.take() else { return };
-        let changes = self.status().map_or(0, |s| s.unsaved);
-        self.files.held = Some(Held { closing, title, changes });
+        self.files.held = Some(Held { closing, title });
     }
 
-    /// Show a failed save in a dialog and a successful one at the command line ("Saved to <file>"), and in the
-    /// status bar as saved now.
+    /// Follow the project's writes: the status bar shows when the last was, a Save As says its file at the command line,
+    /// and a write that failed says so there (the status bar shows it until one works again).
     pub(crate) fn report_saves(&mut self) {
         let Some(p) = self.project.as_ref() else { return };
         let seen = self.seen.events;
         let Ok((new, path)) = p.read(&mut self.cad.session, |p, _| {
-            (
-                p.events.events().filter(|e| e.n >= seen).map(|e| (e.n, e.kind, e.message.clone())).collect::<Vec<_>>(),
-                p.path.clone().unwrap_or_default(),
-            )
+            // Most frames have nothing new.
+            let new =
+                p.events.last().is_some_and(|e| e.n >= seen).then(|| {
+                    p.events.events().filter(|e| e.n >= seen).map(|e| (e.n, e.kind, e.command.clone(), e.message.clone())).collect::<Vec<_>>()
+                });
+            (new.unwrap_or_default(), p.path.clone().unwrap_or_default())
         }) else {
             return;
         };
-        for (n, kind, message) in new {
+        for (n, kind, command, message) in new {
             self.seen.events = n + 1;
             match kind {
                 EventKind::Saved => {
-                    self.cad.session.echo(tr!("shell.files.saved_to_path", path = path.clone()));
+                    if command.as_deref() == Some("saveas") {
+                        self.cad.session.echo(tr!("shell.files.saved_to_path", path = path.clone()));
+                    }
                     let h = crate::shell::host::host();
                     self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));
                 }
                 EventKind::JournalFailed => self.cad.session.echo(tr!("shell.files.unsaved_work_is_not_being_kept", message = message.to_string())),
                 EventKind::SaveFailed => {
-                    self.cad.session.echo(tr!("shell.files.not_saved_message", message = message.to_string()));
-                    if self.files.dialog.is_none() {
-                        self.dialogs.notice = Some(tr!("shell.files.the_project_was_not_saved_message", message = message.to_string()));
-                    }
+                    self.cad.session.echo(tr!("shell.files.not_in_the_file_yet_message", message = message.to_string()));
                 }
                 _ => {}
             }
         }
     }
 
-    /// Answer the close dialog.
-    /// - Save: save (asking for a file name first if the project has none, or is read-only),
-    ///   then close; if saving fails, the project stays open.
-    /// - Discard: export a snapshot (when enabled), then close without saving.
+    /// Answer the close dialog (shown only when closing would lose work).
+    /// - Save As: ask for a file, save there, then close; if that fails, the project stays open.
+    /// - Close: export a snapshot (when enabled), then close without the changes.
     /// - Cancel: keep everything open.
     pub fn answer(&mut self, a: Answer) {
         let Some(held) = self.files.held.take() else { return };
@@ -573,18 +551,8 @@ impl App {
                 self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
                 self.sync_keep_open();
             }
-            Answer::Save => {
-                let file = self.status().map(|s| s.file).unwrap_or_default();
-                if file.path.is_some() && file.read_only.is_none() {
-                    self.cad.closing = Some(held.closing);
-                    self.cad.answer_close(Choice::Save);
-                    self.after_logic();
-                } else {
-                    self.save_as_with(Some(held.closing));
-                }
-            }
-            Answer::Discard => {
-                let saved_before = self.status().and_then(|s| s.file.path);
+            Answer::SaveAs => self.save_as_with(Some(held.closing)),
+            Answer::Close => {
                 if self.files.snapshots.is_some()
                     && let Err(e) = self.export_snapshot("discarded")
                 {
@@ -593,10 +561,7 @@ impl App {
                 self.cad.closing = Some(held.closing);
                 self.cad.answer_close(Choice::Discard);
                 if !self.project_open() {
-                    self.cad.session.echo(match saved_before {
-                        Some(p) => tr!("shell.files.unsaved_changes_were_discarded_p_keeps", p = p.to_string()),
-                        None => tr!("shell.files.the_ecad_project_was_discarded_without").to_string(),
-                    });
+                    self.cad.session.echo(tr!("shell.files.closed_without_the_changes"));
                 }
             }
         }
@@ -632,22 +597,23 @@ impl App {
         Ok(path)
     }
 
-    /// The window is closing: a project with unsaved changes must be asked about, so closing its
-    /// page window closes the project again (`keep_open` off), and a project whose page window
-    /// was closed shows a page first, so the page view's quit asks about it (never lose work).
+    /// The window is closing: what is left goes into the file, and closing the page window closes the project again
+    /// (`keep_open` off). When closing would lose work, a project whose page window was closed shows a page first, so
+    /// the page view's quit asks about it.
     pub fn prepare_quit(&mut self) {
         if !self.project_open() {
             return;
         }
+        let _ = self.write_rest();
         self.set_keep_open(false);
-        let unsaved = self.status().is_some_and(|s| s.unsaved > 0);
-        if unsaved && !self.page_window_open() {
+        let loses = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.closing_loses_work()).unwrap_or(false));
+        if loses && !self.page_window_open() {
             let _ = self.show_page_window();
         }
     }
 
-    /// Close the app as the window's close button does: [`App::prepare_quit`], then the page view's
-    /// quit (which asks about unsaved changes). Returns whether the close has to wait.
+    /// Close the app as the window's close button does: [`App::prepare_quit`], then the page view's quit (which asks
+    /// only when closing would lose work). Returns whether the close has to wait.
     pub fn request_quit(&mut self) -> bool {
         self.prepare_quit();
         let wait = self.cad.request_quit();
@@ -676,8 +642,8 @@ impl App {
         }
     }
 
-    /// Close the project, as the Project panel's **Close** does: unsaved changes are asked about
-    /// (Save, Discard, Cancel).
+    /// Close the project, as File ▸ Close does: what is left goes into the file first, and it asks only when closing
+    /// would lose work.
     pub fn close_project(&mut self) {
         if !self.project_open() {
             return;
@@ -687,6 +653,7 @@ impl App {
         }
         let owned = |t: &Self, uid: u64| t.cad.session.ext.owner_of(uid).is_some();
         let Some(i) = self.cad.session.docs.iter().position(|d| owned(self, d.uid)) else { return };
+        let _ = self.write_rest();
         self.set_keep_open(false);
         self.cad.request_close(Some(i));
         self.after_logic();

@@ -64,7 +64,6 @@ pub const WINDOW_COMMANDS: &[(&str, &str)] = &[
     ("agentsession", "the person starts or ends an agent's session; an agent reads its own with its status"),
     ("dsettings", "the pointer's snap and grid steps, a drafting aid; an agent gives exact points"),
     ("snap", "snaps the pointer, a drafting aid; an agent gives exact points"),
-    ("qsave", "saving the file; an agent saves with the save tool"),
     ("zoom", "the zoom; an agent renders a page with ui.render"),
 ];
 
@@ -165,6 +164,7 @@ pub fn of_run(run: Run) -> Vec<Reach> {
         Run::Action(id) => crate::commands::actions::find(id).map_or_else(|| vec![Reach::Command("")], |a| vec![of_action(a)]),
         Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
         Run::Shell(s) => vec![of_shell(s)],
+        Run::Menu(m) => m.group().buttons.iter().flat_map(|b| of_run(b.run)).collect(),
         // Greyed in place, as a flyout item not built yet is.
         Run::Off(_) => vec![of_app(App::Coming)],
     }
@@ -246,6 +246,10 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::Accessory => Command("accessory"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
+        ShellRun::PanelLabel(l) => Command(match l {
+            crate::commands::ribbon::LabelRun::Look(..) => "panellabel",
+            crate::commands::ribbon::LabelRun::Auto(_) => "panelautoplace",
+        }),
         ShellRun::Panels(p) => match p {
             PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
             PanelsRun::OnItsPage => Window(GO_TO),

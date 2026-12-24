@@ -444,7 +444,7 @@ fn the_text_is_derived_erasing_it_erases_the_reference_and_moving_it_is_refused(
 #[test]
 fn save_reopen_and_replay_keep_cable_drawings_and_references() {
     let mut r = connected();
-    r.h.run("qsave", Value::Null).unwrap();
+    r.h.write().unwrap();
     let doc = r.h.doc();
     let references = r.h.run("cablereferences", json!({})).unwrap();
     let medium = r.h.p(|p| p.storage.store.bytes());
@@ -968,7 +968,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     // The page is not reprojected after this direct commit: save and reopen, and use the reopened
     // project (as other bulk tests do).
     h.cfg(|p| p.ledger.commit(Author::User, "bulk cable", ops)).unwrap();
-    h.s.execute("qsave", &Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = Session::empty();
     let project = ProjectHandle::open_from(&mut s, "Big", medium, SEED + 7).unwrap();
@@ -1931,7 +1931,7 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     if !w {
         assert!(cr.is_err(), "cablereference refused like wire on a read-only project: {cr:?}");
     }
-    assert!(h.run("qsave", Value::Null).is_err(), "Save refused read-only");
+    assert!(h.write().is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
 }
 

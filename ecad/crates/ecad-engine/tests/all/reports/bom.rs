@@ -412,7 +412,7 @@ fn article_numbers_column_command_and_conflict() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
         text.starts_with(
-            "\u{feff}Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
+            "\u{feff}Item,Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
         ),
         "{text}"
     );
@@ -421,7 +421,7 @@ fn article_numbers_column_command_and_conflict() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
         text.starts_with(
-            "\u{feff}Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
+            "\u{feff}Item,Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
         ),
         "{text}"
     );

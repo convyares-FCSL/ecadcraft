@@ -444,14 +444,14 @@ impl Picked {
                         subjects.insert(Subject::Wire(w));
                     }
                 }
-                // A footprint names its device.
-                Some(Mapped::Panel(ecad_engine::panel::draw::PanelObject::Footprint(r))) => {
-                    if let Some(r) = doc.representations().get(&r) {
+                // A footprint or its label names its device; a face and a panel item name no subject.
+                Some(Mapped::Panel(of)) => {
+                    if let Some(r) = of.footprint().and_then(|r| doc.representations().get(&r)) {
                         subjects.insert(r.subject);
                     }
                 }
-                // The sheet frame, a face and a panel item name no subject.
-                Some(Mapped::Frame(_) | Mapped::Panel(_)) | None => {}
+                // The sheet frame names no subject.
+                Some(Mapped::Frame(_)) | None => {}
             }
         }
         Picked {

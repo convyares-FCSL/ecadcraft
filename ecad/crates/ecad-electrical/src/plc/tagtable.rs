@@ -41,6 +41,8 @@ pub struct Extra {
     pub safe: String,
     pub drives: String,
     pub page: String,
+    pub range: String,
+    pub safety: String,
 }
 
 /// The limits every reader keeps.
@@ -161,8 +163,8 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<&'static dyn TagFormat> {
     FORMATS.iter().copied().find(|f| f.sniff(bytes))
 }
 
-/// The columns of the generic CSV, in order; the last five on export only.
-pub(crate) const CSV_COLUMNS: [&str; 9] = ["name", "address", "type", "comment", "card", "channel", "safe", "drives", "page"];
+/// The columns of the generic CSV, in order; the first four are read, the rest are on export only.
+pub(crate) const CSV_COLUMNS: [&str; 11] = ["name", "address", "type", "comment", "card", "channel", "safe", "drives", "page", "range", "safety"];
 
 /// The header line's fields of a CSV text (BOM removed), with its separator.
 fn header(text: &str) -> (Vec<String>, char) {
@@ -302,7 +304,7 @@ impl TagFormat for GenericCsv {
             let mut f: Vec<String> = vec![r.name.clone(), percent(&r.address), r.data_type.clone(), r.comment.clone()];
             if extra {
                 let e = r.extra.clone().unwrap_or_default();
-                f.extend([e.card, e.channel, e.safe, e.drives, e.page]);
+                f.extend([e.card, e.channel, e.safe, e.drives, e.page, e.range, e.safety]);
             }
             let line: Vec<String> = f.iter().map(|x| quote(&neutral(x))).collect();
             s.push_str(&line.join(","));

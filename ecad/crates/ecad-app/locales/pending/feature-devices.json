@@ -98,7 +98,20 @@
     "references.drawn.kind_first_block": "{kind}, first block",
     "properties.first_block": "First block",
     "properties.go_to_first_block": "Go to first block",
-    "properties.also_drawn_on": "Also drawn on"
+    "properties.also_drawn_on": "Also drawn on",
+    "panels.labels.bom_ref": "BOM ref",
+    "panels.labels.auto_place": "Auto place",
+    "panels.labels.inline": "Inline",
+    "panels.labels.leader": "Leader",
+    "panels.labels.balloon": "Balloon",
+    "panels.labels.bom_refs": "BOM refs",
+    "panels.labels.tags_and_bom_refs": "Tags and BOM refs",
+    "panels.labels.not_shown": "Not shown",
+    "panels.labels.on_this_page": "Labels on this page",
+    "panels.labels.item": "Item on the BOM",
+    "panels.labels.place_automatically": "Place automatically",
+    "cmd.panellabel": "Panel Label",
+    "cmd.panelautoplace": "Auto Place Labels"
   },
   "fr": {
     "checks.kind.connector_part_twice": "Article sur un connecteur entier et sur ses moitiés",
@@ -198,7 +211,20 @@
     "references.drawn.kind_first_block": "{kind}, premier bloc",
     "properties.first_block": "Premier bloc",
     "properties.go_to_first_block": "Aller au premier bloc",
-    "properties.also_drawn_on": "Aussi dessiné en"
+    "properties.also_drawn_on": "Aussi dessiné en",
+    "panels.labels.bom_ref": "Repère nomenclature",
+    "panels.labels.auto_place": "Placement automatique",
+    "panels.labels.inline": "Dans l'appareil",
+    "panels.labels.leader": "Ligne de repère",
+    "panels.labels.balloon": "Bulle",
+    "panels.labels.bom_refs": "Repères nomenclature",
+    "panels.labels.tags_and_bom_refs": "Repères et nomenclature",
+    "panels.labels.not_shown": "Non affiché",
+    "panels.labels.on_this_page": "Étiquettes sur cette page",
+    "panels.labels.item": "Poste de la nomenclature",
+    "panels.labels.place_automatically": "Placer automatiquement",
+    "cmd.panellabel": "Étiquette d'implantation",
+    "cmd.panelautoplace": "Placer les étiquettes automatiquement"
   },
   "de": {
     "checks.kind.connector_part_twice": "Teil am ganzen Steckverbinder und an seinen Hälften",
@@ -298,6 +324,19 @@
     "references.drawn.kind_first_block": "{kind}, erster Block",
     "properties.first_block": "Erster Block",
     "properties.go_to_first_block": "Zum ersten Block",
-    "properties.also_drawn_on": "Auch gezeichnet auf"
+    "properties.also_drawn_on": "Auch gezeichnet auf",
+    "panels.labels.bom_ref": "Stücklisten-Pos.",
+    "panels.labels.auto_place": "Automatisch platzieren",
+    "panels.labels.inline": "Im Gerät",
+    "panels.labels.leader": "Hinweislinie",
+    "panels.labels.balloon": "Positionskreis",
+    "panels.labels.bom_refs": "Stücklisten-Positionen",
+    "panels.labels.tags_and_bom_refs": "Kennzeichen und Stücklisten-Pos.",
+    "panels.labels.not_shown": "Nicht gezeigt",
+    "panels.labels.on_this_page": "Beschriftungen auf dieser Seite",
+    "panels.labels.item": "Position in der Stückliste",
+    "panels.labels.place_automatically": "Automatisch platzieren",
+    "cmd.panellabel": "Aufbau-Beschriftung",
+    "cmd.panelautoplace": "Beschriftungen automatisch platzieren"
   }
 }

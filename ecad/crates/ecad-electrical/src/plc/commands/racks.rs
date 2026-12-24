@@ -100,7 +100,8 @@ impl Generic for Plcslot {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddParams {
-    /// What it is: `CPU` or `IM` (a bus coupler) adds a node, any other a slot of that type.
+    /// What it is: `CPU` or `IM` (a bus coupler) adds a node, any other a slot of that type, `custom:` and a name one of
+    /// your own.
     #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "plc_type_code")]
     pub plc_type: Option<Said<PlcType>>,
     /// The PLC symbol it is made from instead: a CPU, a bus coupler or a slot (see `symbols`).
@@ -112,9 +113,10 @@ pub struct PlcaddParams {
     /// A slot's number, 0–999 (absent: the next free one). Not for a node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<TextOrNumber>,
-    /// A slot's channel count, 1–256 (absent: the project's `plc.<type>.channels`). Not for a node.
+    /// A slot's channels, 1–256: how many (`16`), or how many of each kind (`4 DI, 2 DQ, 2 AI`) (absent: the project's
+    /// `plc.<type>.channels`). Not for a node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channels: Option<u32>,
+    pub channels: Option<TextOrNumber>,
     /// The signal a slot's channels carry, of its type, by its word or its exact name (`pt100`, `4..20 mA`), or `custom:` and
     /// a name of your own. Not for a node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -124,7 +126,7 @@ pub struct PlcaddParams {
 /// A PLC type written as its code, which reads back as the same type.
 fn plc_type_code<S: Serializer>(ty: &Option<Said<PlcType>>, s: S) -> Result<S::Ok, S::Error> {
     match ty {
-        Some(t) => s.serialize_str(t.0.0.code()),
+        Some(t) => s.serialize_str(&t.0.text()),
         None => s.serialize_none(),
     }
 }
@@ -159,8 +161,11 @@ impl Generic for Plcadd {
     fn run(p: PlcaddParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcaddReply>, CmdError> {
         let (starter, ty) = match (&p.plc_type, &p.symbol) {
             (Some(t), None) => {
-                let ty = t.0.0;
-                (ty.body().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No symbol for that type."))?, ty)
+                let ty = match &t.0 {
+                    PlcType::Head(t) => *t,
+                    PlcType::Slot(t) => CardType::of_stated(&t.0),
+                };
+                (ty.drawn_as().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No symbol for that type."))?, ty)
             }
             (None, Some(symbol)) => {
                 let starter = crate::devices::json::starter(symbol)?;
@@ -175,7 +180,14 @@ impl Generic for Plcadd {
             return Err(CmdError::input("a node goes in no other node and has no channels: leave out `rack`, `slot`, `channels` and `signal`"));
         }
         let (device, tag, mut ops) = crate::devices::placing::plan_unplaced(cx.ledger, cx.ids, cx.tag_high, starter)?;
-        crate::plc::types::shape_new_card(&mut ops, device, crate::plc::types::NewCard { channels: p.channels, signal: p.signal })?;
+        let stated = match p.plc_type {
+            Some(Said(PlcType::Slot(t))) => Some(t.0),
+            _ => None,
+        };
+        let noun = stated.as_ref().filter(|_| matches!(ty, CardType::Drive | CardType::Custom)).map(stated_name);
+        let noun = noun.unwrap_or_else(|| ty.noun().to_string());
+        let channels = p.channels.map(|n| crate::plc::types::ChannelsSaid::read(&n.text())).transpose()?;
+        crate::plc::types::shape_new_card(cx.doc, &mut ops, device, crate::plc::types::NewCard { plc_type: stated, channels, signal: p.signal })?;
         let at = if ty.is_rack() {
             None
         } else {
@@ -188,8 +200,8 @@ impl Generic for Plcadd {
         };
         let doc = cx.doc;
         let message = match at {
-            Some((r, s)) => format!("Added {tag} ({}) in {} slot {s}. It is not on a page yet.", ty.noun(), crate::devices::tags::tag_words(doc, r)),
-            None => format!("Added {tag} ({}). It is not on a page yet.", ty.noun()),
+            Some((r, s)) => format!("Added {tag} ({noun}) in {} slot {s}. It is not on a page yet.", crate::devices::tags::tag_words(doc, r)),
+            None => format!("Added {tag} ({noun}). It is not on a page yet."),
         };
         let label = if ty.is_rack() { "Add PLC node" } else { "Add PLC slot" };
         let reply = PlcaddReply { device, tag, rack: at.map(|x| x.0), slot: at.map(|x| x.1), message };
@@ -273,6 +285,8 @@ pub struct CardPlan {
     pub reserved: u32,
     /// Channels spare.
     pub spare: u32,
+    /// Channels marked not used, with nothing wired to them or said of them.
+    pub not_used: u32,
     /// What the slot is, in words (`16 inputs`).
     pub kind_words: String,
     /// Its input bytes, first and last.
@@ -328,22 +342,23 @@ impl Generic for Plcracks {
     }
 }
 
-/// Changes a slot's PLC type (and so its body symbol), in one transaction. Once drawn, only among the I/O types; not
-/// drawn yet, to any slot type, and it keeps its channel count where the new type has channels. Refused when a signal
+/// Changes a slot's PLC type (and so its body symbol), in one transaction. Once drawn, only among the types whose symbol
+/// has the terminals of an I/O slot's; not drawn yet, to any slot type. A mixed slot, a drive, safety logic and a type of
+/// your own keep the slot's channels as they are; a type of one kind keeps how many there are. Refused when a signal
 /// (a channel in use, named or drawn) sits at or past the new type's channel count.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlccardtypeParams {
     /// The slot: an ID or a tag.
     pub card: String,
-    /// The new type (`DO` reads as DQ).
+    /// The new type (`DO` reads as DQ), or `custom:` and a name of your own.
     #[serde(rename = "type", serialize_with = "slot_type_code")]
     pub ty: Said<SlotType>,
 }
 
 /// A type written as its code, which reads back as the same type.
 fn slot_type_code<S: Serializer>(ty: &Said<SlotType>, s: S) -> Result<S::Ok, S::Error> {
-    s.serialize_str(ty.0.0.code())
+    s.serialize_str(&ty.0.text())
 }
 
 /// `plccardtype`'s answer.
@@ -373,13 +388,13 @@ impl Generic for Plccardtype {
     const TITLE: &'static str = "PLC Type";
 
     fn run(p: PlccardtypeParams, cx: &mut Cx<'_>) -> Result<Outcome<PlccardtypeReply>, CmdError> {
-        let to = p.ty.0.0;
-        let plan = plan_card_type(cx.doc, cx.ids, &p.card, to)?;
+        let to = p.ty.0;
+        let plan = plan_card_type(cx.doc, cx.ids, &p.card, &to.0)?;
         let (card, message) = (plan.card, plan.message);
         if plan.ops.is_empty() {
             return Ok(Outcome::answer(PlccardtypeReply { card, changed: false, kind: None, message }).echo_message());
         }
-        let answer = PlccardtypeReply { card, changed: true, kind: Some(to.code().to_string()), message };
+        let answer = PlccardtypeReply { card, changed: true, kind: Some(to.text()), message };
         Ok(Outcome::edit("PLC type", plan.ops, answer).echo_message())
     }
 }

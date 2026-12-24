@@ -99,9 +99,11 @@ fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     assert_eq!(heads.len(), 3, "{heads:?}");
     assert!(heads[0].starts_with("Slot 1 \u{b7} -A02 \u{b7} DI 16 \u{b7} "), "{heads:?}");
     assert!(heads[0].ends_with("8 used, 0 reserved, 8 spare"), "{heads:?}");
-    // None of these channels has an output address beside its own: no table has the column.
-    assert!(t.iter().all(|x| x != IoColumn::OutputAddress.heading()));
-    for c in IoColumn::ALL.into_iter().filter(|c| *c != IoColumn::OutputAddress) {
+    // None of these channels has an output address beside its own, a range or a word on its safety: no table has
+    // those columns.
+    let left_out = [IoColumn::OutputAddress, IoColumn::Range, IoColumn::Safety];
+    assert!(t.iter().all(|x| left_out.iter().all(|c| x != c.heading())));
+    for c in IoColumn::ALL.into_iter().filter(|c| !left_out.contains(c)) {
         // The title block has a Description too.
         assert!(t.iter().filter(|x| *x == c.heading()).count() >= 3, "{c:?} once per slot");
     }

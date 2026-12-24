@@ -392,7 +392,9 @@ list of tags wraps onto more lines in its cell. A sub-part follows its device.
 **Item numbers.** The BOM page's first column, **Item**, numbers its rows 1, 2, 3… in the order it prints them, through
 every location or group, in both forms. The numbers are worked out, not stored: add or remove a part and the rows after it
 move up or down. A part listed at two locations has a row, so a number, at each. The cuts under a row, and a device with no
-part chosen, have none. The BOM table in Devices and Reports and its CSV have no Item column yet.
+part chosen, have none. The BOM table in Devices and
+Reports, its CSV and the `bom` command start with the same **Item**: the number the BOM page gives that row. Grouped
+another way than the page, a row lists every number its part has there (`7, 19`).
 
 - **BOM page columns:** the columns and their order, as words separated by commas. Built in: `item, tag,
   description, maker, part_number, supplier, article, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part

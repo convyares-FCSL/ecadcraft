@@ -349,3 +349,16 @@ pub trait Generic: Request {
     /// The command's refusal, in words; nothing is written.
     fn run(params: Self::Params, cx: &mut Cx<'_>) -> Result<Outcome<Self::Reply>, CmdError>;
 }
+
+/// What an edit's own ops mean besides: each strip's list of items follows its drawing, and the labels of what left a
+/// panel go with it.
+fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
+    let mut out = crate::terminal_strips::items::follow(doc, ops);
+    out.extend(crate::panel::commands::labels_follow(doc, ops));
+    out
+}
+
+/// The passes that extend a transaction: what its ops mean besides first, and `last` once the edit's own rules have run.
+pub fn passes(last: ecad_model::Pass<'_>) -> ecad_model::Passes<'_> {
+    ecad_model::Passes { first: Some(&follow), last: Some(last) }
+}

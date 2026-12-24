@@ -556,6 +556,7 @@ fn pages(d: &Document) -> Vec<Value> {
                 "title_block": p.title_block.as_ref().map(ToString::to_string),
                 "location": p.location.map(|l| location_code(d, l)),
                 "function": p.function.map(|f| function_code(d, f)),
+                "panel_labels": p.kind.enclosure().map(|_| &p.panel_labels),
                 "display": p.display,
                 "items": items.get(id).copied().unwrap_or(0),
                 "devices": devices.get(id).map_or(0, BTreeSet::len),

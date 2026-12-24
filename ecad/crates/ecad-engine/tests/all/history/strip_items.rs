@@ -38,7 +38,7 @@ fn branches_that_change_different_items_of_a_strip_keep_both_changes() {
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
     raw(&mut h, "accessory", json!({"strip": s, "at": "1", "on": true, "items": ["marker"]})).unwrap();
     raw(&mut h, "terminalblocklabel", json!({"strip": s, "at": "2", "position": "20"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     raw(&mut h, "accessory", json!({"strip": s, "at": "2", "items": ["partition"]})).unwrap();
     raw(&mut h, "accessory", json!({"strip": s, "at": "3", "on": true, "items": ["marker"]})).unwrap();
     raw(&mut h, "jumper", json!({"strip": s, "positions": "1-2"})).unwrap();
@@ -66,7 +66,7 @@ fn branches_that_both_add_an_item_to_a_strip_keep_both() {
     raw(&mut h, "terminalblocks", json!({"strip": s, "from": [1110, 50], "to": [1130, 50], "position": "4"})).unwrap();
     raw(&mut h, "accessory", json!({"strip": s, "at": "end", "items": ["end_stop"]})).unwrap();
     raw(&mut h, "jumper", json!({"strip": s, "positions": "3-4"})).unwrap();
-    raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     raw(&mut h, "terminalblocks", json!({"strip": s, "from": [1150, 50], "to": [1170, 50], "position": "5"})).unwrap();
     raw(&mut h, "accessory", json!({"strip": s, "at": "3", "items": ["partition"]})).unwrap();
     raw(&mut h, "jumper", json!({"strip": s, "positions": "1-2"})).unwrap();

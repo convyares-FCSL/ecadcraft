@@ -17,7 +17,7 @@ use crate::CmdError;
 use std::collections::BTreeSet;
 
 use crate::symbols::StarterKey;
-use ecad_model::objects::plc::{ChannelKind, Signal};
+use ecad_model::objects::plc::{ChannelKind, Drive, DriveKind, PlcType as Stated, Signal};
 use ecad_model::{DeviceId, Document, Op};
 
 use crate::plc::edit;
@@ -136,6 +136,20 @@ impl CardType {
         })
     }
 
+    /// The symbol a slot of this type is drawn with: its own body, else the one of a slot with a supply (`L+`, `M`).
+    /// `None`: nothing draws it.
+    pub fn drawn_as(self) -> Option<StarterKey> {
+        match self {
+            CardType::EndCap | CardType::Shield => None,
+            _ => Some(self.body().unwrap_or(StarterKey::Plcdi)),
+        }
+    }
+
+    /// Whether its body has the terminals of an I/O slot's, at the same places: a drawn slot changes among these.
+    pub fn is_on_io_body(self) -> bool {
+        self.drawn_as().is_some_and(|k| IO_TYPES.into_iter().any(|t| t.body() == Some(k)))
+    }
+
     /// The card type a card body symbol `s` draws, from the type it declares;
     /// `None` for a channel symbol or a symbol that is not a PLC card's.
     pub fn of_symbol(s: &crate::symbols::Starter) -> Option<CardType> {
@@ -187,6 +201,12 @@ impl CardType {
     /// ([`has_channels`]).
     pub fn has_channels(self) -> bool {
         self == CardType::Mixed || self.first_signal().is_some()
+    }
+
+    /// Whether a slot of this type can have channels of any kind, each saying its own: a slot that becomes one keeps
+    /// those it has.
+    pub fn keeps_channels(self) -> bool {
+        matches!(self, CardType::Mixed | CardType::Drive | CardType::SafetyLogic | CardType::Custom)
     }
 
     /// The registry entry of its built-in channel count (`plc.<type>.channels`).
@@ -347,17 +367,44 @@ pub fn has_channels(doc: &Document, c: DeviceId) -> bool {
 /// What `c` is as a person reads it ([`CardType::shown`]), a type of the person's own by the name they gave it.
 pub fn type_name_of(doc: &Document, c: DeviceId, ty: CardType) -> String {
     match edit::module_of(doc, c).map(|m| &m.plc_type) {
-        Some(ecad_model::objects::plc::PlcType::Custom(name)) => name.to_string(),
-        _ => ty.shown().to_string(),
+        Some(t) => stated_name(t),
+        None => ty.shown().to_string(),
     }
 }
 
-/// `DI 16`: a card's type and channel count.
+/// `Servo drive`.
+pub fn drive_name(kind: DriveKind) -> &'static str {
+    match kind {
+        DriveKind::Stepper => "Stepper drive",
+        DriveKind::Servo => "Servo drive",
+        DriveKind::DcMotor => "DC motor drive",
+    }
+}
+
+/// `DI 16`, `4 DI, 2 DQ, 2 AI`: a card's type and what it has ([`summary`]).
 pub(crate) fn type_words(doc: &Document, c: DeviceId) -> String {
     match crate::plc::card_type_of(doc, c) {
-        Some(t) if has_channels(doc, c) => format!("{} {}", type_name_of(doc, c, t), channel_count(doc, c)),
-        Some(t) => type_name_of(doc, c, t),
+        Some(t) => {
+            let m = edit::module_of(doc, c);
+            let signals = m.into_iter().flat_map(|m| (0..m.channel_count()).filter_map(|i| m.signal_of(i)));
+            summary(t, &type_name_of(doc, c, t), has_channels(doc, c), signals)
+        }
         None => "?".into(),
+    }
+}
+
+/// What a slot of type `ty`, called `name`, is and has: `DI 16` when all its channels are of its type's kind, else how
+/// many of each kind (`4 DI, 2 DQ, 2 AI`), after its name where that says more than its channels do (`Safety logic, 8 DI`).
+pub(crate) fn summary<'a>(ty: CardType, name: &str, has_channels: bool, signals: impl IntoIterator<Item = &'a Signal>) -> String {
+    let counts = crate::plc::signals::kind_counts(signals);
+    let own = ty.first_signal().map(|s| s.kind());
+    match counts.as_slice() {
+        _ if !has_channels => name.to_string(),
+        [] if own.is_some() => format!("{name} 0"),
+        [] => name.to_string(),
+        [(kind, n)] if own == Some(*kind) => format!("{name} {n}"),
+        _ if own.is_some() || ty == CardType::Mixed => crate::plc::signals::counts_words(&counts),
+        _ => format!("{name}, {}", crate::plc::signals::counts_words(&counts)),
     }
 }
 
@@ -587,7 +634,7 @@ pub(crate) fn merge_into(doc: &Document, ops: &mut Vec<Op>, from: DeviceId, into
     }
 }
 
-/// The I/O card types a card's type may be changed among:
+/// The I/O card types with a body of their own:
 /// their bodies have the same connection points (`L+`, `M`) at the same places, so the
 /// body's symbol is swapped and nothing it is wired to moves.
 pub const IO_TYPES: [CardType; 5] = [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Iol];
@@ -604,34 +651,155 @@ impl crate::commands::input::Words for IoType {
     }
 }
 
-/// What a slot can be, in the order they are offered; a node's head is one of [`HEAD_TYPES`].
-pub const SLOT_TYPES: [CardType; 8] =
-    [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Iol, CardType::Ps, CardType::Pm, CardType::Cm];
+/// What a list of slot types is grouped by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeGroup {
+    Channels,
+    PositionAndDrives,
+    Supply,
+    Other,
+}
+
+/// What a slot can be, in the order they are offered: the word a call names each by, and its group in a list. A type of
+/// the person's own ([`OWN_TYPE`]) is after them. End caps and shields are not here: they are accessories.
+pub fn slot_types() -> Vec<(&'static str, TypeGroup, Stated)> {
+    use TypeGroup as G;
+    let drive = |kind| Stated::Drive(Drive { kind, axes: 1 });
+    let of = |t: CardType| crate::plc::types::stated(t);
+    let mut out = Vec::new();
+    for (group, types) in [
+        (G::Channels, &[CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Mixed, CardType::Iol][..]),
+        (G::PositionAndDrives, &[CardType::Position, CardType::Measurement]),
+    ] {
+        out.extend(types.iter().filter_map(|t| Some((t.code(), group, of(*t)?))));
+    }
+    for (word, kind) in [("STEPPER DRIVE", DriveKind::Stepper), ("SERVO DRIVE", DriveKind::Servo), ("DC MOTOR DRIVE", DriveKind::DcMotor)] {
+        out.push((word, G::PositionAndDrives, drive(kind)));
+    }
+    for (group, types) in [
+        (G::Supply, &[CardType::Ps, CardType::Pm, CardType::PotentialDistribution, CardType::Fusing][..]),
+        (G::Other, &[CardType::Cm, CardType::SafetyLogic]),
+    ] {
+        out.extend(types.iter().filter_map(|t| Some((t.code(), group, of(*t)?))));
+    }
+    out
+}
+
+/// Before the name of a slot type of the person's own, where a type is written as text (`custom: Weighing`).
+pub const OWN_TYPE: &str = ecad_model::objects::plc::CUSTOM_SIGNAL;
 
 /// What can head a node: a CPU or a bus coupler.
 pub const HEAD_TYPES: [CardType; 2] = [CardType::Cpu, CardType::Im];
 
-/// A slot's PLC type as a call names it: one of [`SLOT_TYPES`] by its code (`DO` reads as DQ).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SlotType(pub CardType);
+/// The name a person reads for the stated type `t`: `DI`, `Servo drive`, or their own name for it.
+pub fn stated_name(t: &Stated) -> String {
+    match t {
+        Stated::Custom(name) => name.to_string(),
+        Stated::Drive(d) => drive_name(d.kind).to_string(),
+        _ => CardType::of_stated(t).shown().to_string(),
+    }
+}
+
+/// A slot's PLC type as a call names it: one of [`slot_types`] by its word (`DO` reads as DQ), or `custom:` and a name of
+/// the person's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlotType(pub Stated);
+
+impl SlotType {
+    /// As a call names it: what [`crate::commands::input::Words::read`] reads back.
+    pub fn text(&self) -> String {
+        if let Stated::Custom(name) = &self.0 {
+            return format!("{OWN_TYPE} {name}");
+        }
+        // A drive by what it drives, however many axes it has.
+        let same = |t: &Stated| match (t, &self.0) {
+            (Stated::Drive(a), Stated::Drive(b)) => a.kind == b.kind,
+            (a, b) => a == b,
+        };
+        let word = slot_types().into_iter().find(|(_, _, t)| same(t)).map(|(w, ..)| w);
+        word.unwrap_or_else(|| CardType::of_stated(&self.0).code()).to_string()
+    }
+}
 
 impl crate::commands::input::Words for SlotType {
-    const WORDS: &'static [&'static str] = &["DI", "DQ", "AI", "AO", "IOL", "PS", "PM", "CM"];
+    const WORDS: &'static [&'static str] = &[
+        "DI",
+        "DQ",
+        "AI",
+        "AO",
+        "MIXED",
+        "IOL",
+        "POSITION",
+        "MEASUREMENT",
+        "STEPPER DRIVE",
+        "SERVO DRIVE",
+        "DC MOTOR DRIVE",
+        "PS",
+        "PM",
+        "POTENTIAL",
+        "FUSING",
+        "CM",
+        "SAFETY LOGIC",
+        "custom: <name>",
+    ];
+    const OPEN: bool = true;
 
     fn read(text: &str) -> Option<SlotType> {
-        CardType::parse(text).filter(|t| SLOT_TYPES.contains(t)).map(SlotType)
+        let t = text.trim();
+        if let Some(own) = t.get(..OWN_TYPE.len()).filter(|p| p.eq_ignore_ascii_case(OWN_TYPE)).and_then(|p| t.get(p.len()..)) {
+            return ecad_model::naming::text::Text::new(own).ok().map(|n| SlotType(Stated::Custom(n)));
+        }
+        let t = if t.eq_ignore_ascii_case("do") { "DQ" } else { t };
+        slot_types().into_iter().find(|(w, ..)| w.eq_ignore_ascii_case(t)).map(|(.., s)| SlotType(s))
     }
 }
 
 /// The PLC type of a slot or of a node's head as a call names it (`coupler` reads as IM, `DO` as DQ).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PlcType(pub CardType);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlcType {
+    Head(CardType),
+    Slot(SlotType),
+}
+
+impl PlcType {
+    /// As a call names it.
+    pub fn text(&self) -> String {
+        match self {
+            PlcType::Head(t) => t.code().to_string(),
+            PlcType::Slot(t) => t.text(),
+        }
+    }
+}
 
 impl crate::commands::input::Words for PlcType {
-    const WORDS: &'static [&'static str] = &["CPU", "IM", "DI", "DQ", "AI", "AO", "IOL", "PS", "PM", "CM"];
+    const WORDS: &'static [&'static str] = &[
+        "CPU",
+        "IM",
+        "DI",
+        "DQ",
+        "AI",
+        "AO",
+        "MIXED",
+        "IOL",
+        "POSITION",
+        "MEASUREMENT",
+        "STEPPER DRIVE",
+        "SERVO DRIVE",
+        "DC MOTOR DRIVE",
+        "PS",
+        "PM",
+        "POTENTIAL",
+        "FUSING",
+        "CM",
+        "SAFETY LOGIC",
+        "custom: <name>",
+    ];
+    const OPEN: bool = true;
 
     fn read(text: &str) -> Option<PlcType> {
-        if text.trim().eq_ignore_ascii_case("coupler") { Some(PlcType(CardType::Im)) } else { CardType::parse(text).map(PlcType) }
+        let t = if text.trim().eq_ignore_ascii_case("coupler") { "IM" } else { text.trim() };
+        let head = HEAD_TYPES.into_iter().find(|h| h.code().eq_ignore_ascii_case(t));
+        head.map(PlcType::Head).or_else(|| SlotType::read(text).map(PlcType::Slot))
     }
 }
 
@@ -659,14 +827,15 @@ pub(crate) fn signal_words(t: CardType) -> &'static str {
 /// keeps its 16 channels.`
 pub fn change_words(from: CardType, to: CardType, channels: Option<u32>) -> String {
     let n = channels.map(|n| if n == 1 { "1 channel".to_string() } else { format!("{n} channels") });
-    match (n, to.has_channels()) {
+    match (n, to.first_signal().is_some()) {
         (Some(n), true) => format!(
             "Its channels become {} (they were {}); PLC variables and descriptions stay. It keeps its {n}.",
             signal_words(to),
             signal_words(from)
         ),
+        (Some(n), false) if to.keeps_channels() => format!("It keeps its {n}, each as it is."),
         (Some(n), false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
-        (None, true) => "It takes the project's channel count for its new type.".to_string(),
-        (None, false) => "Neither type has channels.".to_string(),
+        (None, _) if to.has_channels() => "It takes the project's channel count for its new type.".to_string(),
+        (None, _) => "Neither type has channels.".to_string(),
     }
 }

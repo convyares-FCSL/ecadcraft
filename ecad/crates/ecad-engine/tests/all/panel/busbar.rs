@@ -88,7 +88,7 @@ fn checks_of(h: &mut H, kind: &str) -> usize {
 }
 
 /// The bar lies over its two end devices, from the first's left edge to the last's right edge, above their tops, with
-/// its part number; on the BOM it is their span in metres. Moving the last device stretches it on the page and the BOM
+/// its Item number on the BOM and never its part number; on the BOM it is their span in metres. Moving the last device stretches it on the page and the BOM
 /// (the kept model equal to a rebuild); taking it off the panel leaves no bar and no BOM row, and Checks says why.
 #[test]
 fn a_busbar_spans_its_devices_and_follows_them() {
@@ -101,6 +101,8 @@ fn a_busbar_spans_its_devices_and_follows_them() {
 
     let doc = h.doc();
     let rep = |d: DeviceId| footprint_of(&doc, d).unwrap().rep;
+    h.run("panellabel", json!({"page": page, "shows": "bom-ref", "look": "inline"})).unwrap();
+    let item = h.cfg(|p| p.reports().clone()).bom_refs(&doc)[&ecad_electrical::reports::Owner::PanelItem(bar)].clone();
     let p = parts(&mut h, page);
     let ((bx0, bx1), (by0, _)) = extent(&p, PanelObject::Item(bar)).expect("the bar is drawn");
     let ((ax0, _), (_, ay1)) = extent(&p, PanelObject::Footprint(rep(k[0]))).unwrap();
@@ -115,7 +117,8 @@ fn a_busbar_spans_its_devices_and_follows_them() {
             _ => None,
         })
         .collect();
-    assert!(words.iter().any(|w| w.contains("BB-9")) && words.iter().any(|w| w.contains("CUT TO LENGTH")), "{words:?}");
+    assert!(words.iter().any(|w| w.starts_with("BUSBAR") && w.ends_with(&item)) && words.iter().any(|w| w.contains("CUT TO LENGTH")), "{words:?}");
+    assert!(!words.iter().any(|w| w.contains("BB-9")), "a part number is on the BOM: {words:?}");
 
     h.run("panelmove", json!({"device": k[1].hex(), "by": [45, 0]})).unwrap_or_else(|_| {
         // The next device butts it: move the third out of the way first.

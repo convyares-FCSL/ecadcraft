@@ -96,7 +96,7 @@ pub(super) fn printed(h: &mut H, page: PageId) -> Vec<String> {
 }
 
 /// The same with how high each stands on its sheet.
-fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
+pub(super) fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
     use ecad_canvas::doc::EntityKind;
     let d = doc(h);
     let t = h.state_mut();
@@ -112,7 +112,7 @@ fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
 }
 
 /// The release's I/O list as rows by heading.
-fn csv(h: &mut H) -> Vec<BTreeMap<String, String>> {
+pub(super) fn csv(h: &mut H) -> Vec<BTreeMap<String, String>> {
     let d = doc(h);
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").unwrap();
     let t = h.state_mut();

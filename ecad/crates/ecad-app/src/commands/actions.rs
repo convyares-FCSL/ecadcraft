@@ -1219,6 +1219,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
+    ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
+    ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
@@ -1336,9 +1338,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
     ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
-    // The Recover unsaved work? dialog when a project opens.
-    ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
-    ("discardjournal", "the Recover unsaved work? dialog: Discard"),
 ];
 
 /// The action with this id.

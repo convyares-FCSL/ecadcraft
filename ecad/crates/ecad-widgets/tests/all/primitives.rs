@@ -328,3 +328,53 @@ fn a_tree_pick_searches_and_picks() {
     h.run();
     assert_eq!(h.state().1.as_deref(), Some("+FIELD"));
 }
+
+/// A pick list narrows as it is typed in, is moved along and picked from by the keys, and ends in one of the person's
+/// own, asked for by name when nothing is typed; Esc picks nothing.
+#[test]
+fn a_pick_list_narrows_and_is_picked_from_by_the_keys() {
+    use ecad_widgets::pick::{Own, PickItem, PickList, PickSelect, Picked};
+    let item = |group: &str, text: &str| PickItem { group: group.into(), text: text.into(), value: text.to_lowercase(), swatch: None };
+    let list = PickList {
+        items: vec![item("Current", "4..20 mA"), item("Thermocouples", "Type J"), item("Thermocouples", "Type K")],
+        own: Some(Own { label: "Custom".into(), ask: "Its name".into() }),
+        find: "Find a signal".into(),
+    };
+    assert_eq!(list.kept("thermo k"), [2], "every word typed, of its text or its group");
+    let mut h = harness(
+        |ui, s: &mut (PickList, Option<Picked>, bool)| {
+            let r = PickSelect::new(&s.0, "type j", "Type J", "Signal").author_id("signal").show(ui);
+            s.1 = r.picked.or(s.1.take());
+            s.2 = r.open;
+        },
+        (list, None, false),
+    );
+    let mut picked = |typed: &str, keys: &[egui::Key]| {
+        h.state_mut().1 = None;
+        h.get_by_role_and_label(Role::Button, "Signal").click();
+        h.run_steps(4);
+        assert!(h.state().2);
+        if !typed.is_empty() {
+            h.get_by_role_and_label(Role::TextInput, "Find a signal").type_text(typed);
+            h.run_steps(3);
+        }
+        for k in keys {
+            h.key_press(*k);
+            h.run_steps(3);
+        }
+        let still = h.state().2;
+        (h.state().1.clone(), still)
+    };
+    use egui::Key::{ArrowDown, Enter, Escape};
+    assert_eq!(picked("", &[ArrowDown, Enter]), (Some(Picked::Item("type k".into())), false), "from the current one down");
+    assert_eq!(picked("mA", &[Enter]), (Some(Picked::Item("4..20 ma".into())), false));
+    assert_eq!(picked("0..50 mV", &[Enter]), (Some(Picked::Own("0..50 mV".into())), false), "nothing else matches");
+    assert_eq!(picked("", &[Escape]), (None, false));
+    let (none, open) = picked("", &[ArrowDown, ArrowDown, Enter]);
+    assert!(none.is_none() && open, "one of the person's own asks for its name");
+    h.get_by_role_and_label(Role::TextInput, "Its name").type_text("Load cell");
+    h.run_steps(3);
+    h.key_press(Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().1, Some(Picked::Own("Load cell".into())));
+}

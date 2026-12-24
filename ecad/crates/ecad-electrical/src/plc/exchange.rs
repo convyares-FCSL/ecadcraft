@@ -112,6 +112,8 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
                         safe: row.safe_shown().map(|(s, _)| signals::safe_words(s)).unwrap_or_default(),
                         drives: signals::drives_words(&row.targets),
                         page: row.place.clone().unwrap_or_default(),
+                        range: row.range.as_ref().map(ToString::to_string).unwrap_or_default(),
+                        safety: row.safety.map(ecad_model::objects::plc::ChannelSafety::label).unwrap_or_default().into(),
                     }),
                 });
             }

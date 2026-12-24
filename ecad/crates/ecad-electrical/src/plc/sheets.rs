@@ -147,7 +147,7 @@ pub fn slot_heading(plc: &Plc, card: &CardData) -> String {
     joined([
         plc.node_of(card).map(|_| card.slot.map_or_else(|| "No slot".to_string(), |s| format!("Slot {s}"))),
         Some(card.tag.clone()),
-        Some(format!("{} {}", card.type_name, card.channels)),
+        Some(card.summary()),
         card.maker.clone(),
         card.part_number.clone(),
         Some(card.counts().words()),
@@ -349,6 +349,7 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
             c(t.counts.used.to_string()),
             c(t.counts.reserved.to_string()),
             c(t.counts.spare.to_string()),
+            c(t.counts.not_used.to_string()),
             c(t.place.clone().unwrap_or_default()),
         ]);
     };
@@ -362,7 +363,7 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     }
     Some(Table {
         names: Vec::new(),
-        headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Place"],
+        headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Not used", "Place"],
         rows,
     })
 }

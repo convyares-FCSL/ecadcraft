@@ -46,10 +46,8 @@ pub enum EventKind {
     ProjectOpened,
     /// The recovery journal could not be written; the message says why. Said once per failure.
     JournalFailed,
-    /// Unsaved work from a session that ended without saving was recovered from its journal.
+    /// Work the file did not have was put back from the journal on open.
     JournalRecovered,
-    /// Unsaved work found in a journal was discarded; the message is where the journal was kept.
-    JournalDiscarded,
     /// Verify mode found the kept reference index (or what it derived before a commit) out of
     /// step with the document: a bug. It was rebuilt from the document.
     IndexRebuilt,

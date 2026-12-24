@@ -133,23 +133,22 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
-| FIL-1 | No Save button: work goes into the file as you draw, with a way back to where the session started | Not built | Owner |
-| FIL-2 | Saving tested on OneDrive and on a network drive before the Save button goes, and what works said plainly | Not built | Review |
-| FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
-| FIL-4 | Migration, with a kept set of sample files from each released version ([brief](briefs/release-0.2.8.md)) | Not built | Owner |
+| FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
+| FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
 | FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
-| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
-| FIL-11 | What happens to words in a file that only a newer app knows, decided ([brief](briefs/forward-compatibility.md)) | Not built | Design |
+| FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
+| FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
 | FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
+| FIL-31 | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | An older file may open read-only | Owner |
 
 **Checks**
 
@@ -196,7 +195,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
-| DEV-25 W | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: each or packs, or an Order qty you type | Built | Review |
+| DEV-25 | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: each or packs, or an Order qty you type | Partly: built in wave 2, but it mixes packs and singles. To be: whole packs of the one size you pick or the part comes in, worked out again when the count changes | Review |
 | DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
@@ -373,11 +372,12 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
 | PLC-32 ✓ | The PLC racks CSV has the PLC type in its Type column, and the description in one of its own | Built | Review |
 | PLC-33 ✓ | A slot stated to be safety-rated in its Properties | Built | Use |
-| PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
-| PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
-| PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Partly: each channel has its signal, typed by its exact name or `custom:` and your own; no list to pick from yet | Owner |
-| PLC-7 | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Partly: the file holds every one of them and your own; CPU, coupler, DI, DQ, AI, AO, IO-Link, supply and communication can be picked | Owner |
+| PLC-4 W | Safety on each channel, starting from its slot | Built | Owner |
+| PLC-5 W | Scaling on each analogue channel: minimum, maximum and unit | Built | Owner |
+| PLC-6 W | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Built | Owner |
+| PLC-7 W | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Built | Owner |
 | PLC-38 | A symbol drawn on an empty sheet can say what it is: a CPU, a coupler or a slot of a PLC type | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
+| PLC-39 | The button of each PLC check says what it does, and a PLC variable given twice or with characters a PLC does not take goes to its cell | Every one but a node's reads **Move to free slot**; on a PLC variable it does nothing | Found by the PLC lane |
 | PLC-8 ✓ | A node's slot limit and backplane current set, and checked against its slots | Built | Owner |
 | PLC-9 ✓ | A colour for each PLC type, in the PLC settings | Built | Owner |
 | PLC-10 ✓ | Addresses given to a whole node in one go, and the slot's address style in its panel | Built | Design |
@@ -489,6 +489,7 @@ What a small team does with a finished drawing.
 | REP-12 | Export lists to Excel | CSV only | Design |
 | REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
 | REP-14 | Report pages: own headings for a report's columns and groups | Built-in headings only | Use |
+| REP-15 | A revision for each page, as an option beside the default of one revision for the whole book | One revision for the book, as decided | Owner |
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
@@ -555,7 +556,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | --- | --- | --- | --- |
 | AGT-1 | An agent works on its own branch, and you review and merge it ([brief](briefs/agent-panel-design.md)) | Greyed; undo is the way back | Design |
 | AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Not built | Design |
-| AGT-3 | An agent can recover unsaved work of more than one change | Not built | Use |
+| AGT-3 W | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 
 ## In parallel: leaving CADCraft
 
@@ -688,6 +689,10 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-20 | DWG import and export, decided before the first public release | Greyed | Owner |
+| FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
+| FIL-4 | Migration, with a kept set of sample files from each released version ([brief](briefs/release-0.2.8.md)) | Not built | Owner |
+| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
+| FIL-11 | What happens to words in a file that only a newer app knows, decided ([brief](briefs/forward-compatibility.md)) | Not built | Design |
 
 ## Deferred
 
@@ -721,7 +726,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | PAN-27 ✓ | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | Built | Use |
-| PAN-30 | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put | Tags placed by themselves; no part number on the page. Missing: BOM refs, balloons, the ribbon's three buttons, dragging | Owner |
+| PAN-30 W | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put ([design](design/panel-labels.md)) | Built | Owner |
 | PAN-25 ✓ | Power counts a breaker's loads by its poles: the most loaded line against its rating | Built | Use |
 | PAN-26 ✓ | Heat says when it rests on the known loads only | Built | Use |
 
@@ -748,7 +753,6 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | REP-19 | References to pages in another book | Not built | Owner |
 | REP-20 | As-built and redline change log | Not built | Owner |
 | REP-21 | Take on an old drawing from its PDF, with an agent proposing and you accepting | Not built | Owner |
-| REP-15 | A revision for each page, as an option beside the default of one revision for the whole book | One revision for the book, as decided | Owner |
 
 **Settings**
 

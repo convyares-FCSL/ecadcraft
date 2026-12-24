@@ -116,7 +116,7 @@ px at 100 % UI scale (`ecad_widgets::tokens::space`, `ecad_widgets::tokens::size
 | `size.row_list` | `28 px` | List row |
 | `size.row_table` | `30 px` | Table row |
 | `size.row_group` | `32 px` | Group row |
-| `size.title_bar` | `34 px` | Title bar: ECAD, Home, File, save, undo, redo, project and page, the buttons at the right |
+| `size.title_bar` | `34 px` | Title bar: ECAD, Home, File, undo, redo, project and page, the buttons at the right |
 | `size.ribbon` | `100 px` | The ribbon in two rows: tabs, tools and the groups' captions |
 | `size.ribbon_one_row` | `64 px` | The ribbon in one row: tabs over tools with their labels beside the icons |
 | `size.ribbon_tabs` | `28 px` | The ribbon's tab row |
@@ -275,7 +275,7 @@ Tool icons echo the schematic.
 | `icon.device_grid` | Devices panel | Three squares and a plus (the Devices panel) |
 | `icon.share` | Share | An arrow rising out of a tray (the top bar) |
 | `icon.home` | Home | A house (the title bar's home page) |
-| `icon.save` | Save | A disk with its label (the title bar) |
+| `icon.save` | Save | A disk with its label |
 | `icon.undo` | Undo | An arrow curving back to the left (the title bar) |
 | `icon.redo` | Redo | An arrow curving on to the right (the title bar) |
 | `icon.gear` | Settings | A gear (the title bar's Preferences) |
@@ -546,15 +546,16 @@ Also used there: `ecad.dot-size`, `ecad.level-box`, `ecad.cable-weight`, `ecad.m
 ## Panel layout
 
 A panel layout page is drawn from its records on the locked layer `ECAD-PANEL` at the page's scale
-(`ecad_engine::panel::draw`). Everything here is ink and prints; a quiet page is a finished page. Offsets,
+(`ecad_engine::panel::draw`); its labels are on a layer of their own. Everything here is ink and prints; a quiet page is a finished page. Offsets,
 ticks and the hatch pitch are paper millimetres, the same at every scale.
 
 | Token | Value | Used for | Prints |
 | --- | --- | --- | --- |
 | `ecad.panel.face` | `sheet.ink`, `ecad.wire-weight` (0.25 mm) | Plate and door outlines | yes |
 | `ecad.panel.rail` | `sheet.ink_2`, 0.13 mm, centre line `DASHDOT` | Rails | yes |
-| `ecad.panel.trunking` | `sheet.ink_2`, 0.13 mm, hatch 45° at 10 mm; its size (`60×80`) along it in the Description style | Trunking | yes |
-| `ecad.panel.footprint` | `sheet.ink`, 0.35 mm; tag centred in the Tag style, manufacturer part number under it in the Manufacturer Part No style when it fits | Footprints | yes |
+| `ecad.panel.trunking` | `sheet.ink_2`, 0.13 mm, hatch 45° at 10 mm; its size (`60×80`) along it in the Description style, the hatch kept half a text height off it | Trunking | yes |
+| `ecad.panel.footprint` | `sheet.ink`, 0.35 mm | Footprints | yes |
+| `ecad.panel.label` | Tag style; its line and circle `sheet.ink`, 0.13 mm, the circle 2.8 text heights across or wider for its number; `?` in `sheet.missing_data`; on the layer `ECAD-PANEL-LABELS`, which is not locked | Tags and BOM refs | yes |
 | `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from a door device's datasheet | yes |
 | `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside each face | yes |
 | `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800` | yes |

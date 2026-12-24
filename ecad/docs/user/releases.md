@@ -5,8 +5,8 @@ list records it, and the project as it was then can be opened read-only at any t
 does it all in one go: it checks the project, issues the pending revision and writes a folder you
 can send, with the PDF book and every list stamped with that revision.
 
-Revisions are issued on main only (see [history.md](history.md)), and the project must have been
-saved once: `Save the project first, so the revision is kept with it and the folder has a place.`
+Revisions are issued on main only (see [history.md](history.md)), and the project must have a
+file: `The project has no file yet: use Save As first, so the revision is kept with it and the folder has a place.`
 
 ## Release ▸ Revisions
 

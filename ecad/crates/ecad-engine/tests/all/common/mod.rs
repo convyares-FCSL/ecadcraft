@@ -326,12 +326,28 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
                 assert!(model.contains(h), "mapped handle {h:?} missing from the drawing");
             }
             assert_eq!(model.len(), view.map.len(), "page {page}: unmapped entities in the drawing");
+            // What is checked when a page is rebuilt (another branch is shown, a command failed) finds nothing wrong with
+            // it: a page that fails there is unavailable.
+            let v = ecad_engine::dev::verify::verify_page_pending(
+                doc,
+                *page,
+                &st.doc,
+                &view.map,
+                &p.display.views,
+                p.tolerance,
+                p.display.show_hidden_text,
+                p.frame.pending,
+                p.shown_sheet(*page).0,
+                reports.as_ref(),
+                p.display.sheet,
+            );
+            assert!(v.ok(), "page {page}: {:?}", v.problems);
             // 4. the engine keeps no undo history for owned pages.
             assert!(st.undo.is_empty(), "engine undo stack is not empty");
-            // 5. unsaved state follows head vs persisted, on every page tab.
+            // 5. a page counts as unsaved only when closing would lose work, the same on every page tab.
             let shown = unsaved_per_doc.iter().find(|(u, _)| *u == uid).map(|(_, x)| *x);
-            assert_eq!(shown, Some(p.ledger.is_unsaved()), "page tab unsaved marker");
-            assert_eq!(st.is_dirty(), p.ledger.is_unsaved(), "the saved pointer is out of step");
+            assert_eq!(shown, Some(p.closing_loses_work()), "page tab unsaved marker");
+            assert_eq!(st.is_dirty(), p.closing_loses_work(), "the saved pointer is out of step");
         }
         // 6. no attached end away from its terminal.
         if !allow_mismatch {
@@ -477,6 +493,13 @@ pub(crate) fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> Value {
 
 impl H {
     /// Close every document of this session ([`close_all`]).
+    /// Put everything in the project's file (or the test store) now.
+    pub(crate) fn write(&mut self) -> Result<(), String> {
+        ecad_engine::write_project(&mut self.s).map_err(|e| e.to_string())?;
+        self.check();
+        Ok(())
+    }
+
     pub(crate) fn close_all(&mut self) {
         close_all(&mut self.s);
     }

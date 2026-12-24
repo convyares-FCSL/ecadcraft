@@ -13,7 +13,8 @@
 //! - `pages`: the generated pages drawn from the models whose content changed, by kind: a BOM
 //!   page when the models' revision moved, a terminal plan when a strip it shows changed
 //!   (`generated::connection_points_rewritten`), a cable schedule when a cable row changed, an I/O list
-//!   when a card's rows changed, a rack sheet when a card or rack changed or a place on it moved.
+//!   when a card's rows changed, a rack sheet when a card or rack changed or a place on it moved. A panel layout
+//!   page that shows BOM refs when the models' revision moved.
 //! - `frame_stale`: the generated pages' sheet count changed, the kept frame's page is one of
 //!   those rewritten, or a page number moved.
 //! - Every other effect changes nothing. Until first show the view is not kept and notes nothing.
@@ -143,7 +144,11 @@ impl<'i> DerivedView<Inputs<'i>> for ReportsView {
             Some(GenKind::PlcRack) => !o.plc.last_changed.is_empty() || !o.plc.rows_changed.is_empty() || places_moved,
             Some(GenKind::Cover | GenKind::Contents | GenKind::Revisions) | None => false,
         };
-        let pages: BTreeSet<PageId> = o.generated_pages().iter().copied().filter(|p| doc.pages().contains_key(p) && rewritten(*p)).collect();
+        let mut pages: BTreeSet<PageId> = o.generated_pages().iter().copied().filter(|p| doc.pages().contains_key(p) && rewritten(*p)).collect();
+        // A panel layout page's BOM refs are the Item numbers of the BOM's rows.
+        if o.revision != revision {
+            pages.extend(doc.pages().iter().filter(|(_, p)| p.kind.enclosure().is_some() && p.panel_labels.shows_bom_refs()).map(|(id, _)| *id));
+        }
         let shown = cx.frame_page.is_some_and(rewritten);
         let frame_stale = self.sheets(doc) != before || shown || self.model.numbers_moved;
         Outcome { pages: PageSet::Only(pages), frame_stale, problems, ..Outcome::default() }

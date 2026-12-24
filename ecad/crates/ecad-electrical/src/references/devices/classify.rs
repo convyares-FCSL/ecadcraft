@@ -177,6 +177,11 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
     Device { component: c, head, lead, children, poles }
 }
 
+/// Whether the cross-reference drawn at `rep` is a head's contact table, whose parts are one selectable group.
+pub fn shows_contact_table(doc: &Document, rep: RepresentationId) -> bool {
+    class_in(doc, rep).is_some_and(|(_, c)| c == Class::Head)
+}
+
 /// The class of member `rid` of its group, as the index keeps it.
 pub fn class_in(doc: &Document, rid: RepresentationId) -> Option<(Group, Class)> {
     let r = doc.representations().get(&rid)?;

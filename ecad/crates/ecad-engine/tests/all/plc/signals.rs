@@ -191,7 +191,7 @@ fn export_then_import_round_trips_and_counts_untagged() {
     assert_eq!(v["left_out"]["no_tag"], 1, "{v}");
     assert!(v["message"].as_str().unwrap().contains("left out 1 without a PLC variable"), "{v}");
     let text = v["text"].as_str().unwrap().to_string();
-    assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page\r\n"), "{text}");
+    assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page,range,safety\r\n"), "{text}");
     // Device tags start with `-`, which a spreadsheet reads as a formula: written as text.
     assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
     // Importing the project's own export changes nothing.
@@ -380,7 +380,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     let v = h.run("plccardtype", json!({"card": "-A05", "type": "DQ"})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("Its channels become digital outputs (they were analogue outputs)"), "{v}");
     let e = h.run("plccardtype", json!({"card": "-A03", "type": "CPU"})).unwrap_err();
-    assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "IOL", "PS", "PM", "CM""#), "{e}");
+    assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
     let e = h.run("plccardtype", json!({"card": "-A01", "type": "DI"})).unwrap_err();
     assert!(e.contains("not one of its slots"), "{e}");
     let v = h.run("plccardtype", json!({"card": "-A03", "type": "dq"})).unwrap();

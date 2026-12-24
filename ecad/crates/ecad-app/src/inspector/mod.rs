@@ -248,6 +248,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // The Page card: a generated page's blocks and pages, a panel layout page's sections (nothing or one rail, run
     // or cut-out selected), a page drawn from 3D, else the page's own fields.
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
+    t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
     let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
@@ -665,6 +666,8 @@ pub enum InspectorAction {
     Placements(Vec<RepresentationId>),
     /// The contacts typed for the device being placed.
     PlacingContacts(String),
+    /// Change a label of the device picked on a panel layout page.
+    PanelLabel(ecad_electrical::panel::commands::PanellabelParams),
     /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
     PlacingTyped(Option<String>),
     /// Place this contact of the device's list; `dragged` off its row.
@@ -712,6 +715,8 @@ pub struct Inspector {
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
     pub texts: Option<SymbolTexts>,
+    /// The selected device's labels on the panel layout page shown.
+    pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
     /// With nothing selected, the page's number and title (the header).
@@ -1372,6 +1377,7 @@ impl App {
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
+            InspectorAction::PanelLabel(change) => self.set_panel_label(&change),
             InspectorAction::PlacingContacts(text) => self.set_offer(&text),
             InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
             InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),

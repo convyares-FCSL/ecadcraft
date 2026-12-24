@@ -244,6 +244,10 @@ impl HandleMap {
         self.panel.insert((of, index), h);
         self.by_handle.insert(h, Mapped::Panel(of));
     }
+    /// Every handle of a panel layout page's drawing.
+    pub fn all_panel_handles(&self) -> impl Iterator<Item = Handle> + '_ {
+        self.panel.values().copied()
+    }
     /// The handles of what `of` draws on a panel layout page.
     pub fn panel_handles(&self, of: crate::panel::draw::PanelObject) -> Vec<Handle> {
         self.panel.range((of, 0)..=(of, u32::MAX)).map(|(_, h)| *h).collect()

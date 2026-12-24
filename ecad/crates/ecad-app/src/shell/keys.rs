@@ -27,7 +27,7 @@ pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
-/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD).
+/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), and Ctrl+S says how the work is kept.
 pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     let take = |id: &str| keymap::take(ctx, id);
     if take("home") && t.project_open() {
@@ -41,6 +41,10 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     }
     if take("help") {
         t.open_help();
+    }
+    // A press out of habit is answered; nothing is written.
+    if take("saving") {
+        t.say_saving(ctx);
     }
 }
 

@@ -34,6 +34,9 @@ pub enum Editor {
     /// One of these words, picked from a [`crate::control::Select`]; an empty word is shown as
     /// "none". A pick commits at once; Up and Down step through the words, Enter commits, Esc reverts.
     Choice(&'static [&'static str]),
+    /// One of what the source offers for that cell ([`TableSource::picks`]), from a searched list. A pick commits at
+    /// once: an item's value, or [`TableSource::own_value`] of what was typed.
+    Pick,
 }
 
 /// Whether a column's values are set here or read from the drawing ("What you set and
@@ -99,6 +102,10 @@ impl Column {
     /// A set column whose value is one of `words`.
     pub fn choice(id: u16, title: impl Into<Cow<'static, str>>, width: Width, words: &'static [&'static str]) -> Self {
         Self { kind: ColumnKind::Set(Editor::Choice(words)), ..Self::read(id, title, width) }
+    }
+    /// A set column whose value is picked from a searched list, which can differ from cell to cell.
+    pub fn pick(id: u16, title: impl Into<Cow<'static, str>>, width: Width) -> Self {
+        Self { kind: ColumnKind::Set(Editor::Pick), ..Self::read(id, title, width) }
     }
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
@@ -383,6 +390,16 @@ pub trait TableSource {
     /// What resting the pointer on a cell says, when its text does not say it all (why a value is a dash).
     fn tip(&self, _key: Self::Key, _col: ColumnId) -> Option<String> {
         None
+    }
+
+    /// What an [`Editor::Pick`] cell offers.
+    fn picks(&self, _key: Self::Key, _col: ColumnId) -> crate::pick::PickList {
+        crate::pick::PickList::default()
+    }
+
+    /// The value committed for one of the person's own typed in an [`Editor::Pick`] cell.
+    fn own_value(&self, _col: ColumnId, typed: &str) -> String {
+        typed.to_string()
     }
 
     /// What group `group`'s row says (its title, words and summary); `None`: its value and count.

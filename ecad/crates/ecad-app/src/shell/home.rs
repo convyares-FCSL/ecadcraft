@@ -68,7 +68,7 @@ pub struct Home {
     pub new: Option<NewDraft>,
     /// The picture of the open project's page.
     picture: Option<(ecad_model::PageId, Preview)>,
-    /// The file and whether it was saved, as last recorded in the recent list.
+    /// The file and whether it had everything, as last recorded in the recent list.
     seen: Option<(String, bool)>,
     /// Whether the sample project's file is there, looked up once per showing.
     pub(crate) sample: Option<bool>,
@@ -102,7 +102,7 @@ pub enum View {
 #[derive(Debug, Clone, Default)]
 pub struct NewDraft {
     pub name: String,
-    /// Where to save it at once; empty leaves it unsaved.
+    /// Where its file is made; empty is the default folder.
     pub folder: String,
     /// The standard it starts on: the built-in IEC, or a copy of another project's.
     pub standard: StartStandard,
@@ -190,7 +190,7 @@ impl App {
     }
 
     /// Keep the recent list: the project's file goes first when it is opened, saved under
-    /// another name, or saved.
+    /// another name, or written.
     pub(crate) fn track_recent(&mut self) {
         let Some((st, path)) = self.status().and_then(|st| st.file.path.clone().map(|p| (st, p))) else {
             self.shell.home.seen = None;
@@ -274,7 +274,7 @@ impl App {
             return Some(PickUp {
                 name: st.name,
                 facts: pages(st.pages),
-                place: own.clone().unwrap_or_else(|| tr!("shell.home.not_saved").to_string()),
+                place: own.clone().unwrap_or_else(|| tr!("shell.home.no_file_yet").to_string()),
                 checks: Some((errors, all.saturating_sub(errors))),
                 page,
                 path: own,
@@ -472,7 +472,7 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
         todo.push(Do::View(View::WhatsNew));
     }
     // The foot, and over it what is about ECAD itself.
-    let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0 * ui_type::SMALL.line - 2.0 * space::L), rect.max);
+    let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - ui_type::SMALL.line - 2.0 * space::M), rect.max);
     let step = size::ROW_GROUP + space::XXS;
     let mut y = foot.top() - space::M - 4.0 * step;
     ui.painter().hline(rect.left() + space::L..=rect.right() - space::L, y - space::M, Stroke::new(line::HAIRLINE_PX, col(s.line)));
@@ -492,15 +492,10 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     }
     nav_row(ui, low(), Icon::Bug, crate::text::label(title_bar::REPORT_BUG), None, false, Some(tr!("shell.title_bar.report_bug_why")));
     ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
-    let recover = Rect::from_min_size(foot.min + vec2(space::L, space::M), vec2(foot.width() - 2.0 * space::L, ui_type::SMALL.line + space::XS));
-    let r = ui.interact(recover, egui::Id::unique("ecad.home.recover"), Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, tr!("shell.dialogs.recover")));
-    r.on_hover_text(title_bar::not_in_release(tr!("shell.home.why_recover")));
-    bar::text_at(ui, recover.left(), recover.center().y, tr!("shell.dialogs.recover"), ui_type::SMALL, col(s.text_3));
     bar::text_at(
         ui,
-        recover.left(),
-        recover.bottom() + ui_type::SMALL.line / 2.0 + space::XXS,
+        foot.left() + space::L,
+        foot.top() + space::M + ui_type::SMALL.line / 2.0,
         tr!("shell.home.standard_iec"),
         ui_type::SMALL,
         col(s.text_3),

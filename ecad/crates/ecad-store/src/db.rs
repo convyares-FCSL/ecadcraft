@@ -8,6 +8,9 @@
 //! - **The handle**: after an I/O error redb refuses every further use of a handle; the next read
 //!   or write reopens the database once, recovering to its last commit. Nothing acknowledged is
 //!   lost: a commit that failed was never acknowledged.
+//! - **Reading while another thread writes**: a [`View`] stays good for as long as it is held. A file held for
+//!   reading changes its handle at the first write and after a save, and redb ends every view of a handle that goes:
+//!   the change waits until no view is open ([`Database::unread`]).
 //! - **Damage**: every call into redb runs under the handle's [`Halt`]. A damaged page that makes redb panic
 //!   returns [`DbError::Halted`] instead, and halts the handle: every later call returns the same error, and
 //!   closing it cannot crash either. The views it hands out carry the same [`Halt`] ([`Database::halt`]) for the
@@ -17,7 +20,8 @@
 //! every rule about what may be written.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, RwLockWriteGuard};
+use std::time::{Duration, Instant};
 
 use crate::guard::{Halt, Halted};
 use redb::{Builder, ConcurrencyMode, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, StorageBackend, WriteTransaction};
@@ -90,6 +94,50 @@ enum Db {
     ReadOnly(ReadOnlyDatabase),
 }
 
+/// How long a change of the handle waits for the views open on it.
+const VIEWS_WAIT: Duration = Duration::from_secs(10);
+
+/// The views open on one database.
+#[derive(Debug, Default)]
+struct Views {
+    open: Mutex<usize>,
+    closed: Condvar,
+}
+
+/// One open view, counted until it is dropped.
+#[derive(Debug)]
+struct Ticket(Arc<Views>);
+
+impl Ticket {
+    fn new(views: &Arc<Views>) -> Self {
+        let mut n = views.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *n = n.saturating_add(1);
+        Self(views.clone())
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        let mut n = self.0.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *n = n.saturating_sub(1);
+        self.0.closed.notify_all();
+    }
+}
+
+/// A consistent read view: redb's read transaction. The database keeps its handle while one is open.
+pub struct View {
+    // Dropped in this order: the view is closed before it is counted out.
+    txn: ReadTransaction,
+    _ticket: Ticket,
+}
+
+impl std::ops::Deref for View {
+    type Target = ReadTransaction;
+    fn deref(&self) -> &ReadTransaction {
+        &self.txn
+    }
+}
+
 /// How a handle opens its database again after an I/O error.
 type Reopen = Box<dyn Fn() -> Result<Db, DbError> + Send + Sync>;
 
@@ -122,6 +170,7 @@ pub struct Database {
     /// An existing file opened for writing, held for reading until the first write needs it: its path, to open it
     /// for writing then ([`Database::open`]).
     lazy: Option<std::path::PathBuf>,
+    views: Arc<Views>,
 }
 
 impl Drop for Database {
@@ -141,15 +190,35 @@ impl std::fmt::Debug for Database {
 
 impl Database {
     fn new(db: Db, reopen: Reopen, repaired: bool, halt: Halt) -> Self {
-        Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None }
+        Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None, views: Arc::default() }
+    }
+
+    /// The handle to change, once no view is open on it. `None` when one stayed open for [`VIEWS_WAIT`]. New views
+    /// may open while this waits, so a thread that holds one can open another.
+    fn unread(&self) -> Result<Option<RwLockWriteGuard<'_, Option<Db>>>, DbError> {
+        let until = Instant::now() + VIEWS_WAIT;
+        loop {
+            {
+                let g = self.db.write().map_err(|_| poisoned())?;
+                if *self.views.open.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+                    return Ok(Some(g));
+                }
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let n = self.views.open.lock().unwrap_or_else(PoisonError::into_inner);
+            drop(self.views.closed.wait_timeout_while(n, left, |n| *n > 0));
+        }
     }
 
     /// After a save, a file opened for writing goes back to a read handle: closing the writable handle writes
     /// redb's close state now, as part of the save, so a later close with nothing new writes nothing. The next write
-    /// opens it for writing again. A handle not opened so is left as it is.
+    /// opens it for writing again. A handle not opened so, or still being read, is left as it is.
     pub fn settle(&self) {
         let Some(path) = &self.lazy else { return };
-        let Ok(mut g) = self.db.write() else { return };
+        let Ok(Some(mut g)) = self.unread() else { return };
         if !matches!(g.as_ref(), Some(Db::Writable(_))) {
             return;
         }
@@ -170,7 +239,7 @@ impl Database {
         if matches!(self.db.read().map_err(|_| poisoned())?.as_ref(), Some(Db::Writable(_))) {
             return Ok(());
         }
-        let mut g = self.db.write().map_err(|_| poisoned())?;
+        let Some(mut g) = self.unread()? else { return Err(DbError::Engine("the file is still being read; nothing was written".into())) };
         if matches!(g.as_ref(), Some(Db::Writable(_))) {
             return Ok(());
         }
@@ -357,13 +426,16 @@ impl Database {
     ///
     /// # Errors
     /// The engine could not start a read.
-    pub fn read(&self) -> Result<ReadTransaction, DbError> {
+    pub fn read(&self) -> Result<View, DbError> {
         self.with_db(|db| {
-            match db {
+            // Counted while the handle is held, so no change of it can slip in between.
+            let ticket = Ticket::new(&self.views);
+            let txn = match db {
                 Db::Writable(db) => db.begin_read(),
                 Db::ReadOnly(db) => db.begin_read(),
             }
-            .map_err(begin_err)
+            .map_err(begin_err)?;
+            Ok(View { txn, _ticket: ticket })
         })
     }
 

@@ -1,8 +1,8 @@
 //! Lists ▸ PLC: rack chips, the rack's tiles as
 //! the table's group strip, and under them the I/O column set
 //! (`ecad_electrical::plc::iolist`) filtered to the selected card (`This card`) or grouped by card
-//! (`All cards`). Description, Address and Pins are inputs that run `plcchannel`; everything
-//! else is read.
+//! (`All cards`). Description, Address and Pins are inputs that run `plcchannel`, a channel's type and signal are picked
+//! from lists ([`offers`]) for every channel picked; everything else is read.
 //!
 //! **Update map.** The rows and tiles come from the kept PLC model (`ReportModels::plc`). After a commit
 //! only the cards in `Plc::rows_changed` have their rows re-read and patched, and only the tiles
@@ -30,9 +30,10 @@ use ecad_electrical::plc::commands::tags::{Plcmaketags, PlcmaketagsParams};
 /// The row that asks what to add: the start of its buttons' ids (`ecad.plc.add.DQ`).
 const ADD_ROW: &str = "ecad.plc.add";
 use crate::plc::colours::Colours;
-use ecad_electrical::plc::iolist::{self, Row};
+use crate::plc::offers;
+use ecad_electrical::plc::iolist::{self, Field, Row};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
-use ecad_electrical::plc::rack::{CardType, HEAD_TYPES, PlcType, SLOT_TYPES};
+use ecad_electrical::plc::rack::{CardType, HEAD_TYPES, PlcType};
 use ecad_electrical::plc::signals;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
@@ -51,6 +52,8 @@ pub(crate) const SLOT: ColumnId = ColumnId(2);
 pub(crate) const TYPE: ColumnId = ColumnId(3);
 /// The PLC type column: its colour and its code.
 const TYPE_W: f32 = 60.0;
+/// The channel type column: its colour and the longest of its words (`Measurement`).
+const KIND_W: f32 = 104.0;
 pub const CHANNEL: ColumnId = ColumnId(4);
 pub const ADDRESS: ColumnId = ColumnId(5);
 pub const PINS: ColumnId = ColumnId(6);
@@ -67,11 +70,11 @@ pub const PAGE: ColumnId = ColumnId(15);
 /// The signal the channel carries, by its exact name (`4..20 mA`): the slot's, or its own typed here.
 pub(crate) const SIGNAL: ColumnId = ColumnId(20);
 /// What the signal means in the plant: the value at its low end, at its high end, and their unit
-/// (`0`, `1000`, `bar`): no data yet.
-pub(crate) const SCALE_MIN: ColumnId = ColumnId(21);
-pub(crate) const SCALE_MAX: ColumnId = ColumnId(22);
-pub(crate) const SCALE_UNIT: ColumnId = ColumnId(23);
-/// Whether the channel is a safety channel: its slot's own value, blank when not stated.
+/// (`0`, `1000`, `bar`). `0..1000 bar` typed in any of them sets all three.
+pub const SCALE_MIN: ColumnId = ColumnId(21);
+pub const SCALE_MAX: ColumnId = ColumnId(22);
+pub const SCALE_UNIT: ColumnId = ColumnId(23);
+/// Whether the channel is a safety channel: its own word, else its slot's, blank when nobody says.
 pub const SAFETY: ColumnId = ColumnId(19);
 /// Whether the channel is stated not to be used: ticked here.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
@@ -223,13 +226,13 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
         Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, en!("plc.list.channel_type"), Width::Initial(TYPE_W)),
-        Column::set(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
-        Column::read(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
-        Column::read(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
-        Column::read(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(48.0)),
+        Column::pick(TYPE.0, en!("plc.list.channel_type"), Width::Initial(KIND_W)),
+        Column::pick(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(152.0)),
+        Column::set(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
+        Column::set(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
+        Column::pick(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(64.0)),
         Column::set(SAFE.0, en!("plc.list.safe_state"), Width::Initial(84.0)),
-        Column::read(SAFETY.0, en!("plc.list.safety"), Width::Initial(64.0)),
+        Column::pick(SAFETY.0, en!("plc.list.safety"), Width::Initial(80.0)),
         Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder),
@@ -384,8 +387,9 @@ impl TableSource for IoSource {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
         // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `spare` in Tag, an empty
-        // Description (typing it reserves the channel), its safe state and its tick.
-        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE) {
+        // Description (typing it reserves the channel), its range, its safe state, its safety and its tick.
+        let always = matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE | SCALE_MIN | SCALE_MAX | SCALE_UNIT);
+        if self.only.is_some() && self.is_free(key) && !always {
             return Cell::Empty;
         }
         match col {
@@ -417,11 +421,14 @@ impl TableSource for IoSource {
             }
             PAGE => Cell::Read { text: r.place.clone().unwrap_or_else(|| "none".into()), go: r.page.is_some() },
             NOT_USED => Cell::Check(r.not_used),
-            // Its slot's own; blank when nothing says, which is not "no".
-            SAFETY if r.safety => Cell::read(tr!("widgets.table.yes")),
-            SAFETY => Cell::Empty,
+            // Its own, else its slot's; blank when nobody says, which is not "no".
+            SAFETY => input(r.safety.map(|s| offers::safety_words(s).to_string()).unwrap_or_default()),
             SIGNAL => input(r.signal.as_ref().map(|s| s.label().to_string()).unwrap_or_default()),
-            SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
+            // Only a channel of a value stands for one.
+            SCALE_MIN | SCALE_MAX | SCALE_UNIT if !r.has_range() => Cell::read("\u{2014}"),
+            SCALE_MIN => input(r.shown(Field::Min)),
+            SCALE_MAX => input(r.shown(Field::Max)),
+            SCALE_UNIT => input(r.shown(Field::Unit)),
             CARD => Cell::read(r.card_tag.clone()),
             RACK => Cell::read(r.rack.clone().unwrap_or_default()),
             SLOT => Cell::read(r.slot.map(|s| s.to_string()).unwrap_or_default()),
@@ -437,6 +444,21 @@ impl TableSource for IoSource {
         }
     }
 
+    fn picks(&self, key: IoKey, col: ColumnId) -> ecad_widgets::pick::PickList {
+        let kind = self.rows.get(&key).and_then(|r| r.signal.as_ref()).map(|s| s.kind());
+        match (col, kind) {
+            (TYPE, kind) => offers::kinds(&self.colours, kind),
+            (SIGNAL, Some(kind)) => offers::signals(kind),
+            (SCALE_UNIT, Some(kind)) if kind.has_range() => offers::units(),
+            (SAFETY, _) => offers::safety(),
+            _ => ecad_widgets::pick::PickList::default(),
+        }
+    }
+
+    fn own_value(&self, col: ColumnId, typed: &str) -> String {
+        if col == SCALE_UNIT { offers::own_unit(typed) } else { offers::own_signal(typed) }
+    }
+
     fn row_label(&self, key: IoKey, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map_or_else(String::new, |r| {
             tr!("plc.list.channel_card_tag_channel", card_tag = r.card_tag.to_string(), channel = r.channel.to_string())
@@ -447,18 +469,51 @@ impl TableSource for IoSource {
 /// The `plcchannel` line an edit of `col` in row `r` writes, or `None` when the
 /// column is not set here or nothing would change.
 pub fn edit_line(r: &Row, col: ColumnId, value: &str) -> Option<String> {
-    use ecad_electrical::plc::iolist::Field;
     let field = match col {
         TEXT => Field::Text,
         TAG => Field::Tag,
         SAFE => Field::Safe,
         ADDRESS => Field::Address,
         PINS => Field::Pins,
+        // One of the person's own is a signal of the kind the channel has.
+        TYPE if value.trim_start().starts_with(ecad_model::objects::plc::CUSTOM_SIGNAL) => Field::Signal,
+        TYPE => Field::Kind,
         SIGNAL => Field::Signal,
+        SCALE_MIN => Field::Min,
+        SCALE_MAX => Field::Max,
+        SCALE_UNIT => Field::Unit,
+        SAFETY => Field::Safety,
         NOT_USED => Field::NotUsed,
         _ => return None,
     };
     r.edit_line(field, value)
+}
+
+/// The line that sets `col` of every channel in `rows` to `value` together, as [`edit_line`] does one. A signal goes to
+/// those of `of`'s kind, and a range to those that can have one: another kind does not carry it. `None` for one channel, or a column that is each channel's own.
+fn edit_lines(rows: &[&Row], of: &Row, col: ColumnId, value: &str) -> Option<String> {
+    use ecad_electrical::plc::commands::channel::{Plcchannel, PlcchannelParams};
+    let kind = |r: &Row| r.signal.as_ref().map(ecad_model::objects::plc::Signal::kind);
+    let is_range = matches!(col, SCALE_MIN | SCALE_MAX | SCALE_UNIT);
+    let is_signal = col == SIGNAL || col == TYPE && value.trim_start().starts_with(ecad_model::objects::plc::CUSTOM_SIGNAL);
+    let rows: Vec<&&Row> = rows.iter().filter(|r| r.card == of.card && (!is_signal || kind(r) == kind(of)) && (!is_range || r.has_range())).collect();
+    if rows.len() < 2 {
+        return None;
+    }
+    let channels = Some(rows.iter().map(|r| TextOrNumber::Number(r.channel.into())).collect());
+    let mut p = PlcchannelParams { card: of.card.hex(), channels, ..PlcchannelParams::default() };
+    let text = Some(Some(value.trim().to_string()));
+    match col {
+        TYPE | SIGNAL if is_signal => p.signal = text,
+        TYPE => p.kind = text,
+        SCALE_MIN => p.give_range(Field::Min, value),
+        SCALE_MAX => p.give_range(Field::Max, value),
+        SCALE_UNIT => p.give_range(Field::Unit, value),
+        SAFETY => p.safety = text,
+        NOT_USED => p.not_used = ecad_model::naming::words::flag(value),
+        _ => return None,
+    }
+    command_line::<Plcchannel>(&p).ok()
 }
 
 /// The mark of a square.
@@ -467,13 +522,22 @@ fn mark_of(s: Square) -> Mark {
     match s.state {
         _ if s.check => Mark::Alert,
         ChannelState::Used => Mark::On,
-        ChannelState::Spare => Mark::Off,
+        ChannelState::Spare | ChannelState::NotUsed => Mark::Off,
         ChannelState::Reserved => Mark::Soft,
     }
 }
 
-/// `9 used, 1 reserved, 6 spare`, in the language shown.
+/// `9 used, 1 reserved, 6 spare`, and `, 1 not used` when one is, in the language shown.
 fn counts_words(n: ecad_electrical::plc::ChannelCounts) -> String {
+    if n.not_used > 0 {
+        return tr!(
+            "plc.list.counts_not_used",
+            used = n.used.to_string(),
+            reserved = n.reserved.to_string(),
+            spare = n.spare.to_string(),
+            not_used = n.not_used.to_string()
+        );
+    }
     tr!("plc.list.counts", used = n.used.to_string(), reserved = n.reserved.to_string(), spare = n.spare.to_string())
 }
 
@@ -538,13 +602,16 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
         (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
         (_, None) => None,
     };
+    // What it is, less what the line above already says (a CPU, or a type of the person's own, with no description).
+    let title = crate::text::label(&t.title).to_string();
+    let kind = if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) };
+    let kind = kind.strip_prefix(&format!("{title}, ")).map(str::to_string).unwrap_or(kind);
     let tile = strip::Tile {
         name: name.clone(),
         head,
         title: if free { String::new() } else { t.tag.clone() },
-        lines: if free { Vec::new() } else { vec![crate::text::label(&t.title).to_string()] },
-        // What it is, unless the line above already says just that (a CPU with no description).
-        kind: if free || t.kind_words.eq_ignore_ascii_case(&t.title) { String::new() } else { crate::text::said(&t.kind_said) },
+        lines: if free { Vec::new() } else { vec![title] },
+        kind,
         hue: t.ty.and_then(|ty| colours.hue(ty)),
         marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
         mark_name: format!("{name}.ch."),
@@ -813,8 +880,9 @@ impl IoView {
     }
 
     /// Add what the open row asks for as a `ty`, on no page: Make its page draws it.
-    fn add(&mut self, ty: CardType) -> Option<ListAction> {
-        let plc_type = Some(Said(PlcType(ty)));
+    fn add(&mut self, ty: &str) -> Option<ListAction> {
+        use ecad_electrical::commands::input::Words;
+        let plc_type = Some(Said(PlcType::read(ty)?));
         let p = match self.adding? {
             Adding::Node => PlcaddParams { plc_type, ..PlcaddParams::default() },
             Adding::Slot(slot) => PlcaddParams {
@@ -1528,13 +1596,13 @@ impl IoView {
         );
     }
 
-    /// The row that asks what to add, while it is open for `what`'s panel: one button per PLC type, or CPU and bus
-    /// coupler for a node. Esc or Cancel closes it.
+    /// The row that asks what to add, while it is open for `what`'s panel: the list of PLC types, open, for a slot; CPU
+    /// and bus coupler for a node. Esc or Cancel closes it.
     fn add_row(&mut self, ui: &mut eframe::egui::Ui, what: Adding, out: &mut Vec<ListAction>) {
         use eframe::egui;
-        let (words, types): (String, &[CardType]) = match (self.adding, what) {
-            (Some(Adding::Node), Adding::Node) => (tr!("plc.list.add_a_node_headed_by").into(), &HEAD_TYPES),
-            (Some(Adding::Slot(n)), Adding::Slot(_)) => (tr!("plc.list.add_slot_n_as", n = n.to_string()), &SLOT_TYPES),
+        let words = match (self.adding, what) {
+            (Some(Adding::Node), Adding::Node) => tr!("plc.list.add_a_node_headed_by").to_string(),
+            (Some(Adding::Slot(n)), Adding::Slot(_)) => tr!("plc.list.add_slot_n_as", n = n.to_string()),
             _ => return,
         };
         let s = ecad_widgets::SHELL;
@@ -1542,18 +1610,31 @@ impl IoView {
         ui.add_space(ecad_widgets::tokens::space::S);
         ui.horizontal_wrapped(|ui| {
             ui.add_space(GRIP_W);
-            ui.label(egui::RichText::new(words).size(body.size).color(ecad_widgets::color(s.text_2)));
-            for t in types {
-                let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
-                ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
-                if let Some(h) = self.source.colours.hue(*t) {
-                    strip::edge(ui, r.rect, h);
+            ui.label(egui::RichText::new(&words).size(body.size).color(ecad_widgets::color(s.text_2)));
+            let opened = std::mem::take(&mut self.add_focus);
+            if what == Adding::Node {
+                for (i, t) in HEAD_TYPES.iter().enumerate() {
+                    let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
+                    ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
+                    if let Some(h) = self.source.colours.hue(*t) {
+                        strip::edge(ui, r.rect, h);
+                    }
+                    if opened && i == 0 {
+                        r.request_focus();
+                    }
+                    if r.clicked() {
+                        out.push(ListAction::AddType(t.code().to_string()));
+                    }
                 }
-                if std::mem::take(&mut self.add_focus) {
-                    r.request_focus();
-                }
-                if r.clicked() {
-                    out.push(ListAction::AddType(*t));
+            } else {
+                let list = offers::types(&self.source.colours, false);
+                let shown = ecad_widgets::pick::PickSelect::new(&list, "", tr!("plc.offers.pick_a_type"), &words)
+                    .author_id(ADD_ROW)
+                    .width(2.0 * ecad_widgets::tokens::size::LABEL_COLUMN)
+                    .open(opened)
+                    .show(ui);
+                if let Some(picked) = shown.picked {
+                    out.push(ListAction::AddType(offers::picked_type(picked)));
                 }
             }
             if ecad_widgets::prim::button(ui, tr!("agent.undo_session.cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
@@ -1726,8 +1807,6 @@ impl IoView {
             self.table.show(ui, &self.source)
         });
         let events = table.inner;
-        // Min, Max and Unit have no data behind them yet.
-        ecad_widgets::panel::wip_watermark(ui, table.response.rect, tr!("plc.list.wip"), tr!("plc.list.wip_channels"));
         if paged {
             let (per, total) = (self.source.per_page, self.source.total);
             let mut page = self.source.page;
@@ -1742,7 +1821,7 @@ impl IoView {
         for e in events {
             match e {
                 TableEvent::Commit { key, col, value } if self.source.writable => {
-                    if let Some(line) = self.source.row(key).and_then(|r| edit_line(r, col, &value)) {
+                    if let Some(line) = self.line_of(key, col, &value) {
                         self.pending = Some((key, col));
                         out.push(ListAction::Run(line));
                     }
@@ -1766,7 +1845,7 @@ impl IoView {
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                 TableEvent::Button { key, col: NOT_USED, .. } if self.source.writable => {
-                    let line = self.source.row(key).and_then(|r| edit_line(r, NOT_USED, if r.not_used { "no" } else { "yes" }));
+                    let line = self.source.row(key).and_then(|r| self.line_of(key, NOT_USED, if r.not_used { "no" } else { "yes" }));
                     if let Some(line) = line {
                         self.pending = Some((key, NOT_USED));
                         out.push(ListAction::Run(line));
@@ -1777,6 +1856,16 @@ impl IoView {
                 TableEvent::Commit { .. } => {}
             }
         }
+    }
+
+    /// The command an edit of `col` on row `key` writes: for every channel picked, where `key` is one of several.
+    fn line_of(&self, key: IoKey, col: ColumnId, value: &str) -> Option<String> {
+        let of = self.source.row(key)?;
+        let picked: Vec<&Row> = match self.table.selection.contains(key) {
+            true => self.table.selection.in_order(&self.table.view.visible_keys()).into_iter().filter_map(|k| self.source.row(k)).collect(),
+            false => Vec::new(),
+        };
+        edit_lines(&picked, of, col, value).or_else(|| edit_line(of, col, value))
     }
 
     /// Act on what [`IoView::show`] asked that the view itself answers (tile, chip, scope, reveal,
@@ -1823,7 +1912,7 @@ impl IoView {
                 self.focus = Focus::Node;
                 None
             }
-            ListAction::AddType(t) => self.add(t),
+            ListAction::AddType(t) => self.add(&t),
             ListAction::AddSlot => {
                 let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;
                 self.ask_type(Adding::Slot(slot));

@@ -46,3 +46,31 @@ fn opening_for_writing_and_closing_without_a_write_leaves_the_file_untouched() {
     assert_eq!(db.read().unwrap().open_table(T).unwrap().get("b").unwrap().map(|v| v.value().to_string()).as_deref(), Some("2"), "kept");
     drop(db);
 }
+
+/// The file's handle changes at the first write and after a save; whoever reads meanwhile on another thread never
+/// loses the view it holds.
+#[test]
+fn a_view_stays_good_while_another_thread_writes() {
+    let (_dir, path) = temp("views");
+    put(&Database::create(&path).unwrap(), "a", "1");
+    let db = Database::open(&path, true).unwrap();
+    std::thread::scope(|s| {
+        let writes = s.spawn(|| {
+            for _ in 0..20 {
+                put(&db, "b", "2");
+                db.settle();
+            }
+        });
+        let mut reads = 0;
+        while reads < 200 || !writes.is_finished() {
+            let r = db.read().unwrap();
+            std::thread::sleep(std::time::Duration::from_micros(200));
+            // Another view while the first is held, as a read that asks for more does.
+            let again = db.read().unwrap();
+            for v in [&r, &again] {
+                assert!(v.open_table(T).unwrap().get("a").unwrap().is_some());
+            }
+            reads += 1;
+        }
+    });
+}

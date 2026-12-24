@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
-        ("head", "cfd061d3ed94d2ae3f15f7c652368264a1921cffd6a02c1f9984e1b16a655e55"),
+        ("head", "bb269edb8316599ded2b092716b195444c11133187868dfb12e44f14a3d5d77e"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -195,10 +195,11 @@ fn record_and_definition_hashes_are_pinned() {
 // (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
 // none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
 // bar's `ends`.
-// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
-// `not_used`; the fixture has a mixed slot.
 // A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders typed on the BOM (`SetBomOrder`).
 // A style record's `kind` (`custom`: one object's own values).
+// A page's `panel_labels`: the fixture's rail detail page has both rules, a dragged label and a deleted one.
+// A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal`,
+// `range`, `safety` and `not_used`; the fixture has a mixed slot.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -252,8 +253,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "cfd061d3ed94d2ae3f15f7c652368264a1921cffd6a02c1f9984e1b16a655e55",
-        snapshot: Some("fde88474af5311f4edb80646691fda3d263911bcee32bbf8c85610bbdab25744"),
+        records: "bb269edb8316599ded2b092716b195444c11133187868dfb12e44f14a3d5d77e",
+        snapshot: Some("dd5f464d483132de9055701866c7df68bf6a53f7b33d01c5274e261d079740a2"),
     },
 ];
 

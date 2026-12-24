@@ -298,7 +298,7 @@ impl Blanks {
     /// channel with no description, no PLC variable, or no address typed or given by the rule; a slot with channels
     /// that has no start, typed or given. A spare channel has nothing to say, so it is no gap.
     pub fn set_plc(&mut self, plc: &crate::plc::kept::Plc) -> bool {
-        use crate::plc::{ChannelState, rack::RackRef};
+        use crate::plc::rack::RackRef;
         let (mut slot, mut start) = (0, 0);
         let mut channels = [0; CHANNEL_FIELDS.len()];
         for card in plc.cards.values() {
@@ -307,7 +307,7 @@ impl Blanks {
                 continue;
             }
             start += usize::from(!plc.blocks.contains_key(&card.id));
-            for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| ch.state() != ChannelState::Spare && !ch.not_used) {
+            for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| !ch.state().is_free() && !ch.not_used) {
                 let blank = [ch.text.is_none(), plc.address_of(card.id, *i).0.is_none(), ch.tag.is_none()];
                 for (n, blank) in channels.iter_mut().zip(blank) {
                     *n += usize::from(blank);

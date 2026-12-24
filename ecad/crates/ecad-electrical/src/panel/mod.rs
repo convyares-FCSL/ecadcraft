@@ -99,6 +99,21 @@ pub struct BusbarSpan {
     pub length: f64,
 }
 
+/// A busbar's box, across the bar, in text heights: two lines and the room round them.
+const BUSBAR_DEPTH: f64 = 3.2;
+
+impl BusbarSpan {
+    /// The box a panel layout page draws for the bar, its texts `text` high: as long as its devices span, against their
+    /// top edge (their right edge on an upright rail).
+    pub fn drawn(&self, text: f64) -> Rect {
+        let (r, deep) = (self.over, BUSBAR_DEPTH * text);
+        match self.axis {
+            Axis::Horizontal => Rect { x0: r.x0, y0: r.y1, x1: r.x1, y1: r.y1 + deep },
+            Axis::Vertical => Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 },
+        }
+    }
+}
+
 /// Where busbar `item` lies, read from its end devices' footprints; `None` when it is not a busbar, its rail is gone or
 /// an end device has no footprint on that rail.
 pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
@@ -332,6 +347,8 @@ pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
 
 /// The locked layer a panel layout page is drawn on.
 pub const LAYER: &str = "ECAD-PANEL";
+/// The layer of a panel layout page's labels, which a person may drag and delete.
+pub const LABEL_LAYER: &str = "ECAD-PANEL-LABELS";
 
 /// Footprint `rep`, read from its representation.
 pub fn footprint_at(doc: &Document, rep: RepresentationId) -> Option<Footprint> {

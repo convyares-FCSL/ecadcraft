@@ -243,7 +243,7 @@ pub fn type_text(doc: &Document, c: DeviceId) -> String {
     let Some(ty) = crate::plc::card_type_of(doc, c) else { return String::new() };
     match crate::plc::overview::description(doc, c) {
         Some(d) => d,
-        None if rack::has_channels(doc, c) => format!("{} {}", rack::type_name_of(doc, c, ty), rack::channel_count(doc, c)),
+        None if rack::has_channels(doc, c) => rack::type_words(doc, c),
         None => rack::type_name_of(doc, c, ty),
     }
 }

@@ -459,6 +459,8 @@ pub(crate) fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
             Some(a) => action_enabled(t, a),
             None => Err(Greyed::from(crate::text::label(crate::commands::actions::COMING))),
         },
+        Run::Menu(_) if !t.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
+        Run::Menu(_) => Ok(()),
         Run::Shell(s) => t.shell_run_enabled(s),
     }
 }
@@ -524,6 +526,17 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
 {why}"
         )),
     };
+    if let Run::Menu(m) = b.run {
+        let g = m.group();
+        if resp.clicked() && can.is_ok() {
+            t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+        }
+        let mut asks = Vec::new();
+        if t.ribbon.open == Some(g.caption) {
+            group_list(t, ui, r, &g, &mut asks);
+        }
+        return asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None });
+    }
     (resp.clicked() && can.is_ok()).then_some(b.run)
 }
 
@@ -744,6 +757,7 @@ impl App {
             }),
             ShellRun::Calc(_) => need(open),
             ShellRun::Panels(r) => self.panels_run_enabled(r),
+            ShellRun::PanelLabel(r) => self.panel_label_enabled(r),
             ShellRun::Library(r) => self.library_run_enabled(r),
             ShellRun::Revision(r) => self.revision_run_enabled(r),
             ShellRun::Parts(r) => self.parts_run_enabled(r),
@@ -824,6 +838,7 @@ impl App {
         use crate::pages::project_panel::Action as P;
         match run {
             Run::Off(_) => {}
+            Run::Menu(m) => self.ribbon.open = Some(m.group().caption),
             Run::Action(id) => {
                 if let Some(a) = actions::find(id) {
                     self.start_from_ribbon(a);
@@ -926,6 +941,7 @@ impl App {
                     }
                 }
                 ShellRun::Panels(r) => self.panels_run(r),
+                ShellRun::PanelLabel(r) => self.panel_label(r),
                 ShellRun::Library(r) => self.library_run(r),
                 ShellRun::Revision(r) => self.revision_run(r),
                 ShellRun::Parts(r) => self.parts_run(r),
