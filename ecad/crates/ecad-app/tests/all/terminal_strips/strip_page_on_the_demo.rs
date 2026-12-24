@@ -3,7 +3,7 @@
 
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_model::DeviceId;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};

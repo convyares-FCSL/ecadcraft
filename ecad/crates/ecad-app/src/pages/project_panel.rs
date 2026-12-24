@@ -15,7 +15,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::InPlace as InPlaceField;
 use std::collections::BTreeSet;
 
-use cadcraft_ui_egui::icons::{self, Icon};
+use ecad_canvas::view::icons::{self, Icon};
 use ecad_engine::{PageRow, TreeRow};
 use ecad_model::{FolderId, PageId};
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -1474,7 +1474,7 @@ impl ProjectPanel {
         if !self.armed || self.rename.is_some() || self.rows.is_empty() {
             return;
         }
-        if cadcraft_ui_egui::framework::widget_has_keyboard(ui.ctx()) {
+        if ecad_canvas::view::framework::widget_has_keyboard(ui.ctx()) {
             return;
         }
         let n = self.rows.len();

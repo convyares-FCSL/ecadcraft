@@ -17,8 +17,8 @@
 //!   and a wgpu adapter exists; they are never committed.
 
 use crate::common::{self, Opts, click, pointer_to};
-use cadcraft_engine::geom::Vec2;
 use ecad_app::shell::app::HOVER_ID;
+use ecad_canvas::geom::Vec2;
 use ecad_model::{Document, End, Form, Pt, Subject};
 use ecad_model::{ItemKind, Primitive};
 use eframe::egui::{self, Event, Key, Modifiers, Pos2};
@@ -84,7 +84,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
     let cursor = h.state().cad.canvas.cursor.unwrap();
     let preview = h.state().cad.session.preview(cursor);
     assert!(
-        preview.iter().any(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if t.value == "-> A1")),
+        preview.iter().any(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if t.value == "-> A1")),
         "the capture shows before the click"
     );
     click(&mut h, near);
@@ -128,7 +128,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
     // The overlay: three terminal rings, two attached-end dots, no loose ends.
     let marks = h.state().cad.session.owner_overlay();
     let count = |s| marks.iter().filter(|m| m.shape == s).count();
-    use cadcraft_engine::ext::MarkShape;
+    use ecad_canvas::ext::MarkShape;
     assert_eq!((count(MarkShape::Ring), count(MarkShape::Dot), count(MarkShape::Square)), (4, 2, 0));
 }
 
@@ -413,7 +413,7 @@ fn the_quick_start_with_clicked_connection_points_matches_the_json_example() {
             .model
             .iter()
             .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER)
-            .find(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Line(l) if l.a.x == x && l.b.x == x))
+            .find(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Line(l) if l.a.x == x && l.b.x == x))
             .map(|e| e.handle.hex())
             .unwrap()
     };
@@ -540,7 +540,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
         .model
         .iter()
         .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER)
-        .find(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Line(l) if l.a.x == 40.0 && l.b.x == 40.0))
+        .find(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Line(l) if l.a.x == 40.0 && l.b.x == 40.0))
         .map(|e| e.handle.hex())
         .unwrap();
     ok(&mut h, &format!("addconnectionpoint {}", json!({"handle": right, "at": [40, 10], "label": "1"})));
@@ -553,7 +553,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
         .model
         .iter()
         .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER)
-        .find(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Line(l) if l.a.x == 0.0 && l.b.x == 0.0))
+        .find(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Line(l) if l.a.x == 0.0 && l.b.x == 0.0))
         .map(|e| e.handle.hex())
         .unwrap();
     ok(&mut h, &format!("addconnectionpoint {}", json!({"handle": left, "at": [0, 10], "label": "2"})));
@@ -783,7 +783,7 @@ pub(crate) fn shot<S>(h: &Harness<'static, S>, deltas: &Deltas, path: &std::path
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = cadcraft_ui_egui::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
+    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
     assert_eq!(r["ok"], true, "{r}");
     Some(image)
 }

@@ -56,9 +56,9 @@ fn no_text_covers_another_or_the_title_block() {
                 let frame: Vec<(f64, f64)> = pg
                     .frame_entities_of(p, page)
                     .iter()
-                    .filter(|e| matches!(e.kind, cadcraft_engine::doc::EntityKind::Text(_)))
+                    .filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)))
                     .map(|e| {
-                        let b = cadcraft_engine::doc::entity_bounds(&d, e, 0);
+                        let b = ecad_canvas::doc::entity_bounds(&d, e, 0);
                         (b.min.y, b.max.y)
                     })
                     .collect();

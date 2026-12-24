@@ -215,7 +215,7 @@ pub(crate) fn text_row(h: &mut H, page: PageId, v: &str) -> Option<Value> {
 /// `pagetexts` box is not rotated).
 pub(crate) fn drawn_rotation(h: &mut H, page: PageId, v: &str) -> Option<f64> {
     h.pv(|p, pg| pg.entities_of(p, page)).iter().find_map(|e| match &e.kind {
-        cadcraft_engine::doc::EntityKind::Text(t) if t.value == v => Some(t.rotation),
+        ecad_canvas::doc::EntityKind::Text(t) if t.value == v => Some(t.rotation),
         _ => None,
     })
 }

@@ -5,7 +5,7 @@
 use crate::common::{H, id};
 use crate::plc::contracts::*;
 use crate::plc::contracts::{checks_of, place, placed, prop, same_as_built, tag};
-use cadcraft_engine::Input;
+use ecad_canvas::Input;
 use ecad_electrical::reports::accessory_fix_commands;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::{Author, DeviceId, Op};
@@ -214,7 +214,7 @@ fn save_and_reopen_keep_racks_slots_and_the_rack_reference() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
     drop(h);
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ProjectHandle::open_file(&mut s, &path, 4505).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let d = h.doc();
@@ -389,7 +389,7 @@ fn prompt(h: &H) -> String {
 
 fn typed(h: &mut H, text: &str) {
     if text.is_empty() {
-        h.s.input(cadcraft_engine::Input::Enter).unwrap();
+        h.s.input(ecad_canvas::Input::Enter).unwrap();
     } else {
         h.s.cmdline(text).unwrap();
     }

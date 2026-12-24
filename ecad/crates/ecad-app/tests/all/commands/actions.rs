@@ -241,7 +241,7 @@ fn every_action_runs_a_registered_command() {
             assert!(matches!(a.params, Params::App(_)), "{}: only a window action may name no command", a.id);
             continue;
         }
-        assert!(cadcraft_engine::cmd::find_command(a.command).is_some(), "{}: `{}` is not a registered command", a.id, a.command);
+        assert!(ecad_canvas::cmd::find_command(a.command).is_some(), "{}: `{}` is not a registered command", a.id, a.command);
     }
 }
 

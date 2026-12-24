@@ -29,7 +29,7 @@
 use std::sync::Arc;
 
 use crate::history::event_log::Event;
-use cadcraft_engine::doc::Handle;
+use ecad_canvas::doc::Handle;
 use ecad_model::{
     CableId, ConnectionPointId, DefinitionId, DeviceId, Document, ItemId, LayerId, PageId, ProjectId, RepresentationId, RouteId, Subject,
     Transaction, TxId, WireId,

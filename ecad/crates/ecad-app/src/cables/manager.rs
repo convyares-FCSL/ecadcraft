@@ -113,8 +113,8 @@ impl crate::shell::app::App {
             self.cad.session.echo(e.to_string());
             return;
         }
-        let _ = self.cad.session.input(ecad_engine::cad::Input::Keyword(tr!("cables.list.cable").into()));
-        match self.cad.session.input(ecad_engine::cad::Input::Text(tag)) {
+        let _ = self.cad.session.input(ecad_canvas::Input::Keyword(tr!("cables.list.cable").into()));
+        match self.cad.session.input(ecad_canvas::Input::Text(tag)) {
             Ok(_) => self.shell.slash_picker = crate::inspector::slash_picker::Picker { want: Some(cable), ..Default::default() },
             Err(e) => self.cad.session.echo(e.to_string()),
         }

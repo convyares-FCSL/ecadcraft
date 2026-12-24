@@ -1,7 +1,7 @@
 //! The marks drawn over a page: connection point rings, wire end dots and squares, cable slash
 //! crossings, cable reference rings and the Checks tab's go-to ring. Display only; none prints.
 
-use cadcraft_engine::ext::{Mark, MarkShape};
+use ecad_canvas::ext::{Mark, MarkShape};
 use ecad_model::RouteEnd;
 use ecad_model::connectivity::derive::connection_point_positions;
 

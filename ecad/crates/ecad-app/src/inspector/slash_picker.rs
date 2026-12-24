@@ -81,7 +81,7 @@ impl App {
 
     /// Pick item `i` (0: New cable): the `Cable` keyword, then the tag or `New`.
     pub fn slash_pick(&mut self, i: usize) {
-        use ecad_engine::cad::Input;
+        use ecad_canvas::Input;
         let tag = i.checked_sub(1).and_then(|j| self.shell.slash_picker.items.get(j)).map(|x| x.tag.clone());
         let _ = self.cad.session.input(Input::Keyword(tr!("cables.list.cable").into()));
         let r = match tag {

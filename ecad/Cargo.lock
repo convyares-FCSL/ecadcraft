@@ -2312,11 +2312,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 name = "ecad-app"
 version = "0.2.7"
 dependencies = [
- "cadcraft-engine",
- "cadcraft-mcp",
- "cadcraft-ui-egui",
  "chrono",
  "craft-host",
+ "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",
@@ -2329,7 +2327,6 @@ dependencies = [
  "egui",
  "egui_kittest",
  "flate2",
- "log",
  "serde",
  "serde_json",
  "tempfile",
@@ -2340,7 +2337,7 @@ dependencies = [
 name = "ecad-bench"
 version = "0.2.7"
 dependencies = [
- "cadcraft-engine",
+ "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",
@@ -2354,27 +2351,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-canvas"
+version = "0.2.7"
+dependencies = [
+ "cadcraft-engine",
+ "cadcraft-io",
+ "cadcraft-mcp",
+ "cadcraft-ui-egui",
+ "egui",
+ "log",
+ "objc2-app-kit 0.3.2",
+ "serde",
+ "serde_json",
+ "windows",
+ "zbus",
+]
+
+[[package]]
 name = "ecad-desktop"
 version = "0.2.7"
 dependencies = [
- "cadcraft-ui-egui",
  "chrono",
  "craft-dialogs",
  "craft-host",
  "ecad-app",
+ "ecad-canvas",
  "ecad-engine",
  "ecad-file",
  "ecad-model",
  "eframe",
  "log",
- "objc2-app-kit 0.3.2",
  "pollster 1.0.1",
  "ron",
  "serde_json",
  "sys-locale",
  "tempfile",
- "windows",
- "zbus",
 ]
 
 [[package]]
@@ -2407,10 +2418,8 @@ dependencies = [
 name = "ecad-engine"
 version = "0.2.7"
 dependencies = [
- "cadcraft-engine",
- "cadcraft-io",
- "cadcraft-ui-egui",
  "chrono",
+ "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",
@@ -2460,10 +2469,8 @@ dependencies = [
 name = "ecad-mcp"
 version = "0.2.7"
 dependencies = [
- "cadcraft-engine",
- "cadcraft-mcp",
- "cadcraft-ui-egui",
  "ecad-app",
+ "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",

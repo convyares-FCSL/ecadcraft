@@ -17,7 +17,8 @@ ecad-engine = { path = "../../crates/ecad-engine" }
 ecad-model = { workspace = true }
 # A folder typed with `~` is expanded as the file crate does.
 ecad-file = { workspace = true }
-cadcraft-ui-egui = { path = "../../../crates/ui-egui" }
+# CADCraft's window frame, start-up and animation setting, through the doorway.
+ecad-canvas = { workspace = true, features = ["view"] }
 # The same eframe build as CADCraft's desktop app (system clipboard included); `persistence`
 # remembers the window's size and position.
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "accesskit", "wayland", "x11", "persistence"] }
@@ -38,17 +39,6 @@ sys-locale = "0.3"
 # (MIT OR Apache-2.0; rfd underneath, the version CADCraft's crates already lock).
 craft-dialogs = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
-
-# Whether the system asks for reduced motion, read as CADCraft's desktop app reads it
-# (`animations.rs`); already in Cargo.lock, the versions CADCraft uses.
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["UI_ViewManagement"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
 
 [dev-dependencies]
 # Each test that writes files gets a folder of its own (removed when dropped).

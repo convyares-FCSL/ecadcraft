@@ -6,8 +6,8 @@
 //! ([`TitleBlockLayout::usable`]), values longer than their box are narrowed, then cut with `…`
 //! (the `fit` rule), and the cut fields are reported ([`Drawn::cut`]).
 
-use cadcraft_engine::doc::{EntityKind, HAlign, Text, VAlign};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{EntityKind, HAlign, Text, VAlign};
+use ecad_canvas::geom::Vec3;
 use ecad_model::document::sheet::{Grid, Margins};
 use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect, TextDraw as ItemDraw, TitleBlockLayout};
 use ecad_model::{LengthUnit, Primitive, Pt};

@@ -3,8 +3,8 @@
 //! frame while it is shown: 0.25 mm dots, or hairlines with every major line stronger, at the grid's spacing
 //! (5 mm unless set). Worked out from the view each frame; nothing is read from the project.
 
-use cadcraft_ui_egui::canvas::Xf;
-use ecad_engine::cad::Vec2;
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::view::canvas::Xf;
 use eframe::egui::{self, Rect, pos2};
 
 /// The grid's pitch when none is set, and its dot size, on paper, mm.

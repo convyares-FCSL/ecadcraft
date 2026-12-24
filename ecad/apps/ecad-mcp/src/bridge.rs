@@ -19,7 +19,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-use cadcraft_mcp::{Backend, Remote};
+use ecad_canvas::mcp::{Backend, Remote};
 use ecad_engine::agent::bridge::{ALLOWED_METHODS, SAY_HELLO, not_offered};
 use serde_json::{Value, json};
 
@@ -241,7 +241,7 @@ impl Link {
         if self.mode != Mode::Bridged {
             return;
         }
-        let Ok(token) = cadcraft_mcp::control_token::read(self.port) else { return };
+        let Ok(token) = ecad_canvas::mcp::control_token::read(self.port) else { return };
         let sa = SocketAddr::from(([127, 0, 0, 1], self.port));
         let Ok(mut s) = TcpStream::connect_timeout(&sa, BYE_TIMEOUT) else { return };
         let _ = s.set_read_timeout(Some(BYE_TIMEOUT));

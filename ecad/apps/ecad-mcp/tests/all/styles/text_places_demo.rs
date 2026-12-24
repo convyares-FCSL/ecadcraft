@@ -1,7 +1,7 @@
 //! Tags and labels on the demo: a turned symbol's tag still reads upright, and the free anchors a text could move to
 //! keep clear of wires and other texts.
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::{Compass8, DeviceId, Document, Form, PageId, Pt, RepresentationId, Subject};

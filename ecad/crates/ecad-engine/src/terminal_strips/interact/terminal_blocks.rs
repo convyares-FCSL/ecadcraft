@@ -4,9 +4,9 @@
 //! form (`connection_points`, `bridge`).
 
 use crate::ProjectError;
-use cadcraft_engine::doc::{Entity, EntityKind};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::{ConnectionPointId, DeviceId, Pt};
 use serde_json::{Value, json};
 

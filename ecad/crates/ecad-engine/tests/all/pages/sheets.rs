@@ -4,7 +4,7 @@
 
 use crate::common::{H, id};
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::pages::frame;
 use ecad_model::connectivity::derive::cable_references;
 use ecad_model::document::book::Book;
@@ -385,7 +385,7 @@ fn save_and_reopen_keep_everything() {
     s.h.run("qsave", Value::Null).unwrap();
     let doc = s.h.doc();
     let medium = s.h.p(|p| p.storage.store.bytes());
-    let mut s2 = cadcraft_engine::Session::empty();
+    let mut s2 = ecad_canvas::Session::empty();
     let reopened = ecad_engine::ProjectHandle::open_from(&mut s2, "Demo", medium, 1).unwrap();
     let doc2 = reopened.read(&mut s2, |p, _| p.ledger.document().clone()).unwrap();
     assert_eq!(doc, doc2);
@@ -426,7 +426,7 @@ fn a_read_only_project_refuses_writes() {
 }
 
 /// The Properties rows of `selection` on `page`, and the objects they depend on.
-fn props_of(h: &mut H, page: PageId, selection: &[cadcraft_engine::doc::Handle]) -> ecad_electrical::properties::PropsView {
+fn props_of(h: &mut H, page: PageId, selection: &[ecad_canvas::doc::Handle]) -> ecad_electrical::properties::PropsView {
     let sel = selection.to_vec();
     h.p(|p| ecad_engine::properties::props::view(p, Some(page), &sel))
 }

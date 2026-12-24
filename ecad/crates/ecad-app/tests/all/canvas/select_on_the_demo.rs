@@ -12,7 +12,7 @@ fn one_click_on_a_symbol_selects_one_object() {
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -68,7 +68,7 @@ fn on_k01_contacts(tag: &str) -> (tempfile::TempDir, egui_kittest::Harness<'stat
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-select-demo-{tag}-")).tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -104,7 +104,7 @@ fn k01_tag(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> (ec
     model
         .iter()
         .find_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.ends_with("K01") => {
+            ecad_canvas::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.ends_with("K01") => {
                 let at = t.align_pt.unwrap_or(t.insert);
                 Some((ecad_model::Pt::new(at.x, at.y), t.height))
             }
@@ -120,7 +120,7 @@ pub(crate) fn tag_of(
     let t = h.state_mut();
     let uid = t.cad.session.state().unwrap().uid;
     let p = t.project().unwrap().clone();
-    let mine: Vec<ecad_engine::cad::Handle> = p
+    let mine: Vec<ecad_canvas::doc::Handle> = p
         .read(&mut t.cad.session, |p, _| {
             p.page_of(uid)
                 .and_then(|pg| p.pages.get(&pg))
@@ -137,9 +137,9 @@ pub(crate) fn tag_of(
     d.model
         .iter()
         .find_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(x) if mine.contains(&e.handle) => {
+            ecad_canvas::doc::EntityKind::Text(x) if mine.contains(&e.handle) => {
                 let at = x.align_pt.unwrap_or(x.insert);
-                let b = cadcraft_engine::doc::entity_bounds(d, e, 4);
+                let b = ecad_canvas::doc::entity_bounds(d, e, 4);
                 Some((ecad_model::Pt::new(at.x, at.y), x.height, ecad_model::Pt::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0)))
             }
             _ => None,
@@ -268,17 +268,17 @@ fn the_contacts_reference_to_its_coil_is_clear_of_the_connection_points() {
         ecad_model::connectivity::derive::connection_point_positions(&document, page).into_iter().map(|(_, _, p)| (p.x, p.y)).collect();
     assert!(!points.is_empty(), "the connection points are on the page");
     let d = h.state().cad.session.doc().unwrap();
-    let refs: Vec<(String, cadcraft_engine::doc::Entity)> = d
+    let refs: Vec<(String, ecad_canvas::doc::Entity)> = d
         .model
         .iter()
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) if t.value.contains('/') && t.value.ends_with("C1") => Some((t.value.clone(), (**e).clone())),
+            ecad_canvas::doc::EntityKind::Text(t) if t.value.contains('/') && t.value.ends_with("C1") => Some((t.value.clone(), (**e).clone())),
             _ => None,
         })
         .collect();
     assert!(!refs.is_empty(), "-K01's contacts show the reference to their coil");
     for (r, re) in &refs {
-        let a = cadcraft_engine::doc::entity_bounds(d, re, 4);
+        let a = ecad_canvas::doc::entity_bounds(d, re, 4);
         for (x, y) in &points {
             let apart = a.max.x + CLEAR <= *x || *x + CLEAR <= a.min.x || a.max.y + CLEAR <= *y || *y + CLEAR <= a.min.y;
             assert!(apart, "{r} {a:?} is on the connection point at ({x}, {y})");
@@ -297,22 +297,22 @@ fn a_terminal_strips_tag_is_clear_of_its_location_box_edge() {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(5);
     let d = h.state().cad.session.doc().unwrap();
-    let union = |a: cadcraft_engine::doc::Entity, acc: Option<(f64, f64, f64, f64)>| {
-        let b = cadcraft_engine::doc::entity_bounds(d, &a, 4);
+    let union = |a: ecad_canvas::doc::Entity, acc: Option<(f64, f64, f64, f64)>| {
+        let b = ecad_canvas::doc::entity_bounds(d, &a, 4);
         let (x0, y0, x1, y1) = acc.unwrap_or((b.min.x, b.min.y, b.max.x, b.max.y));
         Some((x0.min(b.min.x), y0.min(b.min.y), x1.max(b.max.x), y1.max(b.max.y)))
     };
     let boxed = d
         .model
         .iter()
-        .filter(|e| e.common.layer == ecad_electrical::locations::LAYER && !matches!(e.kind, cadcraft_engine::doc::EntityKind::Text(_)))
+        .filter(|e| e.common.layer == ecad_electrical::locations::LAYER && !matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)))
         .fold(None, |acc, e| union((**e).clone(), acc))
         .expect("+JB1's box is drawn");
     let tag = d
         .model
         .iter()
-        .find(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.ends_with("X02")))
-        .map(|e| cadcraft_engine::doc::entity_bounds(d, e, 4))
+        .find(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.ends_with("X02")))
+        .map(|e| ecad_canvas::doc::entity_bounds(d, e, 4))
         .expect("-X02's tag is drawn");
     let (x0, y0, x1, y1) = boxed;
     let inside = tag.min.x >= x0 + CLEAR && tag.max.x <= x1 - CLEAR && tag.min.y >= y0 + CLEAR && tag.max.y <= y1 - CLEAR;
@@ -329,7 +329,7 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = egui_kittest::Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(

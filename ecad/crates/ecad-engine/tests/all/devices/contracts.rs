@@ -3,9 +3,9 @@
 
 use crate::common;
 
-use cadcraft_engine::Input;
-use cadcraft_engine::geom::Vec2;
 use common::{H, id};
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::catalogue::STARTERS;
 use ecad_electrical::symbols::{self};
@@ -335,7 +335,7 @@ fn save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     while !f.h.s.docs.is_empty() {
         f.h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 77).unwrap();
     let mut h2 = H { s, project, trail: Vec::new() };
     let doc = h2.doc();
@@ -367,7 +367,7 @@ fn a_reopened_project_previews_the_next_tag_from_its_history() {
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 77).unwrap();
     let mut h2 = H { s, project, trail: Vec::new() };
     assert_eq!(h2.p(|p| ecad_engine::devices::draw::next_tag_preview(p, coil)).as_deref(), Some("-K03"), "-K02 was used once");
@@ -690,7 +690,7 @@ fn a_tag_deleted_before_the_snapshot_is_not_given_again_after_reopening() {
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 78).unwrap();
     let mut h2 = H { s, project, trail: Vec::new() };
     assert_eq!(h2.p(|p| (p.ledger.base(), p.ledger.log().len())), (head, 0), "opened from the snapshot");

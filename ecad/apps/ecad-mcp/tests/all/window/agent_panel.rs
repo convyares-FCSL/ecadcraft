@@ -52,7 +52,7 @@ fn click_row(h: &mut H, c: &ecad_app::agent::Change) {
 }
 
 /// The boxes outlined for the agent now.
-fn outlined(h: &H) -> Vec<ecad_engine::cad::Bounds2> {
+fn outlined(h: &H) -> Vec<ecad_canvas::geom::Bounds2> {
     last_write::outlines(&h.ctx).into_iter().filter(|o| o.kind == last_write::Kind::AgentWrite).flat_map(|o| o.boxes).collect()
 }
 
@@ -306,7 +306,7 @@ fn screenshots_of_the_panel_history_and_outline() {
     let port = crate::common::free_port();
     t.agent.control_flag(port);
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(eframe::egui::vec2(1920.0, 1080.0))
         .renderer(crate::window::common::Collect(deltas.clone()))
         .build_ui_state(

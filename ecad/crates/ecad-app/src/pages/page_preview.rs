@@ -98,8 +98,8 @@ impl App {
                 if self.show_page(page).is_ok()
                     && let Ok(st) = self.cad.session.state_mut()
                 {
-                    let c = ecad_engine::cad::Vec2::new(view.center.x, view.center.y);
-                    let _ = st.set_view(ecad_engine::cad::View { center: c, height: view.height, twist: 0.0 });
+                    let c = ecad_canvas::geom::Vec2::new(view.center.x, view.center.y);
+                    let _ = st.set_view(ecad_canvas::View { center: c, height: view.height, twist: 0.0 });
                 }
             }
             None => {}

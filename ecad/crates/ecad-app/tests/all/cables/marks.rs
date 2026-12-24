@@ -3,7 +3,7 @@
 //! the cores still list under the cable; under the twist the cores are drawn broken (the mark draws their crossing),
 //! through the screen they run on; undo takes the mark away.
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_model::{CableId, PageId, Pt, Role, WireId};
 use serde_json::{Value, json};
 
@@ -121,7 +121,7 @@ fn the_symbol_library_twist_starts_cable_mark_and_a_click_draws_it() {
     assert!(ecad_electrical::symbols::project::search("screen").iter().any(|s| s.key == StarterKey::Screen), "and the screen");
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(StarterKey::Twist)).unwrap();
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase()), Some("cablemark".into()), "Cable mark runs");
-    h.state_mut().cad.session.input(ecad_engine::cad::Input::Point(cadcraft_engine::geom::Vec2::new(152.5, 160.0))).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(152.5, 160.0))).unwrap();
     h.run_steps(2);
     assert_eq!(marks(&mut h, k), 1, "one click, one mark");
     h.state_mut().cad.session.cancel();

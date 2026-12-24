@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::common::{H, id};
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::DeviceId;
 use serde_json::{Value, json};
@@ -628,7 +628,7 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
             ecad_engine::pages::generated::parts_of(p.ledger.document(), page, Some(&o))
                 .into_iter()
                 .filter_map(|p| match p.kind {
-                    cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+                    ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
                     _ => None,
                 })
                 .collect()

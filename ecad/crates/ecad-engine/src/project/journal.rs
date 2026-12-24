@@ -35,7 +35,7 @@ use ecad_file::journal::{self, Header, JournalError, Recoverable, Writer};
 use ecad_model::Transaction;
 use ecad_store::disk::{self, LockAttempt, WriterLock};
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use schemars::JsonSchema;

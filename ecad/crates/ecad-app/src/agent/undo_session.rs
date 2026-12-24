@@ -93,7 +93,7 @@ impl Confirm {
 }
 
 /// The plan for `owned` on the branch shown.
-pub fn plan(s: &mut ecad_engine::cad::Session, p: &ProjectHandle, owned: &OwnedSteps) -> Result<Plan, AppError> {
+pub fn plan(s: &mut ecad_canvas::Session, p: &ProjectHandle, owned: &OwnedSteps) -> Result<Plan, AppError> {
     p.read(s, |p, _| {
         let stack = p.ledger.undo_stack();
         let log = p.ledger.log();

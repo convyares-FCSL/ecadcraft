@@ -4,7 +4,7 @@
 use super::bar_clamps_on_the_demo::strip;
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::terminal_strips::terminal_blocks::{level_of, position_label};
 use ecad_engine::Mapped;
 use ecad_model::{DeviceId, Document, PageId, Pt};
@@ -42,7 +42,7 @@ fn page_of(d: &Document, s: DeviceId) -> PageId {
 }
 
 /// The jumper bars drawn on `page`, as its entities, with the entity each piece is.
-fn drawn(h: &mut H, page: PageId) -> Vec<(cadcraft_engine::doc::Handle, Piece)> {
+fn drawn(h: &mut H, page: PageId) -> Vec<(ecad_canvas::doc::Handle, Piece)> {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(3);
     let entities: Vec<_> = h.state().cad.session.doc().unwrap().model.iter().map(|e| (e.handle, e.kind.clone())).collect();

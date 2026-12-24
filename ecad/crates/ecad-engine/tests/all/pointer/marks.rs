@@ -2,7 +2,7 @@
 //! the other marks stay.
 
 use crate::common::{H, place};
-use cadcraft_engine::ext::MarkShape;
+use ecad_canvas::ext::MarkShape;
 use ecad_engine::pointer::marks::overlay_marks;
 
 #[test]

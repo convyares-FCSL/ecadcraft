@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::ProjectHandle;
-use crate::cad::Session;
+use ecad_canvas::Session;
 
 use crate::agent::MAX_TRANSACTIONS_PER_CALL;
 use crate::agent::gate::{self, Call, tx_summary};

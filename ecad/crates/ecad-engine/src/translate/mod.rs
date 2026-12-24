@@ -18,8 +18,8 @@ use ecad_electrical::pages::erase::{erase_routes, merge_route_edits, set_route};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use cadcraft_engine::doc::{Drawing, Entity, Handle};
-use cadcraft_engine::ext::{Provenance, Source};
+use ecad_canvas::doc::{Drawing, Entity, Handle};
+use ecad_canvas::ext::{Provenance, Source};
 use ecad_model::connectivity::derive::{connection_point_position, connection_point_positions};
 use ecad_model::{
     ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Ledger,
@@ -245,7 +245,7 @@ fn dragged_text(
 ) -> Option<(RepresentationId, ecad_electrical::devices::texts::TextOf, Pt)> {
     use ecad_electrical::devices::texts::TextOf;
     let insert = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
-        cadcraft_engine::doc::EntityKind::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        ecad_canvas::doc::EntityKind::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
         _ => None,
     };
     let mut found: Option<(RepresentationId, TextOf, Pt)> = None;
@@ -277,7 +277,7 @@ fn dragged_text(
 fn dragged_wire_label(
     cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
 ) -> Option<(RepresentationId, Option<usize>, Pt)> {
-    use cadcraft_engine::doc::EntityKind as K;
+    use ecad_canvas::doc::EntityKind as K;
     let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
         K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
         K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),
@@ -302,7 +302,7 @@ fn dragged_wire_label(
 fn dragged_table(
     cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
 ) -> Option<(RepresentationId, Pt)> {
-    use cadcraft_engine::doc::EntityKind as K;
+    use ecad_canvas::doc::EntityKind as K;
     let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
         K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
         K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),

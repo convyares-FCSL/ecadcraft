@@ -3,7 +3,7 @@
 
 use crate::AppError;
 use crate::shell::app::*;
-use cadcraft_ui_egui::closing::{Choice, Closing};
+use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
 use ecad_text_macros::tr;

@@ -191,7 +191,7 @@ fn find_symbol_offers_new_device_and_the_devices_to_join_by_click() {
     // The prompt's default device is a keyword: a click on it (sent as the keyword) answers.
     type_enter(&mut h, "D");
     assert_eq!(prompt(&h), "Enter device to join or [-K01/New] <-K01>:");
-    h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("-K01".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("-K01".into())).unwrap();
     h.run_steps(2);
     assert!(prompt(&h).starts_with("Specify insertion point (joins -K01 as 23/24"), "{}", prompt(&h));
 }

@@ -11,8 +11,8 @@
 //! Not here: the builder's drawing, drafts and the review drawer; "update available" in
 //! Properties and Devices.
 
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::symbols::commands::not_plain;
 use ecad_electrical::symbols::commands::{self as rules, MakeAt};

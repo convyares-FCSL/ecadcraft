@@ -136,7 +136,7 @@ pub(crate) fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path:
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = cadcraft_ui_egui::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
+    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
     assert_eq!(r["ok"], true, "{r}");
     Some(image)
 }

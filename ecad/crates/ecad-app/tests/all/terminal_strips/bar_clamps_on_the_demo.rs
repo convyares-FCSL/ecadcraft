@@ -4,7 +4,7 @@
 use super::strip_page_on_the_demo::strip_page;
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_model::DeviceId;
 use ecad_widgets::table::TableSource;
 use serde_json::json;

@@ -14,7 +14,7 @@ use ecad_model::look::{OwnStyle, TextKind, TextStyle};
 use ecad_model::objects::styles::text::Weight;
 
 /// Write the two CADCraft text styles of `family` into `d` (an object's own text style's font).
-pub(crate) fn install_family(d: &mut cadcraft_engine::doc::Drawing, doc: &Document, family: &str) {
+pub(crate) fn install_family(d: &mut ecad_canvas::doc::Drawing, doc: &Document, family: &str) {
     let f = Fonts::for_family(doc, family.to_string());
     put_style(d, &family_style_name(family, Weight::Regular), &f.regular);
     put_style(d, &family_style_name(family, Weight::Bold), &f.bold);
@@ -25,9 +25,9 @@ pub(crate) fn install_family(d: &mut cadcraft_engine::doc::Drawing, doc: &Docume
 /// style's colour on that sheet, and for bold drawn in the stroke-font fallback the bold lineweight. The drawing must hold the
 /// styles: [`install`] (or [`install_draw`]) writes them. A caller styling many entities holds a
 /// [`DrawStyles`] and calls [`DrawApply::apply`] instead (one resolution per page, not per entity).
-pub fn apply(doc: &Document, e: &mut cadcraft_engine::doc::Entity, kind: TextKind, sheet: &ecad_model::palette::Sheet) {
+pub fn apply(doc: &Document, e: &mut ecad_canvas::doc::Entity, kind: TextKind, sheet: &ecad_model::palette::Sheet) {
     let s = text_style(doc, kind);
-    if let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind {
+    if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
         t.height = s.height;
     }
     let bold_lineweight = fonts::Fonts::of_kind_with(doc, kind, &EngineMetrics).bold_lineweight;
@@ -36,27 +36,27 @@ pub fn apply(doc: &Document, e: &mut cadcraft_engine::doc::Entity, kind: TextKin
 
 /// Set `s`'s style name on a text entity, its colour on `sheet`, and the bold lineweight when bold
 /// is drawn in the stroke font.
-fn style_entity(e: &mut cadcraft_engine::doc::Entity, s: TextStyle, bold_lineweight: Option<u16>, sheet: &ecad_model::palette::Sheet) {
-    if let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind {
+fn style_entity(e: &mut ecad_canvas::doc::Entity, s: TextStyle, bold_lineweight: Option<u16>, sheet: &ecad_model::palette::Sheet) {
+    if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
         t.style = s.style_name.to_string();
     }
     // A style's colour (ink otherwise; a mono print prints ink regardless).
     if let Some(rgb) = s.colour.and_then(|c| crate::cables::draw::text_colour_rgb(c, sheet)) {
-        e.common.color = cadcraft_engine::doc::color::Color::True(rgb);
+        e.common.color = ecad_canvas::doc::color::Color::True(rgb);
     }
     if let (Weight::Bold, Some(lw)) = (s.weight, bold_lineweight) {
-        e.common.lineweight = cadcraft_engine::doc::Lineweight::Mm100(lw);
+        e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(lw);
     }
 }
 
 /// The sheet font's faces as given to CADCraft's font table.
-static SHEET_FACES: [cadcraft_engine::fonts::ttf::EmbeddedFace; 2] = [
-    cadcraft_engine::fonts::ttf::EmbeddedFace {
+static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
+    ecad_canvas::fonts::ttf::EmbeddedFace {
         family: ecad_model::palette::sheet_font::FAMILY,
         style: "Regular",
         bytes: ecad_model::palette::sheet_font::REGULAR,
     },
-    cadcraft_engine::fonts::ttf::EmbeddedFace {
+    ecad_canvas::fonts::ttf::EmbeddedFace {
         family: ecad_model::palette::sheet_font::FAMILY,
         style: "SemiBold",
         bytes: ecad_model::palette::sheet_font::SEMIBOLD,
@@ -68,7 +68,7 @@ static SHEET_FACES: [cadcraft_engine::fonts::ttf::EmbeddedFace; 2] = [
 /// Print Book, release), uses it. Called by [`crate::install`] and before a print; idempotent.
 /// Whether the faces are registered (the same faces, or another embedder's, given first).
 pub fn register_sheet_font() -> bool {
-    cadcraft_engine::fonts::ttf::register_faces(&SHEET_FACES).is_ok() || !cadcraft_engine::fonts::ttf::embedder_faces().is_empty()
+    ecad_canvas::fonts::ttf::register_faces(&SHEET_FACES).is_ok() || !ecad_canvas::fonts::ttf::embedder_faces().is_empty()
 }
 
 /// CADCraft's fonts as the rules' [`TextMetrics`]: a font is found when CADCraft's font table
@@ -78,16 +78,16 @@ pub struct EngineMetrics;
 
 impl TextMetrics for EngineMetrics {
     fn found(&self, name: &str) -> bool {
-        cadcraft_engine::fonts::ttf::find(name).is_some()
+        ecad_canvas::fonts::ttf::find(name).is_some()
     }
 
     fn width(&self, name: &str, text: &str, height: f64) -> f64 {
-        let font = cadcraft_engine::fonts::TextFont::resolve(name);
-        cadcraft_engine::fonts::text_width(&font, text, height, 1.0)
+        let font = ecad_canvas::fonts::TextFont::resolve(name);
+        ecad_canvas::fonts::text_width(&font, text, height, 1.0)
     }
 
     fn stroke_font(&self) -> &str {
-        cadcraft_engine::fonts::BUILTIN_FONT
+        ecad_canvas::fonts::BUILTIN_FONT
     }
 }
 
@@ -123,13 +123,13 @@ impl Fonts {
 /// and `ECAD-BOLD` (bold, or as the fallbacks give it), and the two styles of every kind with a font of its own
 /// (`ECAD-TAG`, `ECAD-TAG-BOLD`…). Any drawing ECAD builds calls it; a drawing that already has
 /// the same styles is unchanged.
-pub fn install(d: &mut cadcraft_engine::doc::Drawing, doc: &Document) {
+pub fn install(d: &mut ecad_canvas::doc::Drawing, doc: &Document) {
     // Style names only: no colour is drawn here.
     install_draw(d, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER));
 }
 
 /// [`install`] with the look already resolved.
-pub(crate) fn install_draw(d: &mut cadcraft_engine::doc::Drawing, draw: &fonts::DrawStyles) {
+pub(crate) fn install_draw(d: &mut ecad_canvas::doc::Drawing, draw: &fonts::DrawStyles) {
     install_fonts(d, &draw.fonts);
     for (kind, fonts) in TextKind::ALL.iter().zip(draw.kind_fonts.iter()) {
         if let Some(f) = fonts {
@@ -141,7 +141,7 @@ pub(crate) fn install_draw(d: &mut cadcraft_engine::doc::Drawing, draw: &fonts::
 
 /// Name each regular text style of `d` (`Standard` and every kind's own) after its family's own regular face
 /// instead of its SemiBold: a print or export with regular text ([`TextWeight::Regular`]).
-pub fn plain_text(d: &mut cadcraft_engine::doc::Drawing, doc: &Document) {
+pub fn plain_text(d: &mut ecad_canvas::doc::Drawing, doc: &Document) {
     let draw = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     put_style(d, STYLE_REGULAR, &draw.fonts.plain);
     for (kind, fonts) in TextKind::ALL.iter().zip(draw.kind_fonts.iter()) {
@@ -164,23 +164,21 @@ pub enum TextWeight {
 }
 
 /// Write `Standard` and `ECAD-BOLD` with `fonts` into `d`.
-pub(crate) fn install_fonts(d: &mut cadcraft_engine::doc::Drawing, f: &fonts::Fonts) {
+pub(crate) fn install_fonts(d: &mut ecad_canvas::doc::Drawing, f: &fonts::Fonts) {
     put_style(d, STYLE_REGULAR, &f.regular);
     put_style(d, STYLE_BOLD, &f.bold);
 }
 
-fn put_style(d: &mut cadcraft_engine::doc::Drawing, name: &str, font: &String) {
+fn put_style(d: &mut ecad_canvas::doc::Drawing, name: &str, font: &String) {
     match d.text_styles.iter_mut().find(|s| s.name.eq_ignore_ascii_case(name)) {
         Some(s) => {
             if s.font != *font {
                 s.font.clone_from(font);
             }
         }
-        None => d.text_styles.push(cadcraft_engine::doc::TextStyle {
-            name: name.to_string(),
-            font: font.clone(),
-            ..cadcraft_engine::doc::TextStyle::default()
-        }),
+        None => {
+            d.text_styles.push(ecad_canvas::doc::TextStyle { name: name.to_string(), font: font.clone(), ..ecad_canvas::doc::TextStyle::default() })
+        }
     }
 }
 
@@ -215,21 +213,21 @@ pub(crate) trait DrawApply {
     /// Give a text entity `kind`'s style name (the project font or the kind's own) and, for bold
     /// in the stroke font, its lineweight, as [`apply`] does from a page's resolved look.
     /// Its height is left as it is (derived texts set their own).
-    fn apply(&self, e: &mut cadcraft_engine::doc::Entity, kind: TextKind);
+    fn apply(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind);
 
     /// [`DrawApply::apply`] with an object's own text style: its weight, colour and
     /// the CADCraft style naming its font.
-    fn apply_own(&self, e: &mut cadcraft_engine::doc::Entity, kind: TextKind, own: &OwnStyle);
+    fn apply_own(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind, own: &OwnStyle);
 }
 
 impl DrawApply for DrawStyles {
-    fn apply(&self, e: &mut cadcraft_engine::doc::Entity, kind: TextKind) {
+    fn apply(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind) {
         style_entity(e, self.style(kind), self.fonts_for(kind).bold_lineweight, self.sheet);
     }
 
-    fn apply_own(&self, e: &mut cadcraft_engine::doc::Entity, kind: TextKind, own: &OwnStyle) {
+    fn apply_own(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind, own: &OwnStyle) {
         style_entity(e, own.style, self.fonts_for(kind).bold_lineweight, self.sheet);
-        if let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind {
+        if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
             t.style.clone_from(&own.name);
         }
     }
@@ -252,17 +250,17 @@ pub const HIDDEN_LAYER: &str = "ECAD-HIDDEN-TEXT";
 pub(crate) const HIDDEN_ACI: u8 = 8;
 
 /// Add [`HIDDEN_LAYER`] to `d` when it is missing (not plotted).
-pub(crate) fn add_hidden_layer(d: &mut cadcraft_engine::doc::Drawing) {
+pub(crate) fn add_hidden_layer(d: &mut ecad_canvas::doc::Drawing) {
     if d.layer(HIDDEN_LAYER).is_none() {
-        let mut l = cadcraft_engine::doc::Layer::new(HIDDEN_LAYER);
+        let mut l = ecad_canvas::doc::Layer::new(HIDDEN_LAYER);
         l.plot = false;
-        l.color = cadcraft_engine::doc::color::Color::Index(HIDDEN_ACI);
+        l.color = ecad_canvas::doc::color::Color::Index(HIDDEN_ACI);
         d.layers.push(l);
     }
 }
 
 /// Draw a derived text entity as a hidden one: on [`HIDDEN_LAYER`], in `ecad.hidden-text`.
-pub(crate) fn dim_hidden(e: &mut cadcraft_engine::doc::Entity) {
+pub(crate) fn dim_hidden(e: &mut ecad_canvas::doc::Entity) {
     e.common.layer = HIDDEN_LAYER.to_string();
-    e.common.color = cadcraft_engine::doc::color::Color::Index(HIDDEN_ACI);
+    e.common.color = ecad_canvas::doc::color::Color::Index(HIDDEN_ACI);
 }

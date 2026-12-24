@@ -2,7 +2,7 @@
 //! `openpage` with a sheet picks it, a go-to into a later sheet shows that sheet, an edit keeps the
 //! sheet shown, and Print Book still draws every sheet.
 
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::{PageId, Pt};
 use serde_json::json;

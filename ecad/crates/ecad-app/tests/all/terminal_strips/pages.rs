@@ -32,8 +32,8 @@ fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
     let (w, hpx) = (1920.0, 1080.0);
     let height = (y1 - y0).max((x1 - x0) * hpx / w) * 1.08;
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
-        let centre = cadcraft_engine::geom::Vec2::new((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-        let _ = st.set_view(cadcraft_engine::View { center: centre, height, twist: 0.0 });
+        let centre = ecad_canvas::geom::Vec2::new((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        let _ = st.set_view(ecad_canvas::View { center: centre, height, twist: 0.0 });
     }
     h.run_steps(4);
 }
@@ -85,7 +85,7 @@ fn fixture_g(h: &mut H) -> DeviceId {
 fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .renderer(crate::canvas::mouse::Collect(deltas.clone()))
         .build_ui_state(

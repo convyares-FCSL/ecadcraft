@@ -8,8 +8,8 @@
 
 use crate::common::close_all;
 use crate::common::{H, id};
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::Session;
+use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
 use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_engine::{Persistence, ProjectHandle};

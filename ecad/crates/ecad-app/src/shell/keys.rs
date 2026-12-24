@@ -26,13 +26,13 @@ use crate::shell::{Slots, Workspace};
 /// Whether Escape was pressed this frame: egui's key while a widget has the keyboard, otherwise the
 /// window's cancel, which the UI runtime keeps out of egui's input. Leaves it for later readers.
 pub(crate) fn escape_pressed(ctx: &egui::Context) -> bool {
-    cadcraft_ui_egui::framework::escape_pressed(ctx)
+    ecad_canvas::view::framework::escape_pressed(ctx)
 }
 
 /// Takes Escape, the key and the window's cancel, so CADCraft's command line does not act on it too.
 /// Whether there was one.
 pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
-    cadcraft_ui_egui::framework::take_escape(ctx)
+    ecad_canvas::view::framework::take_escape(ctx)
 }
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
@@ -56,7 +56,7 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
 
 /// Take the shell's keys from this frame's input and act on them.
 pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
-    let typing = cadcraft_ui_egui::framework::widget_has_keyboard(ctx);
+    let typing = ecad_canvas::view::framework::widget_has_keyboard(ctx);
     for (i, id) in WORKSPACE_KEYS.into_iter().enumerate() {
         if keymap::take(ctx, id)
             && let Some(w) = Workspace::from_index(i)
@@ -238,7 +238,7 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
 fn go_to_tag(t: &mut App) {
     const TAG: &str = "Tag";
     if t.cad.session.current_prompt().is_some_and(|p| p.keywords.iter().any(|k| k == TAG)) {
-        let _ = t.cad.session.input(ecad_engine::cad::Input::Keyword(TAG.into()));
+        let _ = t.cad.session.input(ecad_canvas::Input::Keyword(TAG.into()));
     }
 }
 

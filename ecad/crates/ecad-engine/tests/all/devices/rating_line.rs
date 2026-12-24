@@ -6,7 +6,7 @@ use ecad_model::{DeviceId, Word};
 use serde_json::json;
 
 use crate::common::{H, id};
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_engine::history::event_log::EventKind;
 
 fn line(h: &mut H, c: DeviceId) -> Option<String> {
@@ -58,7 +58,7 @@ fn a_template_picks_and_orders_the_fields_the_drawing_shows() {
 }
 
 /// The drawn texts of `page` whose value is `value`: their handles.
-fn drawn(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<cadcraft_engine::doc::Handle> {
+fn drawn(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<ecad_canvas::doc::Handle> {
     h.pv(|p, pg| pg.entities_of(p, page)).iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == value)).map(|e| e.handle).collect()
 }
 

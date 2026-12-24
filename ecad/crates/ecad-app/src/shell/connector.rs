@@ -11,7 +11,7 @@
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
-use ecad_engine::cad::Input;
+use ecad_canvas::Input;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, vec2};

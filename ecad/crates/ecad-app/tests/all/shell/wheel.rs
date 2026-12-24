@@ -2,9 +2,9 @@
 //! intent line in place of the command line, every key, the tool groups and
 //! Ctrl+K over pages, tags, symbols and actions.
 
-use cadcraft_engine::geom::Vec2;
 use ecad_app::shell::app::App;
 use ecad_app::shell::{Workspace, intent, tool_strip};
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_model::{DeviceId, PageId, WireId};
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
@@ -29,8 +29,10 @@ fn shell() -> H {
 }
 
 fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let mut b =
-        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
+    let mut b = Harness::builder()
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }

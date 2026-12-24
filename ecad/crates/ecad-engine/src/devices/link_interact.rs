@@ -1,8 +1,8 @@
 //! `linksymbols` at the command line: pick the symbol that keeps the tag, then the others of the
 //! same device, then Enter. Commits through the JSON form, so it is one undo step.
 
-use cadcraft_engine::doc::Handle;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::Handle;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::devices::commands::symbol_links::{Linksymbols, LinksymbolsParams};
 use ecad_model::{RepresentationId, Subject};
 

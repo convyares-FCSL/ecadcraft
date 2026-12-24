@@ -15,13 +15,13 @@
 use crate::common::pts;
 use crate::common::{H, id};
 use crate::common::{place, reopen, tmp_dir};
-use cadcraft_engine::Input;
-use cadcraft_engine::doc::Common;
-use cadcraft_engine::doc::HAlign;
-use cadcraft_engine::doc::Text;
-use cadcraft_engine::doc::VAlign;
-use cadcraft_engine::doc::{Entity, EntityKind, Lineweight};
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Input;
+use ecad_canvas::doc::Common;
+use ecad_canvas::doc::HAlign;
+use ecad_canvas::doc::Text;
+use ecad_canvas::doc::VAlign;
+use ecad_canvas::doc::{Entity, EntityKind, Lineweight};
+use ecad_canvas::geom::Vec2;
 use ecad_engine::Persistence;
 use ecad_model::Author;
 use ecad_model::ConnectionPointId;
@@ -86,7 +86,7 @@ fn without_craft_fonts_bold_is_a_heavier_stroke() {
     let f = ecad_engine::styles::draw::Fonts::resolve(&doc);
     if f.drawn_with == "stroke" {
         assert_eq!(f.bold_lineweight, Some(35));
-        assert_eq!(f.regular, cadcraft_engine::fonts::BUILTIN_FONT);
+        assert_eq!(f.regular, ecad_canvas::fonts::BUILTIN_FONT);
         assert!(f.status().contains("drawn with the stroke font"), "{}", f.status());
     } else {
         // The sheet font once `install` registered it, else BIZ UDPGothic.
@@ -159,7 +159,7 @@ fn text_with_justify_is_recorded_with_its_alignment() {
     assert_eq!(item, (ecad_model::TextHAlign::Center, ecad_model::TextVAlign::Middle, ecad_model::Pt::new(100.0, 100.0)));
     let e = texts(&mut h, page).into_iter().find(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "X")).unwrap();
     let EntityKind::Text(t) = &e.kind else { unreachable!() };
-    assert_eq!((t.halign, t.valign), (cadcraft_engine::doc::HAlign::Center, cadcraft_engine::doc::VAlign::Middle));
+    assert_eq!((t.halign, t.valign), (ecad_canvas::doc::HAlign::Center, ecad_canvas::doc::VAlign::Middle));
     h.check();
 }
 
@@ -384,7 +384,7 @@ fn rep_of_connection_point(h: &mut H, page: PageId, t: ConnectionPointId) -> Rep
         .expect("terminal drawn")
 }
 
-fn click(h: &mut H, at: (f64, f64)) -> cadcraft_engine::Result<()> {
+fn click(h: &mut H, at: (f64, f64)) -> ecad_canvas::Result<()> {
     let p = Vec2::new(at.0, at.1);
     h.s.cursor = p;
     h.s.input(Input::Point(p))
@@ -1047,7 +1047,7 @@ fn show_hidden_text_view_draws_dimmed_and_records_nothing() {
     let dim: Vec<_> = x01.iter().filter(|(_, c)| c.layer == "ECAD-HIDDEN-TEXT").collect();
     assert_eq!(dim.len(), 3);
     for (_, c) in &dim {
-        assert!(matches!(c.color, cadcraft_engine::doc::color::Color::Index(8) | cadcraft_engine::doc::color::Color::ByLayer), "{c:?}");
+        assert!(matches!(c.color, ecad_canvas::doc::color::Color::Index(8) | ecad_canvas::doc::color::Color::ByLayer), "{c:?}");
     }
     h.check();
     show_hidden(&mut h, false);

@@ -1,10 +1,10 @@
 //! What a click-based form draws while it waits: preview entities in the canvas colours, rings,
 //! lines and preview text. Previews are never entities of the drawing.
 
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::color::Color as CColor;
-use cadcraft_engine::doc::{Circle, Entity, EntityKind, Handle, Line, Text};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::Session;
+use ecad_canvas::doc::color::Color as CColor;
+use ecad_canvas::doc::{Circle, Entity, EntityKind, Handle, Line, Text};
+use ecad_canvas::geom::Vec3;
 use ecad_model::Pt;
 
 use super::pick::{Capture, pixel};

@@ -22,7 +22,7 @@ const ENTRY: &str = "ecad.structure.entry";
 #[test]
 fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -78,7 +78,7 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
 #[test]
 fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -97,7 +97,7 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
     h.key_press(Key::Enter);
     h.run_steps(3);
     assert!(prompt(&h).starts_with("Click the first corner"), "{}", prompt(&h));
-    let at = |h: &H, x: f64, y: f64| h.state().cad.canvas.xf.expect("canvas laid out").to_screen(cadcraft_engine::geom::Vec2::new(x, y));
+    let at = |h: &H, x: f64, y: f64| h.state().cad.canvas.xf.expect("canvas laid out").to_screen(ecad_canvas::geom::Vec2::new(x, y));
     let a = at(&h, 60.0, 60.0);
     crate::common::click(&mut h, a);
     assert_eq!(prompt(&h), "Click the other corner:");
@@ -112,7 +112,7 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
 fn new_location_scrolls_the_new_row_into_view() {
     let height = 800.0;
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1280.0, height))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -139,7 +139,7 @@ fn new_location_scrolls_the_new_row_into_view() {
 #[test]
 fn add_location_opens_the_entry_line_in_view() {
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1456.0, 760.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
@@ -167,7 +167,7 @@ fn add_location_opens_the_entry_line_in_view() {
 fn a_layout_page_shows_its_own_location_and_panels_names_it_at_once() {
     use ecad_electrical::locations::designations::{self, Aspect};
     let mut h = Harness::builder()
-        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_context_setup(ecad_canvas::view::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(

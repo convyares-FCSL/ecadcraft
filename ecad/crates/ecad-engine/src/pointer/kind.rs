@@ -11,9 +11,9 @@
 //! text is **text**, and no object is the **empty page**.
 
 use crate::ProjectError;
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::{EntityKind, Handle};
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Session;
+use ecad_canvas::doc::{EntityKind, Handle};
+use ecad_canvas::geom::Vec2;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, RepresentationId, RouteId, Subject, WireId};
 
 use crate::pointer::pick::{capture, pick, pixel, pt, read};

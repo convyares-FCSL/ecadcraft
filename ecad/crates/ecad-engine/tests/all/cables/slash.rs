@@ -12,13 +12,13 @@
 
 use crate::common;
 use crate::common::close_all;
-use cadcraft_engine::Input;
-use cadcraft_engine::Session;
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::doc::color::Color as CColor;
-use cadcraft_engine::ext::MarkShape;
-use cadcraft_engine::geom::Vec2;
 use common::{H, id};
+use ecad_canvas::Input;
+use ecad_canvas::Session;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::doc::color::Color as CColor;
+use ecad_canvas::ext::MarkShape;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::cables::slash::MAX_CABLE_MEMBERS;
 use ecad_engine::dev::debug::ObjectId;
 use ecad_engine::dev::objects::used_by;
@@ -246,7 +246,7 @@ fn a_slash_survives_save_and_reopen() {
     while !f.h.s.docs.is_empty() {
         f.h.s.execute("close", &json!({"index": 0})).unwrap();
     }
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 99).unwrap();
     let mut h2 = H { s, project, trail: Vec::new() };
     assert!(h2.doc() == live, "same document after reopening");
@@ -669,11 +669,11 @@ fn last_log(h: &H) -> String {
 }
 
 /// Distinct centres of the circles in a preview (one per ring, however many strokes it has).
-fn ring_centres(e: &[cadcraft_engine::doc::Entity]) -> Vec<(i64, i64)> {
+fn ring_centres(e: &[ecad_canvas::doc::Entity]) -> Vec<(i64, i64)> {
     let mut out: Vec<(i64, i64)> = e
         .iter()
         .filter_map(|x| match &x.kind {
-            cadcraft_engine::doc::EntityKind::Circle(c) => Some(((c.center.x * 1e6).round() as i64, (c.center.y * 1e6).round() as i64)),
+            ecad_canvas::doc::EntityKind::Circle(c) => Some(((c.center.x * 1e6).round() as i64, (c.center.y * 1e6).round() as i64)),
             _ => None,
         })
         .collect();
@@ -1242,8 +1242,8 @@ fn prompt_machine_steps() {
 /// count text; a blocked wire shows red and the refusal text. The preview writes nothing.
 #[test]
 fn preview_shows_what_the_click_will_do() {
-    use cadcraft_engine::doc::EntityKind;
-    let texts = |e: &[cadcraft_engine::doc::Entity]| -> Vec<String> {
+    use ecad_canvas::doc::EntityKind;
+    let texts = |e: &[ecad_canvas::doc::Entity]| -> Vec<String> {
         e.iter()
             .filter_map(|x| match &x.kind {
                 EntityKind::Text(t) => Some(t.value.clone()),
@@ -1252,7 +1252,7 @@ fn preview_shows_what_the_click_will_do() {
             .collect()
     };
     // A bold ring may be drawn as several concentric circles: count distinct centres.
-    let circles = |e: &[cadcraft_engine::doc::Entity]| ring_centres(e).len();
+    let circles = |e: &[ecad_canvas::doc::Entity]| ring_centres(e).len();
     let mut f = fixture_crossing(SEED_CROSSING);
     let head = f.h.head();
     f.h.s.start("cableslash").unwrap();
@@ -1516,7 +1516,7 @@ fn max_cable_members_is_the_cap() {
     let text: Vec<String> = p
         .iter()
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
         })
         .collect();
@@ -1652,9 +1652,9 @@ fn many_wires_crossing_at_nearly_one_point() {
 /// The preview text is red whenever the slash would be refused, including `-> no wires`, and green when it would be accepted.
 #[test]
 fn preview_text_is_red_when_refused() {
-    use cadcraft_engine::doc::EntityKind;
-    use cadcraft_engine::doc::color::Color as CColor;
-    let text = |e: &[cadcraft_engine::doc::Entity]| {
+    use ecad_canvas::doc::EntityKind;
+    use ecad_canvas::doc::color::Color as CColor;
+    let text = |e: &[ecad_canvas::doc::Entity]| {
         e.iter().find_map(|x| match &x.kind {
             EntityKind::Text(t) => Some((t.value.clone(), x.common.color)),
             _ => None,

@@ -3,8 +3,8 @@
 
 use crate::common;
 
-use cadcraft_engine::doc::Space;
 use common::{H, id, pts};
+use ecad_canvas::doc::Space;
 use ecad_engine::history::event_log::EventKind;
 use ecad_model::{DeviceId, WireId};
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ struct Before {
     doc: ecad_model::Document,
     map: ecad_engine::HandleMap,
     unsaved: bool,
-    model: cadcraft_engine::doc::EntityStore,
+    model: ecad_canvas::doc::EntityStore,
 }
 
 fn before(h: &mut H) -> Before {
@@ -85,7 +85,7 @@ fn escape_during_line_records_the_segments_kept() {
     // The kept segments are saved and reopened as that transaction.
     h.run("qsave", Value::Null).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let reopened = ecad_engine::ProjectHandle::open_from(&mut s, "Demo", medium, 77).unwrap();
     assert_eq!(reopened.read(&mut s, |p, _| p.ledger.full_log().unwrap().last().cloned()).unwrap(), Some(tx));
 }
@@ -179,12 +179,12 @@ fn drag_preview_shows_following_wire_ends() {
     let (mut h, c1, ..) = fixture();
     let page = h.first_page();
     let handles = h.rep_handles(page, c1);
-    h.s.set_selection(handles.iter().filter_map(|x| cadcraft_engine::doc::Handle::parse_hex(x)).collect());
+    h.s.set_selection(handles.iter().filter_map(|x| ecad_canvas::doc::Handle::parse_hex(x)).collect());
     h.cmdline("move 0,0");
-    let (_, extra) = h.s.drag(cadcraft_engine::geom::Vec2::new(0.0, -5.0)).expect("MOVE drags");
-    let routes: Vec<_> = extra.iter().filter(|e| matches!(e.kind, cadcraft_engine::doc::EntityKind::LwPolyline(_))).collect();
+    let (_, extra) = h.s.drag(ecad_canvas::geom::Vec2::new(0.0, -5.0)).expect("MOVE drags");
+    let routes: Vec<_> = extra.iter().filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::LwPolyline(_))).collect();
     assert_eq!(routes.len(), 1, "the attached wire is previewed following the component");
-    if let cadcraft_engine::doc::EntityKind::LwPolyline(p) = &routes[0].kind {
+    if let ecad_canvas::doc::EntityKind::LwPolyline(p) = &routes[0].kind {
         assert!((p.vertices[0].p.y - 5.0).abs() < 1e-9, "end A previewed at the dragged terminal");
     }
     h.s.cancel();
@@ -192,11 +192,11 @@ fn drag_preview_shows_following_wire_ends() {
 
 #[test]
 fn closing_flow_prompts_for_the_project_not_for_page_tabs() {
-    use cadcraft_ui_egui::closing::Choice;
+    use ecad_canvas::view::closing::Choice;
     let (mut h, c1, ..) = fixture();
     h.run("newpage", json!({"title": "2"})).unwrap();
-    let session = std::mem::replace(&mut h.s, cadcraft_engine::Session::empty());
-    let mut app = cadcraft_ui_egui::CadApp::new(session, cadcraft_ui_egui::Services::default());
+    let session = std::mem::replace(&mut h.s, ecad_canvas::Session::empty());
+    let mut app = ecad_canvas::view::CadApp::new(session, ecad_canvas::view::Services::default());
     // A project that was never saved has no file name: Save asks for one (Save As).
     app.session.active = 0;
     app.run("saveas", json!({"path": "demo.ecad"})).unwrap();
@@ -234,7 +234,7 @@ fn reopening_with_the_creation_seed_never_reissues_ids() {
     h.run("newpage", json!({"title": "2"})).unwrap();
     h.run("qsave", Value::Null).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let reopened = ecad_engine::ProjectHandle::open_from(&mut s, "Demo", medium, 4242).unwrap();
     let before = reopened.read(&mut s, |p, _| p.ledger.document().clone()).unwrap();
     s.execute("newpage", &json!({"title": "3"})).unwrap();
@@ -334,7 +334,7 @@ fn a_damaged_file_opens_its_verified_prefix_read_only() {
     let at: Vec<usize> = bytes.windows(row.len()).enumerate().filter(|(_, w)| *w == row.as_slice()).map(|(i, _)| i).collect();
     let [start] = at.as_slice() else { panic!("the row is stored once: {at:?}") };
     bytes[start + row.len() - 1] ^= 0x01;
-    let mut s = cadcraft_engine::Session::empty();
+    let mut s = ecad_canvas::Session::empty();
     let reopened = ecad_engine::ProjectHandle::open_from(&mut s, "Demo", bytes, 4242).unwrap();
     let report = reopened.read(&mut s, |p, _| p.storage.open_report.clone()).unwrap().unwrap();
     assert!(report.damage.as_ref().is_some_and(|d| d.seq == Some(last)), "{report:?}");

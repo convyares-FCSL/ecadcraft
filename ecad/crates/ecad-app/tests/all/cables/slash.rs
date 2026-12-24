@@ -17,9 +17,9 @@
 
 use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, click, pointer_to};
-use cadcraft_engine::doc::EntityKind;
-use cadcraft_engine::ext::MarkShape;
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::doc::EntityKind;
+use ecad_canvas::ext::MarkShape;
+use ecad_canvas::geom::Vec2;
 use ecad_model::Document;
 use eframe::egui::Event;
 use eframe::egui::{self, Key, Pos2};
@@ -297,7 +297,7 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
         }
     }
     let image = egui::ColorImage { size: [w, hgt], pixels, source_size: egui::vec2(w as f32, hgt as f32) };
-    let r = cadcraft_ui_egui::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
+    let r = ecad_canvas::view::control::save_screenshot(&image, Some(&path.display().to_string()), 0);
     assert_eq!(r["ok"], true, "{r}");
     Some(image)
 }

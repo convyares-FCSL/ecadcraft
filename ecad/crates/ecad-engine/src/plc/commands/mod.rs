@@ -8,7 +8,7 @@
 pub mod channels;
 pub mod page;
 
-use cadcraft_engine::CommandSpec;
+use ecad_canvas::CommandSpec;
 
 use crate::commands::input::{Typed, typed};
 

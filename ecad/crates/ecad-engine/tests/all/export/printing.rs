@@ -10,9 +10,9 @@
 
 use crate::common::place;
 use crate::common::{H, id, pts};
-use cadcraft_engine::doc::color::Color;
-use cadcraft_engine::doc::{Drawing, EntityKind, EntityStore, Space};
-use cadcraft_engine::geom::{Bounds2, Mat3, Vec2};
+use ecad_canvas::doc::color::Color;
+use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, Space};
+use ecad_canvas::geom::{Bounds2, Mat3, Vec2};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::export::printbook::{self, Sheet};
 use ecad_model::{DeviceId, Document, Op, PageId};
@@ -115,7 +115,7 @@ fn window(s: &Sheet) -> Bounds2 {
 fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
     let pages: Vec<Value> =
         sheets.iter().map(|s| json!({"window": [[s.lo.x, s.lo.y], [s.hi.x, s.hi.y]], "paper": s.paper, "landscape": s.landscape})).collect();
-    cadcraft_io::plot(d, &Space::Model, &json!({"layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "compress": false})).unwrap()
+    ecad_canvas::io::plot(d, &Space::Model, &json!({"layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "compress": false})).unwrap()
 }
 
 // ------------------------------------------------------------------------------------ page windows and PDF size
@@ -133,7 +133,7 @@ fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
     let (a, sa) = scratch(&mut h, &[dense, p, dense]);
     let (b, sb) = scratch(&mut h, &[blank, p, blank]);
     assert_eq!(window(&sa[1]), window(&sb[1]), "same window for P");
-    let png = |d: &Drawing, s: &Sheet| cadcraft_io::png_framed(d, &Space::Model, 840, 594, Some(window(s))).unwrap();
+    let png = |d: &Drawing, s: &Sheet| ecad_canvas::io::png_framed(d, &Space::Model, 840, 594, Some(window(s))).unwrap();
     assert!(png(&a, &sa[1]) == png(&b, &sb[1]), "P between dense pages looks the same as between blank ones");
     let (a, sa) = scratch(&mut h, &[p, dense]);
     let (b, sb) = scratch(&mut h, &[p, blank]);
@@ -229,14 +229,14 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     let printed_marks: Vec<_> = gen_parts.iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?")).collect();
     assert_eq!(printed_marks.len(), marks.len());
     for e in &printed_marks {
-        assert_eq!(e.common.color, cadcraft_engine::doc::color::Color::Index(7), "`?` printed black");
+        assert_eq!(e.common.color, ecad_canvas::doc::color::Color::Index(7), "`?` printed black");
     }
     assert!(
-        gen_parts.iter().all(|e| e.common.color != cadcraft_engine::doc::color::Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)),
+        gen_parts.iter().all(|e| e.common.color != ecad_canvas::doc::color::Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)),
         "no yellow left in print"
     );
     // No check highlight in any output: the `?` has no box in Print Book, nor in the published page.
-    let boxed = |parts: &[&std::sync::Arc<cadcraft_engine::doc::Entity>], at: cadcraft_engine::geom::Vec3| {
+    let boxed = |parts: &[&std::sync::Arc<ecad_canvas::doc::Entity>], at: ecad_canvas::geom::Vec3| {
         parts.iter().any(|e| match &e.kind {
             EntityKind::LwPolyline(l) if l.closed && l.vertices.len() == 4 => {
                 let (xs, ys): (Vec<f64>, Vec<f64>) = l.vertices.iter().map(|v| (v.p.x, v.p.y)).unzip();
@@ -264,9 +264,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     h.activate(bom);
     let shown = h.pv(|p, pg| pg.entities_of(p, bom));
     assert!(
-        shown
-            .iter()
-            .any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?") && e.common.color == cadcraft_engine::doc::color::Color::Index(2)),
+        shown.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?") && e.common.color == ecad_canvas::doc::color::Color::Index(2)),
         "on screen the mark stays ACI 2"
     );
     // Print Book's words unchanged.
@@ -521,7 +519,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     // Save and reopen: the same state, computed on open.
     h.run("qsave", Value::Null).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
-    let mut s2 = cadcraft_engine::Session::empty();
+    let mut s2 = ecad_canvas::Session::empty();
     let r = ecad_engine::ProjectHandle::open_from(&mut s2, "Demo", medium, 1).unwrap();
     let first = r.read(&mut s2, |p, _| p.ledger.document().page_order()[0]).unwrap();
     r.open_page(&mut s2, first).unwrap();
@@ -699,7 +697,7 @@ fn a_project_without_revision_settings_shows_the_default_columns() {
     h.run("qsave", Value::Null).unwrap();
     let doc = h.doc();
     let medium = h.p(|p| p.storage.store.bytes());
-    let mut s2 = cadcraft_engine::Session::empty();
+    let mut s2 = ecad_canvas::Session::empty();
     let r = ecad_engine::ProjectHandle::open_from(&mut s2, "Demo", medium, 1).unwrap();
     let (doc2, unsaved) = r.read(&mut s2, |p, _| (p.ledger.document().clone(), p.ledger.is_unsaved())).unwrap();
     assert_eq!(doc2, doc);

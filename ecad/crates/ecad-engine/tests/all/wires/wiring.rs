@@ -6,8 +6,8 @@
 
 use crate::common::{H, ends_by_terminal, id, pts, terminal_of};
 use crate::common::{reopen, tmp_dir};
-use cadcraft_engine::Input;
-use cadcraft_engine::geom::Vec2;
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::checks::kept::Checks;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::wires::LABEL_LAYER;

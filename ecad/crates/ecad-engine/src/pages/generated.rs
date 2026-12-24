@@ -1,8 +1,8 @@
 //! The engine half of [`ecad_electrical::pages::generated`]: a generated page's sheets drawn as frame and content
 //! parts in paper millimetres, from the rows and sheets the rules work out.
 
-use cadcraft_engine::doc::{EntityKind, HAlign, Text, VAlign};
-use cadcraft_engine::geom::Vec3;
+use ecad_canvas::doc::{EntityKind, HAlign, Text, VAlign};
+use ecad_canvas::geom::Vec3;
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::{Document, GenKind, PageId, Primitive, Pt};
@@ -326,7 +326,7 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
         let x0 = if only.is_some() { 0.0 } else { width * i as f64 };
         let mut frame = crate::pages::frame::parts(&inp);
         if x0 != 0.0 {
-            let m = cadcraft_engine::geom::Mat3::translate(cadcraft_engine::geom::Vec2::new(x0 * unit_scale(input.unit), 0.0));
+            let m = ecad_canvas::geom::Mat3::translate(ecad_canvas::geom::Vec2::new(x0 * unit_scale(input.unit), 0.0));
             for p in &mut frame {
                 p.kind.transform(&m);
             }

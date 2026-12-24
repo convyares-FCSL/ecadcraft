@@ -8,8 +8,8 @@
 //! marked `#[ignore]` with the bug named, and fails until it is fixed.
 
 use crate::common;
-use cadcraft_engine::Session;
 use common::{H, id};
+use ecad_canvas::Session;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::Author;
 use ecad_model::CableId;

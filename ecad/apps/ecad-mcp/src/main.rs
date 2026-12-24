@@ -7,7 +7,7 @@
 
 use std::process::ExitCode;
 
-use ecad_engine::cad::file_access;
+use ecad_canvas::file_access;
 use ecad_mcp::EcadMcp;
 use ecad_mcp::args::{Invocation, USAGE, parse_args};
 

@@ -2,7 +2,7 @@
 //! there, so it is the engine's; its interactive form is in [`crate::references::interact::cables`]. The other cable
 //! reference commands are generic ([`ecad_electrical::references::commands::cables`]).
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::references::commands::cables as rules;
@@ -62,7 +62,7 @@ impl Command for Cablegoto {
         }
         if let Ok(st) = s.state_mut() {
             let height = st.view().height;
-            let _ = st.set_view(cadcraft_engine::View { center: cadcraft_engine::geom::Vec2::new(there.at.x, there.at.y), height, twist: 0.0 });
+            let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(there.at.x, there.at.y), height, twist: 0.0 });
         }
         let handle = in_any_page(s, |p, _| Ok(p.pages.get(&there.page).and_then(|v| v.map.item(there.item))))?;
         if let Some(h) = handle {

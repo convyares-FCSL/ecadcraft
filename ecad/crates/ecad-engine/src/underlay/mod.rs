@@ -16,7 +16,7 @@ pub mod commands;
 pub mod draw;
 pub mod export;
 
-use cadcraft_engine::CommandSpec;
+use ecad_canvas::CommandSpec;
 use ecad_electrical::commands::request::Request;
 
 use crate::commands::input::Typed;

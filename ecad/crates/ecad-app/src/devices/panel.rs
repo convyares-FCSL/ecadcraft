@@ -207,7 +207,7 @@ pub struct DevicesPanel {
     /// The (project serial, change count) the table was brought up to.
     seen: Option<(u64, u64)>,
     /// The page selection last followed (handles), so the table follows only a new one.
-    followed: Vec<ecad_engine::cad::Handle>,
+    followed: Vec<ecad_canvas::doc::Handle>,
     pub selected: Option<DeviceId>,
     editing: Option<Editing>,
     /// The grouping, folded groups, groups showing every device, the lines drawn and
@@ -324,7 +324,7 @@ impl DevicesPanel {
 
     /// The page's selection changed: select the devices it holds symbols of, and scroll to the
     /// first (row ↔ object link). Reads only the selected handles.
-    pub fn follow(&mut self, p: &ecad_engine::Project, handles: &[ecad_engine::cad::Handle]) {
+    pub fn follow(&mut self, p: &ecad_engine::Project, handles: &[ecad_canvas::doc::Handle]) {
         if self.followed == handles {
             return;
         }

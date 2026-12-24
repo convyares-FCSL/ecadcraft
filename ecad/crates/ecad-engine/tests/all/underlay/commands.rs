@@ -102,7 +102,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     h.activate(page);
     let uid = h.s.state().unwrap().uid;
     let target = |h: &mut H, at: (f64, f64)| {
-        h.p(|p| ecad_engine::pointer::kind::classify(p, uid, cadcraft_engine::geom::Vec2::new(at.0, at.1), 0.5, None, &[], false))
+        h.p(|p| ecad_engine::pointer::kind::classify(p, uid, ecad_canvas::geom::Vec2::new(at.0, at.1), 0.5, None, &[], false))
     };
     let t = target(&mut h, on_page([40.0, 50.0]));
     assert_eq!(t.component.map(|c| c.hex()), Some(d.clone()), "{t:?}");
@@ -265,7 +265,7 @@ fn the_maps_tags_are_drawn_and_the_drawing_sits_inside_the_frame_above_the_title
         .into_iter()
         .filter(|e| e.common.layer == LAYER)
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.clone()),
             _ => None,
         })
         .collect();
@@ -295,7 +295,7 @@ fn tag_texts(h: &mut H, page: PageId) -> Vec<String> {
         .into_iter()
         .filter(|e| e.common.layer == LAYER)
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
             _ => None,
         })
         .collect()
@@ -375,7 +375,7 @@ fn a_door_view_is_drawn_with_its_devices_tagged_and_every_tag_reads_horizontally
         .into_iter()
         .filter(|e| e.common.layer == LAYER)
         .filter_map(|e| match &e.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.clone()),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.clone()),
             _ => None,
         })
         .collect();

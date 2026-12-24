@@ -3,7 +3,7 @@
 
 use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
-use cadcraft_engine::doc::EntityKind;
+use ecad_canvas::doc::EntityKind;
 use ecad_model::{ItemKind, Primitive};
 use serde_json::json;
 

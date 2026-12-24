@@ -136,7 +136,7 @@ impl TextSection {
             });
         }
         let font = v.font.clone();
-        let mut families: Vec<String> = ecad_engine::cad::installed_fonts().into_iter().filter_map(|f| f.family).collect();
+        let mut families: Vec<String> = ecad_canvas::fonts::ttf::installed().into_iter().filter_map(|f| f.family).collect();
         families.sort();
         families.dedup();
         families.truncate(MAX_FAMILIES);

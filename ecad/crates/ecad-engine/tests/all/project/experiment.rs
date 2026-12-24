@@ -219,7 +219,7 @@ fn scenario_s1_to_s16() {
     // The failed save acknowledged nothing: the file still opens at the first save, and the retry
     // writes the rest, so nothing is duplicated or lost.
     let after_failure = h.p(|p| p.storage.store.bytes());
-    let mut s0 = cadcraft_engine::Session::empty();
+    let mut s0 = ecad_canvas::Session::empty();
     let first = ProjectHandle::open_from(&mut s0, "Demo", after_failure, 1).unwrap();
     assert_eq!(first.read(&mut s0, |p, _| p.ledger.full_log().unwrap()).unwrap(), saved_log, "the first save is untouched");
     h.run("qsave", Value::Null).unwrap();
@@ -227,7 +227,7 @@ fn scenario_s1_to_s16() {
     assert_eq!(h.p(|p| p.events.count(EventKind::SaveFailed)), 1);
     let medium = h.p(|p| p.storage.store.bytes());
     let log = h.p(|p| p.ledger.full_log().unwrap());
-    let mut s1 = cadcraft_engine::Session::empty();
+    let mut s1 = ecad_canvas::Session::empty();
     let reopened = ProjectHandle::open_from(&mut s1, "Demo", medium, 1).unwrap();
     assert_eq!(reopened.read(&mut s1, |p, _| p.ledger.full_log().unwrap()).unwrap(), log, "every transaction exactly once");
 
@@ -254,7 +254,7 @@ fn scenario_s1_to_s16() {
     let medium = h.p(|p| p.storage.store.bytes());
     let live = h.doc();
     let id = h.p(|p| p.id);
-    let mut s2 = cadcraft_engine::Session::empty();
+    let mut s2 = ecad_canvas::Session::empty();
     let reopened = ProjectHandle::open_from(&mut s2, "Demo", medium, 1).unwrap();
     assert_eq!(reopened.read(&mut s2, |p, _| p.ledger.document().clone()).unwrap(), live);
     assert_eq!(reopened.read(&mut s2, |p, _| p.id).unwrap(), id, "the project keeps its identity");

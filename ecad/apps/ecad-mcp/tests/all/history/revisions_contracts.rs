@@ -29,7 +29,7 @@ fn frame_texts(c: &mut Client) -> (Vec<String>, String) {
                 ecad_engine::pages::generated::parts_of_pending(doc, page, ecad_engine::project::engine_views().report_models(doc).as_ref(), pending)
                     .into_iter()
                     .filter_map(|part| match part.kind {
-                        cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+                        ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
                         _ => None,
                     })
                     .collect();
@@ -99,7 +99,7 @@ fn the_pending_marker_follows_the_undo_stack() {
                 )
                 .into_iter()
                 .filter_map(|part| match part.kind {
-                    cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+                    ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
                     _ => None,
                 })
                 .collect::<Vec<_>>()
@@ -170,7 +170,7 @@ fn revision_columns_and_custom_fields() {
     let texts: Vec<String> = ecad_engine::pages::generated::parts_of(&doc, page, ecad_engine::project::engine_views().report_models(&doc).as_ref())
         .into_iter()
         .filter_map(|part| match part.kind {
-            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value),
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
             _ => None,
         })
         .collect();

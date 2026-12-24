@@ -9,8 +9,8 @@ use crate::common;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use cadcraft_engine::Session;
 use common::{H, small_project};
+use ecad_canvas::Session;
 use ecad_engine::dev::checks::{read_branches, read_row, read_storage, state_at, verify_projection, verify_replay, verify_store};
 use ecad_engine::dev::debug::{DebugSnapshot, ObjectId, RecordState, StateCounts, TxCursor};
 use ecad_engine::dev::objects::{self, op_view, resolve, touches};

@@ -10,7 +10,7 @@
 //! paths (spaces, long paths, characters a file name cannot hold). A probe that found a bug is
 
 use crate::common::{H, id};
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_electrical::checks::Kind;
 use ecad_engine::releases::release::{self, Step};
 use ecad_engine::{Persistence, ProjectHandle};

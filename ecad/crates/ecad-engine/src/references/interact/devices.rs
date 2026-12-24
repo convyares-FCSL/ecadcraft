@@ -3,9 +3,9 @@
 //! each commit runs the command's JSON form (`mirrormove`, `refgoto`).
 
 use crate::ProjectError;
-use cadcraft_engine::doc::{EntityKind, Handle};
-use cadcraft_engine::geom::Vec2;
-use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::doc::{EntityKind, Handle};
+use ecad_canvas::geom::Vec2;
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::commands::input::Point;
 use ecad_electrical::references::commands::devices::{Mirrormove, MirrormoveParams};
 use ecad_model::{ContactMirror, Pt};

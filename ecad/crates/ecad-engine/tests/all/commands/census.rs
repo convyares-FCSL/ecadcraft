@@ -34,7 +34,7 @@ fn fixture() -> H {
 #[test]
 fn every_command_leaves_the_project_consistent() {
     ecad_engine::install();
-    let ids: Vec<&'static str> = cadcraft_engine::command_specs().iter().map(|c| c.id).collect();
+    let ids: Vec<&'static str> = ecad_canvas::command_specs().iter().map(|c| c.id).collect();
     let ours: Vec<&str> = ecad_engine::commands::specs().iter().map(|c| c.id).collect();
     let mut rows: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     let mut broken = Vec::new();
@@ -73,8 +73,7 @@ fn every_command_leaves_the_project_consistent() {
     println!("{md}");
     assert!(
         ours.iter()
-            .all(|o| cadcraft_engine::find_command(o)
-                .is_some_and(|c| ecad_engine::commands::specs().iter().any(|s| s.id == c.id && s.label == c.label))),
+            .all(|o| ecad_canvas::find_command(o).is_some_and(|c| ecad_engine::commands::specs().iter().any(|s| s.id == c.id && s.label == c.label))),
         "an ECAD command id is shadowed by a built-in"
     );
     assert!(broken.is_empty(), "checks failed after: {broken:?}");

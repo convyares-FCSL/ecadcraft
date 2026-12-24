@@ -9,7 +9,7 @@
 //! - Ortho: 90° only (ortho), 45° steps (polar tracking at 45°), or free.
 //! - Points: the green rings on the connection points shown or hidden.
 
-use ecad_engine::cad::Settings;
+use ecad_canvas::Settings;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};

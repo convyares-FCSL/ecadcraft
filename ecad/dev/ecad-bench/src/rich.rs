@@ -14,7 +14,7 @@
 //!   the lean base; the added objects are described by the documents' own derivations.
 //! - Counts follow the tier: the bench parts' populations are capped by the pages the tier has.
 
-use cadcraft_engine::Session;
+use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use ecad_model::{CableId, PageId, WireId};
 use serde_json::json;

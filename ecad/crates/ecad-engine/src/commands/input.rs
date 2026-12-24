@@ -5,8 +5,8 @@
 //! Excludes: reading the parameters ([`ecad_electrical::commands::input`]) and generic commands
 //! ([`crate::generic`]).
 
-use cadcraft_engine::Session;
-use cadcraft_engine::cmd::Run;
+use ecad_canvas::Session;
+use ecad_canvas::cmd::Run;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{parse, schema};
 use ecad_electrical::commands::request::Request;
@@ -29,7 +29,7 @@ pub(crate) trait Command: Request {
 ///
 /// # Errors
 /// Parameters that do not read ([`parse`]), or the command's own refusal, in words.
-pub(crate) fn typed<C: Command>(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
+pub(crate) fn typed<C: Command>(s: &mut Session, params: &Value) -> ecad_canvas::Result<Value> {
     super::clear_refusal(s);
     let p = parse::<C::Params>(params).map_err(|e| err(e.to_string()))?;
     let reply = C::run(p, s).map_err(|e| super::refusal(s, e))?;

@@ -11,11 +11,11 @@ use crate::developer::debugger::Debugger;
 use crate::pages::preview::Preview;
 use crate::pages::project_panel::{Header, ProjectPanel};
 use crate::{agent, developer, library, publish, settings, shell};
-use cadcraft_ui_egui::closing::Closing;
-use cadcraft_ui_egui::{CadApp, Services};
+use ecad_canvas::Session;
+use ecad_canvas::doc::Handle;
+use ecad_canvas::view::closing::Closing;
+use ecad_canvas::view::{CadApp, Services};
 use ecad_engine::ProjectHandle;
-use ecad_engine::cad::Handle;
-use ecad_engine::cad::Session;
 use ecad_file::binding::FileStatus;
 use ecad_model::PageId;
 use eframe::egui::{self};
@@ -168,7 +168,7 @@ pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String 
 }
 
 /// What ECAD's style depends on: CADCraft re-applies its own fonts and style when one changes.
-type EcadStyleKey = (&'static str, cadcraft_ui_egui::theme::ThemePref, Option<egui::Theme>, ecad_widgets::Theme);
+type EcadStyleKey = (&'static str, ecad_canvas::view::theme::ThemePref, Option<egui::Theme>, ecad_widgets::Theme);
 
 /// The app's state around CADCraft's [`CadApp`].
 pub struct App {
@@ -598,9 +598,9 @@ impl App {
     /// the whole sheet). Returns `false` when there is no drawing to zoom to.
     pub fn zoom_to_drawing(&mut self) -> bool {
         let Ok(d) = self.cad.session.doc() else { return false };
-        let mut b = ecad_engine::cad::Bounds2::default();
+        let mut b = ecad_canvas::geom::Bounds2::default();
         for e in d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER) {
-            b = b.union(&ecad_engine::cad::entity_bounds(d, e, 0));
+            b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
         }
         if b.is_empty() {
             return false;
@@ -666,7 +666,7 @@ impl App {
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
         // closes with its window, asking about unsaved work) decides whether the window waits.
-        cadcraft_ui_egui::framework::close_path_with(ctx, || self.request_quit());
+        ecad_canvas::view::framework::close_path_with(ctx, || self.request_quit());
     }
 
     /// Files dropped on the window are taken before CADCraft's frame, which would open a drawing in place of the
@@ -739,7 +739,7 @@ impl App {
         self.shell.state.long_lists.widget().install(ctx);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
-            ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);
+            ecad_widgets::fonts::install_with(ctx, ecad_canvas::view::theme::font_definitions(key.0), ecad_canvas::view::theme::load_fonts);
             // The widgets' words (their own, and the column titles the app hands them) through ECAD's
             // catalog alone, held in this context: a word already in the language shown is not taken for
             // a CADCraft English word ("Last", the load, is not CADCraft's "Last").

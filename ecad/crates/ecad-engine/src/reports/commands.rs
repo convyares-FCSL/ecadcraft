@@ -3,7 +3,7 @@
 //! `cablelist`) and the boxes (`locationbox`, `functionbox`) are generic commands in
 //! [`ecad_electrical::reports::commands`].
 
-use cadcraft_engine::{CommandSpec, Session};
+use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_model::FolderId;

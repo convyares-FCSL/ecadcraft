@@ -1,9 +1,9 @@
 //! Enter in a symbol search, on the demo project: in the Place picker and in the Symbol library card it takes the first
 //! match shown; with no match nothing is on the cursor until a symbol is chosen.
 
-use cadcraft_engine::geom::Vec2;
 use ecad_app::shell::placing::Shown;
 use ecad_app::shell::state::LeftTab;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::symbols::StarterKey;
 use eframe::egui::{Event, Key};
 use serde_json::json;

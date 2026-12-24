@@ -20,7 +20,7 @@ pub fn all_with(doc: &Document, tol: f64, reports: &ecad_electrical::reports::ke
 /// The drawn handles of `object` on `page` (for a go-to's selection): a wire's lines, a route's line, a
 /// component's symbols (its footprint on a panel layout page), a connection point's symbol, an enclosure's
 /// faces, a panel item's parts.
-pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<cadcraft_engine::doc::Handle> {
+pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<ecad_canvas::doc::Handle> {
     let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Vec::new() };
     let doc = p.ledger.document();
     let subject = match object {

@@ -70,7 +70,7 @@ fn setlocation_on_a_box_names_it_as_a_box() {
 /// process (a window beside an agent session).
 #[test]
 fn the_box_tools_defaults_are_each_projects_own() {
-    use cadcraft_engine::Input;
+    use ecad_canvas::Input;
     let prompt = |h: &H| h.s.current_prompt().map(|p| p.display()).unwrap_or_default();
     let (mut a, mut b) = (H::new(0x72f_c210), H::new(0x72f_c211));
     let boxes = a.doc().aids().len();

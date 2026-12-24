@@ -15,7 +15,7 @@ use ecad_electrical::cables::words::{conductor_colour_in, shorten, wire_colours}
 /// The width of `text` per unit of text height in the drafting font CADCraft draws text with (0
 /// for anything that does not measure): multiply by the height it is drawn at.
 pub fn font_width(text: &str) -> f64 {
-    let w = cadcraft_engine::fonts::line_width(text, 1.0, 1.0);
+    let w = ecad_canvas::fonts::line_width(text, 1.0, 1.0);
     if w.is_finite() && w >= 0.0 { w } else { 0.0 }
 }
 
@@ -30,12 +30,12 @@ pub fn marker_box(at: Pt, text: &str, side: FlagSide, h: f64) -> (Pt, Pt) {
 
 /// The selection with every wire dash replaced by its wire's route (picking a dash picks the
 /// wire), or `None` when it holds no dash.
-pub fn pick_routes(p: &crate::Project, page: PageId, selection: &[cadcraft_engine::doc::Handle]) -> Option<Vec<cadcraft_engine::doc::Handle>> {
+pub fn pick_routes(p: &crate::Project, page: PageId, selection: &[ecad_canvas::doc::Handle]) -> Option<Vec<ecad_canvas::doc::Handle>> {
     let map = &p.pages.get(&page)?.map;
     if !selection.iter().any(|h| map.route_of_dash(*h).is_some()) {
         return None;
     }
-    let mut out: Vec<cadcraft_engine::doc::Handle> = Vec::with_capacity(selection.len());
+    let mut out: Vec<ecad_canvas::doc::Handle> = Vec::with_capacity(selection.len());
     for h in selection {
         let h = map.route_of_dash(*h).unwrap_or(*h);
         if !out.contains(&h) {
@@ -49,8 +49,8 @@ pub fn pick_routes(p: &crate::Project, page: PageId, selection: &[cadcraft_engin
 pub const TYPED: &[crate::commands::input::Typed] = &[crate::commands::input::Typed::of::<Canvassheet>()];
 
 /// The commands this module adds.
-pub fn specs() -> Vec<cadcraft_engine::CommandSpec> {
-    vec![cadcraft_engine::CommandSpec::new("canvassheet", "Canvas Sheet", crate::commands::input::typed::<Canvassheet>).noundo()]
+pub fn specs() -> Vec<ecad_canvas::CommandSpec> {
+    vec![ecad_canvas::CommandSpec::new("canvassheet", "Canvas Sheet", crate::commands::input::typed::<Canvassheet>).noundo()]
 }
 
 /// The sheet the project is shown on (its display's `sheet`, [`crate::project::Project::display`]), for the
@@ -83,7 +83,7 @@ impl ecad_electrical::commands::run::Request for Canvassheet {
 }
 
 impl crate::commands::input::Command for Canvassheet {
-    fn run(params: CanvassheetParams, s: &mut cadcraft_engine::Session) -> Result<CanvassheetReply, ecad_electrical::CmdError> {
+    fn run(params: CanvassheetParams, s: &mut ecad_canvas::Session) -> Result<CanvassheetReply, ecad_electrical::CmdError> {
         let dark = params.dark;
         let sheet = if dark { &ecad_model::palette::sheet::DARK } else { &ecad_model::palette::sheet::PAPER };
         let changed = crate::commands::in_any_page(s, |p, pg| {
@@ -100,8 +100,8 @@ impl crate::commands::input::Command for Canvassheet {
 }
 
 /// A token colour as CADCraft's RGB.
-pub fn rgb(c: ecad_model::palette::Color) -> cadcraft_engine::doc::color::Rgb {
-    cadcraft_engine::doc::color::Rgb(c.r, c.g, c.b)
+pub fn rgb(c: ecad_model::palette::Color) -> ecad_canvas::doc::color::Rgb {
+    ecad_canvas::doc::color::Rgb(c.r, c.g, c.b)
 }
 
 /// A wire route drawn in its colours on a page.
@@ -111,7 +111,7 @@ pub struct ColouredRoute {
     /// The route representation.
     pub rep: ecad_model::RepresentationId,
     /// The handle the route is drawn with on the page (to leave a selected wire to CADCraft).
-    pub handle: Option<cadcraft_engine::doc::Handle>,
+    pub handle: Option<ecad_canvas::doc::Handle>,
     pub points: Vec<Pt>,
     pub colours: ecad_model::palette::wire::WireColors,
 }
@@ -184,7 +184,7 @@ pub fn painted_marks(p: &crate::Project, uid: u64) -> Vec<Painted> {
 
 /// The handles of the provisional device tags drawn on `page` (`-K?1`): painted in the
 /// provisional colour with a dotted underline ("dotted means not final yet").
-pub fn provisional_tag_handles(p: &crate::Project, page: PageId) -> Vec<cadcraft_engine::doc::Handle> {
+pub fn provisional_tag_handles(p: &crate::Project, page: PageId) -> Vec<ecad_canvas::doc::Handle> {
     let doc = p.ledger.document();
     let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Vec::new() };
     map.tag_text_handles()
@@ -198,21 +198,21 @@ pub fn provisional_tag_handles(p: &crate::Project, page: PageId) -> Vec<cadcraft
 
 /// A text style's colour as drawn on `sheet`: its own colour, or its colour code's
 /// first colour on that sheet, as [`colour_rgb`] draws the stored value.
-pub(crate) fn text_colour_rgb(c: ecad_model::look::TextColour, sheet: &ecad_model::palette::Sheet) -> Option<cadcraft_engine::doc::color::Rgb> {
+pub(crate) fn text_colour_rgb(c: ecad_model::look::TextColour, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
     match c {
-        ecad_model::look::TextColour::Rgb(r, g, b) => Some(cadcraft_engine::doc::color::Rgb(r, g, b)),
+        ecad_model::look::TextColour::Rgb(r, g, b) => Some(ecad_canvas::doc::color::Rgb(r, g, b)),
         ecad_model::look::TextColour::Code(i) => ecad_electrical::cables::words::code_drawn(i, sheet).map(rgb),
     }
 }
 
 /// A colour field's value as drawn on `sheet`: `None` for `none` (ink) and anything unknown.
-pub(crate) fn colour_rgb(value: &str, sheet: &ecad_model::palette::Sheet) -> Option<cadcraft_engine::doc::color::Rgb> {
+pub(crate) fn colour_rgb(value: &str, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
     let t = value.trim();
     if t.eq_ignore_ascii_case("none") {
         return None;
     }
     if let Some((r, g, b)) = ecad_model::registry::styles::hex_rgb(t) {
-        return Some(cadcraft_engine::doc::color::Rgb(r, g, b));
+        return Some(ecad_canvas::doc::color::Rgb(r, g, b));
     }
     let w = ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse(t)?, sheet)?;
     Some(crate::cables::draw::rgb(w.solid))

@@ -12,12 +12,12 @@
 
 use crate::common;
 
-use cadcraft_engine::Input;
-use cadcraft_engine::doc::color::Color as CColor;
-use cadcraft_engine::doc::{EntityKind, Handle};
-use cadcraft_engine::ext::MarkShape;
-use cadcraft_engine::geom::Vec2;
 use common::{H, id};
+use ecad_canvas::Input;
+use ecad_canvas::doc::color::Color as CColor;
+use ecad_canvas::doc::{EntityKind, Handle};
+use ecad_canvas::ext::MarkShape;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_engine::pointer::pick::NOT_OWNED;
 use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, RouteEnd, RouteId, Transaction, WireId};
@@ -389,11 +389,11 @@ fn quick(h: &mut H) {
     h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();
 }
 
-fn rings(ents: &[cadcraft_engine::doc::Entity], aci: u8) -> usize {
+fn rings(ents: &[ecad_canvas::doc::Entity], aci: u8) -> usize {
     ents.iter().filter(|e| matches!(e.kind, EntityKind::Circle(_)) && e.common.color == CColor::Index(aci)).count()
 }
 
-fn label(ents: &[cadcraft_engine::doc::Entity]) -> Option<String> {
+fn label(ents: &[ecad_canvas::doc::Entity]) -> Option<String> {
     ents.iter().find_map(|e| match &e.kind {
         EntityKind::Text(t) => Some(t.value.clone()),
         _ => None,

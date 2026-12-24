@@ -22,19 +22,15 @@ ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The style, fonts and primitives of ECAD's interface.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
-# The sheet colours the canvas paints.
-cadcraft-ui-egui = { path = "../../../crates/ui-egui" }
+# CADCraft's window, canvas and control server, through the doorway.
+ecad-canvas = { workspace = true, features = ["view"] }
 # The same eframe build as CADCraft's desktop app (system clipboard included); `persistence`
 # remembers the window's size and position.
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "accesskit", "wayland", "x11", "persistence"] }
 serde_json = { workspace = true }
 # The shell state and page views in eframe storage.
 serde = { workspace = true }
-# Upstream's control token; the included upstream control server names `egui` and
-# `log` directly (eframe's versions). The shared write gate and tools are `ecad_engine::agent`.
-cadcraft-mcp = { path = "../../../crates/mcp" }
 egui = { version = "0.37", default-features = false }
-log = "0.4"
 # `tr!`: a message id checked at build time against `locales/en.json`.
 ecad-text-macros = { path = "../../crates/ecad-text-macros" }
 # The default host's UTC times (house rule: time goes through chrono); no clock of its own.
@@ -57,7 +53,5 @@ ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "faul
 egui_kittest = "=0.37.0"
 # The print test reads the text a PDF page shows (its streams are deflated).
 flate2 = "1"
-# The tests name engine types beyond `ecad_engine::cad`; the library does not.
-cadcraft-engine = { path = "../../../crates/engine" }
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
