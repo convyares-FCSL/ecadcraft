@@ -430,16 +430,16 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     error_line(ui, st, "safety");
     w::row(ui, tr!("shell.ribbon.node"), |ui| {
         let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
-        let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));
-        let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));
+        // None is the last, known by its place: its word is another one in another language.
+        let none = info.racks.len();
+        let at = info.rack.as_ref().and_then(|r| info.racks.iter().position(|o| o == r)).unwrap_or(none);
         let mut picked = at;
         let id = format!("{PANEL}.rack");
         let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("shell.ribbon.node")).author_id(&id).show(ui)).inner;
         if r.changed()
             && picked != at
-            && let Some(to) = options.get(picked)
         {
-            let rack = Some((*to != NO_RACK).then(|| (*to).to_string()));
+            let rack = Some(info.racks.get(picked).cloned());
             if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
                 lines.push(("rack", l));
             }

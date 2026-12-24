@@ -182,3 +182,25 @@ fn a_nodes_slot_limit_and_backplane_current_are_set_and_checked_against_its_slot
     assert_eq!(power(&mut h), []);
     assert!(reads(&h, "310 mA of 1000 mA"));
 }
+
+/// The Node list's **None** takes a slot out of its node in every language, and a node takes it back in.
+#[test]
+fn a_slot_is_taken_out_of_its_node_in_every_language() {
+    use ecad_app::languages::Language;
+    let (_tmp, mut h) = demo(std::sync::Arc::default());
+    let n = node(&mut h, "plccpu", 4);
+    let di = slot(&mut h, &n, "plcdi", 16);
+    let rack = |h: &mut H| ecad_electrical::plc::edit::module_of(&doc(h), di).unwrap().rack;
+    for (language, code) in [(Language::English, "en"), (Language::German, "de"), (Language::French, "fr")] {
+        h.state_mut().shell.state.language = language;
+        show_slot(&mut h, n, di);
+        assert_eq!(rack(&mut h), Some(n));
+        h.get_by_id("ecad.plc.card.editor.rack").click();
+        h.run_steps(4);
+        let none = ecad_app::text::scope(code, || ecad_app::text::label("None").to_string());
+        h.get_by_label(&none).click();
+        h.run_steps(6);
+        assert_eq!(rack(&mut h), None, "{code}: {none}");
+        run(&mut h, "plcslot", json!({"card": di.hex(), "rack": n.hex()})).unwrap();
+    }
+}
