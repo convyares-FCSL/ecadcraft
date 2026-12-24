@@ -480,7 +480,9 @@ A long-lived branch of its own, worked on beside every 0.2.x release, that ends 
   keeps it so. No change in behaviour.
 - **Outputs:** DXF, PDF and printing move onto the shared `craft-libs` crates.
 - **An ECAD canvas crate** of our own, based on CADCraft's work with our changes: the drawing, snaps, grips, selection, the command
-  prompt and the editing commands ECAD uses, and nothing else. It starts after 0.2.8.
+  prompt and the editing commands ECAD uses, and nothing else. It doesn't wait for a
+  release: it is finished against a fixed `dev`, then the two halves are joined, compared and tested together, CADCraft is
+  removed and the repository is put in order.
 - **A review of CADCraft's commands** for useful ones ECAD has not connected yet.
 - **Attribution and licences** of everything carried over are kept.
 
