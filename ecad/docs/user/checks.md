@@ -232,12 +232,12 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Symbol tied to multiple locations | `symbol-tied-locations` | Error | A device whose location was set by hand has a symbol in a location box of another location. |
 | Symbol tied to multiple functions | `symbol-tied-functions` | Error | The same for functions. |
 | Function or location no longer in the list | `designation-missing` | Warning | |
-| Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
 | Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
 | Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
+| Location box inside a box of another branch | `box-other-branch` | Note | The box round it is of a location that is neither above nor under its own (`+R2+CP4` in `+R1`). One row a box. Not said between locations that have none above or under them. |
 | More contacts than the part offers | `too-many-contacts` | Warning | |
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
@@ -390,7 +390,7 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note | |
 | Off the plate or door | `off-face` | Warning | |
 | Footprints overlap | `footprint-overlap` | Warning | |
-| Placed in another location's panel | `footprint-location` | Warning | **Move to this panel** (the enclosure's location), **Remove from panel** |
+| Placed in another location's panel | `footprint-location` | Warning: the device is not in the enclosure, which holds its location's devices and those of the locations under it | **Move to this panel** (the enclosure's location), **Remove from panel** |
 | Placed device with no size | `no-size` | Note | |
 | Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
 | Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |

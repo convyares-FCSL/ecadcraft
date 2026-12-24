@@ -80,15 +80,17 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
 The device list says what the design needs: 12 terminals. The BOM also says how to buy them. **Qty** is the first and is
 always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 
-**BOM setup…** over the Parts list asks two things, and so does **Add to project** when the page is a BOM:
+**BOM setup…** over the Parts list asks three things, and so does **Add to project** when the page is a BOM:
 
 | Choice | Offers | Built in |
 | --- | --- | --- |
 | **Cables** | **Premade only**, **All** or **None** | Premade only |
 | **Wires** | **Left out** or **Listed, in metres** | Left out |
+| **Roll up to level** | **Every location**, or a level of the project's locations | Every location |
 
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
-that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
+that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`,
+`bom.roll_up`).
 
 **Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
 is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
@@ -117,17 +119,30 @@ the list once you have, takes back what you picked or typed. Each takes one step
   group that way again. By part has its own.
 - A row with neither a manufacturer part number nor a description cannot take one: nothing says which row it is.
 
+#### Rolled up to a level
+
+With [locations inside locations](locations.md#levels) the BOM by location has a block for each one, in the order of the tree. **Roll up
+to level** gathers them: at level 2 of `+SITE+ROOM+CP1` everything under a room is listed as that room's, at level 1 as the site's. A
+location above that level keeps its own block. The Parts list, the BOM page, the CSV and the references on panel labels all follow. **By
+part** and the other groupings do not change.
+
+- One part in two cabinets of a room is then one row, with the Qty of both, and its packs are counted once for the row: 4 and 4 in packs
+  of 10 are `1 pack of 10`, not two.
+- An **Order qty** picked or typed for a cabinet's row stays that row's: it is not added to the room's, which was not what was typed. It
+  is there again when the BOM lists every location. Until the room's row has an order of its own, Checks says which order is not
+  counted and for which location (`order-qty-changed`).
+
 **On the BOM or not.** Under Parts (BOM) in Properties, one row, **BOM**, has the tick **Include in BOM**. Clear it on a device, a
 part line, an item, an enclosure, a run or a cable, and it is not listed, and Checks does not ask for its part. A wire type and a
 cable type have **Include in BOM** too. For a cable: its own tick wins over its type's, and its type's wins over BOM setup. A wire
 follows its type, then BOM setup.
 
-Typed: `bomsetup {"cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
+Typed: `bomsetup {"cables":"all","wires":"in","roll_up":"2"}` (`roll_up` is `all` or `1` to `8`; with `"level":"standard"` for the company's defaults; `null` clears
 one), `bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
 order of your own, `null` as worked out), and `on_bom` on
 `partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
 
-**What is stored.** A part holds its pack sizes and where it is listed; the project holds the two choices, over the
+**What is stored.** A part holds its pack sizes and where it is listed; the project holds the three choices, over the
 standard's. A row's Order qty keeps the pack size picked, or the order typed and the Qty it was typed for, with the row it is on
 (the section, the group and the part).
 A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. How many

@@ -9,7 +9,7 @@
 //! touched, and selecting symbols on the page selects their rows. This tab is its host until the
 //! shell places it.
 //!
-//! On a panel layout page the list starts with **Not in panel yet** (the devices of the page's location still to
+//! On a panel layout page the list starts with **Not in panel yet** (the devices of the page's enclosure still to
 //! place, in tag order) and **No location** (devices with an unset location), each row with its size (`45 × 90`,
 //! or `size?` in the flagged colour); a click on one of those rows starts placing its footprint.
 //!
@@ -28,6 +28,8 @@ use crate::pages::project_panel::Action;
 
 /// A group's fold chevron.
 const CHEVRON: f32 = 10.0;
+/// How much further in a group in another group starts, with its rows.
+const STEP: f32 = 12.0;
 /// The footer's text, two lines.
 const FOOTER_TEXT_H: f32 = 30.0;
 
@@ -117,6 +119,9 @@ enum Line {
     Group {
         key: String,
         name: String,
+        /// How many groups it is in: a location is in those above it.
+        depth: usize,
+        /// Its devices, those of the groups in it with them.
         count: usize,
         unplaced: bool,
         /// Its stable id (its author id), if it has one; its accessible name is `Group <name>: <count>`.
@@ -130,13 +135,18 @@ enum Line {
     /// A device, by its index in the list's entries.
     Device {
         at: usize,
+        depth: usize,
     },
     More {
         key: String,
         n: usize,
+        depth: usize,
     },
     Hint,
 }
+
+/// A group's place in the list, and the groups from the top down to it, each with its key and name.
+type GroupAt = ((bool, Vec<Vec<(String, u64)>>), Vec<(String, String)>);
 
 /// What the lines were laid out from.
 type LaidOut = (Option<(u64, u64)>, String, Grouping, BTreeSet<String>, BTreeSet<String>, Option<PanelGroups>);
@@ -149,7 +159,7 @@ pub type PanelRow = (DeviceId, Option<String>);
 pub struct PanelGroups {
     /// The page's location (`+CP1`).
     pub code: String,
-    /// **Not in panel yet**: the location's devices with no footprint and not mounted elsewhere, in tag order.
+    /// **Not in panel yet**: the enclosure's devices with no footprint and not mounted elsewhere, in tag order.
     pub to_place: Vec<PanelRow>,
     /// **No location**: devices with an unset location, no footprint and not mounted elsewhere, in tag order.
     pub no_location: Vec<PanelRow>,
@@ -296,7 +306,12 @@ impl Default for DevicesPanel {
 impl DevicesPanel {
     /// The devices listed now (those the filter matches).
     pub fn entries(&self) -> Vec<DeviceEntry> {
-        self.list.entries.iter().filter(|e| ecad_electrical::devices::device_list::matches(e, &self.filter)).cloned().collect()
+        self.list.entries.iter().filter(|e| self.finds(e)).cloned().collect()
+    }
+
+    /// Whether the search finds `e`: a whole location or function finds what is in it and under it.
+    fn finds(&self, e: &DeviceEntry) -> bool {
+        ecad_electrical::devices::device_list::matches(e, &self.filter) || self.source.row(e.id).is_some_and(|r| r.is_in(&self.filter))
     }
 
     /// Bring the list and the table up to date: the list through
@@ -452,7 +467,7 @@ impl DevicesPanel {
         // The row of the picked device, when the pick just changed: its page (or its place in the scroll) is shown.
         let picked_row = self.selected.and_then(|id| {
             lines.iter().position(|l| match l {
-                Line::Device { at } | Line::ToPlace { at, .. } => self.list.entries.get(*at).is_some_and(|e| e.id == id),
+                Line::Device { at, .. } | Line::ToPlace { at, .. } => self.list.entries.get(*at).is_some_and(|e| e.id == id),
                 _ => false,
             })
         });
@@ -472,15 +487,22 @@ impl DevicesPanel {
                     let body = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
                     let bold = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
                     match line {
-                        Line::Group { key, name, count, unplaced, access } => {
+                        Line::Group { key, name, depth, count, unplaced, access } => {
+                            let left = rect.left() + *depth as f32 * STEP;
                             let folded = self.folded.contains(key);
-                            let chev = Rect::from_center_size(pos2(rect.left() + ecad_widgets::tokens::space::M, y), egui::Vec2::splat(CHEVRON));
+                            let chev = Rect::from_center_size(pos2(left + ecad_widgets::tokens::space::M, y), egui::Vec2::splat(CHEVRON));
                             let icon = if folded { ecad_widgets::tokens::Icon::ChevronRight } else { ecad_widgets::tokens::Icon::ChevronDown };
                             ecad_widgets::icons::paint(&p, chev, icon, c(s.text_3));
                             let ink = if *unplaced { c(s.accent_text) } else { c(s.text_2) };
-                            p.text(pos2(rect.left() + 20.0, y), egui::Align2::LEFT_CENTER, name, bold, ink);
                             let n = if *unplaced { c(s.accent_text) } else { c(s.text_3) };
-                            p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, count.to_string(), body, n);
+                            let nr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, count.to_string(), body, n);
+                            // The groups it is in are above it, so it shows its own level; the hint and the label say it whole.
+                            let whole = ecad_electrical::locations::designations::levels(name);
+                            let above = whole.iter().rev().nth(1).filter(|_| *depth > 0).map_or(0, |up| up.len());
+                            let room = (nr.left() - left - 26.0).max(0.0);
+                            let own = crate::pages::project_panel::cut_text(ui, name.get(above..).unwrap_or(name), &bold, room);
+                            p.text(pos2(left + 20.0, y), egui::Align2::LEFT_CENTER, own, bold, ink);
+                            let resp = if *depth > 0 { resp.on_hover_text(name) } else { resp };
                             if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(0.4));
                             }
@@ -493,7 +515,7 @@ impl DevicesPanel {
                                 toggle = Some(key.clone());
                             }
                         }
-                        Line::Device { at } => {
+                        Line::Device { at, depth } => {
                             let Some(e) = self.list.entries.get(*at) else { continue };
                             let picked = self.selected == Some(e.id);
                             if picked {
@@ -506,7 +528,7 @@ impl DevicesPanel {
                             } else if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover));
                             }
-                            let x = rect.left() + 20.0;
+                            let x = rect.left() + 20.0 + *depth as f32 * STEP;
                             let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
                             let tag_ink = c(s.text);
                             let tag_at = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
@@ -594,9 +616,9 @@ impl DevicesPanel {
                                 place = Some(e.id);
                             }
                         }
-                        Line::More { key, n } => {
+                        Line::More { key, n, depth } => {
                             let label = tr!("devices.panel.n_more", n = n.to_string());
-                            p.text(pos2(rect.left() + 72.0, y), egui::Align2::LEFT_CENTER, &label, body, c(s.text_3));
+                            p.text(pos2(rect.left() + 72.0 + *depth as f32 * STEP, y), egui::Align2::LEFT_CENTER, &label, body, c(s.text_3));
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                             if resp.clicked() {
                                 more = Some(key.clone());
@@ -667,14 +689,7 @@ impl DevicesPanel {
         if self.laid_out.as_ref() == Some(&key) {
             return;
         }
-        let shown: Vec<usize> = self
-            .list
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| ecad_electrical::devices::device_list::matches(e, &self.filter))
-            .map(|(i, _)| i)
-            .collect();
+        let shown: Vec<usize> = self.list.entries.iter().enumerate().filter(|(_, e)| self.finds(e)).map(|(i, _)| i).collect();
         let (unplaced, placed): (Vec<usize>, Vec<usize>) =
             shown.into_iter().partition(|i| self.list.entries.get(*i).is_some_and(|e| e.symbols.is_empty()));
         let mut lines = Vec::new();
@@ -688,13 +703,13 @@ impl DevicesPanel {
                 let rows: Vec<(usize, Option<String>)> = rows
                     .iter()
                     .filter_map(|(d, size)| index.get(d).map(|at| (*at, size.clone())))
-                    .filter(|(at, _)| self.list.entries.get(*at).is_some_and(|e| ecad_electrical::devices::device_list::matches(e, &self.filter)))
+                    .filter(|(at, _)| self.list.entries.get(*at).is_some_and(|e| self.finds(e)))
                     .collect();
                 if rows.is_empty() {
                     continue;
                 }
                 let k = access.to_string();
-                lines.push(Line::Group { key: k.clone(), name: name.to_string(), count: rows.len(), unplaced: true, access: Some(access) });
+                lines.push(Line::Group { key: k.clone(), name: name.to_string(), depth: 0, count: rows.len(), unplaced: true, access: Some(access) });
                 if !self.folded.contains(&k) {
                     lines.extend(rows.into_iter().map(|(at, size)| Line::ToPlace { at, size }));
                 }
@@ -705,43 +720,59 @@ impl DevicesPanel {
             lines.push(Line::Group {
                 key: k.clone(),
                 name: crate::text::label(NOT_PLACED).to_string(),
+                depth: 0,
                 count: unplaced.len(),
                 unplaced: true,
                 access: None,
             });
             if !self.folded.contains(&k) {
-                lines.extend(unplaced.iter().map(|at| Line::Device { at: *at }));
+                lines.extend(unplaced.iter().map(|at| Line::Device { at: *at, depth: 0 }));
                 lines.push(Line::Hint);
             }
         }
-        // A location or function group is its entry's key, so a renamed entry keeps its group and its
-        // fold; groups are in the order of their names.
-        let mut groups: std::collections::BTreeMap<(String, String), Vec<usize>> = std::collections::BTreeMap::new();
+        // A location or function group is its entry's key, so a renamed entry keeps its group and its fold. It is in the
+        // groups of the entries above it, in the order of the tree; those with none are last.
+        let mut groups: std::collections::BTreeMap<GroupAt, Vec<usize>> = std::collections::BTreeMap::new();
+        let place = |name: &str| ecad_electrical::locations::designations::tree_key(name);
         for at in placed {
             let Some(e) = self.list.entries.get(at) else { continue };
-            let entry = |shown: &str, none: &str, of: fn(&dl::DeviceRow) -> &Option<(String, String)>| {
-                self.source.row(e.id).and_then(|r| of(r).clone()).map(|(k, code)| (code, k)).unwrap_or_else(|| (shown.to_string(), none.to_string()))
+            let entry = |shown: &str, none: &str, of: fn(&dl::DeviceRow) -> &Vec<(String, String)>| {
+                let path = self.source.row(e.id).map(of).filter(|p| !p.is_empty()).cloned();
+                (path.is_none(), path.unwrap_or_else(|| vec![(none.to_string(), shown.to_string())]))
             };
-            let (name, k) = match self.grouping {
-                Grouping::None => (String::new(), String::new()),
-                Grouping::Location => entry(crate::text::label(NO_LOCATION), NO_LOCATION_GROUP, |r| &r.location_entry),
-                Grouping::Function => entry(crate::text::label(NO_FUNCTION), NO_FUNCTION_GROUP, |r| &r.function_entry),
-                Grouping::Type => (e.group.clone(), e.group.clone()),
+            let (none, path) = match self.grouping {
+                Grouping::None => (false, vec![Default::default()]),
+                Grouping::Location => entry(crate::text::label(NO_LOCATION), NO_LOCATION_GROUP, |r| &r.location_path),
+                Grouping::Function => entry(crate::text::label(NO_FUNCTION), NO_FUNCTION_GROUP, |r| &r.function_path),
+                Grouping::Type => (false, vec![(e.group.clone(), e.group.clone())]),
             };
-            groups.entry((name, k)).or_default().push(at);
+            let sort = (none, path.last().map(|(_, name)| place(name)).unwrap_or_default());
+            groups.entry((sort, path)).or_default().push(at);
         }
-        for ((name, k), ats) in groups {
-            let flat = self.grouping == Grouping::None;
-            if !flat {
-                lines.push(Line::Group { key: k.clone(), name, count: ats.len(), unplaced: false, access: None });
-                if self.folded.contains(&k) {
-                    continue;
-                }
+        let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for ((_, path), ats) in &groups {
+            path.iter().for_each(|(k, _)| *counts.entry(k).or_default() += ats.len());
+        }
+        let flat = self.grouping == Grouping::None;
+        let mut last: &[(String, String)] = &[];
+        for ((_, path), ats) in &groups {
+            let shared = path.iter().zip(last).take_while(|(a, b)| a.0 == b.0).count();
+            last = path;
+            // A folded group folds the groups in it.
+            let shown = path.iter().position(|(k, _)| self.folded.contains(k)).map_or(path.len(), |at| at + 1);
+            for (depth, (k, name)) in path.iter().enumerate().take(shown).skip(shared).filter(|_| !flat) {
+                let count = counts.get(k.as_str()).copied().unwrap_or_default();
+                lines.push(Line::Group { key: k.clone(), name: name.clone(), depth, count, unplaced: false, access: None });
             }
+            if path.iter().any(|(k, _)| self.folded.contains(k)) {
+                continue;
+            }
+            let depth = path.len().saturating_sub(1);
+            let k = path.last().map(|(k, _)| k.clone()).unwrap_or_default();
             let cap = if flat || self.unfolded.contains(&k) { ats.len() } else { GROUP_CAP };
-            lines.extend(ats.iter().take(cap).map(|at| Line::Device { at: *at }));
+            lines.extend(ats.iter().take(cap).map(|at| Line::Device { at: *at, depth }));
             if ats.len() > cap {
-                lines.push(Line::More { key: k, n: ats.len() - cap });
+                lines.push(Line::More { key: k, n: ats.len() - cap, depth });
             }
         }
         self.lines = lines;

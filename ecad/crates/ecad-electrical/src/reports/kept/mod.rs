@@ -15,6 +15,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, LoosePartI
 mod checks;
 mod columns;
 mod orders;
+mod roll_up;
 mod rows;
 mod supply;
 mod tables;
@@ -332,7 +333,10 @@ impl ReportModels {
         let parts = match group {
             Group::Location if self.view.nested => {
                 let halves: BTreeSet<_> = self.half_keys().collect();
-                self.nested.len() + self.loc_lines.values().sum::<usize>() + self.strips.bom_rows.values().sum::<usize>() + halves.len()
+                self.set_counts(&self.nested, &self.loc_nested_rows).values().sum::<usize>()
+                    + self.loc_lines.values().sum::<usize>()
+                    + self.strips.bom_rows.values().sum::<usize>()
+                    + halves.len()
             }
             Group::Location => self.rows_by_location().values().sum(),
             Group::Part => {
@@ -347,13 +351,13 @@ impl ReportModels {
     /// The location and key of each connector half's row.
     fn half_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
         let rows = self.connectors.iter().flat_map(|(c, rows)| rows.iter().enumerate().map(move |(i, r)| (*c, i, r)));
-        rows.map(|(c, i, r)| (loc_key(r.location.as_deref()), RowKey::of(r, c, i)))
+        rows.map(|(c, i, r)| (loc_key(self.listed_at(r.location.as_deref())), RowKey::of(r, c, i)))
     }
 
     /// The location and key of every row that is no entry's: the strips' and the connector halves'.
     fn other_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
         let strips = self.strips.strips.values().flat_map(|s| {
-            let at = loc_key(s.location.as_deref());
+            let at = loc_key(self.listed_at(s.location.as_deref()));
             self.strip_bom(s, None).into_iter().enumerate().map(move |(i, r)| (at.clone(), RowKey::of(&r, s.component, i)))
         });
         strips.chain(self.half_keys())
@@ -361,7 +365,8 @@ impl ReportModels {
 
     /// How many rows the flat BOM has at each location, the wires and cables apart.
     pub(super) fn rows_by_location(&self) -> BTreeMap<LocKey, usize> {
-        let mut rows = self.loc_rows.clone();
+        let sets = self.gathered(&self.by_location);
+        let mut rows = self.set_counts(&sets, &self.loc_rows);
         let others: BTreeSet<_> = self.other_keys().collect();
         for (at, key) in others {
             let RowKey::Part(k) = key else {
@@ -369,7 +374,7 @@ impl ReportModels {
                 continue;
             };
             let key = (at, k);
-            if !self.by_location.contains_key(&key) {
+            if !sets.contains_key(&key) {
                 *rows.entry(key.0).or_default() += 1;
             }
         }

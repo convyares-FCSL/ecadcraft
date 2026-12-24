@@ -452,8 +452,8 @@ pub struct Inside {
 }
 
 /// The inside temperature at each source's location, for its derating: the location's typed panel
-/// temperature (the highest of its location boxes), else the computed inside temperature of the
-/// location's enclosure in `heat` (worked out from the sums before derating), else none.
+/// temperature (the highest of its location boxes), else that of the nearest location above it in the same enclosure,
+/// else the computed inside temperature of that enclosure in `heat` (worked out from the sums before derating), else none.
 pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel::heat::EnclosureBudget]) -> BTreeMap<DeviceId, Inside> {
     let mut typed: BTreeMap<String, f64> = BTreeMap::new();
     for b in crate::circuits::circuit::box_temps(doc).into_values() {
@@ -472,9 +472,11 @@ pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel
         .keys()
         .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.usable().derating.is_some()))
         .filter_map(|k| {
-            let key = crate::locations::resolve(doc, k.device).key?;
-            let typed = typed.get(&key).map(|t| Inside { celsius: *t, at_least: false });
-            typed.or_else(|| computed.get(&key).copied()).map(|t| (k.device, t))
+            let l = crate::locations::location_id(doc, k.device)?;
+            let way = crate::panel::way_to_enclosure(doc, l);
+            let typed = std::iter::once(&l).chain(&way).find_map(|l| typed.get(&l.hex()));
+            let typed = typed.map(|t| Inside { celsius: *t, at_least: false });
+            typed.or_else(|| computed.get(&way.last()?.hex()).copied()).map(|t| (k.device, t))
         })
         .collect()
 }

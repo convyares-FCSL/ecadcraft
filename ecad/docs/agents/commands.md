@@ -108,4 +108,5 @@ headers, so the keys and the cells always line up.
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack` the sizes it is sold in, and `row`
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
-  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.
+  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed
+  under: with `bomsetup {"roll_up":"2"}`, the one at level 2 above the device's own.

@@ -102,6 +102,10 @@ impl TableSource for StripsSource {
         self.rows.contains_key(&key)
     }
 
+    fn group_levels(&self, col: ColumnId, group: &str) -> Vec<String> {
+        crate::devices::list::groups_of(col == LOCATION || col == FUNCTION, group)
+    }
+
     fn cell(&self, key: DeviceId, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         match col {

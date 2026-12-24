@@ -526,8 +526,6 @@ pub enum Key {
     Rating(crate::circuits::RatedSubject),
     /// The count rows, unread devices and the rating table's own rows.
     RatingSummary,
-    /// The project's list of functions and locations (duplicate codes).
-    Designations,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
@@ -556,10 +554,9 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 6] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
     &crate::styles::checks::StyleRows,
     &crate::pages::front::CoverRows,
-    &devices::DesignationRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
     &crate::panel::checks::UnderlayRows,
@@ -590,8 +587,6 @@ pub struct Scope {
     slash_pages: BTreeSet<PageId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
-    /// The list's rows (an entry's code changed, added or removed).
-    pub(crate) designations: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
@@ -867,14 +862,13 @@ impl Scope {
                     self.devices.extend(doc.devices().keys().copied());
                 }
             }
-            // The objects storing an entry that reads otherwise, and the duplicate rows.
+            // The objects storing an entry that reads otherwise, with their boxes.
             Effect::Designation { .. } => {
                 use crate::locations::designations::{Aspect, changed_entries};
                 for a in Aspect::ALL {
                     let changed = changed_entries(doc, effect, a);
                     if !changed.is_empty() {
                         self.relocate = true;
-                        self.designations = true;
                     }
                     for entry in &changed {
                         // The cables planning an end there (their rows name its code).

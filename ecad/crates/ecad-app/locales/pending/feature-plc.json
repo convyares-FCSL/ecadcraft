@@ -288,7 +288,14 @@
     "printed.colour.gold": "Gold",
     "printed.colour.turquoise": "Turquoise",
     "printed.colour.silver": "Silver",
-    "checks.which.core_moved_away": "{name} core {core}: its slash does not meet the wire. Move one back, or erase the slash and draw it again."
+    "checks.which.core_moved_away": "{name} core {core}: its slash does not meet the wire. Move one back, or erase the slash and draw it again.",
+    "checks.kind.box_other_branch": "Location box inside a box of another branch",
+    "checks.which.inner_is_drawn_inside_outer_which_is_not_above_it": "{inner} is drawn inside {outer}, which is not above it",
+    "checks.which.part_order_qty_order_is_for_own_which_the_bom_lists_with_at_now_it_does_not_count_there": "{part}: Order qty {order} is for {own}, which the BOM lists with {at} now; it does not count there",
+    "reports.bom_setup.roll_up": "Roll up to level",
+    "reports.bom_setup.every_location": "Every location",
+    "reports.bom_setup.level_n_as": "Level {n}, as {example}",
+    "reports.bom_setup.level_n": "Level {n}"
   },
   "de": {
     "checks.kind.slash_misses_core": "Kabelstrich trifft eine gezeigte Ader nicht",
@@ -579,7 +586,14 @@
     "printed.colour.gold": "Gold",
     "printed.colour.turquoise": "Türkis",
     "printed.colour.silver": "Silber",
-    "checks.which.core_moved_away": "{name} Ader {core}: ihr Kabelstrich trifft den Draht nicht. Eines von beiden zurückverschieben oder den Kabelstrich löschen und neu zeichnen."
+    "checks.which.core_moved_away": "{name} Ader {core}: ihr Kabelstrich trifft den Draht nicht. Eines von beiden zurückverschieben oder den Kabelstrich löschen und neu zeichnen.",
+    "checks.kind.box_other_branch": "Einbauort-Rahmen in einem Rahmen eines anderen Zweigs",
+    "checks.which.inner_is_drawn_inside_outer_which_is_not_above_it": "{inner} ist in {outer} gezeichnet, das nicht darüber liegt",
+    "checks.which.part_order_qty_order_is_for_own_which_the_bom_lists_with_at_now_it_does_not_count_there": "{part}: Bestellmenge {order} gilt für {own}, das die Stückliste jetzt unter {at} führt; dort zählt sie nicht",
+    "reports.bom_setup.roll_up": "Zusammenfassen auf Ebene",
+    "reports.bom_setup.every_location": "Jeder Einbauort",
+    "reports.bom_setup.level_n_as": "Ebene {n}, wie {example}",
+    "reports.bom_setup.level_n": "Ebene {n}"
   },
   "fr": {
     "checks.kind.slash_misses_core": "Le trait de câble ne touche pas un conducteur qu'il montre",
@@ -870,6 +884,13 @@
     "printed.colour.gold": "Or",
     "printed.colour.turquoise": "Turquoise",
     "printed.colour.silver": "Argent",
-    "checks.which.core_moved_away": "{name} conducteur {core} : son trait de câble ne touche pas le fil. Remettez l'un des deux en place, ou effacez le trait et dessinez-le à nouveau."
+    "checks.which.core_moved_away": "{name} conducteur {core} : son trait de câble ne touche pas le fil. Remettez l'un des deux en place, ou effacez le trait et dessinez-le à nouveau.",
+    "checks.kind.box_other_branch": "Cadre d'emplacement dans un cadre d'une autre branche",
+    "checks.which.inner_is_drawn_inside_outer_which_is_not_above_it": "{inner} est dessiné dans {outer}, qui n'est pas au-dessus de lui",
+    "checks.which.part_order_qty_order_is_for_own_which_the_bom_lists_with_at_now_it_does_not_count_there": "{part} : la qté à commander {order} vaut pour {own}, que la nomenclature liste maintenant avec {at} ; elle n'y compte pas",
+    "reports.bom_setup.roll_up": "Regrouper au niveau",
+    "reports.bom_setup.every_location": "Chaque emplacement",
+    "reports.bom_setup.level_n_as": "Niveau {n}, comme {example}",
+    "reports.bom_setup.level_n": "Niveau {n}"
   }
 }

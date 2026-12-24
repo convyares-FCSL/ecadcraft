@@ -61,6 +61,19 @@ top down, `+SITE+ROOM+CP1`. That is what is shown everywhere.
 
 Moving an entry, and removing one with what is under it, are typed for now (see [Command window](#command-window)).
 
+### A location holds what is under it
+
+- **Panels:** an [enclosure](panel-layout.md) holds the devices in its location and in the locations under it, so a device in
+  `+CP1+DOOR` is placed on `+CP1`'s panel and counts in its heat. A location under it with an enclosure of its own,
+  `+CP1+JB1`, keeps its own devices.
+- **The Devices panel**, grouped by location or function, lists each one in the one above it, in the order of the tree, with how many
+  devices are in it and under it. Folding one folds what is under it. The Devices and Terminal strips tables, grouped by either, do the
+  same.
+- **A search** for a whole location or function (`+SITE+ROOM`) finds the devices that have it and those under it. **Show devices** on
+  an entry in Structure is that search.
+- **The BOM** by location has a block for each location, in the order of the tree, or one for each room or site: **Roll up to level**
+  ([Reports](reports.md#rolled-up-to-a-level)).
+
 ## The project's list
 
 **Devices ▸ Structure** shows the two trees side by side, **Locations** and **Functions**, each entry followed by
@@ -86,7 +99,7 @@ The ribbon acts on the list you last clicked in.
 - Each list has its own search (**Find a location**, **Find a function**): it keeps the entries whose code or
   description holds what you type.
 - Right-click an entry for **Make default** (the project's default), **Merge into…**, **Show devices** (Devices,
-  searched for that code: a whole `+CP1` or `=F1` in the Devices search finds the devices that have it) and
+  searched for that entry: the devices that have it or one under it) and
   **Remove** (greyed, with why, while it is used).
 
 ## Location boxes and function boxes
@@ -143,6 +156,7 @@ only devices that took it from a proposal are offered the new one.
 | Devices without a location / without a function | Counts |
 | Location box outline crosses itself | The outline is not a simple shape |
 | Location boxes overlap without nesting | Two boxes overlap partly |
+| Location box inside a box of another branch | A box of `+R2+CP4` is drawn inside one of `+R1`, which is not above it: the cabinet is listed in another room than it is drawn in. Move the location, or draw the box where it belongs. One row a box; nothing is said of locations that have none above or under them, such as a `+FIELD` box in a `+CP1` box |
 
 ## Command window
 
@@ -176,4 +190,3 @@ designationremove {"aspect": "location", "code": "+R1", "children": true}
 
 - **Function and location box** and **Device or PLC outline** are greyed in the Location group: not
   available yet.
-- **Show devices** in a list entry's menu is not available yet.

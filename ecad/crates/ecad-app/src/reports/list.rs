@@ -298,13 +298,20 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         p.source.orders = orders;
         p.source.writable = writable;
         let order_col = p.source.order_col;
+        // A designation of several levels is read to its end, the level that tells two apart.
+        let location_col = named(ecad_electrical::defaults::bom::PageColumn::Location.heading());
+        let longest = |i: usize| table.rows.iter().filter_map(|r| r.get(i)).map(|c| c.text.chars().count()).max().unwrap_or(0);
         // A column whose field the project renamed is headed by that name (Settings ▸ Checks).
         p.source.cols = table
             .headers
             .iter()
             .enumerate()
             .map(|(i, h)| {
-                let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(widths.get(i).copied().unwrap_or(140.0)) };
+                let mut wide: f32 = widths.get(i).copied().unwrap_or(140.0);
+                if Some(i) == location_col {
+                    wide = wide.max((longest(i) as f32 * 9.0 + 2.0 * space::M).min(320.0));
+                }
+                let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(wide) };
                 let title: std::borrow::Cow<'static, str> = if table.named(i) { table.heading(i).to_string().into() } else { (*h).into() };
                 if Some(i) == order_col { Column::pick(i as u16, title, w).retyped() } else { Column::read(i as u16, title, w) }
             })

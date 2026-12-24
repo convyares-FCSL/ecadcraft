@@ -1,6 +1,6 @@
 //! The panel layout's Checks rows, worked out from scratch for every enclosure: rails too full or with
 //! footprints overlapping, trunking fill over its limit or with no data, anything off its face,
-//! footprints overlapping each other or a run, a footprint whose device has another location, a placed
+//! footprints overlapping each other or a run, a footprint whose device is in another enclosure or in none, a placed
 //! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
 //! enclosure, dimensions that lost an end, busbars whose device left their rail, notes a page has no room for,
 //! loose parts that carry the part number of something drawn (counted twice on the BOM), and drawings
@@ -439,7 +439,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                     .with("h", Fill::number(size.size.height.0)),
             );
         }
-        if doc.devices().contains_key(&f.device) && crate::locations::location_id(doc, f.device) != Some(enc.location) {
+        if doc.devices().contains_key(&f.device) && crate::panel::enclosure_of(doc, f.device) != Some(e) {
             let other = crate::locations::location_id(doc, f.device)
                 .and_then(|l| doc.project().location_designation(l))
                 .map_or(Fill::own(Fill::Word("no location")), Fill::own);
