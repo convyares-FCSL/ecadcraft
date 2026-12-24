@@ -36,11 +36,11 @@ standard's placeholder size with `size?`, and while the page has one a line unde
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
 
-A device's **tag** stands inside its footprint, with its manufacturer part number under it, both at the size set for them,
-never squeezed. Where only the tag fits, the part number is left out. A tag that does not fit, as on a
-narrow circuit breaker or terminal strip, stands beside the device with a **leader line** to it. Several in a row are
+A device's **tag** stands inside its footprint at the size set for it, never squeezed. Its part number is on the
+BOM, not on the panel. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
+device with a **leader line** to it. Several in a row are
 spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
-device or a text; they keep their part numbers while there is room for all of them. A trunking run's size and a rail's
+device or a text. A trunking run's size and a rail's
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 

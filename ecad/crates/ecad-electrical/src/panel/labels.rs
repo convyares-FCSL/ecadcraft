@@ -4,7 +4,7 @@
 //! # Semantics
 //! - What is named and stands in one row is labelled together: the labels spread along one line above the row, else below
 //!   it, else half above and half below, each as near its own as the others allow.
-//! - A label may come in several forms, the fullest first (a tag with its part number, the tag alone). A row takes the
+//! - A label may come in several forms, the fullest first (a tag over `size?`, the tag alone). A row takes the
 //!   fullest that fits it neatly.
 //! - No label overlaps a device, a text or another label; no leader runs through one, or crosses another leader (the
 //!   notes' own test, [`crate::panel::notes`]). Labels keep off rails, trunking and other lines while there is room.
