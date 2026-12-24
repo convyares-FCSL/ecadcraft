@@ -103,7 +103,7 @@ impl Default for TextStyle {
     fn default() -> Self {
         TextStyle {
             name: super::entity::standard(),
-            font: crate::fonts::BUILTIN_FONT.into(),
+            font: crate::own::text::BUILTIN_FONT.into(),
             height: 0.0,
             width_factor: 1.0,
             oblique: 0.0,

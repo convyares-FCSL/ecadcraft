@@ -11,6 +11,7 @@ use super::doc::{self, EntityKind as Kind, Prim, color};
 use super::geom::{self, Mat3, PolyVertex, Vec2, Vec3};
 use super::grips::{self, GripAction, GripMode};
 use super::snap::{self, Look, SnapCurve, SnapHit, mode};
+use super::text as own_text;
 use crate::doc as old;
 use cadcraft_engine::{geom as old_geom, grips as old_grips, snap as old_snap};
 
@@ -419,6 +420,99 @@ pub fn grip_differences(d: &old::Drawing) -> Vec<String> {
                     same(format!("{m:?} {to:?}"), format!("{theirs:?}"), format!("{:?}", grips::mode_matrix(m, grip, to)));
                 }
             }
+        }
+    }
+    out
+}
+
+/// The faces the program gave CADCraft, for ours.
+pub fn carried_faces() -> Vec<own_text::OwnFace> {
+    let own = |f: &crate::fonts::ttf::EmbeddedFace| own_text::OwnFace { family: f.family, style: f.style, bytes: f.bytes };
+    crate::fonts::ttf::embedder_faces().iter().map(own).collect()
+}
+
+/// Let CADCraft look for a character a text's font lacks in the fonts ours looks in, best first. By itself it takes an
+/// East Asian font first, even for a Latin letter; ours does not, on purpose.
+pub fn same_stand_ins() {
+    cadcraft_engine::fonts::ttf::set_fallback_fonts(&own_text::STAND_INS.join(","));
+}
+
+/// The strokes of `b` in the order of `a`'s: ours puts underlines last, and the order of strokes in one colour shows nothing.
+fn in_order_of(a: &[Vec<Vec2>], mut b: Vec<Vec<Vec2>>, near: f64) -> Vec<Vec<Vec2>> {
+    let mut out = Vec::new();
+    for s in a {
+        let same = |t: &Vec<Vec2>| t.len() == s.len() && t.iter().zip(s).all(|(p, q)| p.dist(*q) <= near);
+        if let Some(i) = b.iter().position(same) {
+            out.push(b.remove(i));
+        }
+    }
+    out.extend(b);
+    out
+}
+
+/// How two lists of outlines or strokes differ.
+fn far_apart(a: &[Vec<Vec2>], b: &[Vec<Vec2>], near: f64) -> Option<String> {
+    if a.len() != b.len() {
+        return Some(format!("{} pieces, ours {}", a.len(), b.len()));
+    }
+    let apart = |(a, b): (&Vec<Vec2>, &Vec<Vec2>)| a.len() != b.len() || a.iter().zip(b).any(|(p, q)| p.dist(*q) > near);
+    let i = a.iter().zip(b).position(apart)?;
+    Some(format!("piece {i}: {:?}, ours {:?}", a.get(i), b.get(i)))
+}
+
+/// Where the texts of `d`, those in blocks too, are drawn differently: their strokes, outlines, box and width, the start
+/// of their baseline, and what a file that keeps text as text is told they say. `near` is how far apart two points may
+/// be, as a part of the text's height: a font's own units are scaled at another moment.
+pub fn text_differences(d: &old::Drawing, fonts: &own_text::Fonts, near: f64) -> Vec<String> {
+    use cadcraft_engine::{fonts as old_fonts, render as old_render};
+    let (ours, mut out) = drawing(d);
+    let points = |lines: &[Vec<old_geom::Vec2>]| lines.iter().map(|l| l.iter().map(|p| v2(*p)).collect()).collect::<Vec<Vec<Vec2>>>();
+    for e in d.model.iter().chain(d.blocks.values().flat_map(|b| b.entities.iter())) {
+        let old::EntityKind::Text(t) = &e.kind else { continue };
+        let (theirs, bounds) = old_render::place_text_entity(d, t, &t.value);
+        let own = own_text::place(fonts, &ours, &text(t));
+        let near = near * t.height.abs().max(own.height) * own.width_factor.abs().max(1.0);
+        let mut differs = |what: &str, how: String| out.push(format!("text {:?} in {}, {what}: CADCraft {how}", t.value, t.style));
+        let strokes = points(&theirs.strokes);
+        if let Some(how) = far_apart(&strokes, &in_order_of(&strokes, own.shaped.strokes.clone(), near), near) {
+            differs("strokes", how);
+        }
+        // CADCraft keeps a place for a character that draws nothing; ours has none.
+        let drawn: Vec<_> = theirs.glyphs.iter().flatten().map(|o| o.iter().map(|p| v2(*p)).collect()).collect();
+        let own_drawn: Vec<_> = own.shaped.glyphs.iter().flat_map(own_text::PlacedGlyph::outlines).collect();
+        if let Some(how) = far_apart(&drawn, &own_drawn, near) {
+            differs("outlines", how);
+        }
+        let (theirs_say, ours_say): (String, String) =
+            (theirs.text.iter().map(|g| g.ch).filter(|c| !c.is_whitespace()).collect(), own.shaped.glyphs.iter().map(|g| g.says.as_str()).collect());
+        if theirs_say != ours_say {
+            differs("words", format!("{theirs_say:?}, ours {ours_say:?}"));
+        }
+        if (theirs.width - own.shaped.width).abs() > near {
+            differs("width", format!("{}, ours {}", theirs.width, own.shaped.width));
+        }
+        if v2(bounds.min).dist(own.bounds.min) > near || v2(bounds.max).dist(own.bounds.max) > near {
+            differs("box", format!("{bounds:?}, ours {:?}", own.bounds));
+        }
+        let style = d.text_style(&t.style).cloned().unwrap_or_default();
+        let font = old_fonts::TextFont::resolve(&style.font);
+        let fitted = old_render::fitted_text_entity(d, t, &t.value);
+        if [(fitted.height, own.height), (fitted.width_factor, own.width_factor), (fitted.rotation, own.rotation)]
+            .iter()
+            .any(|(a, b)| (a - b).abs() > 1e-9)
+        {
+            differs(
+                "fit",
+                format!("{} {} {}, ours {} {} {}", fitted.height, fitted.width_factor, fitted.rotation, own.height, own.width_factor, own.rotation),
+            );
+        }
+        let flat = old_fonts::text_width(&font, &t.value, t.height, t.width_factor);
+        let own_font = ours.text_style(&t.style).and_then(|s| fonts.find(&s.font));
+        let own_flat = own_text::width(fonts, own_font.as_ref(), &t.value, t.height, t.width_factor);
+        // Of a line in two directions CADCraft measures less than it draws; ours measures what it draws.
+        let measured_as_drawn = (flat * fitted.height / t.height * fitted.width_factor / t.width_factor - theirs.width).abs() <= near;
+        if t.height > 0.0 && measured_as_drawn && (flat - own_flat).abs() > near {
+            differs("measured width", format!("{flat}, ours {own_flat}"));
         }
     }
     out
