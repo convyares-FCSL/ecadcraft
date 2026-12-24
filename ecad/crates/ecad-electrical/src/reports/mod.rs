@@ -221,7 +221,7 @@ impl Entry {
     pub fn is_item(&self) -> bool {
         !matches!(self.owner, Owner::Device(_))
     }
-    /// Its grouping key. Drawn runs and enclosures with no part number group by their description
+    /// Its grouping key. Drawn runs and enclosures with no part number group by their manufacturer and description
     /// (`DIN rail TS35 × 7.5`), so their lengths still add up; any other entry with none is alone.
     fn part_key(&self) -> PartKey {
         let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
@@ -232,7 +232,7 @@ impl Entry {
         };
         match (&self.part_number, self.owner) {
             (Some(_), _) => PartKey(low(&self.maker), low(&self.part_number), low(&self.description), None, counts),
-            (None, Owner::Enclosure(_) | Owner::PanelItem(_)) => PartKey(String::new(), String::new(), low(&self.description), None, counts),
+            (None, Owner::Enclosure(_) | Owner::PanelItem(_)) => PartKey(low(&self.maker), String::new(), low(&self.description), None, counts),
             (None, _) => PartKey(String::new(), String::new(), low(&self.description), Some((self.owner, self.line)), counts),
         }
     }

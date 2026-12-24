@@ -801,3 +801,18 @@ fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
     let qty = |accessory: &str| rows.iter().filter(|r| r.accessory == Some(accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>();
     assert_eq!((qty("end_stop"), qty("marker"), qty("jumper")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
 }
+
+/// Two rails of two manufacturers, with no part number yet, are two things to buy: neither is added to the other's row.
+#[test]
+fn rails_of_two_makers_are_two_rows() {
+    let mut h = H::new(0xb0_1006);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1"})).unwrap();
+    for (y, length, maker) in [(100, 300, "Acme"), (200, 200, "Bolt"), (300, 100, "Acme")] {
+        h.run("rail", json!({"location": "+CP1", "from": [20, y], "length": length, "maker": maker})).unwrap();
+    }
+    let rows = h.cfg(|p| p.reports().bom_with(Group::Location, false));
+    let mut rails: Vec<_> = rows.iter().filter(|r| r.metres).map(|r| (r.maker.as_deref().unwrap_or("?"), r.qty.to_string())).collect();
+    rails.sort();
+    assert_eq!(rails, [("Acme", "0.4".to_string()), ("Bolt", "0.2".to_string())]);
+}
