@@ -103,14 +103,12 @@ A project opens read-only, with the reason, when:
 - no writer lock can be taken at all (for example the folder cannot be written); this is not
   reported as another session;
 - the file itself cannot be written (a read-only file, or one you may not change);
-- the file is damaged: it is kept exactly as it is. ECAD checks the file as it opens it, and goes on to check its whole
-  history in the background, so on a large project this can be said some seconds after the project is shown;
+- the file is damaged: it is kept exactly as it is ([A damaged file](#a-damaged-file));
 - it holds words this build does not know;
   the message names the word, the setting and where it is.
 
 On a read-only project edits still work in memory. Save asks for another file name, so Save As
-keeps your work in a new file and leaves the original untouched. When it is the history of the file that is damaged, the new
-file holds the drawing as it is, without the history, branches and named versions.
+keeps your work in a new file and leaves the original untouched.
 
 A project does not open at all, and the file is kept as it is, when:
 
@@ -118,10 +116,27 @@ A project does not open at all, and the file is kept as it is, when:
   the message says which it is ("it was saved by an older ECAD in file version 12, and this ECAD opens only file
   version 13"). Open it with the ECAD that saved it
   ([File format](../reference/file-format.md));
-- the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
-  If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
-  branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or
-  saved: keep a backup copy of your projects.
+- it is so damaged that nothing of the project in it can be read. Open a copy of it: from a backup, or from OneDrive's
+  version history if its folder is in OneDrive. ECAD makes no backups of its own, so keep a copy of your projects.
+
+### A damaged file
+
+A file can lose a part, for example to a bad disk sector. ECAD then opens it read-only at the newest state it can prove, and
+says which one that is:
+
+> Opened read-only: the file is damaged and is kept as it is; this is the project as it was on (date and time), without
+> the 3 changes after it. Save As makes a sound new file from it.
+
+- Often nothing is missing, and the sentence says **with every change that was saved**.
+- When the file no longer says how many changes there were, the sentence says that this is not known.
+- When the branch you had open cannot be read, another one is shown, and the sentence names it.
+- When the kept drawing of an underlay is lost, the sentence names its page. The new file is made without that underlay.
+- **Save As** first, then compare the new file with your last print or backup. The damaged file is never changed.
+- The new file has the history, branches and named versions when all of them can be read. Otherwise it holds the drawing
+  alone, and the command line says so.
+
+ECAD checks the drawing as it opens the file, and the whole history in the background after that, so on a large project damage
+to the history is said some seconds after the project is shown.
 
 ## Where to keep projects
 

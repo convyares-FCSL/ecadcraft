@@ -144,7 +144,7 @@ impl From<BindingError> for ProjectFileError {
                     F::NoFile => Self::NotFound(message),
                     F::Store(s) | F::Project(O::Store(s)) => Self::of_store(s, message),
                     F::Project(O::OtherVersion { .. } | O::Unsupported(_)) => Self::OtherVersion(message),
-                    F::Project(O::Damaged(_)) => Self::Damaged(message),
+                    F::Project(O::Damaged(_) | O::NothingSound(_)) => Self::Damaged(message),
                 },
                 D::TargetLocked { .. } | D::HeldSince(_) => Self::Locked(message),
                 D::Unconfirmed(_) => Self::Unconfirmed(message),

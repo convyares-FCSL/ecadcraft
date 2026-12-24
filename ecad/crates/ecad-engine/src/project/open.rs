@@ -301,7 +301,17 @@ impl Project {
             ecad_file::binding::Binding::open_read_only(&path, seed, &writer())
         } else {
             ecad_file::binding::Binding::open(&path, seed, &writer())
-        }?;
+        }
+        .map_err(|e| {
+            // Work that never reached a file that is lost is still in the journal beside it.
+            let beside = ecad_file::journal::beside(std::path::Path::new(&path));
+            match E::from(e) {
+                E::Damaged(m) if ecad_store::disk::is_file(&beside) => {
+                    E::Damaged(format!("{m}. The changes not yet in it are kept in {}: leave that file where it is", beside.display()))
+                }
+                e => e,
+            }
+        })?;
         let mut ledger = o.ledger;
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
@@ -313,7 +323,8 @@ impl Project {
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
         let baseline = ledger.head();
         let mut summary = vec![format!("Opened {path} at transaction {}.", ledger.head())];
-        if o.report.damage.is_some() || o.report.repaired {
+        let damaged = o.report.damaged_sentence(|t| crate::history::full_time(Some(t)));
+        if damaged.is_none() && (o.report.damage.is_some() || o.report.repaired) {
             summary.push(o.report.describe());
         }
         if let Some(r) = &o.reclaimed_lock {
@@ -321,7 +332,9 @@ impl Project {
                 "A lock left by a session that ended without closing the project ({r}) was reclaimed; nothing else is editing the file."
             ));
         }
-        if let Some(r) = o.binding.status().read_only {
+        if let Some(said) = damaged {
+            summary.push(said);
+        } else if let Some(r) = o.binding.status().read_only {
             summary.push(format!("Opened read-only: {r}. Save As can save a copy."));
         }
         // Cable views remembered by this user; IDs not at the head are ignored.

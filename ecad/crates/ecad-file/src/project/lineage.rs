@@ -201,9 +201,18 @@ pub(super) fn nearest_snapshot(r: &Reader, branch: BranchId, seq: u64) -> Result
 /// Missing or damaged rows or chunks, and replay failures.
 pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(Document, HighWater), FileError> {
     let line = lineage.get(i).ok_or(FileError::LineageIndex)?;
-    let (mut doc, mut high, from, prev) = match nearest_snapshot(r, line.branch, seq)? {
-        Some(v) => {
-            let (doc, meta) = load_snapshot(r, &v)?;
+    // One that does not load is passed over for the one before it: the steps in between give the same state.
+    let mut nearest = nearest_snapshot(r, line.branch, seq)?.map(|v| (load_snapshot(r, &v), v));
+    while let Some((Err(_), v)) = &nearest {
+        let Some(before) = v.point.seq.checked_sub(1) else {
+            nearest = None;
+            break;
+        };
+        nearest = nearest_snapshot(r, line.branch, before)?.map(|v| (load_snapshot(r, &v), v));
+    }
+    let (mut doc, mut high, from, prev) = match nearest {
+        Some((loaded, v)) => {
+            let (doc, meta) = loaded?;
             // A snapshot without cached marks has them counted from the history.
             let high = match meta {
                 Some(m) => m.tag_high,

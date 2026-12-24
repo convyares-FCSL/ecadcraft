@@ -74,3 +74,23 @@ fn a_view_stays_good_while_another_thread_writes() {
         }
     });
 }
+
+/// A read that failed makes the engine refuse the handle, and the file is opened again. Reading it does not write it
+/// then either: it may be a damaged file, which is kept as it is.
+#[cfg(unix)]
+#[test]
+fn a_file_opened_again_after_a_failed_read_is_not_written() {
+    let (_dir, path) = temp("failed-read");
+    put(&Database::create(&path).unwrap(), "a", "1");
+    let whole = std::fs::read(&path).unwrap();
+    let db = Database::open(&path, true).unwrap();
+    std::fs::write(&path, &whole[..4096]).unwrap();
+    assert!(db.read().is_err() || db.read().unwrap().open_table(T).is_err(), "the page is not there");
+    std::fs::write(&path, &whole).unwrap();
+    let r = db.read().unwrap();
+    assert!(r.open_table(T).unwrap().get("a").unwrap().is_some(), "opened again");
+    drop(r);
+    assert!(std::fs::read(&path).unwrap() == whole, "not a byte changed");
+    put(&db, "b", "2");
+    assert!(db.read().unwrap().open_table(T).unwrap().get("b").unwrap().is_some(), "and it can still be written");
+}
