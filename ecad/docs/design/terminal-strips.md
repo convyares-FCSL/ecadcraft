@@ -15,8 +15,40 @@ Why: a strip is bought, listed and numbered like any device, and its blocks are 
 circuits are, on many pages. The device model already gives one tag, many symbols on many pages, and
 references between them. A separate object would have needed its own copies of all of that.
 
-The strip's typed data (`TerminalStrip` in `ecad-model`) holds only what needs a type: the rating of
-each fuse position. Everything else about a strip is an ordinary property or is derived.
+The strip's typed data (`TerminalStrip` in `ecad-model`) is what is on its rail, in order, and the jumper bars over it.
+
+## What is on the rail: one list of items
+
+`TerminalStrip.items` is one ordered list. **Its order is the order on the rail.** Each **item** is one thing a technician
+clips onto the rail, with an id of its own that never changes, and it says what it is (`ItemKind`):
+
+| Item | What it holds |
+|---|---|
+| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; its own numbering, when it differs from the strip's; its levels' own labels |
+| **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added) |
+
+- An accessory is where it is in the list. "After 4" is what a person says for "the next thing on the rail after 4"; it is
+  read from the order and stored nowhere. Erasing terminal block 4 leaves the partition on the rail, now after 3.
+- A **marker** is a mark on its terminal block, not an item: it clips onto the block and takes no place on the rail.
+- **So many per strip** stays a part line, not an item: marker cards (`marker_card`), the length bars are cut from
+  (`bar_length`), and what each kind of accessory and each terminal type is bought as (`parts`, `terminal_parts`). Nobody
+  puts those at a place on the rail.
+- What a terminal block does to its wires is stated in its function, never worked out from the strip's main part or from a
+  label.
+
+**Drawn, spare, named.** A terminal block is in the list when it is drawn, when the strip offers it and nothing draws it yet
+(a **spare**), or when a jumper bar joins it. Placing the symbol of a spare position takes the item that is there, with what it holds.
+
+**Connection points stay the strip's**, and each says which terminal block (its label) and which level and clamp (its key)
+it is. The item does not list them again: the same fact in two places would have to be kept equal by every edit, undo and merge.
+
+**Kept in step.** Every edit and every merge ends with one pass (`terminal_strips/items.rs`) that makes the list agree with
+the drawing in the same transaction: a relabelled block keeps its item, a new one is put at its place in label order, and an
+erased one leaves the list. So one undo undoes both.
+
+**Merging two branches** goes item by item, by id. Changes to different items, or to different fields of one, both stay; items
+added on both branches are both kept. Two terminal blocks that end up with one label become one item, and the Checks list
+shows the level drawn twice. Two new jumper bars with one number are both kept, the other branch's with the next number.
 
 ## Positions and levels
 
@@ -42,15 +74,15 @@ bars, spare positions and the BOM all work by position. Keeping the position lab
 work per position unchanged; the label a person sees is derived. Why the dot in the key: it lets
 `ecad-model` tell a level from a plain point without knowing the catalogue.
 
-The **shown label** of a level is the strip's own label for it (`TerminalStrip.level_labels`, by position and level) when set, else
+The **shown label** of a level is the terminal block's own label for it (`TerminalBlock.levels`) when set, else
 the position for a one-level type, else position + separator + level name (`1.L`). The separator and
 level names are registry defaults, resolved strip → project → built-in, so a house style can rename
 levels without touching any jumper bar (levels are stored as numbers).
 
 ## Terminal block types are catalogue code, not defaults
 
-A position's type comes from the starter of the symbols that draw it; spare positions get theirs from
-the strip's offer. The catalogue (`terminal_strips/terminal_blocks.rs`) holds what a part **is**: its
+A terminal block's type is stored on its item: the one its symbols draw, and for a spare position the one the
+strip's offer gives it. The catalogue (`terminal_strips/terminal_blocks.rs`) holds what a part **is**: its
 starter, offer code, levels, internal bridges, whether it breaks the net, and where the PE mark goes.
 These are facts about a physical part, so they are code, not registry entries; only names, BOM
 descriptions and the separator are defaults.
@@ -82,20 +114,21 @@ a wire bridge is cut from wire, an internal bridge comes with the block.
 A jumper bar joins positions of one strip electrically: one net and one wire number, with **no
 wire**. It is the strip's data (`TerminalStrip.jumper_bars`, by number), typed:
 
-- Its positions are items: one end (`7`) or a range of two ends (`1-4`: every position from 1 to 4 in plan
-  order); `7, 9, 11` is a skip bar. Each end is a position label with an optional level and clamp, stored as
-  fields, never as text to split.
-- An endpoint may name a level (`4.2`); a range whose two ends share a position joins levels of that
-  position (`1.1-1.3`, a cross-level bar); any other range joins one level across positions
-  (`1.2-8.2`). A level range joins every level between its ends; to join only some levels of a position, name
-  each (`2.2, 2.5`: the + level of both decks of a two-deck sensor terminal, not the levels between).
+- It lists every end it joins (`JumperBar.ends`): the item's id, a level and a clamp. Renumbering, relabelling and moving
+  terminal blocks never touch it. It joins what it lists and nothing else: a terminal block drawn later between two joined ones
+  is not joined until the bar is extended.
+- People read and type it as text, worked out from the order on the rail: `1-4` is a run, `7, 9, 11` a skip bar, `1.2-8.2`
+  a run on level 2, `1.1-1.3` a run of levels of one block (a cross-level bar). To join only some levels of a block, name each
+  (`2.2, 2.5`: the + level of both decks of a two-deck sensor terminal block, not the levels between).
+- Typing a position the strip does not have yet puts an undrawn terminal block in the list for the bar to join; the Checks list
+  says the strip lacks it until it is drawn.
 - A bar may have its own part (a red bar for 24 V, a blue one for 0 V); each field it leaves blank takes the
   strip's jumper part's, then the project's (`PartLine::over`).
 - `<n>` is given when the bar is made (highest + 1 on the strip) and is never reused while the bar
   exists, so it names the bar in selection, MCP and merges.
 
 `ecad-model`'s connectivity reads the bars (catalogue-free) and joins the connection points they
-name. A malformed bar (a backwards range, a range of one end, levels that differ across positions) is refused
+list. A bar that names an item the strip does not have, or lists one end twice, is refused
 when the file is read and when an edit is committed. A jumper bar edit touches the nets
 of every block in the bar before and after, so the wire numbering pass merges or splits wire numbers
 in the same transaction, and one undo undoes the bar and its numbers.
@@ -134,9 +167,8 @@ then the built-in default.
 
 ## Accessories are placed, never inferred
 
-End stops, end plates, partitions, strip labels and markers are the strip's data naming where they
-sit (`TerminalStrip.accessories`: the start, the end, the gap after a position label, and the positions with a
-marker). Nothing is placed by a rule:
+End stops, end plates, partitions and strip labels are items of the strip; a marker is on its terminal block. Nothing is
+placed by a rule:
 the designer decides, and the plan, the BOM and the strip pages read what they placed. Missing part
 data and odd placements are Checks rows; nothing is refused because of a check.
 
