@@ -105,7 +105,10 @@ impl Frame {
     fn world_xz(&self, face: Face, at: [f64; 2]) -> [f64; 2] {
         match face {
             Face::Plate => at,
-            Face::Door => [at[0] - (self.door[0] - self.plate[0]) / 2.0, at[1] - (self.door[1] - self.plate[1]) / 2.0],
+            Face::Door => {
+                let o = door_offset(self.plate, self.door);
+                [at[0] - o[0], at[1] - o[1]]
+            }
         }
     }
 
@@ -121,6 +124,24 @@ impl Frame {
     fn outside(&self) -> ([f64; 2], [f64; 2]) {
         let lo = [-(self.size[0] - self.plate[0]) / 2.0, -(self.size[1] - self.plate[1]) / 2.0];
         ([lo[0], lo[1]], [lo[0] + self.size[0], lo[1] + self.size[1]])
+    }
+}
+
+/// How far the door's corner is from the plate's, in x and y: both are centred on the enclosure's front.
+fn door_offset(plate: [f64; 2], door: [f64; 2]) -> [f64; 2] {
+    [(door[0] - plate[0]) / 2.0, (door[1] - plate[1]) / 2.0]
+}
+
+/// The centre of `b` in the millimetres of `face`, on a panel with this plate and door: where a device's box stands
+/// in 3D, given as the exchange gives a placement.
+pub fn centre_on(face: Face, b: &Block, plate: [f64; 2], door: [f64; 2]) -> [f64; 2] {
+    let c = [(b.min[0] + b.max[0]) / 2.0, (b.min[2] + b.max[2]) / 2.0];
+    match face {
+        Face::Plate => c,
+        Face::Door => {
+            let o = door_offset(plate, door);
+            [c[0] + o[0], c[1] + o[1]]
+        }
     }
 }
 

@@ -34,6 +34,7 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
             enclosure: ecad_model::EnclosureId(1),
             sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: None },
             views: vec![MapView { name: "Plate".parse().unwrap(), looks_at: LooksAt::Plate, devices: Vec::new(), scale: Some(0.2) }],
+            devices: Vec::new(),
         }),
         at: Pt::new(10.0, 10.0),
         scale: 0.5,

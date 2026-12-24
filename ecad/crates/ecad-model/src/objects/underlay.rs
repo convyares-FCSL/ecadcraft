@@ -11,6 +11,8 @@
 //! - A [`DrawingMap`] comes with one sheet's DXF: for each view on the sheet, each device's outline in sheet
 //!   millimetres. It names the enclosure and the panel exchange file's fingerprint it was built from
 //!   (`built_from`). Device ids it names need not be in the project: they are a status, not an error.
+//! - A map may also say what each device was built from and how it stands in 3D ([`MapBuilt`]): its place, size and
+//!   part. Every value is optional; one that is not given is not known, never a difference.
 //! - `enclosure`, when set, is the enclosure the map names; deleting the enclosure leaves the underlay with
 //!   `enclosure: None` (it is still a drawing).
 //!
@@ -21,8 +23,9 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::document::doc::settings::ContentHash as AssetHash;
 use crate::geometry::geom::Pt;
-use crate::naming::id::{DeviceId, EnclosureId, PageId};
+use crate::naming::id::{DeviceId, EnclosureId, PageId, PanelItemId};
 use crate::naming::text::Text;
+use crate::objects::panel::{Face, MAX_MM};
 
 /// Most characters of a path an underlay keeps.
 pub const MAX_PATH: usize = 1024;
@@ -135,6 +138,53 @@ pub struct MapView {
     pub scale: Option<f64>,
 }
 
+/// Where a device sits on a face.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapPlace {
+    pub face: Face,
+    /// Its centre in face millimetres.
+    pub at: [f64; 2],
+    /// The rail it sits on, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail: Option<PanelItemId>,
+}
+
+/// A device's place, size and part as one side has them; what is not known is `None`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<MapPlace>,
+    /// Width, height and depth, before any turn on the face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<MapText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<MapText>,
+}
+
+impl MapState {
+    /// Whether every length is a finite number within ± [`MAX_MM`], and no size below 0.
+    fn is_well_formed(&self) -> bool {
+        let ok = |v: &f64| v.is_finite() && v.abs() <= MAX_MM;
+        self.place.as_ref().is_none_or(|p| p.at.iter().all(ok)) && self.size.is_none_or(|s| s.iter().all(|v| ok(v) && *v >= 0.0))
+    }
+}
+
+/// One device of the 3D model: as the panel exchange file gave it, and as it stands in 3D.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapBuilt {
+    pub id: DeviceId,
+    /// As the panel exchange file gave it.
+    pub exported: MapState,
+    /// As it stood in 3D when the drawing was made; none when it is no longer there or the program does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_3d: Option<MapState>,
+}
+
 /// Where each device's outline lies on one sheet of a drawing from another program.
 ///
 /// # Example
@@ -151,6 +201,7 @@ pub struct MapView {
 ///         devices: vec![MapDevice { id: ecad_model::DeviceId(2), tag: None, outline: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0]] }],
 ///         scale: Some(0.2),
 ///     }],
+///     devices: Vec::new(),
 /// };
 /// assert!(map.problem().is_none());
 /// assert!(map.views[0].devices[0].contains([6.0, 4.0]));
@@ -167,6 +218,9 @@ pub struct DrawingMap {
     pub enclosure: EnclosureId,
     pub sheet: MapSheet,
     pub views: Vec<MapView>,
+    /// What each device was built from and how it stands in 3D, once each; empty when the program does not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<MapBuilt>,
 }
 
 impl DrawingMap {
@@ -177,7 +231,8 @@ impl DrawingMap {
 
     /// Why it is not well formed, if it is not: too many views or devices, an outline of too few or too
     /// many points, a number that is not finite or not within ± [`MAX_SHEET_MM`], a drawing area or outline point
-    /// outside `[0, size]`, a drawing area whose corners are not in order, a device twice in a view.
+    /// outside `[0, size]`, a drawing area whose corners are not in order, a device twice in a view or in `devices`, a
+    /// place or size that is not a length on a panel.
     pub fn problem(&self) -> Option<String> {
         if self.views.len() > MAX_VIEWS {
             return Some(format!("it has more than {MAX_VIEWS} views"));
@@ -215,6 +270,18 @@ impl DrawingMap {
                 if !d.outline.iter().all(on_sheet) {
                     return Some(format!("view {n} has a point outside the sheet"));
                 }
+            }
+        }
+        if self.devices.len() > MAX_VIEW_DEVICES {
+            return Some(format!("it has more than {MAX_VIEW_DEVICES} devices"));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for d in &self.devices {
+            if !seen.insert(d.id) {
+                return Some(format!("its devices name {} twice", d.id));
+            }
+            if !d.exported.is_well_formed() || d.in_3d.as_ref().is_some_and(|s| !s.is_well_formed()) {
+                return Some(format!("device {} has a place or size that is not a number within {MAX_MM} mm", d.id));
             }
         }
         None

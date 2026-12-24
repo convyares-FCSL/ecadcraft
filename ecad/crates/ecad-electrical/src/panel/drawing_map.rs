@@ -7,15 +7,18 @@
 //! - Reading is strict: at most [`MAX_BYTES`], the exact format and version, no unknown field, every limit of
 //!   [`DrawingMap::problem`]. Every refusal is in words (`The drawing map is not one ECAD can read: view 3 has a
 //!   point outside the sheet.`), never a panic.
+//! - `devices`, when given, says what each device was built from and how it stands in 3D; what a side does not
+//!   say is left out.
 //!
 //! Excludes: the DXF itself (read by the engine) and the underlay that holds the map.
 
-use ecad_model::objects::underlay::{AssetHash, DrawingMap, LooksAt, MapDevice, MapSheet, MapText, MapView, SheetPt};
+use ecad_model::objects::panel::Face;
+use ecad_model::objects::underlay::{AssetHash, DrawingMap, LooksAt, MapBuilt, MapDevice, MapPlace, MapSheet, MapState, MapText, MapView, SheetPt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::CmdError;
-use crate::panel::exchange::{device_id, enclosure_id, id_text};
+use crate::panel::exchange::{device_id, device_text, enclosure_id, id_text, item_id, item_text};
 
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
@@ -35,6 +38,8 @@ struct FileMap {
     enclosure: String,
     sheet: MapSheet,
     views: Vec<FileView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    devices: Vec<FileBuilt>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -54,6 +59,63 @@ struct FileDevice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tag: Option<MapText>,
     outline: Vec<SheetPt>,
+}
+
+/// A device of the 3D model: as the panel exchange file gave it, and as it stands in 3D.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileBuilt {
+    id: String,
+    exported: FileState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    in_3d: Option<FileState>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    placement: Option<FilePlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    manufacturer: Option<MapText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    part_number: Option<MapText>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilePlace {
+    face: Face,
+    at: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rail: Option<String>,
+}
+
+impl FileState {
+    fn of(s: &MapState) -> FileState {
+        FileState {
+            placement: s.place.as_ref().map(|p| FilePlace { face: p.face, at: p.at, rail: p.rail.map(item_text) }),
+            size: s.size,
+            manufacturer: s.manufacturer.clone(),
+            part_number: s.part_number.clone(),
+        }
+    }
+
+    fn read(self) -> Result<MapState, CmdError> {
+        let place = match self.placement {
+            Some(p) => {
+                let rail = match p.rail {
+                    Some(r) => Some(item_id(&r).ok_or_else(|| bad(format!("`{r}` is not a rail id")))?),
+                    None => None,
+                };
+                Some(MapPlace { face: p.face, at: p.at, rail })
+            }
+            None => None,
+        };
+        Ok(MapState { place, size: self.size, manufacturer: self.manufacturer, part_number: self.part_number })
+    }
 }
 
 fn bad(why: impl std::fmt::Display) -> CmdError {
@@ -101,7 +163,12 @@ pub fn read(bytes: &[u8]) -> Result<DrawingMap, CmdError> {
         }
         views.push(MapView { name: v.name, looks_at: v.looks_at, devices, scale: v.scale });
     }
-    let map = DrawingMap { made_by: f.made_by, built_from, enclosure, sheet: f.sheet, views };
+    let mut built = Vec::with_capacity(f.devices.len());
+    for d in f.devices {
+        let id = device_id(&d.id).ok_or_else(|| bad(format!("its devices name `{}`, which is not a device id", d.id)))?;
+        built.push(MapBuilt { id, exported: d.exported.read()?, in_3d: d.in_3d.map(FileState::read).transpose()? });
+    }
+    let map = DrawingMap { made_by: f.made_by, built_from, enclosure, sheet: f.sheet, views, devices: built };
     if let Some(why) = map.problem() {
         return Err(bad(why));
     }
@@ -133,6 +200,11 @@ pub fn text(map: &DrawingMap) -> Result<String, CmdError> {
                     .collect(),
                 scale: v.scale,
             })
+            .collect(),
+        devices: map
+            .devices
+            .iter()
+            .map(|d| FileBuilt { id: device_text(d.id), exported: FileState::of(&d.exported), in_3d: d.in_3d.as_ref().map(FileState::of) })
             .collect(),
     };
     serde_json::to_string_pretty(&f).map_err(|e| CmdError::refused(format!("The drawing map could not be written: {e}.")))

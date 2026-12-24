@@ -1142,6 +1142,7 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
     use ecad_model::objects::underlay::*;
     let doc = f.ledger.document();
     let e = *doc.enclosures().keys().next().expect("the panel's enclosure");
+    let rail = *doc.panel_items().iter().find(|(_, i)| i.is_rail()).expect("the panel's rail").0;
     let hash = AssetHash(ecad_file::schema::asset_hash(DXF));
     f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: DXF.into() });
     let map = DrawingMap {
@@ -1158,6 +1159,21 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
                 outline: vec![[20.0, 20.0], [65.0, 20.0], [65.0, 110.0], [20.0, 110.0]],
             }],
             scale: Some(0.2),
+        }],
+        devices: vec![MapBuilt {
+            id: f.c1,
+            exported: MapState {
+                place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [62.5, 600.0], rail: Some(rail) }),
+                size: Some([45.0, 90.0, 75.0]),
+                manufacturer: Some("ACME".parse().unwrap()),
+                part_number: Some("PSU-5A".parse().unwrap()),
+            },
+            in_3d: Some(MapState {
+                place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [102.5, 600.0], rail: None }),
+                size: Some([45.0, 90.0, 75.0]),
+                manufacturer: None,
+                part_number: Some("PSU-5A".parse().unwrap()),
+            }),
         }],
     };
     vec![Op::CreateUnderlay {

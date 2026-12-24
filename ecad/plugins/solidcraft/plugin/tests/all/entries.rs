@@ -8,7 +8,7 @@ use ecad_solidcraft_plugin::projection::scale_of;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::common::{dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
+use crate::common::{door_device, dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
 
 const MANIFEST: &str = include_str!("../../../package/plugin.json");
 const SHEET: [f64; 2] = [420.0, 297.0];
@@ -19,6 +19,7 @@ struct Component {
     name: String,
     bodies: Vec<String>,
     properties: Value,
+    part_number: Value,
 }
 
 /// One view the stand-in drew: the model box it shows (x and z) and where that lands on the sheet.
@@ -98,11 +99,12 @@ impl Host for Stand {
             "component.metadata.set" => {
                 let c = self.components.iter_mut().find(|c| json!(c.id) == args["component"]).unwrap();
                 c.properties = args["properties"].clone();
+                c.part_number = args["part_number"].clone();
                 json!({})
             }
             "component.metadata" => {
                 let c = self.components.iter().find(|c| json!(c.id) == args["component"]).unwrap();
-                json!({"properties": c.properties})
+                json!({"properties": c.properties, "part_number": c.part_number})
             }
             "component.list" => {
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
@@ -330,6 +332,34 @@ fn a_device_moved_past_the_plate_still_leaves_each_view_in_its_place() {
     let s = |r: &Value| scale_of(r["scale"].as_str().unwrap()).unwrap();
     assert!(s(&moved) < s(&first), "a wider plate view is drawn smaller");
     assert!(in_view(view(&moved["map"], "plate"), "cmp-00000000000000000000000000000051").is_some(), "the moved device is still drawn");
+}
+
+/// The map says each device as exported and as it stands in 3D: the same, on both faces and turned, until the person
+/// changes it.
+#[test]
+fn the_map_says_what_each_device_was_built_from_and_how_it_stands_in_3d() {
+    let mut turned = plate_device(0x60, [300.0, 300.0], Some([40.0, 80.0, 60.0]), 90, false);
+    turned["part"]["part_number"] = json!("PSU-5A");
+    let on_door = door_device(0x61, [310.0, 410.0], Some([30.0, 50.0, 20.0]));
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices(vec![turned, on_door, plate_device(0x62, [100.0, 100.0], None, 0, false)]));
+    let devices = |h: &mut Stand| h.drawing(json!({})).unwrap()["map"]["devices"].as_array().unwrap().clone();
+    let same = devices(&mut h);
+    assert_eq!(same.len(), 3);
+    for d in &same {
+        for key in ["at", "face"] {
+            assert_eq!(d["in_3d"]["placement"][key], d["exported"]["placement"][key], "{d}");
+        }
+        assert_eq!(d["in_3d"]["size"], d["exported"]["size"], "its own size, before its turn; none for a placeholder: {d}");
+        assert_eq!(d["in_3d"]["part_number"], d["exported"]["part_number"], "{d}");
+    }
+    h.shift("-K96", 25.0);
+    h.components.iter_mut().find(|c| c.name == "-K96").unwrap().part_number = json!("PSU-10A");
+    let moved = devices(&mut h);
+    let d = &moved[0];
+    let x = |side: &str| d[side]["placement"]["at"][0].as_f64().unwrap();
+    assert!((x("in_3d") - x("exported") - 25.0).abs() < 0.01, "{d}");
+    assert_ne!(d["in_3d"]["part_number"], d["exported"]["part_number"], "{d}");
 }
 
 #[test]
