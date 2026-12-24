@@ -137,7 +137,9 @@ impl DocumentOwner for Project {
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
         // The passes extend the same transaction.
         let last = self.extending(true);
-        if let Err(e) = self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), super::changes::passes(&last)) {
+        if let Err(e) =
+            self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_electrical::terminal_strips::items::passes(&last))
+        {
             self.restore(pg, c.uid, page);
             let m = format!("not recorded: {e}");
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
