@@ -989,7 +989,6 @@ impl Hand {
             32 => match self.r.below(6) {
                 4 => {
                     let p = json!({
-                        "order": self.r.one(&["each", "packs"]),
                         "cables": self.r.one(&["premade", "all", "none"]),
                         "wires": self.r.one(&["in", "out"]),
                     });
@@ -999,7 +998,7 @@ impl Hand {
                     let g = *self.r.one(&[Group::Location, Group::Part]);
                     let ids: Vec<_> = h.cfg(|p| p.reports().bom_with(g, false).into_iter().filter_map(|r| r.id).collect());
                     if !ids.is_empty() {
-                        let order = self.r.one(&[json!("7"), json!("1 pack of 10 + 2 each"), json!("1 x 25 m reel"), Value::Null]).clone();
+                        let order = self.r.one(&[json!("7"), json!("packs of 10"), json!("1 x 25 m reel"), Value::Null]).clone();
                         self.log.run(h, "bomorder", json!({"row": self.r.one(&ids), "order": order}));
                     }
                 }

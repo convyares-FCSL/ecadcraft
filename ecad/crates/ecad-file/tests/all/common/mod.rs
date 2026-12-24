@@ -592,25 +592,24 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
-    // Orders typed on the BOM: in packs at a location, a quantity for the whole project, and one in words.
+    // Orders on the BOM: a pack size picked at a location, a quantity typed for the whole project, and one in words.
     {
-        use ecad_model::objects::bom::{BomGroup, BomOrder, BomRowId, OrderQty, RowCounts, RowOwner, RowPart, Section, Total};
+        use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
         let at = f.ledger.document().project().locations.first().map(|l| l.id);
         let number =
             |pn: &str, counts| RowPart::Number { maker: Some("acme".parse().unwrap()), part_number: pn.parse().unwrap(), description: None, counts };
-        let typed = |section, group, part, order: &str, metres, typed_for| Op::SetBomOrder {
-            row: Box::new(BomRowId { section, group, part }),
-            before: None,
-            after: Some(BomOrder { order: OrderQty::parse(order, metres).unwrap(), typed_for }),
-        };
+        let kept =
+            |section, group, part, order| Op::SetBomOrder { row: Box::new(BomRowId { section, group, part }), before: None, after: Some(order) };
+        let typed = |text: &str, metres, typed_for| OrderQty::Typed(TypedOrder { amount: OrderAmount::parse(text, metres).unwrap(), typed_for });
+        let packs = OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap());
         let wire = RowPart::Wire { maker: None, part_number: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
         let own = RowPart::Of { owner: RowOwner::Device(c1), description: None };
         f.commit(
             "BOM orders",
             vec![
-                typed(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), "1 pack of 5 + 3 each", false, Total::new(8000)),
-                typed(Section::Parts, BomGroup::Project, own, "2", false, Total::new(1000)),
-                typed(Section::WiresAndCables, BomGroup::Project, wire, "1 x 25 m reel", true, None),
+                kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), packs),
+                kept(Section::Parts, BomGroup::Project, own, typed("2", false, Total::new(1000))),
+                kept(Section::WiresAndCables, BomGroup::Project, wire, typed("1 x 25 m reel", true, None)),
             ],
         );
     }

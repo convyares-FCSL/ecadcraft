@@ -201,6 +201,20 @@ fn every_op_ledger() -> Ledger {
     // Two location entries, an enclosure at the first and a rail on its plate.
     use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3};
     let (cp1, cp2): (ecad_model::LocationId, ecad_model::LocationId) = (ids.fresh(), ids.fresh());
+    let order_on = |part_number: &str, order| Op::SetBomOrder {
+        row: Box::new(ecad_model::objects::bom::BomRowId {
+            section: ecad_model::objects::bom::Section::Parts,
+            group: ecad_model::objects::bom::BomGroup::Location(Some(cp1)),
+            part: ecad_model::objects::bom::RowPart::Number {
+                maker: Some("acme".parse().unwrap()),
+                part_number: part_number.parse().unwrap(),
+                description: None,
+                counts: ecad_model::objects::bom::RowCounts::Pieces,
+            },
+        }),
+        before: None,
+        after: Some(order),
+    };
     let (enclosure, panel_rail): (ecad_model::EnclosureId, ecad_model::PanelItemId) = (ids.fresh(), ids.fresh());
     let box_at = |at| Enclosure::new(at, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
     let din = |length: f64| PanelItem {
@@ -365,24 +379,15 @@ EOF
             before: None,
             after: Some(ecad_model::objects::checks::Ignore { reason: Some("Numbered on site".parse().unwrap()) }),
         },
-        // An order typed on a BOM row, in packs.
-        Op::SetBomOrder {
-            row: Box::new(ecad_model::objects::bom::BomRowId {
-                section: ecad_model::objects::bom::Section::Parts,
-                group: ecad_model::objects::bom::BomGroup::Location(Some(cp1)),
-                part: ecad_model::objects::bom::RowPart::Number {
-                    maker: Some("acme".parse().unwrap()),
-                    part_number: "tb-1".parse().unwrap(),
-                    description: None,
-                    counts: ecad_model::objects::bom::RowCounts::Pieces,
-                },
-            }),
-            before: None,
-            after: Some(ecad_model::objects::bom::BomOrder {
-                order: ecad_model::objects::bom::OrderQty::parse("1 pack of 5 + 3 each", false).unwrap(),
+        // Two orders on the BOM: packs of a size picked, and one typed.
+        order_on("tb-1", ecad_model::objects::bom::OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap())),
+        order_on(
+            "tb-2",
+            ecad_model::objects::bom::OrderQty::Typed(ecad_model::objects::bom::TypedOrder {
+                amount: ecad_model::objects::bom::OrderAmount::parse("14", false).unwrap(),
                 typed_for: ecad_model::objects::bom::Total::new(8000),
             }),
-        },
+        ),
         // The project's lists changed.
         Op::ModifyProject {
             before: lists.clone(),
@@ -482,10 +487,12 @@ fn every_op_kind_renders_raw_and_readable() {
                 }
                 // The order as data, with the row it is on.
                 Some("SetBomOrder") => {
-                    let order = |side: &str| {
-                        o[side]["order"]["packs"]["packs"][0]["size"] == 5 && o[side]["order"]["packs"]["single"] == 3 && o[side]["typed_for"] == "8"
-                    };
-                    o["row"]["part"]["number"]["part_number"] == "tb-1" && (order("after") || order("before"))
+                    let order = if o["after"].is_null() { &o["before"] } else { &o["after"] };
+                    match o["row"]["part"]["number"]["part_number"].as_str() {
+                        Some("tb-1") => order["packs_of"] == 5,
+                        Some("tb-2") => order["typed"]["amount"]["quantity"] == "14" && order["typed"]["typed_for"] == "8",
+                        _ => false,
+                    }
                 }
                 _ => continue,
             };

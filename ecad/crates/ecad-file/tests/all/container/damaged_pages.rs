@@ -1,12 +1,12 @@
 //! Damage below ECAD's records: a damaged page that makes the storage engine (redb) panic never ends the
-//! process. Opening such a file is refused in words; a panic in a read after open (an earlier state, undo past
+//! process. Reading such a file is refused in words; a panic in a read after open (an earlier state, undo past
 //! the snapshot) is an error and the session goes on.
 //!
 //! - **Corpus** (`tests/damaged/redb-panics.txt`): one damaged copy of a project file per redb panic site seen,
-//!   kept as byte patches to `tests/damaged/base.ecad`: a copy of the golden project at this build's format version,
-//!   kept fixed so the patches' offsets do not move when a fixture change writes the golden file again. A format
-//!   change copies the new golden file there and finds the patches again (a seeded search, as the slow probe below
-//!   damages files).
+//!   kept as byte patches to `tests/damaged/base.ecad`: a copy of the golden project, kept fixed so
+//!   the patches' offsets do not move. It is read through [`Store`], below the records, so a change of what a
+//!   record holds does not touch it; only a new redb file format would (then: copy the golden file there and find the
+//!   patches again by a seeded search, as the slow probe below damages files).
 //! - **A read after open**: a storage backend that panics on demand, armed after the project opened.
 //! - **Seeded probe**, in the slow set: random damage (flipped bits, random blocks, zeroed 4 KiB, truncation) to
 //!   `base.ecad`, each copy opened, read back and verified. `ECAD_DAMAGE_ROUNDS` sets the rounds (default
@@ -57,23 +57,50 @@ fn corpus() -> Vec<(String, String, Vec<u8>)> {
         .collect()
 }
 
+/// Every row of every table of `s`, in order.
+fn read_rows(s: &Store) -> std::result::Result<(), StoreError> {
+    s.reader()?.raw_rows(|_, _, _| Ok(()))
+}
+
+/// The rows of `s` looked up by key, as opening a project does: the keys `sound`, the same file undamaged, has.
+fn look_up(s: &Store, sound: &Store) -> std::result::Result<(), StoreError> {
+    let (r, keys) = (s.reader()?, sound.reader()?);
+    r.meta_all()?;
+    for (hash, ..) in keys.chunk_list()? {
+        r.chunk(&hash)?;
+    }
+    for (b, _) in keys.branches()? {
+        r.branch(b)?;
+        for seq in 1..=keys.last_seq(b)?.unwrap_or(0) {
+            r.tx(b, seq)?;
+        }
+        r.auto_at_or_before(b, u64::MAX)?;
+    }
+    Ok(())
+}
+
 #[test]
 fn every_file_of_the_damaged_page_corpus_is_refused_in_words_never_a_crash() {
     let cases = corpus();
     assert!(cases.len() >= 10, "one case per redb panic site");
     let dir = TempDir::new("damaged-pages");
+    let sound = Store::from_bytes(std::fs::read(GOLDEN).unwrap()).unwrap();
     for (name, site, bytes) in cases {
         let p = dir.path(&format!("{name}.ecad"));
         for read_only in [false, true] {
             std::fs::write(&p, &bytes).unwrap();
-            let opened = if read_only { DiskProject::open_read_only(&p, SEED, WRITER) } else { DiskProject::open(&p, SEED, WRITER) };
-            let said = match opened {
-                Ok(_) => panic!("{name}: a page that stops the storage engine opens"),
-                Err(e) => e.to_string(),
-            };
+            // Read both ways, no record decoded: the storage engine stops on the page itself, for some pages one way only.
+            let rows = Store::open(&p, !read_only).and_then(|s| read_rows(&s));
+            std::fs::write(&p, &bytes).unwrap();
+            let keys = Store::open(&p, !read_only).and_then(|s| look_up(&s, &sound));
+            let said: Vec<String> = [rows, keys].into_iter().filter_map(|r| Some(r.err()?.to_string())).collect();
+            assert!(!said.is_empty(), "{name}: a page that stops the storage engine is read");
+            assert!(said.iter().all(|s| s.contains("the file is damaged and cannot be read")), "{name} (read-only {read_only}): {said:?}");
             // redb's repair on a writable open can stop elsewhere; read-only it stops where the corpus says.
-            assert!(said.contains("the file is damaged and cannot be read"), "{name} (read-only {read_only}): {said}");
-            assert!(!read_only || said.contains(&site), "{name}: {said}");
+            assert!(!read_only || said.iter().any(|s| s.contains(&site)), "{name}: {said:?}");
+            // Opened as a project it is refused or shown as far as it reads: a panic here fails the test.
+            std::fs::write(&p, &bytes).unwrap();
+            drop(if read_only { DiskProject::open_read_only(&p, SEED, WRITER) } else { DiskProject::open(&p, SEED, WRITER) });
         }
         // Opened read-only, the file is kept exactly as it is. (A writable open lets redb update its own header,
         // as it does for every file.)

@@ -317,15 +317,16 @@ computed from the op alone:
   makes two findings the same is in [../design/checks.md](../design/checks.md).
 - A transaction that deletes an object a held finding names removes that finding too, with its own `SetIgnore`.
 
-### Orders typed on the BOM
+### Orders on the BOM
 
-`SetBomOrder` has `row`, and `before` and `after`: `{"order", "typed_for"}` or `null` (no order typed).
+`SetBomOrder` has `row`, and `before` and `after`: an order, or `null` (nobody has picked or typed one).
 
 - A **row** is `{"section", "group", "part"}`: `section` is `parts`, `wires_and_cables` or `consumables`; `group` is
   `"project"`, or `{"location": "<key>"}`, `{"function": "<key>"}` or `{"device_type": "<group>"}` (`null` for none); `part` is what the row is of: a manufacturer part number with
   its manufacturer, its words and what its Qty counts, a wire's number, size and colour, or, with no number, the object that has it.
-- An **order** is `{"packs": {"packs": [{"count", "size"}], "single"}}`, a quantity, or a text of at most 255
-  characters. `typed_for` is the row's Qty when it was typed (left out when it had none).
+- An **order** is `{"packs_of": 5}`, the pack size picked (1 to 10 000; 1 is singly), whose number of packs is never stored; or
+  `{"typed": {"amount", "typed_for"}}`, a person's own: `amount` is `{"quantity": "14"}` or `{"words": "…"}`, at most 60 characters,
+  and `typed_for` the row's Qty when it was typed (left out when it had none).
 
 ## Values
 

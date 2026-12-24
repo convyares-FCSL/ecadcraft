@@ -79,15 +79,19 @@ fn choice_editor<K>(
 /// The editor of an [`Editor::Pick`] cell: its list opens with the edit; a pick commits, closing it does not.
 fn pick_editor<S: TableSource>(ui: &mut Ui, e: &mut CellEdit<S::Key>, src: &S, label: &str, width: f32) -> Option<(bool, bool, bool)> {
     let list = src.picks(e.key, e.col);
-    let current = list.items.iter().find(|i| i.value == e.text || i.text == e.text).map_or(e.text.as_str(), |i| i.value.as_str());
     let opened = std::mem::take(&mut e.focus);
-    let shown = crate::pick::PickSelect::new(&list, current, &e.text, label).width(width).open(opened).show(ui);
+    // Keys typed on the cell open its list with them in the field.
+    let query = if opened && e.typed { std::mem::replace(&mut e.text, e.original.clone()) } else { String::new() };
+    let of_text = || list.items.iter().find(|i| i.value == e.text || i.text == e.text).map_or(e.text.as_str(), |i| i.value.as_str());
+    let current = list.typed.as_deref().unwrap_or_else(of_text);
+    let shown = crate::pick::PickSelect::new(&list, current, &e.text, label).width(width).open(opened).query(query).show(ui);
     match shown.picked {
         Some(p) => {
             e.text = match p {
                 crate::pick::Picked::Item(v) => v,
                 crate::pick::Picked::Own(v) => src.own_value(e.col, &v),
             };
+            e.typed = true;
             Some((true, false, true))
         }
         None => (!shown.open).then_some((false, false, true)),
@@ -481,6 +485,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             && let Some(col) = col
         {
             if self.start_edit(src, k, col) {
+                // The Enter that opens a cell's list picks nothing from it.
+                ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
                 return;
             }
             if !enter {

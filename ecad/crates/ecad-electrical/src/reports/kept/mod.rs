@@ -66,12 +66,12 @@ pub struct ReportModels {
     inserts: BTreeMap<DeviceId, usize>,
     /// The report settings the tables use (`bom.column.article`, `bom.lines`).
     pub view: BomView,
-    /// The Order qty typed on the BOM's rows.
+    /// What people decided about the Order qty of the BOM's rows.
     orders: ecad_model::objects::bom::BomOrders,
     /// The locations and functions of the project's lists by code: what a row's group is stored as.
     location_ids: BTreeMap<String, ecad_model::LocationId>,
     function_ids: BTreeMap<String, ecad_model::FunctionId>,
-    /// The `order-qty-changed` rows, kept: worked out again with the rows while any order is typed.
+    /// The `order-qty-changed` rows, kept: worked out again with the rows while any order is kept.
     order_checks: Vec<Check>,
     /// What one saw cut takes, in thousandths of a millimetre (`bom.saw_cut`).
     saw_cut: u32,

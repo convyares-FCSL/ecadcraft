@@ -9,8 +9,9 @@
 //! - Cable cores are conductors and appear on the wire report with their cable. A terminal device counts once.
 //! - **Wires and cables** are a section of the BOM for the whole project, after the parts: whether one is listed is its
 //!   own tick, else its type's, else the BOM's setup (`bom.cables`, `bom.wires`; [`supply`]).
-//! - What a row's Qty is says what the design needs. Its **Order qty** is what to buy: the one typed on the row, else the
-//!   packs proposed ([`packs`]) or the Qty (`bom.order`).
+//! - What a row's Qty is says what the design needs. Its **Order qty** is what to buy: the one typed on the row, else whole
+//!   packs of one size, as many as cover the Qty. The size is the one picked on the row, else the smallest the part comes
+//!   in; 1, or no size known, is the Qty itself.
 //! - What a panel layout draws is on the BOM as items: each enclosure by its part (one piece), and
 //!   each rail and trunking run by its part in metres (its cut length; runs of one part add up).
 //! - **Consumables**, what is cut or used up, are a group of their own after everything else that is bought, whichever
@@ -49,8 +50,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
-use ecad_model::objects::bom::{BomGroup, BomOrder, BomRowId, PackSizes, RowCounts, RowOwner, RowPart, Section, Total};
+use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSizes, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::OnBom;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, Op, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
@@ -66,7 +68,6 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
-pub mod packs;
 pub mod repeats;
 pub mod supply;
 pub(crate) mod view;
@@ -551,8 +552,8 @@ pub struct BomRow {
     /// Which row of the BOM it is, for its Order qty; `None` for a line under its device, and for a row with no number
     /// and nothing said to know it by.
     pub id: Option<BomRowId>,
-    /// The Order qty typed on it.
-    pub order: Option<BomOrder>,
+    /// What a person decided about its Order qty.
+    pub order: Option<OrderQty>,
     /// Per rating field word any of its entries has: the value all of them share, or which differ.
     pub ratings: Vec<(&'static str, Agreed)>,
     /// The entries counted, `(component, line)`; empty for strip terminal and
@@ -656,50 +657,87 @@ impl BomRow {
         if self.no_qty() { None } else { Total::new(self.qty.0) }
     }
 
-    /// How much of it to order, in whole pieces or metres.
-    fn need(&self) -> u64 {
-        if self.no_qty() { 0 } else { self.qty.0.div_ceil(1000) }
+    /// The sizes it is ordered in, smallest first: 1, singly, while none is known.
+    fn sizes(&self) -> Vec<Pack> {
+        if self.packs.is_empty() { vec![Pack::MIN] } else { self.packs.sizes().collect() }
     }
 
-    /// The Order qty worked out, as the BOM shows it: in packs where it has any (`packs`), else its Qty.
-    pub fn order_proposed(&self, packs: bool) -> String {
-        let in_packs = packs.then(|| packs::propose(self.need(), &self.packs)).flatten();
-        in_packs.map_or_else(|| self.qty_text(), |o| self.order_words(&ecad_model::objects::bom::OrderQty::Packs(o)))
+    /// The size it is ordered in: the one picked, while the part comes in it, else the smallest.
+    fn size(&self) -> Pack {
+        let sizes = self.sizes();
+        let picked = match &self.order {
+            Some(OrderQty::PacksOf(size)) => sizes.iter().find(|s| *s == size),
+            _ => None,
+        };
+        picked.or(sizes.first()).copied().unwrap_or(Pack::MIN)
     }
 
-    /// `order` as this row writes it: a length bought in pieces counts pieces.
-    pub fn order_words(&self, order: &ecad_model::objects::bom::OrderQty) -> String {
-        order.text(self.metres)
-    }
-
-    /// The orders worth offering for it, as they are typed: in packs, then its Qty.
-    pub fn order_choices(&self) -> Vec<String> {
-        let packs = packs::choices(self.need(), &self.packs).into_iter().map(|o| o.text(self.metres));
-        let mut out: Vec<String> = packs.collect();
-        if let Some(q) = self.total() {
-            out.push(ecad_model::objects::bom::OrderQty::Quantity(q).text(self.metres));
+    /// The whole packs of `size` that cover its Qty: `3 packs of 5`, `2 \u{d7} 100 m`; its Qty when bought singly.
+    fn in_packs(&self, size: Pack) -> String {
+        if size == Pack::MIN || self.qty.0 == 0 {
+            return self.qty_text();
         }
-        out
-    }
-
-    /// Whether its Qty is not the one its Order qty was typed for.
-    pub fn order_changed(&self) -> bool {
-        self.order.as_ref().is_some_and(|o| o.typed_for != self.total())
-    }
-
-    /// The Order qty cell: the typed one, with the Qty it was typed for when that changed since, else the one worked out.
-    pub fn order_text(&self, packs: bool) -> String {
-        match &self.order {
-            None => self.order_proposed(packs),
-            Some(o) if self.order_changed() => format!("{} ({})", self.order_words(&o.order), self.typed_for_text(o)),
-            Some(o) => self.order_words(&o.order),
+        match (self.qty.0.div_ceil(1000 * u64::from(size.get())), self.metres) {
+            (n, true) => format!("{n} \u{d7} {size} m"),
+            (1, false) => format!("1 pack of {size}"),
+            (n, false) => format!("{n} packs of {size}"),
         }
     }
 
-    /// `typed for 8`, or `typed with no Qty`.
-    fn typed_for_text(&self, o: &BomOrder) -> String {
-        let unit = if self.metres { " m" } else { "" };
-        o.typed_for.map_or_else(|| "typed with no Qty".into(), |q| format!("typed for {q}{unit}"))
+    /// The orders to pick from, one per size it comes in: the choice stored, and the words that say it now (`12 each`).
+    /// None while its Qty is not known.
+    pub fn order_choices(&self) -> Vec<(OrderQty, String)> {
+        if self.total().is_none() {
+            return Vec::new();
+        }
+        let words = |size: Pack| {
+            let text = self.in_packs(size);
+            if size == Pack::MIN && !self.metres && self.stock.is_none() { format!("{text} {EACH}") } else { text }
+        };
+        self.sizes().into_iter().map(|size| (OrderQty::PacksOf(size), words(size))).collect()
+    }
+
+    /// Which of its [`BomRow::order_choices`] its Order qty is; `None` for an order of the person's own.
+    pub fn order_choice(&self) -> Option<OrderQty> {
+        if self.own_order().is_some() { None } else { Some(OrderQty::PacksOf(self.size())) }
+    }
+
+    /// The order that `text`, typed on it, stands for: a pack size it comes in (`packs of 5`, or `3 packs of 5` when that
+    /// is what covers its Qty), else the person's own. `None` when it is blank, too long, or 0.
+    pub fn order_said(&self, text: &str) -> Option<OrderQty> {
+        let bare = |t: &str| t.to_lowercase().replace('x', "\u{d7}").split_whitespace().collect::<String>();
+        let t = bare(text);
+        let names = |s: &Pack| t == format!("packsof{s}") || t == format!("packof{s}") || *s != Pack::MIN && t == bare(&self.in_packs(*s));
+        if let Some(size) = self.sizes().into_iter().find(names) {
+            return Some(OrderQty::PacksOf(size));
+        }
+        let amount = OrderAmount::parse(text, self.metres)?;
+        Some(OrderQty::Typed(TypedOrder { amount, typed_for: self.total() }))
+    }
+
+    /// The order a person typed on it.
+    pub fn own_order(&self) -> Option<&TypedOrder> {
+        self.order.as_ref().and_then(OrderQty::typed)
+    }
+
+    /// The order typed on it, when its Qty is not the one that was typed for.
+    pub fn order_changed(&self) -> Option<&TypedOrder> {
+        self.own_order().filter(|o| o.typed_for != self.total())
+    }
+
+    /// The Order qty: the one typed, else the packs that cover its Qty.
+    pub fn order_text(&self) -> String {
+        self.own_order().map_or_else(|| self.in_packs(self.size()), |o| o.amount.text(self.metres))
+    }
+
+    /// The Order qty as it prints: one typed for another Qty says for which.
+    pub fn order_printed(&self) -> String {
+        let text = self.order_text();
+        match self.order_changed().map(|o| o.typed_for) {
+            None => text,
+            Some(None) => format!("{text} (typed with no Qty)"),
+            Some(Some(q)) => format!("{text} (typed for {q}{})", if self.metres { " m" } else { "" }),
+        }
     }
 
     /// How its lines write the part.

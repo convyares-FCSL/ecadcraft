@@ -363,8 +363,8 @@ pub enum Op {
     /// Type the Order qty of a BOM row, change it, or clear it (`None`: worked out). (Boxed: it keeps every op small.)
     SetBomOrder {
         row: Box<crate::objects::bom::BomRowId>,
-        before: Option<crate::objects::bom::BomOrder>,
-        after: Option<crate::objects::bom::BomOrder>,
+        before: Option<crate::objects::bom::OrderQty>,
+        after: Option<crate::objects::bom::OrderQty>,
     },
     /// Ignore a finding, change its reason, or put it back (`None`: not ignored).
     SetIgnore {
@@ -1039,7 +1039,7 @@ impl Op {
                 if checked && doc.bom_orders.get(row) != before.as_ref() {
                     return Err(pre("the Order qty of a BOM row differs from the recorded value".into()));
                 }
-                if let Some(m) = after.as_ref().and_then(crate::objects::bom::BomOrder::problem) {
+                if let Some(m) = after.as_ref().and_then(crate::objects::bom::OrderQty::problem) {
                     return Err(pre(m));
                 }
                 match after {

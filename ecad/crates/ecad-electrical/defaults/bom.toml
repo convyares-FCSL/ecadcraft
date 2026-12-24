@@ -10,7 +10,6 @@
 "bom.lines" = "flat"
 "bom.item.unit" = "pcs"
 "bom.saw_cut" = 0.0
-"bom.order" = "each"
 "bom.cables" = "premade"
 "bom.wires" = "out"
 "bom.page.form" = "list"

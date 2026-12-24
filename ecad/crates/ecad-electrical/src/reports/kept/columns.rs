@@ -379,8 +379,8 @@ impl BomColumn {
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
             }
             BomColumn::Field(BomField::OrderQty) => {
-                let text = r.order_text(m.view.setup.packs());
-                let changed = r.order_changed().then(|| "The Qty is not the one this Order qty was typed for.".to_string());
+                let text = r.order_printed();
+                let changed = r.order_changed().map(|_| "The Qty is not the one this Order qty was typed for.".to_string());
                 Cell { text, flag: changed }
             }
             BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),

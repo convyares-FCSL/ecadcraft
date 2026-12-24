@@ -1101,8 +1101,8 @@ pub enum Op {
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
         row: Box<m::objects::bom::BomRowId>,
-        before: Option<m::objects::bom::BomOrder>,
-        after: Option<m::objects::bom::BomOrder>,
+        before: Option<m::objects::bom::OrderQty>,
+        after: Option<m::objects::bom::OrderQty>,
     },
     /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
     SetIgnore {

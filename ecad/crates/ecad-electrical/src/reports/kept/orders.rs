@@ -1,12 +1,12 @@
-//! The Order qty typed on the BOM's rows ([`ecad_model::objects::bom`]): each put on its row as the BOM is read, and the
-//! Checks rows of those whose Qty is another one now.
+//! What people decided about the Order qty of the BOM's rows ([`ecad_model::objects::bom`]): each put on its row as the BOM
+//! is read, and the Checks rows of the orders typed for another Qty.
 
 use super::*;
 use crate::checks::{Fill, Sentence};
 use crate::defaults::bom::PageGroup;
 
 impl ReportModels {
-    /// Copy the typed orders, and the ids their groups are stored as, from `doc`.
+    /// Copy the orders, and the ids their groups are stored as, from `doc`.
     pub(super) fn set_orders(&mut self, doc: &Document) {
         self.orders = doc.bom_orders().clone();
         self.location_ids = doc.project().locations.iter().map(|l| (l.code.to_string(), l.id)).collect();
@@ -21,7 +21,7 @@ impl ReportModels {
         }
     }
 
-    /// `rows`, each known and with its typed order, by the group `at` says it is listed under.
+    /// `rows`, each known and with its order, by the group `at` says it is listed under.
     pub(super) fn with_orders(&self, rows: Vec<BomRow>, at: impl Fn(&BomRow) -> Option<BomGroup>) -> Vec<BomRow> {
         rows.into_iter()
             .map(|r| {
@@ -31,7 +31,7 @@ impl ReportModels {
             .collect()
     }
 
-    /// `row` known as listed under `group`, with its typed order. The wires and cables are the whole project's.
+    /// `row` known as listed under `group`, with its order. The wires and cables are the whole project's.
     pub(super) fn with_order(&self, mut row: BomRow, group: Option<BomGroup>) -> BomRow {
         let group = if row.section == Section::WiresAndCables { Some(BomGroup::Project) } else { group };
         row.id = group.and_then(|g| row.row_id(g));
@@ -44,7 +44,7 @@ impl ReportModels {
         self.bom_page(doc, grouping(&id.group)).into_iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id))
     }
 
-    /// Work out the `order-qty-changed` rows again: nothing while no order is typed.
+    /// Work out the `order-qty-changed` rows again: nothing while no order is kept.
     pub(super) fn refresh_order_checks(&mut self, doc: &Document) {
         let rows = if self.orders.is_empty() { Vec::new() } else { self.order_rows(doc) };
         if rows != self.order_checks {
@@ -54,11 +54,12 @@ impl ReportModels {
     }
 
     /// A row per typed order whose BOM row has another Qty now, or is gone. Each is read in the grouping it was typed in.
+    /// A pack size picked is worked out again with the Qty, so it says nothing.
     /// A wire's or a cable's row left out by the BOM's setup is no change of the design, so it says nothing.
     fn order_rows(&self, doc: &Document) -> Vec<Check> {
         let mut out = Vec::new();
         for group in [PageGroup::None, PageGroup::Location, PageGroup::Function, PageGroup::Type] {
-            let mut typed = self.orders.iter().filter(|(id, _)| grouping(&id.group) == group).peekable();
+            let mut typed = self.orders.iter().filter(|(id, _)| grouping(&id.group) == group).filter_map(|(id, o)| Some((id, o.typed()?))).peekable();
             if typed.peek().is_none() {
                 continue;
             }
@@ -66,10 +67,10 @@ impl ReportModels {
             for (id, order) in typed {
                 let row = rows.iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id));
                 let (metres, part) = row.map_or_else(|| (id.part.metres(), id.part.words()), |r| (r.metres, r.name()));
-                let typed = order.order.text(metres);
+                let typed = order.amount.text(metres);
                 let said =
                     match row {
-                        Some(r) if r.order_changed() => match (order.typed_for, r.no_qty()) {
+                        Some(r) if r.order_changed().is_some() => match (order.typed_for, r.no_qty()) {
                             (Some(q), false) => Sentence::new("{part}: Order qty {order} was typed for Qty {before}; Qty is {now} now")
                                 .with("before", q.to_string())
                                 .with("now", r.qty.to_string()),
