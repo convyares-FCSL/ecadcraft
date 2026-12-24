@@ -225,7 +225,7 @@ impl Tab {
             Tab::Devices => tr!("devices.panel.devices"),
             Tab::Structure => tr!("shell.workspace.structure"),
             Tab::Strips => tr!("shell.workspace.strips"),
-            Tab::Bridges => tr!("shell.workspace.bridges"),
+            Tab::Bridges => tr!("terminal_strips.strips.jumper_bars"),
             Tab::Cards => tr!("shell.workspace.plc_tab"),
             Tab::Network => tr!("page_types.network"),
             Tab::Wires => tr!("devices.renumber_dialog.wires"),

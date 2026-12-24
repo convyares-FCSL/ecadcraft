@@ -392,9 +392,9 @@ fn unlinked(doc: &Document, c: DeviceId, potential: &str, g: &Group) -> Option<C
     points.dedup_by(|a, b| a.0 == b.0);
     let first = points.first()?.1;
     let said = if points.len() == 1 {
-        Sentence::new("{strip}: {terminals} ({potential}) is not linked to the strip's other {potential} terminals; nothing feeds it")
+        Sentence::new("{strip}: {terminals} ({potential}) is not joined to the strip's other {potential} terminals; nothing feeds it")
     } else {
-        Sentence::new("{strip}: {terminals} ({potential}) are not linked to the strip's other {potential} terminals; nothing feeds them")
+        Sentence::new("{strip}: {terminals} ({potential}) are not joined to the strip's other {potential} terminals; nothing feeds them")
     };
     let names: Vec<String> = points.into_iter().map(|p| p.0).collect();
     let said =

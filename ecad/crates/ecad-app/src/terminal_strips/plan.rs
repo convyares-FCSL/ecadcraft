@@ -60,10 +60,10 @@ pub fn columns() -> Vec<Column> {
         Column::read(IN_CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_cable")).align(Align::Right),
         Column::read(IN_CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_core")).align(Align::Right),
         Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
-        // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its links;
+        // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its jumper bars;
         // its part number.
         Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
-        Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.link"), Width::Initial(80.0)),
+        Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
         Column::read(TYPE.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(160.0)).groupable(),
         Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(120.0)),
         Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
@@ -170,8 +170,8 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                 // Where the terminal breaks the net, the clamp each bar is on; then the bridges, each with its clamp there.
                 let on_clamp = |clamps: String| tr!("terminal_strips.plan.on_clamp", clamps = clamps);
                 let bridge = |(g, clamps): (usize, Option<String>)| match clamps {
-                    Some(c) => format!("\u{25cf} {g} {}", on_clamp(c)),
-                    None => format!("\u{25cf} {g}"),
+                    Some(c) => format!("{} {}", tr!("terminal_strips.detail.bridge_g", g = g.to_string()), on_clamp(c)),
+                    None => tr!("terminal_strips.detail.bridge_g", g = g.to_string()),
                 };
                 let text = s.bar_clamps(i).map(on_clamp).into_iter().chain(r.bridge_clamps().map(bridge)).collect::<Vec<_>>().join(" ");
                 out.push(PlanRow::Block {
@@ -358,19 +358,19 @@ fn side_cable(cells: &[SideCell], core: bool) -> Cell {
 }
 
 /// Strip `s`'s header line: its tag, its description and part, and at the right where it is, how many
-/// positions, links and levels it has.
+/// positions, jumper bars and levels it has.
 fn strip_head(s: &StripData) -> GroupHead {
     let positions = s.rows.iter().map(|r| r.label.as_str()).collect::<BTreeSet<_>>().len();
     let levels = s.rows.iter().map(|r| r.level).max().unwrap_or(1);
-    let links = s.acc.jumper_bars.len();
+    let bars = s.acc.jumper_bars.len();
     let words = [s.description.clone(), s.part_number.clone()].into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
     let mut right = Vec::new();
     if let Some(l) = s.location.clone().filter(|l| !l.is_empty()) {
         right.push(l);
     }
     right.push(tr!("terminal_strips.plan.n_position", n = positions as u64));
-    if links > 0 {
-        right.push(tr!("terminal_strips.plan.n_link", n = links as u64));
+    if bars > 0 {
+        right.push(tr!("terminal_strips.plan.n_jumper_bar", n = bars as u64));
     }
     if levels > 1 {
         right.push(tr!("terminal_strips.plan.n_levels", n = u64::from(levels)));

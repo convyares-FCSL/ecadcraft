@@ -187,7 +187,7 @@ check_kinds! {
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Warning, "Supply that goes nowhere";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
-    StripNotLinked = "strip-not-linked", Warning, "Terminals of one potential not linked";
+    StripNotLinked = "strip-not-linked", Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Error, "Supply with its outputs joined";
     LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";

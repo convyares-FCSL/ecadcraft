@@ -122,24 +122,24 @@ fn bars(h: &mut H, c: DeviceId) -> Vec<(u32, String)> {
     d.devices()[&c].device_type.as_strip().unwrap().jumper_bars.iter().map(|(n, j)| (*n, j.positions.text())).collect()
 }
 
-/// Link joins exactly the terminals picked, never one between them, and Unlink takes that jumper bar off again; each is
+/// Jumper bar joins exactly the terminals picked, never one between them, and Remove jumper bar takes that jumper bar off again; each is
 /// one transaction, and neither runs without the terminals it needs.
 #[test]
-fn link_joins_the_picked_terminals_and_unlink_takes_the_bar_off() {
+fn jumper_bar_joins_the_picked_terminals_and_remove_takes_it_off() {
     let (_tmp, mut h, strip) = on_a_strip("strip-link");
-    assert!(ribbon_greyed(&h, "Link") && ribbon_greyed(&h, "Unlink"), "nothing is picked yet");
+    assert!(ribbon_greyed(&h, "Jumper bar") && ribbon_greyed(&h, "Remove jumper bar"), "nothing is picked yet");
     pick_labels(&mut h, &["1"]);
-    assert!(ribbon_greyed(&h, "Link"), "one terminal joins nothing");
+    assert!(ribbon_greyed(&h, "Jumper bar"), "one terminal joins nothing");
 
     let before = bars(&mut h, strip);
     pick_labels(&mut h, &["1", "3"]);
     let at = head(&mut h);
-    ribbon(&mut h, "Link");
+    ribbon(&mut h, "Jumper bar");
     assert_eq!(head(&mut h), at + 1, "one transaction");
     let made: Vec<String> = bars(&mut h, strip).into_iter().filter(|b| !before.contains(b)).map(|b| b.1).collect();
     assert_eq!(made, ["1, 3"], "2 was not picked");
 
-    ribbon(&mut h, "Unlink");
+    ribbon(&mut h, "Remove jumper bar");
     assert_eq!(head(&mut h), at + 2, "one transaction");
     assert_eq!(bars(&mut h, strip), before, "only the jumper bar on the terminals picked goes");
 }
@@ -172,10 +172,16 @@ fn accessory_goes_after_the_picked_terminal() {
 }
 
 #[test]
-fn a_jumper_bar_typed_on_another_level_moves_to_it_or_says_why_not() {
+fn a_jumper_bar_typed_on_a_level_goes_to_it_or_says_why_not() {
     let (_tmp, mut h, _) = super::strip_tags_on_the_demo::demo_page();
     super::strip_tags_on_the_demo::wires(&mut h, &[100, 130, 160].map(|x| [x, 110, x, 210]));
     let s = super::strip_tags_on_the_demo::terminals(&mut h, [90, 160], [170, 160], json!({"type": "LNPE", "level": "All"}));
+    // A new bar on a level its terminals lack names nothing: refused with the reason, and none is made.
+    for (typed, why) in [("1.4-3.4", "no level 4"), ("1, 2.4", "position 2 has no level 4"), ("1.1-1.4", "position 1 has no level 4")] {
+        let said = h.state_mut().cad.run("jumper", json!({"strip": s, "positions": typed})).map_err(|e| e.to_string());
+        assert!(said.as_ref().is_err_and(|e| e.contains(why)), "{typed}: {said:?}");
+        assert!(bars(&mut h, s).is_empty(), "{typed}");
+    }
     h.state_mut().cad.run("jumper", json!({"strip": s, "positions": "1-3"})).unwrap();
     let edit = |h: &mut H, what: &str, text: &str| {
         let said = h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, what: text})).map_err(|e| e.to_string());
@@ -188,7 +194,9 @@ fn a_jumper_bar_typed_on_another_level_moves_to_it_or_says_why_not() {
         assert_eq!(after, now, "{typed}");
     }
     // What it can't do it says, and the bar is as it was.
-    for (what, text, why) in [("positions", "1.4-3.4", "no level 4"), ("add", "2.1", "level 1"), ("remove", "3.1", "level 1")] {
+    for (what, text, why) in
+        [("positions", "1.4-3.4", "no level 4"), ("positions", "1, 2.4", "no level 4"), ("add", "2.1", "level 1"), ("remove", "3.1", "level 1")]
+    {
         let (said, after) = edit(&mut h, what, text);
         assert!(said.as_ref().is_err_and(|e| e.contains(why)), "{what} {text}: {said:?}");
         assert_eq!(after, "1.2, 3.2", "{what} {text}");

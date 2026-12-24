@@ -48,7 +48,7 @@ pub const DASH_SCALE: f64 = 0.2;
 /// The layer the lines are drawn on.
 pub const LAYER: &str = "ecad.jumper_bar";
 /// Said when a jumper bar line is moved or stretched.
-pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
+pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper bar). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
 
 /// One piece of a drawn jumper bar: a segment of its line, or a ring of the dot on a terminal it joins.
 #[derive(Debug, Clone, PartialEq)]
