@@ -959,6 +959,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             });
                         }
                         if let Some(resp) = row_resp {
+                            let over = resp.hover_pos().and_then(|p| col_rects.iter().find(|(_, r)| r.x_range().contains(p.x)));
+                            if let Some(tip) = over.and_then(|(c, _)| src.tip(k, *c)) {
+                                resp.clone().on_hover_text_at_pointer(tip);
+                            }
                             let col =
                                 resp.interact_pointer_pos().and_then(|p| col_rects.iter().find(|(_, r)| r.x_range().contains(p.x)).map(|(c, _)| *c));
                             if resp.drag_started_by(egui::PointerButton::Primary) {

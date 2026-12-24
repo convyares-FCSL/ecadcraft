@@ -219,13 +219,19 @@ counted by the Checks row **No part chosen**.
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
-  number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). Current is what
-  the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its
-  curve or class (`curve B, 16 A`), and the filter finds it (`16 A`). The chips
+  number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
+  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
+- **Rating** in that table is what the device is rated or set at: a breaker's or fuse's rated current and an overload
+  relay's setting range, with the curve or class (`curve B, 16 A`), a contactor's AC-3 current, a power supply's output
+  current, a transformer's power. The filter finds it (`16 A`).
+- **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
+  as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
+  (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
+  motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
+  on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A terminal strip, a busbar, PLC

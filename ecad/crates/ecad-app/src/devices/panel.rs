@@ -216,6 +216,8 @@ pub struct DevicesPanel {
     pub table: ecad_widgets::table::Table<DeviceId>,
     /// The (project serial, change count) the table was brought up to.
     seen: Option<(u64, u64)>,
+    /// Power's currents the rows were read with (`None`: not kept yet).
+    loads: Option<std::sync::Arc<ecad_electrical::circuits::load::NetLoads>>,
     /// The page selection last followed (handles), so the table follows only a new one.
     followed: Vec<ecad_canvas::doc::Handle>,
     pub selected: Option<DeviceId>,
@@ -269,6 +271,7 @@ impl Default for DevicesPanel {
             source: Default::default(),
             table,
             seen: None,
+            loads: None,
             followed: Vec::new(),
             selected: None,
             editing: None,
@@ -301,21 +304,38 @@ impl DevicesPanel {
     /// change touched), the table by the update map of [`crate::devices::list`].
     pub fn sync(&mut self, serial: u64, p: &ecad_engine::Project) {
         let count = p.change_count();
-        if self.seen == Some((serial, count)) && self.table.built() {
+        let loads = p.kept_loads();
+        let same_loads = self.loads.as_ref().map(std::sync::Arc::as_ptr) == loads.map(std::sync::Arc::as_ptr);
+        if self.seen == Some((serial, count)) && self.table.built() && same_loads {
             return;
         }
         let since = match self.seen {
             Some((s, n)) if s == serial && self.table.built() => Some(n),
             _ => None,
         };
-        let (changed, touched) = dl::changes(p, since);
+        let (mut changed, touched) = dl::changes(p, since);
         self.list.sync(serial, p);
         let doc = p.ledger.document();
         match &changed {
-            ecad_widgets::table::Changed::All => self.source.build(doc, &self.list.entries),
-            ecad_widgets::table::Changed::Keys(_) => self.source.patch(doc, &self.list.entries, &touched),
+            ecad_widgets::table::Changed::All => self.source.build(doc, loads.map(|l| &**l), &self.list.entries),
+            ecad_widgets::table::Changed::Keys(_) => self.source.patch(doc, loads.map(|l| &**l), &self.list.entries, &touched),
             ecad_widgets::table::Changed::Nothing => {}
         }
+        if let Some(now) = loads.filter(|_| !same_loads && changed != ecad_widgets::table::Changed::All) {
+            let before = self.loads.take();
+            let redrawn = now.redrawn(before.as_deref().unwrap_or(&Default::default()));
+            self.source.redraw(doc, now, &redrawn);
+            changed = match changed {
+                // The first currents kept: no edit, so no row is marked changed.
+                _ if before.is_none() => ecad_widgets::table::Changed::All,
+                ecad_widgets::table::Changed::Keys(keys) => {
+                    ecad_widgets::table::Changed::Keys(keys.into_iter().chain(redrawn).collect::<BTreeSet<_>>().into_iter().collect())
+                }
+                other if redrawn.is_empty() => other,
+                _ => ecad_widgets::table::Changed::Keys(redrawn.into_iter().collect()),
+            };
+        }
+        self.loads = loads.cloned();
         self.names = ecad_electrical::required_fields::renamed(doc);
         self.store.names.clone_from(&self.names);
         self.source.name_columns(&self.names);

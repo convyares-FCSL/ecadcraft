@@ -2,20 +2,23 @@
 //! `setprop`, the same command, transaction and refusal as on the page); function, location
 //! ("from box" where a box gives it), symbol, pages placed (a go-to), part and state read. Filter
 //! chips: Provisional, Not on a page yet. The search also finds a whole location or function code (`+CP1`)
-//! and a protective device's rated current (`16 A`).
+//! and a rating (`16 A`).
 //!
 //! **Update map.** The rows are the Devices list's entries ([`ecad_engine::reports::device_list`]) plus
 //! each device's resolved location. On each sync the project's device feed
 //! (`device_changes_since`) names the touched devices; only their rows are re-read and patched.
 //! A touched location box (its outline or value) or changed project settings re-read every row's
 //! location (rebuild); pages added, removed or renumbered change every place (rebuild). Every
-//! other commit: nothing. Full rebuild only on first show, a new project, or a feed that rolled
+//! other commit: nothing. What a device draws follows Power's kept currents ([`ecad_engine::Project::kept_loads`]): when
+//! they change, the devices whose current differs are read again, that column only. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
+use ecad_electrical::circuits::budget::{self, CurrentFrom, Drawn, NotKnown};
+use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::devices::device_list::DeviceEntry;
 use ecad_electrical::devices::ratings::{RatedAt, rated_at};
 use ecad_model::DeviceId;
@@ -37,13 +40,14 @@ pub const MAKER: ColumnId = ColumnId(9);
 /// Whether the device is left out of the BOM (a virtual item): no data yet.
 pub const EXCLUDE: ColumnId = ColumnId(10);
 
-/// The heat the device gives off at its rated load, the current it draws (a protective device: what it is rated at),
-/// and whether it is in its panel.
+/// The heat the device gives off at its rated load, the current it draws, and whether it is in its panel.
 pub const LOSS: ColumnId = ColumnId(11);
-pub const CURRENT: ColumnId = ColumnId(12);
+pub const DRAWN: ColumnId = ColumnId(12);
 pub const PANEL: ColumnId = ColumnId(13);
 /// What the device has still to draw, which Place places.
 pub const TO_DRAW: ColumnId = ColumnId(14);
+/// What a breaker, fuse, contactor or supply is rated or set at.
+pub const RATING: ColumnId = ColumnId(15);
 
 /// The chips.
 pub(crate) const PROVISIONAL: &str = "Provisional";
@@ -87,12 +91,13 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)),
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
-        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
         Column::read(MAKER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
         Column::read(PART.0, FieldId::PartNumber.label(), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
         Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
-        Column::read(CURRENT.0, en!("electrical.current"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
@@ -127,10 +132,11 @@ pub struct DeviceRow {
     pub function_entry: Option<(String, String)>,
     /// Its part set's lines (`ecad_electrical::reports::bom::part_set`).
     pub parts: usize,
-    /// Its datasheet's dissipation, watts, and the current it draws, amperes.
+    /// Its datasheet's dissipation, watts.
     pub loss: Option<f64>,
-    pub current: Option<f64>,
-    /// A protective device's rated current or setting range with its curve or class; shown in place of `current`.
+    /// The current it draws, as Project ▸ Power has it.
+    pub drawn: Drawn,
+    /// What it is rated or set at.
     pub rated: Vec<RatedAt>,
     pub panel: InPanel,
 }
@@ -160,11 +166,15 @@ fn entry_of(l: ecad_electrical::locations::Located) -> Option<(String, String)> 
     l.key.zip(l.value)
 }
 
-fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical::locations::BoxCache) -> DeviceRow {
+/// What device `c` draws: from `loads`, the kept currents of Power, or read alone until they are kept.
+fn drawn(doc: &ecad_model::Document, loads: Option<&NetLoads>, c: DeviceId) -> Drawn {
+    loads.map_or_else(|| budget::drawn_alone(doc, c), |l| l.drawn_by(doc, c))
+}
+
+fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, cache: &mut ecad_electrical::locations::BoxCache) -> DeviceRow {
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
     let main = e.properties.get(3).is_some_and(|p| p.as_deref().is_some_and(|p| !p.trim().is_empty()));
-    let power = doc.devices().get(&e.id).map(|d| d.datasheet.power.clone()).unwrap_or_default();
     // Placed when it has a footprint; to place when its location's enclosure is waiting for it.
     let panel = if ecad_electrical::panel::footprint_of(doc, e.id).is_some() {
         InPanel::Placed
@@ -179,8 +189,8 @@ fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical:
         location_entry: entry_of(ecad_electrical::locations::resolve(doc, e.id)),
         function_entry: entry_of(ecad_electrical::locations::resolve_function(doc, e.id)),
         parts: if set > 0 { set } else { usize::from(main) },
-        loss: power.dissipation.map(|w| w.0),
-        current: power.supply_current.map(|a| a.0),
+        loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
+        drawn: drawn(doc, loads, e.id),
         rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
         panel,
     }
@@ -194,6 +204,36 @@ fn rated_text(rated: &[RatedAt]) -> String {
         _ => text.clone(),
     };
     rated.iter().map(|r| r.parts.iter().map(part).collect::<Vec<_>>().join(", ")).collect::<Vec<_>>().join("; ")
+}
+
+/// The cell of a current drawn: one worked out from other values says so.
+fn drawn_cell(d: &Drawn) -> Cell {
+    let Drawn::Current { amps, from } = d else { return Cell::read(crate::reports::report::DASH) };
+    if !from.is_worked_out() {
+        return Cell::Number(*amps, "A");
+    }
+    let shown = Cell::Number(*amps, "A").text(&Default::default()).into_owned();
+    Cell::Quantity { value: *amps, text: tr!("devices.list.worked_out", amps = shown) }
+}
+
+/// Where a current drawn comes from, or why it is not known; `None` when it is typed or there is none to know.
+fn drawn_tip(d: &Drawn) -> Option<String> {
+    let n = |v: f64| ecad_model::geometry::units::number_text(v, "");
+    Some(match d {
+        Drawn::NoLoad => return None,
+        Drawn::Current { from, .. } => match from {
+            CurrentFrom::Power { watts, volts } | CurrentFrom::Coil { watts, volts } => {
+                tr!("devices.list.worked_out_from_power", watts = n(*watts), volts = n(*volts))
+            }
+            CurrentFrom::SupplyInput { share } => tr!("devices.list.worked_out_from_input", percent = n((share * 100.0).round())),
+            CurrentFrom::Backplane => tr!("devices.list.from_the_backplane").into(),
+            CurrentFrom::Typed | CurrentFrom::SupplyCurrent | CurrentFrom::Branch | CurrentFrom::MotorNoCurrent | CurrentFrom::NoData => return None,
+        },
+        Drawn::NotKnown(NotKnown::MotorCurrent) => tr!("devices.list.no_motor_current").into(),
+        Drawn::NotKnown(NotKnown::Voltage) => tr!("devices.list.no_voltage").into(),
+        Drawn::NotKnown(NotKnown::Input) => tr!("devices.list.no_input_current").into(),
+        Drawn::NotKnown(NotKnown::Nothing) => tr!("devices.list.no_current").into(),
+    })
 }
 
 impl DevicesSource {
@@ -212,19 +252,19 @@ impl DevicesSource {
     }
 
     /// Read every row from `entries` (the whole list: first show, rebuild).
-    pub fn build(&mut self, doc: &ecad_model::Document, entries: &[DeviceEntry]) {
+    pub fn build(&mut self, doc: &ecad_model::Document, loads: Option<&NetLoads>, entries: &[DeviceEntry]) {
         let mut cache = ecad_electrical::locations::BoxCache::default();
         self.keys = entries.iter().map(|e| e.id).collect();
-        self.rows = entries.iter().map(|e| (e.id, row(doc, e, &mut cache))).collect();
+        self.rows = entries.iter().map(|e| (e.id, row(doc, loads, e, &mut cache))).collect();
     }
 
     /// Re-read the rows of `touched` from `entries` (added, changed or removed), and the order.
-    pub fn patch(&mut self, doc: &ecad_model::Document, entries: &[DeviceEntry], touched: &BTreeSet<DeviceId>) {
+    pub fn patch(&mut self, doc: &ecad_model::Document, loads: Option<&NetLoads>, entries: &[DeviceEntry], touched: &BTreeSet<DeviceId>) {
         let mut cache = ecad_electrical::locations::BoxCache::default();
         for c in touched {
             match entries.iter().find(|e| e.id == *c) {
                 Some(e) => {
-                    self.rows.insert(*c, row(doc, e, &mut cache));
+                    self.rows.insert(*c, row(doc, loads, e, &mut cache));
                 }
                 None => {
                     self.rows.remove(c);
@@ -233,6 +273,15 @@ impl DevicesSource {
         }
         if !touched.is_empty() {
             self.keys = entries.iter().map(|e| e.id).collect();
+        }
+    }
+
+    /// Read again what `devices` draw, and nothing else of their rows.
+    pub fn redraw(&mut self, doc: &ecad_model::Document, loads: &NetLoads, devices: &BTreeSet<DeviceId>) {
+        for c in devices {
+            if let Some(r) = self.rows.get_mut(c) {
+                r.drawn = drawn(doc, Some(loads), *c);
+            }
         }
     }
 }
@@ -292,12 +341,13 @@ impl TableSource for DevicesSource {
             }
             PARTS => Cell::Number(r.parts as f64, ""),
             LOSS => r.loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
-            CURRENT if !r.rated.is_empty() => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
+            RATING if r.rated.is_empty() => Cell::read(crate::reports::report::DASH),
+            RATING => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
                 Some(value) => Cell::Quantity { value, text: rated_text(&r.rated) },
-                // A curve or class typed without its current.
+                // Rated by its power, curve or class, with no current.
                 None => Cell::read(rated_text(&r.rated)),
             },
-            CURRENT => r.current.map_or_else(|| Cell::read(crate::reports::report::DASH), |a| Cell::Number(a, "A")),
+            DRAWN => drawn_cell(&r.drawn),
             PANEL => match r.panel {
                 InPanel::Placed => Cell::read(tr!("power.list.placed")),
                 InPanel::ToPlace => Cell::Badge(tr!("devices.list.to_place").into(), Tone::Warning),
@@ -316,6 +366,10 @@ impl TableSource for DevicesSource {
             }
             _ => Cell::Empty,
         }
+    }
+
+    fn tip(&self, key: DeviceId, col: ColumnId) -> Option<String> {
+        (col == DRAWN).then(|| self.rows.get(&key).and_then(|r| drawn_tip(&r.drawn))).flatten()
     }
 
     fn row_label(&self, key: DeviceId, _: &ecad_widgets::table::Words) -> String {

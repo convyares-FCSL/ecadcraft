@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ecad_model::{DeviceId, Document, NetKey};
 
-use super::budget::{self, Options};
+use super::budget::{self, CurrentFrom, Drawn, Options};
 use super::load_tree::{LoadTree, SourceKey, SourceType};
 use super::supply::{self, Given};
 use crate::circuits::RatedSubject;
@@ -54,7 +54,7 @@ impl LoadSource for TypedLoads {
 }
 
 /// What the load tree says of each net: the running current through it, whether that is all of it, and the supply its
-/// loads are connected to.
+/// loads are connected to; and what each device draws.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NetLoads {
     /// The running current (A).
@@ -63,6 +63,8 @@ pub struct NetLoads {
     partial: BTreeSet<NetKey>,
     /// Each different supply the loads past a net are connected to (none: the potentials of one do not say).
     supplies: BTreeMap<NetKey, Vec<Option<Given>>>,
+    /// What each device that draws a current draws; the larger under two sources.
+    drawn: BTreeMap<DeviceId, (f64, CurrentFrom)>,
 }
 
 /// Whether a load past source `key` has no known current; each source once.
@@ -138,6 +140,14 @@ impl NetLoads {
         let of = connected(doc, tree);
         for (key, (_, walk)) in &tree.sources {
             let Some(sb) = b.sources.get(key) else { continue };
+            let supplies = sb.branches.iter().filter(|d| b.sources.get(&d.key).is_some_and(|s| !s.ty.passes_through()));
+            let draws = sb.loads.iter().map(|l| (l.device, l.amps, &l.from)).chain(supplies.map(|d| (d.key.device, d.amps, &d.from)));
+            for (device, amps, from) in draws {
+                let e = out.drawn.entry(device).or_insert_with(|| (amps, from.clone()));
+                if amps > e.0 {
+                    *e = (amps, from.clone());
+                }
+            }
             // Per net, each load and branch once, however many of its nets lead there.
             type Per<'a> = (BTreeMap<DeviceId, (f64, Option<&'a str>)>, BTreeMap<&'a SourceKey, f64>);
             let mut per: BTreeMap<NetKey, Per<'_>> = BTreeMap::new();
@@ -174,6 +184,13 @@ impl NetLoads {
                 }
             }
         }
+        for c in doc.devices().keys() {
+            if !out.drawn.contains_key(c) && budget::draws(doc, *c) {
+                let feeds = b.sources.get(&SourceKey { device: *c, output: None });
+                let feeds = feeds.filter(|s| matches!(s.ty, SourceType::PowerSupply | SourceType::Transformer)).map(|s| s.running);
+                out.drawn.insert(*c, budget::running_alone(doc, *c, feeds));
+            }
+        }
         out
     }
 
@@ -206,6 +223,17 @@ impl NetLoads {
         let differs =
             |n: &NetKey| self.net(*n) != other.net(*n) || self.is_partial(*n) != other.is_partial(*n) || self.supplies(*n) != other.supplies(*n);
         nets.into_iter().filter(differs).collect()
+    }
+
+    /// What device `c` draws: its running current as Power has it, or why there is none.
+    pub fn drawn_by(&self, doc: &Document, c: DeviceId) -> Drawn {
+        self.drawn.get(&c).map_or(Drawn::NoLoad, |d| budget::drawn(doc, c, d.clone()))
+    }
+
+    /// The devices whose current `self` and `other` have different.
+    pub fn redrawn(&self, other: &NetLoads) -> BTreeSet<DeviceId> {
+        let all = self.drawn.keys().chain(other.drawn.keys());
+        all.filter(|c| self.drawn.get(c) != other.drawn.get(c)).copied().collect()
     }
 
     /// The current through rated subject `s`.
