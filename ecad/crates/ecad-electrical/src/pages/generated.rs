@@ -1054,7 +1054,7 @@ const WIRE_LIST: [Col; 9] = [
 ];
 
 /// The wires the wire list prints, in no order: every one but a busbar's runs, which are no wire to connect.
-fn wires_listed<'o>(o: &'o ReportModels) -> impl Iterator<Item = &'o crate::reports::WireRow> {
+fn wires_listed(o: &ReportModels) -> impl Iterator<Item = &crate::reports::WireRow> {
     o.wires_unordered().filter(|r| r.busbar.is_none())
 }
 
