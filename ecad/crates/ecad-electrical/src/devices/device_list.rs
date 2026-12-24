@@ -124,13 +124,18 @@ impl DeviceTouch {
 }
 
 /// The list entry of component `c` as it is now (`None`: gone, or a component without a tag that
-/// is drawn nowhere).
+/// is drawn nowhere and is no sub-part).
 pub fn device_entry(doc: &Document, c: DeviceId) -> Option<DeviceEntry> {
     let comp = doc.devices().get(&c)?;
-    if comp.tag().is_none() && doc.representations_of(Subject::Device(c)).next().is_none() {
+    if comp.tag().is_none() && !listed_untagged(doc, c, comp) {
         return None;
     }
     Some(entry(doc, c, &Book::of(doc)))
+}
+
+/// Whether device `c`, which has no tag, is listed: it is drawn somewhere, or it is a sub-part, which its device names.
+fn listed_untagged(doc: &Document, c: DeviceId, d: &ecad_model::Device) -> bool {
+    d.part_of.is_some() || doc.representations_of(Subject::Device(c)).next().is_some()
 }
 
 /// The order of the list: tagged devices by prefix, number, tag, each with its sub-parts after it; then those without
@@ -207,15 +212,10 @@ pub fn matches(e: &DeviceEntry, q: &str) -> bool {
 }
 
 /// Every device of `doc` matching `filter`, in the list's order: tagged ones by prefix, then number, each with its
-/// sub-parts after it, then the components without a tag that are drawn somewhere.
+/// sub-parts after it (drawn or not), then the components without a tag that are drawn somewhere.
 pub fn device_entries(doc: &Document, filter: &str) -> Vec<DeviceEntry> {
     let book = Book::of(doc);
-    let untagged = doc
-        .devices()
-        .iter()
-        .filter(|(_, c)| c.tag.is_none())
-        .map(|(id, _)| *id)
-        .filter(|id| doc.representations_of(Subject::Device(*id)).next().is_some());
+    let untagged = doc.devices().iter().filter(|(id, d)| d.tag.is_none() && listed_untagged(doc, **id, d)).map(|(id, _)| *id);
     let mut out: Vec<DeviceEntry> =
         doc.tagged().map(|(_, c)| c).chain(untagged).map(|c| entry(doc, c, &book)).filter(|e| matches(e, filter)).collect();
     out.sort_by_cached_key(sort_key);

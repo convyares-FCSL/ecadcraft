@@ -324,3 +324,39 @@ fn place_without_a_symbol_draws_the_devices_next_one() {
     assert!(why.contains("fully drawn"), "{why}");
     assert_eq!(head(&mut h), steps);
 }
+
+/// The copy Duplicate makes of a sensor's plug, a sub-part on no page, waits with its device in both Devices lists and
+/// is placed from its row as itself.
+#[test]
+fn a_sub_part_on_no_page_is_listed_and_placed_from_its_row() {
+    let (_t, mut h, _) = demo("place-sub-part");
+    let b01 = named(&doc(&mut h), "-B01");
+    h.state_mut().cad.run("ecadduplicate", json!({"device": b01.hex()})).unwrap();
+    empty_page(&mut h);
+    let d = doc(&mut h);
+    let plug =
+        d.devices().iter().filter(|(_, x)| x.part_of.is_some()).map(|(c, _)| *c).find(|c| d.representations_of(Subject::Device(*c)).next().is_none());
+    let plug = plug.expect("the copy's plug is on no page");
+    let name = ecad_electrical::devices::tags::tag_shown_of(&d, plug).unwrap();
+
+    let steps = head(&mut h);
+    let r = row(&h, &name);
+    click(&mut h, r);
+    // Nothing says which half is drawn first: the choice opens.
+    h.get_by_label_contains("M12 plug, 4-pin   ").click();
+    h.run_steps(4);
+    assert_eq!(head(&mut h), steps, "nothing changes before the page is clicked");
+    let p = screen(&h, 100.0, 150.0);
+    click(&mut h, p);
+    let after = doc(&mut h);
+    assert!(after.representations_of(Subject::Device(plug)).next().is_some(), "the row placed the plug");
+    assert_eq!(after.devices().len(), d.devices().len(), "no new device");
+    assert_eq!(after.devices()[&plug].part_of, d.devices()[&plug].part_of, "still its sensor's");
+
+    ok(&mut h, "u");
+    h.state_mut().show_project_tab(ListsView::Devices);
+    h.run_steps(6);
+    let t = &mut h.state_mut().panel.devices;
+    let waits = t.source.row(plug).is_some_and(|r| r.entry.symbols.is_empty());
+    assert!(waits && t.table.view.visible_keys().contains(&plug), "listed in Project too");
+}
