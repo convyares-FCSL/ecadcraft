@@ -291,15 +291,20 @@ fn after(r: &Rating) -> Vec<Row> {
         }
     }
     if let Some(l) = r.load {
-        let mut x = row(
-            tr!("wires.rating.load"),
-            dataset::amps_text(l.amps),
-            if l.from == circuits::load::LoadFrom::Typed { "typed" } else { tr!("wires.rating.from_power") },
-        );
+        let (amps, load) = (dataset::amps_text(l.amps), tr!("wires.rating.load"));
+        let mut x = match RestsOn::of_loads(l.from, l.whole) {
+            RestsOn::KnownLoads => {
+                let mut x = row(load, tr!("power.list.at_least", value = amps), tr!("wires.rating.only_known_loads"));
+                x.tip = tr!("wires.rating.known_loads_only").to_string();
+                x
+            }
+            RestsOn::Load(circuits::load::LoadFrom::Typed) => row(load, amps, "typed"),
+            _ => row(load, amps, tr!("wires.rating.from_power")),
+        };
         x.edit = Some("load");
         v.push(x);
     } else if own {
-        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.not_set"));
+        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.no_drop.current"));
         x.edit = Some("load");
         v.push(x);
     }

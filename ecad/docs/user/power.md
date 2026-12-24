@@ -89,6 +89,12 @@ of its location: the location box's typed **panel temperature**, else the enclos
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
 derated to nothing with a load on it is **over**.
 
+**A load with no current** is never counted as nothing. The sums of every source over it, through the breakers and
+power supplies between, are of the loads whose current is known: **Load** and **Peak** read `at least 2 A`, and **Check**
+`no load data`. What is over already is still found (`-Q03 runs at least 5 A, the loads whose current is known; it gives
+4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
+one note for the source.
+
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
 

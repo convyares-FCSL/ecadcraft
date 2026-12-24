@@ -34,6 +34,8 @@ pub enum LoadFrom {
 pub struct Load {
     pub amps: f64,
     pub from: LoadFrom,
+    /// Whether it is all of it: a typed one is; Power's leaves out the loads whose current is not known.
+    pub whole: bool,
 }
 
 /// A source of design currents.
@@ -49,7 +51,7 @@ pub(crate) struct TypedLoads;
 impl LoadSource for TypedLoads {
     fn load(&self, doc: &Document, s: RatedSubject) -> Option<Load> {
         let (_, load) = s.inputs(doc);
-        load.map(|amps| Load { amps, from: LoadFrom::Typed })
+        load.map(|amps| Load { amps, from: LoadFrom::Typed, whole: true })
     }
 }
 
@@ -63,14 +65,8 @@ pub struct NetLoads {
     partial: BTreeSet<NetKey>,
     /// Each different supply the loads past a net are connected to (none: the potentials of one do not say).
     supplies: BTreeMap<NetKey, Vec<Option<Given>>>,
-}
-
-/// Whether a load past source `key` has no known current; each source once.
-fn missing_past(b: &budget::Budget, key: &SourceKey, seen: &mut BTreeSet<SourceKey>) -> bool {
-    seen.insert(key.clone())
-        && b.sources.get(key).is_some_and(|s| {
-            s.loads.iter().any(|l| l.from.is_missing()) || s.branches.iter().any(|d| d.from.is_missing() || missing_past(b, &d.key, seen))
-        })
+    /// The sources that give a current and feed a load whose own is not known: Power says that of them.
+    partial_sources: BTreeSet<SourceKey>,
 }
 
 /// The supply each load and each power supply's or transformer's input is connected to: what the potentials its sides
@@ -134,7 +130,8 @@ impl NetLoads {
     pub fn of(doc: &Document, tree: &LoadTree) -> NetLoads {
         let opts = Options::default();
         let b = budget::budget(doc, tree, opts, &|_| None);
-        let mut out = NetLoads::default();
+        let partial_sources = b.sources.iter().filter(|(_, s)| s.partial && s.capacity.is_some()).map(|(k, _)| k.clone()).collect();
+        let mut out = NetLoads { partial_sources, ..NetLoads::default() };
         let of = connected(doc, tree);
         for (key, (_, walk)) in &tree.sources {
             let Some(sb) = b.sources.get(key) else { continue };
@@ -153,7 +150,7 @@ impl NetLoads {
                 }
             }
             for d in &sb.branches {
-                let missing = d.from.is_missing() || missing_past(&b, &d.key, &mut BTreeSet::new());
+                let missing = d.from.is_missing() || b.sources.get(&d.key).is_some_and(|s| s.partial);
                 let supplies = fed(tree, &of, &d.key, &mut BTreeSet::new());
                 for n in walk.branch_nets.get(&d.key).into_iter().flatten() {
                     for m in walk.chain(*n) {
@@ -180,6 +177,11 @@ impl NetLoads {
     /// Whether a load past net `n` has no known current, so [`NetLoads::net`] is not all of it.
     pub(crate) fn is_partial(&self, n: NetKey) -> bool {
         self.partial.contains(&n)
+    }
+
+    /// The sources whose row in Power's checks says that not all of their load is known.
+    pub(crate) fn partial_sources(&self) -> impl Iterator<Item = &SourceKey> {
+        self.partial_sources.iter()
     }
 
     /// Each different supply the loads past net `n` are connected to.
@@ -231,7 +233,7 @@ pub(crate) struct PowerLoads(pub(crate) Arc<NetLoads>);
 
 impl LoadSource for PowerLoads {
     fn load(&self, doc: &Document, s: RatedSubject) -> Option<Load> {
-        self.0.of_subject(doc, s).map(|amps| Load { amps, from: LoadFrom::Power })
+        self.0.of_subject(doc, s).map(|amps| Load { amps, from: LoadFrom::Power, whole: self.0.is_whole(doc, s) })
     }
 }
 

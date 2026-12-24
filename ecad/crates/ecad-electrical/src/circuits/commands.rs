@@ -481,12 +481,16 @@ pub struct ProtectingDevice {
 }
 
 /// The running design current.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct LoadRow {
     /// The current (A).
     pub amps: f64,
     /// Typed on the subject, or from Power.
     pub from: circuits::load::LoadFrom,
+    /// As shown: `2 A`; `at least 2 A` when a load's current is not known.
+    pub shown: String,
+    /// What it is: `typed`, `from Power`, `known loads only`.
+    pub why: String,
 }
 
 /// A wire's or cable's volt drop.
@@ -589,7 +593,11 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))),
         summary: r.summary(),
         device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
-        load: r.load.map(|l| LoadRow { amps: l.amps, from: l.from }),
+        load: r.load.map(|l| {
+            let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
+            let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
+            LoadRow { amps: l.amps, from: l.from, shown, why: on.words() }
+        }),
         no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
         voltdrop: r.voltdrop.as_ref().ok().map(|v| VoltdropRow {
             length: v.metres,

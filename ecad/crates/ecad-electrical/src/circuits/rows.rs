@@ -12,6 +12,7 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
         CheckKind::RatingUnder
             | CheckKind::RatingTooHot
             | CheckKind::RatingLoadOver
+            | CheckKind::RatingLoadMissing
             | CheckKind::VoltdropOver
             | CheckKind::RatingBundlingUnset
             | CheckKind::RatingDeviceMissing
@@ -89,11 +90,15 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 let (Some(l), Some(d), Some(a)) = (r.load.as_ref(), dev, i_n) else { continue };
                 row(
                     CheckKind::RatingLoadOver,
-                    Sentence::new("{who} load {load} A is above {device}'s {amps} A")
-                        .with("who", who.clone())
-                        .with("load", crate::devices::ratings::dataset::fmt_num(l.amps))
-                        .with("device", d.tag.clone())
-                        .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
+                    if l.whole {
+                        Sentence::new("{who} load {load} A is above {device}'s {amps} A")
+                    } else {
+                        Sentence::new("{who} load is at least {load} A, the loads whose current is known; above {device}'s {amps} A")
+                    }
+                    .with("who", who.clone())
+                    .with("load", crate::devices::ratings::dataset::fmt_num(l.amps))
+                    .with("device", d.tag.clone())
+                    .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     show,
                 );
             }
@@ -310,6 +315,17 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         if let Some((said, fix)) = said {
             row(CheckKind::VoltdropMissing, said.with("n", n), Some(fix));
         }
+    }
+    for (c, tag, n) in k.load_unchecked(doc) {
+        let (page, at) =
+            ecad_model::naming::numbering::rep_anchor(doc, ecad_model::Subject::Device(c)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
+        let said = if n == 1 {
+            Sentence::new("{device}: the load of 1 wire or cable is not checked against its rating, load current not known")
+        } else {
+            Sentence::new("{device}: the load of {n} wires and cables is not checked against its rating, load current not known").with("n", n)
+        };
+        let said = said.with("device", tag.to_string());
+        out.push(Check { kind: CheckKind::RatingLoadMissing, page, at, object: Object::Device(c), said, fix: Some(Fix::ShowPower(c)) });
     }
     for (c, text) in k.unread() {
         let tag = crate::devices::tags::tag_words(doc, c);

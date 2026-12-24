@@ -24,7 +24,8 @@ Checks rows:
 | Check | When |
 | --- | --- |
 | Wire or cable rated below its protective device (error) | Iz < In: `… carries 18.8 A; -Q01 is 20 A` |
-| Load above the protective device's rating | Ib > In |
+| Load above the protective device's rating | Ib > In; `load is at least …` when not every load's current is known |
+| Load not checked against the protective device's rating (note) | not every load's current is known, and those that are known are within In. One row for each device |
 | Conductor at or above its maximum temperature (error) | the panel or ambient temperature reaches the insulation's limit |
 | Volt drop over its limit | `… drops 6.0 % at 0.5 A; limit 5 % (1 mm² would drop 4.5 %)`; `drops at least …` or `would drop …` when not every load's current is known |
 
@@ -45,8 +46,14 @@ A wire or cable with no load typed carries the running current of the loads Powe
 block, a connector), with the source's diversity groups applied to just those loads, plus the input
 current of any source fed from there. A net fed by two sources takes the larger. A cable carries its
 most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A net whose
-loads give no current (none typed, no power, no supply) has none. What a volt drop does then is in "Volt drop"
-below.
+loads give no current (none typed, no power, no supply) has none.
+
+When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
+Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
+current is known; above -Q03's 4 A`). Within the rating it proves nothing, so the check is not made and Checks says so
+in one note for the device, not one for each wire: Power's (`-Q03 runs at least 2 A, the loads whose current is known;
+not checked against the 4 A it gives`), or the rating's own for a device Power gives no such row. Give the loads their
+currents, or type the wire's or cable's **Load**. What a volt drop does then is in "Volt drop" below.
 
 ## Where Iz comes from: the basis
 
@@ -222,5 +229,4 @@ subjects at once); each call is one transaction and `null` clears a value. `rati
 
 - No fault-protection check (earth fault loop impedance, adiabatic k²S²).
 - Volt drop is per cable and per wire, not summed from the incoming supply.
-- Loads are typed only; they are not worked out from the devices.
 - The `rating` command has no prompt sequence at the command window; its JSON form works.

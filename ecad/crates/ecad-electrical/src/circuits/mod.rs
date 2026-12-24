@@ -296,6 +296,8 @@ pub enum Issue {
         max: f64,
     },
     LoadOver,
+    /// The load is not all known, and what is known is within the device's rating: not checked (one row per device).
+    LoadUnchecked,
     VoltDropOver,
     BundlingUnset,
     /// `protected_by` names a device that is not there (read so from a file): its ID.

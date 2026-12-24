@@ -30,6 +30,8 @@ use ecad_model::objects::devices::{Operator, PowerSupply};
 use ecad_model::objects::power::OnAtOnce;
 use ecad_model::{DeviceId, DeviceType, Document, NetKey};
 
+use super::circuit::RestsOn;
+use super::load::LoadFrom;
 use super::load_tree::{LoadTree, SourceKey, SourceType};
 
 /// How the sums are taken: the Power tab's toggles and the project's starts rule.
@@ -148,6 +150,9 @@ pub struct SourceBudget {
     pub groups: Vec<GroupUse>,
     /// Its loads, and its power supply branches, with no data.
     pub no_data: usize,
+    /// A load it feeds, straight or past a source under it, has no known current: its running current and its peak are
+    /// at least what is given here ([`SourceBudget::rests_on`]).
+    pub partial: bool,
     /// The line potentials of its output nets, in the potentials table's order (names not in the
     /// table after them, by name); a return or earth potential is never one.
     pub potentials: Vec<String>,
@@ -157,6 +162,11 @@ impl SourceBudget {
     /// The potential it gives: the first of [`Self::potentials`].
     pub fn potential(&self) -> Option<&str> {
         self.potentials.first().map(String::as_str)
+    }
+
+    /// What its running current and its peak are worked out from.
+    pub fn rests_on(&self) -> RestsOn {
+        RestsOn::of_loads(LoadFrom::Power, !self.partial)
     }
 
     /// Running over capacity.
@@ -402,10 +412,11 @@ fn sum(
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
     let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.usable().peak_limit).map(|a| a.0);
     let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
+    let partial = no_data > 0 || branches.iter().any(|d| b.sources.get(&d.key).is_some_and(|s| s.partial));
     let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(
         key.clone(),
-        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, potentials },
+        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, partial, potentials },
     );
 }
 
