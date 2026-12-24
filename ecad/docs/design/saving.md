@@ -32,16 +32,17 @@ everything. A copy of the `.ecad` made a moment after work stops is complete.
 ## Why these times
 
 Measured on the large bench project (134 MB; `ecad-bench --write large churned`, then
-`ecad-bench --saves <file>`), milliseconds:
+`ecad-bench --saves <file>`), milliseconds. Each figure is the middle one of three runs on a busy 14-core computer (load
+18 to 21), so a quiet one should do no worse:
 
 | Changes in one write | making it (drawing thread) | the whole write | the journal |
 | ---: | ---: | ---: | ---: |
-| 1 | 0.3 | 10 | 0.8 |
-| 10 | 0.6 | 9 | 1.0 |
-| 100 | 4 | 9 | 5 |
-| 1,000 | 83 | 125 | 80 |
+| 1 | 0.3 | 4 | 0.5 |
+| 10 | 0.6 | 5 | 1.7 |
+| 100 | 3 | 8 | 4 |
+| 1,000 | 59 | 117 | 57 |
 
-- The whole write is about 10 ms on a quiet computer and 20 to 40 ms on a busy one, and it can be seconds when
+- The whole write of a few changes is usually 3 to 8 ms, was 21 ms in one of the runs, and can be seconds when
   another program holds the disk. That is a stutter, so only the making of it is on the drawing thread. The writing is on a
   thread of its own.
 - The size of a write hardly matters up to 100 changes, so waiting longer would save little. **2 s** is short
@@ -49,7 +50,7 @@ Measured on the large bench project (134 MB; `ecad-bench --write large churned`,
   write.
 - **30 s** keeps the journal short during steady work, and keeps a write well under the 1,000 changes where
   making it would be felt.
-- The journal takes about 1 ms for a change, so it does not wait to collect them.
+- The journal takes about half a millisecond for a change, so it does not wait to collect them.
 
 ## When the file cannot be written
 
