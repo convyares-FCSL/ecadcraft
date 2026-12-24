@@ -217,7 +217,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 | DEV-44 ✓ | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | Built | Use |
 | DEV-45 ✓ | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Built | Use |
-| DEV-46 | A motor's current worked out from its power, voltage, power factor and efficiency when all four are typed, in Power and the Devices list alike | A dash: a motor needs its rated current typed | Use |
+| DEV-46 | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | A dash: a motor needs its rated current typed | Owner |
 | DEV-47 ✓ | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
 | DEV-48 ✓ | The parts of a device with no tag (a sub-part taken off its device) are on the BOM, under no tag | Built | Review |
 | DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
@@ -298,7 +298,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-28 | Wire type everywhere, with a full part, and its looks kept apart as a wire style; cable type, rating table, heat transfer and page type kept as types, not styles | "Category" in lists, checks and CSV; looks and data in one style. Your decision first. | Review |
 | WIR-29 | A cable has one type, picked or made from what you type | A type, a text, and a core count read from the text. Your decision first. | Review |
 | WIR-30 | Wires and cables on the BOM in metres, as a group you can turn off, with a cable's order length apart from its run length; replaces WIR-17 | The reports are built: **Wire list** and **Wire types** pages beside **Cable schedule** and **Cable types**. Left: wires with a part number are always on the BOM and cables never, with no choice, and the wire's metres there are the type's allowance, whatever lengths are typed. Your decision first. | Review |
-| WIR-31 | A cable's supplier and pack typed in the app, and its Designation defined or gone | Command only; no definition. Your decision first. | Review |
+| WIR-31 | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Command only; the field is there | Owner |
 | WIR-32 | Rated voltage, sheath and approval on a cable type, checked against the supply | Not kept | Review |
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
 | WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
@@ -327,6 +327,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-60 | Power names the loads that no source reaches | Nothing says that a load counts nowhere, unless its potential is one no supply gives | Use |
 | WIR-61 | A wire that feeds a fuse with a contact round it reads only what can come through it | What the contact leads back to counts too, so it can read high | Use |
 | WIR-62 | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | The way is not followed: what feeds it says `at least`, and Checks names the device | Use |
+| WIR-63 | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built-in types carry a range | Owner |
+| WIR-64 | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | A potential has no text of its own | Owner |
 
 **Checks**
 
@@ -486,7 +488,6 @@ What a small team does with a finished drawing.
 | REP-12 | Export lists to Excel | CSV only | Design |
 | REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
 | REP-14 | Report pages: own headings for a report's columns and groups | Built-in headings only | Use |
-| REP-15 | The contents page and the title block show each page's own revision | Both show the book's newest: no page has a revision of its own. To decide first: typed on the page and stored, or worked out from what changed since each issue | Use |
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
@@ -542,6 +543,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | SET-4 | Project details that print: site and customer reference | Placeholder | Design |
 | SET-5 | Where each title block field gets its value, shown and chosen | Placeholder | Design |
 | SET-10 | Project title, site, company and project number each have one name, one box and a place in the title block, which can also show page type and scale; with SET-4 and SET-5 | "Title" and "Project name" are one field; site is stored with no box; company always prints blank | Review |
+| SET-11 | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Devices only, each with names of its own | Owner |
 | SET-6 | Which fields are required, set in Settings, Checks | Commands only | Design |
 | SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |
 | SET-8 | Automatic backups | Text only | Design |
@@ -745,6 +747,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | REP-19 | References to pages in another book | Not built | Owner |
 | REP-20 | As-built and redline change log | Not built | Owner |
 | REP-21 | Take on an old drawing from its PDF, with an agent proposing and you accepting | Not built | Owner |
+| REP-15 | A revision for each page, as an option beside the default of one revision for the whole book | One revision for the book, as decided | Owner |
 
 **Settings**
 
