@@ -835,26 +835,26 @@ fn a_damaged_history_opens_at_its_last_good_transaction() {
 // ---------------------------------------------------------------------------------------------
 // Property test: random op sequences, valid and invalid, through both checks.
 
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         // xorshift64*
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         if n == 0 { 0 } else { (self.next() % n as u64) as usize }
     }
-    fn chance(&mut self, percent: u64) -> bool {
+    pub(crate) fn chance(&mut self, percent: u64) -> bool {
         self.next() % 100 < percent
     }
-    fn pick<T: Copy>(&mut self, v: &[T]) -> Option<T> {
+    pub(crate) fn pick<T: Copy>(&mut self, v: &[T]) -> Option<T> {
         if v.is_empty() { None } else { v.get(self.below(v.len())).copied() }
     }
-    fn pick_key<K: Copy + Ord, V>(&mut self, m: &std::collections::BTreeMap<K, V>) -> Option<K> {
+    pub(crate) fn pick_key<K: Copy + Ord, V>(&mut self, m: &std::collections::BTreeMap<K, V>) -> Option<K> {
         let n = m.len();
         if n == 0 { None } else { m.keys().nth(self.below(n)).copied() }
     }

@@ -610,6 +610,18 @@ impl Document {
         self.conn = crate::connectivity::Connectivity::build(self);
     }
 
+    /// Build the nets again from the stored objects, and keep those when the kept ones differ. Whether they did: never
+    /// expected, and then every net's [`crate::NetKey`] is new. For a document made by applying many ops.
+    pub fn renew_nets(&mut self) -> bool {
+        let fresh = crate::connectivity::Connectivity::build(self);
+        let differ = !self.conn.agrees_with(&fresh);
+        debug_assert_eq!(differ, self.conn.differs_from(&fresh).is_some(), "the two comparisons of nets agree");
+        if differ {
+            self.conn = fresh;
+        }
+        differ
+    }
+
     /// Whether the index built on threads (as on open) equals one built on a single thread.
     /// For tests.
     #[doc(hidden)]

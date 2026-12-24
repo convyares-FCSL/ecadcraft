@@ -10,7 +10,7 @@ use super::miswired::Drawn;
 use crate::pages::project_panel::doc;
 
 /// The demo with pin 1 of -X90's socket drawn on one page by a branch and on another by main, each with a wire to a
-/// relay's coil, the branch merged into main, then its mate, the plug's pin 1.
+/// relay's coil, and its mate, the plug's pin 1, drawn by the branch; the branch merged into main.
 fn merged(tag: &str) -> (Drawn, [ecad_model::PageId; 2]) {
     let mut d = Drawn::new(tag);
     d.run("place", json!({"symbol": "pins", "tag": "X90", "pin": "2", "at": [100.0, 200.0]}));
@@ -33,13 +33,12 @@ fn merged(tag: &str) -> (Drawn, [ecad_model::PageId; 2]) {
     };
     d.run("branch", json!({"name": "Option"}));
     draw(&mut d, "K91", pages[0]);
+    d.run("place", json!({"symbol": "pinp", "device": x.hex(), "pin": "1", "at": [200.0, 200.0]}));
     d.run("switchbranch", json!({"branch": "main", "save": true}));
     draw(&mut d, "K92", pages[1]);
     let r = d.run("merge", json!({"from": "Option"}));
     assert_eq!(r["merged"], true, "{r}");
     d.h.run_steps(3);
-    assert_eq!(d.rows(Kind::ConnectorPinTwoWires).len(), 2, "with no mate drawn, two nets");
-    d.run("place", json!({"symbol": "pinp", "device": x.hex(), "pin": "1", "at": [200.0, 200.0]}));
     (d, pages)
 }
 
@@ -79,7 +78,7 @@ fn a_pin_on_two_pages_with_one_net_has_no_row_until_the_net_is_cut() {
         d.h.state_mut().show_page(p).unwrap();
         d.h.run_steps(2);
         let m = doc(&mut d.h);
-        // The socket's pin, on the left: on the second page its mate has the same label.
+        // The socket's pin, on the left: on the branch's page its mate has the same label.
         let pin = ecad_model::connectivity::derive::connection_point_positions(&m, p)
             .iter()
             .filter(|(t, _, _)| m.connection_points()[t].label.as_deref() == Some("1"))
