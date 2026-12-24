@@ -247,7 +247,10 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::Accessory => Command("accessory"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
-        ShellRun::PanelLabel(_) => Window(NOT_BUILT),
+        ShellRun::PanelLabel(l) => Command(match l {
+            crate::commands::ribbon::LabelRun::Look(..) => "panellabel",
+            crate::commands::ribbon::LabelRun::Auto(_) => "panelautoplace",
+        }),
         ShellRun::Panels(p) => match p {
             PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
             PanelsRun::OnItsPage => Window(GO_TO),

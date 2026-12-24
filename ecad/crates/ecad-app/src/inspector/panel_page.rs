@@ -108,6 +108,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     use ecad_electrical::panel;
     use ecad_engine::panel::draw::PanelObject;
     use ecad_engine::project::Mapped;
+    use ecad_model::objects::panel_labels::{LabelKey, Labelled};
     let doc = p.ledger.document();
     let ecad_model::PageKind::PanelLayout { enclosure: eid, scale, .. } = doc.pages().get(&page)?.kind else { return None };
     let enclosure = doc.enclosures().get(&eid)?.clone();
@@ -116,7 +117,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         let map = &p.pages.get(&page)?.map;
         for h in selection.iter().take(256) {
             match map.get(*h) {
-                Some(Mapped::Panel(PanelObject::Item(i))) => {
+                Some(Mapped::Panel(PanelObject::Item(i) | PanelObject::Label(LabelKey { of: Labelled::Item(i), .. }))) => {
                     items.insert(i);
                 }
                 _ => return None,

@@ -5,8 +5,11 @@
 //! This module excludes which objects are merged and the merges that are not field by field (property maps,
 //! lists, the project): those are in `conflicts`.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::state::{Ctx, Obj};
-use crate::Document;
+use crate::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, OwnLabel, PanelLabels};
+use crate::{Document, Word};
 
 /// One object's merge in progress: the context, the object, its words (`-K01`, `Page 3`) and the prefix of its
 /// fields' keys (`datasheet.`, `heat.`, `potential.24V.`).
@@ -93,6 +96,37 @@ impl<T: Shown> Shown for Option<T> {
 pub(crate) fn props(f: &mut Fields<'_, '_, '_>, a: &crate::Properties, t: &crate::Properties, s: &crate::Properties) -> crate::Properties {
     let (obj, what) = (f.obj(), f.what().to_string());
     super::conflicts::merge_props(f.ctx(), obj, &what, a, t, s, &|_| true)
+}
+
+/// A panel layout page's labels (`with`): the rule for its tags, the rule for its BOM refs, and each label that
+/// differs, each on its own.
+pub(crate) fn panel_labels(f: &mut Fields<'_, '_, '_>, a: &PanelLabels, t: &PanelLabels, s: &PanelLabels) -> PanelLabels {
+    let show = |v: &Option<LabelLook>, _: &[&Document]| v.map_or("not shown", Word::word).to_string();
+    let tag = f.value("labels.tag", "its tags", &a.tag, &t.tag, &s.tag, show);
+    let bom_ref = f.value("labels.bom_ref", "its BOM refs", &a.bom_ref, &t.bom_ref, &s.bom_ref, show);
+    let keys: BTreeSet<LabelKey> = a.own.keys().chain(t.own.keys()).chain(s.own.keys()).copied().collect();
+    let mut own = BTreeMap::new();
+    for k in keys {
+        let docs = f.docs();
+        let (id, of) = match k.of {
+            Labelled::Footprint(r) => (r.hex(), super::state::name_of(&docs, Obj::Representation(r))),
+            Labelled::Item(i) => (i.hex(), super::state::name_of(&docs, Obj::PanelItem(i))),
+            Labelled::Enclosure => ("enclosure".to_string(), "the enclosure".to_string()),
+        };
+        let what = match k.shows {
+            LabelShows::Tag => "tag",
+            LabelShows::BomRef => "BOM ref",
+        };
+        let [a, t, s] = [a, t, s].map(|v| v.own.get(&k).copied());
+        let label = f.value(&format!("labels.{id}.{}", k.shows.word()), &format!("the {what} of {of}"), &a, &t, &s, |v, _| match v {
+            None => "as the page's others".into(),
+            Some(OwnLabel::Removed) => "deleted".into(),
+            Some(OwnLabel::Shown { look, place: LabelPlace::Auto }) => look.word().into(),
+            Some(OwnLabel::Shown { look, place: LabelPlace::ByHand(p) }) => format!("{}, moved to {}, {}", look.word(), p.x, p.y),
+        });
+        own.extend(label.map(|l| (k, l)));
+    }
+    PanelLabels { tag, bom_ref, own }
 }
 
 /// A cable's cores (`with`): kept, added and removed by their position.

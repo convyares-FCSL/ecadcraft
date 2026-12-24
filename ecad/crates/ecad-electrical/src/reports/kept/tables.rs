@@ -17,8 +17,19 @@ impl ReportModels {
     /// and `Consumable` and `Cut lengths` are columns only while a row has them.
     pub fn bom_table_with(&self, group: Group, view: BomView, csv: bool) -> Table {
         let nested = view.nested && group == Group::Location;
-        let rows = self.bom_with(group, nested);
-        let mut columns = BomColumn::columns(group, &view, csv);
+        self.bom_table_of(self.bom_with(group, nested), false, group, &view, csv)
+    }
+
+    /// [`ReportModels::bom_table_with`] with its `Item` column: the number each row has on the BOM page.
+    pub fn bom_table_numbered(&self, doc: &Document, group: Group, view: BomView, csv: bool) -> Table {
+        let mut rows = self.bom_with(group, view.nested && group == Group::Location);
+        self.number(doc, &mut rows);
+        self.bom_table_of(rows, true, group, &view, csv)
+    }
+
+    fn bom_table_of(&self, rows: Vec<BomRow>, numbered: bool, group: Group, view: &BomView, csv: bool) -> Table {
+        let mut columns = BomColumn::columns(group, view, csv);
+        columns.retain(|c| numbered || *c != BomColumn::Field(BomField::Item));
         if !csv {
             columns.retain(|c| match c {
                 BomColumn::Field(BomField::Consumable) => rows.iter().any(|r| r.consumable),

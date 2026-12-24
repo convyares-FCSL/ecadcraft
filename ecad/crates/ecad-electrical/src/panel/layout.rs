@@ -248,6 +248,15 @@ impl FaceLayout {
         }
     }
 
+    /// Whether the view shows the middle of `on`, a box on the page over `face`.
+    pub fn shows_middle(&self, enc: &Enclosure, face: Face, on: crate::panel::labels::Box2) -> bool {
+        let (x, y) = ((on.0.x + on.1.x) / 2.0, (on.0.y + on.1.y) / 2.0);
+        match self.window {
+            Some(_) => self.shown_box(enc, face).is_some_and(|(lo, hi)| x > lo.x && x < hi.x && y > lo.y && y < hi.y),
+            None => self.view.faces.shows(face),
+        }
+    }
+
     /// The box on the page that `r` of `face` is drawn as; `None` for a face the page does not show.
     pub fn box_on_page(&self, face: Face, r: &Rect) -> Option<crate::panel::labels::Box2> {
         Some((self.to_page(face, FacePt::new(r.x0, r.y0))?, self.to_page(face, FacePt::new(r.x1, r.y1))?))

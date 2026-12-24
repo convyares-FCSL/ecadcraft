@@ -534,6 +534,8 @@ pub struct BomRow {
     /// The accessory a strip's row counts (`end_stop`, `jumper`…); `None` for devices
     /// and terminals.
     pub accessory: Option<&'static str>,
+    /// Its Item numbers on the BOM page, once numbered ([`kept::ReportModels::bom_table_numbered`]).
+    pub items: Vec<usize>,
 }
 
 /// How one line of a BOM row writes the part it buys.

@@ -47,6 +47,8 @@ pub struct Page {
     pub location: Option<m::LocationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<m::FunctionId>,
+    #[serde(default, skip_serializing_if = "m::PanelLabels::is_default")]
+    pub panel_labels: m::PanelLabels,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
@@ -1460,6 +1462,7 @@ impl From<&m::Page> for Page {
             title_block: p.title_block.clone(),
             location: p.location,
             function: p.function,
+            panel_labels: p.panel_labels.clone(),
             display: p.display.clone(),
         }
     }
@@ -1477,6 +1480,7 @@ impl From<Page> for m::Page {
             title_block: p.title_block,
             location: p.location,
             function: p.function,
+            panel_labels: p.panel_labels,
             display: p.display,
         }
     }

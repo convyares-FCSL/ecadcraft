@@ -158,11 +158,17 @@ enum Sides {
     Both,
 }
 
-/// One row's labels in form `form`, spread on `sides`; `None` in place of one that does not stand there.
-#[allow(clippy::too_many_arguments)]
-fn neat(
-    row: &[&Wanted], form: usize, sides: Sides, edges: (f64, f64), around: &Around, placed: &[Placed], loose: bool, least: f64,
-) -> Vec<Option<Placed>> {
+/// What is labelled in one row, left to right.
+struct Row<'a> {
+    named: Vec<&'a Wanted>,
+    /// The row's lower and upper edge.
+    edges: (f64, f64),
+}
+
+/// One row's labels in form `form`, spread on `sides`, `least` label heights or more off the row; `None` in place of one
+/// that does not stand there.
+fn neat(row: &Row<'_>, form: usize, sides: Sides, around: &Around, placed: &[Placed], least: f64) -> Vec<Option<Placed>> {
+    let Row { named: row, edges } = row;
     let h = around.height;
     let mut out: Vec<Option<Placed>> = vec![None; row.len()];
     for above in [true, false] {
@@ -183,7 +189,7 @@ fn neat(
         for (i, x) in on.into_iter().zip(centres) {
             let Some(p) = at(row[i], form_of(i), x, if above { edges.1 } else { edges.0 }, off, above, h) else { continue };
             let before: Vec<Placed> = placed.iter().copied().chain(out.iter().flatten().copied()).collect();
-            if stands(&p, around, &before, loose) {
+            if stands(&p, around, &before, false) {
                 out[i] = Some(p);
             }
         }
@@ -235,17 +241,18 @@ pub fn place(wanted: &[Wanted], around: &Around) -> Vec<Option<Placed>> {
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| (lo.min(b.0.y), hi.max(b.1.y)));
         let forms = named.iter().map(|w| w.forms.len()).max().unwrap_or(0);
         let tries = (0..forms).flat_map(|f| [Sides::Above, Sides::Below, Sides::Both].map(|s| (f, s)));
+        let row_of = Row { named, edges };
         let mut best: Option<Vec<Option<Placed>>> = None;
         if let Some(over) = &around.balloons {
             let clear = |p: &Placed| aside(p) <= STRAIGHT * around.height && over.iter().all(|b| !crosses(p.leader.0, p.leader.1, b.0, b.1));
             best = BALLOONS_OFF
                 .into_iter()
                 .flat_map(|off| [Sides::Above, Sides::Below, Sides::Both].map(|s| (off, s)))
-                .map(|(off, sides)| neat(&named, 0, sides, edges, around, &placed, false, off))
+                .map(|(off, sides)| neat(&row_of, 0, sides, around, &placed, off))
                 .find(|got| got.iter().all(|p| p.as_ref().is_some_and(clear)));
         }
         for (form, sides) in tries.filter(|_| best.is_none()).collect::<Vec<_>>() {
-            let got = neat(&named, form, sides, edges, around, &placed, false, OFF.0);
+            let got = neat(&row_of, form, sides, around, &placed, OFF.0);
             if got.iter().all(|p| p.as_ref().is_some_and(|p| aside(p) <= REACH * around.height)) {
                 best = Some(got);
                 break;
@@ -256,6 +263,7 @@ pub fn place(wanted: &[Wanted], around: &Around) -> Vec<Option<Placed>> {
                 best = Some(got);
             }
         }
+        let Row { named, edges } = row_of;
         let mut got = best.unwrap_or_else(|| vec![None; named.len()]);
         for loose in [false, true] {
             for i in 0..named.len() {

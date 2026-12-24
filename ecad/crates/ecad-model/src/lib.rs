@@ -76,6 +76,7 @@ pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
+pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};

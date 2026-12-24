@@ -235,6 +235,8 @@ impl Project {
                     amended.extend(prev.label_handles().chain(map.label_handles()));
                     // Contact texts and mirror tables follow their device.
                     amended.extend(prev.device_reference_handles().chain(map.device_reference_handles()));
+                    // A panel layout is computed: a label moved or deleted moves the others and the lines they cut.
+                    amended.extend(prev.all_panel_handles().chain(map.all_panel_handles()));
                     let mismatched = fidelity_mismatches(committed, &d, &amended);
                     if !mismatched.is_empty() {
                         self.events.record(
@@ -368,7 +370,7 @@ impl Project {
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
         let last = self.extending(true);
-        self.ledger.trial(label, &ops, ecad_electrical::terminal_strips::items::passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
+        self.ledger.trial(label, &ops, ecad_electrical::commands::run::passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -414,7 +416,7 @@ impl Project {
         }
         // The passes extend the same transaction.
         let last = self.extending(numbering);
-        let passes = ecad_electrical::terminal_strips::items::passes(&last);
+        let passes = ecad_electrical::commands::run::passes(&last);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();

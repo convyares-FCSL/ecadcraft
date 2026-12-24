@@ -36,16 +36,40 @@ standard's placeholder size with `size?`, and while the page has one a line unde
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
 
-A device's **tag** stands inside its footprint at the size set for it, never squeezed. Its part number is on the
-BOM, not on the panel. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
+A device is named by its **tag**, or by its number on the BOM, or both ([Labels](#labels)); its part number is on the BOM,
+not on the panel. A tag stands inside its footprint at the size set for it, never squeezed. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
 device with a **leader line** to it. Several in a row are
 spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
 device or a text. A trunking run's size and a rail's
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 
-Move, grips and editing do not touch the page: the drawing follows the records, so a
+Move, grips and editing do not touch the page, its labels apart: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
+
+## Labels
+
+The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
+**Inline** (in the device), **Leader** (beside it, with a line) or **Balloon** (in a circle, with a line). It prints and
+exports as it shows.
+
+- **Tag** and **BOM ref** open a list of the looks, and **Not shown**. With devices picked, the choice is theirs alone; with
+  nothing picked, it is the whole page's. **BOM ref** also acts on a picked busbar, rail or trunking run.
+- **Auto place** labels everything on the page with **Tags**, **BOM refs** or **Tags and BOM refs**, and spreads the
+  labels so that none overlaps. Labels you placed or deleted yourself stay as you left them.
+- A new panel layout page shows tags. A device added later is labelled as the page is.
+
+**Move one** by dragging its text: click the label, then drag its grip. It keeps that place beside its device, wherever the
+device goes. An inline label dragged out of its device gets a line to it. **Delete** takes one label off; **Tag** or **BOM
+ref** on its device brings it back. With a device picked, **Properties** ▸ Device ▸ **Labels on this page** shows its two
+labels, their looks and its Item on the BOM; **Place automatically** there lets go of one you dragged. Each of these is
+one step to undo.
+
+**The BOM ref** is the **Item** number of the row that lists the device on the [BOM page](reports.md#bom-page-form), and
+follows it: change a part or how the BOM is grouped and the panel's numbers change with it. With no BOM page yet, it is the
+number that page would print. A terminal strip lists all its rows (`10, 11`). A device with no part is on no row: its label
+is `?`. A busbar has a BOM ref as a device does; an enclosure, a rail and a trunking run have one when they have a part, and
+keep their name and size.
 
 ## Views
 
@@ -197,11 +221,17 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 - `panelbusbar {"from":"-Q1","to":"-Q3","part_number":"BB-3P"}` lays a busbar across the devices side by side
   on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
   position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
-  (their right edges on an upright rail) holding `BUSBAR [part number]` over `CUT TO LENGTH`, and it moves and
+  (their right edges on an upright rail) holding `BUSBAR` over `CUT TO LENGTH`, and it moves and
   stretches with them. On the BOM it is its part in metres of that span, tagged with every device it spans (in rail
   order: `-Q01, -Q02, -Q03`, or `-Q01…-Q03` with **BOM page tags** `runs`) and named by its `description` (`"description":"Comb busbar 3-pole"`), or
   `Busbar` without one. `{"item":"<id>", …}` changes its ends or part. An end device taken off the rail draws no bar and puts nothing on the BOM; Checks says so
   (`busbar-off-rail`, **Delete**). Deleting the rail deletes its busbars.
+- `panellabel {"page":"<id>","shows":"bom-ref","look":"balloon"}` sets how a page's labels look: `shows` is `tag` or
+  `bom-ref`, `look` is `inline`, `leader`, `balloon` or `none`. `devices` (tags or IDs), `items` (IDs of busbars, rails and
+  trunking runs) or `"enclosure":true` make it theirs alone, and then `"place":{"by_hand":{"x":12,"y":20}}` puts the label
+  that many paper millimetres from the middle of what it labels; `"place":"auto"` lets it go again (for every such label of
+  the page when none is named).
+- `panelautoplace {"page":"<id>","labels":"both"}` labels everything on the page with `tags`, `bom-refs` or `both`.
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are, and its
   busbars go with it.
 

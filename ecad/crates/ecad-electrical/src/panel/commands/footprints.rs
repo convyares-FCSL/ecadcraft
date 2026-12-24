@@ -71,11 +71,11 @@ fn item_reply(item: PanelItemId, message: String) -> PanelMoveReply {
     PanelMoveReply { device: None, item: Some(item), changed: true, message, proposed: None }
 }
 
-fn device_of(doc: &Document, text: &str) -> Result<DeviceId, CmdError> {
+pub(super) fn device_of(doc: &Document, text: &str) -> Result<DeviceId, CmdError> {
     crate::connectors::commands::device(doc, Some(text))?.ok_or(CmdError::NotFound(Noun::Object))
 }
 
-fn tag(doc: &Document, d: DeviceId) -> String {
+pub(super) fn tag(doc: &Document, d: DeviceId) -> String {
     crate::devices::tags::tag_words(doc, d)
 }
 

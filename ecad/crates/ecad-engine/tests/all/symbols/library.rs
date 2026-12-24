@@ -1193,6 +1193,7 @@ fn bom_one_row_per_device() {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     // The BOM's columns, its CSV's `function`, `unit`, `pack`, `consumable` and lengths and the rows' `entries` among them.
     let allowed = [
+        "item",
         "flags",
         "location",
         "function",

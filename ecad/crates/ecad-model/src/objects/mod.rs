@@ -7,6 +7,7 @@ pub mod devices;
 pub mod fields;
 pub mod loose_part;
 pub mod panel;
+pub mod panel_labels;
 pub mod parts;
 pub mod plc;
 pub mod power;

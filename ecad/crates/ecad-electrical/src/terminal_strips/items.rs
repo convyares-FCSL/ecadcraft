@@ -530,9 +530,3 @@ pub(crate) fn change_lines(tag: &str, was: &TerminalStrip, now: &TerminalStrip, 
     }
     lines
 }
-
-/// The passes that extend a transaction: each strip's list of items follows its drawing first, and `last` once the edit's own
-/// rules have run.
-pub fn passes(last: ecad_model::Pass<'_>) -> ecad_model::Passes<'_> {
-    ecad_model::Passes { first: Some(&follow), last: Some(last) }
-}

@@ -664,8 +664,8 @@ pub enum InspectorAction {
     Placements(Vec<RepresentationId>),
     /// The contacts typed for the device being placed.
     PlacingContacts(String),
-    /// PROTOTYPE: what a panel layout page's labels are now.
-    PanelLabels(PageId, ecad_engine::panel::prototype::PageLabels),
+    /// Change a label of the device picked on a panel layout page.
+    PanelLabel(ecad_electrical::panel::commands::PanellabelParams),
     /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
     PlacingTyped(Option<String>),
     /// Place this contact of the device's list; `dragged` off its row.
@@ -711,7 +711,7 @@ pub struct Inspector {
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
     pub texts: Option<SymbolTexts>,
-    /// PROTOTYPE: the selected device's labels on the panel layout page shown.
+    /// The selected device's labels on the panel layout page shown.
     pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
@@ -1360,7 +1360,7 @@ impl App {
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
-            InspectorAction::PanelLabels(page, labels) => self.set_panel_labels(page, labels),
+            InspectorAction::PanelLabel(change) => self.set_panel_label(&change),
             InspectorAction::PlacingContacts(text) => self.set_offer(&text),
             InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
             InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),

@@ -476,10 +476,11 @@ impl ReportModels {
         }
     }
 
-    /// The Item numbers of each device's rows on the BOM page ([`ReportModels::page_rows`]): its main part's row, or for a
-    /// terminal strip the rows of its terminals. Its accessories' rows are not its own; a device with no row is not in it.
-    pub fn item_numbers(&self, doc: &Document) -> BTreeMap<DeviceId, Vec<usize>> {
-        let mut out: BTreeMap<DeviceId, Vec<usize>> = BTreeMap::new();
+    /// The Item numbers of the rows that list each thing on the BOM page ([`ReportModels::page_rows`]): a device's main
+    /// part's row, or for a terminal strip the rows of its terminals; the row of what a panel layout draws. An accessory's
+    /// row is not its device's own; what has no row is not in it.
+    pub fn item_numbers(&self, doc: &Document) -> BTreeMap<Owner, Vec<usize>> {
+        let mut out: BTreeMap<Owner, Vec<usize>> = BTreeMap::new();
         for (item, (_, r)) in (1..).zip(self.page_rows(doc, &crate::reports::bom::PageView::of(doc))) {
             for d in &r.devices {
                 let own = |(o, _): &&(Owner, u8)| *o == Owner::Device(*d);
@@ -488,15 +489,40 @@ impl ReportModels {
                     None => r.accessory.is_none(),
                 };
                 if main {
-                    out.entry(*d).or_default().push(item);
+                    out.entry(Owner::Device(*d)).or_default().push(item);
                 }
+            }
+            for (o, _) in r.entries.iter().filter(|(o, _)| matches!(o, Owner::Enclosure(_) | Owner::PanelItem(_))) {
+                out.entry(*o).or_default().push(item);
             }
         }
         out
     }
 
-    /// Each device's BOM ref: its Item numbers ([`ReportModels::item_numbers`]) in words (`7`, `7, 9`, `7–10`).
-    pub fn bom_refs(&self, doc: &Document) -> BTreeMap<DeviceId, String> {
+    /// Gives each of `rows`, grouped however they are, the Item numbers of the BOM page's rows for the same things: the
+    /// same part lines, or the same part or accessory of the same device.
+    pub(super) fn number(&self, doc: &Document, rows: &mut [BomRow]) {
+        let page = self.page_rows(doc, &crate::reports::bom::PageView::of(doc));
+        let mut by_entry: BTreeMap<(Owner, u8), usize> = BTreeMap::new();
+        let mut by_part: BTreeMap<Option<&str>, Vec<(usize, &BomRow)>> = BTreeMap::new();
+        for (item, (_, r)) in (1..).zip(&page) {
+            by_entry.extend(r.entries.iter().map(|e| (*e, item)));
+            by_part.entry(r.part_number.as_deref()).or_default().push((item, r));
+        }
+        for r in rows {
+            let same = |o: &BomRow| {
+                let shared = if r.devices.is_empty() { o.devices.is_empty() } else { r.devices.iter().any(|d| o.devices.contains(d)) };
+                o.maker == r.maker && o.accessory == r.accessory && o.line == r.line && shared
+            };
+            let alike = by_part.get(&r.part_number.as_deref()).into_iter().flatten().filter(|(_, o)| same(o)).map(|(i, _)| *i);
+            let items: BTreeSet<usize> = r.entries.iter().filter_map(|e| by_entry.get(e).copied()).chain(alike).collect();
+            r.items = items.into_iter().collect();
+        }
+    }
+
+    /// The BOM ref of each thing on the BOM: its Item numbers ([`ReportModels::item_numbers`]) in words (`7`, `7, 9`,
+    /// `7–10`).
+    pub fn bom_refs(&self, doc: &Document) -> BTreeMap<Owner, String> {
         self.item_numbers(doc).into_iter().map(|(d, n)| (d, runs(&n))).collect()
     }
 
@@ -622,7 +648,7 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label
 }
 
 /// `7, 9`, and three or more in a row as `7–10`.
-fn runs(n: &[usize]) -> String {
+pub(super) fn runs(n: &[usize]) -> String {
     let mut out: Vec<(usize, usize)> = Vec::new();
     for i in n {
         match out.last_mut() {

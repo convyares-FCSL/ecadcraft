@@ -142,7 +142,7 @@ impl DocumentOwner for Project {
         // The passes extend the same transaction.
         let last = self.extending(true);
         if let Err(e) =
-            self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_electrical::terminal_strips::items::passes(&last))
+            self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_electrical::commands::run::passes(&last))
         {
             self.restore(pg, c.uid, page);
             let m = format!("not recorded: {e}");

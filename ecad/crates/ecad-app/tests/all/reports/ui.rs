@@ -153,15 +153,15 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.run_steps(4);
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let bom = r.table().clone();
-    assert_eq!(bom.headers[0], "Location");
+    assert_eq!(bom.headers[..2], ["Item", "Location"]);
     // The panel layout's enclosure, rail and trunking are rows with no tag.
-    let qty: usize = bom.rows.iter().filter(|row| !row[2].text.is_empty()).map(|row| row[1].text.parse::<usize>().unwrap()).sum();
+    let qty: usize = bom.rows.iter().filter(|row| !row[3].text.is_empty()).map(|row| row[2].text.parse::<usize>().unwrap()).sum();
     let d = doc(&mut h);
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let bought = d.devices().values().filter(|x| x.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
     let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
     assert_eq!(qty, bought + terminals, "the demo's bought devices and terminals, no wire");
-    assert!(!bom.rows.iter().any(|row| row[2].text == "-S01"), "-S01 has no part");
+    assert!(!bom.rows.iter().any(|row| row[3].text == "-S01"), "-S01 has no part");
     save(&h, &deltas, "024-reports-bom.png");
     // Export CSV, Excel-safe.
     let csv = dir.join("demo-bom.csv");

@@ -8,7 +8,8 @@
 //! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
 //! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
 
-use ecad_engine::panel::prototype::{Look, Shows};
+use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
+use ecad_model::objects::panel_labels::LabelShows;
 use ecad_widgets::Icon;
 
 use crate::commands::actions::ToolGroup;
@@ -88,7 +89,7 @@ pub enum ShellRun {
     TableGroup,
     /// One of Panels' own actions.
     Panels(PanelsRun),
-    /// Label the picked devices of a panel page, or every device on it.
+    /// Label what is picked on a panel layout page, or everything on it.
     PanelLabel(LabelRun),
     /// One of the Library's own actions.
     Library(LibraryRun),
@@ -100,13 +101,13 @@ pub enum ShellRun {
     Structure(StructureRun),
 }
 
-/// PROTOTYPE: what a row of the Layout tab's label lists does.
+/// What a row of the Layout tab's label lists does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LabelRun {
-    /// Give the picked devices a label that says this and looks like this.
-    Add(Shows, Look),
-    /// Label every device on the page: its tag, its BOM ref, or both.
-    Auto { tags: Option<Look>, bom_refs: Option<Look> },
+    /// The labels that say this look like this: those of what is picked, or with nothing picked the whole page's.
+    Look(LabelShows, LookOrNone),
+    /// Label everything on the page with these, spread so that none overlaps.
+    Auto(LabelSet),
 }
 
 /// A ribbon button's own list.
@@ -128,21 +129,25 @@ impl Menu {
     }
 }
 
-const fn label(name: &'static str, what: Shows, look: Look) -> Button {
-    b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Add(what, look))))
+const fn label(name: &'static str, what: LabelShows, look: LookOrNone) -> Button {
+    b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Look(what, look))))
 }
-const fn auto(name: &'static str, tags: Option<Look>, bom_refs: Option<Look>) -> Button {
-    b(name, Icon::DeviceGrid, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Auto { tags, bom_refs })))
+const fn auto(name: &'static str, labels: LabelSet) -> Button {
+    b(name, Icon::DeviceGrid, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Auto(labels))))
 }
-const TAG_LOOKS: &[Button] =
-    &[label("Inline", Shows::Tag, Look::Inline), label("Leader", Shows::Tag, Look::Leader), label("Balloon", Shows::Tag, Look::Balloon)];
-const BOM_REF_LOOKS: &[Button] =
-    &[label("Balloon", Shows::BomRef, Look::Balloon), label("Leader", Shows::BomRef, Look::Leader), label("Inline", Shows::BomRef, Look::Inline)];
-const AUTO_PLACE: &[Button] = &[
-    auto("Tags", Some(Look::Inline), None),
-    auto("BOM refs", None, Some(Look::Balloon)),
-    auto("Tags and BOM refs", Some(Look::Inline), Some(Look::Balloon)),
+const TAG_LOOKS: &[Button] = &[
+    label("Inline", LabelShows::Tag, LookOrNone::Inline),
+    label("Leader", LabelShows::Tag, LookOrNone::Leader),
+    label("Balloon", LabelShows::Tag, LookOrNone::Balloon),
+    label("Not shown", LabelShows::Tag, LookOrNone::None),
 ];
+const BOM_REF_LOOKS: &[Button] = &[
+    label("Balloon", LabelShows::BomRef, LookOrNone::Balloon),
+    label("Leader", LabelShows::BomRef, LookOrNone::Leader),
+    label("Inline", LabelShows::BomRef, LookOrNone::Inline),
+    label("Not shown", LabelShows::BomRef, LookOrNone::None),
+];
+const AUTO_PLACE: &[Button] = &[auto("Tags", LabelSet::Tags), auto("BOM refs", LabelSet::BomRefs), auto("Tags and BOM refs", LabelSet::Both)];
 
 /// What a button does to the row picked in the list shown ([`crate::workspace::rows`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
