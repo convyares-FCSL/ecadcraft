@@ -103,6 +103,7 @@ use crate::records;
 ///   `SetBomOrder`).
 ///   A panel layout page's `panel_labels` (`{tag, bom_ref, own}`, left out while a new page's): a look
 ///   (`inline`, `leader`, `balloon`) or `null` for each, and `own`, a list of `{of, shows, label}`, each label once.
+///   A connection point's and a symbol point's `polarity` (`plus` or `minus`, left out when none).
 pub const SCHEMA_VERSION: u64 = 13;
 
 /// Longest string in a record (1 MiB).

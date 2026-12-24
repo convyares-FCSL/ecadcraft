@@ -116,6 +116,7 @@ impl Client {
                                 label: Some((i + 1).to_string().parse().unwrap()),
                                 key: None,
                                 accepts: Default::default(),
+                                polarity: None,
                                 protective_earth: false,
                                 role: None,
                             },

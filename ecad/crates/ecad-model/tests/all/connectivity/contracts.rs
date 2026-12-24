@@ -96,6 +96,7 @@ impl P {
                     label: Some(k.to_string().parse().unwrap()),
                     key: Some(k.to_string().parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -111,8 +112,15 @@ impl P {
         let a: AidId = self.ids.fresh();
         let t: ConnectionPointId = self.ids.fresh();
         let aid = Aid::Continuation { name: Some(ContinuationName::new(name).unwrap()), caption: None };
-        let connection_point =
-            ConnectionPoint { owner: a.into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None };
+        let connection_point = ConnectionPoint {
+            owner: a.into(),
+            label: None,
+            key: None,
+            accepts: Default::default(),
+            polarity: None,
+            protective_earth: false,
+            role: None,
+        };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);
         (a, t)
     }
@@ -232,7 +240,13 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
         graphics: vec![],
         connection_points: ["1", "2", "3"]
             .iter()
-            .map(|k| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: ecad_model::Pt::new(0.0, 0.0), accepts: Default::default() })
+            .map(|k| ConnectionPointDef {
+                key: k.parse().unwrap(),
+                label: None,
+                at: ecad_model::Pt::new(0.0, 0.0),
+                accepts: Default::default(),
+                polarity: None,
+            })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
         ..Definition::new("d".parse().unwrap())
@@ -269,7 +283,13 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
         graphics: vec![],
         connection_points: ["1", "2"]
             .iter()
-            .map(|k| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: ecad_model::Pt::new(0.0, 0.0), accepts: Default::default() })
+            .map(|k| ConnectionPointDef {
+                key: k.parse().unwrap(),
+                label: None,
+                at: ecad_model::Pt::new(0.0, 0.0),
+                accepts: Default::default(),
+                polarity: None,
+            })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
         ..Definition::new("d".parse().unwrap())

@@ -100,6 +100,14 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
 
+### Device connection point
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Takes (how many wires) | typed (two unless its symbol or the device says otherwise) | no |
+| Polarity (+ or - of a DC device) | typed (from its symbol; blank: it has none) | no |
+| Side (supply side or output) | typed, a power supply's or transformer's only | no |
+
 ## Loose BOM item
 
 | Field | Kind | Required |

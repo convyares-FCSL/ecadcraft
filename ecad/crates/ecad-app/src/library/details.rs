@@ -228,6 +228,10 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             if let Some(typed) = typed {
                 b.refusal = b.draft.set_wires(i, &typed).err().map(|e| e.to_string());
             }
+            let polarity_id = format!("library.details.points.polarity.{}", p.key);
+            if let Some(polarity) = crate::inspector::points::polarity_list(ui, (&p.key.to_string(), &polarity_id), p.polarity, !fixed) {
+                b.draft.set_polarity(i, polarity);
+            }
             ui.label(RichText::new(format!("{}, {}", draft::fmt_mm(p.at.x), draft::fmt_mm(p.at.y))).small().color(c32(s.text_3)));
             if !fixed
                 && ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, tr!("library.details.remove_the_point"))).clicked()

@@ -116,8 +116,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
             let mut params = json!({"device": g.hex(), "point": label});
             if i % 2 == 0 {
                 params["role"] = json!("supply");
-            } else if let Some(r) = role {
-                params["role"] = json!(r);
+            } else {
+                params["role"] = role.map_or(json!("none"), |r| json!(r));
             }
             let t = Instant::now();
             s.execute("pointrole", &params).map_err(|e| format!("pointrole: {e}"))?;

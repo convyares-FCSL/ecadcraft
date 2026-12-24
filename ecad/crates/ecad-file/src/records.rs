@@ -252,6 +252,9 @@ pub struct ConnectionPoint {
     /// Its side of a device that passes power through (`supply`, `output`); left out when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<m::PointRole>,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none or it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -494,6 +497,9 @@ pub struct ConnectionPointDef {
     /// definition without it is written, and hashed, exactly as before.
     #[serde(default, skip_serializing_if = "m::Accepts::is_two")]
     pub accepts: m::Accepts,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1311,6 +1317,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             label: t.label.clone(),
             key: t.key.clone(),
             accepts: t.accepts,
+            polarity: t.polarity,
             protective_earth: t.protective_earth,
             role: t.role,
         }
@@ -1448,7 +1455,7 @@ impl From<&m::Definition> for Definition {
             connection_points: d
                 .connection_points
                 .iter()
-                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts })
+                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1735,7 +1742,15 @@ impl From<Device> for m::Device {
 
 impl From<ConnectionPoint> for m::ConnectionPoint {
     fn from(t: ConnectionPoint) -> Self {
-        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth, role: t.role }
+        m::ConnectionPoint {
+            owner: t.owner,
+            label: t.label,
+            key: t.key,
+            accepts: t.accepts,
+            polarity: t.polarity,
+            protective_earth: t.protective_earth,
+            role: t.role,
+        }
     }
 }
 
@@ -1836,7 +1851,7 @@ impl From<Definition> for m::Definition {
             connection_points: d
                 .connection_points
                 .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts })
+                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),

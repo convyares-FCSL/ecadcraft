@@ -410,6 +410,7 @@ pub fn plan_cell(
                 label: Some(crate::devices::point_label(pin)?),
                 key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
                 accepts: Default::default(),
+                polarity: role.polarity(),
                 protective_earth: false,
                 role: None,
             },

@@ -562,3 +562,27 @@ fn screenshots_for_the_owner() {
     h.run_steps(4);
     shot(&h, "048-make.png");
 }
+
+/// Which point is + is part of the symbol: a new version brings it to the copies, and one set by hand keeps its own.
+#[test]
+fn a_points_polarity_is_set_in_the_builder_and_goes_with_the_symbol() {
+    use ecad_model::Polarity;
+    let mut h = shell(None);
+    let (reps, comps) = three_copies(&mut h);
+    run(&mut h, "pointrole", json!({"device": comps[2].hex(), "point": "BU", "polarity": "plus"}));
+    h.state_mut().edit_placed(reps[1]).unwrap();
+    h.run_steps(3);
+    h.get_by_id("library.details.points.polarity.2").click();
+    h.run_steps(3);
+    h.get_by_label("-").click();
+    h.run_steps(3);
+    h.get_by_id(details::SAVE).click();
+    h.run_steps(4);
+    let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
+    assert!(rows[0].line().contains("2 is a - point"), "the review says what changes: {:?}", rows[0].changes);
+    h.get_by_id(review::SAVE).click();
+    h.run_steps(4);
+    let d = doc(&mut h);
+    let polarity = |c: &DeviceId| d.connection_points_of(*c).find(|(_, x)| x.label.as_deref() == Some("BU")).unwrap().1.polarity;
+    assert_eq!(comps.iter().map(polarity).collect::<Vec<_>>(), [Some(Polarity::Minus), Some(Polarity::Minus), Some(Polarity::Plus)]);
+}

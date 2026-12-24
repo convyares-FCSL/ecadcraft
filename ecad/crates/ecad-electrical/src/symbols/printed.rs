@@ -134,7 +134,13 @@ fn edges(c: &[ConnectionPointDef]) -> Vec<ConnectionPointDef> {
     let r = TERMINAL_RADIUS;
     [(Compass::N, 0.0, r), (Compass::E, r, 0.0), (Compass::S, 0.0, -r), (Compass::W, -r, 0.0)]
         .into_iter()
-        .map(|(side, x, y)| ConnectionPointDef { key: PointKey::Edge(side), label: label.clone(), at: Pt::new(x, y), accepts: Default::default() })
+        .map(|(side, x, y)| ConnectionPointDef {
+            key: PointKey::Edge(side),
+            label: label.clone(),
+            at: Pt::new(x, y),
+            accepts: Default::default(),
+            polarity: None,
+        })
         .collect()
 }
 

@@ -110,6 +110,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
                     label: Some((*p).parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },

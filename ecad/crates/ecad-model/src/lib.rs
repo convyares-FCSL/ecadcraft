@@ -43,7 +43,7 @@ pub use crate::document::doc::definition::{
     TextSlot,
 };
 pub use crate::document::doc::device::{
-    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole,
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole, Polarity,
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{

@@ -279,7 +279,7 @@ impl Draft {
         }
         let key = self.next_point_key();
         self.step();
-        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default() });
+        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None });
         Ok(self.shape.points.len() - 1)
     }
 
@@ -317,6 +317,16 @@ impl Draft {
             }
         }
         Ok(())
+    }
+
+    /// Set whether point `i` is the + or the - of a DC device.
+    pub fn set_polarity(&mut self, i: usize, polarity: Option<ecad_model::Polarity>) {
+        if self.shape.points.get(i).is_some_and(|p| p.polarity != polarity) {
+            self.step();
+            if let Some(p) = self.shape.points.get_mut(i) {
+                p.polarity = polarity;
+            }
+        }
     }
 
     /// The slot texts already used (greyed in the chips).
@@ -577,8 +587,12 @@ impl Draft {
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).
     pub fn params(&self) -> Value {
         let graphics: Vec<ecad_file::records::Primitive> = self.shape.graphics.iter().map(ecad_file::records::Primitive::from).collect();
-        let points: Vec<Value> =
-            self.shape.points.iter().map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get()})).collect();
+        let points: Vec<Value> = self
+            .shape
+            .points
+            .iter()
+            .map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get(), "polarity": p.polarity}))
+            .collect();
         let slots: Vec<Value> = self
             .shape
             .slots

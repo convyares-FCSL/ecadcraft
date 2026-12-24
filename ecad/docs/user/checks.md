@@ -140,6 +140,7 @@ right.** What each one does not see is listed under the table.
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
 | Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
+| DC device connected the wrong way round | `reversed` | Error | A connection point set as + is on a return potential (such as 0V), or one set as - is on a line (such as 24V). The row names the device, the point and the potential. Terminals, plugs, fuses and breakers in between are followed. Which points are + and - comes from the symbol or from [Properties](wires.md#which-points-are--and--); a point with neither is never reported. |
 | Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
@@ -155,6 +156,13 @@ What they do not see:
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
 - Terminals not joined that go to a sensor, a PLC slot, a breaker or a general device, and terminals with no wire or no
   potential.
+
+- A device connected the wrong way round when none of its points is set as + or -, when a contact or a switch is between it
+  and its supply, or when its potential has no kind in the potentials table or an AC supply typed.
+
+A supply that gives a negative voltage (its + on 0V, its - on -24V) is reported as reversed, because the potentials table
+does not say that a line is negative: ignore the row. A supply standing on another one (its - on 24V, its + on a higher
+line) is not reported.
 
 Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
 drawn straight to the terminals. Give the two supplies different potential names.

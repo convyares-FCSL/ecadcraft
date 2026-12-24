@@ -102,6 +102,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
         label: Some("PE".parse().unwrap()),
         key: Some("PE".parse().unwrap()),
         accepts: Accepts::new(12).unwrap(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };

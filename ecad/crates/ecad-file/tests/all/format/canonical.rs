@@ -133,7 +133,7 @@ fn record_and_definition_hashes_are_pinned() {
         // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out; an
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
-        // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
+        // potential fed by a device and a connection point's role and polarity set by `ModifyConnectionPoint`; a supply
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
@@ -157,7 +157,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "c2c892b5bccebf441c651a60a93d745e4ebc2465d82fcb013bd6d229b5f7992b"),
+        ("head", "10addd9b6b0ecc668d9f4bf298d29e749af8a8ddf4e7b8afcba2f34a26cc20b0"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -199,6 +199,7 @@ fn record_and_definition_hashes_are_pinned() {
 // A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
 // `not_used`; the fixture has a mixed slot.
 // A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders typed on the BOM (`SetBomOrder`).
+// A connection point's and a symbol point's `polarity`.
 // A page's `panel_labels`: the fixture's rail detail page has both rules, a dragged label and a deleted one.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
@@ -253,8 +254,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "c2c892b5bccebf441c651a60a93d745e4ebc2465d82fcb013bd6d229b5f7992b",
-        snapshot: Some("52d1a0fee9ca2c64065322c0318296e7027ecf352d9c14739c0768d9923d9370"),
+        records: "10addd9b6b0ecc668d9f4bf298d29e749af8a8ddf4e7b8afcba2f34a26cc20b0",
+        snapshot: Some("abf1b582bf1027761424b1fc0af22af8d70294ea20fdeaa43832c8673cb144b1"),
     },
 ];
 

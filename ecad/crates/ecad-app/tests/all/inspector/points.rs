@@ -1,11 +1,12 @@
 //! The Symbol level's Connection points on the demo project (docs/user/wires.md, "How many wires a point takes";
-//! docs/user/power.md): how many wires each point takes, and which side of a power supply it is on, set there.
+//! docs/user/power.md): how many wires each point takes, whether it is the + or
+//! the - of a DC device and which side of a power supply it is on, set there.
 
 use ecad_app::inspector;
 use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::RightTab;
 use ecad_model::connectivity::derive::connection_point_positions;
-use ecad_model::{ConnectionPoint, ConnectionPointId, DeviceId, PointRole, Subject};
+use ecad_model::{ConnectionPoint, ConnectionPointId, DeviceId, PointRole, Polarity, Subject};
 use eframe::egui::{Key, Modifiers, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -133,6 +134,26 @@ fn a_supplys_point_is_put_on_its_other_side_in_properties() {
     h.run_steps(4);
     assert_eq!(point(&mut h, c, "+").1.role, Some(PointRole::Supply));
     assert_eq!((head(&mut h), shown(&h, &side).as_str()), (before + 1, "Supply side"));
+    assert_eq!(point(&mut h, c, "+").1.polarity, Some(Polarity::Plus), "its polarity stays");
     points_of(&mut h, "-K01", "A1");
     assert!(h.query_by_id(&format!("{POINTS}.A1.wires")).is_some() && h.query_by_id(&format!("{POINTS}.A1.side")).is_none());
+}
+
+/// Any device's point can be made the + or the - of a DC device; a supply's outputs come with theirs from the symbol.
+#[test]
+fn a_points_polarity_is_picked_in_properties() {
+    let (_tmp, mut h, _) = demo("point-polarity");
+    points_of(&mut h, "-G01", "+");
+    assert_eq!(shown(&h, &format!("{POINTS}.+.polarity")), "+");
+    let c = points_of(&mut h, "-K01", "A1");
+    let list = format!("{POINTS}.A1.polarity");
+    let was = point(&mut h, c, "A1").1;
+    assert_eq!((was.polarity, shown(&h, &list).as_str()), (None, "None"), "a coil's symbol has none");
+    let before = head(&mut h);
+    h.get_by_id(&list).click();
+    h.run_steps(3);
+    h.get_by_label("+").click();
+    h.run_steps(4);
+    assert_eq!(point(&mut h, c, "A1").1, ConnectionPoint { polarity: Some(Polarity::Plus), ..was }, "nothing else about it changes");
+    assert_eq!((head(&mut h), shown(&h, &list).as_str()), (before + 1, "+"));
 }

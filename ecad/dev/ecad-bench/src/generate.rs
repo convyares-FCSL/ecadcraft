@@ -164,12 +164,14 @@ fn coil() -> Definition {
                 label: Some(ecad_model::text!(ecad_model::PointLabel, "A1")),
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
+                polarity: None,
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
                 label: Some(ecad_model::text!(ecad_model::PointLabel, "A2")),
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
+                polarity: None,
             },
         ],
         ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Coil (bench)"))
@@ -414,6 +416,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         label: td.label.clone(),
                         key: Some(td.key.clone()),
                         accepts: td.accepts,
+                        polarity: td.polarity,
                         protective_earth: false,
                         role: None,
                     },

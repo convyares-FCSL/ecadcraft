@@ -65,6 +65,7 @@ impl Net {
                     label: Some(if i == 0 { "2" } else { "X" }.parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 };

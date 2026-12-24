@@ -1,10 +1,11 @@
-//! The Symbol level's Connection points: for each point drawn on the selected symbol, how many wires it takes and, on
-//! a power supply or a transformer, the side it is on. Each change is one `pointwires` or `pointrole`. The entry for
-//! the number of wires is the symbol builder's too.
+//! The Symbol level's Connection points: for each point drawn on the selected symbol, how many wires it takes, whether
+//! it is the + or the - of a DC device and, on a power supply or a transformer, the side it is on. Each change is one
+//! `pointwires` or `pointrole`. The entry for the number of wires and the list for the polarity are the symbol
+//! builder's too.
 
-use ecad_electrical::devices::commands::point_role::{Pointrole, PointroleParams, RoleWord};
+use ecad_electrical::devices::commands::point_role::{Pointrole, PointroleParams, PolarityWord, RoleWord};
 use ecad_electrical::devices::commands::point_wires::{Pointwires, PointwiresParams};
-use ecad_model::PointRole;
+use ecad_model::{PointRole, Polarity};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::{space, ui_type};
@@ -14,16 +15,22 @@ use crate::AppError;
 use crate::inspector::widgets as w;
 use crate::inspector::{DeviceDetails, Inspector, InspectorAction};
 
-/// The stable ids: a point's wires entry is `<POINTS>.<its name>.wires`, its side `<POINTS>.<its name>.side`, the
+/// The stable ids: a point's wires entry is `<POINTS>.<its name>.wires`, its polarity
+/// `<POINTS>.<its name>.polarity`, its side `<POINTS>.<its name>.side`, the
 /// refusal under them `<POINTS>.refusal`. Also the key of the refusal.
 pub const POINTS: &str = "ecad.inspector.points";
-/// The columns: the point's name and how many wires it takes; the side has the room left.
-const NAME_WIDTH: f32 = 56.0;
-const TAKES_WIDTH: f32 = 80.0;
+/// The columns: the point's name, how many wires it takes and its polarity; the side has the room left.
+const NAME_WIDTH: f32 = 36.0;
+const TAKES_WIDTH: f32 = 62.0;
+/// The width of a polarity's list.
+pub(crate) const POLARITY_WIDTH: f32 = 66.0;
 const HEAD_H: f32 = 18.0;
 
 /// The sides a point may be on, in the order the list shows them.
 const SIDES: [Option<PointRole>; 3] = [None, Some(PointRole::Supply), Some(PointRole::Output)];
+
+/// The polarities a point may have, in the order the list shows them.
+const POLARITIES: [Option<Polarity>; 3] = [None, Some(Polarity::Plus), Some(Polarity::Minus)];
 
 fn side_words(r: Option<PointRole>) -> &'static str {
     match r {
@@ -31,6 +38,17 @@ fn side_words(r: Option<PointRole>) -> &'static str {
         Some(PointRole::Supply) => tr!("inspector.points.supply_side"),
         Some(PointRole::Output) => tr!("inspector.points.output"),
     }
+}
+
+/// The list of a point's polarity, showing `now`; `point` is the point's name and `id` its stable id. What was picked,
+/// when it is another.
+pub(crate) fn polarity_list(ui: &mut egui::Ui, (point, id): (&str, &str), now: Option<Polarity>, writable: bool) -> Option<Option<Polarity>> {
+    let names = POLARITIES.map(|p| p.map_or_else(|| tr!("inspector.points.no_polarity"), Polarity::sign));
+    let was = POLARITIES.iter().position(|p| *p == now).unwrap_or(0);
+    let mut at = was;
+    let label = tr!("inspector.points.polarity_of", point = point.to_string());
+    let r = Select::new(&mut at, &names, &label).author_id(id).read_only(!writable).width(POLARITY_WIDTH).show(ui);
+    (r.changed() && at != was).then(|| POLARITIES.get(at).copied().flatten())
 }
 
 /// The number of wires typed for the point called `point`.
@@ -60,7 +78,7 @@ impl Inspector {
     /// The rows of `d`'s points, and why the last thing typed there was refused.
     pub(super) fn show_points(&mut self, ui: &mut egui::Ui, d: &DeviceDetails, writable: bool, out: &mut Vec<InspectorAction>) {
         let Some(c) = d.component else { return };
-        let side_w = (ui.available_width() - NAME_WIDTH - TAKES_WIDTH - 2.0 * space::S).max(NAME_WIDTH);
+        let side_w = (ui.available_width() - NAME_WIDTH - TAKES_WIDTH - POLARITY_WIDTH - 3.0 * space::S).max(NAME_WIDTH);
         let head = |ui: &mut egui::Ui, words: &str, width: f32| {
             let (r, _) = ui.allocate_exact_size(vec2(width, HEAD_H), Sense::hover());
             ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, words, w::font(ui, ui_type::SMALL), w::text_3());
@@ -69,6 +87,7 @@ impl Inspector {
             ui.spacing_mut().item_spacing.x = space::S;
             head(ui, tr!("library.builder.point"), NAME_WIDTH);
             head(ui, tr!("inspector.points.takes"), TAKES_WIDTH);
+            head(ui, tr!("inspector.points.polarity"), POLARITY_WIDTH);
             if d.has_sides {
                 head(ui, tr!("inspector.points.side"), side_w);
             }
@@ -77,7 +96,7 @@ impl Inspector {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
                 let (r, _) = ui.allocate_exact_size(vec2(NAME_WIDTH, w::FIELD_H), Sense::hover());
-                let name = w::ellipsis(&p.name, 8);
+                let name = w::ellipsis(&p.name, 5);
                 ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, name, w::font(ui, ui_type::BODY_EMPHASIS), w::text());
                 let label = tr!("inspector.points.wires_of", point = p.name.clone());
                 let id = format!("{POINTS}.{}.wires", p.name);
@@ -90,6 +109,14 @@ impl Inspector {
                     });
                     out.push(InspectorAction::Run(POINTS, line));
                 }
+                let mut set = |role, polarity| {
+                    let params = PointroleParams { device: c.hex(), point: p.name.clone(), role, polarity };
+                    out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointrole>(&params).map_err(AppError::from)));
+                };
+                let id = format!("{POINTS}.{}.polarity", p.name);
+                if let Some(polarity) = polarity_list(ui, (&p.name, &id), p.polarity, writable) {
+                    set(None, Some(PolarityWord::of(polarity)));
+                }
                 if d.has_sides {
                     let names = SIDES.map(side_words);
                     let now = SIDES.iter().position(|s| *s == p.role).unwrap_or(0);
@@ -98,12 +125,7 @@ impl Inspector {
                     let id = format!("{POINTS}.{}.side", p.name);
                     let r = Select::new(&mut at, &names, &label).author_id(&id).read_only(!writable).width(side_w).show(ui);
                     if r.changed() && at != now {
-                        let role = SIDES.get(at).copied().flatten().map(|s| match s {
-                            PointRole::Supply => RoleWord::Supply,
-                            PointRole::Output => RoleWord::Output,
-                        });
-                        let params = PointroleParams { device: c.hex(), point: p.name.clone(), role };
-                        out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointrole>(&params).map_err(AppError::from)));
+                        set(Some(RoleWord::of(SIDES.get(at).copied().flatten())), None);
                     }
                 }
             });

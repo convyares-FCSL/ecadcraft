@@ -249,6 +249,7 @@ mod tests {
             label: Some(label.parse().unwrap()),
             key: None,
             accepts: Default::default(),
+            polarity: None,
             protective_earth: false,
             role: None,
         };

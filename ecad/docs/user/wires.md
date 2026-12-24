@@ -50,6 +50,18 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), o
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
+### Which points are + and -
+
+A DC device's connection points can be set as + or -, so that Checks catches a supply connected the wrong way round:
+**DC device connected the wrong way round**. These built-in symbols come with it: a power supply's outputs, the
+PNP proximity switch's 1 and 3, the solid-state relay's input, a fuse bank's `L+` and `M`, and the supply points of PLC
+nodes, slots and IO-Link ports. A coil, valve or lamp has none, as its symbol does not say.
+
+Set one device's point in **Properties ▸ Symbol ▸ Connection points**, under **Polarity** (**+**, **-** or **None**), or
+type `pointrole {"device": "-K01", "point": "A1", "polarity": "plus"}` (`minus`, or `none` to clear it). For a symbol of
+your own, set it beside the point in the [symbol builder](library.md): every new copy has it, and copies already placed
+take it when you update them, unless theirs was set by hand.
+
 ## How a new wire runs
 
 A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is already on the page:
