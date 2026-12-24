@@ -185,21 +185,23 @@ impl ReportModels {
         self.bom_with(group, self.view.nested)
     }
 
-    /// One wire row per distinct (part number, colour,
-    /// cross-section) among wires whose category has a part number; Qty in metres, the wires ×
-    /// the category's allowance rounded up to 0.5 m (an estimate); with no allowance, no Qty.
+    /// One wire row per distinct (part number, manufacturer, colour, cross-section) among wires whose category has a part
+    /// number; Qty in metres, each wire's category's allowance together, rounded up to 0.5 m (an estimate); with no
+    /// allowance, no Qty.
     pub fn wire_bom(&self) -> Vec<BomRow> {
-        let mut groups: BTreeMap<(String, String, String), (usize, f64, Option<String>, Option<String>)> = BTreeMap::new();
+        let mut groups: BTreeMap<_, (usize, f64, Option<String>)> = BTreeMap::new();
         for w in self.wires.values() {
             let Some((pn, maker, description, allowance)) = &w.part else { continue };
-            let key = (pn.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
-            let g = groups.entry(key).or_insert((0, *allowance, maker.clone(), description.clone()));
+            let key = (pn.clone(), maker.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
+            let g = groups.entry(key).or_insert((0, 0.0, description.clone()));
             g.0 += 1;
+            g.1 += allowance;
         }
         groups
             .into_iter()
-            .map(|((pn, colour, cs), (n, allowance, maker, description))| {
-                let metres = (n as f64 * allowance * 2.0).ceil() / 2.0;
+            .map(|((pn, maker, colour, cs), (n, metres, description))| {
+                // To the millimetre first: a sum a hair over a half metre is not another half.
+                let metres = ((metres * 1000.0).round() / 500.0).ceil() / 2.0;
                 let qty = if metres.is_finite() && metres > 0.0 { Qty((metres * 1000.0).round().min(u64::MAX as f64 / 2.0) as u64) } else { Qty(0) };
                 let what = [
                     Some(description.unwrap_or_else(|| "Wire".into())),
