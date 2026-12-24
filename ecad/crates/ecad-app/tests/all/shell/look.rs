@@ -470,7 +470,7 @@ fn look_check_calculations() {
     h.state_mut().shell.state.set_tab(Tab::Heat);
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-calc-heat.png"));
-    h.get_by_label_contains("ecad.project.power.heat.card").click();
+    h.get_by_id(&format!("{}.+CP1", ecad_app::power::list::CARD)).click();
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-calc-heat-card.png"));
 }
@@ -494,7 +494,7 @@ fn look_check_publish_export() {
     h.state_mut().choose_workspace(Workspace::Release);
     h.state_mut().shell.state.set_tab(Tab::Publish);
     h.run_steps(10);
-    h.get_by_label("PDF").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "PDF").click();
     h.run_steps(10);
     let _ = shot(&h, &deltas, &out.join("look-publish-exported.png"));
     let pdfs: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "pdf")).collect();
