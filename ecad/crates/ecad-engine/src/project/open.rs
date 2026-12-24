@@ -2,6 +2,11 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use ecad_file::schema::BranchId;
+
+/// Said when [`Ledger::with_drawing_layer`] put the layer back.
+pub(crate) const PUT_BACK: &str = "This was saved as it was before the project was created, with nothing to draw on: its layer was put back, and \
+its first page if it had none. Save to keep them. Earlier steps are in the History; Restore brings them back.";
 
 /// What a project with no file starts from: its ledger, ID streams, ID, layer `0`, and the head it
 /// counts as unsaved from.
@@ -155,8 +160,7 @@ impl Project {
         let (file, ledger, report) = (opened.project, opened.ledger, opened.report);
         let id = file.project_id();
         let tag_high = file.base_tag_high().clone();
-        let default_layer =
-            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or(ProjectError::refused("no layer 0"))?;
+        let default_layer = ledger.document().drawing_layer().ok_or(ProjectError::refused("no layer 0"))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream even when the caller reuses the creation seed.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
@@ -297,16 +301,24 @@ impl Project {
         } else {
             ecad_file::binding::Binding::open(&path, seed, &writer())
         }?;
-        let ledger = o.ledger;
+        let mut ledger = o.ledger;
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
+        // Not for a damaged file, where what is missing is lost, not undone; nor before unsaved work in the journal, whose
+        // steps follow the saved state.
+        let asked = o.report.damage.is_none() && !o.binding.journal_waits();
+        let made = || o.binding.project().filter(|_| asked)?.point_state(BranchId::main_of(o.project.0), 1).ok();
+        let head = ledger.head();
         let default_layer =
-            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or_else(|| E::Other("no layer 0".into()))?;
+            ledger.with_drawing_layer(made, now_ms()).map_err(|e| E::Other(e.to_string()))?.ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
         let baseline = ledger.head();
-        let mut summary = vec![format!("Opened {path} at transaction {}.", ledger.head())];
+        let mut summary = vec![format!("Opened {path} at transaction {head}.")];
+        if ledger.head() != head {
+            summary.push(PUT_BACK.into());
+        }
         if o.report.damage.is_some() || o.report.repaired {
             summary.push(o.report.describe());
         }

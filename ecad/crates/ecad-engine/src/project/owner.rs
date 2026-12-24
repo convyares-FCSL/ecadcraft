@@ -345,6 +345,10 @@ impl Project {
         }
         // The ops the undo or redo will apply, scoped as a commit's are.
         let ops = if undo { self.ledger.undo_ops() } else { self.ledger.redo_ops() }.unwrap_or_default();
+        // The project's creation stays: without its layer nothing can be drawn, and the file would not open again.
+        if ops.iter().any(|o| matches!(o, Op::RemoveLayer { id, .. } if *id == self.default_layer)) {
+            return Ok(None);
+        }
         let order_before = self.ledger.document().page_order().to_vec();
         // Undoing an issued revision stops and asks first.
         if undo

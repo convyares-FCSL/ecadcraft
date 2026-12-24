@@ -422,6 +422,14 @@ pub struct Point {
     pub kind: NodeKind,
 }
 
+impl Point {
+    /// The refusal of making this point the project (a Restore, a branch) when it holds nothing to draw on: the project
+    /// would not open again.
+    pub fn before_creation(&self) -> String {
+        format!("{} is before the project was created: it has no page and no layer to draw on. Step 1 is the project as created.", self.title)
+    }
+}
+
 /// What a restore would do: its ops, how many objects change, and the pages they are on.
 #[derive(Debug, Clone, Default)]
 pub struct RestorePlan {

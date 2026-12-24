@@ -33,7 +33,7 @@ use ecad_electrical::reports::kept::ReportModels;
 mod changes;
 mod handle_map;
 pub mod journal;
-mod open;
+pub(crate) mod open;
 pub use open::Opening;
 mod owner;
 mod page_tree;

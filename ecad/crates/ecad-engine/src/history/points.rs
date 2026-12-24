@@ -201,13 +201,16 @@ fn restore_target(p: &Project, pt: &Point) -> Result<Document, ProjectError> {
 /// back the point is), without version names or revision fields.
 ///
 /// # Errors
-/// Not on the branch shown's line, or the history could not be read.
+/// Not on the branch shown's line, a point with nothing to draw on, or the history could not be read.
 pub(crate) fn plan_restore(p: &Project, pt: &Point) -> Result<RestorePlan, ProjectError> {
     if !on_current_line(p, pt)? {
         return Err(ProjectError::refused(format!("{} is on another branch: branch from here, or merge that branch.", pt.title)));
     }
     let live = p.ledger.document();
     let then = restore_target(p, pt)?;
+    if then.drawing_layer().is_none() {
+        return Err(ProjectError::refused(pt.before_creation()));
+    }
     let ops = ecad_model::document::diff::ops_between(live, &then, &restores_key);
     let objects = ecad_model::document::diff::objects(&ops);
     let mut pages = BTreeSet::new();

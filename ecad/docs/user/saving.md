@@ -15,7 +15,7 @@ Closing without saving is never the way to undo something.
 ## Getting back to an earlier state
 
 - **Undo** (Ctrl+Z) takes back the last change, and Redo (Ctrl+Y) brings it again. Undo still works after you
-  close the project and open it again.
+  close the project and open it again. It stops at the new project: its creation is never taken back.
 - **Restore** in History makes the project as it was at a change or checkpoint you select. It is one new step, so
   Undo takes it back ([History](history.md)).
 - **A branch** is a place to try something without touching the main work: make one in History, and merge it or

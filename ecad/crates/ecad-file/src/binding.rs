@@ -362,6 +362,15 @@ impl Binding {
         })
     }
 
+    /// Whether the recovery journal beside the bound file holds unsaved work. Reads only.
+    pub fn journal_waits(&self) -> bool {
+        match self.journal_path().zip(self.journal_head()).map(|(path, head)| crate::journal::read(&path, &head)) {
+            None | Some(Ok(None)) => false,
+            Some(Ok(Some(found))) => !found.txs.is_empty(),
+            Some(Err(_)) => true,
+        }
+    }
+
     /// The bound file's database, for the debugger's on-request reads (table sizes, branches,
     /// versions). Reads only.
     pub fn store(&self) -> Option<std::sync::Arc<crate::Store>> {

@@ -118,6 +118,9 @@ impl Command for Branch {
         in_any_page(s, |p, pg| {
             branch_file(p).map_err(CmdError::from)?;
             let from = fork_of(p, from.as_ref())?;
+            if from.branch == main_of(p) && from.seq == 0 {
+                return Err(CmdError::refused(from.before_creation()));
+            }
             ecad_file::project::check_branch_name(&name).map_err(|e| CmdError::refused(e.to_string()))?;
             // Saved first: the fork point and the branch row are in the file.
             p.save_pending(pg).map_err(|e| CmdError::refused(e.to_string()))?;
@@ -150,7 +153,16 @@ pub(crate) fn switch_to(p: &mut Project, pg: &mut Pages<'_>, id: BranchId) -> Re
     let seed = crate::project::session_seed();
     let ledger = p.ledger.clone();
     let v = p.storage.file.project_mut().ok_or_else(|| ProjectFileError::NoFileYet("Branches live in the project file. Save it first.".into()))?;
-    let (l, report) = v.switch_to(&ledger, id, seed)?;
+    let (mut l, report) = v.switch_to(&ledger, id, seed)?;
+    // A branch started before the project had a page to draw on.
+    let head = l.head();
+    if report.damage.is_none() {
+        l.with_drawing_layer(|| v.point_state(BranchId::main_of(v.project_id().0), 1).ok(), crate::project::now_ms())
+            .map_err(|e| ProjectFileError::Other(e.to_string()))?;
+    }
+    if l.head() != head {
+        pg.echo(crate::project::open::PUT_BACK);
+    }
     let high = v.base_tag_high().clone();
     p.adopt_branch(pg, l, high).map_err(|e| ProjectFileError::Other(e.to_string()))?;
     if let Some(d) = report.damage {

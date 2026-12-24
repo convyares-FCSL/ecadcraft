@@ -170,6 +170,29 @@ impl Ledger {
         Ok(id)
     }
 
+    /// Put back what a project is made with (layer `0`, and its first page when it has none) when the state has lost it,
+    /// as one step made at `time_ms`: a file saved with its creation undone. `made` reads the project as it was
+    /// made; the same layer comes back, so the steps drawn on it can still be restored. The layer, or `None` when
+    /// `made` has none either.
+    ///
+    /// # Errors
+    /// The step is refused.
+    pub fn with_drawing_layer(&mut self, made: impl FnOnce() -> Option<Document>, time_ms: Option<u64>) -> Result<Option<crate::LayerId>> {
+        if let Some(id) = self.doc.drawing_layer() {
+            return Ok(Some(id));
+        }
+        let Some(made) = made() else { return Ok(None) };
+        let Some((id, layer)) = made.drawing_layer().and_then(|id| made.layers().get(&id).map(|l| (id, l.clone()))) else { return Ok(None) };
+        let mut ops = vec![Op::AddLayer { id, layer }];
+        if self.doc.pages().is_empty()
+            && let Some((page, first)) = made.page_order().first().and_then(|p| made.pages().get(p).map(|x| (*p, x.clone())))
+        {
+            ops.push(Op::AddPage { id: page, page: first, index: 0 });
+        }
+        self.commit_at(Author::User, "New project", ops, time_ms)?;
+        Ok(Some(id))
+    }
+
     /// Compare the kept nets with a fresh build after `what`, and keep the fresh ones when they differ
     /// ([`Ledger::nets_renewed`]). For a step that writes the difference of two states, not one edit: a merge does it
     /// itself, a Restore's caller and that of an undo or redo of either ask for it.
