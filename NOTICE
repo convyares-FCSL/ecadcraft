@@ -3,7 +3,7 @@ Copyright (c) 2026 Carl von Ayres and the ECADCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-ECADCraft began on CADCraft, and its drawing canvas (ecad/crates/ecad-canvas) holds code adapted from it:
+ECADCraft began on CADCraft, and its drawing canvas (crates/ecad-canvas) holds code adapted from it:
 
 CADCraft
 Copyright (c) 2026 ArtCraft Team and the CADCraft contributors.
@@ -12,7 +12,7 @@ Licensed under the MIT License or the Apache License, Version 2.0, at your optio
 
 Third-party material
 
-Software dependencies are listed in ecad/Cargo.lock.
+Software dependencies are listed in Cargo.lock.
 
 The PDF writer in the pinned craft-pdf 0.1.0 / Krilla 0.8.2 dependency embeds four Compact ICC
 Profiles by Clinton Ingram, under CC0-1.0. They are unmodified dependency assets; no profile file
