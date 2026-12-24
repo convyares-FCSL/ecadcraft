@@ -358,7 +358,7 @@ fn generated_pages_follow_the_project_and_print() {
         })
         .collect();
     assert!(texts.iter().any(|t| t == "BOM by location") && !texts.iter().any(|t| t.ends_with("/2)")), "each page titled by the report: {texts:?}");
-    assert!(texts.iter().any(|t| t == "+CP1 (continued)"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "+CP1 (cont.)"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "3"), "Total counts sheets: {texts:?}");
     // Print Book: one PDF, every sheet, in book order.
     let v = h.run("printbook", json!({})).unwrap();
@@ -1244,11 +1244,13 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     // Undo back to one sheet.
     h.run("u", Value::Null).unwrap();
     h.run("u", Value::Null).unwrap();
+    assert_eq!(n(&mut h), (2, 3), "the last coil has no part again: it is listed at the BOM's end");
+    h.run("u", Value::Null).unwrap();
     assert_eq!(n(&mut h), (1, 2));
     verify(&mut h, "undo");
 }
 
-/// A BOM sheet that starts inside a location block repeats the block as `+CP1 (continued)` and
+/// A BOM sheet that starts inside a location block repeats the block as `+CP1 (cont.)` and
 /// then still takes 44 rows: 45 rows plus the header need 232 mm of the 230 mm drawing area, so
 /// the last row hangs out of it, onto the title block.
 #[test]

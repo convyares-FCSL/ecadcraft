@@ -131,9 +131,12 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     run(&mut h, "newpage", json!({"title": "PLC"}));
     run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]}));
     let card = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]}))["device"].as_str().unwrap().to_string();
+    // A slot in no node, and a channel with a PLC variable and nothing else: both are missing something.
+    run(&mut h, "plcslot", json!({"card": card, "rack": null}));
+    run(&mut h, "plcchannel", json!({"card": card, "channel": 0, "tag": "Door_Closed"}));
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+QA9"}));
     let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation];
-    for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
+    for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object()) && ecad_electrical::required_fields::offered(*f)) {
         run(&mut h, "fieldrule", json!({"field": f.word(), "required": "yes"}));
     }
     let (kept, fresh) = rows(&mut h);
@@ -168,4 +171,50 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
         assert_eq!(kept, fresh, "{id}");
         assert_eq!(count_of(&kept, &words).cast_signed() - before.cast_signed(), by, "{id}: {kept:?}");
     }
+}
+
+#[test]
+fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
+    let (_tmp, mut h, _) = demo("required-plc");
+    let id = |v: Value| v["device"].as_str().unwrap().to_string();
+    let node = id(run(&mut h, "plcadd", json!({"symbol": "plccpu"})));
+    let di = id(run(&mut h, "plcadd", json!({"symbol": "plcdi", "rack": node, "channels": 8})));
+    run(&mut h, "plcadd", json!({"symbol": "plcps", "rack": node}));
+    run(&mut h, "plcchannel", json!({"card": di, "channel": 1, "text": "Door closed"}));
+    run(&mut h, "plcchannel", json!({"card": di, "channel": 2, "tag": "Pump_Run"}));
+    // Every PLC field there is, required; a slot's supply is not one, since nothing sets it.
+    let listed = run(&mut h, "fieldrules", json!({"object": "plc"}));
+    let fields: Vec<String> = listed["fields"].as_array().unwrap().iter().map(|f| f["field"].as_str().unwrap().to_string()).collect();
+    assert!(!fields.is_empty() && !fields.iter().any(|f| f.contains("supply")), "{fields:?}");
+    let e = h.state_mut().cad.run("fieldrule", json!({"field": "plc.card_supply", "required": "yes"})).unwrap_err().to_string();
+    assert!(e.contains("No field"), "{e}");
+    for f in &fields {
+        run(&mut h, "fieldrule", json!({"field": f, "required": "yes"}));
+    }
+    let gaps = |h: &mut H| {
+        let (kept, fresh) = rows(h);
+        assert_eq!(kept, fresh);
+        kept.into_iter().filter(|w| w.contains("PLC ")).collect::<Vec<_>>()
+    };
+    // One channel has no description and one no PLC variable. The rule gives every address, an input has no safe state,
+    // a power supply needs no address and the spare channels are missing nothing.
+    let now = gaps(&mut h);
+    assert_eq!(now.len(), 2, "{now:?}");
+    assert_eq!((count_of(&now, &["Channel text"]), count_of(&now, &["PLC tag"])), (1, 1), "{now:?}");
+
+    // The node gives no addresses: the two channels in use have none, until one is typed or the rule is back.
+    run(&mut h, "plcaddress", json!({"rack": node, "style": "none"}));
+    let now = gaps(&mut h);
+    assert_eq!(count_of(&now, &["Channel address"]), 2, "{now:?}");
+    run(&mut h, "plcchannel", json!({"card": di, "channel": 1, "address": "I0.1"}));
+    let now = gaps(&mut h);
+    assert_eq!(count_of(&now, &["Channel address"]), 1, "{now:?}");
+    run(&mut h, "plcaddress", json!({"rack": node, "style": "iec"}));
+    let now = gaps(&mut h);
+    assert_eq!(count_of(&now, &["Channel address"]), 0, "{now:?}");
+
+    // Taken out of its node it has no place and no start of its own.
+    run(&mut h, "plcslot", json!({"card": di, "rack": null}));
+    let now = gaps(&mut h);
+    assert_eq!((count_of(&now, &["rack and slot"]), count_of(&now, &["Card address"])), (1, 1), "{now:?}");
 }

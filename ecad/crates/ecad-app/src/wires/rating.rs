@@ -313,6 +313,15 @@ fn after(r: &Rating) -> Vec<Row> {
             RestsOn::Load(circuits::load::LoadFrom::Typed) => row(load, amps, "typed"),
             _ => row(load, amps, tr!("wires.rating.from_power")),
         };
+        // Its own part is not known: whose current it counts.
+        if let Some(net) = &r.all_of {
+            let net = if net.is_empty() { tr!("wires.rating.its_net").to_string() } else { net.clone() };
+            x.note = match RestsOn::of_loads(l.from, l.whole) {
+                RestsOn::KnownLoads => tr!("wires.rating.known_loads_all_of", net = net.clone()).to_string(),
+                _ => tr!("wires.rating.all_of", net = net.clone()).to_string(),
+            };
+            x.tip = tr!("wires.rating.all_of_how", net = net).to_string();
+        }
         x.edit = Some("load");
         v.push(x);
     } else if own {

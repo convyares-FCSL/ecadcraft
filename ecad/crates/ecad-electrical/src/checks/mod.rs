@@ -343,6 +343,7 @@ impl Check {
             | Kind::PowerFedByMissing
             | Kind::HeatOver
             | Kind::HeatAboveWarn
+            | Kind::HeatLoadMissing
             | Kind::HeatHeaterShort
             | Kind::HeatLimitBelowAmbient
             | Kind::HeatNoTransfer

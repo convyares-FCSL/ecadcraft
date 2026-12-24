@@ -661,7 +661,7 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let mut lines = plan.lines();
     assert_eq!(
         lines.next().unwrap().trim_start_matches('\u{feff}'),
-        "Strip,Location,Offer,Terminal,Terminal type,State,Clamp 1 target,Clamp 1 wire,Bridges,Clamp 2 wire,Cable,Core,Clamp 2 target,Place,Row,Accessory,Accessory at,Marker,Jumper bars"
+        "Strip,Location,Offer,Terminal,Terminal type,State,Clamp 1 target,Clamp 1 cable,Clamp 1 core,Clamp 1 wire,Bridges,Clamp 2 wire,Clamp 2 cable,Clamp 2 core,Clamp 2 target,Place,Row,Accessory,Accessory at,Manufacturer,Manufacturer Part No,Marker,Jumper bars"
     );
     assert_eq!(lines.count(), 3, "{plan}");
     let schedule = read("cable schedule");

@@ -523,6 +523,37 @@ impl crate::commands::input::Words for IoType {
     }
 }
 
+/// What a slot can be, in the order they are offered; a node's head is one of [`HEAD_TYPES`].
+pub const SLOT_TYPES: [CardType; 9] =
+    [CardType::Di, CardType::Dq, CardType::Ai, CardType::Ao, CardType::Rtd, CardType::Iol, CardType::Ps, CardType::Pm, CardType::Cm];
+
+/// What can head a node: a CPU or a bus coupler.
+pub const HEAD_TYPES: [CardType; 2] = [CardType::Cpu, CardType::Im];
+
+/// A slot's PLC type as a call names it: one of [`SLOT_TYPES`] by its code (`DO` reads as DQ).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SlotType(pub CardType);
+
+impl crate::commands::input::Words for SlotType {
+    const WORDS: &'static [&'static str] = &["DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM"];
+
+    fn read(text: &str) -> Option<SlotType> {
+        CardType::parse(text).filter(|t| SLOT_TYPES.contains(t)).map(SlotType)
+    }
+}
+
+/// The PLC type of a slot or of a node's head as a call names it (`coupler` reads as IM, `DO` as DQ).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlcType(pub CardType);
+
+impl crate::commands::input::Words for PlcType {
+    const WORDS: &'static [&'static str] = &["CPU", "IM", "DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM"];
+
+    fn read(text: &str) -> Option<PlcType> {
+        if text.trim().eq_ignore_ascii_case("coupler") { Some(PlcType(CardType::Im)) } else { CardType::parse(text).map(PlcType) }
+    }
+}
+
 /// `a DQ card`, `an AO card`.
 pub fn with_article(t: CardType) -> String {
     let noun = t.noun();
@@ -547,4 +578,16 @@ pub(crate) fn signal_words(t: CardType) -> &'static str {
 /// become analogue outputs (they were digital outputs); tags and descriptions stay.`
 pub fn change_words(from: CardType, to: CardType) -> String {
     format!("Its channels become {} (they were {}); tags and descriptions stay.", signal_words(to), signal_words(from))
+}
+
+/// What changing the type of a slot not drawn yet does, for the confirm step and the echo: it keeps its `channels`, or
+/// this says why it cannot.
+pub fn undrawn_change_words(from: CardType, to: CardType, channels: u32) -> String {
+    let n = if channels == 1 { "1 channel".to_string() } else { format!("{channels} channels") };
+    match (from.has_channels(), to.has_channels()) {
+        (true, true) => format!("{} It keeps its {n}.", change_words(from, to)),
+        (true, false) => format!("It cannot keep its {n}: {} has none.", with_article(to)),
+        (false, true) => "It takes the project's channel count for its new type.".to_string(),
+        (false, false) => "Neither type has channels.".to_string(),
+    }
 }

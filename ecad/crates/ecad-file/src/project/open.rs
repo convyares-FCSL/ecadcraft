@@ -250,7 +250,9 @@ pub(super) fn load_branch(
                 None => match own.fork {
                     // A branch without a snapshot of its own: its parent's state at the fork.
                     Some((pi, fseq)) => {
-                        let (doc, high) = line_state(&r, &lineage, pi, fseq)?;
+                        let (mut doc, high) = line_state(&r, &lineage, pi, fseq)?;
+                        // Its steps were replayed: a missed update of the nets does not outlive the opening.
+                        doc.renew_nets();
                         (0, seed_chain, doc, StackState::default(), None, high)
                     }
                     None => (0, seed_chain, Document::default(), StackState::default(), Some(ChunkSet::default()), HighWater::new()),

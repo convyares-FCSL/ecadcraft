@@ -558,7 +558,7 @@ impl App {
                 hint: housing.map_or_else(|| ecad_text_macros::tr!("properties.none").to_string(), |h| h.size.clone()),
                 props: match housing {
                     Some(h) => vec![
-                        read(ecad_text_macros::en!("cables.list.size"), format!("{} mm", h.size)),
+                        read(ecad_text_macros::tr!("cables.list.size"), format!("{} mm", h.size)),
                         read(
                             ecad_text_macros::tr!("devices.structure.layout_page"),
                             h.page.as_ref().map_or_else(|| DASH.to_string(), |(_, n)| n.clone()),

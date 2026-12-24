@@ -366,7 +366,7 @@ pub fn rack_tiles(doc: &Document, plc: &Plc, rack: &RackData) -> Vec<Tile> {
         pages: pages_of(doc, rack.id),
         checks: plc.checks_naming(rack.id).count(),
         place: first_place(doc, rack.id),
-        drawn: true,
+        drawn: !pages_of(doc, rack.id).is_empty(),
         kind_words: if rack.ty == CardType::Cpu { "CPU".into() } else { "head module".into() },
         kind_said: Sentence::new(if rack.ty == CardType::Cpu { "CPU" } else { "head module" }),
         title: rack.description.clone().unwrap_or_else(|| type_name(rack.ty).to_string()),

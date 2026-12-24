@@ -153,6 +153,11 @@ impl Ledger {
     /// checked like any edit. A merge may have no ops (the target's side kept for every
     /// conflict): it is still recorded, so the next merge compares against it.
     ///
+    /// # Semantics
+    /// The nets are compared with a fresh build afterwards, in every build of the program, and built again if the
+    /// kept ones are wrong ([`Ledger::nets_renewed`]): a merge joins in one step what was drawn apart, and the build
+    /// costs a fraction of it.
+    ///
     /// # Errors
     /// As [`Ledger::commit`].
     pub fn commit_merge(&mut self, author: Author, label: &str, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {
@@ -160,7 +165,17 @@ impl Ledger {
             return Err(ModelError::Precondition("a merge must be recorded as a merge".into()));
         }
         let label = TxLabel::new(label).map_err(ModelError::Label)?;
-        self.append(author, label, kind, ops, time_ms)
+        let id = self.append(author, label, kind, ops, time_ms)?;
+        self.renew_nets("a merge");
+        Ok(id)
+    }
+
+    /// Compare the kept nets with a fresh build after `what`, and keep the fresh ones when they differ.
+    pub(super) fn renew_nets(&mut self, what: &str) {
+        if self.doc.renew_nets() {
+            self.health.nets_renewed = self.health.nets_renewed.saturating_add(1);
+            self.health.diagnostics.push(format!("the kept nets were wrong after {what} (step {}); they were built again", self.head()));
+        }
     }
 
     pub(super) fn append(&mut self, author: Author, label: TxLabel, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {

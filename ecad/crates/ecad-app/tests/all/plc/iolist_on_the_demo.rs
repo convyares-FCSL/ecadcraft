@@ -93,6 +93,11 @@ fn page_of(h: &mut H, pdf: &str) -> PageId {
 
 /// The texts printed on `page`, every sheet of it.
 fn printed(h: &mut H, page: PageId) -> Vec<String> {
+    placed(h, page).into_iter().map(|t| t.0).collect()
+}
+
+/// The same with how high each stands on its sheet.
+fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
     use ecad_canvas::doc::EntityKind;
     let d = doc(h);
     let t = h.state_mut();
@@ -101,7 +106,7 @@ fn printed(h: &mut H, page: PageId) -> Vec<String> {
         .unwrap()
         .into_iter()
         .filter_map(|x| match x.kind {
-            EntityKind::Text(t) => Some(t.value),
+            EntityKind::Text(t) => Some((t.value, t.insert.y)),
             _ => None,
         })
         .collect()
@@ -151,7 +156,7 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     // A wired input: its variable, its terminal and where the wire goes; an input has no safe state.
     let r = row(n.di, 0);
     assert_eq!([&r["PLC variable"], &r["Description"], &r["Signal"]], ["EStop_Released", "Emergency stop released", "24 V"]);
-    assert!(!r["Terminal"].is_empty() && r["Goes to"].contains(':') && !r["Page"].is_empty(), "{r:?}");
+    assert!(!r["Wire"].is_empty() && !r["Terminal"].is_empty() && r["Goes to"].contains(':') && !r["Page"].is_empty(), "{r:?}");
     assert_eq!(r["Safe state"], "");
     // An output's safe state: its own, and the one its part fixes.
     assert_eq!(row(n.remote, 2)["Safe state"], "On");
@@ -165,10 +170,64 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     assert!(page.iter().all(|t| !t.contains('\u{2026}')), "something is cut: {page:?}");
     let all: String = page.join(" ");
     for r in &rows {
-        for column in ["Channel", "Address", "Output address", "PLC variable", "Description", "Signal", "Safe state", "Terminal", "Goes to", "Page"] {
+        for column in
+            ["Channel", "Address", "Output address", "PLC variable", "Description", "Signal", "Safe state", "Terminal", "Wire", "Goes to", "Page"]
+        {
             assert!(page.iter().any(|t| t == column), "{column} heads a column");
             assert!(r[column].split(' ').all(|w| all.contains(w)), "{column} {:?} is not on the page", r[column]);
         }
+    }
+}
+
+#[test]
+fn a_channel_on_several_wires_says_which_terminal_each_wire_is_on_and_where_it_goes() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let cpu = node(&mut h, "plccpu", 8);
+    let ai = slot(&mut h, &cpu, "plcai", 4);
+    run(&mut h, "newpage", json!({"title": "Analogue"})).unwrap();
+    for (i, x) in [100, 110, 120, 130].into_iter().enumerate() {
+        let y = if i % 2 == 0 { 60 } else { 30 };
+        let lamp = run(&mut h, "place", json!({"symbol": "lamp", "at": [x, y]})).unwrap()["device"].as_str().unwrap().to_string();
+        run(&mut h, "setprop", json!({"device": lamp, "key": "tag", "value": format!("-P8{i}")})).unwrap();
+        run(&mut h, "wire", json!({"points": [[x, 220], [x, y + 5]]})).unwrap();
+    }
+    run(&mut h, "plcchannels", json!({"card": ai.hex(), "from": [95, 150], "to": [135, 150]})).unwrap();
+    // The third wire goes on to six more, more than one line of the list holds.
+    for (i, x) in [180, 200, 220, 240, 260, 280].into_iter().enumerate() {
+        let lamp = run(&mut h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap()["device"].as_str().unwrap().to_string();
+        run(&mut h, "setprop", json!({"device": lamp, "key": "tag", "value": format!("-P9{i}")})).unwrap();
+        run(&mut h, "wire", json!({"points": [[x, 65], [x, 90], [x - if i == 0 { 60 } else { 20 }, 90]]})).unwrap();
+    }
+
+    let id = page_of(&mut h, "several.pdf");
+    let r = csv(&mut h).into_iter().find(|r| r["Goes to"].contains("-P80")).unwrap();
+    // What is joined to what, read off the drawing: the terminal, its wire's number and the lamp on it.
+    let d = doc(&mut h);
+    let conn = d.connectivity();
+    let joined: Vec<(String, String, String)> = d
+        .connection_points_of(ai)
+        .filter_map(|(id, p)| Some((p.label.as_ref()?.to_string(), conn.net(conn.net_of_connection_point(id)?)?)))
+        .filter_map(|(pin, net)| {
+            let lamps = net.connection_points.iter().filter_map(|o| d.connection_points().get(o)?.device()).filter(|c| *c != ai);
+            let lamp = lamps.map(|c| ecad_electrical::devices::tags::tag_words(&d, c)).find(|t| t.starts_with("-P8"))?;
+            Some((pin, ecad_model::connectivity::wiring::net_number(&d, net)?, lamp))
+        })
+        .collect();
+    assert_eq!(joined.len(), 4, "{joined:?}");
+    assert!(joined.iter().all(|(_, wire, _)| r["Wire"].split(", ").any(|w| w == wire)), "every wire's number: {r:?}");
+    // Read across the page: a terminal, its wire and where that goes are on one line.
+    let page = placed(&mut h, id);
+    let across = |text: &str| -> Vec<&str> {
+        let y = page.iter().find(|(t, _)| t.contains(text)).unwrap_or_else(|| panic!("{text} is not printed: {page:?}")).1;
+        page.iter().filter(|(_, at)| (at - y).abs() < 1e-6).map(|(t, _)| t.as_str()).collect()
+    };
+    for (pin, wire, lamp) in &joined {
+        let line = across(&format!("{lamp}:"));
+        assert!(line.iter().any(|t| t.ends_with(&format!(":{pin}"))) && line.contains(&wire.as_str()), "{pin} {wire} {lamp}: {line:?}");
+    }
+    // No place is broken over two lines.
+    for place in r["Goes to"].split(", ") {
+        assert!(page.iter().any(|(t, _)| t.contains(place)), "{place} is in one piece");
     }
 }
 

@@ -119,7 +119,7 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
     };
     let mut values = Vec::new();
     if let Some(v) = shown(ecad_model::connectivity::wiring::CROSS_SECTION, &draw.cross_section) {
-        values.push(format!("Cross-section {v}"));
+        values.push(format!("{} {v}", ecad_model::objects::fields::FieldId::WireSize.label()));
     }
     if let Some(v) = shown(ecad_model::connectivity::wiring::COLOUR, &draw.colour_text()) {
         values.push(format!("Colour {v}"));

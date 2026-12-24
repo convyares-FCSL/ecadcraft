@@ -49,8 +49,10 @@ pub struct SourceRow {
     pub capacity: Option<f64>,
     /// Its rated current, amperes, when derated.
     pub rated: Option<f64>,
-    /// What its loads draw together, amperes.
+    /// What it runs, amperes: of a protective device, its most loaded line; of any other source, all its loads together.
     pub running: f64,
+    /// The line `running` is of, when another line carries less.
+    pub line: Option<String>,
     /// A load past it has no known current: `running`, `peak` and `used` are at least this.
     pub at_least: bool,
     /// Running plus the largest start, amperes (absent with `peak: false`).
@@ -181,6 +183,7 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
         capacity: b.capacity,
         rated: b.derate.and(b.rated),
         running: b.running,
+        line: b.line.clone(),
         at_least: b.partial,
         peak: peak.then_some(b.peak),
         peak_limit: b.peak_limit,

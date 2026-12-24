@@ -214,7 +214,7 @@ fn columns() -> Vec<Column> {
         Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(70.0)),
         Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(130.0)),
         Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
-        Column::read(SIZE.0, en!("cables.list.size"), Width::Initial(90.0)),
+        Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(90.0)),
         Column::read(LINE.0, en!("settings.potentials.line_on_screen"), Width::Initial(120.0)),
         Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(140.0)),
         Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(70.0)),
@@ -583,7 +583,7 @@ impl App {
                         read(tr!("devices.renumber_dialog.wires"), on.wires.to_string()),
                         read(tr!("settings.potentials.wire_type"), nonempty(&on.wire_type)),
                         read(tr!("cables.list.colour"), nonempty(&on.colour)).swatch(&on.colour),
-                        read(tr!("cables.list.size"), nonempty(&on.size)).unit(crate::workspace::detail::MM2),
+                        read(tr!("checks.which.field_size"), nonempty(&on.size)).unit(crate::workspace::detail::MM2),
                         read(tr!("settings.potentials.fed_by"), nonempty(r.fed_by.as_deref().unwrap_or_default())),
                     ],
                     ..Section::default()

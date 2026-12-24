@@ -1,5 +1,5 @@
 //! A BOM lists what is bought (docs/user/reports.md, "What the BOM lists"), on the demo: a device, connector half,
-//! enclosure, rail, trunking run or busbar with no part prints no row and is a Checks row instead; a device's row
+//! enclosure, rail, trunking run or busbar with no part has no row to order: it is named at the page's end and is a Checks row instead; a device's row
 //! reads its part's own description; the ruled page's columns are the project's list, in its order; a strip's jumper
 //! bars count the bars bought, not the links.
 
@@ -30,8 +30,21 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
     .unwrap()
 }
 
-/// The part rows (ruled, not a header).
+/// The part rows (ruled, not a header): what is bought, above what has no part.
 fn part_rows(rows: &[TRow]) -> Vec<&TRow> {
+    ruled(rows.split(no_part).next().unwrap_or_default())
+}
+
+/// The rows of what has no part, at the page's end.
+fn unbought_rows(rows: &[TRow]) -> Vec<&TRow> {
+    ruled(rows.split(no_part).nth(1).unwrap_or_default())
+}
+
+fn no_part(r: &TRow) -> bool {
+    r.heading && r.cells.first().is_some_and(|c| c == "No part chosen")
+}
+
+fn ruled(rows: &[TRow]) -> Vec<&TRow> {
     rows.iter().filter(|r| r.marks.ruled && !r.marks.header && r.cells.iter().any(|c| !c.is_empty())).collect()
 }
 
@@ -60,6 +73,7 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let parts = part_rows(&rows);
     let tag_of = |r: &TRow| r.cells.first().cloned().unwrap_or_default();
     assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
+    assert!(unbought_rows(&rows).iter().any(|r| tag_of(r) == "-S01"), "the page names it at its end");
     for r in &parts {
         let (maker, number) = (&r.cells[col("Manufacturer")], &r.cells[col("Manufacturer Part No")]);
         assert!(maker != "?" || number != "?", "every row names something bought: {:?}", r.cells);
@@ -79,6 +93,7 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let parts = part_rows(&rows);
     let s = parts.iter().find(|r| tag_of(r) == "-S01").expect("-S01's row once it has a part");
     assert_eq!(s.cells[col("Description")], "Pushbutton, 22 mm, 1 NO");
+    assert!(!unbought_rows(&rows).iter().any(|r| tag_of(r) == "-S01"), "and it leaves the page's end");
     assert!(!checks(&mut h).iter().any(|c| c.kind == Kind::NoPart && c.object == Object::Device(s01)), "the row leaves Checks");
 }
 

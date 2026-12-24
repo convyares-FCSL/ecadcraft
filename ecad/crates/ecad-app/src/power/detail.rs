@@ -82,11 +82,13 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     // Of the loads whose current is known only: said with the figure.
     let least = |s: String| if b.partial { tr!("power.list.at_least", value = s) } else { s };
     let mut load = vec![read(tr!("power.detail.running"), least(a(b.running))).hint_text(if b.partial {
-        tr!("wires.rating.only_known_loads")
+        tr!("wires.rating.only_known_loads").to_string()
+    } else if let Some(line) = &b.line {
+        tr!("power.detail.most_loaded_line", line = line.clone()).to_string()
     } else if v.diversity {
-        tr!("power.detail.after_diversity")
+        tr!("power.detail.after_diversity").to_string()
     } else {
-        tr!("power.detail.all_on")
+        tr!("power.detail.all_on").to_string()
     })];
     if v.peak {
         let hint = largest.map_or_else(String::new, |(s, who)| tr!("power.detail.largest_start_who_a", who = who, a = a(s)));
@@ -265,13 +267,15 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
             ..Section::default()
         });
     }
+    let least = |s: String| if row.at_least { tr!("power.list.at_least", value = s) } else { s };
+    let known_only = if row.at_least { tr!("wires.rating.only_known_loads") } else { "" };
     sections.push(Section {
         title: tr!("power.detail.result"),
-        hint: row.used.map_or_else(String::new, |u| format!("{} %", u.round())),
+        hint: row.used.map_or_else(String::new, |u| least(format!("{} %", u.round()))),
         props: vec![
-            read(tr!("power.detail.heat_in"), w(row.heat_in)),
+            read(tr!("power.detail.heat_in"), least(w(row.heat_in))).hint_text(known_only),
             read(tr!("power.detail.can_lose"), row.can_lose.map_or_else(|| DASH.into(), w)),
-            read(tr!("terminal_strips.detail.inside"), row.inside.map_or_else(|| DASH.into(), |t| format!("{t:.1} \u{b0}C"))),
+            read(tr!("terminal_strips.detail.inside"), row.inside.map_or_else(|| DASH.into(), |t| least(format!("{t:.1} \u{b0}C")))),
         ],
         ..Section::default()
     });

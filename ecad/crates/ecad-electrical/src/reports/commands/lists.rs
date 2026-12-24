@@ -112,7 +112,7 @@ pub struct BomRowIds {
     /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<String>,
-    /// An accessory row: its strip.
+    /// An accessory row: its strip, when the row is one strip's (else `devices`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip: Option<DeviceId>,
     /// What it counts.
@@ -127,9 +127,10 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
     o.bom_with(group, nested)
         .iter()
         .map(|r| {
-            // An accessory row names its item and its strip.
-            let (accessory, strip) = match (r.accessory, r.devices.first()) {
-                (Some(a), Some(c)) => (Some(a.to_string()), Some(*c)),
+            // An accessory row names its item, and its strip when it is one strip's.
+            let (accessory, strip) = match (r.accessory, r.devices.as_slice()) {
+                (Some(a), [c]) => (Some(a.to_string()), Some(*c)),
+                (Some(a), _) => (Some(a.to_string()), None),
                 _ => (None, None),
             };
             let entries = r

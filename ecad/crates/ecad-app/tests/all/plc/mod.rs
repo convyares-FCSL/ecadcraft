@@ -1,3 +1,4 @@
+pub(crate) mod adding_on_the_demo;
 pub(crate) mod card_frame;
 pub(crate) mod card_on_wires_on_the_demo;
 pub(crate) mod card_pitch_on_the_demo;

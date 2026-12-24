@@ -42,13 +42,18 @@ built: a blank shows as `?` on the BOM, so the gap is visible, and whether a par
 **What the BOM lists: what is bought.** A device, connector, connector half, terminal type, strip accessory, enclosure,
 rail, trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a manufacturer part number, a supplier
 or a supplier part number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
-busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
+busbar with no such part has no row to order; the BOM page lists it at its end under **No part chosen**, with its tag and
+what it is, and it is a Checks row, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
 device's lines are listed under its tag.
 
+- **One part is one row**, whatever each device that uses it is called, and whether a device, a strip's terminals or
+  accessories, a connector half or an item needs it: the same manufacturer and the same manufacturer part number, letter
+  for letter, in the same unit. By location, that is one row in each location. With no manufacturer, the description must
+  agree too. **Lines under devices** keeps each device's own rows.
 - Devices are listed with their quantity, tags, description, manufacturer and manufacturer part number. The description is the part's
-  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the device's
+  own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the first device's
   description, else its symbol's name.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
@@ -88,11 +93,11 @@ line 0 is the main part. It is what the two buttons of the Checks row **Same par
 ### Items
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
-**item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
-project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
+**item**: one part, a quantity, a unit (pieces or metres), a location (its own, else the
+project's) and, when it has one, a function (what it is for). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. Its quantity,
-unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
+unit, location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
 
@@ -142,7 +147,9 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 ## Wires and cables
 
 - **Wires** lists each wire with both ends (`-Q02:2`), their locations, size, colour, potential,
-  wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's).
+  wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
+  shows `?`; a cable core leaves the number empty, as cores carry none, unless the project numbers them (**Number cable
+  cores**).
 - **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
   built in Project ▸ Cables that are not in the drawing yet.
 - **Terminals** shows the terminal plan, per strip or all; see
@@ -153,7 +160,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 **Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
-CSV has a `Function` column (the functions of the devices in the row), a `Unit` column after `Qty` (`each`, `m` or
+CSV has a `Function` column (the functions of the devices and items in the row), a `Unit` column after `Qty` (`each`, `m` or
 `pack of 10`), a `Pack size` column (the pieces in one pack; empty when it is not sold in packs), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
@@ -178,6 +185,10 @@ history** (see [pages.md](pages.md)).
   report page in a folder with a start number takes that start. A number that another page's sheet holds is refused.
   When a report grows onto another page's number, Checks warns, naming both pages (`Terminal plan (400) runs to 408
   and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
+- **Which sheet it is.** Each sheet of a table that runs onto more than one says so above it at the right, `Sheet 2 of 3`.
+- **Groups stay together** on the BOM page: a group (a location, a function, …) that fits on one sheet starts on the next
+  rather than breaking off. One longer than a sheet runs on, its heading repeated as `+CP1 (cont.)`.
+- The cable list is a ruled table, its header row on every sheet.
 - **Each sheet is a page of the Book.** The Book lists every sheet of a report as a page row of its own, by its own
   number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
   sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
@@ -249,7 +260,8 @@ list of tags wraps onto more lines in its cell. A sub-part follows its device.
   set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are English words
   the translation system takes, and a field renamed in Settings ▸ Checks heads its column by that name (so
   Manufacturer Part No can read Reference).
-- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table).
+- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). What has no
+  part follows in a group of its own, whatever the grouping.
 - **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
 
 The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers and packs](#suppliers-and-packs)). Typed:

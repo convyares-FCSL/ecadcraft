@@ -74,7 +74,7 @@ Each field may also be given the name it is shown by (a company may call Supplie
 "Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Description, Qty, Unit, Manufacturer,
 Manufacturer Part No, Supplier and Supplier Part No columns are the part line's fields; the cable report's Cable type, Cores, Manufacturer,
-Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour, Potential and Wire
+Length and Shield the cable's; the wire report's Wire number, Size, Colour, Potential and Wire
 type the wire's, the first four also in the Wires tab; the BOM's CSV its Pack size and the device's Function), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
 the I/O list page and its CSV), the generated BOM and cable pages, the Devices list and device editor's Description, Manufacturer,
 Manufacturer Part No, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
@@ -100,10 +100,13 @@ channels, and locations and functions. Some objects are counted in a particular 
   of a multi-level position has no label of its own.
 - A **connector**'s location per half counts when a half has no location of its own and the connector has
   none either.
-- A **PLC channel** with no data of its own leaves every channel field blank.
+- A **PLC channel** counts when it is used or reserved: a spare one has nothing to say. An address the rule gives is
+  not blank; one is when the address style is `none` and none is typed. A **PLC card**'s address counts when it has
+  channels and neither a start of its own nor one from its rack.
 
 A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
-(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+(plain unless another is chosen), a PLC card's function and a channel's safe state (an output has the project's when it
+has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.
 
 ## Severities
@@ -412,6 +415,7 @@ can lose 226.9 W at 40 °C`.
 | Potential fed by a device that is gone | `power-fed-by-missing` | Warning |
 | Enclosure makes more heat than it can lose | `heat-over` | Error |
 | Enclosure heat above its warn level | `heat-above-warn` | Warning |
+| Enclosure not checked against its heat (a load's current is not known) | `heat-load-missing` | Note |
 | Enclosure heater too small | `heat-heater-short` | Warning |
 | Enclosure limit not above its ambient | `heat-limit-below-ambient` | Error |
 | Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |

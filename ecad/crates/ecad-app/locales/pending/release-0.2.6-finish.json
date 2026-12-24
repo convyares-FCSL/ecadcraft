@@ -425,7 +425,6 @@
     "panels.three_d.export_path": "Exporter pour la 3D : fichier",
     "panels.three_d.drawing_path": "Placer le dessin : fichier",
     "cmd.plcadd": "Ajouter un nœud ou une carte d'automate",
-    "plc.list.add_a_card": "Ajouter une carte",
     "publish.all_n_pages": {
       "one": "{n} page en tout",
       "other": "Les {n} pages"
@@ -992,7 +991,6 @@
     "panels.three_d.export_path": "Export für 3D: Datei",
     "panels.three_d.drawing_path": "Zeichnung platzieren: Datei",
     "cmd.plcadd": "SPS-Knoten oder -Baugruppe hinzufügen",
-    "plc.list.add_a_card": "Baugruppe hinzufügen",
     "publish.all_n_pages": {
       "one": "Die {n} Seite",
       "other": "Alle {n} Seiten"

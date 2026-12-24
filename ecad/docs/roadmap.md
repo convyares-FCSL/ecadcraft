@@ -220,8 +220,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-21 | Each terminal is kept as an item of its strip, in order, with its type, part, fuse, marker and labels; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Five lists keyed by the terminal's label; the strip's main part means feed-through. Your decision first. | Review |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
-| TER-37 | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Each is titled Terminal plan until renamed, so two read alike | Use |
-| TER-38 | The release's terminal plan CSV has a cable and core for each clamp, and an accessory's part number in a column of its own | Where both clamps have a cable it names clamp 2's only; the part number is under Place | Use |
+| TER-39 | A one-strip page's title follows its strip when the strip's tag changes | `Terminal plan -X01` stays when -X01 becomes -X05, until renamed | Use |
 
 **Wires and cables**
 
@@ -256,9 +255,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-36 | Take one wire off its cable, from the wire's wheel and by command | Erase the wire and draw it again | Use |
 | WIR-37 | Moving the end of a core's line keeps its wire along that line when a drain lands on it | The core is listed between the two points of the device at its other end | Use |
 | WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
-| WIR-42 | A wire carries the current of the loads past it, not its whole net's: a feed looped from terminal to terminal | Every wire of a net carries the net's current, so the rating and the volt drop read high | Use |
 | WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
+| WIR-50 | A net on a second way to a load, through other contacts, carries that load's current | Power goes on through a net once, by the first way it finds, so the wires between two contacts in parallel with another have no load, or too low a one, and are not said to be `known loads only` | Use |
+| WIR-51 | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | The walk leaves out every point of the source's own strip, so the first fuse runs 0 A and the second the load's; Power, the wires between and the first fuse's check read low | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
 
 **Checks**
@@ -283,13 +283,11 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-18 | The words of [PLC](design/plc.md) everywhere, the commands and the file included: node and slot (not rack, station, card or module), PLC type (`function` becomes `plc_type`) and PLC variable; function means the `=` aspect only | Partly: PLC type and PLC variable, shown names only | Owner |
-| PLC-20 | A slot added by its PLC type, a node by its CPU or coupler; an undrawn slot's type can change and keeps its channel count; Make its page draws a node | A new card is always a digital input that cannot change until drawn; Make its page refuses a node | Review |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
 | PLC-24 | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards | Review |
 | PLC-25 | A CPU or coupler is a slot like any other: its own number, and channels of its own | Cards only; the head is always slot 0 | Review |
 | PLC-26 | A slot's terminals, commons and supply groups from its library entry, printed on the slot and in the I/O list, undrawn channels too | Pins counted from the channel number, wrong on some parts (Beckhoff EL1918); no commons | Review |
 | PLC-27 | IO-Link and wide analogue addresses right: separate input and output starts, letter and data type by width, and a tag table that comes back the same | One start for both, so fixing addresses can move outputs; output rows are lost on import | Review |
-| PLC-28 | Required PLC fields count only real gaps, and fields nothing can set are removed | Automatic addresses count as blank; a card's supply can never be filled | Review |
 | PLC-29 | A node without slots: a drive, a valve block or a networked IO-Link master, with channels and terminals of its own | A node's channels are on its cards only | Owner |
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
 | PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
@@ -302,6 +300,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-11 | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Four steps; numbering to check | Use |
 | PLC-12 | Slot tags printed under the slots | Not built | Use |
 | PLC-13 | Network: ports, the cables between them, VLANs and zones, address checks, and a topology page made from them | Greyed | Owner |
+| PLC-34 | A slot's channel count set in its Properties: today it is set when the slot is added by command, or by `setprop` on `plc.channels` | To check | Owner |
 
 **Project and tests**
 
@@ -405,14 +404,14 @@ What a small team does with a finished drawing.
 | REP-11 | A report for one location, or filtered, and rolled up a level of the location tree | Grouped by location | Owner |
 | REP-12 | Export lists to Excel | CSV only | Design |
 | REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
-| REP-14 | Report pages: sheet marks, a ruled cable list, own headings, groups kept together, one BOM row for one part, devices without a part listed | Partly | Use |
+| REP-14 | Report pages: own headings for a report's columns and groups | Built-in headings only | Use |
 | REP-15 | The contents page and the title block show each page's own revision | Both show the book's newest: no page has a revision of its own. To decide first: typed on the page and stored, or worked out from what changed since each issue | Use |
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-22 | More units for a part than each, metre and pack (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each, metre and pack | Owner |
-| REP-24 | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | They print `?`, as if a number were missing | Use |
-| REP-25 | An item's function typed (`bomitem`, Devices ▸ Parts list) and shown in the BOM's Function column | Stored, with no way to give it | Use |
+| REP-25 | An item's quantity, unit, location and function as fields in Devices ▸ Parts list | Typed as `bomitem` only | Use |
+| REP-26 | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Items are not counted | Use |
 
 **Files, history and format**
 
@@ -628,8 +627,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | PAN-22 | A busbar on the panel is the same busbar as in the circuit; with PAN-6 | Two objects, each with a part | Review |
 | PAN-23 | Fans and heaters as device types, and the diversity group kept on the device; with PAN-16 | Both are datasheet values | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
-| PAN-25 | Power counts a breaker's loads by its poles: the most loaded line against its rating | All added together: 4, 10 and 1 A on the three lines are checked as 15 A, so a breaker can be called over when it is not | Use |
-| PAN-26 | Heat says when it rests on the known loads only | A supply's loss is worked out from the loads whose current is known, so the heat can read low without saying so | Use |
+| PAN-27 | A supply derated by a worked-out inside temperature says when that temperature rests on the known loads only | The temperature reads `at least`, but the capacity derated by it does not say it may be less | Use |
 
 **Checks**
 
@@ -677,7 +675,6 @@ SolidCraft, through the panel exchange file.
 | FIL-23 | Where do new projects go: Documents, or a local folder that OneDrive does not touch? |
 | UI-17 | Is the Share button still wanted? |
 | FIL-24 | Do project files change from `.ecad` to `.ecadproj`? PTC Creo Schematics uses `.ecad` for wire lists. Libraries stay `.ecadlib` |
-| FIL-27 | Merging two branches that each drew the same connector pin, its mate drawn, works out the nets right | A debug build refuses the merge ("the kept nets differ from a fresh build"); a release build does not check, so its nets may be wrong until the project is opened again | Use |
 | UI-18 | Is the monkey the app's icon and mascot? |
 
 ## Dropped
