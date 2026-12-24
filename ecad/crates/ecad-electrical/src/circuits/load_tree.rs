@@ -261,8 +261,15 @@ pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
     if own.is_empty() {
         return start().collect();
     }
+    with_loose(doc, walk, &all, own)
+}
+
+/// The output nets `own` of a source, of all its output nets `all`, with the nets its walk `walk` feeds through a potential only:
+/// those on a potential of `own`, or on one that none of `all` is on.
+fn with_loose(doc: &Document, walk: &Walk, all: &BTreeSet<NetKey>, mut own: BTreeSet<NetKey>) -> BTreeSet<NetKey> {
+    let conn = doc.connectivity();
     let name = |n: NetKey| conn.net(n).and_then(|net| wiring::net_potential(doc, net).name);
-    let loose: Vec<NetKey> = start().filter(|n| !all.contains(n)).collect();
+    let loose: Vec<NetKey> = walk.nets.iter().copied().filter(|n| !walk.parent.contains_key(n) && !all.contains(n)).collect();
     for n in loose {
         let on = name(n);
         if on.is_none() || own.iter().any(|o| name(*o) == on) || !all.iter().any(|o| name(*o) == on) {
@@ -270,6 +277,23 @@ pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
         }
     }
     own
+}
+
+/// The lines of source `key`, by its walk `walk`: each net its poles give out on with the nets fed through it, or one line of
+/// all the walk started from when it gives out on one net only.
+pub(crate) fn lines(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk) -> Vec<(Option<NetKey>, BTreeSet<NetKey>)> {
+    let conn = doc.connectivity();
+    let mut outs: Vec<NetKey> = Vec::new();
+    for n in outputs(doc, key, ty).into_iter().filter_map(|t| conn.net_of(&Node::ConnectionPoint(t))) {
+        if !outs.contains(&n) {
+            outs.push(n);
+        }
+    }
+    if outs.len() < 2 {
+        return vec![(None, walk.nets.iter().copied().filter(|n| !walk.parent.contains_key(n)).collect())];
+    }
+    let all: BTreeSet<NetKey> = outs.iter().copied().collect();
+    outs.into_iter().map(|n| (Some(n), with_loose(doc, walk, &all, BTreeSet::from([n])))).collect()
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR

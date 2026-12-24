@@ -12,17 +12,17 @@ use super::rating::{H, show};
 use super::volt_drop::{all_supplies, demo, device, draws, rows, run, wire};
 use crate::canvas::mouse::Deltas;
 
-fn rated(h: &mut H, tag: &str, rating: Option<&str>) {
+pub(crate) fn rated(h: &mut H, tag: &str, rating: Option<&str>) {
     let q = device(h, tag);
     run(h, "setprop", json!({"device": q.hex(), "key": "rating", "value": rating}));
 }
 
 /// The rows of `kind` that name `who`.
-fn of(h: &mut H, kind: &str, who: &str) -> Vec<String> {
+pub(crate) fn of(h: &mut H, kind: &str, who: &str) -> Vec<String> {
     rows(h, kind).into_iter().filter(|r| r.contains(who)).collect()
 }
 
-fn source(h: &mut H, tag: &str) -> Value {
+pub(crate) fn source(h: &mut H, tag: &str) -> Value {
     run(h, "power", json!({"source": tag}))["sources"][0].clone()
 }
 

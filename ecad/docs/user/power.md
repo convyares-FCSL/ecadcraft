@@ -69,9 +69,16 @@ A load's running current is, in order: its typed current; its power over the sup
 over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
 is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
-its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is the sum of its own
-loads (`its loads`); a power supply under a source with neither input current nor efficiency counts as no
+its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
+(`its loads`); a power supply under a source with neither input current nor efficiency counts as no
 load data.
+
+**A breaker or fuse of several poles** runs what its most loaded line does. Each load counts on the poles that feed it,
+through the breakers between, and the line with the most is what is held against the rating: lamps of 4, 10 and 1 A from
+L1, L2 and L3 to N run 10 A, not 15 A, and Properties says `L2, the most loaded line`. A three-phase load counts its
+current in each line, a load between two lines in both. With one pole, or the same in every line, no line is named. Its
+peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
+what those give is not held by line.
 
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
 multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
@@ -201,7 +208,7 @@ potential's **Open potentials** (Wiring ▸ Potentials).
 - No trip curves, selectivity or short-circuit currents.
 - Fans and heaters only: no air conditioners or heat exchangers.
 - A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
-- Phases are not modelled: a three-phase power supply's input from its efficiency is worked out at the
+- Phases are modelled for breakers and fuses only: a three-phase power supply's input from its efficiency is worked out at the
   voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
   secondary voltage, both as for one phase.
 - A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not

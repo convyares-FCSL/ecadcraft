@@ -60,6 +60,8 @@ impl LoadSource for TypedLoads {
 struct Past {
     /// The running current (A).
     amps: f64,
+    /// That and the largest single start past it, or every start when all start at once.
+    peak: f64,
     /// Of it, the current of the loads between two lines, by the two.
     across: BTreeMap<[String; 2], f64>,
     /// A load past it has no known current: the current here is not all of it.
@@ -127,11 +129,22 @@ struct Reached<'a> {
     branches: BTreeMap<&'a SourceKey, BTreeSet<NetKey>>,
 }
 
-/// The walks of the load tree, read net by net.
-struct Flows<'a> {
+/// The current in the most loaded line of a source.
+pub(super) struct MostLoaded {
+    pub(super) running: f64,
+    /// The largest peak of its lines, which may be another line's.
+    pub(super) peak: f64,
+    /// The line, when another carries less and it can be told.
+    pub(super) line: Option<String>,
+}
+
+/// The walks of the load tree, read net by net. The sums it reads are those worked out so far: a source's own, and
+/// those of the sources under it.
+pub(super) struct Flows<'a> {
     doc: &'a Document,
     tree: &'a LoadTree,
-    budget: &'a budget::Budget,
+    opts: Options,
+    /// What each load is connected to; empty when only currents are asked for.
     of: BTreeMap<DeviceId, Option<Given>>,
     reached: BTreeMap<&'a SourceKey, BTreeMap<NetKey, Reached<'a>>>,
     /// What each source gives through some of its nets, worked out once.
@@ -139,10 +152,16 @@ struct Flows<'a> {
 }
 
 impl<'a> Flows<'a> {
-    fn new(doc: &'a Document, tree: &'a LoadTree, budget: &'a budget::Budget) -> Self {
-        let mut reached: BTreeMap<&SourceKey, BTreeMap<NetKey, Reached<'_>>> = BTreeMap::new();
-        for (key, (_, walk)) in &tree.sources {
-            let per = reached.entry(key).or_default();
+    /// The currents alone, what the loads are connected to left out.
+    pub(super) fn new(doc: &'a Document, tree: &'a LoadTree, opts: Options) -> Self {
+        Flows { doc, tree, opts, of: BTreeMap::new(), reached: BTreeMap::new(), known: BTreeMap::new() }
+    }
+
+    /// Read source `key`'s walk net by net, once.
+    fn read(&mut self, key: &'a SourceKey) -> &BTreeMap<NetKey, Reached<'a>> {
+        self.reached.entry(key).or_insert_with(|| {
+            let mut per: BTreeMap<NetKey, Reached<'a>> = BTreeMap::new();
+            let Some((_, walk)) = self.tree.sources.get(key) else { return per };
             for (d, nets) in &walk.loads {
                 for m in nets.iter().flat_map(|n| walk.chain(*n)) {
                     per.entry(m).or_default().loads.insert(*d);
@@ -155,24 +174,38 @@ impl<'a> Flows<'a> {
                     }
                 }
             }
-        }
-        Flows { doc, tree, budget, of: connected(doc, tree), reached, known: BTreeMap::new() }
+            per
+        })
+    }
+
+    /// The most loaded line of source `key`, which current passes through: each of its poles with the loads fed through
+    /// it, as [`NetLoads`] gives them to the pole's net.
+    pub(super) fn most_loaded(&mut self, budget: &budget::Budget, key: &'a SourceKey) -> Option<MostLoaded> {
+        let (ty, walk) = self.tree.sources.get(key)?;
+        let lines: Vec<(Option<NetKey>, Past)> =
+            load_tree::lines(self.doc, key, *ty, walk).into_iter().map(|(n, nets)| (n, self.past(budget, key, nets))).collect();
+        let peak = lines.iter().map(|(_, p)| p.peak).fold(0.0, f64::max);
+        // The first of equals, so the lines' order decides.
+        let (net, most) = lines.iter().reduce(|a, b| if b.1.amps > a.1.amps { b } else { a })?;
+        let differ = lines.iter().any(|(_, p)| most.amps - p.amps > 1e-9);
+        let line = net.filter(|_| differ).and_then(|n| supply::line_of(self.doc, n));
+        Some(MostLoaded { running: most.amps, peak, line })
     }
 
     /// What source `key` gives through `nets` of its walk, each load once however many of them lead to it. A source
     /// under it that current passes through (a breaker) gives what its own poles on those nets do.
-    fn past(&mut self, key: &'a SourceKey, nets: BTreeSet<NetKey>) -> Past {
+    fn past(&mut self, budget: &budget::Budget, key: &'a SourceKey, nets: BTreeSet<NetKey>) -> Past {
         if let Some(p) = self.known.get(&(key, nets.clone())) {
             return p.clone();
         }
         let mut out = Past::default();
-        let Some(sums) = self.budget.sources.get(key) else { return out };
-        let per = self.reached.get(key);
-        let here = || nets.iter().filter_map(|n| per?.get(n));
+        let Some(sums) = budget.sources.get(key) else { return out };
+        let per = self.read(key);
+        let here = || nets.iter().filter_map(|n| per.get(n));
         let on: BTreeSet<DeviceId> = here().flat_map(|r| r.loads.iter().copied()).collect();
-        let mut under: BTreeMap<&SourceKey, BTreeSet<NetKey>> = BTreeMap::new();
+        let mut under: BTreeMap<&'a SourceKey, BTreeSet<NetKey>> = BTreeMap::new();
         for (k, at) in here().flat_map(|r| &r.branches) {
-            under.entry(k).or_default().extend(at);
+            under.entry(*k).or_default().extend(at);
         }
         let loads: Vec<_> = sums.loads.iter().filter(|l| on.contains(&l.device)).collect();
         // Each load with the two lines it is between, if it is.
@@ -185,28 +218,32 @@ impl<'a> Flows<'a> {
             out.partial |= l.from.is_missing();
             add(&mut out.supplies, given);
         }
-        let running = |of: &mut dyn Iterator<Item = (f64, Option<&str>)>| budget::diversified(self.doc, of, Options::default()).0;
+        let running = |of: &mut dyn Iterator<Item = (f64, Option<&str>)>| budget::diversified(self.doc, of, self.opts).0;
         out.amps = running(&mut loads.iter().map(|l| (l.amps, l.group.as_deref())));
         out.across = between.into_iter().map(|(pair, of)| (pair, running(&mut of.into_iter()))).collect();
+        let mut steps: Vec<f64> = loads.iter().map(|l| l.peak - l.amps).collect();
         for d in &sums.branches {
             let Some((k, at)) = under.remove_entry(&d.key) else { continue };
             let Some((ty, walk)) = self.tree.sources.get(k) else { continue };
             let p = if ty.passes_through() {
-                self.past(k, load_tree::poles(self.doc, k, *ty, walk, &at))
+                self.past(budget, k, load_tree::poles(self.doc, k, *ty, walk, &at))
             } else {
                 let given = self.of.get(&k.device).cloned().flatten();
                 Past {
                     amps: d.amps,
+                    peak: d.peak,
                     across: given.as_ref().and_then(|g| g.between.clone()).map(|pair| (pair, d.amps)).into_iter().collect(),
-                    partial: d.from.is_missing() || self.budget.sources.get(k).is_some_and(|s| s.partial),
+                    partial: d.from.is_missing() || budget.sources.get(k).is_some_and(|s| s.partial),
                     supplies: vec![given],
                 }
             };
             out.amps += p.amps;
+            steps.push(p.peak - p.amps);
             p.across.into_iter().for_each(|(pair, a)| *out.across.entry(pair).or_default() += a);
             out.partial |= p.partial;
             p.supplies.into_iter().for_each(|g| add(&mut out.supplies, g));
         }
+        out.peak = budget::peak(out.amps, steps.into_iter(), self.opts);
         self.known.insert((key, nets), out.clone());
         out
     }
@@ -222,14 +259,17 @@ impl NetLoads {
     /// The currents of `tree` on `doc`, diversity applied.
     pub fn of(doc: &Document, tree: &LoadTree) -> NetLoads {
         let opts = Options::default();
-        let b = budget::budget(doc, tree, opts, &|_| None);
+        let mut flows = Flows::new(doc, tree, opts);
+        let b = budget::budget_with(doc, tree, opts, &|_| None, &mut flows);
         let partial_sources = b.sources.iter().filter(|(_, s)| s.partial && s.capacity.is_some()).map(|(k, _)| k.clone()).collect();
-        let mut flows = Flows::new(doc, tree, &b);
+        // What the loads are connected to is asked for now, so what was worked out without it goes.
+        flows.of = connected(doc, tree);
+        flows.known.clear();
         let mut past: BTreeMap<NetKey, Past> = BTreeMap::new();
         for key in tree.sources.keys() {
-            let nets: Vec<NetKey> = flows.reached.get(key).into_iter().flat_map(|r| r.keys().copied()).collect();
+            let nets: Vec<NetKey> = flows.read(key).keys().copied().collect();
             for n in nets {
-                let p = flows.past(key, BTreeSet::from([n]));
+                let p = flows.past(&b, key, BTreeSet::from([n]));
                 let p = match past.remove(&n) {
                     Some(q) => q.or(p),
                     None => p,

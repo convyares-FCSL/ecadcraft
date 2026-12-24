@@ -82,11 +82,13 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     // Of the loads whose current is known only: said with the figure.
     let least = |s: String| if b.partial { tr!("power.list.at_least", value = s) } else { s };
     let mut load = vec![read(tr!("power.detail.running"), least(a(b.running))).hint_text(if b.partial {
-        tr!("wires.rating.only_known_loads")
+        tr!("wires.rating.only_known_loads").to_string()
+    } else if let Some(line) = &b.line {
+        tr!("power.detail.most_loaded_line", line = line.clone()).to_string()
     } else if v.diversity {
-        tr!("power.detail.after_diversity")
+        tr!("power.detail.after_diversity").to_string()
     } else {
-        tr!("power.detail.all_on")
+        tr!("power.detail.all_on").to_string()
     })];
     if v.peak {
         let hint = largest.map_or_else(String::new, |(s, who)| tr!("power.detail.largest_start_who_a", who = who, a = a(s)));

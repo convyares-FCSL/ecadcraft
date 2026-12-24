@@ -18,14 +18,14 @@ use crate::pages::project_panel::doc;
 use crate::wires::rating::{H, show};
 use crate::wires::volt_drop::{all_supplies, close, demo, device, draws, rows, run};
 
-fn pin(h: &mut H, page: PageId, tag: &str, label: &str) -> [f64; 2] {
+pub(crate) fn pin(h: &mut H, page: PageId, tag: &str, label: &str) -> [f64; 2] {
     let c = device(h, tag);
     let d = doc(h);
     let at = d.connection_points_of(c).filter(|(_, p)| p.label.as_deref() == Some(label)).find_map(|(t, _)| connection_point_position(&d, page, t));
     at.map(|p| [p.x, p.y]).unwrap_or_else(|| panic!("{tag}:{label}"))
 }
 
-fn wire(h: &mut H, points: &[[f64; 2]], potential: Option<&str>) {
+pub(crate) fn wire(h: &mut H, points: &[[f64; 2]], potential: Option<&str>) {
     let v = run(h, "wire", json!({"points": points, "join": false}));
     if let Some(p) = potential {
         run(h, "potential", json!({"wire": v["wire"], "value": p}));
@@ -37,7 +37,7 @@ const IN: [&str; 3] = ["1", "3", "5"];
 
 /// The page and its cable; the lamps -H91 to -H93 draw nothing known yet. With `named`, the wires in the cable are given
 /// the potentials `L1`, `L2`, `L3` themselves; else they are only traced back to them, through -Q90.
-fn board(h: &mut H, named: bool) -> (PageId, CableId) {
+pub(crate) fn board(h: &mut H, named: bool) -> (PageId, CableId) {
     all_supplies(h);
     let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Lighting"}))["page"].clone()).unwrap();
     run(h, "openpage", json!({"page": page.hex()}));
@@ -82,7 +82,7 @@ fn board(h: &mut H, named: bool) -> (PageId, CableId) {
     (page, k)
 }
 
-fn lamps(h: &mut H, amps: [&str; 3]) {
+pub(crate) fn lamps(h: &mut H, amps: [&str; 3]) {
     for (tag, a) in ["H91", "H92", "H93"].into_iter().zip(amps) {
         draws(h, tag, Some(a));
     }
