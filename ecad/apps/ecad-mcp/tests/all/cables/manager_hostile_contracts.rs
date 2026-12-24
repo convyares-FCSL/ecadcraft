@@ -157,6 +157,8 @@ fn cable_manager_actions_are_one_transaction_each_with_exact_undo_and_redo() {
     for x in [0, 10] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
+    let sizes = json!({"size": "M20", "diameter_from": "7", "diameter_to": "13"});
+    c.exec("setstyle", json!({"catalogue": "gland", "new": true, "name": "Synth M20", "fields": sizes}));
     let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth MCP", "fields": {"cores": "3G", "outer_diameter": "11"}}));
     let exact = |c: &mut Client, cmd: &str, params: Value, label: &str| -> Value {
         let before = c.doc();
@@ -177,7 +179,7 @@ fn cable_manager_actions_are_one_transaction_each_with_exact_undo_and_redo() {
     exact(&mut c, "cableedit", json!({"cable": k, "set": {"to": {"gland": "M25"}, "length": 4}}), "Edit cable");
     let doc = c.doc();
     let kid = ecad_model::CableId::parse(&k).unwrap();
-    assert_eq!(ecad_electrical::cables::gland(&doc, kid, ecad_electrical::cables::Side::From).map(|g| g.0).as_deref(), Some("M20"));
+    assert_eq!(ecad_electrical::cables::gland(&doc, kid, ecad_electrical::cables::Side::From).map(|g| g.0).as_deref(), Some("Synth M20"));
     assert_eq!(ecad_electrical::cables::gland(&doc, kid, ecad_electrical::cables::Side::To).map(|g| g.0).as_deref(), Some("M25"));
     let spare = exact(&mut c, "cablenew", json!({}), "Create cable")["cable"].as_str().unwrap().to_string();
     exact(&mut c, "cableremove", json!({"cable": spare}), "Remove cable");

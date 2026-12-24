@@ -31,6 +31,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -173,6 +174,7 @@ fn core_positions_are_shown_raw_and_readable() {
                     label: Some("1".parse().unwrap()),
                     key: Some("1".parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -235,6 +237,7 @@ fn accepts_is_shown_raw_readable_and_on_the_device_row() {
         label: Some("PE".parse().unwrap()),
         key: Some("PE".parse().unwrap()),
         accepts: ecad_model::Accepts::new(12).unwrap(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -371,6 +374,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let (w, net, conductor): (WireId, NetId, ConductorId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let k: CableId = ids.fresh();
+    let core = Core::on_wire(w, ecad_model::CoreLabel::new("1").ok());
     let (i1, i2, r1, r2): (ItemId, ItemId, RepresentationId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let layer = *l.document().layers().keys().next().unwrap();
     let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
@@ -379,6 +383,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -395,7 +400,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
             description: None,
             subject: Subject::Cable(k),
             page,
-            form: Form::Drawn,
+            form: Form::Slash { cores: [core.id].into() },
             role: ecad_model::Role::Slash,
             items: vec![item],
             connection_points: Default::default(),
@@ -415,7 +420,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
             Op::AddConnectionPoint { id: ta1, connection_point: point(a1.into(), "1") },
             Op::AddConnectionPoint { id: ta2, connection_point: point(a2.into(), "1") },
             Op::CreateWire { id: w, wire: Wire::new(net, conductor, t01, t05) },
-            Op::CreateCable { id: k, cable: Cable { cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())], ..Cable::default() } },
+            Op::CreateCable { id: k, cable: Cable { cores: vec![core.clone()], ..Cable::default() } },
             slash(i1, p1),
             link(r1, p1, i1),
         ],
@@ -435,7 +440,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
     let key = rows.last().and_then(|r| r["key"].as_str().map(str::to_string)).unwrap();
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["LinkRepresentation", "slash", &k.hex(), &p2.hex()] {
+    for want in ["LinkRepresentation", "slash", &k.hex(), &p2.hex(), &core.id.hex()] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
     assert!(!text.contains("ModifyCable"), "the second slash adds no member: {text}");

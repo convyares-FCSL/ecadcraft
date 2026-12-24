@@ -909,6 +909,8 @@ pub struct Continued {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlashOnto {
     pub crossed: Vec<Continued>,
+    /// The ids of those cores: what the slash shows.
+    pub shows: BTreeSet<ecad_model::CoreId>,
     pub ops: Vec<Op>,
 }
 
@@ -924,10 +926,12 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePositi
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let tag = title(doc, cable);
     let mut out = Vec::with_capacity(crossed.len());
+    let mut shows = BTreeSet::new();
     let mut new = Vec::new();
     let mut not = Vec::new();
     for at in crossed {
         if let Some(m) = c.cores.iter().find(|m| m.position == *at && *at != CorePosition::Unplaced) {
+            shows.insert(m.id);
             out.push(Continued { position: *at, core: m.label_str().map(str::to_string) });
             continue;
         }
@@ -966,20 +970,18 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePositi
         let mut after = c.clone();
         for (i, label) in new.iter().zip(labels) {
             let Some(m) = out.get_mut(*i) else { continue };
-            crate::styles::cable::place_core(&mut after, label.as_deref().and_then(|l| ecad_model::CoreLabel::new(l).ok()), m.position);
+            let stored = label.as_deref().and_then(|l| ecad_model::CoreLabel::new(l).ok());
+            shows.insert(crate::styles::cable::place_core(&mut after, stored, m.position));
             m.core = label;
         }
         ops.extend(Op::modify_cable(cable, c, after));
     }
-    Ok(SlashOnto { crossed: out, ops })
+    Ok(SlashOnto { crossed: out, shows, ops })
 }
-
-/// How near a kept slash's line must pass a wire to cross it, in drawing units.
-const KEPT_SLASH_TOL: f64 = 1e-6;
 
 /// What erasing cable slashes adds to a drawing edit. `erased` are the representations
 /// the edit unlinks, read on the document before it. Erasing one of a cable's several slashes
-/// removes the members routed only on that slash's page; erasing its last slash keeps the cable
+/// removes the members routed only on that slash's page that no slash kept there shows; erasing its last slash keeps the cable
 /// and its members.
 pub fn slash_erase_followups(doc: &Document, erased: &[(RepresentationId, Representation)]) -> Vec<Op> {
     let gone: BTreeSet<RepresentationId> = erased.iter().map(|(id, _)| *id).collect();
@@ -998,22 +1000,15 @@ pub fn slash_erase_followups(doc: &Document, erased: &[(RepresentationId, Repres
         if !kept {
             continue;
         }
-        // A slash kept on one of those pages still marks the cores it crosses there.
-        let still: BTreeSet<CorePosition> = doc
+        // A slash kept on one of those pages still shows its cores there.
+        let still: BTreeSet<ecad_model::CoreId> = doc
             .representations_of(Subject::Cable(k))
-            .filter(|(id, r)| r.role == ecad_model::Role::Slash && !gone.contains(id) && pages.contains(&r.page))
-            .flat_map(|(id, r)| {
-                crate::cables::slash::slashes_of(doc, r.page, k)
-                    .into_iter()
-                    .filter(|(item, _, _)| doc.representations().get(&id).is_some_and(|x| x.items.contains(item)))
-                    .flat_map(|(_, a, b)| crate::cables::slash::crossings(doc, r.page, a, b, KEPT_SLASH_TOL).members)
-                    .map(|m| m.position)
-                    .collect::<Vec<_>>()
-            })
+            .filter(|(id, r)| !gone.contains(id) && pages.contains(&r.page))
+            .flat_map(|(_, r)| r.form.slash().into_iter().flatten().copied())
             .collect();
         let only_there = |m: &ecad_model::Core| {
             // A continued core runs on through its named points: it stays.
-            if !m.through.is_empty() || still.contains(&m.position) {
+            if !m.through.is_empty() || still.contains(&m.id) {
                 return false;
             }
             let on = crate::cables::member_pages(doc, m);

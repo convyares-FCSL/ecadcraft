@@ -161,6 +161,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.
     ("cableremove", |c, _| json!({"cable": s(&c.exec("cablenew", json!({"tag": "-W09"})), "cable")})),
+    ("customtype", |_, f| json!({"cable": f.cable, "fields": {"size": "1.5"}})),
     ("category", |_, f| json!({"wire": f.conductor, "value": "signal"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
     ("connectpoints", |_, f| json!({"from": f.coil_points[1], "to": f.strip_points[0]})),

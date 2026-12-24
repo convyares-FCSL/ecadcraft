@@ -241,6 +241,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     label: Some((i + 1).to_string().parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },

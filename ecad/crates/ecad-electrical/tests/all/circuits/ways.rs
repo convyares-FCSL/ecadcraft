@@ -283,6 +283,7 @@ impl Circuit {
                     label: Some(label.parse().unwrap()),
                     key: key.map(|k| k.parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 };
@@ -348,8 +349,15 @@ impl Circuit {
             for (k, net) in self.arrows.iter().enumerate() {
                 let id = AidId(1 + k as u128);
                 d.aids.insert(id, Aid::Continuation { name: Some(format!("N{net}").parse().unwrap()), caption: None });
-                let p =
-                    ConnectionPoint { owner: id.into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None };
+                let p = ConnectionPoint {
+                    owner: id.into(),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    polarity: None,
+                    protective_earth: false,
+                    role: None,
+                };
                 d.connection_points.insert(point(self.points.len() + k), p);
             }
             for (i, (a, to)) in self.lines.iter().enumerate() {

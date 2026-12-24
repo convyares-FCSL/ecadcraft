@@ -10,9 +10,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::styles::cable::Shield;
-use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, LengthUnit, Primitive, Pt};
+use ecad_model::{CableId, CorePosition, Document, ItemId, LengthUnit, Primitive, Pt};
 
 use crate::cables::layout::{PageIndex, Part, Role, Shape, Weight, add, dot, key, mul, path_of, rot90, sub};
+use crate::cables::slash::ShownSlash;
 
 /// Half the height of a pair's oval.
 const PAIR_HALF: f64 = 1.0;
@@ -62,8 +63,8 @@ pub(crate) fn scale(doc: &Document) -> f64 {
     }
 }
 
-/// The screen, drain and twist marks of `cable` at each of its slashes on the page.
-pub(crate) fn at_slashes(doc: &Document, idx: &PageIndex<'_>, cable: CableId, tol: f64) -> Marks {
+/// The screen, drain and twist marks of `cable` at each of its `slashes` on the page.
+pub(crate) fn at_slashes(doc: &Document, idx: &PageIndex<'_>, slashes: &[ShownSlash], cable: CableId, tol: f64) -> Marks {
     let mut out = Marks::default();
     let Some(c) = doc.cables().get(&cable) else { return out };
     let shield = crate::cables::shield(doc, cable).map_or(Shield::None, |(s, _)| s);
@@ -75,70 +76,60 @@ pub(crate) fn at_slashes(doc: &Document, idx: &PageIndex<'_>, cable: CableId, to
     }
     let drains: BTreeSet<CorePosition> = c.cores.iter().filter(|m| m.is_drain()).map(|m| key(m.position)).collect();
     let k = scale(doc);
-    for (_, r) in idx.cable_reps(cable) {
-        if r.role != ecad_model::Role::Slash {
-            continue;
-        }
-        for item in &r.items {
-            let Some(ItemKind::Primitive(Primitive::Line { a, b })) = doc.items().get(item).map(|x| &x.kind) else { continue };
-            let (a, b) = (*a, *b);
-            let len = a.dist(b);
-            if !(len.is_finite() && len > tol.max(1e-9)) {
+    for slash in slashes {
+        let (a, b) = (slash.from, slash.to);
+        let len = a.dist(b);
+        let u = mul(sub(b, a), 1.0 / len);
+        let v = rot90(u);
+        let along = |p: Pt| dot(sub(p, a), u);
+        let mut groups: BTreeMap<u16, Vec<(CorePosition, Pt, Pt)>> = BTreeMap::new();
+        let mut screened: Vec<f64> = Vec::new();
+        let mut drain_at: Vec<(CorePosition, Pt)> = Vec::new();
+        for (w, p, dir) in slash.crossings.iter().copied() {
+            if drains.contains(&key(w)) {
+                drain_at.push((w, p));
                 continue;
             }
-            let u = mul(sub(b, a), 1.0 / len);
-            let v = rot90(u);
-            let along = |p: Pt| dot(sub(p, a), u);
-            let crossings = crate::cables::slash::member_crossings_with(c, &[(a, b)], |w| idx.route_prims(w), tol);
-            let mut groups: BTreeMap<u16, Vec<(CorePosition, Pt, Pt)>> = BTreeMap::new();
-            let mut screened: Vec<f64> = Vec::new();
-            let mut drain_at: Vec<(CorePosition, Pt)> = Vec::new();
-            for (w, p, dir) in crossings {
-                if drains.contains(&key(w)) {
-                    drain_at.push((w, p));
-                    continue;
-                }
-                screened.push(along(p));
-                if let Some(g) = group_of.get(&key(w)) {
-                    groups.entry(*g).or_default().push((w, p, dir));
-                }
+            screened.push(along(p));
+            if let Some(g) = group_of.get(&key(w)) {
+                groups.entry(*g).or_default().push((w, p, dir));
             }
-            // The ovals, and where each reaches along the slash (the drain line starts at the nearest).
-            let mut reach: Vec<f64> = Vec::new();
-            if pairs {
-                for g in groups.values().filter(|g| g.len() >= 2) {
-                    let (lo, hi) = span(g.iter().map(|(_, p, _)| along(*p)));
-                    let (lo, hi) = (lo - PAIR_PAST * k, hi + PAIR_PAST * k);
-                    out.parts.extend(oval(a, u, v, lo, hi, PAIR_HALF * k, k));
-                    reach.extend([lo, hi]);
-                }
+        }
+        // The ovals, and where each reaches along the slash (the drain line starts at the nearest).
+        let mut reach: Vec<f64> = Vec::new();
+        if pairs {
+            for g in groups.values().filter(|g| g.len() >= 2) {
+                let (lo, hi) = span(g.iter().map(|(_, p, _)| along(*p)));
+                let (lo, hi) = (lo - PAIR_PAST * k, hi + PAIR_PAST * k);
+                out.parts.extend(oval(a, u, v, lo, hi, PAIR_HALF * k, k));
+                reach.extend([lo, hi]);
             }
-            if overall && !screened.is_empty() {
-                let (lo, hi) = span(screened.iter().copied());
-                let (lo, hi) = (lo - OVERALL_PAST * k, hi + OVERALL_PAST * k);
-                out.parts.extend(oval(a, u, v, lo, hi, OVERALL_HALF * k, k));
-                reach = vec![lo, hi];
-            }
-            if !reach.is_empty() {
-                for (w, d) in drain_at {
-                    let t = along(d);
-                    let Some(e) = reach.iter().copied().min_by(|x, y| (x - t).abs().total_cmp(&(y - t).abs())) else { continue };
-                    let from = add(a, mul(u, e));
-                    for dash in dashes(&[from, d], DASH * k, GAP * k) {
-                        let mut p = Part::new(Role::Drain, Shape::Path { points: dash, closed: false }, Weight::Wire).of_core(w);
-                        p.color = Some(DRAIN_ACI);
-                        out.parts.push(p);
-                    }
-                    let tau = std::f64::consts::TAU;
-                    let mut mark = Part::new(Role::Drain, Shape::Arc { center: d, radius: DOT * k, start: 0.0, end: tau }, Weight::Wire).of_core(w);
-                    mark.color = Some(DRAIN_ACI);
-                    out.parts.push(mark);
+        }
+        if overall && !screened.is_empty() {
+            let (lo, hi) = span(screened.iter().copied());
+            let (lo, hi) = (lo - OVERALL_PAST * k, hi + OVERALL_PAST * k);
+            out.parts.extend(oval(a, u, v, lo, hi, OVERALL_HALF * k, k));
+            reach = vec![lo, hi];
+        }
+        if !reach.is_empty() {
+            for (w, d) in drain_at {
+                let t = along(d);
+                let Some(e) = reach.iter().copied().min_by(|x, y| (x - t).abs().total_cmp(&(y - t).abs())) else { continue };
+                let from = add(a, mul(u, e));
+                for dash in dashes(&[from, d], DASH * k, GAP * k) {
+                    let mut p = Part::new(Role::Drain, Shape::Path { points: dash, closed: false }, Weight::Wire).of_core(w);
+                    p.color = Some(DRAIN_ACI);
+                    out.parts.push(p);
                 }
+                let tau = std::f64::consts::TAU;
+                let mut mark = Part::new(Role::Drain, Shape::Arc { center: d, radius: DOT * k, start: 0.0, end: tau }, Weight::Wire).of_core(w);
+                mark.color = Some(DRAIN_ACI);
+                out.parts.push(mark);
             }
-            for g in groups.values().filter(|g| g.len() == 2) {
-                if let [x, y] = g.as_slice() {
-                    twist(idx, &mut out.bent, *x, *y, k, tol);
-                }
+        }
+        for g in groups.values().filter(|g| g.len() == 2) {
+            if let [x, y] = g.as_slice() {
+                twist(idx, &mut out.bent, *x, *y, k, tol);
             }
         }
     }

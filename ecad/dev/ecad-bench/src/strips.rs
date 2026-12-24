@@ -205,13 +205,8 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                     ecad_electrical::cables::cores::set_type_cores(&mut cable);
                     serial += 1;
                     cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
-                    cable.cores = two
-                        .iter()
-                        .map(|(route, landed)| Core {
-                            position: CorePosition::Route { route: *route, landed: Some(*landed) },
-                            ..Core::unplaced(None)
-                        })
-                        .collect();
+                    cable.cores =
+                        two.iter().map(|(route, landed)| Core::at(CorePosition::Route { route: *route, landed: Some(*landed) }, None)).collect();
                     ops.push(Op::CreateCable { id: k, cable });
                 }
                 p.ledger.commit_extended(Author::User, "bench strip", ops, None, passes).map_err(|e| e.to_string())?;

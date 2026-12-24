@@ -98,7 +98,8 @@ headers, so the keys and the cells always line up.
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
   when no length is typed and the type has no allowance).
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
-  known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
+  known), `over`, `from_devices`, `to_devices`, `slashes` (each slash in book order: `representation`, `page`, `at`
+  such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
   `maker`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells

@@ -90,10 +90,10 @@ fn drawn_at(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Representati
         let pe = rep_is_pe(doc, r);
         let placement = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl);
         for (t, p) in crate::devices::merge::shown_connection_points(doc, c, r) {
-            let at = match (r.form, placement) {
+            let at = match (&r.form, placement) {
                 (ecad_model::Form::Symbol, Some(pl)) => Some(pl.apply(p)),
                 (ecad_model::Form::Symbol, None) => None,
-                (ecad_model::Form::Drawn, _) => Some(p),
+                (ecad_model::Form::Drawn | ecad_model::Form::Slash { .. }, _) => Some(p),
                 (ecad_model::Form::Footprint(_), _) => None,
             };
             if seen.insert(t) {

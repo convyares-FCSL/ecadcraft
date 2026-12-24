@@ -740,6 +740,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
     use crate::references::devices;
     let offered = devices::parse::contacts_of(doc, c).map(|s| s.to_string()).unwrap_or_default();
     rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
     if dev.head.is_some() {
         let project = doc.settings().contact_mirror.word();

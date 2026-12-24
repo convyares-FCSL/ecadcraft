@@ -174,7 +174,13 @@ pub(crate) fn base() -> Base {
         name: "K".parse().unwrap(),
         origin: None,
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
-        connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
+        connection_points: vec![ConnectionPointDef {
+            key: "1".parse().unwrap(),
+            label: None,
+            at: Pt::new(0.0, 2.0),
+            accepts: Default::default(),
+            polarity: None,
+        }],
         ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
@@ -186,6 +192,7 @@ pub(crate) fn base() -> Base {
         label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -196,6 +203,7 @@ pub(crate) fn base() -> Base {
         label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -390,6 +398,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -788,6 +797,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -1094,7 +1104,7 @@ impl Gen {
 
     fn definition(&mut self) -> Definition {
         let mut connection_points =
-            vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default() }];
+            vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default(), polarity: None }];
         if self.rng.chance(20) {
             let key = if self.rng.chance(50) { "1" } else { "2" };
             connection_points.push(ConnectionPointDef {
@@ -1102,6 +1112,7 @@ impl Gen {
                 label: None,
                 at: Pt::new(0.0, -1.0),
                 accepts: Default::default(),
+                polarity: None,
             });
         }
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };
@@ -1185,6 +1196,7 @@ impl Gen {
                         label: None,
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     },
@@ -1198,6 +1210,7 @@ impl Gen {
                         label: None,
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     }),
@@ -1209,6 +1222,7 @@ impl Gen {
                         label: None,
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     },

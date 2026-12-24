@@ -192,6 +192,8 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     all.extend(renumbered);
     let folders = resolve_folder_names(&mut ctx, &mut m, &all);
     all.extend(folders);
+    let slashes = slash_cores(&mut m, s, &all);
+    all.extend(slashes);
     // Page order lists every page exactly once.
     m.page_order.retain(|p| m.pages.contains_key(p));
     for p in m.pages.keys() {

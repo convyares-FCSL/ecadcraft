@@ -70,6 +70,8 @@ pub struct Copy {
     pub next_offer: String,
     /// The pages it is drawn on (`2/D1`).
     pub pages: Vec<(PageId, String)>,
+    /// Each slash with the cores it shows (`2/D1: 1, 2`), and each page with none.
+    pub drawn_at: Vec<(PageId, String)>,
     /// Each end drawn away from that end's plan: `planned +FIELD`.
     pub off_plan: [Option<String>; 2],
     /// `=PUMP +CAB1 → =PUMP +FIELD`, the planned ends.
@@ -187,6 +189,7 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     };
     c.next_offer = ecad_electrical::cables::commands::cables::next_offer(doc, k);
     c.pages = cables::drawn_pages(doc, k);
+    c.drawn_at = cables::drawn_at(doc, k);
     for o in cables::off_plan(doc, k) {
         if let Some(slot) = c.off_plan.get_mut(usize::from(o.side == Side::To)) {
             *slot = cables::plan_words(doc, k, o.side).map(|p| tr!("cables.editor.planned_p", p = p.to_string()));
@@ -516,7 +519,7 @@ pub fn show(
         });
     } else {
         ui.horizontal_wrapped(|ui| {
-            for (page, words) in &ed.copy.pages {
+            for (page, words) in &ed.copy.drawn_at {
                 if control::link(ui, &format!("\u{2192} {words}")).clicked() {
                     out.push(Ask::Go(*page));
                 }

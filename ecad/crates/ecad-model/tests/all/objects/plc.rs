@@ -207,6 +207,7 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
         label: Some("1".parse().unwrap()),
         key: Some(k.parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };

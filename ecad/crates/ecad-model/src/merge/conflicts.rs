@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use crate::naming::id::DeviceId;
 use crate::naming::tag::{self};
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
-use crate::{ConnectionPoint, Core, CorePosition, Device, Document, Item, Properties, Representation, Subject};
+use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
 
 use super::fields::{Fields, Merge3};
 use super::state::*;
@@ -538,7 +538,12 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 let v =
                     object(ctx, obj, &what, a.representations.get(&id), t.representations.get(&id), s.representations.get(&id), |ctx, a, t, s| {
                         let show = |r: &Representation| format!("on {}", name_of(&docs, Obj::Page(r.page)).to_lowercase());
-                        field(ctx, obj, "placement", format!("{what} · placed differently on both"), a, t, s, &show)
+                        // The cores a slash shows are never a question: both sides' changes combine.
+                        let with = |r: &Representation| match merge_shown(a, t, s) {
+                            Some(form) => Representation { form, ..r.clone() },
+                            None => r.clone(),
+                        };
+                        field(ctx, obj, "placement", format!("{what} · placed differently on both"), &with(a), &with(t), &with(s), &show)
                     });
                 set(&mut m.representations, id, v);
             }
@@ -969,12 +974,17 @@ pub(super) fn off_line(cores: &mut Vec<Core>, gone: impl Fn(&Core) -> bool) {
     *cores = out;
 }
 
+/// Whether two cores are at the same place: on the same line, or, unplaced, with the same label.
+pub(super) fn same_place(a: &Core, b: &Core) -> bool {
+    a.position == b.position && (a.position != CorePosition::Unplaced || a.label == b.label)
+}
+
 /// Cable cores: adds and removes from both sides combine. A core is the same core
-/// on both sides when it is on the same line, or, unplaced, has the same label. Each of its fields
-/// is the side that changed it (the target's when both did).
+/// on both sides when it has the same id, or is at the same place ([`same_place`]). Each of its fields
+/// is the side that changed it (the target's when both did). Of two cores the sides put on one line, the first stays.
 pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
     fn has<'a>(l: &'a [Core], c: &Core) -> Option<&'a Core> {
-        l.iter().find(|m| m.position == c.position && (c.position != CorePosition::Unplaced || m.label == c.label))
+        l.iter().find(|m| m.id == c.id).or_else(|| l.iter().find(|m| same_place(m, c)))
     }
     fn field<T: PartialEq + Clone>(am: Option<&Core>, m: &Core, sm: Option<&Core>, f: fn(&Core) -> &T) -> T {
         pick(am.map(f), Some(f(m)), sm.map(f)).flatten().unwrap_or_else(|| f(m).clone())
@@ -986,10 +996,11 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
             continue; // removed by the source
         }
         out.push(Core {
+            id: m.id,
             label: field(am, m, sm, |x| &x.label),
             colours: field(am, m, sm, |x| &x.colours),
             purpose: field(am, m, sm, |x| &x.purpose),
-            position: m.position,
+            position: field(am, m, sm, |x| &x.position),
             through: field(am, m, sm, |x| &x.through),
             size: field(am, m, sm, |x| &x.size),
             group: field(am, m, sm, |x| &x.group),
@@ -998,6 +1009,45 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
     for m in s {
         if has(t, m).is_none() && has(a, m).is_none() {
             out.push(m.clone()); // added by the source
+        }
+    }
+    let mut held: Vec<Core> = Vec::with_capacity(out.len());
+    for m in out {
+        if m.position == CorePosition::Unplaced || !held.iter().any(|h| h.position == m.position) {
+            held.push(m);
+        } else if let Some(k) = m.off_line(&held) {
+            held.push(k);
+        }
+    }
+    held
+}
+
+/// The cores a slash shows: what each side added and took off combine.
+fn merge_shown(a: &Representation, t: &Representation, s: &Representation) -> Option<Form> {
+    let (a, t, s) = (a.form.slash()?, t.form.slash()?, s.form.slash()?);
+    let gone = |c: &&CoreId| a.contains(c) && !(t.contains(c) && s.contains(c));
+    Some(Form::Slash { cores: t.union(s).filter(|c| !gone(c)).copied().collect() })
+}
+
+/// The slashes of the cables in `all` name the cores the merge kept: a core both sides put at one place is one core now,
+/// and a core that went leaves them. The slashes changed.
+pub(super) fn slash_cores(m: &mut Document, source: &Document, all: &BTreeSet<Obj>) -> Vec<Obj> {
+    let mut out = Vec::new();
+    let cables = &m.cables;
+    for (id, r) in &mut m.representations {
+        let (Subject::Cable(k), Form::Slash { cores }) = (r.subject, &mut r.form) else { continue };
+        if !all.contains(&Obj::Cable(k)) && !all.contains(&Obj::Representation(*id)) {
+            continue;
+        }
+        let Some(c) = cables.get(&k) else { continue };
+        let now = |x: CoreId| {
+            let theirs = || source.cables.get(&k)?.core(x);
+            c.core(x).or_else(|| theirs().and_then(|t| c.cores.iter().find(|m| same_place(m, t)))).map(|m| m.id)
+        };
+        let after: BTreeSet<CoreId> = cores.iter().filter_map(|x| now(*x)).collect();
+        if after != *cores {
+            *cores = after;
+            out.push(Obj::Representation(*id));
         }
     }
     out

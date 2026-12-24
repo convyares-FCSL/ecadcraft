@@ -159,6 +159,7 @@ fn a_connection_points_role_conflict_shows_the_roles() {
         label: Some("+".parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };

@@ -135,17 +135,14 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
-| FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
-| FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
-| FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 W | Locations inside locations (site, room, cabinet) and functions as trees, with move and merge ([brief](briefs/structure-tree-design.md)) | Partly: Model, ops and commands built, and how a tag shows them. Left: moving and adding under an entry in Devices ▸ Structure, and the reach into panels, the BOM and Checks | Owner |
 | FIL-25 W | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | Built: the tag is gone and the first description is the one shown. Showing the project's language waits for a project language (FIL-15) | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
 | FIL-30 | The opt-in picture tests look for the sheet's colours of today | Not built: five of them (cable view, core label, slash, drawing by mouse, cable references) look for the old magenta, cyan and red and fail when pictures are asked for | Found by the saving lane |
 | FIL-12 | A damaged file opens read-only at what is still sound | Partly: it is refused without a crash | Owner |
 | FIL-13 | Room in the records for a part taken from a library, for ladder pages, and for the drawing content of 0.2.11 | Not built | Owner |
-| FIL-14 | Each cable slash remembers which cores it shows | Not built | Design |
+| FIL-14 W | Each cable slash remembers which cores it shows | Built | Design |
 | FIL-15 | A printed language held by the project, apart from the app's language | Not built | Owner |
 | FIL-28 | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | The store exists and holds drawings from 3D only; nothing writes an image. With DRW-26 for logos | Owner |
 | FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
@@ -155,7 +152,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | CHK-2 | A stored value the app cannot read is shown as a check, not quietly replaced | Partly: ratings, cables and power | Design |
-| CHK-6 | + and − recorded on connection points, so a reversed supply is caught | Not built | Owner |
+| CHK-6 W | + and − recorded on connection points, so a reversed supply is caught | Built | Owner |
 
 **Panel, power and 3D**
 
@@ -201,6 +198,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
+| FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
 | DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
 | DEV-33 | The Symbol card's header names what is selected | A power supply's reads "coil L–N–PE–+–-", and it is offered a contact table | Use |
@@ -459,6 +457,7 @@ A panel laid out, checked for power and heat, cut from its drawing, and exchange
 | PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
 | PAN-9 | Rails and trunking at an angle, and side walls, roof and gland plates as faces | Not built | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
+| PAN-31 | **Update from 3D**, one button in place of Update drawing: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Update drawing reads the picture and lists the changes (PAN-1); nothing is brought across | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Files only | Owner |
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Greyed; to check | Use |
 | PAN-13 | Power and heat set in the app: groups, on at once, warn level, enclosure conditions, heaters ([brief](briefs/power-design.md)) | Mostly commands | Owner |
@@ -602,6 +601,9 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| FIL-5 | The encoding and compression measured on what is stored by then, decided and built ([brief](briefs/eep-0003-binary-encoding.md)) | JSON records compressed with Zstandard | Owner |
+| FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
+| FIL-32 | The inspector page (`ecadinspect serve`) reads the file in the encoding and compression chosen, with every stored record in Raw and Readable, and the size of each part before and after compression. After FIL-5 and FIL-6 | It reads what is stored today | Owner |
 | FIL-19 | A written statement of what the format freeze covers, with the words inside the file settled | Not built | Design |
 
 ## The format freeze
@@ -656,6 +658,12 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | DRW-28 | Ladder pages, the US style: two rails, numbered rungs, references by line number | Not built | Owner |
+
+**Panel, power and 3D**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| PAN-32 | In the 3D program, three steps: **Pull** the devices and tags from ECAD into a design that may already hold the panel, again whenever ECAD changes, without moving what is laid out; **Assign** a tag to a 3D component, one of your own or from its library; **Push** the drawing, with which component each tag was given, where it stands, its size and its part, for ECAD's **Update from 3D** (PAN-31) | A first import only, into an empty design, as boxes; no assigning; the drawing written as files | Owner |
 
 ## Release 0.5.0: manufacturer data and the first public release
 
@@ -718,7 +726,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-18 | A live link with SolidCraft: send, open, select in both, positions back ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
+| PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
 | PAN-19 | Wire lengths and routes taken from the panel layout or the 3D model | Not built | Design |
 | PAN-20 | One temperature inside a panel, kept on its enclosure and used by the wire ratings; with PAN-13 | Typed on a location box; the heat result is not used. Your decision first. | Review |
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
@@ -738,6 +746,8 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | CHK-4 | Three-phase balance, and the current in the neutral or 0 V conductor | Treated as one phase | Design |
 | CHK-5 | Loads worked out from the devices, electronic protection channels, PoE and IO-Link counted as supplies, and a guided rating prompt | Not built | Design |
 | CHK-13 | Checks names each net whose wires were saved with two numbers, so a wire already printed with the other one is found | The net shows one of them and nothing says so | Use |
+| CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
+| CHK-15 | A potential can be a negative line (-24V), so a supply that gives one is not reported as reversed | Reported; ignore the row, or switch **Has polarity** off on the supply | Review |
 
 **Wires and cables**
 

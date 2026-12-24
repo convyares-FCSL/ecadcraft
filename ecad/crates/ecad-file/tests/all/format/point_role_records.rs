@@ -1,4 +1,4 @@
-//! A connection point's role and a `ModifyConnectionPoint` come back the same from the snapshot and
+//! A connection point's role and polarity and a `ModifyConnectionPoint` come back the same from the snapshot and
 //! from the log, and a hostile record is a read error.
 
 use crate::common::*;
@@ -16,6 +16,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
         label: Some("L1".parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: Some(PointRole::Supply),
     };
@@ -26,7 +27,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
             vec![Op::CreateDevice { id: c, device: Device::default() }, Op::AddConnectionPoint { id: t, connection_point: made.clone() }],
         )
         .unwrap();
-    let after = ConnectionPoint { role: Some(PointRole::Output), ..made.clone() };
+    let after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), ..made.clone() };
     f.ledger.commit(Author::User, "edit", vec![Op::ModifyConnectionPoint { id: t, before: made.clone(), after: after.clone() }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
     for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
@@ -48,17 +49,20 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
         label: Some("+".parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
     let op = Op::ModifyConnectionPoint {
         id: ConnectionPointId(0x258),
         before: point.clone(),
-        after: ConnectionPoint { role: Some(PointRole::Output), ..point },
+        after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point },
     };
     let v = serde_json::to_value(Rec::from(&op)).unwrap();
     assert_eq!(v["ModifyConnectionPoint"]["after"]["role"], "output", "{v}");
-    assert!(v["ModifyConnectionPoint"]["before"].get("role").is_none(), "no role is left out: {v}");
+    assert_eq!(v["ModifyConnectionPoint"]["after"]["polarity"], "plus", "{v}");
+    let before = &v["ModifyConnectionPoint"]["before"];
+    assert!(before.get("role").is_none() && before.get("polarity").is_none(), "what is not known is left out: {v}");
     let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v.clone()).unwrap()).unwrap();
     assert_eq!(back, op);
     let mutate = |f: &dyn Fn(&mut serde_json::Value)| {
@@ -69,6 +73,7 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
     let hostile = [
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["role"] = serde_json::json!("neutral")),
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["role"] = serde_json::json!(1)),
+        mutate(&|x| x["ModifyConnectionPoint"]["after"]["polarity"] = serde_json::json!("+")),
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["side"] = serde_json::json!("supply")),
         mutate(&|x| x["ModifyConnectionPoint"]["device"] = serde_json::json!(0)),
         mutate(&|x| {
@@ -81,7 +86,7 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
 }
 
 #[test]
-fn a_modify_connection_point_that_changes_more_than_its_role_is_refused() {
+fn a_modify_connection_point_that_changes_more_than_its_role_and_polarity_is_refused() {
     let mut f = fixture();
     let (c, t): (DeviceId, ConnectionPointId) = (f.ids.fresh(), f.ids.fresh());
     let made = ConnectionPoint {
@@ -89,6 +94,7 @@ fn a_modify_connection_point_that_changes_more_than_its_role_is_refused() {
         label: Some("1".parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };

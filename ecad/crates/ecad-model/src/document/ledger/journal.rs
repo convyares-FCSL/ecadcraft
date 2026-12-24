@@ -114,6 +114,7 @@ impl<'a> Journal<'a> {
             wires.extend(cores);
         }
         self.screens(ops, &mut wires, touched)?;
+        self.slashes(ops, &mut wires, touched)?;
         // A deleted device's `protected_by`s are cleared.
         let unprotected = crate::connectivity::wire_order::unprotect(self.doc, ops);
         if !unprotected.is_empty() {
@@ -152,6 +153,15 @@ impl<'a> Journal<'a> {
             self.extend(next.clone(), touched)?;
             more.extend(next);
         }
+    }
+
+    /// Run the slashes pass ([`crate::connectivity::wire_order::slashes`]) over the transaction's `ops` and those of the
+    /// passes before it, `more`, which its own join.
+    fn slashes(&mut self, ops: &[Op], more: &mut Vec<Op>, touched: &mut Touched) -> Result<()> {
+        let slashes = crate::connectivity::wire_order::slashes(self.doc, ops.iter().chain(more.iter()));
+        self.extend(slashes.clone(), touched)?;
+        more.extend(slashes);
+        Ok(())
     }
 
     /// Apply the ops not applied yet, in order, adding what they touch to `touched`; the nets are
@@ -397,7 +407,9 @@ pub(super) fn applied_then_reverted<R>(
         journal.extend(rewritten.clone(), &mut touched)?;
         let cores = crate::connectivity::wire_order::cores(journal.doc, ops);
         journal.extend(cores.clone(), &mut touched)?;
-        journal.screens(ops, &mut rewritten.iter().cloned().chain(cores).collect(), &mut touched)?;
+        let mut all: Vec<Op> = rewritten.iter().cloned().chain(cores).collect();
+        journal.screens(ops, &mut all, &mut touched)?;
+        journal.slashes(ops, &mut all, &mut touched)?;
         let unlinked = crate::connectivity::wire_order::unlinked_symbols(journal.doc, ops);
         journal.extend(unlinked, &mut touched)
     });

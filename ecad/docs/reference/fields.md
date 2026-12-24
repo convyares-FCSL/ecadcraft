@@ -77,6 +77,7 @@ name wherever the field appears.
 | Description | typed (none at placement; lists and the BOM show the symbol's name meanwhile) | yes |
 | Location, function | typed (entries of the project's lists) | yes |
 | Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
+| Has polarity (it works one way round only) | typed (as its symbol unless set) | no |
 | Type text | typed (a strip's type notation reads it) | no |
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
@@ -100,6 +101,14 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
+
+### Device connection point
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Takes (how many wires) | typed (two unless its symbol or the device says otherwise) | no |
+| Polarity (+ or - of a DC device) | read from its symbol (blank: it has none) | no |
+| Side (supply side or output) | typed, a power supply's or transformer's only | no |
 
 ## Loose BOM item
 

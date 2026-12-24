@@ -8,13 +8,16 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::{
-    CableId, Core, CorePosition, Document, Form, IdAllocator, Item, ItemId, ItemKind, Ledger, Op, PageId, Primitive, Pt, Representation,
+    CableId, Core, CoreId, CorePosition, Document, Form, IdAllocator, Item, ItemId, ItemKind, Ledger, Op, PageId, Primitive, Pt, Representation,
     RepresentationId, RouteId, Style, Subject, WireId,
 };
 
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
+
+/// How near a slash already drawn must pass a wire to cross it, in drawing units.
+const ON_LINE: f64 = 1e-6;
 
 /// What the slash `from → to` crosses on `page`.
 ///
@@ -74,6 +77,31 @@ pub struct Slashed {
     pub ops: Vec<Op>,
 }
 
+/// Draws the slash `from → to` of `cable` on `page`, showing the cores `shows`: its line, its representation and their
+/// two ops.
+pub fn draw_slash(
+    ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, from: Pt, to: Pt, shows: BTreeSet<CoreId>,
+) -> (ItemId, RepresentationId, [Op; 2]) {
+    let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
+    let ops = [
+        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: from, b: to }) } },
+        Op::LinkRepresentation {
+            id: rep,
+            rep: Representation {
+                texts: Default::default(),
+                description: None,
+                subject: Subject::Cable(cable),
+                page,
+                form: Form::Slash { cores: shows },
+                role: ecad_model::Role::Slash,
+                items: vec![item],
+                connection_points: BTreeMap::new(),
+            },
+        },
+    ];
+    (item, rep, ops)
+}
+
 /// The ops of a new cable whose members are the wires `found` crosses, in crossing order, with the
 /// slash `from → to` on `page` as its drawn representation. Its tag is `tag`, or the next free one.
 ///
@@ -88,27 +116,15 @@ pub fn slash_new(
     if !blocked.is_empty() {
         return Err(CmdError::refused(slash::already_in_cable(doc, &blocked, "Nothing was created.")));
     }
-    let (cable, item, rep): (CableId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
+    let cable: CableId = ids.fresh();
     let mut c = ecad_model::Cable::default();
     // Every new cable gets a tag (`-W01`, or `-W?1` with provisional tags).
     let t = crate::devices::tags::new_cable_tag(ledger, high, tag)?;
     c.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&t.text), t.state);
-    c.cores = found.members.iter().map(|m| Core { position: m.position, ..Core::unplaced(None) }).collect();
+    let shows = found.members.iter().map(|m| c.add_core(Core::at(m.position, None))).collect();
+    let (item, rep, drawn) = draw_slash(ids, page, style, cable, from, to, shows);
     let mut ops = vec![Op::CreateCable { id: cable, cable: c }];
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: from, b: to }) } });
-    ops.push(Op::LinkRepresentation {
-        id: rep,
-        rep: Representation {
-            texts: Default::default(),
-            description: None,
-            subject: Subject::Cable(cable),
-            page,
-            form: Form::Drawn,
-            role: ecad_model::Role::Slash,
-            items: vec![item],
-            connection_points: BTreeMap::new(),
-        },
-    });
+    ops.extend(drawn);
     Ok(Slashed { cable, item, rep, ops })
 }
 
@@ -152,36 +168,26 @@ pub fn plan_slash_assign(
         return Err(crate::cables::commands::cables::too_many());
     }
     let cores = crate::cables::commands::cables::assign_cores(doc, k, found.members.len())?;
-    let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let mut ops = Vec::new();
+    let mut shows = BTreeSet::new();
     // Each crossed line takes its core, the stored unplaced one of that label.
     if let Some(before) = doc.cables().get(&k) {
         let mut after = before.clone();
         for (m, core) in found.members.iter().zip(cores.iter()) {
-            crate::styles::cable::place_core(&mut after, core.as_deref().and_then(|c| ecad_model::CoreLabel::new(c).ok()), m.position);
+            let label = core.as_deref().and_then(|c| ecad_model::CoreLabel::new(c).ok());
+            shows.insert(crate::styles::cable::place_core(&mut after, label, m.position));
         }
         ops.extend(Op::modify_cable(k, before, after));
     }
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: from, b: to }) } });
-    ops.push(Op::LinkRepresentation {
-        id: rep,
-        rep: Representation {
-            texts: Default::default(),
-            description: None,
-            subject: Subject::Cable(k),
-            page,
-            form: Form::Drawn,
-            role: ecad_model::Role::Slash,
-            items: vec![item],
-            connection_points: BTreeMap::new(),
-        },
-    });
+    let (item, rep, drawn) = draw_slash(ids, page, style, k, from, to, shows);
+    ops.extend(drawn);
     Ok(SlashAssign { item, rep, cores, ops })
 }
 
 /// The ops of `cableadd`: `wires` become members of `existing`, or of a new cable tagged
 /// `tag` (or the next free tag). A cable with a core offer gives each new member the next free
-/// core, in the order given. Returns the cable and the ops.
+/// core, in the order given. A slash of the cable that crosses an added wire shows it from now on. Returns the cable
+/// and the ops.
 ///
 /// # Errors
 /// A wire already in a cable or listed twice; no cable with the ID given; more members than a
@@ -236,16 +242,39 @@ pub fn add_to_cable(
             (c, None, cable)
         }
     };
+    let mut added: BTreeMap<CorePosition, CoreId> = BTreeMap::new();
     // Each wire takes the next free core, the stored unplaced one of that label.
     for w in conductors {
         let label = spare.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
-        crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w));
+        added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w)));
     }
     match before {
-        Some(b) => ops.extend(Op::modify_cable(cable, b, after)),
+        Some(b) => {
+            ops.extend(Op::modify_cable(cable, b, after));
+            ops.extend(shown_by_slashes(doc, cable, &added));
+        }
         None => ops.push(Op::CreateCable { id: cable, cable: after }),
     }
     Ok((cable, ops))
+}
+
+/// Each slash of `cable` that crosses one of the cores just `added` (by where they sit) shows it too.
+fn shown_by_slashes(doc: &Document, cable: CableId, added: &BTreeMap<CorePosition, CoreId>) -> Vec<Op> {
+    let mut out = Vec::new();
+    for (id, r) in doc.representations_of(Subject::Cable(cable)) {
+        let Some(shows) = r.form.slash() else { continue };
+        let lines = r.items.iter().filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
+            Some(ItemKind::Primitive(Primitive::Line { a, b })) => Some((*a, *b)),
+            _ => None,
+        });
+        let mut cores = shows.clone();
+        cores.extend(lines.flat_map(|(a, b)| slash::crossings(doc, r.page, a, b, ON_LINE).members).filter_map(|m| added.get(&m.position).copied()));
+        if cores != *shows {
+            let after = Representation { form: Form::Slash { cores }, ..r.clone() };
+            out.push(Op::ModifyRepresentation { id, before: r.clone(), after });
+        }
+    }
+    out
 }
 
 /// A core label as given: `None` (null), or text (empty or spaces clear it).

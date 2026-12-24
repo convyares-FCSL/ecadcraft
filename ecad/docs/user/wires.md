@@ -50,6 +50,21 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), o
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
+### Which points are + and -
+
+Some devices work one way round only: a power supply, a sensor, a coil with a diode or an LED. Two things say so:
+
+- **Which point is + and which is -** belongs to the symbol. Set it beside each point in the
+  [symbol builder](library.md#draw-a-new-symbol); Properties shows the sign beside the point's name: `A1 (+)`.
+- **Has polarity** says whether it matters. The symbol has it, switched on in the symbol builder, and a device may
+  say otherwise for itself: switch **Has polarity** in **Properties ▸ Symbol ▸ Connection points**; **Use the symbol's**
+  goes back. Typed: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
+
+Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
+round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank and the supply points of
+PLC nodes, slots and IO-Link ports have a polarity. The coil, the solenoid valves and the lamp have their signs (`A1` and `X1`
++, `A2` and `X2` -) but no polarity, as a plain one works either way round: switch it on for one with a diode or an LED.
+
 ## How a new wire runs
 
 A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is already on the page:

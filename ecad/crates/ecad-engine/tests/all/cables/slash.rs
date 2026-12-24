@@ -131,7 +131,8 @@ fn a_slash_makes_one_cable_of_the_wires_it_crosses_in_one_transaction() {
     let rid: RepresentationId = id(&r, "representation");
     let rep = &d.representations()[&rid];
     assert_eq!(rep.subject, Subject::Cable(k));
-    assert_eq!((rep.form, rep.role, rep.page), (Form::Drawn, ecad_model::Role::Slash, f.page));
+    let cores = d.cables()[&k].cores.iter().map(|c| c.id).collect();
+    assert_eq!((&rep.form, rep.role, rep.page), (&Form::Slash { cores }, ecad_model::Role::Slash, f.page), "it shows every core it was drawn over");
     assert_eq!(rep.items, vec![item]);
     assert!(rep.connection_points.is_empty());
     assert_eq!(d.items()[&item].kind, ItemKind::Primitive(Primitive::Line { a: Pt::new(28.0, -3.0), b: Pt::new(32.0, 18.0) }));
@@ -470,7 +471,7 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     let lines = f.h.p(|p| hover_lines(p, uid, w5)).unwrap();
     assert!(lines.iter().any(|l| l.starts_with("In cable -W")), "{lines:?}");
     // Move W5's line away: it leaves both its points, so W5 goes (a wire runs
-    // between two points), but the core stays in the cable, on the moved line; its dot goes.
+    // between two points), but the core stays in the cable, on the moved line, and the slash is drawn on to it.
     let before = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     let line = f.h.route_of(f.page, f.w5);
     f.h.run("move", json!({"handles": [w5.hex()], "delta": [0, 50]})).unwrap();
@@ -480,7 +481,8 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
         vec![CorePosition::Wire(f.w0), CorePosition::Route { route: line, landed: None }, CorePosition::Wire(f.w10)],
         "membership stays"
     );
-    assert_eq!(dots(&mut f.h).len(), 2);
+    let now = dots(&mut f.h);
+    assert!(now.len() == 3 && now.iter().any(|p| (p.y - 55.0).abs() < 1e-6), "a dot on the moved line: {now:?}");
     let lines = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     assert_eq!(lines.len(), before.len(), "hover still lists three cores: {lines:?}");
     assert!(lines.iter().any(|l| *l == "  W0") && lines.iter().any(|l| *l == "  W10"), "{lines:?}");
@@ -740,7 +742,8 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
                 assert_eq!(rid.hex(), r["representation"].as_str().unwrap());
                 assert_eq!(rep.subject, Subject::Cable(k));
                 assert_eq!(rep.page, f.page);
-                assert_eq!(rep.form, Form::Drawn);
+                let cores = d.cables()[&k].cores.iter().map(|c| c.id).collect();
+                assert_eq!(rep.form, Form::Slash { cores });
                 assert_eq!(rep.role, ecad_model::Role::Slash);
                 assert_eq!(rep.items, vec![item]);
                 assert!(rep.connection_points.is_empty());
