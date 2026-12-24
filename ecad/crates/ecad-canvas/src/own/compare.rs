@@ -754,6 +754,8 @@ pub fn pick_differences(d: &old::Drawing, most: usize) -> (Vec<String>, [usize; 
             let first = super::pick::pick(&ours, q, size / 4.0).map(|h| h.0);
             check("the top one", own.first().copied().into_iter().collect(), first.into_iter().collect(), &HashSet::new());
             check("a click", theirs, own, &texts);
+            // CADCraft follows a curve this closely in a polygon; ours is closer when a shape must be inside.
+            let as_close = super::pick::tolerance(&geom::Bounds2::from_points(own_zigzag));
             for crossing in [false, true] {
                 let except = if crossing { &texts } else { &loose };
                 let theirs = handles(old_select::select_window(d, model, window, crossing));
@@ -767,7 +769,7 @@ pub fn pick_differences(d: &old::Drawing, most: usize) -> (Vec<String>, [usize; 
                 check(
                     if crossing { "a crossing polygon" } else { "a polygon" },
                     theirs,
-                    own_handles(super::pick::select_polygon(&ours, &own_zigzag, crossing)),
+                    own_handles(super::pick::select_polygon_at(&ours, &own_zigzag, crossing, as_close)),
                     except,
                 );
             }

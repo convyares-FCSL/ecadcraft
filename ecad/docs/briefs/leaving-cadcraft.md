@@ -228,6 +228,7 @@ canvas is therefore built complete beside the old one, inside `ecad-canvas`, and
 - **Where our picking differs from CADCraft's, agreed:** a text is picked in the box it is drawn in, turned with it, not in
   one guessed from its number of letters; a turned symbol is inside a window when what it draws is, not when an upright
   box round it is; and a polyline of one corner, which draws nothing, can't be selected.
+  To show Carl: a window polygon does not take a small circle that reaches just outside it, as curves are followed more closely.
 - **Where our session differs from CADCraft's, agreed:** while a window or a polygon is picked, the prompt text asks for its
   next point; `line` with one point says it needs two different ones; and a line from a tangent or perpendicular start
   takes a typed `@distance<angle` the same way as any other point.

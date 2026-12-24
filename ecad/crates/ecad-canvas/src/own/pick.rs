@@ -160,6 +160,11 @@ pub fn select_fence(d: &Drawing, fence: &[Vec2]) -> Vec<Handle> {
 
 /// What the closed polygon through `corners` takes: wholly inside it, or, `crossing`, also touching its edge.
 pub fn select_polygon(d: &Drawing, corners: &[Vec2], crossing: bool) -> Vec<Handle> {
+    select_polygon_at(d, corners, crossing, close(&Bounds2::from_points(corners.iter().copied()), crossing))
+}
+
+/// The same with curves followed to within `tolerance`.
+pub(in crate::own) fn select_polygon_at(d: &Drawing, corners: &[Vec2], crossing: bool, tolerance: f64) -> Vec<Handle> {
     if corners.len() < 3 {
         return Vec::new();
     }
@@ -167,7 +172,7 @@ pub fn select_polygon(d: &Drawing, corners: &[Vec2], crossing: bool) -> Vec<Hand
     let sides: Vec<Line> = corners.iter().zip(corners.iter().cycle().skip(1)).map(|(a, b)| Line::new(*a, *b)).collect();
     let inside = |p: Vec2| point_in_polygon(corners, p);
     let takes = |e: &&Entity| {
-        let drawn = Drawn::of(d, e, close(&area, crossing));
+        let drawn = Drawn::of(d, e, tolerance);
         let crossed = sides.iter().any(|s| drawn.crosses(s));
         if crossing { crossed || drawn.points().any(inside) } else { !crossed && drawn.all(inside) }
     };

@@ -4,7 +4,7 @@
 use ecad_canvas::own::compare::{drawing, pick_differences};
 use ecad_canvas::own::doc::{Circle, Common, Drawing, EntityKind};
 use ecad_canvas::own::geom::{Bounds2, Vec2};
-use ecad_canvas::own::pick::{pick, select_window};
+use ecad_canvas::own::pick::{pick, select_polygon, select_window};
 use ecad_canvas::own::text::{Fonts, place};
 
 #[test]
@@ -16,7 +16,7 @@ fn a_click_a_window_a_fence_and_a_polygon_take_the_same() {
 }
 
 #[test]
-fn a_window_does_not_take_a_small_circle_that_reaches_just_outside_it() {
+fn a_window_or_polygon_does_not_take_a_small_circle_that_reaches_just_outside_it() {
     let mut d = Drawing::default();
     let circle = Circle { center: Vec2::new(45.0, 215.0).to3(0.0), radius: 0.33 };
     let handle = d.add(Common::default(), EntityKind::Circle(circle));
@@ -24,6 +24,9 @@ fn a_window_does_not_take_a_small_circle_that_reaches_just_outside_it() {
     assert!(select_window(&d, window(44.7), false).is_empty());
     assert_eq!(select_window(&d, window(44.7), true), [handle]);
     assert_eq!(select_window(&d, window(44.66), false), [handle]);
+    let polygon = |left: f64| window(left).corners();
+    assert!(select_polygon(&d, &polygon(44.6701), false).is_empty());
+    assert_eq!(select_polygon(&d, &polygon(44.6699), false), [handle]);
 }
 
 #[test]
