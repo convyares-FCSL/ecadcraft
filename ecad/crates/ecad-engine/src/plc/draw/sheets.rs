@@ -7,7 +7,8 @@ use ecad_model::{Document, LengthUnit, PageId};
 
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
-use ecad_electrical::plc::overview::{self, Square, Tile, TileKind};
+use ecad_electrical::plc::ChannelState;
+use ecad_electrical::plc::overview::{self, Tile, TileKind};
 use ecad_electrical::plc::sheets::*;
 use {crate::pages::generated::Draw, ecad_electrical::pages::generated::row_mm};
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
@@ -34,7 +35,7 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
             y -= row_mm();
         }
         let rows = iolist::rows_of(doc, plc, card);
-        let mut words = group_heading(doc, card, &rows);
+        let mut words = group_heading(doc, card);
         if seg.continued {
             words.push_str(" (continued)");
         }
@@ -99,17 +100,17 @@ fn dashed_rect(d: &mut Draw, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) {
 
 /// One square in ink at (x, y) its lower left: used filled (hatched), spare open, reserved half
 /// filled on the diagonal.
-fn square(d: &mut Draw, x: f64, y: f64, s: Square) {
+fn square(d: &mut Draw, x: f64, y: f64, s: ChannelState) {
     d.rect((x, y), (x + SQUARE, y + SQUARE), THIN_WEIGHT, None);
     let step = SQUARE / 6.0;
     match s {
-        Square::Used => {
+        ChannelState::Used => {
             for k in 1..6 {
                 let yy = y + step * k as f64;
                 d.line((x, yy), (x + SQUARE, yy));
             }
         }
-        Square::Reserved => {
+        ChannelState::Reserved => {
             // The lower-left triangle, hatched.
             for k in 1..6 {
                 let yy = y + step * k as f64;
@@ -117,7 +118,7 @@ fn square(d: &mut Draw, x: f64, y: f64, s: Square) {
             }
             d.line((x, y + SQUARE), (x + SQUARE, y));
         }
-        Square::Spare | Square::Check => {}
+        ChannelState::Spare => {}
     }
 }
 
@@ -134,7 +135,7 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     }
     d.rect((x, y - TILE_H), (x + TILE_W, y), THIN_WEIGHT, None);
     // `Slot 2` and the kind words, the tag, the description (else the
-    // type name), the squares, the range, then `9 of 16 in use` and the place of the first run.
+    // type name), the squares, the range, then `9 of 16 used` and the place of the first run.
     let half = Some(TILE_W / 2.0 - 2.0);
     d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), half);
     d.text((x + TILE_W - 1.5, y - 4.0), draw(TextKind::TableHeader), &t.kind_words, HAlign::Right, Some(LABEL_ACI), half);
@@ -146,7 +147,7 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
         let (row, col) = (k / SQUARES_PER_ROW, k % SQUARES_PER_ROW);
         let sx = x + 1.5 + col as f64 * (SQUARE + SQUARE_GAP);
         let sy = y - 18.5 - SQUARE - row as f64 * (SQUARE + SQUARE_GAP);
-        square(d, sx, sy, *s);
+        square(d, sx, sy, s.state);
     }
     if t.squares.len() > shown {
         let more = format!("+{}", t.squares.len() - shown);
@@ -161,9 +162,9 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
         (None, _) => String::new(),
     };
     let _ = doc;
-    let in_use = t.in_use_words();
-    if !in_use.is_empty() {
-        d.text((x + 1.5, y - TILE_H + 3.0), draw(TextKind::Table), &in_use, HAlign::Left, None, half);
+    let used = t.used_words();
+    if !used.is_empty() {
+        d.text((x + 1.5, y - TILE_H + 3.0), draw(TextKind::Table), &used, HAlign::Left, None, half);
     }
     d.text((x + TILE_W - 1.5, y - TILE_H + 3.0), draw(TextKind::Reference), &foot, HAlign::Right, None, half);
 }

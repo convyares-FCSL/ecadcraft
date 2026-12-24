@@ -290,10 +290,8 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-3 | A channel marked not used, with a default text, that quiets its checks | Greyed | Owner |
 | PLC-17 | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Partly: a setting, and the default is the card's own tag | Owner |
 | PLC-18 | The words of [PLC](design/plc.md) everywhere, the commands and the file included: node and slot (not rack, station, card or module), PLC type (`function` becomes `plc_type`) and PLC variable; function means the `=` aspect only | Partly: PLC type and PLC variable, shown names only | Owner |
-| PLC-19 | Safe state shown as its word (Off, On, Hold), and what the part fixes not changeable; Safety never a false empty tick: blank, or the slot's own value | On is a tick and off an empty box; Safety reads unticked even on a safety-rated card | Review |
 | PLC-20 | A slot added by its PLC type, a node by its CPU or coupler; an undrawn slot's type can change and keeps its channel count; Make its page draws a node | A new card is always a digital input that cannot change until drawn; Make its page refuses a node | Review |
 | PLC-21 | The printed I/O list shows the PLC variable, signal, safe state and output address; slot and node headings show the manufacturer, location and network, on the page and in the CSV | None of these on the page; its test reads a column list that is not printed. Decision first: the columns | Review |
-| PLC-22 | One rule for slots used and for channels used, reserved and spare, on screen, page and CSV; one name for the head's place | Counts differ from place to place; a full node can read 33 / 32 | Review |
 | PLC-23 | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Checks see one node; an import can fill the wrong node's channels | Review |
 | PLC-24 | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | A second, smaller type drops the channels of mixed, position, measurement and safety cards | Review |
 | PLC-25 | A CPU or coupler is a slot like any other: its own number, and channels of its own | Cards only; the head is always slot 0 | Review |
@@ -302,6 +300,9 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-28 | Required PLC fields count only real gaps, and fields nothing can set are removed | Automatic addresses count as blank; a card's supply can never be filled | Review |
 | PLC-29 | A node without slots: a drive, a valve block or a networked IO-Link master, with channels and terminals of its own | A node's channels are on its cards only | Owner |
 | PLC-30 | Accessories on a node (end plates, brackets) as well as on a slot, and a base unit and its module as one slot, all on the BOM | To check | Owner |
+| PLC-31 | A slot's signal changed by a command shows in the PLC workspace at once | The slot's tile and the Signal column keep the old one until the lists are read again | Use |
+| PLC-32 | The PLC racks CSV has the PLC type in its Type column, and the description in one of its own | Type holds the description when the slot has one | Review |
+| PLC-33 | A slot stated to be safety-rated in its Properties | By command only (`setprop`, `plc.safety_rated`) | Use |
 | PLC-4 | Safety on each channel, starting from its slot | On the slot only | Owner |
 | PLC-5 | Scaling on each analogue channel: minimum, maximum and unit | Not built | Owner |
 | PLC-6 | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | One for a group of channels | Owner |

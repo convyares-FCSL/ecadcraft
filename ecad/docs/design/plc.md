@@ -41,6 +41,20 @@ command, check and the file follow them. What the app does not do yet is on the 
   beside input 1.
 - **Input start and output start are separate.** An address or PLC variable is used once across all the nodes of one CPU.
 
+## Counting
+
+One rule for each count, on screen, on the page, in the CSV and in what a command answers.
+
+- **Slots used** is the number of different places in the node with a slot in them, of the number the node has. The
+  limit is of the places beside the head, as a maker's limit on a node's I/O is, so the head is never counted: a full
+  node reads 32 / 32. Two slots in one place count once, and one outside the node's range is not counted; each has its
+  check.
+- **A channel is used** when a wire joins any of its terminals to something else; **reserved** when none does but it has
+  a description or a PLC variable; **spare** otherwise. A check on a channel does not change which it is.
+- **Only the channels the slot has are counted**, so used, reserved and spare always add up to them. One drawn beyond
+  the slot's channels has its check.
+- **The head's place is called Head**, on screen, on the page and in the CSV. It has no slot number.
+
 ## The words
 
 Say **node** and **slot**. "Rack", "station", "card" and "module" are the makers' words for them and are not used for

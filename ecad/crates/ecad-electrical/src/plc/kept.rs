@@ -115,6 +115,7 @@ impl Plc {
                 },
                 chans: channel_data(doc, c),
                 first: channels::first_number(doc, c),
+                safety: crate::plc::signals::is_safety(doc, c),
             },
         );
     }
@@ -719,6 +720,13 @@ impl Plc {
         v
     }
 
+    /// How many of node `r`'s places have a slot in them: each place once, whatever shares it, and nothing outside
+    /// them. The head is in none of them.
+    pub fn slot_count(&self, r: &RackData) -> crate::plc::SlotCount {
+        let used: BTreeSet<u32> = self.cards_of(r.id).into_iter().filter_map(|c| c.slot).filter(|s| r.has_slot(*s)).collect();
+        crate::plc::SlotCount { used: u32::try_from(used.len()).unwrap_or(u32::MAX), of: r.slots }
+    }
+
     /// One card as `plcracks` lists it.
     pub(crate) fn card_plan(&self, doc: &Document, c: DeviceId) -> Option<CardPlan> {
         let card = self.cards.get(&c)?;
@@ -729,7 +737,7 @@ impl Plc {
             RackRef::Missing(_) => Some("missing".to_string()),
             RackRef::None => None,
         };
-        let marked = |x: &&crate::plc::ChannelData| x.used || x.mark().is_some();
+        let counts = card.counts();
         let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
         let block = self.blocks.get(&c);
         Some(CardPlan {
@@ -739,11 +747,10 @@ impl Plc {
             rack,
             slot: card.slot,
             channels: card.channels,
-            used: card.chans.values().filter(|x| x.used).count(),
-            reserved: card.chans.values().filter(|x| !x.used && x.mark().is_some()).count(),
-            spare: card.channels.saturating_sub(u32::try_from(card.chans.values().filter(marked).count()).unwrap_or(0)),
+            used: counts.used,
+            reserved: counts.reserved,
+            spare: counts.spare,
             kind_words: overview::kind_words(doc, card),
-            in_use: card.chans.iter().filter(|(i, x)| **i < card.channels && marked(x)).count(),
             inputs: span(block.and_then(|b| b.input)),
             outputs: span(block.and_then(|b| b.output)),
             pinned: block.is_some_and(|b| b.pinned),
@@ -759,15 +766,14 @@ impl Plc {
     pub(crate) fn rack_plan(&self, doc: &Document, r: &RackData) -> RackPlan {
         let cards = self.cards_of(r.id);
         let mut entries = Vec::new();
-        let last = r.first.saturating_add(r.slots).saturating_sub(1);
-        for s in r.first..=last {
+        for s in r.first..=r.last() {
             let here: Vec<&&CardData> = cards.iter().filter(|c| c.slot == Some(s)).collect();
             if here.is_empty() {
                 entries.push(RackEntry::Free { slot: s });
             }
             entries.extend(here.into_iter().filter_map(|c| self.card_plan(doc, c.id)).map(|c| RackEntry::Card(Box::new(c))));
         }
-        let outside = cards.iter().filter(|c| c.slot.is_none_or(|s| s > last || s < r.first));
+        let outside = cards.iter().filter(|c| c.slot.is_none_or(|s| !r.has_slot(s)));
         entries.extend(outside.filter_map(|c| self.card_plan(doc, c.id)).map(|c| RackEntry::Outside(Box::new(c))));
         RackPlan {
             rack: r.id,

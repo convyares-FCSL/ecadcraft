@@ -140,13 +140,18 @@ impl ChannelData {
     pub fn mark(&self) -> Option<&str> {
         self.text.as_deref().or(self.tag.as_deref())
     }
+
+    /// Used, reserved or spare: the one rule every count and list reads.
+    pub fn state(&self) -> ChannelState {
+        ChannelState::of(self.used, self.mark())
+    }
 }
 
-/// A channel's state in the I/O list; written as its word (`used`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+/// A channel's state; written as its word (`used`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ChannelState {
-    /// Wired.
+    /// A wire joins one of its terminals to something else.
     Used,
     /// Not wired, but named (a description or a tag).
     Reserved,
@@ -174,6 +179,50 @@ impl ChannelState {
     }
 }
 
+/// How many channels are used, reserved and spare, of those there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ChannelCounts {
+    pub used: u32,
+    pub reserved: u32,
+    pub spare: u32,
+}
+
+impl ChannelCounts {
+    /// Every channel counted.
+    pub fn total(self) -> u32 {
+        self.used.saturating_add(self.reserved).saturating_add(self.spare)
+    }
+
+    /// `9 used, 1 reserved, 6 spare`.
+    pub fn words(self) -> String {
+        format!("{} used, {} reserved, {} spare", self.used, self.reserved, self.spare)
+    }
+}
+
+impl std::iter::Sum for ChannelCounts {
+    fn sum<I: Iterator<Item = ChannelCounts>>(iter: I) -> ChannelCounts {
+        iter.fold(ChannelCounts::default(), |a, b| ChannelCounts {
+            used: a.used.saturating_add(b.used),
+            reserved: a.reserved.saturating_add(b.reserved),
+            spare: a.spare.saturating_add(b.spare),
+        })
+    }
+}
+
+/// How many places of a node have a slot in them, of those it has beside its head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SlotCount {
+    pub used: u32,
+    pub of: u32,
+}
+
+impl SlotCount {
+    /// `32 slots, 6 used`.
+    pub fn words(self) -> String {
+        format!("{} {}, {} used", self.of, if self.of == 1 { "slot" } else { "slots" }, self.used)
+    }
+}
+
 /// A rack in the kept model.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RackData {
@@ -185,6 +234,18 @@ pub struct RackData {
     pub slots: u32,
     /// The page of its body (go-to).
     pub page: Option<PageId>,
+}
+
+impl RackData {
+    /// Its last slot.
+    pub fn last(&self) -> u32 {
+        self.first.saturating_add(self.slots).saturating_sub(1)
+    }
+
+    /// Whether `slot` is one of its places.
+    pub fn has_slot(&self, slot: u32) -> bool {
+        (self.first..=self.last()).contains(&slot)
+    }
 }
 
 /// A card in the kept model (a device with a card body that is not a rack).
@@ -206,6 +267,31 @@ pub struct CardData {
     pub rows: usize,
     /// Its first channel number (`plc.channel.first`).
     pub first: u32,
+    /// Stated to be safety-rated (`false`: not stated).
+    pub safety: bool,
+}
+
+impl CardData {
+    /// Used, reserved or spare: channel `i`.
+    pub fn state(&self, i: u32) -> ChannelState {
+        self.chans.get(&i).map_or(ChannelState::Spare, ChannelData::state)
+    }
+
+    /// Its channels counted: those it has, not one drawn beyond them. None for a slot whose type has no channels.
+    pub fn counts(&self) -> ChannelCounts {
+        if !self.ty.has_channels() {
+            return ChannelCounts::default();
+        }
+        // Only the stored channels can be other than spare.
+        let n = |s: ChannelState| u32::try_from(self.chans.range(..self.channels).filter(|(_, ch)| ch.state() == s).count()).unwrap_or(u32::MAX);
+        let (used, reserved) = (n(ChannelState::Used), n(ChannelState::Reserved));
+        ChannelCounts { used, reserved, spare: self.channels.saturating_sub(used).saturating_sub(reserved) }
+    }
+}
+
+/// Whether a wire joins connection point `t` to another.
+fn is_wired(conn: &ecad_model::connectivity::Connectivity, t: ecad_model::ConnectionPointId) -> bool {
+    conn.net_of_connection_point(t).and_then(|n| conn.net(n)).is_some_and(|n| n.connection_points.len() > 1)
 }
 
 /// The group a Checks row belongs to: a rack (its cards' slot rows) or a card (its own rows).
@@ -456,8 +542,7 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
         let Some((i, role)) = channels::point_of(doc, t) else { continue };
         let ch = out.entry(i).or_default();
         ch.points.push((role, t, term.label.as_ref().map(ToString::to_string).unwrap_or_default()));
-        let used = conn.net_of_connection_point(t).and_then(|n| conn.net(n)).is_some_and(|n| n.connection_points.len() > 1);
-        ch.used |= used;
+        ch.used |= is_wired(conn, t);
         for (rid, r) in doc.representations_showing(t) {
             if !ch.cells.iter().any(|(x, _, _)| *x == rid) {
                 let ty = crate::devices::tags::rep_starter(doc, r).and_then(channels::cell_type);
@@ -501,16 +586,17 @@ pub(crate) fn channel_texts(
     let first = channels::first_number(doc, c);
     let (auto, _) = address::of_channel(doc, c, i, kept, cache);
     let (addr, _) = address::shown(doc, c, i, auto);
-    let text = edit::module_of(doc, c).and_then(|m| m.channel(i)).and_then(|x| x.text.as_ref()).map(ToString::to_string);
+    let own = edit::module_of(doc, c).and_then(|m| m.channel(i));
+    let text = own.and_then(|x| x.text.as_ref()).map(ToString::to_string);
+    let variable = own.and_then(|x| x.tag.as_ref()).map(ToString::to_string);
     let conn = doc.connectivity();
-    let used = doc
-        .connection_points_of(c)
-        .filter(|(t, _)| channels::point_of(doc, *t).is_some_and(|x| x.0 == i))
-        .any(|(t, _)| conn.net_of_connection_point(t).and_then(|n| conn.net(n)).is_some_and(|n| n.connection_points.len() > 1));
-    let description = match (&text, used) {
+    let used = doc.connection_points_of(c).filter(|(t, _)| channels::point_of(doc, *t).is_some_and(|x| x.0 == i)).any(|(t, _)| is_wired(conn, t));
+    let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()))) {
         (Some(t), _) => Some(t.clone()),
-        (None, false) => Some(ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text()),
-        (None, true) => None,
+        (None, ChannelState::Spare) => {
+            Some(ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text())
+        }
+        (None, ChannelState::Used | ChannelState::Reserved) => None,
     };
     let rotated =
         ecad_model::registry::resolve(doc, &crate::defaults::plc::ROTATION, at).choice() == Some(crate::defaults::plc::CardRotation::Quarter);
