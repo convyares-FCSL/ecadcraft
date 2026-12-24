@@ -476,6 +476,30 @@ impl ReportModels {
         }
     }
 
+    /// The Item numbers of each device's rows on the BOM page ([`ReportModels::page_rows`]): its main part's row, or for a
+    /// terminal strip the rows of its terminals. Its accessories' rows are not its own; a device with no row is not in it.
+    pub fn item_numbers(&self, doc: &Document) -> BTreeMap<DeviceId, Vec<usize>> {
+        let mut out: BTreeMap<DeviceId, Vec<usize>> = BTreeMap::new();
+        for (item, (_, r)) in (1..).zip(self.page_rows(doc, &crate::reports::bom::PageView::of(doc))) {
+            for d in &r.devices {
+                let own = |(o, _): &&(Owner, u8)| *o == Owner::Device(*d);
+                let main = match r.entries.iter().filter(own).map(|(_, line)| *line).min() {
+                    Some(line) => line == 0,
+                    None => r.accessory.is_none(),
+                };
+                if main {
+                    out.entry(*d).or_default().push(item);
+                }
+            }
+        }
+        out
+    }
+
+    /// Each device's BOM ref: its Item numbers ([`ReportModels::item_numbers`]) in words (`7`, `7, 9`, `7–10`).
+    pub fn bom_refs(&self, doc: &Document) -> BTreeMap<DeviceId, String> {
+        self.item_numbers(doc).into_iter().map(|(d, n)| (d, runs(&n))).collect()
+    }
+
     /// The ruled BOM page's rows, each with its group's heading (`None`: no heading, or the `?` group of rows whose
     /// key is unknown), in group order then by first tag: one row per part with every tag that uses it. The Consumables
     /// ([`BomRow::consumable`]) are last: by location each location's own, otherwise all together under no key.
@@ -595,4 +619,21 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label
             Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
         }
     }
+}
+
+/// `7, 9`, and three or more in a row as `7–10`.
+fn runs(n: &[usize]) -> String {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for i in n {
+        match out.last_mut() {
+            Some((_, to)) if *to + 1 == *i => *to = *i,
+            _ => out.push((*i, *i)),
+        }
+    }
+    let words = |(a, b): (usize, usize)| match b - a {
+        0 => a.to_string(),
+        1 => format!("{a}, {b}"),
+        _ => format!("{a}\u{2013}{b}"),
+    };
+    out.into_iter().map(words).collect::<Vec<_>>().join(", ")
 }

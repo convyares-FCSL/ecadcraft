@@ -7,6 +7,7 @@
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
 //! another enclosure is picked.
 
+pub mod labels;
 pub mod three_d;
 
 use ecad_electrical::panel;

@@ -8,6 +8,7 @@
 //! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
 //! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
 
+use ecad_engine::panel::prototype::{Look, Shows};
 use ecad_widgets::Icon;
 
 use crate::commands::actions::ToolGroup;
@@ -20,6 +21,8 @@ pub enum Run {
     Action(&'static str),
     /// Start the tool group's last-used tool (its flyout is in the caption's list).
     Group(ToolGroup),
+    /// Open the button's own list under it.
+    Menu(Menu),
     /// Something the window does.
     Shell(ShellRun),
     /// Drawn in place, greyed: not in this release, and why.
@@ -85,6 +88,8 @@ pub enum ShellRun {
     TableGroup,
     /// One of Panels' own actions.
     Panels(PanelsRun),
+    /// Label the picked devices of a panel page, or every device on it.
+    PanelLabel(LabelRun),
     /// One of the Library's own actions.
     Library(LibraryRun),
     /// One of Publish \u{25b8} Revisions' own actions.
@@ -94,6 +99,50 @@ pub enum ShellRun {
     /// One of Devices \u{25b8} Structure's own actions.
     Structure(StructureRun),
 }
+
+/// PROTOTYPE: what a row of the Layout tab's label lists does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelRun {
+    /// Give the picked devices a label that says this and looks like this.
+    Add(Shows, Look),
+    /// Label every device on the page: its tag, its BOM ref, or both.
+    Auto { tags: Option<Look>, bom_refs: Option<Look> },
+}
+
+/// A ribbon button's own list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Tag,
+    BomRef,
+    AutoPlace,
+}
+
+impl Menu {
+    /// The list: its heading and its rows.
+    pub const fn group(self) -> Group {
+        match self {
+            Menu::Tag => g("Tag", 0, TAG_LOOKS, &[]),
+            Menu::BomRef => g("BOM ref", 0, BOM_REF_LOOKS, &[]),
+            Menu::AutoPlace => g("Auto place", 0, AUTO_PLACE, &[]),
+        }
+    }
+}
+
+const fn label(name: &'static str, what: Shows, look: Look) -> Button {
+    b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Add(what, look))))
+}
+const fn auto(name: &'static str, tags: Option<Look>, bom_refs: Option<Look>) -> Button {
+    b(name, Icon::DeviceGrid, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Auto { tags, bom_refs })))
+}
+const TAG_LOOKS: &[Button] =
+    &[label("Inline", Shows::Tag, Look::Inline), label("Leader", Shows::Tag, Look::Leader), label("Balloon", Shows::Tag, Look::Balloon)];
+const BOM_REF_LOOKS: &[Button] =
+    &[label("Balloon", Shows::BomRef, Look::Balloon), label("Leader", Shows::BomRef, Look::Leader), label("Inline", Shows::BomRef, Look::Inline)];
+const AUTO_PLACE: &[Button] = &[
+    auto("Tags", Some(Look::Inline), None),
+    auto("BOM refs", None, Some(Look::Balloon)),
+    auto("Tags and BOM refs", Some(Look::Inline), Some(Look::Balloon)),
+];
 
 /// What a button does to the row picked in the list shown ([`crate::workspace::rows`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -477,6 +526,16 @@ const LAYOUT: &[Group] = &[
         3,
         &[b("From list", Icon::Pin, None, Run::Action("panel.place")), b("By tag", Icon::Pin, None, Run::Action("panel.place_tag"))],
         &[ToolGroup::PanelDevice],
+    ),
+    g(
+        "Labels",
+        3,
+        &[
+            b("Tag", Icon::TextSlot, None, Run::Menu(Menu::Tag)),
+            b("BOM ref", Icon::ConnectionPoint, None, Run::Menu(Menu::BomRef)),
+            b("Auto place", Icon::DeviceGrid, None, Run::Menu(Menu::AutoPlace)),
+        ],
+        &[],
     ),
     g(
         "Annotate",

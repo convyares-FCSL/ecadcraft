@@ -27,6 +27,7 @@ use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, PanelItemId
 use ecad_electrical::panel::labels::{self, Box2};
 
 use super::clear;
+use super::prototype::{self, Look, Shows};
 use crate::convert::kind_for_primitive;
 use crate::styles::draw::{DrawApply, DrawStyles, width_in};
 
@@ -292,6 +293,12 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         item(doc, enc, it, &mut pen);
     }
     let mut outside: Vec<(Words, Box2)> = Vec::new();
+    let labels = prototype::of(page);
+    let refs = match (&labels, kept) {
+        (Some(_), Some(k)) => k.bom_refs(doc),
+        (Some(_), None) => ecad_electrical::reports::kept::ReportModels::build_with(doc, &crate::styles::draw::LOOK).bom_refs(doc),
+        (None, _) => Default::default(),
+    };
     for f in footprints(doc, enclosure) {
         let mut pen = Pen { l: &l, draw, face: f.place.face, of: PanelObject::Footprint(f.rep), out: &mut out };
         let r = footprint_area(doc, &f);
@@ -313,7 +320,24 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         }
         let tag = ecad_electrical::devices::tags::tag_words(doc, f.device);
         let under = size.placeholder.then(|| ("size?".to_string(), TextKind::PartNumber, Tone::Missing));
-        let words = Words { of: PanelObject::Footprint(f.rep), face: f.place.face, tag: (tag, TextKind::Tag, tone), under };
+        if let Some(labels) = &labels {
+            let number = match refs.get(&f.device) {
+                Some(n) => (n.clone(), TextKind::Tag, Tone::Ink),
+                None => ("?".to_string(), TextKind::Tag, Tone::Missing),
+            };
+            let shown = [(Shows::Tag, (tag, TextKind::Tag, tone)), (Shows::BomRef, number)];
+            for (what, text) in shown {
+                let Some(look) = labels.look(f.device, what) else { continue };
+                let under = under.clone().filter(|_| what == Shows::Tag);
+                let words = Words { of: PanelObject::Footprint(f.rep), face: f.place.face, tag: text, under, ring: look == Look::Balloon };
+                let written = look == Look::Inline && (words.inside(&r, &mut pen) || words.upright(&r, &mut pen));
+                if !written {
+                    outside.extend(l.box_on_page(f.place.face, &r).map(|to| (words, to)));
+                }
+            }
+            continue;
+        }
+        let words = Words { of: PanelObject::Footprint(f.rep), face: f.place.face, tag: (tag, TextKind::Tag, tone), under, ring: false };
         if !words.inside(&r, &mut pen) {
             outside.extend(l.box_on_page(f.place.face, &r).map(|to| (words, to)));
         }
@@ -376,7 +400,8 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     // their devices.
     let sizes = trunking_sizes(doc, enclosure, &l, draw, &drafted, &devices, &mut out);
     let rails = rail_names(doc, enc, enclosure, &l, draw, &devices, &mut out);
-    for wanted in [sizes, rails, outside] {
+    let (rings, outside): (Vec<_>, Vec<_>) = outside.into_iter().partition(|(w, _)| w.ring);
+    for wanted in [sizes, rails, outside, rings] {
         beside(doc, enc, &l, draw, &devices, &drafted, wanted, &mut leaders, &mut out);
     }
     clear::off_texts(out, draw)
@@ -468,7 +493,7 @@ fn trunking_sizes(
             let rotation = if *axis == Axis::Vertical { UPWARDS } else { 0.0 };
             pen.text(at, &size, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink2, None);
         } else {
-            let words = Words { of: PanelObject::Item(*id), face: it.face, tag: (size, TextKind::Description, Tone::Ink2), under: None };
+            let words = Words { of: PanelObject::Item(*id), face: it.face, tag: (size, TextKind::Description, Tone::Ink2), under: None, ring: false };
             outside.push((words, labels::free_stretch(to, devices)));
         }
     }
@@ -482,9 +507,39 @@ struct Words {
     face: Face,
     tag: (String, TextKind, Tone),
     under: Option<(String, TextKind, Tone)>,
+    /// In a circle, when it stands outside.
+    ring: bool,
 }
 
+/// A balloon's diameter in text heights, wider for a number that needs it.
+const RING: f64 = 2.8;
+
 impl Words {
+    /// The diameter of its circle, page units.
+    fn diameter(&self, draw: &DrawStyles) -> f64 {
+        let (value, kind, _) = &self.tag;
+        let h = draw.style(*kind).height;
+        (width_in(draw.fonts_for(*kind), draw.style(*kind), value) + 1.2 * h).max(RING * h)
+    }
+
+    /// Writes the tag inside footprint `r` turned to read from the right, clear of the device's terminals and of what is
+    /// written there; `false` when it does not fit.
+    fn upright(&self, r: &Rect, pen: &mut Pen<'_>) -> bool {
+        let (tag, kind, tone) = &self.tag;
+        if self.under.is_some() || pen.wide(tag, *kind) > pen.l.face(0.9 * r.height()) || r.width() < 1.4 * pen.text_height(*kind) {
+            return false;
+        }
+        let front: Vec<PanelPart> = pen.out.iter().filter(|p| p.of == self.of && p.text.is_some()).cloned().collect();
+        let start = pen.out.len();
+        pen.text(r.centre(), tag, *kind, HAlign::Center, VAlign::Middle, UPWARDS, *tone, None);
+        let added = pen.out.split_off(start);
+        let clear = added.iter().all(|p| clear::stands_clear(p, &front, &[], pen.draw));
+        if clear {
+            pen.out.extend(added);
+        }
+        clear
+    }
+
     /// Writes the words inside footprint `r` at their own size: the tag with its second line, else the tag alone;
     /// `false` when the tag does not fit there clear of the device's terminals.
     fn inside(&self, r: &Rect, pen: &mut Pen<'_>) -> bool {
@@ -544,15 +599,31 @@ fn beside(
             _ => None,
         };
         let lines = out.iter().filter(|p| matches!(p.of, PanelObject::Item(_)) && p.text.is_none());
-        let around = labels::Around {
+        let rings = here.iter().any(|(w, _)| w.ring);
+        let mut around = labels::Around {
             devices: devices.to_vec(),
             texts: out.iter().filter_map(|p| clear::Area::of_text(p, draw)).map(|a| a.around()).chain(drafted.iter().copied()).collect(),
             leaders: leaders.clone(),
             runs: lines.filter_map(|p| run(p).or_else(|| clear::extent(p))).collect(),
             bounds: Some(bounds),
             height,
+            balloons: None,
         };
+        if rings && l.window.is_none() {
+            // Balloons may stand above the face, in the drawing area, clear of its edge.
+            let edge = bounds.1.y;
+            around.bounds = Some((bounds.0, Pt::new(bounds.1.x, (edge + 9.0 * height).min(l.paper(l.area.3)))));
+            around.runs.push((Pt::new(bounds.0.x, edge - 0.01 * height), Pt::new(bounds.1.x, edge + 0.01 * height)));
+        }
+        if rings {
+            let trunking = doc.panel_items().values().filter(|it| it.face == face && matches!(it.kind, PanelItemKind::Trunking { .. }));
+            around.balloons = Some(trunking.filter_map(|it| item_rect(&it.kind).and_then(|r| l.box_on_page(face, &r))).collect());
+        }
         let forms = |w: &Words| {
+            if w.ring {
+                let d = w.diameter(draw);
+                return vec![(d, d)];
+            }
             let (tag, under) = (size(&w.tag), w.under.as_ref().map(size));
             under.map(|u| (tag.0.max(u.0), tag.1 + gap + u.1)).into_iter().chain([tag]).collect()
         };
@@ -567,6 +638,18 @@ fn beside(
             };
             let mut pen = Pen { l, draw, face, of: w.of, out: &mut *out };
             let x = (p.area.0.x + p.area.1.x) / 2.0;
+            if w.ring {
+                let c = Pt::new(x, (p.area.0.y + p.area.1.y) / 2.0);
+                let radius = (p.area.1.x - p.area.0.x) / 2.0;
+                let to = p.leader.1;
+                let long = c.dist(to).max(radius);
+                let from = Pt::new(c.x + (to.x - c.x) * radius / long, c.y + (to.y - c.y) * radius / long);
+                pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), THIN_WEIGHT, CONTINUOUS, *tone, None);
+                pen.text_at(c, value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
+                page_line(out, w.of, from, to);
+                leaders.push((from, to));
+                continue;
+            }
             let tag_h = draw.style(*kind).height;
             pen.text_at(Pt::new(x, p.area.1.y - tag_h / 2.0), value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
             if let Some((value, kind, tone)) = w.under.as_ref().filter(|_| p.form == 0) {
@@ -707,7 +790,8 @@ fn rail_names(
             Some(name) => out.extend(name),
             None => {
                 let part = shown.map_or((lo, hi), |s| (Pt::new(lo.x.max(s.0.x), lo.y.max(s.0.y)), Pt::new(hi.x.min(s.1.x), hi.y.min(s.1.y))));
-                let words = Words { of: PanelObject::Item(id), face: it.face, tag: (words, TextKind::Description, Tone::Ink), under: None };
+                let words =
+                    Words { of: PanelObject::Item(id), face: it.face, tag: (words, TextKind::Description, Tone::Ink), under: None, ring: false };
                 outside.push((words, labels::free_stretch(part, devices)));
             }
         }
