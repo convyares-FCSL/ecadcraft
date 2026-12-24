@@ -31,6 +31,7 @@ covers. The codec waits until here because the model may still move in 0.2.4 and
 
 **Moved to 0.3.0 on 24 December (owner):** 0.2.9 to 0.2.14 still change what is stored, so the codec, the snapshots kept apart and
 the inspector page (FIL-5, FIL-6, FIL-32) come last before the freeze. Field-level changes (FIL-9) follow DEV-30 in 0.2.9.
+The owner's figures: a large project is 60 to 70 MB today, and 20 to 30 MB is expected with the chosen encoding and compression.
 
 Today ([reference/file-format.md](../reference/file-format.md)): one redb file; transactions are canonical
 JSON (RFC 8785, codec `json/1`), snapshots are serde JSON chunks, both Zstandard level 1 when that is
