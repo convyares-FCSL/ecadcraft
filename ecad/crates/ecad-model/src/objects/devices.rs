@@ -318,13 +318,8 @@ impl DeviceType {
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
             DeviceType::PowerSupply(p) => DeviceType::PowerSupply(p.unrated()),
             DeviceType::Busbar(_) => DeviceType::Busbar(Busbar::default()),
-            // A strip's ratings are its fuse positions'; its jumper bars, accessories, parts and offer stay.
-            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(TerminalStrip {
-                fuses: Default::default(),
-                numbering: Default::default(),
-                numbering_at: Default::default(),
-                ..s.clone()
-            }),
+            // A strip's ratings are its fuses'; what is on its rail, its jumper bars, parts and offer stay.
+            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(s.unrated()),
             DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
         }
     }
@@ -494,8 +489,8 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 pub use ip_code::IpCode;
 
 pub use terminal_strip::{
-    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults,
-    StripPart, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+    Accessory, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel,
+    StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
 };
 
 /// A connector: its family, pins and the part of each half.

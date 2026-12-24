@@ -1167,7 +1167,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         }
         d.spare = spare_by_type.iter().sum();
         d.spare_pe = spare_by_type.get(1).copied().unwrap_or(0);
-        rows.sort_by_cached_key(|r| (crate::references::devices::table::natural_key(&r.label), r.level, r.connection_point));
+        let rail = crate::terminal_strips::items::rail(doc, c);
+        rows.sort_by_cached_key(|r| (rail.key(&r.label), r.level, r.connection_point));
     }
     // Part data per type: strip, then project, then the registry's description.
     for (i, ty) in tt::TYPES.iter().enumerate() {
@@ -1190,7 +1191,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let order: Vec<String> = positions.iter().map(|p| p.label.clone()).collect();
     for (n, j) in &typed.jumper_bars {
         let mut items = Vec::new();
-        for item in &j.positions.0 {
+        for item in &typed.positions_of(j).0 {
             let missing = match &item.span() {
                 ecad_model::connectivity::jumper_bars::Span::Levels { position, hi, .. } => count_of.get(position.as_str()).is_some_and(|c| hi > c),
                 ecad_model::connectivity::jumper_bars::Span::Positions { level, .. } => {

@@ -8,7 +8,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::connectivity::jumper_bars::{JumperBar, parse};
 use ecad_model::merge::apply::plan;
 use ecad_model::merge::state::{Choice, Inputs, Obj, RuleError, Scope};
 use ecad_model::naming::tag::HighWater;
@@ -244,7 +243,8 @@ impl Drawer {
             let n = 1 + self.rng.below(3) as u32;
             if s.jumper_bars.remove(&n).is_none() || self.rng.chance(50) {
                 let text = *self.one(&["1-2", "2-3", "1, 3", "1.2-3.2", "2.1-2.3", "1.3, 3.3", "1/2, 2", "3.2, 1.2"]);
-                s.jumper_bars.insert(n, JumperBar::of(parse(text).unwrap()));
+                let bar = super::bar(s, text);
+                s.jumper_bars.insert(n, bar);
             }
         } else {
             after = after.with_tag(Some(&format!("K{}", self.rng.below(9))), Default::default());
@@ -497,7 +497,7 @@ fn merge(target: &mut Ledger, source: &Ledger, ancestor: &Document, scope: &Scop
             let (source_head, ancestor) = (StepPoint { seq: 1, chain: [0; 32] }, BranchPoint { branch: [0; 16], seq: 1, chain: [0; 32] });
             let kind = TxKind::Merge { source: [1; 16], source_head, ancestor };
             let before = target.document().clone();
-            let merged = target.commit_merge(Author::User, "Merge", kind, p.ops.clone(), None);
+            let merged = target.commit_merge(Author::User, "Merge", kind, p.ops.clone(), None, ecad_model::Passes::default());
             let kept = kept(&merged, &format!("merge of {}", names(&p.ops)))?;
             // The ledger puts wrong nets right after a merge: that it had to is a fault too.
             if target.nets_renewed() > 0 {

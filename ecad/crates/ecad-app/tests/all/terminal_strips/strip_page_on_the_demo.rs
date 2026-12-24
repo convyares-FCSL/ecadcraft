@@ -243,7 +243,7 @@ fn a_picked_terminal_is_given_a_number_of_its_own_in_the_inspector() {
     }
     let own = |h: &mut H| {
         let d = doc(h);
-        let at = &d.devices()[&s].device_type.as_strip().unwrap().numbering_at;
+        let at = d.devices()[&s].device_type.as_strip().unwrap().own_numbering();
         at.iter().map(|(p, n)| (p.to_string(), *n)).collect::<Vec<_>>()
     };
     for (word, left) in [("new_number", vec![("1".to_string(), ecad_model::objects::devices::TerminalNumbering::NewNumber)]), ("as_strip", vec![])] {

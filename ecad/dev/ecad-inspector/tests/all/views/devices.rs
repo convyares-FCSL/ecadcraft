@@ -233,28 +233,40 @@ fn a_sensor_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-sensor", 78, before, after, &["sensor", "sensing", "proximity", "pnp", "supply", "dc"], "supply");
 }
 
+/// A strip whose rail has a terminal block at each of `labels`.
+fn strip_of(labels: &[&str]) -> ecad_model::objects::devices::TerminalStrip {
+    use ecad_model::objects::devices::{PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
+    let ty =
+        TerminalTypeRef(ecad_model::naming::prefix::SymbolId { library: ecad_model::LibraryId(0x11), definition: ecad_model::DefinitionId(0x22) });
+    let block = |l: &&str| TerminalBlock::new(PositionLabel::new(l).unwrap(), ty);
+    let items = labels.iter().map(block).zip(1u128..).map(|(b, n)| StripItem::block(ecad_model::StripItemId(n), b)).collect();
+    TerminalStrip { items, ..TerminalStrip::default() }
+}
+
 /// A strip's typed fuse position rating shows in the readable log
 /// and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::Amps;
-    use ecad_model::objects::devices::{Fuse, PositionLabel, TerminalStrip};
+    use ecad_model::objects::devices::{BlockFunction, Fuse, TerminalStrip};
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
     let fuse = Fuse { rated_current: Some(Amps(4.0)), ..Fuse::default() };
-    let s = TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse)].into(), ..TerminalStrip::default() };
+    let mut s = strip_of(&["3"]);
+    s.block_mut("3").unwrap().function = BlockFunction::Fuse(fuse);
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
-    shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "fuses", "rated_current"], "fuses");
+    shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "items", "fuse", "rated_current"], "fuse");
 }
 
 /// A strip's hidden jumper bar (`shown: false`) shows in the readable log and the Readable row view, and the Raw view is
 /// the stored bytes.
 #[test]
 fn a_hidden_jumper_bar_is_shown_raw_and_readable() {
-    use ecad_model::connectivity::jumper_bars::{self, JumperBar};
+    use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
     use ecad_model::objects::devices::TerminalStrip;
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
-    let mut s = TerminalStrip::default();
-    s.jumper_bars.insert(1, JumperBar { shown: false, ..JumperBar::of(jumper_bars::parse("1-4").unwrap()) });
+    let mut s = strip_of(&["1", "2"]);
+    let ends = s.blocks().map(|(item, _)| BarEnd { item, level: 1, clamp: 1 }).collect();
+    s.jumper_bars.insert(1, JumperBar { shown: false, ..JumperBar::of(ends) });
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
     shown_raw_and_readable("hidden-jumper-bar", 83, before, after, &["terminal_strip", "jumper_bars", "shown"], "shown");
 }
@@ -263,15 +275,12 @@ fn a_hidden_jumper_bar_is_shown_raw_and_readable() {
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_strip_terminal_numbering_is_shown_raw_and_readable() {
-    use ecad_model::objects::devices::{PositionLabel, TerminalNumbering, TerminalStrip};
+    use ecad_model::objects::devices::{TerminalNumbering, TerminalStrip};
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
-    let s = TerminalStrip {
-        numbering: TerminalNumbering::NewNumber,
-        numbering_at: [(PositionLabel::new("2").unwrap(), TerminalNumbering::PassThrough)].into(),
-        ..TerminalStrip::default()
-    };
+    let mut s = TerminalStrip { numbering: TerminalNumbering::NewNumber, ..strip_of(&["2"]) };
+    s.block_mut("2").unwrap().numbering = Some(TerminalNumbering::PassThrough);
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
-    shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "numbering_at", "pass_through"], "numbering");
+    shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "terminal_block", "pass_through"], "numbering");
 }
 /// A motor's phases and typed nameplate show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.

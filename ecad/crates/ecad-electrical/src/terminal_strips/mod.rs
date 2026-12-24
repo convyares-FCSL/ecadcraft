@@ -43,6 +43,7 @@ pub mod accessories;
 pub mod checks;
 pub mod commands;
 pub(crate) mod hover;
+pub mod items;
 pub mod jumper_bars;
 pub mod numbering;
 pub mod pages;

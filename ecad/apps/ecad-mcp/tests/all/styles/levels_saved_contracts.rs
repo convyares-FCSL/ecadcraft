@@ -122,7 +122,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
         let ops = assert_one_by_agent(&mut c, n, "jumper 1.1, 1.3").ops;
         assert!(
             ops.iter()
-                .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.device_type.as_strip().is_some_and(|s| s.jumper_bars.values().any(|j| ["1.1,1.3", "1,1.3"].contains(&j.positions.text().replace(' ', "").as_str()))))),
+                .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.device_type.as_strip().is_some_and(|s| s.jumper_bars.values().any(|j| ["1.1,1.3", "1,1.3"].contains(&s.positions_of(j).text().replace(' ', "").as_str()))))),
             "{ops:?}"
         );
         // Hostile input: refused through MCP, nothing recorded.

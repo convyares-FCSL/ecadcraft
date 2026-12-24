@@ -429,41 +429,55 @@ fn a_sensor_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// A strip's fuse position ratings are typed fields by
-/// position label, shown from them (`rating.<p>`); an unknown field, a fuse with no value, a value
-/// out of range, or a `rating.<p>` left in the strip's properties is refused.
+/// A strip's fuse position ratings are typed fields of its fuse blocks, shown from them (`rating.<p>`); an unknown
+/// field, a value out of range, two blocks with one label, or a `rating.<p>` left in the strip's properties is refused.
 #[test]
 fn a_strip_s_fuse_position_ratings_are_typed() {
     use ecad_model::geometry::units::Amps;
-    use ecad_model::objects::devices::{Fuse, FuseClass, PositionLabel, TerminalStrip};
-    let mut s = TerminalStrip::default();
-    s.fuses.insert(PositionLabel::new("3").unwrap(), Fuse { rated_current: Some(Amps(6.3)), class: Some(FuseClass::T), ..Fuse::default() });
-    let d = Device { device_type: DeviceType::TerminalStrip(s.clone()), ..Device::default() };
+    use ecad_model::naming::prefix::SymbolId;
+    use ecad_model::objects::devices::{BlockFunction, Fuse, FuseClass, PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
+    use ecad_model::{DefinitionId, LibraryId, StripItemId};
+    let fuse_type = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(2) });
+    let block = |label: &str, f: Fuse| TerminalBlock {
+        function: BlockFunction::Fuse(f),
+        ..TerminalBlock::new(PositionLabel::new(label).unwrap(), fuse_type)
+    };
+    let strip = |blocks: Vec<TerminalBlock>| Device {
+        device_type: DeviceType::TerminalStrip(TerminalStrip {
+            items: blocks.into_iter().zip(5u128..).map(|(b, n)| StripItem::block(StripItemId(n), b)).collect(),
+            ..TerminalStrip::default()
+        }),
+        ..Device::default()
+    };
+    let rated = Fuse { rated_current: Some(Amps(6.3)), class: Some(FuseClass::T), ..Fuse::default() };
+    let d = strip(vec![block("3", rated.clone()), block("4", Fuse::default())]);
     let json = serde_json::to_value(&d.device_type).unwrap();
-    assert_eq!(json, serde_json::json!({"terminal_strip": {"fuses": {"3": {"rated_current": 6.3, "class": "t"}}}}));
-    assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
+    let kind = &json["terminal_strip"]["items"][0]["kind"]["terminal_block"];
+    assert_eq!((&kind["label"], &kind["function"]), (&serde_json::json!("3"), &serde_json::json!({"fuse": {"rated_current": 6.3, "class": "t"}})));
+    assert_eq!(serde_json::from_value::<DeviceType>(json.clone()).unwrap(), d.device_type, "round-trips");
     assert_eq!(serde_json::to_value(DeviceType::TerminalStrip(TerminalStrip::default())).unwrap(), serde_json::json!({"terminal_strip": {}}));
     assert_eq!(d.value("rating.3").as_deref(), Some("6.3 A, T"));
-    assert_eq!((d.value("rating.4"), d.value("rating")), (None, None));
+    assert_eq!((d.value("rating.4"), d.value("rating")), (None, None), "a fuse with no value set is not rated");
     assert!(!d.has_no_rating(), "a strip itself is not warned about");
+    let with = |path: &str, v: serde_json::Value| {
+        let mut j = json.clone();
+        *j.pointer_mut(&format!("/terminal_strip/items/0/kind/terminal_block/{path}")).unwrap() = v;
+        j
+    };
     for bad in [
         serde_json::json!({"terminal_strip": {"accepts": []}}),
-        serde_json::json!({"terminal_strip": {"fuses": {"3": {"curve": "b"}}}}),
-        serde_json::json!({"terminal_strip": {"fuses": {" 3": {"rated_current": 4.0}}}}),
+        with("function", serde_json::json!({"fuse": {"curve": "b"}})),
+        with("label", serde_json::json!(" 3")),
     ] {
         assert!(serde_json::from_value::<DeviceType>(bad.clone()).is_err(), "{bad}");
     }
-    // The invariant: a fuse with no value, a value out of range, or the old property is refused.
+    // The invariant: a value out of range, one label twice, or the old property is refused.
     let mut ids = IdAllocator::seeded(19);
     let mut l = Ledger::new(19);
-    let label = PositionLabel::new("1").unwrap();
-    let wild = |f: Fuse| Device {
-        device_type: DeviceType::TerminalStrip(TerminalStrip { fuses: [(label.clone(), f)].into(), ..TerminalStrip::default() }),
-        ..Device::default()
-    };
     let mut old = d.clone();
     old.properties.insert("rating.3".into(), "4 A".into());
-    for bad in [wild(Fuse::default()), wild(Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() }), old] {
+    let wild = strip(vec![block("1", Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() })]);
+    for bad in [wild, strip(vec![block("1", rated.clone()), block("1", rated)]), old] {
         let c: DeviceId = ids.fresh();
         assert!(l.commit(Author::User, "wild", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     }

@@ -11,13 +11,12 @@
 //! - A position's **type** is read from the starter of the symbols that draw it; the first drawn
 //!   level (lowest terminal ID) decides when they differ (`position-mixed`).
 //! - The **shown label** of level n of position p is the strip's own level label
-//!   (`TerminalStrip::level_labels`), else `p` for a one-level type, else `p` + separator + level name (`1.L`).
+//!   (`TerminalBlock::levels`), else `p` for a one-level type, else `p` + separator + level name (`1.L`).
 //!   Separator and level names are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project →
 //!   built-in.
 //! - Types, codes, level counts, bridges and geometry are what a part *is*: catalogue code here,
 //!   never defaults. A project names a type by its library entry, the identity of its whole-terminal starter
-//!   ([`type_ref`]); everything keyed by a position label moves with it in one place
-//!   (`TerminalStrip::relabelled`).
+//!   ([`type_ref`]).
 //!
 //! Nothing here changes a project.
 
@@ -31,8 +30,7 @@ use crate::CmdError;
 use crate::symbols::StarterKey;
 
 /// The `setprop` key prefix of a fuse position's rating: `rating.<p>`. The rating is the
-/// strip's typed field ([`ecad_model::objects::devices::TerminalStrip::fuses`]), not a
-/// property.
+/// block's typed field ([`ecad_model::objects::devices::BlockFunction::Fuse`]), not a property.
 pub(crate) const RATING_PREFIX: &str = ecad_model::objects::devices::RATING_OF_PREFIX;
 
 /// Most characters of a position label (`terminalblocklabel {position}`).
@@ -451,50 +449,36 @@ pub fn shown_label(doc: &Document, t: ConnectionPointId) -> Option<String> {
     Some(derived_label(doc, c, type_of_connection_point(doc, t), &p, n))
 }
 
-/// The op removing strip `c`'s position-keyed data that `dropped` terminals leave without a terminal (no silent data
-/// loss): a level's own label when that level of its position has no terminal left, and the fuse rating of a
-/// position when it has none; one `ModifyDevice`, with a note for each.
-pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[ConnectionPointId]) -> (Vec<ecad_model::Op>, Vec<String>) {
-    let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    let Some(d) = doc.devices().get(&c) else { return (ops, notes) };
-    let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type else { return (ops, notes) };
-    if dropped.is_empty() {
-        return (ops, notes);
-    }
-    let gone: BTreeSet<ConnectionPointId> = dropped.iter().copied().collect();
-    let left: Vec<(String, u32)> = doc
-        .connection_points_of(c)
-        .filter(|(t, _)| !gone.contains(t))
-        .filter_map(|(t, x)| Some((x.label.as_ref().map(ToString::to_string)?, level_of(doc, t).0)))
-        .collect();
+/// What strip `c`'s list of items drops with the terminals `dropped`, as notes: a level's own label when that level of its
+/// position has no terminal left, and a position's fuse rating when it has none. The list itself follows the drawing
+/// ([`super::items::follow`]).
+pub(crate) fn dropped_notes(doc: &Document, c: DeviceId, dropped: &[ConnectionPointId]) -> Vec<String> {
+    let mut notes = Vec::new();
+    let Some(s) = crate::terminal_strips::strip_of(doc, c) else { return notes };
     let tag = crate::devices::tags::tag_words(doc, c);
-    let mut strip = s.clone();
-    let mut gone_positions: BTreeSet<String> = BTreeSet::new();
-    for t in dropped {
-        let Some(p) = doc.connection_points().get(t).and_then(|x| x.label.as_ref().map(ToString::to_string)) else { continue };
-        let n = level_of(doc, *t).0;
-        if !left.iter().any(|(l, m)| *l == p && *m == n)
-            && let Some(m) = strip.level_labels.iter_mut().find(|(l, _)| l.as_str() == p).map(|(_, m)| m)
-            && let Some(v) = u8::try_from(n).ok().and_then(|k| m.remove(&k))
+    let left: BTreeSet<(String, u32)> = doc
+        .connection_points_of(c)
+        .filter(|(t, _)| !dropped.contains(t))
+        .filter_map(|(t, x)| Some((x.label.as_ref()?.to_string(), level_of(doc, t).0)))
+        .collect();
+    let gone: BTreeSet<(String, u32)> = dropped
+        .iter()
+        .filter_map(|t| Some((doc.connection_points().get(t)?.label.as_ref()?.to_string(), level_of(doc, *t).0)))
+        .filter(|at| !left.contains(at))
+        .collect();
+    for (_, b) in s.blocks() {
+        let at = b.label.to_string();
+        for (n, v) in b.levels.iter().filter(|(n, _)| gone.contains(&(at.clone(), u32::from(**n)))) {
+            notes.push(format!("{tag}: the label {v} of {at} level {n} removed with its terminal; U brings it back."));
+        }
+        if let Some(f) = b.fuse()
+            && gone.iter().any(|(l, _)| *l == at)
+            && !left.iter().any(|(l, _)| *l == at)
         {
-            notes.push(format!("{tag}: the label {v} of {p} level {n} removed with its terminal; U brings it back."));
-        }
-        if !left.iter().any(|(l, _)| *l == p) {
-            gone_positions.insert(p);
+            notes.push(format!("{tag}: {} ({f}) removed with its terminal; U brings it back.", rating_key(&at)));
         }
     }
-    strip.level_labels.retain(|_, m| !m.is_empty());
-    for (l, f) in &s.fuses {
-        if gone_positions.contains(l.as_str()) {
-            notes.push(format!("{tag}: {} ({f}) removed with its terminal; U brings it back.", rating_key(l.as_str())));
-            strip.fuses.remove(l);
-        }
-    }
-    if strip != *s {
-        let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() };
-        ops.push(ecad_model::Op::ModifyDevice { id: c, before: d.clone(), after });
-    }
-    (ops, notes)
+    notes
 }
 
 /// One position of a strip.
@@ -520,7 +504,7 @@ impl Position {
     }
 }
 
-/// The positions of strip `c`, in plan order (natural order of their labels).
+/// The positions of strip `c` a symbol draws, in rail order.
 pub fn positions(doc: &Document, c: DeviceId) -> Vec<Position> {
     let mut by_label: BTreeMap<String, Vec<ConnectionPointId>> = BTreeMap::new();
     for (t, x) in doc.connection_points_of(c) {
@@ -544,7 +528,8 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<Position> {
             Position { label, ty, levels, mixed }
         })
         .collect();
-    out.sort_by_cached_key(|p| natural_key(&p.label));
+    let rail = super::items::rail(doc, c);
+    out.sort_by_cached_key(|p| rail.key(&p.label));
     out
 }
 

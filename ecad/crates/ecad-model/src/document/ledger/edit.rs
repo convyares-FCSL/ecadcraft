@@ -73,26 +73,26 @@ impl Ledger {
     /// # Errors
     /// As [`Ledger::commit`].
     pub fn commit_at(&mut self, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {
-        self.commit_extended(author, label, ops, time_ms, |_, _| Vec::new())
+        self.commit_extended(author, label, ops, time_ms, Passes::default())
     }
 
-    /// [`Ledger::commit_at`] with a pass that extends the transaction (the numbering
-    /// pass): after `ops` are applied, the wire rewrite ([`crate::connectivity::wire_order::rewrite`], every
-    /// edit) and then `extend` see the document as they left it (no copy) and return more ops,
-    /// recorded in the same transaction after `ops`, so one undo undoes all.
+    /// [`Ledger::commit_at`] with passes that extend the transaction (a strip's items following its drawing, wire
+    /// numbering): after `ops` are applied, the first pass, the rules of every edit (the wire rewrite,
+    /// [`crate::connectivity::wire_order::rewrite`]) and the last pass in turn see the document as those before left it
+    /// (no copy), with every op so far, and return more ops, recorded in the same transaction after `ops`, so one undo
+    /// undoes all.
     ///
     /// # Errors
     /// As [`Ledger::commit`]; the extra ops are checked like any other.
-    pub fn commit_extended(
-        &mut self, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>, extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>,
-    ) -> Result<TxId> {
+    pub fn commit_extended(&mut self, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>, passes: Passes<'_>) -> Result<TxId> {
         let (label, seq) = self.admit_edit(label, &ops)?;
         crate::dev::note_commit(seq);
         let kind = TxKind::Edit;
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
         let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
-        let (more, ()) = apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, extend, admit, Finish::Keep)?;
+        let (more, ()) =
+            apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, (Rules::Edit, passes), admit, Finish::Keep)?;
         let mut ops = ops;
         ops.extend(more);
         let id: TxId = self.ids.fresh();
@@ -116,9 +116,7 @@ impl Ledger {
     /// # Errors
     /// As [`Ledger::commit_extended`] (then `read` has not run). [`ModelError::CorruptLog`] when
     /// reverting the trial failed and the document could not be rebuilt from the log either.
-    pub fn trial<R>(
-        &mut self, label: &str, ops: &[Op], extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>, read: impl FnOnce(&Document, &[Op]) -> R,
-    ) -> Result<(Vec<Op>, R)> {
+    pub fn trial<R>(&mut self, label: &str, ops: &[Op], passes: Passes<'_>, read: impl FnOnce(&Document, &[Op]) -> R) -> Result<(Vec<Op>, R)> {
         self.admit_edit(label, ops)?;
         let kind = TxKind::Edit;
         let stacks = &self.stacks;
@@ -129,7 +127,8 @@ impl Ledger {
             let r = read(doc, &all);
             Ok((all, r))
         };
-        let (_, (all, r)) = apply_tx_extended(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, extend, then, Finish::Revert)?;
+        let (_, (all, r)) =
+            apply_tx_extended(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, (Rules::Edit, passes), then, Finish::Revert)?;
         Ok((all, r))
     }
 
@@ -154,18 +153,23 @@ impl Ledger {
     /// conflict): it is still recorded, so the next merge compares against it.
     ///
     /// # Semantics
+    /// `passes` extend it as they do an edit ([`Ledger::commit_extended`]); the wire rewrite does not run, a merge
+    /// brings both sides' wires as they are.
+    ///
     /// The nets are compared with a fresh build afterwards, in every build of the program, and built again if the
     /// kept ones are wrong ([`Ledger::nets_renewed`]): a merge joins in one step what was drawn apart, and the build
     /// costs a fraction of it.
     ///
     /// # Errors
     /// As [`Ledger::commit`].
-    pub fn commit_merge(&mut self, author: Author, label: &str, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {
+    pub fn commit_merge(
+        &mut self, author: Author, label: &str, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>, passes: Passes<'_>,
+    ) -> Result<TxId> {
         if !matches!(kind, TxKind::Merge { .. }) {
             return Err(ModelError::Precondition("a merge must be recorded as a merge".into()));
         }
         let label = TxLabel::new(label).map_err(ModelError::Label)?;
-        let id = self.append(author, label, kind, ops, time_ms)?;
+        let id = self.append(author, label, kind, ops, time_ms, passes)?;
         self.renew_nets("a merge");
         Ok(id)
     }
@@ -178,7 +182,9 @@ impl Ledger {
         }
     }
 
-    pub(super) fn append(&mut self, author: Author, label: TxLabel, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {
+    pub(super) fn append(
+        &mut self, author: Author, label: TxLabel, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>, passes: Passes<'_>,
+    ) -> Result<TxId> {
         if self.health.broken {
             return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
         }
@@ -189,8 +195,11 @@ impl Ledger {
         // never be recorded.
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
-        let admit = || stacks.admit_kind(kind, "the new transaction");
-        apply_tx(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, admit)?;
+        let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
+        let (more, ()) =
+            apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, (Rules::AsGiven, passes), admit, Finish::Keep)?;
+        let mut ops = ops;
+        ops.extend(more);
         let id: TxId = self.ids.fresh();
         let tx = Transaction { id, seq, author, label, kind, time_ms, ops };
         self.stacks.push(&tx);
@@ -274,7 +283,7 @@ impl Ledger {
     pub fn undo_at(&mut self, author: Author, time_ms: Option<u64>) -> Result<TxId> {
         let target = self.ensure_top(true, "nothing to undo")?;
         let (of, label, ops) = (target.id, target.label.clone(), inverse_ops(&target.ops));
-        self.append(author, label, TxKind::Undo { of }, ops, time_ms)
+        self.append(author, label, TxKind::Undo { of }, ops, time_ms, Passes::default())
     }
 
     /// The ops [`Ledger::undo_at`] would apply now (the inverse of the transaction it undoes), or
@@ -303,7 +312,7 @@ impl Ledger {
     pub fn redo_at(&mut self, author: Author, time_ms: Option<u64>) -> Result<TxId> {
         let target = self.ensure_top(false, "nothing to redo")?;
         let (of, label, ops) = (target.id, target.label.clone(), inverse_ops(&target.ops));
-        self.append(author, label, TxKind::Redo { of }, ops, time_ms)
+        self.append(author, label, TxKind::Redo { of }, ops, time_ms, Passes::default())
     }
 
     /// Reconstruct the document as it was after transaction `seq`, separately from the live

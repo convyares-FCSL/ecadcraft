@@ -87,4 +87,6 @@ pub struct Ledger {
     assets: BTreeMap<crate::objects::underlay::AssetHash, crate::objects::underlay::Asset>,
 }
 
+pub use journal::{Pass, Passes};
+
 pub use crate::dev::{set_verify_every, set_verify_invariants, switch_on as verify_switch_on, verify_mode};

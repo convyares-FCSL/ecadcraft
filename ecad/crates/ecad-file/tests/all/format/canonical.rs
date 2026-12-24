@@ -145,8 +145,9 @@ fn record_and_definition_hashes_are_pinned() {
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
-        // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
-        // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
+        // A terminal strip's typed data (its rail in order: an end stop, terminal blocks of each function with a marker, a
+        // numbering of its own and a level label, a partition, an end plate that closes it; jumper bars, parts, terminal-type
+        // parts and offer, sizes) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
@@ -155,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
-        ("head", "5a4eabe368c24ac15865476dd217eba0078193bc3c03f4af6a3843eef5cd5539"),
+        ("head", "7548bee081e06ccb81dcd9b61551ed65e2c6044fd1fcacf7561bcb5cde769d68"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -192,7 +193,8 @@ fn record_and_definition_hashes_are_pinned() {
 // route's `label_at`. A device's `symbol_links`. A representation role `cable-mark`.
 // Version 13: which checks are on (`checks`) in the project's settings and the standard, the ignored findings of Checks
 // (`ignored`), the `SetCheckSwitch` and `SetIgnore` ops, a revision's `left_out`, and a connector's `ignored` gone. The `gland` style catalogue; a cable end's gland names a gland type or says there is
-// none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone.
+// none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
+// bar's `ends`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -246,8 +248,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "5a4eabe368c24ac15865476dd217eba0078193bc3c03f4af6a3843eef5cd5539",
-        snapshot: Some("c2ed67bf93b8b2dac7a26cf74351abd4b19296b523913dd21ac21d9e7880ed31"),
+        records: "7548bee081e06ccb81dcd9b61551ed65e2c6044fd1fcacf7561bcb5cde769d68",
+        snapshot: Some("68406e7af6da129250e8628ad024f353e7fae63e0d138daa8b8d518738f442cd"),
     },
 ];
 

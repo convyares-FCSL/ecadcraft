@@ -287,7 +287,6 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
-| Accessory at a position the strip lacks | `accessory-orphan` | Warning |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |

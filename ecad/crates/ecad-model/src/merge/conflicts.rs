@@ -255,8 +255,8 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
 /// A device's user fields.
 pub(super) type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
 
-/// Merge a device's type: a PLC station's and module's fields one by one when all three keep the
-/// same group (a station is shown by its tag); otherwise the type whole.
+/// Merge a device's type: a PLC station's and module's fields one by one, and a terminal strip's items and jumper bars
+/// (`strips`), when all three keep the same group (a station is shown by its tag); otherwise the type whole.
 pub(super) fn merge_device_type(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, docs: &[&Document], a: &crate::DeviceType, t: &crate::DeviceType, s: &crate::DeviceType,
 ) -> crate::DeviceType {
@@ -369,6 +369,7 @@ pub(super) fn merge_device_type(
                 )
             }),
         }),
+        (T::TerminalStrip(a), T::TerminalStrip(t), T::TerminalStrip(s)) => T::TerminalStrip(super::strips::merge_strip(ctx, obj, what, a, t, s)),
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }
 }

@@ -59,8 +59,6 @@ pub const IGNORE_IT: &str = "ecad.checks.ignore.go";
 /// The key that ignores the picked row, or puts it back.
 pub const IGNORE_KEY: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::I);
 pub(crate) const NEXT_FREE_CORE: &str = "Next free core";
-/// Fix buttons for terminal strip accessory and jumper bar checks, two per row.
-pub(crate) const MOVE_TO_END: &str = "Move to end";
 /// An open core's two fixes.
 pub(crate) const MARK_SPARE: &str = "Mark spare";
 pub const GO_TO_OPEN_END: &str = "Go to the open end";
@@ -93,7 +91,6 @@ pub(crate) const RAISE_SLOTS: &str = "Raise slots";
 /// The two buttons of a fix that has two.
 pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
     match f {
-        Fix::AccessoryOrphan(..) => Some([crate::text::label(MOVE_TO_END), crate::text::label(REMOVE)]),
         Fix::JumperBarAcrossPartition(..) => Some([crate::text::label(SPLIT_JUMPER_BAR), crate::text::label(REMOVE_PARTITION)]),
         Fix::JumperBarOrphan(..) => Some([crate::text::label(DROP_MISSING), crate::text::label(DELETE_JUMPER_BAR)]),
         Fix::LevelMissing(..) => Some([crate::text::label(DROP_MISSING_LEVELS), crate::text::label(DELETE_JUMPER_BAR)]),
@@ -380,7 +377,6 @@ impl ChecksPanel {
                 | Fix::Plc(..)
                 | Fix::ConnectorNextPin(_)
                 | Fix::SetPins(..)
-                | Fix::AccessoryOrphan(..)
                 | Fix::JumperBarAcrossPartition(..)
                 | Fix::JumperBarOrphan(..)
                 | Fix::LevelMissing(..)

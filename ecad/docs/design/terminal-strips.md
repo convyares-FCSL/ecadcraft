@@ -20,7 +20,7 @@ The strip's typed data (`TerminalStrip` in `ecad-model`) is what is on its rail,
 ## What is on the rail: one list of items
 
 `TerminalStrip.items` is one ordered list. **Its order is the order on the rail.** Each **item** is one thing a technician
-clips onto the rail, with an id of its own that never changes, and it says what it is (`ItemKind`):
+clips onto the rail, with an id of its own that never changes, and it says what it is (`StripItemKind`):
 
 | Item | What it holds |
 |---|---|

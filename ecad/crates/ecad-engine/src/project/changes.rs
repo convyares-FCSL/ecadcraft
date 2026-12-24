@@ -353,7 +353,7 @@ impl Project {
         &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
-        self.ledger.trial(label, &ops, numbering_pass(true), read).map_err(|e| CmdError::refused(e.to_string()))
+        self.ledger.trial(label, &ops, passes(true), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -397,14 +397,14 @@ impl Project {
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();
         }
-        // The numbering pass extends the same transaction.
-        let pass = numbering_pass(numbering);
+        // The passes extend the same transaction.
+        let passes = passes(numbering);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
         let committed = match kind {
-            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms()),
-            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), pass),
+            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms(), passes),
+            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), passes),
         };
         let tx = committed
             .map_err(|e| {
@@ -528,8 +528,11 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
     out
 }
 
-/// The numbering pass that extends a transaction: the wire numbers of the nets it touched, when
-/// `numbering` (a Restore and a merge record exactly the state they bring back).
-fn numbering_pass(numbering: bool) -> impl FnOnce(&ecad_model::Document, &[Op]) -> Vec<Op> {
-    move |d: &ecad_model::Document, o: &[Op]| if numbering { ecad_model::connectivity::wiring::assign(d, o) } else { Vec::new() }
+/// The passes that extend a transaction: each strip's list of items follows its drawing, and the nets it touched get
+/// their wire numbers, when `numbering` (a Restore and a merge bring the numbers they had).
+pub(super) fn passes(numbering: bool) -> ecad_model::Passes<'static> {
+    ecad_model::Passes {
+        first: Some(&ecad_electrical::terminal_strips::items::follow),
+        last: if numbering { Some(&ecad_model::connectivity::wiring::assign) } else { None },
+    }
 }

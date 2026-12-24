@@ -121,9 +121,6 @@ pub enum Fix {
     NextFreeCore(WireId),
     /// Open Reports on the Cables tab with Only ? on.
     ShowCables,
-    /// The strip's orphan key (index into its kept orphans): **Move to end** (items
-    /// appended to `acc.end`, key cleared) or **Remove** (key cleared).
-    AccessoryOrphan(DeviceId, u16),
     /// Jumper bar `n` crossing the partition after position index `at`: **Split jumper bar at**
     /// (`jumper split_at`) or **Remove partition** (`accessory remove [partition]`).
     JumperBarAcrossPartition(DeviceId, u16, u16),
