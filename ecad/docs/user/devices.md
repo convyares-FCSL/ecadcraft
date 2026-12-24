@@ -228,7 +228,7 @@ counted by the Checks row **No part chosen**.
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
   number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
+  when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
@@ -258,7 +258,7 @@ An instrument list or a motor list kept in Excel comes in as devices, before any
 2. **Look at the columns.** Each is matched to a field by its heading, in English, German or French, with its first value
    beside it. Change any of them; a column that is **Not used** goes nowhere.
 3. **Look at the rows.** Each is **New**, **Changed** (with what it was and what it becomes), **The same** or **Not read**,
-   and why. Untick a row to leave it out.
+   and why. Untick a row to leave it out; one that is **Not read** does not go in, so it has no tick.
 4. **Import.** The whole list is one step to undo.
 
 What a list can have: **Tag** (the one column it must have), Description, Location, Function, Symbol, Manufacturer,

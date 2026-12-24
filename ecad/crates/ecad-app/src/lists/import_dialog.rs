@@ -316,11 +316,13 @@ impl ImportDialog {
             ecad_widgets::paging::list(ui, egui::Id::unique("ecad.importlist.rows"), rows.len(), size::ROW_TABLE, None, |ui, i| {
                 if let Some(r) = rows.get(i) {
                     ui.horizontal(|ui| {
-                        let mut on = !self.leave_out.contains(&r.row);
+                        // A row that could not be read does not go in, ticked or not.
+                        let read = r.state != RowState::Unread;
+                        let mut on = read && !self.leave_out.contains(&r.row);
                         let tick = ui
                             .allocate_ui_with_layout(egui::vec2(TICK_W, size::ROW_TABLE), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_width(TICK_W);
-                                Checkbox::new(&mut on, &r.row.to_string()).show(ui)
+                                ui.add_enabled_ui(read, |ui| Checkbox::new(&mut on, &r.row.to_string()).show(ui)).inner
                             })
                             .inner;
                         prim::author_id(&tick, &format!("ecad.importlist.row.{}", r.row));

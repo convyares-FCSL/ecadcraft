@@ -333,6 +333,8 @@ impl TableSource for DevicesSource {
             DESCRIPTION => Cell::Input(prop(1)),
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
+            // On no page yet: the symbol it will be drawn with, when it has one.
+            SYMBOL if e.symbols.is_empty() => Cell::read(e.given_symbol.clone().unwrap_or_default()),
             SYMBOL => {
                 let mut names: Vec<&str> = Vec::new();
                 for s in &e.symbols {
