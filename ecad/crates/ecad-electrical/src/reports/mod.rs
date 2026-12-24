@@ -1081,10 +1081,10 @@ fn half_key(r: &BomRow) -> HalfKey {
     (low(&r.maker), low(&r.part_number), low(&r.description), own)
 }
 
-/// Connector `c`'s BOM rows, one per drawn half, each at its half's stored
+/// Connector `c`'s BOM rows, one per half it has ([`crate::connectors::bom_halves`]), each at its half's stored
 /// location.
 fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
-    let halves = crate::connectors::half_rows(doc, c, cache);
+    let halves = crate::connectors::bom_halves(doc, c, cache);
     halves
         .into_iter()
         .map(|h| BomRow {

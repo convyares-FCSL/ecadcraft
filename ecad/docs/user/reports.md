@@ -46,6 +46,7 @@ busbar with no such part has no row; it is a Checks row instead, **No part chose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
 device's lines are listed under its tag.
+A device is bought before it is drawn too: one not on a page yet is listed, a copied connector with both its halves.
 
 - Devices are listed with their quantity, tags, description, manufacturer and manufacturer part number. The description is the part's
   own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought; with none, the device's

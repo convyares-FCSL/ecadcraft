@@ -706,3 +706,34 @@ fn rating_columns_follow_the_article_column() {
     }
     assert!(h.run("setdefault", json!({"key": "bom.column.rating", "level": "project", "value": "current, torque"})).is_err());
 }
+
+/// How many `pn` the BOM lists, in all rows: `(qty, unit)` of each.
+fn listed(h: &mut H, pn: &str) -> Vec<(String, String)> {
+    let word = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    bom(h, json!({})).iter().filter(|r| r["part_number"] == pn).map(|r| (word(&r["qty"]), word(&r["unit"]))).collect()
+}
+
+/// A connector is bought whether or not it is on a page yet, as every other device is: its halves' parts are listed
+/// before it is drawn, for a copy as for the one it was made from, and one with no part is named in Checks.
+#[test]
+fn a_connector_not_drawn_yet_is_bought_too() {
+    let mut h = H::new(0xb0_1001);
+    let x = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap();
+    let x = id(&x, "device");
+    for (half, pn) in [("S", "SOCKET-2"), ("P", "PLUG-2")] {
+        let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+        h.run("partset", json!({"device": format!("{tag}.{half}"), "made_by": {"company": "Generic", "part_number": pn}})).unwrap();
+    }
+    h.run("ecadduplicate", json!({"device": x.hex()})).unwrap();
+    for pn in ["SOCKET-2", "PLUG-2"] {
+        assert_eq!(listed(&mut h, pn), [("2".to_string(), "pcs".to_string())], "{pn}: the one drawn and its copy");
+    }
+    same_as_built(&mut h);
+    let copy = h.doc().devices().keys().copied().find(|c| *c != x).unwrap();
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), copy).unwrap();
+    for half in ["S", "P"] {
+        h.run("partset", json!({"device": format!("{tag}.{half}"), "remove": true})).unwrap();
+    }
+    assert_eq!(listed(&mut h, "PLUG-2"), [("1".to_string(), "pcs".to_string())]);
+    assert!(checks(&mut h, "no-part").iter().any(|r| r.to_string().contains(&tag)), "a copy with nothing bought is named in Checks");
+}

@@ -108,8 +108,8 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
 
 /// The parts device `d` lists on more than one line. Lines are the same when they give one part to one place: another
 /// connector half, kit or `for` is another use of it, and lengths are cut one by one. `halves` are the connector's
-/// drawn halves (a line that names none is the first's; its main part is the whole connector's), `main` whether its main
-/// part is a BOM entry of its own.
+/// halves on the BOM (a line that names none is the first's; its main part is the whole connector's), `main` whether its
+/// main part is a BOM entry of its own.
 pub(crate) fn repeats(d: &Device, halves: &[Side], main: bool) -> Vec<Repeat> {
     if d.accessories.is_empty() {
         return Vec::new();
@@ -194,7 +194,7 @@ fn line_of(d: &Device, n: u8) -> Option<&PartLine> {
 /// [`repeats`] of device `c`, read from the document.
 fn repeats_of(doc: &Document, c: DeviceId) -> Vec<Repeat> {
     let Some(d) = doc.devices().get(&c) else { return Vec::new() };
-    let halves: Vec<Side> = crate::connectors::half_rows(doc, c, &mut crate::locations::BoxCache::default()).iter().map(|h| h.side).collect();
+    let halves: Vec<Side> = crate::connectors::bom_halves(doc, c, &mut crate::locations::BoxCache::default()).iter().map(|h| h.side).collect();
     repeats(d, &halves, main_is_an_entry(doc, c, d))
 }
 
