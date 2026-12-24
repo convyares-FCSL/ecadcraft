@@ -56,8 +56,8 @@ fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> 
         Subject::Aid(a) => a.into(),
         _ => return Vec::new(),
     };
-    match r.form {
-        Form::Drawn => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
+    match &r.form {
+        Form::Drawn | Form::Slash { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
         Form::Symbol => {
             let Some(ItemKind::Symbol(inst)) = r.items.first().and_then(|i| doc.items.get(i)).map(|i| &i.kind) else {
                 return Vec::new();

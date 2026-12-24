@@ -184,10 +184,12 @@ pub struct CableRowIds {
     pub from_devices: Vec<String>,
     /// The devices and strips at its To end.
     pub to_devices: Vec<String>,
+    /// Its slashes in book order, each with the cores it shows.
+    pub slashes: Vec<crate::cables::slash::SlashCores>,
 }
 
 /// The ids of each `cablelist` row (the cables not drawn too when `include`).
-pub(crate) fn cable_ids(o: &ReportModels, include: bool) -> Vec<CableRowIds> {
+pub(crate) fn cable_ids(doc: &ecad_model::Document, o: &ReportModels, include: bool) -> Vec<CableRowIds> {
     o.cables()
         .iter()
         .filter(|r| include || r.drawn)
@@ -199,6 +201,7 @@ pub(crate) fn cable_ids(o: &ReportModels, include: bool) -> Vec<CableRowIds> {
             spare: r.count.offer.is_some().then(|| r.count.spare.clone()),
             from_devices: r.from_devices.clone(),
             to_devices: r.to_devices.clone(),
+            slashes: crate::cables::slash::slashes(doc, r.cable),
         })
         .collect()
 }
@@ -474,7 +477,7 @@ impl Generic for Cablelist {
         let include = p.include_not_drawn.unwrap_or(true);
         let o = cx.derived.reports(cx.doc);
         let t = o.cable_table_with(include);
-        let ids = cable_ids(o, include);
+        let ids = cable_ids(cx.doc, o, include);
         report_result(&t, &o.cable_columns(include), ids, pg, "cable")
     }
 }

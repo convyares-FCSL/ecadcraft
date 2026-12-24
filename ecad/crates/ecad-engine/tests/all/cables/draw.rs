@@ -1032,7 +1032,7 @@ fn store_core_raw(h: &mut H, cable: CableId, index: usize, core: Option<&str>) {
     let before = h.doc().cables()[&cable].clone();
     let mut after = before.clone();
     let m = &mut after.cores[index];
-    *m = Core { position: m.position, ..Core::unplaced(core.and_then(|c| ecad_model::CoreLabel::new(c).ok())) };
+    *m = Core { id: m.id, position: m.position, ..Core::unplaced(core.and_then(|c| ecad_model::CoreLabel::new(c).ok())) };
     let ops: Vec<Op> = Op::modify_cable(cable, &before, after).into_iter().collect();
     if ops.is_empty() {
         return;

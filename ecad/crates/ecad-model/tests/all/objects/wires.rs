@@ -460,9 +460,9 @@ fn a_core_must_sit_on_something_that_exists_and_once() {
     assert!(refused.is_err(), "a ModifyCable onto a route that does not exist is refused");
     l.undo(Author::User).unwrap();
     // Unplaced cores are allowed, any number of them.
-    let unplaced = Core { position: CorePosition::Unplaced, ..ecad_model::Core::unplaced(None) };
-    l.commit(Author::User, "spare", vec![Op::CreateCable { id: k, cable: Cable { cores: vec![unplaced.clone(), unplaced], ..Cable::default() } }])
-        .unwrap();
+    let unplaced = ecad_model::Core::unplaced(None);
+    let other = Core { id: ids.fresh(), ..unplaced.clone() };
+    l.commit(Author::User, "spare", vec![Op::CreateCable { id: k, cable: Cable { cores: vec![unplaced, other], ..Cable::default() } }]).unwrap();
     assert_eq!(core_of(&l, k), vec![CorePosition::Unplaced, CorePosition::Unplaced]);
 }
 
@@ -648,6 +648,7 @@ fn a_cores_purpose_is_kept_apart_from_its_position() {
     let loose = route(p, &[(0.0, 0.0), (5.0, 0.0)], RouteEnd::Point(a), RouteEnd::Free);
     let other = route(p, &[(0.0, 9.0), (5.0, 9.0)], RouteEnd::Free, RouteEnd::Free);
     let spare = Core {
+        id: ids.fresh(),
         label: None,
         colours: Colours::parse("BU"),
         purpose: Purpose::Spare,
@@ -681,12 +682,14 @@ fn a_cores_purpose_is_kept_apart_from_its_position() {
     assert_eq!(l.document().cables().get(&k).unwrap().cores.len(), 2, "one undo brings both back");
     // Strict reads: a purpose word ECAD does not know, or a label with spaces at its ends, is refused.
     for (bad, why) in [
-        (r#"{"label":null,"colours":null,"purpose":"unused","position":"unplaced"}"#, "purpose"),
-        (r#"{"label":" 1","colours":null,"purpose":"spare","position":"unplaced"}"#, "label"),
+        (r#"{"id":"000000000000000000000000000000c1","label":null,"colours":null,"purpose":"unused","position":"unplaced"}"#, "purpose"),
+        (r#"{"id":"000000000000000000000000000000c1","label":" 1","colours":null,"purpose":"spare","position":"unplaced"}"#, "label"),
     ] {
         assert!(serde_json::from_str::<Core>(bad).is_err(), "{why}: {bad}");
     }
-    let good: Core = serde_json::from_str(r#"{"label":"PE","colours":"GN/YE","purpose":"spare","position":"unplaced"}"#).unwrap();
+    let good: Core =
+        serde_json::from_str(r#"{"id":"000000000000000000000000000000c1","label":"PE","colours":"GN/YE","purpose":"spare","position":"unplaced"}"#)
+            .unwrap();
     assert_eq!(good.label, CoreLabel::new("PE").ok());
     assert!(good.is_spare());
 }

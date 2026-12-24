@@ -121,6 +121,8 @@ typed_id!(/// A wire.
     WireId, "cnd");
 typed_id!(/// A cable.
     CableId, "cbl");
+typed_id!(/// A cable's core: its own in its cable, kept while it moves from line to line.
+    CoreId, "cor");
 typed_id!(/// A route: a line drawn on a page.
     RouteId, "rte");
 typed_id!(/// A drawing aid: a continuation or a location box.

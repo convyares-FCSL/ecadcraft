@@ -1484,14 +1484,14 @@ pub fn strip_connection_point_at(doc: &Document, page: PageId, at: Pt) -> Option
         let placement = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl);
         let shown = crate::devices::merge::shown_connection_points(doc, c, r);
         let edge = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some());
-        if let (Form::Symbol, Some(pl)) = (r.form, placement)
+        if let (Form::Symbol, Some(pl)) = (&r.form, placement)
             && pl.origin.near(at, ON_WIRE)
             && let Some((t, _)) = shown.iter().find(|(t, _)| edge(t))
         {
             return Some(*t);
         }
         shown.into_iter().find_map(|(t, p)| {
-            let p = match (r.form, placement) {
+            let p = match (&r.form, placement) {
                 (Form::Symbol, Some(pl)) => pl.apply(p),
                 _ => p,
             };

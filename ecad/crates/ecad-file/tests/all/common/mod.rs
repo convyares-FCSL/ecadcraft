@@ -259,13 +259,17 @@ pub(crate) fn fixture() -> Fixture {
     // With it, a screened cable with a drain core.
     let screened: CableId = f.ids.fresh();
     let drain = Core { purpose: ecad_model::Purpose::Drain, ..Core::unplaced(ecad_model::CoreLabel::new("SLD").ok()) };
+    // A slash across the wire, with the core it shows.
+    let core = Core::on_wire(w, ecad_model::CoreLabel::new("1").ok());
+    let shows = Form::Slash { cores: [core.id].into() };
+    let (slash, slash_rep): (ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh());
     f.commit(
         "Cable",
         vec![
             Op::CreateCable {
                 id: cable,
                 cable: Cable {
-                    cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())],
+                    cores: vec![core],
                     from_end: Some(f.c1),
                     // Drawn as text: a typed field.
                     form: Some(ecad_model::CableForm::Text),
@@ -299,6 +303,27 @@ pub(crate) fn fixture() -> Fixture {
                         },
                     }),
                     ..Cable::default()
+                },
+            },
+            Op::AddItem {
+                id: slash,
+                item: Item {
+                    page,
+                    style: style(layer),
+                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) }),
+                },
+            },
+            Op::LinkRepresentation {
+                id: slash_rep,
+                rep: Representation {
+                    texts: Default::default(),
+                    description: None,
+                    subject: Subject::Cable(cable),
+                    page,
+                    form: shows,
+                    role: ecad_model::Role::Slash,
+                    items: vec![slash],
+                    connection_points: Default::default(),
                 },
             },
         ],

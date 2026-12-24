@@ -1,8 +1,8 @@
 //! What a cable slash crosses, and the words used about cables.
 //!
 //! One function, [`crossings`], decides which conductors a straight slash takes. The JSON form of
-//! `cableslash`, its interactive preview and the crossing dots drawn over the page all use it, so
-//! what is previewed is what is committed.
+//! `cableslash` and its interactive preview both use it, so what is previewed is what is committed. The slash then
+//! remembers the cores it took; [`ShownSlash`] is how it is drawn from them.
 //!
 //! # Semantics
 //! Only routes on the given page are tested (through the page's route index):
@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RouteId, Subject, WireId};
+use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteId, Subject, WireId};
 
 /// Most wires one cable may hold (input-derived sizes are capped, never trusted).
 pub const MAX_CABLE_MEMBERS: usize = 10_000;
@@ -289,37 +289,184 @@ pub fn slashes_of(doc: &Document, page: PageId, cable: CableId) -> Vec<(ItemId, 
         .collect()
 }
 
-/// Where each slash of every cable on `page` crosses one of that cable's own members:
-/// one point per member and slash, by the rules above, from the current geometry. A member
-/// moved away from its slash gets none. Only the slashes `shown` accepts (by slash item): a slash
-/// that is not drawn, because its cable is shown as a fan, has no dots.
-pub fn member_crossing_points_where(doc: &Document, page: PageId, tol: f64, shown: impl Fn(ItemId) -> bool) -> Vec<Pt> {
+/// How far a slash drawn on to a core it shows goes past it, in millimetres on paper.
+const REACH_PAST: f64 = 2.0;
+/// The furthest a slash is drawn on to reach a core, in drawing units (longer than any sheet).
+const MAX_REACH: f64 = 10_000.0;
+
+/// A cable's slash as its page draws it.
+///
+/// # Semantics
+/// It shows the cores its record names ([`ecad_model::Form::Slash`]) and no other: a core of the cable whose line it
+/// happens to cross gets no dot and no label. A named core whose line has moved off the slash is still shown: the slash
+/// is drawn on in its own direction to that line ([`ShownSlash::reach`]). One whose line it cannot meet so is `missed`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShownSlash {
+    pub item: ItemId,
+    /// Its two ends as drawn, with what it is drawn on by.
+    pub from: Pt,
+    pub to: Pt,
+    /// Where it meets each core it shows, with the direction of the core's line there, in the cable's core order.
+    pub crossings: Vec<(CorePosition, Pt, Pt)>,
+    /// The lengths drawn on past its own line.
+    pub reach: Vec<(Pt, Pt)>,
+    /// The cores it names whose lines it does not meet.
+    pub missed: Vec<ecad_model::CoreId>,
+}
+
+/// The slashes the representation `r` of cable `c` draws (one for a slash, none for anything else), the lines
+/// on the page that carry a core being `prims`.
+pub(crate) fn shown_slashes<'p>(
+    doc: &Document, c: &ecad_model::Cable, r: &ecad_model::Representation, prims: impl Fn(&ecad_model::Core) -> Vec<&'p Primitive>, tol: f64,
+) -> Vec<ShownSlash> {
     let tol = usable(tol);
-    let routes = routes(doc, page);
-    let by_conductor = prims_by_position(doc, &routes);
+    let Some(shows) = r.form.slash() else { return Vec::new() };
     let mut out = Vec::new();
-    for (k, cable) in doc.cables() {
-        for (item, from, to) in slashes_of(doc, page, *k) {
-            if !shown(item) || !(from.is_finite() && to.is_finite()) || from.near(to, tol) {
-                continue;
-            }
-            for m in &cable.cores {
+    for item in &r.items {
+        let Some(ItemKind::Primitive(Primitive::Line { a, b })) = doc.items().get(item).map(|x| &x.kind) else { continue };
+        let (a, b, len) = (*a, *b, a.dist(*b));
+        if !(len.is_finite() && len > tol) {
+            continue;
+        }
+        let on = |t: f64| Pt::new(a.x + (b.x - a.x) * t / len, a.y + (b.y - a.y) * t / len);
+        // How far it is drawn, measured from `a` along it.
+        let (mut lo, mut hi) = (0.0_f64, len);
+        let past = REACH_PAST * crate::cables::marks::scale(doc);
+        let mut slash = ShownSlash { item: *item, from: a, to: b, crossings: Vec::new(), reach: Vec::new(), missed: Vec::new() };
+        for m in c.cores.iter().filter(|m| shows.contains(&m.id)) {
+            let lines = &prims(m);
+            let meets = |from: Pt, to: Pt| {
                 let mut meets = Meets::default();
-                for prim in by_conductor.get(&m.position).into_iter().flatten() {
+                for prim in lines {
                     meet_route(&mut meets, prim, from, to, tol);
                 }
-                out.extend(meets.first.map(|(_, at)| at));
+                meets.first
+            };
+            let at = meets(a, b).map(|(_, at)| at).or_else(|| {
+                // Drawn on past either end: the nearer line.
+                let after = meets(b, on(len + MAX_REACH)).map(|(d, at)| (d, len + d, at));
+                let before = meets(a, on(-MAX_REACH)).map(|(d, at)| (d, -d, at));
+                let (_, t, at) = [after, before].into_iter().flatten().min_by(|x, y| x.0.total_cmp(&y.0))?;
+                (lo, hi) = if t > len { (lo, hi.max(t + past)) } else { (lo.min(t - past), hi) };
+                Some(at)
+            });
+            match at.and_then(|at| Some((at, direction_at(lines, at, tol)?))) {
+                Some((at, d)) => slash.crossings.push((m.position, at, d)),
+                None => slash.missed.push(m.id),
             }
         }
+        if lo < 0.0 {
+            slash.from = on(lo);
+            slash.reach.push((slash.from, a));
+        }
+        if hi > len {
+            slash.to = on(hi);
+            slash.reach.push((b, slash.to));
+        }
+        out.push(slash);
     }
     out
 }
 
-/// Where each slash of a cable crosses one of its own members (the
-/// [`member_crossing_points_where`] rules), with the member and the direction of its route segment there:
-/// one entry per member and slash, in slash order then member order, for the
-/// cable's `slashes` on the page and each member's route primitives there (`prims`), already
-/// gathered by the caller (one index per page).
+/// The direction of the segment of `prims` nearest to `at`.
+fn direction_at(prims: &[&Primitive], at: Pt, tol: f64) -> Option<Pt> {
+    prims
+        .iter()
+        .filter_map(|p| segments(p))
+        .flat_map(|(segs, _)| segs)
+        .filter(|(a, b)| !a.near(*b, tol))
+        .map(|(a, b)| (distance_to_segment(at, a, b), a, b))
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .map(|(_, a, b)| Pt::new(b.x - a.x, b.y - a.y))
+}
+
+/// The slashes of cable `cable` on `page` as drawn there, with their representations.
+pub fn shown_on(doc: &Document, page: PageId, cable: CableId, tol: f64) -> Vec<(RepresentationId, ShownSlash)> {
+    let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
+    if !doc.representations_of(Subject::Cable(cable)).any(|(_, r)| r.page == page && r.form.slash().is_some()) {
+        return Vec::new();
+    }
+    let idx = crate::cables::layout::PageIndex::new(doc, page);
+    idx.cable_reps(cable).iter().flat_map(|(id, r)| shown_slashes(doc, c, r, |m| idx.core_prims(doc, m), tol).into_iter().map(|s| (*id, s))).collect()
+}
+
+/// The primitive drawing route `r`.
+fn line_of(doc: &Document, r: RouteId) -> Option<&Primitive> {
+    match &crate::wires::routes::route_item(doc, r)?.2.kind {
+        ItemKind::Primitive(p) => Some(p),
+        ItemKind::Symbol(_) => None,
+    }
+}
+
+/// The cores slash `r` shows whose lines it does not meet, even drawn on ([`ShownSlash::missed`]).
+pub(crate) fn missed(doc: &Document, id: RepresentationId, r: &ecad_model::Representation, tol: f64) -> Vec<ecad_model::CoreId> {
+    let Subject::Cable(k) = r.subject else { return Vec::new() };
+    let Some(c) = doc.cables().get(&k) else { return Vec::new() };
+    // The lines at each wire's own ends settle nearly every slash without indexing the page.
+    let own = |m: &ecad_model::Core| -> Vec<&Primitive> {
+        let routes = match m.position {
+            CorePosition::Wire(w) => crate::wires::routes::routes_of_wire(doc, w),
+            CorePosition::Route { route, .. } => vec![route],
+            CorePosition::Unplaced => Vec::new(),
+        };
+        let on_page = routes.into_iter().filter(|x| doc.routes().get(x).is_some_and(|x| x.page == r.page));
+        on_page.filter_map(|x| line_of(doc, x)).collect()
+    };
+    let found = |s: Vec<ShownSlash>| -> Vec<ecad_model::CoreId> { s.into_iter().flat_map(|s| s.missed).collect() };
+    if found(shown_slashes(doc, c, r, own, tol)).is_empty() {
+        return Vec::new();
+    }
+    found(shown_on(doc, r.page, k, tol).into_iter().filter(|(x, _)| *x == id).map(|(_, s)| s).collect())
+}
+
+/// One slash of a cable: where it is, and the cores it shows.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct SlashCores {
+    /// The slash's representation.
+    pub representation: RepresentationId,
+    /// Its page.
+    pub page: PageId,
+    /// Its place, as a reference gives it (`2/D1`).
+    pub at: String,
+    /// The cores it shows, in the cable's order: each its label, else its place in the cable.
+    pub cores: Vec<String>,
+}
+
+/// The slashes of cable `k`, in book order, each with the cores it shows.
+pub fn slashes(doc: &Document, k: CableId) -> Vec<SlashCores> {
+    let Some(c) = doc.cables().get(&k) else { return Vec::new() };
+    let mut out: Vec<SlashCores> = Vec::new();
+    for (id, r) in doc.representations_of(Subject::Cable(k)) {
+        let Some(shows) = r.form.slash() else { continue };
+        let shown = c.cores.iter().enumerate().filter(|(_, m)| shows.contains(&m.id));
+        out.push(SlashCores {
+            representation: id,
+            page: r.page,
+            at: crate::cables::place_words(doc, r),
+            cores: shown.map(|(i, m)| m.label_str().map_or_else(|| (i + 1).to_string(), str::to_string)).collect(),
+        });
+    }
+    let page = |p: PageId| doc.page_order().iter().position(|x| *x == p).unwrap_or(usize::MAX);
+    out.sort_by(|a, b| page(a.page).cmp(&page(b.page)).then_with(|| crate::locations::natural_cmp(&a.at, &b.at)));
+    out
+}
+
+/// Where each slash of every cable on `page` meets the cores it shows ([`ShownSlash`]): one point per core and slash,
+/// from the current geometry. Only the slashes `shown` accepts (by slash item): a slash
+/// that is not drawn, because its cable is shown as a fan, has no dots.
+pub fn member_crossing_points_where(doc: &Document, page: PageId, tol: f64, shown: impl Fn(ItemId) -> bool) -> Vec<Pt> {
+    let idx = crate::cables::layout::PageIndex::new(doc, page);
+    idx.cables()
+        .filter_map(|(k, reps)| Some((doc.cables().get(&k)?, reps)))
+        .flat_map(|(c, reps)| reps.iter().flat_map(|(_, r)| shown_slashes(doc, c, r, |m| idx.core_prims(doc, m), tol)))
+        .filter(|s| shown(s.item))
+        .flat_map(|s| s.crossings.into_iter().map(|(_, at, _)| at))
+        .collect()
+}
+
+/// Where a line drawn across a cable's cores (each of `slashes`) crosses them, by the rules above, with the core and the
+/// direction of its line there: one entry per core and line, in line order then core order, for each core's line
+/// primitives on the page (`prims`), already gathered by the caller (one index per page).
 pub(crate) fn member_crossings_with<'p>(
     c: &ecad_model::Cable, slashes: &[(Pt, Pt)], prims: impl Fn(CorePosition) -> &'p [&'p Primitive], tol: f64,
 ) -> Vec<(CorePosition, Pt, Pt)> {
@@ -336,28 +483,9 @@ pub(crate) fn member_crossings_with<'p>(
                 meet_route(&mut meets, prim, from, to, tol);
             }
             let Some((_, at)) = meets.first else { continue };
-            // The segment the crossing lies on: the nearest one of the member's routes.
-            let nearest = prims
-                .iter()
-                .filter_map(|p| segments(p))
-                .flat_map(|(segs, _)| segs)
-                .filter(|(a, b)| !a.near(*b, tol))
-                .map(|(a, b)| (distance_to_segment(at, a, b), a, b))
-                .min_by(|x, y| x.0.total_cmp(&y.0));
-            if let Some((_, a, b)) = nearest {
-                out.push((m.position, at, Pt::new(b.x - a.x, b.y - a.y)));
+            if let Some(d) = direction_at(prims, at, tol) {
+                out.push((m.position, at, d));
             }
-        }
-    }
-    out
-}
-
-/// The route primitives on a page by where a core on them sits.
-fn prims_by_position<'d>(doc: &'d Document, routes: &BTreeMap<ItemId, (RouteId, CorePosition)>) -> BTreeMap<CorePosition, Vec<&'d Primitive>> {
-    let mut out: BTreeMap<CorePosition, Vec<&Primitive>> = BTreeMap::new();
-    for (i, (_, c)) in routes {
-        if let Some(ItemKind::Primitive(prim)) = doc.items().get(i).map(|x| &x.kind) {
-            out.entry(*c).or_default().push(prim);
         }
     }
     out

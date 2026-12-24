@@ -8,7 +8,7 @@
 //! IDs use the model's ID types, whose serialised form (32 hex digits) is itself part of this
 //! schema and fixed by the golden-file test.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model as m;
 use ecad_model::{
@@ -288,13 +288,17 @@ pub enum RouteEnd {
     Free,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Form {
     Drawn,
     Symbol,
     /// A footprint on a panel layout page: the model's strict placement.
     Footprint(m::PanelPlacement),
+    /// A cable's slash, and the cores it shows.
+    Slash {
+        cores: BTreeSet<m::CoreId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -354,6 +358,8 @@ pub struct Wire {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Core {
+    /// The core's own id in its cable: what a slash names it by.
+    pub id: m::CoreId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<m::CoreLabel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1329,10 +1335,11 @@ impl From<&m::Representation> for Representation {
                 m::Subject::Aid(c) => Subject::Aid(c),
             },
             page: r.page,
-            form: match r.form {
+            form: match &r.form {
                 m::Form::Drawn => Form::Drawn,
                 m::Form::Symbol => Form::Symbol,
-                m::Form::Footprint(p) => Form::Footprint(p),
+                m::Form::Footprint(p) => Form::Footprint(*p),
+                m::Form::Slash { cores } => Form::Slash { cores: cores.clone() },
             },
             role: r.role,
             items: r.items.clone(),
@@ -1403,6 +1410,7 @@ impl From<Route> for m::Route {
 impl From<&m::Core> for Core {
     fn from(c: &m::Core) -> Self {
         Core {
+            id: c.id,
             label: c.label.clone(),
             colours: c.colours.clone(),
             purpose: c.purpose.into(),
@@ -1754,6 +1762,7 @@ impl From<Representation> for m::Representation {
                 Form::Drawn => m::Form::Drawn,
                 Form::Symbol => m::Form::Symbol,
                 Form::Footprint(p) => m::Form::Footprint(p),
+                Form::Slash { cores } => m::Form::Slash { cores },
             },
             role: r.role,
             items: r.items,
@@ -1790,6 +1799,7 @@ impl From<Wire> for m::Wire {
 impl From<Core> for m::Core {
     fn from(c: Core) -> Self {
         m::Core {
+            id: c.id,
             label: c.label,
             colours: c.colours,
             purpose: c.purpose.into(),
