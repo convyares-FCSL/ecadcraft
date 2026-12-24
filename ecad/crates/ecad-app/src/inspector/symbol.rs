@@ -267,7 +267,16 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         if !d.points.is_empty() {
             let insp = &mut *cx.insp;
             let writable = cx.writable;
+            let polarity =
+                section.and_then(|s| s.rows.iter().find(|r| r.key == ecad_electrical::devices::polarity::HAS_POLARITY_KEY).map(|r| (s, r)));
+            let sh = &mut *cx.sh;
             w::section(ui, &mut folded, full, "points", tr!("library.details.connection_points"), &d.points.len().to_string(), true, |ui| {
+                if let Some((s, row)) = polarity
+                    && let Some(value) = crate::inspector::points::polarity_switch(ui, row, sh.writable && row.editable)
+                    && let Some(t) = &s.target
+                {
+                    sh.edits.push((t.clone(), row.key.clone(), value.map(String::from)));
+                }
                 insp.show_points(ui, &d, writable, out);
             });
         }

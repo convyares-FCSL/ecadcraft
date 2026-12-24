@@ -1,5 +1,5 @@
 //! A DC device connected the wrong way round (docs/user/checks.md, "Wiring that can't work"), drawn on a new page of the
-//! demo: which point is + and which is - is what the points say, from their symbol or set by hand.
+//! demo: which point is + and which is - is the symbol's, and whether the device minds is its **Has polarity**.
 
 use ecad_electrical::checks::Kind;
 use serde_json::json;
@@ -30,9 +30,13 @@ fn a_sensor_with_its_supply_reversed_is_one_error_and_the_right_way_round_says_n
     assert!(rows.len() == 1 && rows[0].contains("-B92: 1 is a + point") && rows[0].contains("on 0V"), "its - has no wire: {rows:?}");
 }
 
-/// A coil says nothing until one of its points is given a pole, and nothing again once that is cleared.
+fn has_polarity(d: &mut Drawn, tag: &str, value: &str) {
+    d.run("setprop", json!({"device": tag, "key": "has_polarity", "value": value}));
+}
+
+/// A plain coil works either way round, so only one said to have a polarity is reported.
 #[test]
-fn a_device_with_no_polarity_says_nothing_until_it_is_given_one() {
+fn a_reversed_coil_says_nothing_until_it_has_a_polarity() {
     let mut d = Drawn::new("reversed-coil");
     d.place("coil", "K91", [100.0, 200.0]);
     for (y, end, potential) in [(230.0, 205.0, "0V"), (170.0, 195.0, "24V")] {
@@ -40,10 +44,37 @@ fn a_device_with_no_polarity_says_nothing_until_it_is_given_one() {
         d.live(&[[100.0, y], [100.0, end]], potential);
     }
     assert!(d.rows(Kind::Reversed).is_empty());
-    d.run("pointrole", json!({"device": "-K91", "point": "A2", "polarity": "minus"}));
+    has_polarity(&mut d, "-K91", "yes");
     let rows = d.rows(Kind::Reversed);
-    assert!(rows.len() == 1 && rows[0].contains("A2 is a - point") && rows[0].contains("24V"), "{rows:?}");
-    d.run("pointrole", json!({"device": "-K91", "point": "A2", "polarity": "none"}));
+    assert!(rows.len() == 1 && rows[0].contains("A1 (+) is on 0V and A2 (-) is on 24V"), "{rows:?}");
+    d.run("u", json!({}));
+    assert!(d.rows(Kind::Reversed).is_empty(), "one undo step");
+}
+
+/// The device's own answer is over its symbol's, either way, until it is given back.
+#[test]
+fn a_devices_own_has_polarity_wins_over_its_symbols() {
+    let mut d = Drawn::new("reversed-own");
+    sensor(&mut d, "B91", 100.0, "0V", "24V");
+    for (value, rows) in [("no", 0), ("yes", 1), ("no", 0), ("as_symbol", 1)] {
+        has_polarity(&mut d, "-B91", value);
+        assert_eq!(d.rows(Kind::Reversed).len(), rows, "{value}");
+    }
+}
+
+/// A coil may be switched on either side of it.
+#[test]
+fn a_coil_switched_on_its_minus_side_is_not_reversed() {
+    let mut d = Drawn::new("reversed-low-side");
+    d.place("coil", "K91", [100.0, 200.0]);
+    has_polarity(&mut d, "-K91", "yes");
+    d.place("no", "S91", [100.0, 170.0]);
+    for y in [230.0, 140.0] {
+        d.place("terminal_block", "X91", [100.0, y]);
+    }
+    d.live(&[[100.0, 230.0], [100.0, 205.0]], "24V");
+    d.wire(&[[100.0, 195.0], [100.0, 175.0]]);
+    d.live(&[[100.0, 165.0], [100.0, 140.0]], "0V");
     assert!(d.rows(Kind::Reversed).is_empty());
 }
 

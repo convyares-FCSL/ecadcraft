@@ -1385,18 +1385,18 @@ fn hostile_input_never_panics() {
 #[test]
 fn old_starters_keep_their_content_hash() {
     const PINNED: &[(&str, &str)] = &[
-        ("coil", "5ba65deb8035eb52f274bbd45fe5c7a7df8400197a2fa501a33caceae0f6c973"),
+        ("coil", "3feb5c0e926b8c054e8a10e45bbc422bbdad023b6b79b4e214a2e31b4cc3ca03"),
         ("no", "9f3afa690b6aa667b36eaf209f13467a6eac97fa5b848305993fcf48f02d0022"),
         ("nc", "8b9835845f2c3e9df1ac77d8597592a9df6756d16a01585bb5ed957f9f9a6a73"),
         ("power3", "dfcc731a0b3de1df9d163fff1c1e5a0523cf04d13f5ec5c63c2639b165a4a8b2"),
         ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
         ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
         ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
-        ("psu", "778f86ebcf423d815c704a31a63219a9f6bcb043e6c32e5a15fcc71aa1acee93"),
+        ("psu", "9090cb5961baf543ac2b221e7ca595d78c8712f347ebf4fc6d719bccfef3ebed"),
         ("pbno", "64bca5481c21a0cbf715097b4ad29b33b4813e0f6c4c9e559442c7b092fa56ea"),
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
-        ("lamp", "c6aeb045a7b01cefc90859cf9840429bff4354bb89a34fd15a5270d36aa80703"),
+        ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
         ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
         ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),

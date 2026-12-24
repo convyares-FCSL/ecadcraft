@@ -514,7 +514,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                 if nd.accepts != td.accepts && t.and_then(|t| doc.connection_points().get(&t)).is_some_and(|x| x.accepts == td.accepts) {
                     changes.push(format!("{k} takes {}", crate::cables::slash::wires(nd.accepts.get())));
                 }
-                if nd.polarity != td.polarity && t.and_then(|t| doc.connection_points().get(&t)).is_some_and(|x| x.polarity == td.polarity) {
+                if nd.polarity != td.polarity && t.is_some() {
                     changes.push(match nd.polarity {
                         Some(p) => format!("{k} is a {} point", p.sign()),
                         None => format!("{k} is neither + nor -"),
@@ -559,6 +559,11 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     }
     if old.texts != new.texts {
         changes.push("text slots move".into());
+    }
+    match (old.defaults.has_polarity, new.defaults.has_polarity) {
+        (false, true) => changes.push("has a polarity".into()),
+        (true, false) => changes.push("has no polarity".into()),
+        (true, true) | (false, false) => {}
     }
     let builtin = !symbols::project::is_project_symbol(old);
     Some(Row { rep: rid, item, page: r.page, component: c, tag: crate::devices::tags::tag_words(doc, c), from: old_id, changes, clash, builtin })
@@ -618,10 +623,10 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     cps.remove(&t);
                 }
                 Some(nd) => {
-                    // A label, a number of wires or a polarity set on the device itself stays.
+                    // A label or a number of wires set on the device itself stays; which is + and - is the symbol's.
                     let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
                     let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
-                    let polarity = if term.polarity == td.polarity { nd.polarity } else { term.polarity };
+                    let polarity = nd.polarity;
                     if (*label != term.label || accepts != term.accepts || polarity != term.polarity) && rewritten.insert(t) {
                         let after = ConnectionPoint { label: label.clone(), accepts, polarity, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });

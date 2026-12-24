@@ -59,6 +59,11 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<crate::objects::symbol_link::SymbolLink>,
+    /// Whether it works one way round only, when a person has said so for this device: over its symbol's own
+    /// ([`SymbolDefaults::has_polarity`](crate::SymbolDefaults)). Left out while it is as its symbol says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = has_polarity_shown)]
+    pub has_polarity: Option<bool>,
     /// Its rating note: text that did not read as its group's typed rating.
     #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,
@@ -79,6 +84,11 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "crate::objects::panel::Datasheet::is_empty")]
     #[merge(nested = "datasheet.")]
     pub datasheet: Box<crate::objects::panel::Datasheet>,
+}
+
+/// A device's own polarity setting in words, as a merge shows it.
+fn has_polarity_shown(v: &Option<bool>, _: &[&crate::Document]) -> String {
+    v.map_or("as its symbol", crate::naming::words::flag_word).to_string()
 }
 
 impl Device {

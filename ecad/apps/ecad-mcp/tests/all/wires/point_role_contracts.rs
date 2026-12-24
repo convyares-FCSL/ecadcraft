@@ -52,12 +52,8 @@ fn a_power_supply_starts_with_its_marking_and_pointrole_changes_one_undoably() {
     c.exec("undo", json!({"count": 1}));
     assert!(roles(&c.doc(), &g).contains(&(mains.clone(), Some(PointRole::Supply))), "one undo restores the supply side");
 
-    // Setting the polarity leaves the role as it is; `none` clears it; neither is refused.
-    c.exec("pointrole", json!({"device": g, "point": mains, "polarity": "minus"}));
-    assert!(roles(&c.doc(), &g).contains(&(mains.clone(), Some(PointRole::Supply))));
-    let m = c.refused("execute", json!({"command": "pointrole", "params": {"device": g, "point": mains}}));
-    assert!(m.contains("polarity"), "{m}");
-    c.exec("pointrole", json!({"device": g, "point": mains, "role": "none"}));
+    // Left out, the role is cleared.
+    c.exec("pointrole", json!({"device": g, "point": mains}));
     assert!(roles(&c.doc(), &g).contains(&(mains, None)));
 }
 

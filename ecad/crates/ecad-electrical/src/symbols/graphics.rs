@@ -822,7 +822,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
     let plus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Plus), ..t(k, x, y) };
     let minus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Minus), ..t(k, x, y) };
     match key {
-        K::Coil => vec![t("A1", 0.0, 10.0), t("A2", 0.0, -10.0)],
+        K::Coil => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
         K::No | K::Pbno | K::Sel | K::Floatno | K::Rollerno | K::Interlockno => vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)],
         K::Nc | K::Pbnc | K::Floatnc | K::Rollernc | K::Interlocknc => vec![t("11", 0.0, 10.0), t("12", 0.0, -10.0)],
         K::Power3 => vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)],
@@ -834,7 +834,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Psu => {
             vec![t("L", -10.0, 15.0), t("N", 0.0, 15.0), t("PE", 10.0, 15.0), plus("+", -5.0, -15.0), minus("-", 5.0, -15.0)]
         }
-        K::Lamp => vec![t("X1", 0.0, 10.0), t("X2", 0.0, -10.0)],
+        K::Lamp => vec![plus("X1", 0.0, 10.0), minus("X2", 0.0, -10.0)],
         K::Motor3 => vec![t("U1", -10.0, 15.0), t("V1", 0.0, 15.0), t("W1", 10.0, 15.0), t("PE", 20.0, 15.0)],
         K::Motor1 => vec![t("U1", -5.0, 15.0), t("U2", 5.0, 15.0), t("PE", 20.0, 15.0)],
         K::Trafo => vec![t("1U1", -5.0, 15.0), t("1U2", 5.0, 15.0), t("2U1", -5.0, -15.0), t("2U2", 5.0, -15.0)],
@@ -888,8 +888,8 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Ssrout | K::FuseTerminalBlock | K::Heater => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
         // ---- Sensors: IEC 60947-5-2's numbers (1 supply +, 3 supply −, 4 output).
         K::Prox3 => vec![plus("1", -5.0, 10.0), minus("3", -5.0, -10.0), t("4", 5.0, -10.0)],
-        K::Valve => vec![t("A1", 0.0, 10.0), t("A2", 0.0, -10.0)],
-        K::Valve2 => vec![t("A1", -10.0, 10.0), t("A2", -10.0, -10.0), t("B1", 10.0, 10.0), t("B2", 10.0, -10.0)],
+        K::Valve => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
+        K::Valve2 => vec![plus("A1", -10.0, 10.0), minus("A2", -10.0, -10.0), plus("B1", 10.0, 10.0), minus("B2", 10.0, -10.0)],
         // The signs of a signal, not of a supply.
         K::Tc => vec![t("+", -5.0, 10.0), t("-", 5.0, 10.0)],
         // ---- PLC card bodies.

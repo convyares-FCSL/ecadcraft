@@ -739,7 +739,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | CHK-5 | Loads worked out from the devices, electronic protection channels, PoE and IO-Link counted as supplies, and a guided rating prompt | Not built | Design |
 | CHK-13 | Checks names each net whose wires were saved with two numbers, so a wire already printed with the other one is found | The net shows one of them and nothing says so | Use |
 | CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
-| CHK-15 | A potential can be a negative line (-24V), so a supply that gives one is not reported as reversed | Reported; ignore the row | Review |
+| CHK-15 | A potential can be a negative line (-24V), so a supply that gives one is not reported as reversed | Reported; ignore the row, or switch **Has polarity** off on the supply | Review |
 
 **Wires and cables**
 

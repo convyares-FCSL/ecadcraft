@@ -1,6 +1,6 @@
 //! The Symbol level's Connection points on the demo project (docs/user/wires.md, "How many wires a point takes";
-//! docs/user/power.md): how many wires each point takes, whether it is the + or
-//! the - of a DC device and which side of a power supply it is on, set there.
+//! docs/user/power.md): how many wires each point takes and which side of a power supply it is on, and
+//! whether the device has a polarity, set there.
 
 use ecad_app::inspector;
 use ecad_app::shell::cards::Card;
@@ -139,21 +139,22 @@ fn a_supplys_point_is_put_on_its_other_side_in_properties() {
     assert!(h.query_by_id(&format!("{POINTS}.A1.wires")).is_some() && h.query_by_id(&format!("{POINTS}.A1.side")).is_none());
 }
 
-/// Any device's point can be made the + or the - of a DC device; a supply's outputs come with theirs from the symbol.
+/// A device has the polarity its symbol says until a person switches it; the signs beside the points are to read.
 #[test]
-fn a_points_polarity_is_picked_in_properties() {
-    let (_tmp, mut h, _) = demo("point-polarity");
+fn has_polarity_is_switched_in_properties() {
+    use eframe::egui::accesskit::Toggled;
+    use inspector::points::{AS_SYMBOL, HAS_POLARITY};
+    let (_tmp, mut h, _) = demo("has-polarity");
+    let on = |h: &H| h.get_by_id(HAS_POLARITY).accesskit_node().toggled() == Some(Toggled::True);
     points_of(&mut h, "-G01", "+");
-    assert_eq!(shown(&h, &format!("{POINTS}.+.polarity")), "+");
+    assert!(on(&h), "a supply works one way round");
     let c = points_of(&mut h, "-K01", "A1");
-    let list = format!("{POINTS}.A1.polarity");
-    let was = point(&mut h, c, "A1").1;
-    assert_eq!((was.polarity, shown(&h, &list).as_str()), (None, "None"), "a coil's symbol has none");
+    assert!(!on(&h), "a plain coil works either way");
     let before = head(&mut h);
-    h.get_by_id(&list).click();
-    h.run_steps(3);
-    h.get_by_label("+").click();
-    h.run_steps(4);
-    assert_eq!(point(&mut h, c, "A1").1, ConnectionPoint { polarity: Some(Polarity::Plus), ..was }, "nothing else about it changes");
-    assert_eq!((head(&mut h), shown(&h, &list).as_str()), (before + 1, "+"));
+    for (press, own, shows) in [(HAS_POLARITY, Some(true), true), (AS_SYMBOL, None, false)] {
+        h.get_by_id(press).click();
+        h.run_steps(4);
+        assert_eq!((doc(&mut h).devices().get(&c).unwrap().has_polarity, on(&h)), (own, shows));
+    }
+    assert_eq!(head(&mut h), before + 2, "one step each");
 }

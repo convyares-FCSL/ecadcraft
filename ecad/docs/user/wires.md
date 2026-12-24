@@ -52,15 +52,18 @@ Checks: **Connection point has more wires than it accepts**.
 
 ### Which points are + and -
 
-A DC device's connection points can be set as + or -, so that Checks catches a supply connected the wrong way round:
-**DC device connected the wrong way round**. These built-in symbols come with it: a power supply's outputs, the
-PNP proximity switch's 1 and 3, the solid-state relay's input, a fuse bank's `L+` and `M`, and the supply points of PLC
-nodes, slots and IO-Link ports. A coil, valve or lamp has none, as its symbol does not say.
+Some devices work one way round only: a power supply, a sensor, a coil with a diode or an LED. Two things say so:
 
-Set one device's point in **Properties ▸ Symbol ▸ Connection points**, under **Polarity** (**+**, **-** or **None**), or
-type `pointrole {"device": "-K01", "point": "A1", "polarity": "plus"}` (`minus`, or `none` to clear it). For a symbol of
-your own, set it beside the point in the [symbol builder](library.md): every new copy has it, and copies already placed
-take it when you update them, unless theirs was set by hand.
+- **Which point is + and which is -** belongs to the symbol. Set it beside each point in the
+  [symbol builder](library.md#draw-a-new-symbol); Properties shows the sign beside the point's name: `A1 (+)`.
+- **Has polarity** says whether it matters. The symbol has it, switched on in the symbol builder, and a device may
+  say otherwise for itself: switch **Has polarity** in **Properties ▸ Symbol ▸ Connection points**; **Use the symbol's**
+  goes back. Typed: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
+
+Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
+round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank and the supply points of
+PLC nodes, slots and IO-Link ports have a polarity. The coil, the solenoid valves and the lamp have their signs (`A1` and `X1`
++, `A2` and `X2` -) but no polarity, as a plain one works either way round: switch it on for one with a diode or an LED.
 
 ## How a new wire runs
 

@@ -26,7 +26,8 @@ pub fn is_builtin_coil(d: &Definition, coil: &Definition) -> bool {
 }
 
 /// The built-in definition `place` uses without a symbol, saved as **Two-point coil**: 5 × 10,
-/// connection points A1 (top) and A2 (bottom). Its origin is [`BUILTIN_COIL`] in [`BUILTIN_LIBRARY`] with its
+/// connection points A1 (+, top) and A2 (-, bottom), with no polarity as a plain coil works either way round.
+/// Its origin is [`BUILTIN_COIL`] in [`BUILTIN_LIBRARY`] with its
 /// content hash; `place` finds it again by that origin ([`is_builtin_coil`]).
 ///
 /// # Errors
@@ -45,14 +46,14 @@ pub fn builtin_coil() -> Result<Definition, CmdError> {
                 label: Some(ecad_model::text!(ecad_model::PointLabel, "A1")),
                 at: Pt::new(0.0, 5.0),
                 accepts: Default::default(),
-                polarity: None,
+                polarity: Some(ecad_model::Polarity::Plus),
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
                 label: Some(ecad_model::text!(ecad_model::PointLabel, "A2")),
                 at: Pt::new(0.0, -5.0),
                 accepts: Default::default(),
-                polarity: None,
+                polarity: Some(ecad_model::Polarity::Minus),
             },
         ],
         ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Two-point coil"))

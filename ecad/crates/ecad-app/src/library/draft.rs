@@ -91,6 +91,9 @@ pub struct Draft {
     pub rating: String,
     /// `join: part` (a part of a named device) instead of a device of its own.
     pub part: bool,
+    /// A device of it works one way round only: Checks reports one whose + and - are swapped.
+    #[serde(default)]
+    pub has_polarity: bool,
     /// A new symbol drawn from a built-in (hex definition ID): `symbolnew {from}`, so the copy
     /// records `derived_from`.
     #[serde(default)]
@@ -101,6 +104,8 @@ pub struct Draft {
     /// The details as opened (name, key, prefix, description, rating, part).
     start_details: [String; 5],
     start_part: bool,
+    #[serde(default)]
+    start_has_polarity: bool,
     #[serde(skip)]
     undo: Vec<Shape>,
     #[serde(skip)]
@@ -163,6 +168,7 @@ impl Draft {
             description: get(ecad_model::SymbolDefault::Description),
             rating: get(ecad_model::SymbolDefault::Rating),
             part: c.defaults.join == Some(ecad_model::Join::Part),
+            has_polarity: c.defaults.has_polarity,
             shape: Shape { graphics: c.graphics.clone(), points: c.points.clone(), slots: c.slots.clone(), offers: Vec::new() },
             ..Draft::default()
         };
@@ -190,6 +196,7 @@ impl Draft {
         self.start = self.shape.clone();
         self.start_details = self.details();
         self.start_part = self.part;
+        self.start_has_polarity = self.has_polarity;
     }
 
     fn details(&self) -> [String; 5] {
@@ -198,7 +205,10 @@ impl Draft {
 
     /// Whether it changed since it was opened (Cancel asks first only then).
     pub fn changed(&self) -> bool {
-        self.shape != self.start || self.details() != self.start_details || self.part != self.start_part
+        self.shape != self.start
+            || self.details() != self.start_details
+            || self.part != self.start_part
+            || self.has_polarity != self.start_has_polarity
     }
 
     /// The name it is shown by: its name, else "New symbol".
@@ -546,6 +556,9 @@ impl Draft {
             }
         }
         d.insert("join".to_string(), if self.part { "part" } else { "device" }.to_string());
+        if self.has_polarity {
+            d.insert(ecad_model::SymbolDefault::HasPolarity.word().to_string(), ecad_model::naming::words::flag_word(true).to_string());
+        }
         d
     }
 

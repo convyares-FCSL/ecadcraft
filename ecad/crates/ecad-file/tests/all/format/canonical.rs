@@ -157,7 +157,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "853909a992a8954bc86bf8c80ed5e39b260f7d871bd0320b7d5e838ee8bb2c0b"),
+        ("head", "e63c6f5bf45712471d9cc55c6738f003a63f9b50d6c057136dbb8e92af3fc05d"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -197,7 +197,7 @@ fn record_and_definition_hashes_are_pinned() {
 // none, with `shield_inside` beside it; a cable type's `armoured`, its `gland` gone. A terminal strip's `items` and a jumper
 // bar's `ends`.
 // A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders typed on the BOM (`SetBomOrder`).
-// A connection point's and a symbol point's `polarity`.
+// A connection point's and a symbol point's `polarity`; a device's and a symbol's `has_polarity`.
 // A style record's `kind` (`custom`: one object's own values).
 // A page's `panel_labels`: the fixture's rail detail page has both rules, a dragged label and a deleted one.
 // A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal`,
@@ -255,8 +255,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "853909a992a8954bc86bf8c80ed5e39b260f7d871bd0320b7d5e838ee8bb2c0b",
-        snapshot: Some("59836222938e87513f59a26d2a2f7973fcfa7ee297232756ad41ce8155c75122"),
+        records: "e63c6f5bf45712471d9cc55c6738f003a63f9b50d6c057136dbb8e92af3fc05d",
+        snapshot: Some("bb799e535e99214f45d57dea98bef24eee3f6c97bccff1be1b9151f880cd9b01"),
     },
 ];
 

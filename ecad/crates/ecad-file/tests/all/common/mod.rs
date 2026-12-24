@@ -631,7 +631,11 @@ pub(crate) fn fixture() -> Fixture {
         let before = doc.devices()[&c1].clone();
         let (second, item_id): (RepresentationId, ItemId) = (f.ids.fresh(), f.ids.fresh());
         let rep = Representation { items: vec![item_id], texts: Default::default(), description: None, ..r };
-        let after = Device { symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }], ..before.clone() };
+        let after = Device {
+            symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }],
+            has_polarity: Some(true),
+            ..before.clone()
+        };
         f.commit(
             "Symbol link",
             vec![Op::AddItem { id: item_id, item }, Op::LinkRepresentation { id: second, rep }, Op::ModifyDevice { id: c1, before, after }],

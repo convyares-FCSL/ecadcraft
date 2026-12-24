@@ -222,6 +222,10 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
+    /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
+    /// symbol says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_polarity: Option<bool>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -1303,6 +1307,7 @@ impl From<&m::Device> for Device {
             function: c.function,
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1732,6 +1737,7 @@ impl From<Device> for m::Device {
             function: c.function,
             part_of: c.part_of,
             symbol_links: c.symbol_links,
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,

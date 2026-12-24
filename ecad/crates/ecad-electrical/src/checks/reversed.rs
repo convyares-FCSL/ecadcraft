@@ -1,6 +1,7 @@
 //! A DC device connected the wrong way round: its + on `0V`, or its − on `24V`.
 //!
 //! # Semantics
+//! - Only a device that has a polarity is judged ([`crate::devices::polarity`]): a plain coil or lamp works either way.
 //! - Which point is + and which is − is each point's stored polarity, never its label. A point with none is not judged.
 //! - What a point is on is the potential its net names, else the one it comes to through terminals, plugs, fuses and
 //!   breakers. A contact is not crossed: what it switches may be reversed on purpose (a DC motor's reversing contacts).
@@ -90,6 +91,9 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
 /// The row of device `c` when it is connected the wrong way round, and the nets read to tell.
 pub(super) fn reversed(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
     let mut nets = BTreeSet::new();
+    if !crate::devices::polarity::has_polarity(doc, c) {
+        return (Vec::new(), nets);
+    }
     let mut on: Vec<(ConnectionPointId, Polarity, String, bool)> = Vec::new();
     for (t, x) in doc.connection_points_of(c) {
         if let Some(polarity) = x.polarity

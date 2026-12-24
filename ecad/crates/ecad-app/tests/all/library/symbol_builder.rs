@@ -563,26 +563,34 @@ fn screenshots_for_the_owner() {
     shot(&h, "048-make.png");
 }
 
-/// Which point is + is part of the symbol: a new version brings it to the copies, and one set by hand keeps its own.
+/// Which point is + and whether it has a polarity are part of the symbol: a new version brings both to the copies.
 #[test]
 fn a_points_polarity_is_set_in_the_builder_and_goes_with_the_symbol() {
     use ecad_model::Polarity;
     let mut h = shell(None);
     let (reps, comps) = three_copies(&mut h);
-    run(&mut h, "pointrole", json!({"device": comps[2].hex(), "point": "BU", "polarity": "plus"}));
     h.state_mut().edit_placed(reps[1]).unwrap();
     h.run_steps(3);
     h.get_by_id("library.details.points.polarity.2").click();
     h.run_steps(3);
     h.get_by_label("-").click();
     h.run_steps(3);
+    h.get_by_id(details::HAS_POLARITY).click();
+    h.run_steps(3);
     h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
     assert!(rows[0].line().contains("2 is a - point"), "the review says what changes: {:?}", rows[0].changes);
+    assert!(rows[0].line().contains("has a polarity"), "{:?}", rows[0].changes);
     h.get_by_id(review::SAVE).click();
     h.run_steps(4);
     let d = doc(&mut h);
     let polarity = |c: &DeviceId| d.connection_points_of(*c).find(|(_, x)| x.label.as_deref() == Some("BU")).unwrap().1.polarity;
-    assert_eq!(comps.iter().map(polarity).collect::<Vec<_>>(), [Some(Polarity::Minus), Some(Polarity::Minus), Some(Polarity::Plus)]);
+    assert_eq!(comps.iter().map(polarity).collect::<Vec<_>>(), [Some(Polarity::Minus); 3]);
+    assert!(comps.iter().all(|c| ecad_electrical::devices::polarity::has_polarity(&d, *c)));
+    // Opened again, the draft holds both.
+    h.state_mut().edit_placed(reps[0]).unwrap();
+    h.run_steps(3);
+    let b = h.state().library.builder.as_ref().unwrap();
+    assert!(b.draft.has_polarity && b.draft.shape.points.iter().any(|p| p.polarity == Some(Polarity::Minus)));
 }

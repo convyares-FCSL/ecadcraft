@@ -1,10 +1,13 @@
 {
   "en": {
+    "inspector.points.has_polarity": "Has polarity",
+    "inspector.points.from_symbol": "from its symbol",
+    "inspector.points.use_the_symbols": "Use the symbol's",
+    "library.details.works_one_way_round": "Works one way round only: Checks reports one whose + and - are swapped",
     "inspector.points.no_polarity": "None",
     "checks.kind.reversed": "DC device connected the wrong way round",
     "checks.which.tag_is_reversed_a_is_on_potential_and_b_is_on_other": "{tag} is reversed: {a} is on {potential} and {b} is on {other}",
     "checks.which.tag_point_is_a_sign_point_but_it_is_on_potential": "{tag}: {point} is a {sign} point, but it is on {potential}",
-    "inspector.points.polarity": "Polarity",
     "inspector.points.polarity_of": "Polarity of {point}",
     "checks.kind.connector_part_twice": "Part on a whole connector and on its halves",
     "checks.which.tag_has_a_part_for_the_whole_connector": "{tag} has a part for the whole connector ({whole}) and for its halves ({halves}): it may be bought twice",
@@ -120,11 +123,14 @@
     "cmd.panelautoplace": "Auto Place Labels"
   },
   "fr": {
+    "inspector.points.has_polarity": "Polarisé",
+    "inspector.points.from_symbol": "de son symbole",
+    "inspector.points.use_the_symbols": "Reprendre celui du symbole",
+    "library.details.works_one_way_round": "Ne fonctionne que dans un sens : les vérifications signalent un appareil dont le + et le - sont inversés",
     "inspector.points.no_polarity": "Aucune",
     "checks.kind.reversed": "Appareil à courant continu branché à l'envers",
     "checks.which.tag_is_reversed_a_is_on_potential_and_b_is_on_other": "{tag} est inversé : {a} est sur {potential} et {b} est sur {other}",
     "checks.which.tag_point_is_a_sign_point_but_it_is_on_potential": "{tag} : {point} est un point {sign}, mais il est sur {potential}",
-    "inspector.points.polarity": "Polarité",
     "inspector.points.polarity_of": "Polarité de {point}",
     "checks.kind.connector_part_twice": "Article sur un connecteur entier et sur ses moitiés",
     "checks.which.tag_has_a_part_for_the_whole_connector": "{tag} a un article pour le connecteur entier ({whole}) et pour ses moitiés ({halves}) : il risque d'être acheté deux fois",
@@ -239,11 +245,14 @@
     "cmd.panelautoplace": "Placer les étiquettes automatiquement"
   },
   "de": {
+    "inspector.points.has_polarity": "Hat Polarität",
+    "inspector.points.from_symbol": "vom Symbol",
+    "inspector.points.use_the_symbols": "Vom Symbol übernehmen",
+    "library.details.works_one_way_round": "Funktioniert nur in einer Richtung: Die Prüfungen melden ein Gerät, dessen + und - vertauscht sind",
     "inspector.points.no_polarity": "Keine",
     "checks.kind.reversed": "Gleichstromgerät verpolt angeschlossen",
     "checks.which.tag_is_reversed_a_is_on_potential_and_b_is_on_other": "{tag} ist verpolt: {a} liegt auf {potential} und {b} liegt auf {other}",
     "checks.which.tag_point_is_a_sign_point_but_it_is_on_potential": "{tag}: {point} ist ein {sign}-Punkt, liegt aber auf {potential}",
-    "inspector.points.polarity": "Polarität",
     "inspector.points.polarity_of": "Polarität von {point}",
     "checks.kind.connector_part_twice": "Teil am ganzen Steckverbinder und an seinen Hälften",
     "checks.which.tag_has_a_part_for_the_whole_connector": "{tag} hat ein Teil für den ganzen Steckverbinder ({whole}) und für seine Hälften ({halves}): Er wird vielleicht doppelt gekauft",

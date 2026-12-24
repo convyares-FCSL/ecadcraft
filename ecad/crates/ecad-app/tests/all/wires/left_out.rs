@@ -62,7 +62,7 @@ fn a_supply_with_no_side_told_is_not_left_out_unsaid() {
     let live = pin(&mut h, page, "G92", "L");
     line(&mut h, &[out, [out[0], live[1] + 10.0], [live[0], live[1] + 10.0], live], None);
     for l in ["L", "N", "PE", "+", "-"] {
-        run(&mut h, "pointrole", json!({"device": "-G92", "point": l, "role": "none"}));
+        run(&mut h, "pointrole", json!({"device": "-G92", "point": l}));
     }
     at_least(&mut h, "-Q92", 0.0);
 }

@@ -68,7 +68,10 @@ fn power_values_are_shown_raw_and_readable() {
         "power",
         vec![
             Op::ModifyProject { before: project_before, after: project_after },
-            Op::CreateDevice { id: g, device: Device { datasheet: Box::new(Datasheet { power, ..Datasheet::default() }), ..Device::default() } },
+            Op::CreateDevice {
+                id: g,
+                device: Device { datasheet: Box::new(Datasheet { power, ..Datasheet::default() }), has_polarity: Some(false), ..Device::default() },
+            },
             Op::SetProjectSettings { before: settings_before, after: settings_after },
             Op::CreateEnclosure { id: e, enclosure },
             Op::SetStyle {
@@ -122,6 +125,7 @@ fn power_values_are_shown_raw_and_readable() {
         "\"role\":\"supply\"",
         "\"role\":\"output\"",
         "\"polarity\":\"minus\"",
+        "\"has_polarity\":false",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }

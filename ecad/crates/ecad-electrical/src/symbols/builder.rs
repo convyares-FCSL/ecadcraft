@@ -181,7 +181,7 @@ pub struct NewParams {
     /// Where its device texts go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slots: Option<Slots>,
-    /// Its defaults: prefix, description, rating, join (device or part), aliases, family.
+    /// Its defaults: prefix, description, rating, join (device or part), aliases, family, has_polarity (yes or no).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
     /// Groups of point keys bridged inside the device.
