@@ -51,6 +51,8 @@ terminal strip, a power supply, a transformer, a PLC station's backplane) is tra
   reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.
+- A fuse terminal is a source by itself, not its whole strip: the other fuse, disconnect and feed-through terminals of
+  the strip lead on from it like any other device. A fuse terminal behind another one is a branch of it.
 - A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
   point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
   are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply

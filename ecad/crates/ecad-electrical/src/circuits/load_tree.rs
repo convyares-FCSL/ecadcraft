@@ -9,7 +9,8 @@
 //!   stored role is `output`. A power supply or transformer whose points have no role feeds nothing and
 //!   is a branch of nothing ([`lacks_supply_side`]); its points' names are never read for it.
 //!   Pass-through devices are crossed as the rating trace crosses them (strip positions,
-//!   connector pins, contacts and RCDs by pin pairs). A load reached is added once. Another source's
+//!   connector pins, contacts and RCDs by pin pairs). A fuse terminal's own strip is crossed like any other: only the
+//!   fuse terminal itself is the source. A load reached is added once. Another source's
 //!   supply side reached (a protective device's line side, a point whose role is `supply`) makes it a
 //!   **branch** and stops there. A net whose potential is a `return` or
 //!   `earth` kind is never walked. Any other device stops that branch. At most [`MAX_TREE_NETS`] nets per
@@ -393,10 +394,11 @@ fn not_walked(doc: &Document, n: NetKey) -> bool {
     matches!(kind, Some(PotentialKind::Return | PotentialKind::Earth))
 }
 
-/// Walk from `start` nets, adding to `walk`. `own` is the source's own device, never a load or branch of itself; `outs` its
-/// output points.
-fn walk_from(doc: &Document, own: DeviceId, outs: &[ConnectionPointId], start: impl IntoIterator<Item = NetKey>, walk: &mut Walk) {
+/// Walk from `start` nets, adding to `walk`. Source `key` is never a load or branch of itself, nor is its device: but of a
+/// strip only the fuse terminal itself is the source, and its other terminals lead on. `outs` are its output points.
+fn walk_from(doc: &Document, key: &SourceKey, outs: &[ConnectionPointId], start: impl IntoIterator<Item = NetKey>, walk: &mut Walk) {
     let conn = doc.connectivity();
+    let strip = crate::terminal_strips::strip_of(doc, key.device).is_some();
     let mut level: Vec<NetKey> = start.into_iter().filter(|n| !not_walked(doc, *n) && walk.nets.insert(*n)).collect();
     while !level.is_empty() {
         let mut next = Vec::new();
@@ -404,10 +406,11 @@ fn walk_from(doc: &Document, own: DeviceId, outs: &[ConnectionPointId], start: i
             let Some(net) = conn.net(*n) else { continue };
             let mut at: Vec<(ConnectionPointId, To)> = Vec::new();
             for t in &net.connection_points {
-                if doc.connection_points().get(t).and_then(|x| x.device()) == Some(own) {
-                    if outs.contains(t) {
-                        at.push((*t, To::Output));
-                    }
+                if outs.contains(t) {
+                    at.push((*t, To::Output));
+                    continue;
+                }
+                if !strip && doc.connection_points().get(t).and_then(|x| x.device()) == Some(key.device) {
                     continue;
                 }
                 match reach(doc, *t) {
@@ -416,7 +419,7 @@ fn walk_from(doc: &Document, own: DeviceId, outs: &[ConnectionPointId], start: i
                         walk.loads.entry(c).or_default().insert(*n);
                     }
                     Reach::Branch(keys) => {
-                        for k in keys.into_iter().filter(|k| k.device != own) {
+                        for k in keys.into_iter().filter(|k| k != key) {
                             at.push((*t, To::Source(k.clone())));
                             walk.branch_nets.entry(k.clone()).or_default().insert(*n);
                             walk.branches.insert(k);
@@ -470,7 +473,7 @@ pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
         let conn = doc.connectivity();
         let outs = outputs(doc, key, ty);
         let start: Vec<NetKey> = outs.iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(*p))).collect();
-        walk_from(doc, key.device, &outs, start, &mut walk);
+        walk_from(doc, key, &outs, start, &mut walk);
     }
     walk
 }
@@ -530,7 +533,7 @@ pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
         };
         if let Some((_, w)) = t.sources.get_mut(&key) {
             let before: BTreeSet<DeviceId> = w.loads.keys().copied().collect();
-            walk_from(doc, key.device, &[], nets, w);
+            walk_from(doc, &key, &[], nets, w);
             for c in w.loads.keys().filter(|c| !before.contains(c)).copied().collect::<Vec<_>>() {
                 w.through.insert(c, name.clone());
             }

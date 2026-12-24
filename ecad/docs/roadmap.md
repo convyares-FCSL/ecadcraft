@@ -260,7 +260,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
 | WIR-50 | A net on a second way to a load, through other contacts, carries that load's current | Power goes on through a net once, by the first way it finds, so the wires between two contacts in parallel with another have no load, or too low a one, and are not said to be `known loads only` | Use |
-| WIR-51 | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | The walk leaves out every point of the source's own strip, so the first fuse runs 0 A and the second the load's; Power, the wires between and the first fuse's check read low | Use |
 
 **Checks**
 
