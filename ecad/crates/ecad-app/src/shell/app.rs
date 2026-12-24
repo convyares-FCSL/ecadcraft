@@ -234,6 +234,8 @@ pub struct Files {
     pub home: Option<PathBuf>,
     /// The `.ecad` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
+    /// A close or quit that waits until the file has everything; the window says that it is saving.
+    pub(crate) leaving: Option<Leaving>,
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
@@ -255,6 +257,17 @@ pub struct Files {
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
+}
+
+/// What is done once the file has everything ([`App::leave`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leaving {
+    /// The project closes.
+    Project,
+    /// The window closes.
+    Window,
+    /// The wait is over and the window is on its way out.
+    Ready,
 }
 
 /// What follows the close that New or Open started.
@@ -473,6 +486,7 @@ impl App {
                 confirming_close: false,
                 home: crate::shell::host::host().home.clone(),
                 list_projects: crate::shell::host::host().list_projects,
+                leaving: None,
                 after_close: None,
                 pending_new: None,
                 pending_open: None,
@@ -656,12 +670,13 @@ impl App {
         }
         self.after_logic();
         self.autosave(ctx);
+        self.go_on_leaving(ctx);
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
         // closes with its window) decides whether the window waits.
-        embed::logic(ctx, || if self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
+        embed::logic(ctx, || if self.leave(Leaving::Window) || self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
     /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
@@ -749,7 +764,7 @@ impl App {
 
     /// The app is exiting normally: put what is left in the file, export a final snapshot if enabled and a project is open.
     pub fn on_exit(&mut self) {
-        let _ = self.write_rest();
+        let _ = self.write_last();
         if self.files.snapshots.is_some() && self.project_open() {
             let _ = self.export_snapshot("exit");
         }

@@ -9,7 +9,7 @@ use crate::common::{H, close_all, pts, small_project, tmp_dir};
 use ecad_canvas::Session;
 use ecad_engine::project::autosave::{AT_MOST, IDLE_AFTER, RETRY_AFTER, Saving};
 use ecad_engine::{Persistence, ProjectHandle};
-use ecad_store::dev::drive::Drive;
+use ecad_store::dev::drive::{Drive, Held};
 use serde_json::{Value, json};
 
 /// A project with a file, a settings folder of its own and a clock the test moves.
@@ -474,6 +474,54 @@ fn a_killed_process_loses_no_change_the_journal_had() {
         h.check();
         std::fs::write(dir.join("acks"), format!("{last}\n")).unwrap();
     }
+}
+
+/// The process the next test kills: it draws while the first flush of the journal does not end.
+#[test]
+#[ignore = "run by a_process_killed_while_a_flush_is_stuck_loses_nothing_drawn_meanwhile"]
+fn child_that_draws_while_a_flush_is_stuck() {
+    let Some(dir) = std::env::var_os(CHILD_DIR).map(PathBuf::from) else { return };
+    let drive = Drive::at(&dir);
+    let path = dir.join("demo.ecad").display().to_string();
+    let (h, _) = open(&dir, &path);
+    let mut k = Kept { h, path, now: Instant::now(), dir };
+    drive.hold(Held::JournalFlushes, true);
+    for i in 0..DRAWN {
+        k.wire(i);
+        k.frame(Duration::ZERO);
+    }
+    std::thread::sleep(WRITE_ENDS);
+}
+
+const DRAWN: usize = 8;
+
+#[test]
+fn a_process_killed_while_a_flush_is_stuck_loses_nothing_drawn_meanwhile() {
+    let k = Kept::new("saving-stuck", 212);
+    let (dir, path) = (k.dir.clone(), k.path.clone());
+    drop(k);
+    let (mut h, _) = open(&dir, &path);
+    let before = h.p(|p| p.ledger.head());
+    let file = h.p(|p| p.storage.file.journal_head()).unwrap();
+    drop(h);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "project::saving::child_that_draws_while_a_flush_is_stuck", "--nocapture", "--test-threads=1"])
+        .env(CHILD_DIR, &dir)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let kept = || ecad_file::journal::read(&beside(&path), &file).ok().flatten().map_or(0, |r| r.txs.len());
+    let start = Instant::now();
+    while kept() < DRAWN && start.elapsed() < Duration::from_secs(60) {
+        assert!(child.try_wait().unwrap().is_none(), "the child ended by itself");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let (mut h, summary) = open(&dir, &path);
+    assert_eq!(h.p(|p| p.ledger.head()), before + DRAWN as u64, "{summary}");
+    h.check();
 }
 
 /// A crash between making the journal and its first bytes leaves an empty one.

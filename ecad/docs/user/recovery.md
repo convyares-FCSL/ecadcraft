@@ -12,9 +12,10 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
 
 ## What you can expect
 
-- **Nothing you had finished is lost.** Each change is written to the **recovery journal** and flushed to the disk as
-  soon as it is made: about a millisecond for one change on a quiet computer, tens of milliseconds on a busy
-  one. Only a change made in that moment can be lost.
+- **Nothing you had finished is lost when ECAD crashes or is ended.** Each change is written to the **recovery journal** as
+  soon as it is made, within a millisecond as a rule, also while the disk is busy.
+- **After a power cut** at most the last moment is missing: the disk has a change about a millisecond after it is made on a
+  quiet computer. While other programs keep the disk busy that can take seconds.
 - **The journal is short-lived.** It holds only what the file does not have yet, and is deleted when the file has
   everything.
 - **Damage is cut, not guessed.** Each change in the journal is checked against the file it continues (the same

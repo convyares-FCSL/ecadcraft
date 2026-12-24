@@ -10,6 +10,9 @@ use ecad_text_macros::tr;
 use serde_json::json;
 use std::path::PathBuf;
 
+/// The longest a close waits for the file without a word.
+const UNNOTICED: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// How many files of one name are looked past for a free number.
 const MOST_SAME_NAMES: u32 = 999;
 
@@ -241,6 +244,66 @@ impl App {
         r.map_err(AppError::from)
     }
 
+    /// [`App::write_rest`] at the end of a close: a file that could not be written a moment ago is not tried again.
+    pub(crate) fn write_last(&mut self) -> Result<(), AppError> {
+        let p = self.project.clone().filter(|_| self.project_open()).ok_or(AppError::refused("no ECAD project is open"))?;
+        let r = p.write_last(&mut self.cad.session);
+        self.report_saves();
+        r.map_err(AppError::from)
+    }
+
+    /// Put what is left in the file before `how`, without holding the window up. Whether that takes longer than a person
+    /// notices: then the window says that it is saving, and [`App::go_on_leaving`] goes on with `how` once it is done.
+    pub(crate) fn leave(&mut self, how: Leaving) -> bool {
+        match self.files.leaving {
+            Some(Leaving::Ready) => {
+                self.files.leaving = None;
+                return false;
+            }
+            // Asked again meanwhile: the window goes with the project, not the other way round.
+            Some(now) => {
+                self.files.leaving = Some(if how == Leaving::Window { how } else { now });
+                return true;
+            }
+            None => {}
+        }
+        let Some(p) = self.project.clone().filter(|_| self.project_open()) else { return false };
+        p.start_rest(&mut self.cad.session);
+        let waits = p.still_writing(&mut self.cad.session, UNNOTICED);
+        self.report_saves();
+        self.files.leaving = waits.then_some(how);
+        waits
+    }
+
+    /// Go on with a close or quit that waited for the file, once it has everything or cannot be written. Called every
+    /// frame.
+    pub(crate) fn go_on_leaving(&mut self, ctx: &eframe::egui::Context) {
+        let Some(how) = self.files.leaving.filter(|l| *l != Leaving::Ready) else { return };
+        if let Some(p) = self.project.clone().filter(|_| self.project_open())
+            && p.still_writing(&mut self.cad.session, std::time::Duration::ZERO)
+        {
+            ctx.request_repaint_after(std::time::Duration::from_millis(20));
+            return;
+        }
+        ctx.request_repaint();
+        if how == Leaving::Window {
+            self.files.leaving = Some(Leaving::Ready);
+            self.cad.quit_requested = true;
+        } else {
+            self.files.leaving = None;
+            self.close_project();
+            self.follow_close();
+        }
+    }
+
+    /// Close the project, as File ▸ Close does: at once when what is left is quickly in the file, otherwise as soon as it
+    /// is, and the window says so meanwhile.
+    pub fn ask_to_close(&mut self) {
+        if !self.leave(Leaving::Project) {
+            self.close_project();
+        }
+    }
+
     /// Write the project's file when it is due. Called every frame; asks for the next frame by the time it is due again.
     pub(crate) fn autosave(&mut self, ctx: &eframe::egui::Context) {
         if let Some(p) = self.project.clone()
@@ -356,7 +419,7 @@ impl App {
             return;
         }
         self.files.after_close = Some(then);
-        self.close_project();
+        self.ask_to_close();
         self.follow_close();
     }
 
@@ -369,7 +432,11 @@ impl App {
             self.after_close(then);
             return;
         }
-        let asking = self.files.held.is_some() || self.save_as_for_close() || self.files.confirming_close || self.cad.closing.is_some();
+        let asking = self.files.leaving.is_some()
+            || self.files.held.is_some()
+            || self.save_as_for_close()
+            || self.files.confirming_close
+            || self.cad.closing.is_some();
         if !asking {
             self.files.after_close = None;
             self.files.pending_new = None;
@@ -604,7 +671,7 @@ impl App {
         if !self.project_open() {
             return;
         }
-        let _ = self.write_rest();
+        let _ = self.write_last();
         self.set_keep_open(false);
         let loses = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.closing_loses_work()).unwrap_or(false));
         if loses && !self.page_window_open() {
@@ -642,8 +709,7 @@ impl App {
         }
     }
 
-    /// Close the project, as File ▸ Close does: what is left goes into the file first, and it asks only when closing
-    /// would lose work.
+    /// Close the project now: what is left goes into the file first, and it asks only when closing would lose work.
     pub fn close_project(&mut self) {
         if !self.project_open() {
             return;
@@ -653,7 +719,7 @@ impl App {
         }
         let owned = |t: &Self, uid: u64| t.cad.session.ext.owner_of(uid).is_some();
         let Some(i) = self.cad.session.docs.iter().position(|d| owned(self, d.uid)) else { return };
-        let _ = self.write_rest();
+        let _ = self.write_last();
         self.set_keep_open(false);
         self.cad.request_close(Some(i));
         self.after_logic();

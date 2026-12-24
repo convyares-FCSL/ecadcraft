@@ -7,12 +7,13 @@ Nobody has to remember anything, and nothing asks. How it looks to a person is i
 
 ## What is kept, and when
 
-A change is in one of three places, each safer than the one before:
+A change is in one of four places, each safer than the one before:
 
 | Place | When | What is lost if ECAD or the computer stops there |
 | --- | --- | --- |
 | memory | the moment the change is made | that change |
-| the journal, `<name>.ecad.journal` | at once: a thread writes and flushes it straight after the change | nothing |
+| the journal, `<name>.ecad.journal`, written | at once: a thread writes it straight after the change | nothing when ECAD is killed or crashes; the change when the power goes |
+| the journal, flushed | as soon as the disk allows: a second thread flushes it | nothing |
 | the file | 2 s after the last change, and at least every 30 s while work goes on | nothing |
 
 The journal is the short buffer: it holds only what the file does not have yet, and it is deleted when the file has
@@ -24,8 +25,9 @@ everything. A copy of the `.ecad` made a moment after work stops is complete.
   Where no journal can be written, neither beside the file nor in the settings folder, the change goes into the file before
   the answer. When that fails too, the answer says that the change is only in memory.
 - **The window never waits for the disk.** The change is handed to the journal's thread in the same frame, and the thread
-  writes and flushes it straight away. An agent working in the window gets its answer when that is done, while the window
-  goes on.
+  hands it to the operating system straight away, also while an earlier flush is under way
+  ([The journal on the disk](#the-journal-on-the-disk)). An agent working in the window gets its answer when its change is
+  flushed, while the window goes on.
 
 - **A write is one step for the file.** Either all of it is there or none (one redb write transaction). A change
   is taken out of the journal only after the file is known to hold it, so there is no moment when it is in
@@ -34,6 +36,11 @@ everything. A copy of the `.ecad` made a moment after work stops is complete.
   or releasing a revision, and every branch action (new, switch, merge, rename, archive). So does what brings bytes of its
   own: a picture added or replaced, a drawing from 3D placed or read again.
 - **Closing asks nothing.** It writes what is left. A change that is not wanted is undone, or left on a branch.
+- **Closing waits for the file**, though the journal has everything: whoever copies the file, or opens it again or on another
+  computer, once ECAD is gone must find it whole and free. The write and its flushes run beside the window. When they take
+  longer than a tenth of a second the window says **Saving** and the project's name, with **Cancel** to stay, and closes by
+  itself when the file has everything. When the file cannot be written, closing waits for the journal's flush instead, and
+  does not try the file again and again.
 - **Opening asks nothing.** Work found in a journal is put back, with its authors and its undo history, and the
   command line says how many changes there were.
 - **Back to where the session started** is one entry in History. It is an ordinary restore step, so Undo takes it
@@ -68,7 +75,47 @@ Measured on the large bench project (134 MB; `ecad-bench --write large churned`,
 other programs write a lot to the same disk one flush in some twenty can take over 100 ms, and now and then one takes
 seconds. That tail is the disk's queue, and no order of ECAD's own writes takes it away. An agent waits for the flush all the
 same, because an answer that a power cut can undo is not an answer. The window goes on, and what is drawn while a flush is slow
-is in memory only until that flush ends: a kill or a power cut in that time loses it.
+is with the operating system already: only a power cut in that time loses it.
+
+**Closing costs eight flushes of the file**, one after the other: the storage engine marks the file as in use, writes the
+change in two steps, and marks it as closed. On a quiet disk that is 10 to 40 ms; on a busy one any of them can take
+seconds.
+
+## The journal on the disk
+
+A write hands bytes to the operating system, which keeps them when ECAD ends in any way. A flush puts them on the disk, where
+they outlive a power cut. The two run on a thread each, so a flush that is stuck holds up no write.
+
+- **The order.** The journal is only ever added to at its end. One flush runs at a time and covers all that was written before
+  it began; what is written meanwhile goes in the next. So everything up to the last flush that ended is on the disk whole,
+  and of what came after it any part may be: some of it, none, or a later part without an earlier one.
+- **Reading it back** needs nothing more in the format. Each change has its length, its checksum and its link to the change
+  before, so reading takes the changes from the first to the last whole one and stops there. That is always a state the
+  project was in, with at least everything flushed. Some systems leave zeros where a write never reached the disk: a change
+  that runs into zeros up to the end counts as torn, as one cut short does, and not as damage.
+- **When a flush fails**, nobody can say what of the bytes since the last good one is on the disk. The changes are kept in
+  memory until they are flushed, so they are written again from there: the same bytes at the same place, or all of them in
+  the settings folder. What was there stays until it is written over.
+- **When a write itself is held up** (the disk's own journal is full, a drive went away), nothing can be handed over until it
+  ends. What is drawn meanwhile is in memory only, and is written the moment it does. No frame waits for that either. On
+  Linux it is rare, but it happens: the longest measured was two seconds.
+- **On Windows** calls made through one handle run one after the other, so the flush has a handle of its own, opened on the
+  same file. ECAD relies on this: `FlushFileBuffers` flushes the file, also what was written through another handle; and
+  a write goes on while another handle of the file is being flushed. If the second does not hold on some drive, a
+  write waits for the flush, and nothing else changes. A journal deleted while its flush runs keeps its name on a share until
+  that flush ends; the next change then goes to the settings folder.
+
+Drawing 300 changes 50 ms apart on a disk that other programs keep busy, the time from a change until the journal has it,
+before and after the two were taken apart, in ms:
+
+| Until | Order | Middle | 1 in 10 over | 1 in 100 over | Longest | Over 16 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| the system has it (safe from a crash of ECAD) | a write waits for the flush before it | 0.19 | 6.5 | 688 | 842 | 29 of 300 |
+| | taken apart | 0.17 | 2.5 | 207 | 364 | 7 of 300 |
+| it is flushed (safe from a power cut) | a write waits for the flush before it | 1.1 | 46 | 741 | 894 | 37 of 300 |
+| | taken apart | 1.2 | 75 | 748 | 903 | 42 of 300 |
+
+What still takes long waits behind a write that the system holds up: one such write in a run, and what is drawn behind it.
 
 ## When the file cannot be written
 
@@ -115,6 +162,7 @@ go of the lock, so another session may open the file and write it. So:
 
 1. **Every write asks for the lock first**, also when nothing seemed to happen. The journal beside the file is made,
    opened again or deleted only under the lock too.
+   On a disk of this computer the lock file is only compared; elsewhere it is flushed too, which asks the server.
 2. **Each new try opens the file again**: the lock first, then the file on a new handle, then three questions. Is it the
    same project? Is its head one this session wrote? Does the journal beside it hold only this session's changes?
    Nothing is written before the answers.

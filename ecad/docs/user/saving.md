@@ -10,7 +10,8 @@ save, also when you close. This guide says how your work is kept and how to get 
 - No command waits for the file. Only closing, Save As, a release, a branch, and adding a picture or a drawing from 3D do.
 - The changes go into the `.ecad` file about **2 seconds after your last change**, and at least every
   **30 seconds** while you keep working. Copy the file a moment after you stop and the copy has everything.
-- Closing the project or the window writes what is left first.
+- Closing the project or the window writes what is left first. When the disk is busy the window says **Saving** and the
+  project's name until the file has everything, and then closes by itself. **Cancel** there goes back to the project.
 - The file keeps the whole history of the project, not only its last state.
 
 ## The save state
