@@ -45,7 +45,7 @@ or a supplier part number (words alone name nothing to order). A device, connect
 busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
-device's lines are listed under its tag.
+device's lines are listed under its tag, and a line of a connector half at another location is listed there.
 A device is bought before it is drawn too: one not on a page yet is listed, a copied connector with both its halves.
 
 - Devices are listed with their quantity, tags, description, manufacturer and manufacturer part number. The description is the part's

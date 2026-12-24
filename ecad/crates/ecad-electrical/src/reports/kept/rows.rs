@@ -255,9 +255,10 @@ impl ReportModels {
                         // A device row of its own is followed by its lines.
                         if nested && let Some((Owner::Device(c), 0)) = pk.3 {
                             let halves = self.headed_halves(c);
-                            let under_half =
-                                |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(|e| halves.contains(&e.tag.as_str()));
-                            rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !under_half(r)));
+                            // A connector's line whose half is somewhere else is listed there.
+                            let elsewhere = |e: &Entry| halves.contains(&e.tag.as_str()) || e.location != loc;
+                            let not_here = |r: &BomRow| r.line.and_then(|n| self.entry(Owner::Device(c), n)).is_some_and(elsewhere);
+                            rows.extend(self.line_rows(c, &loc).into_iter().filter(|r| !not_here(r)));
                         }
                         Some((lk.clone(), first, rows))
                     })
@@ -333,14 +334,17 @@ impl ReportModels {
     }
 
     /// Nested layout: the part lines with no row to follow (their device, or their connector half, buys nothing of its
-    /// own, so it has no row), each tagged with its device's or half's tag and sorted as that row would be.
+    /// own, so it has no row, or the connector's row is at another location), each tagged with its device's or half's
+    /// tag and sorted as that row would be.
     fn unheaded_lines(&self) -> Vec<(LocKey, EntrySort, Vec<BomRow>)> {
         let mut out = Vec::new();
-        for c in &self.no_part {
+        let devices: BTreeSet<DeviceId> = self.no_part.iter().chain(self.connectors.keys()).copied().collect();
+        for c in &devices {
             let o = Owner::Device(*c);
             let headed = self.headed_halves(*c);
+            let main = self.entry(o, 0).map(|m| &m.location);
             for (k, e) in self.entries.range((o, 1)..=(o, u8::MAX)) {
-                if headed.contains(&e.tag.as_str()) {
+                if headed.contains(&e.tag.as_str()) || main == Some(&e.location) {
                     continue;
                 }
                 let Some(mut r) = self.line_rows(*c, &e.location).into_iter().find(|r| r.line == Some(k.1)) else { continue };

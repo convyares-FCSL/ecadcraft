@@ -756,3 +756,28 @@ fn a_renamed_location_is_on_every_row_that_is_there() {
     }
     same_as_built(&mut h);
 }
+
+/// Nested, a connector's part line is at its half's location, as in the flat layout, also where the connector's own
+/// part is somewhere else.
+#[test]
+fn a_nested_line_of_a_half_elsewhere_is_listed_where_the_half_is() {
+    let mut h = H::new(0xb0_1003);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    let x = id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap(), "device");
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+    h.run("setlocation", json!({"device": x.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": format!("{tag}.P"), "value": "+FIELD"})).unwrap();
+    h.run("partset", json!({"device": x.hex(), "made_by": {"company": "Generic", "part_number": "PAIR"}})).unwrap();
+    for (half, pn) in [("S", "SEAL"), ("P", "HOOD")] {
+        h.run("partline", json!({"device": format!("{tag}.{half}"), "add": {"part_number": pn}})).unwrap();
+    }
+    for nested in [false, true] {
+        h.cfg(|p| {
+            let rows = p.reports().bom_with(Group::Location, nested);
+            for (pn, at) in [("PAIR", "+CP1"), ("SEAL", "+CP1"), ("HOOD", "+FIELD")] {
+                let found: Vec<_> = rows.iter().filter(|r| r.part_number.as_deref() == Some(pn)).map(|r| r.location.as_deref()).collect();
+                assert_eq!(found, [Some(at)], "{pn}, nested {nested}");
+            }
+        });
+    }
+}
