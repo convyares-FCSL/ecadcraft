@@ -135,10 +135,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-26 | On Windows, saving while another program has the file open never waits without end; looked at first | The save test with a second opener froze for an hour on GitHub's Windows machine, once; the save code is 0.2.6's, and the cause is not known | Review |
 | FIL-1 W | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 | Saving tested on OneDrive and on a network drive, and what works said plainly | Not built | Review |
-| FIL-5 | The encoding and compression measured, then decided ([brief](briefs/eep-0003-binary-encoding.md)) | Not built | Owner |
-| FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-7 | A loaded project is checked in the released app too | Partly: test builds and repaired files only | Design |
-| FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | FIL-10 | Locations inside locations (site, room, cabinet) and functions as trees, with move, merge and split ([brief](briefs/structure-tree-design.md)) | Not built | Owner |
 | FIL-25 | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | A tag nothing can set, which can be required; only the first description is used. Your decision first. | Review |
 | FIL-29 W | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
@@ -162,7 +159,6 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-1 | The 3D link names a device that was moved, resized or given another part | Partly: tags, additions and removals | Use |
-| FIL-32 | The inspector page (`ecadinspect serve`) reads the file as it is at the end of 0.2.8: the chosen encoding and compression, and every record this release added, in Raw and Readable, with the size of each part before and after compression. Last, after FIL-5 and FIL-6 | It reads what is stored today | Owner |
 
 ## Release 0.2.9: devices, terminals and wires
 
@@ -202,6 +198,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
+| FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
 | DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
 | DEV-33 | The Symbol card's header names what is selected | A power supply's reads "coil L–N–PE–+–-", and it is offered a contact table | Use |
@@ -603,6 +600,9 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| FIL-5 | The encoding and compression measured on what is stored by then, decided and built ([brief](briefs/eep-0003-binary-encoding.md)) | JSON records compressed with Zstandard | Owner |
+| FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
+| FIL-32 | The inspector page (`ecadinspect serve`) reads the file in the encoding and compression chosen, with every stored record in Raw and Readable, and the size of each part before and after compression. After FIL-5 and FIL-6 | It reads what is stored today | Owner |
 | FIL-19 | A written statement of what the format freeze covers, with the words inside the file settled | Not built | Design |
 
 ## The format freeze
