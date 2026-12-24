@@ -51,6 +51,8 @@ pub struct SourceRow {
     pub rated: Option<f64>,
     /// What its loads draw together, amperes.
     pub running: f64,
+    /// A load past it has no known current: `running`, `peak` and `used` are at least this.
+    pub at_least: bool,
     /// Running plus the largest start, amperes (absent with `peak: false`).
     pub peak: Option<f64>,
     /// Its peak limit, amperes, when typed.
@@ -152,7 +154,7 @@ pub fn check_word(b: &SourceBudget, warn: f64, peak: bool) -> String {
             format!("above {} %", ecad_model::geometry::units::decimal_text(warn * 100.0, 1))
         }
         _ if peak && b.peak_limit.is_some_and(|l| b.peak > l) => "peak over".into(),
-        _ if b.no_data > 0 => "no load data".into(),
+        _ if b.partial => "no load data".into(),
         _ => "ok".into(),
     }
 }
@@ -179,6 +181,7 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
         capacity: b.capacity,
         rated: b.derate.and(b.rated),
         running: b.running,
+        at_least: b.partial,
         peak: peak.then_some(b.peak),
         peak_limit: b.peak_limit,
         used: b.used().map(|u| u * 100.0),

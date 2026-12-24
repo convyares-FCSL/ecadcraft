@@ -15,6 +15,8 @@ pub struct Tally {
     pub no_drop: BTreeMap<circuit::NoDrop, usize>,
     /// Cables with no volt drop, by each thing missing that has no row of the cable's own.
     pub cables_no_drop: BTreeMap<circuit::NoDrop, usize>,
+    /// Wires and cables whose load is not checked against their device's rating, by the device and its tag.
+    pub load_unchecked: BTreeMap<(DeviceId, String), usize>,
 }
 
 impl Tally {
@@ -105,6 +107,8 @@ impl Touch {
                     self.all_results = true;
                     self.table |= key.raw == defaults::rating::TABLE.key;
                 }
+                // An earth alone goes by it.
+                self.all_results |= key.raw == defaults::wires::INCOMING_SUPPLY.key;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
@@ -300,6 +304,11 @@ impl Kept {
                 Issue::NoData => t.no_data = t.no_data.saturating_sub(1),
                 Issue::Assumed => t.assumed = t.assumed.saturating_sub(1),
                 Issue::NoCurrent => t.no_current = t.no_current.saturating_sub(1),
+                Issue::LoadUnchecked => {
+                    if let Some(n) = r.device.as_ref().and_then(|d| t.load_unchecked.get_mut(&(d.component, d.tag.clone()))) {
+                        *n = n.saturating_sub(1);
+                    }
+                }
                 Issue::DeviceUnread(c, _) => {
                     if let Some(e) = self.unread.get_mut(c) {
                         e.0 = e.0.saturating_sub(1);
@@ -325,6 +334,11 @@ impl Kept {
                 Issue::NoData => t.no_data += 1,
                 Issue::Assumed => t.assumed += 1,
                 Issue::NoCurrent => t.no_current += 1,
+                Issue::LoadUnchecked => {
+                    if let Some(d) = &r.device {
+                        *t.load_unchecked.entry((d.component, d.tag.clone())).or_default() += 1;
+                    }
+                }
                 Issue::DeviceUnread(c, text) => self.unread.entry(*c).or_insert((0, text.clone())).0 += 1,
                 _ => {}
             }
@@ -576,6 +590,14 @@ impl Kept {
     /// Devices whose rating does not read, with their rating text.
     pub fn unread(&self) -> impl Iterator<Item = (DeviceId, &str)> {
         self.unread.iter().map(|(c, (_, t))| (*c, t.as_str()))
+    }
+
+    /// Each device whose rating some wires' and cables' load is not checked against, with its tag and how many; none
+    /// that Power's own row says it of.
+    pub fn load_unchecked(&self, doc: &Document) -> Vec<(DeviceId, &str, usize)> {
+        let said: BTreeSet<String> = self.power.partial_sources().map(|k| trace::device_words(doc, k.device, k.output.as_deref())).collect();
+        let all = self.tally.load_unchecked.iter().filter(|((_, tag), n)| **n > 0 && !said.contains(tag));
+        all.map(|((c, tag), n)| (*c, tag.as_str(), *n)).collect()
     }
 
     pub fn table_rows(&self) -> &[Issue] {

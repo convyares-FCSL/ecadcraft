@@ -121,12 +121,15 @@ fn the_bom_offers_only_the_rating_columns_in_use() {
 }
 
 /// The Device card keeps its fields still: the checks about the selection are the Checks card's, never above
-/// the fields. The first field, Tag, is at the same height for a device with no checks (-G01) and one with checks (a
+/// the fields. The first field, Tag, is at the same height for a device with no checks (-G01, its loads' currents typed) and one with checks (a
 /// coil placed with no wires, -K09, whose open connection points are its symbol's).
 #[test]
 fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
     let (_tmp, mut h, _) = demo("m3");
     crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[150,120],"tag":"K09"}"#);
+    for tag in ["K01", "H01", "H02", "B01"] {
+        crate::wires::volt_drop::draws(&mut h, tag, Some("0.1"));
+    }
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 100], "p2": [300, 200]})).unwrap();
     h.run_steps(3);
     let tag_top = |h: &mut crate::shell::on_the_demo::H, at: (f64, f64)| {

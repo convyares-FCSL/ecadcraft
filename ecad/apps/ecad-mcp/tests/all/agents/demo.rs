@@ -180,6 +180,9 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 4/B5 -B01 has no rating",
             "NoRating 4/B3 -H02 has no rating",
             "NoRating 4/C1 -M01 has no rating",
+            // The power supply and the motor breaker feed loads with no current typed: one note for each.
+            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against the 5 A it gives",
+            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against the 4 A it gives",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
             // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.

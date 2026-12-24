@@ -7,6 +7,7 @@
 //! - Whenever an edit changes it, the rows that follow it change in the same transaction ([`follow`]): those that had the
 //!   supply before, and the mains potentials ([`MAINS`]) with no supply. A row with another supply keeps its own. With
 //!   none chosen any more, the rows that followed have none.
+//! - An earth ([`is_earth`]) is at 0 V: it is never given the supply and never follows it. What is typed on it is kept.
 //! - A row follows it when its supply is the same one ([`follows`]); nothing else says so. A row typed the same by hand
 //!   follows it too.
 //!
@@ -16,7 +17,7 @@
 use std::sync::OnceLock;
 
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::{PotentialDef, PotentialName};
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, PotentialName};
 use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::registry::{Scope, Source};
 use ecad_model::{Document, Op};
@@ -26,8 +27,11 @@ use serde::{Deserialize, Serialize};
 use crate::defaults::wires::INCOMING_SUPPLY;
 use crate::error::CmdError;
 
-/// The names the lines, neutral and earth of an incoming supply have (IEC 60445).
-const MAINS: &[&str] = &["L", "L1", "L2", "L3", "N", "PE", "PEN"];
+/// The protective earth that is the neutral too (IEC 60445): on the supply as a neutral is.
+const PEN: &str = "PEN";
+
+/// The names the lines and neutral of an incoming supply have (IEC 60445).
+const MAINS: &[&str] = &["L", "L1", "L2", "L3", "N", PEN];
 
 /// The word no incoming supply is stored as.
 pub const NONE: &str = "none";
@@ -104,9 +108,14 @@ pub(crate) fn chosen(doc: &Document) -> (Option<Supply>, Source) {
     (read(&r.text()).ok().flatten(), r.from)
 }
 
+/// Whether potential `p` is an earth that carries no load current: every one but the [`PEN`].
+fn is_earth(p: &PotentialDef) -> bool {
+    p.kind == Some(PotentialKind::Earth) && !p.name.as_str().eq_ignore_ascii_case(PEN)
+}
+
 /// Whether potential `p` is on the incoming supply `incoming`.
 pub(crate) fn follows(p: &PotentialDef, incoming: Option<Supply>) -> bool {
-    incoming.is_some() && p.supply == incoming
+    incoming.is_some() && p.supply == incoming && !is_earth(p)
 }
 
 /// Adds to `ops` what the potentials that follow the incoming supply take from it, when `ops` change it.
@@ -126,7 +135,7 @@ pub(crate) fn follow(doc: &Document, ops: &mut Vec<Op>) -> Result<(), CmdError> 
     let mut after = before.clone();
     for p in &mut after.wiring.potentials {
         let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
-        if follows(p, was) || (mains && p.supply.is_none()) {
+        if follows(p, was) || (mains && p.supply.is_none() && !is_earth(p)) {
             p.supply = now;
         }
     }

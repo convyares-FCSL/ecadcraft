@@ -60,6 +60,7 @@ pub mod rows;
 pub mod supply;
 pub mod trace;
 pub(crate) mod view;
+pub(crate) mod worst_line;
 
 use circuit::{
     BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code, sheet,
@@ -296,6 +297,8 @@ pub enum Issue {
         max: f64,
     },
     LoadOver,
+    /// The load is not all known, and what is known is within the device's rating: not checked (one row per device).
+    LoadUnchecked,
     VoltDropOver,
     BundlingUnset,
     /// `protected_by` names a device that is not there (read so from a file): its ID.

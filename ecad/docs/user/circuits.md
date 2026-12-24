@@ -24,7 +24,8 @@ Checks rows:
 | Check | When |
 | --- | --- |
 | Wire or cable rated below its protective device (error) | Iz < In: `… carries 18.8 A; -Q01 is 20 A` |
-| Load above the protective device's rating | Ib > In |
+| Load above the protective device's rating | Ib > In; `load is at least …` when not every load's current is known |
+| Load not checked against the protective device's rating (note) | not every load's current is known, and those that are known are within In. One row for each device |
 | Conductor at or above its maximum temperature (error) | the panel or ambient temperature reaches the insulation's limit |
 | Volt drop over its limit | `… drops 6.0 % at 0.5 A; limit 5 % (1 mm² would drop 4.5 %)`; `drops at least …` or `would drop …` when not every load's current is known |
 
@@ -42,11 +43,17 @@ length typed on a wire is enough for its volt drop.
 
 A wire or cable with no load typed carries the running current of the loads Power traced through its net
 (see "Current" in `power.md`): every load reached on that net or past it (through a contact, a terminal
-block, a connector), with the source's diversity groups applied to just those loads, plus the input
+block, a connector, its own pole of a breaker), with the source's diversity groups applied to just those loads, plus the input
 current of any source fed from there. A net fed by two sources takes the larger. A cable carries its
 most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A net whose
-loads give no current (none typed, no power, no supply) has none. What a volt drop does then is in "Volt drop"
-below.
+loads give no current (none typed, no power, no supply) has none.
+
+When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
+Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
+current is known; above -Q03's 4 A`). Within the rating it proves nothing, so the check is not made and Checks says so
+in one note for the device, not one for each wire: Power's (`-Q03 runs at least 2 A, the loads whose current is known;
+not checked against the 4 A it gives`), or the rating's own for a device Power gives no such row. Give the loads their
+currents, or type the wire's or cable's **Load**. What a volt drop does then is in "Volt drop" below.
 
 ## Where Iz comes from: the basis
 
@@ -65,8 +72,8 @@ Voltages are not among them: they are the potentials', in **Wiring ▸ Potential
 
 **Loaded conductors** in the rating table are three on a three-phase supply and two on a single-phase or DC one, found
 as for a volt drop ("The supply" below): what the cable's or wire's potentials give, else what its loads are connected
-to. A return or an earth alone goes by the voltage in its own row. A system typed on a cable wins. While it is not
-known there is no value from the table, and Checks says what is missing.
+to. A return or an earth alone goes by the voltage in its own row, and an earth with none by the incoming supply. A
+system typed on a cable wins. While it is not known there is no value from the table, and Checks says what is missing.
 
 Correction factors:
 
@@ -141,10 +148,29 @@ typed for `L1`, `L2` and `L3`, for example:
 
 | The load is connected to | Worked out as |
 | --- | --- |
-| three lines | three-phase at the line-to-line voltage (400 V) |
+| three lines | three-phase at the line-to-line voltage (400 V); by the worst line when they do not carry the same |
 | a line and the neutral | single-phase at the line-to-neutral voltage (230 V) |
 | two lines (a control transformer on `L1` and `L2`) | single-phase at the line-to-line voltage (400 V) |
 | a single-phase or DC potential | its own voltage |
+
+**A cable on three lines** goes by its worst line, so single-phase loads shared unevenly between the lines never read
+as if they were balanced:
+
+- Each line carries the loads on it: those from it to the neutral, those between it and another line, and the
+  three-phase ones. Past a three-pole breaker each pole carries its own loads only.
+- The neutral carries the vector sum of the three lines' currents, 120° apart: √(a² + b² + c² − ab − bc − ca).
+- The drop of a line is R × L / 1000 × (its current + the neutral's), against the line-to-neutral voltage. With 4, 10
+  and 1 A on `L1`, `L2` and `L3` the neutral carries 7.94 A, and `L2` is the worst: 17.94 A × R × L / 1000 of 230 V.
+- With the same current in every line nothing comes back, and it is the three-phase figure above.
+- Two lines with a load between them drop both their currents, against the line-to-line voltage.
+
+The Rating section names it: **Worst line** `L2`, `10 A, neutral 7.94 A`. A load typed on the cable, or its protective
+device's rating, does not say which line it is in: when single-phase loads are fed it is counted with as much again in
+the neutral, and reads high. `at least` leaves the neutral out, as another load can make its current smaller.
+
+What this assumes: every load has the same power factor, the neutral is of the lines' size and length, and there are no
+harmonics. Adding the neutral's current in full makes an uneven load read a little high. Third harmonics (LED drivers,
+power supplies, drives) add up in the neutral and are not counted, so with many of them the figure can read low.
 
 Three line cores, or one line and a neutral core, say it themselves. For anything else (one line with no neutral core,
 two lines, a switched line) ECAD follows the wiring to the loads, and from each load's other side back through
@@ -222,5 +248,4 @@ subjects at once); each call is one transaction and `null` clears a value. `rati
 
 - No fault-protection check (earth fault loop impedance, adiabatic k²S²).
 - Volt drop is per cable and per wire, not summed from the incoming supply.
-- Loads are typed only; they are not worked out from the devices.
 - The `rating` command has no prompt sequence at the command window; its JSON form works.

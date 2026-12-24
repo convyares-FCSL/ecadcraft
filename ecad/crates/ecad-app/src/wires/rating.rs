@@ -269,6 +269,18 @@ fn after(r: &Rating) -> Vec<Row> {
             }
             let tip = x.tip.clone();
             v.push(x);
+            // Of a cable on three lines: the line whose drop it is, and what comes back in its neutral.
+            if vd.line.is_some() || vd.neutral.is_some() {
+                let shown = |a: f64| dataset::amps_text(circuits::circuit::half_up(a, 2));
+                let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.any_line").to_string());
+                let note = match vd.neutral {
+                    Some(n) => tr!("wires.rating.line_and_neutral", amps = shown(vd.amps), neutral = shown(n)),
+                    None => shown(vd.amps),
+                };
+                let mut x = row(tr!("wires.rating.worst_line"), line, note);
+                x.tip = tr!("wires.rating.worst_line_how").to_string();
+                v.push(x);
+            }
             // Not the load's own current: said beside the figure.
             let stands = match &vd.rests_on {
                 RestsOn::Load(_) => None,
@@ -291,15 +303,20 @@ fn after(r: &Rating) -> Vec<Row> {
         }
     }
     if let Some(l) = r.load {
-        let mut x = row(
-            tr!("wires.rating.load"),
-            dataset::amps_text(l.amps),
-            if l.from == circuits::load::LoadFrom::Typed { "typed" } else { tr!("wires.rating.from_power") },
-        );
+        let (amps, load) = (dataset::amps_text(l.amps), tr!("wires.rating.load"));
+        let mut x = match RestsOn::of_loads(l.from, l.whole) {
+            RestsOn::KnownLoads => {
+                let mut x = row(load, tr!("power.list.at_least", value = amps), tr!("wires.rating.only_known_loads"));
+                x.tip = tr!("wires.rating.known_loads_only").to_string();
+                x
+            }
+            RestsOn::Load(circuits::load::LoadFrom::Typed) => row(load, amps, "typed"),
+            _ => row(load, amps, tr!("wires.rating.from_power")),
+        };
         x.edit = Some("load");
         v.push(x);
     } else if own {
-        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.not_set"));
+        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.no_drop.current"));
         x.edit = Some("load");
         v.push(x);
     }

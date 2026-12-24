@@ -359,6 +359,8 @@ check_kinds! {
     RatingUnder = "rating-under", Error, "Wire or cable rated below its protective device";
     RatingTooHot = "rating-too-hot", Error, "Conductor at or above its maximum temperature";
     RatingLoadOver = "rating-load-over", Warning, "Load above the protective device's rating";
+    /// The load on a device's wires and cables is not all known, so it is not checked against its rating: one row per device.
+    RatingLoadMissing = "rating-load-missing", Info, "Load not checked against the protective device's rating (a current is not known)";
     VoltdropOver = "voltdrop-over", Warning, "Volt drop over its limit";
     RatingBundlingUnset = "rating-bundling-unset", Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Warning, "Protected by names no device";
@@ -454,6 +456,8 @@ check_kinds! {
     PowerAboveWarn = "power-above-warn", Warning, "Supply above its warn level";
     /// A source's peak past its peak limit.
     PowerPeakOver = "power-peak-over", Warning, "Supply peak over its limit";
+    /// A source with a load whose current is not known, so it is not checked against what it gives: one row per source.
+    PowerLoadMissing = "power-load-missing", Info, "Supply not checked against its load (a load's current is not known)";
     /// A load fed by more than one source.
     PowerTwoSources = "power-two-sources", Warning, "Load fed by two sources";
     /// A source with loads and no rated current.
@@ -730,6 +734,7 @@ impl Check {
             | Kind::PowerOver
             | Kind::PowerAboveWarn
             | Kind::PowerPeakOver
+            | Kind::PowerLoadMissing
             | Kind::PowerTwoSources
             | Kind::PowerNoCapacity
             | Kind::PowerNoLoadData

@@ -79,19 +79,25 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         .chain(b.branches.iter().map(|d| (d.peak - d.amps, words(t, &d.key))))
         .filter(|(s, _)| *s > 0.0)
         .max_by(|x, y| x.0.total_cmp(&y.0));
-    let mut load = vec![read(tr!("power.detail.running"), a(b.running)).hint_text(if v.diversity {
+    // Of the loads whose current is known only: said with the figure.
+    let least = |s: String| if b.partial { tr!("power.list.at_least", value = s) } else { s };
+    let mut load = vec![read(tr!("power.detail.running"), least(a(b.running))).hint_text(if b.partial {
+        tr!("wires.rating.only_known_loads")
+    } else if v.diversity {
         tr!("power.detail.after_diversity")
     } else {
         tr!("power.detail.all_on")
     })];
     if v.peak {
         let hint = largest.map_or_else(String::new, |(s, who)| tr!("power.detail.largest_start_who_a", who = who, a = a(s)));
-        load.push(read(tr!("power.detail.peak"), a(b.peak)).hint_text(hint));
+        load.push(read(tr!("power.detail.peak"), least(a(b.peak))).hint_text(hint));
     }
     if let Some(c) = b.capacity {
         let spare = c - b.running;
         let share = if c > 0.0 { format!("{} %", ((spare / c) * 100.0).round()) } else { String::new() };
-        load.push(read(tr!("reports.headers.spare"), a(spare)).hint_text(share));
+        load.push(
+            read(tr!("reports.headers.spare"), if b.partial { tr!("power.detail.at_most", value = a(spare)) } else { a(spare) }).hint_text(share),
+        );
     }
     load.push(
         read(tr!("power.detail.warn_level"), format!("{} %", (v.current.warn * 100.0).round())).hint_text(tr!("power.detail.from_the_project")),
@@ -139,7 +145,11 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         Section {
             title: tr!("wires.rating.load"),
             // Running, how much of the capacity it uses (when there is one), and what it feeds.
-            hint: [a(b.running), used.clone(), feeds_hint.to_string()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" \u{b7} "),
+            hint: [least(a(b.running)), used.clone(), feeds_hint.to_string()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" \u{b7} "),
             lines: feeds,
             props: load,
             ..Section::default()

@@ -143,8 +143,8 @@ nets are numbered, and, when typed:
 
 **Incoming supply**, over the table, is what feeds the project. Pick one of the usual ones (`400/230 V 3~ 50 Hz`,
 `415/240 V 3~ 50 Hz`, `480/277 V 3~ 60 Hz`, `208/120 V 3~ 60 Hz`, `230 V 1~ 50 Hz`) or type another and press Enter. It
-goes to `L`, `L1`–`L3`, `N`, `PE` and `PEN` where they have no voltage, in one undo step, and to every potential that had
-the supply before. **Voltage from** says which follow it (**Incoming supply**) and which have a voltage of their **Own**:
+goes to `L`, `L1`–`L3`, `N` and `PEN` where they have no voltage, in one undo step, and to every potential that had
+the supply before. An earth (`PE`) is at 0 V, so it is given none; one you type on it stays. **Voltage from** says which follow it (**Incoming supply**) and which have a voltage of their **Own**:
 those keep it when the incoming supply changes. To put a potential on a supply of its own, type it in its row; typed the
 same as the incoming supply, it follows it. **Not chosen**, the start of every project, takes the voltage off the rows
 that followed: no voltage is assumed, and the figures that need one say so.
