@@ -68,7 +68,7 @@ pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
-    AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
+    AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
     LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PotentialId, ProjectId, RepresentationId, RouteId, StandardId,
     StripItemId, TxId, UnderlayId, UserFieldId, WireId, hex_id,
 };

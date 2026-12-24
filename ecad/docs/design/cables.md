@@ -59,8 +59,14 @@ A slash across a cable that is **not drawn** (built in the cable list, no wires 
 crossed wires to it. A slash across wires of a cable that is drawn continues it. A wire already in a
 cable cannot join a second one.
 
-A slash is stored as a drawn representation of the cable (role slash); it is the only thing on the
+A slash is stored as a representation of the cable (role slash); it is the only thing on the
 page that says "these wires are one cable".
+
+Its record holds the cores it shows, by core id, set by the crossing rule when it is drawn. Everything that says what a
+slash shows reads that list, never the geometry: geometry only places the dots and labels. A listed core whose line has
+moved off the slash is reached by drawing the slash on in its own direction (worked out, nothing stored); one that cannot be
+met is a check. A pass at the end of each edit takes off a core that has gone, or has no line on the slash's page.
+Two branches' changes to one list combine.
 
 ## Traditional and fan view are presentation only
 

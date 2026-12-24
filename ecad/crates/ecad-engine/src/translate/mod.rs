@@ -1017,7 +1017,7 @@ fn copy_batch(
                 description: r.description.clone(),
                 subject: Subject::Device(new_comp),
                 page: cx.page,
-                form: r.form,
+                form: r.form.clone(),
                 role: r.role,
                 items,
                 connection_points: cps,

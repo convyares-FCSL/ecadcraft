@@ -440,6 +440,53 @@ pub(crate) fn screens(doc: &Document, ops: &[Op]) -> Vec<Op> {
     out
 }
 
+/// The slashes pass, run in the same transaction after [`screens`]: a core that went, came off its line or is on no line
+/// of a slash's page any more leaves the cores that slash shows ([`crate::Form::Slash`]). Moving a line, or the slash,
+/// changes nothing. One `ModifyRepresentation` per slash that changes.
+pub(crate) fn slashes<'o>(doc: &Document, ops: impl Iterator<Item = &'o Op>) -> Vec<Op> {
+    let mut reps: BTreeSet<crate::naming::id::RepresentationId> = BTreeSet::new();
+    for op in ops {
+        match op {
+            Op::ModifyCable { id, .. } => reps.extend(doc.representations_of(crate::Subject::Cable(*id)).map(|(r, _)| r)),
+            Op::LinkRepresentation { id, .. } | Op::ModifyRepresentation { id, .. } => {
+                reps.insert(*id);
+            }
+            Op::RemoveRoute { route, .. } => {
+                reps.extend(doc.representations_on(route.page).filter(|(_, r)| r.form.slash().is_some()).map(|(r, _)| r));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for id in reps {
+        let Some(r) = doc.representations.get(&id) else { continue };
+        let (Some(shown), crate::Subject::Cable(k)) = (r.form.slash(), r.subject) else { continue };
+        let Some(c) = doc.cables.get(&k) else { continue };
+        let kept: BTreeSet<_> = shown.iter().copied().filter(|x| c.core(*x).is_some_and(|m| is_on_page(doc, m, r.page))).collect();
+        if kept != *shown {
+            let after = crate::Representation { form: crate::Form::Slash { cores: kept }, ..r.clone() };
+            out.push(Op::ModifyRepresentation { id, before: r.clone(), after });
+        }
+    }
+    out
+}
+
+/// Whether a line on `page` carries core `m`: its wire's, its own, or one that lands on a named point it goes on through.
+fn is_on_page(doc: &Document, m: &crate::Core, page: crate::naming::id::PageId) -> bool {
+    let here = |r: RouteId| doc.routes.get(&r).is_some_and(|x| x.page == page);
+    if m.through.iter().flat_map(|t| doc.routes_at(*t)).any(here) {
+        return true;
+    }
+    match m.position {
+        CorePosition::Unplaced => false,
+        CorePosition::Route { route, .. } => here(route),
+        CorePosition::Wire(w) => {
+            let ends = doc.wires.get(&w).into_iter().flat_map(|x| x.ends);
+            ends.flat_map(|t| doc.routes_at(t)).any(here) || doc.routes_on(page).any(|r| wire_of_route(doc, r) == Some(w))
+        }
+    }
+}
+
 /// The cable screen route `r` is part of: the drain core's wire with one end each way along the route, also when the
 /// route itself lands on no device point (from an arrow to a T). `None` for every route that is no screen.
 pub fn screen_of_route(doc: &Document, r: RouteId, net: &[WireId]) -> Option<WireId> {
@@ -986,7 +1033,9 @@ impl<'a> Rewrite<'a> {
                     // A split wire's core goes to the piece the cable's slash crosses, else to the
                     // wire made in its place.
                     let crossed = pieces.get(id).and_then(|ps| {
-                        ps.iter().find(|(new, ends)| !moved_in.contains(&(cable, *new)) && self.slash_crosses(cable, *ends)).map(|(new, _)| *new)
+                        ps.iter()
+                            .find(|(new, ends)| !moved_in.contains(&(cable, *new)) && self.slash_crosses(cable, member.id, *ends))
+                            .map(|(new, _)| *new)
                     });
                     let position = match crossed.as_ref().or(replacements.get(id)) {
                         Some(new) if moved_in.insert((cable, *new)) => Some(CorePosition::Wire(*new)),
@@ -1028,9 +1077,9 @@ impl<'a> Rewrite<'a> {
         out
     }
 
-    /// Whether a slash of `cable` (a line of one of its drawings) crosses the route running
+    /// Whether a slash of `cable` that shows `core` crosses the route running
     /// straight between points `ends` (one route from one to the other, on the slash's page).
-    fn slash_crosses(&self, cable: crate::naming::id::CableId, ends: [ConnectionPointId; 2]) -> bool {
+    fn slash_crosses(&self, cable: crate::naming::id::CableId, core: crate::naming::id::CoreId, ends: [ConnectionPointId; 2]) -> bool {
         let doc = self.doc;
         let [a, b] = ends;
         let Some(route) = doc
@@ -1041,14 +1090,19 @@ impl<'a> Rewrite<'a> {
             return false;
         };
         let path: Vec<(Pt, Pt)> = route.points.windows(2).map(|w| (w[0], w[1])).collect();
-        doc.representations_of(crate::Subject::Cable(cable)).filter(|(_, r)| r.page == route.page).flat_map(|(_, r)| r.items.iter()).any(|i| {
-            let segs: Vec<(Pt, Pt)> = match doc.items.get(i).map(|x| &x.kind) {
-                Some(crate::ItemKind::Primitive(crate::Primitive::Line { a, b })) => vec![(*a, *b)],
-                Some(crate::ItemKind::Primitive(crate::Primitive::Polyline { vertices, .. })) => vertices.windows(2).map(|w| (w[0], w[1])).collect(),
-                _ => Vec::new(),
-            };
-            segs.iter().any(|s| path.iter().any(|p| segments_meet(*s, *p)))
-        })
+        doc.representations_of(crate::Subject::Cable(cable))
+            .filter(|(_, r)| r.page == route.page && r.form.slash().is_some_and(|s| s.contains(&core)))
+            .flat_map(|(_, r)| r.items.iter())
+            .any(|i| {
+                let segs: Vec<(Pt, Pt)> = match doc.items.get(i).map(|x| &x.kind) {
+                    Some(crate::ItemKind::Primitive(crate::Primitive::Line { a, b })) => vec![(*a, *b)],
+                    Some(crate::ItemKind::Primitive(crate::Primitive::Polyline { vertices, .. })) => {
+                        vertices.windows(2).map(|w| (w[0], w[1])).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                segs.iter().any(|s| path.iter().any(|p| segments_meet(*s, *p)))
+            })
     }
 
     /// The loose line that carried a wire between `ends` (its route now has a free end): one still

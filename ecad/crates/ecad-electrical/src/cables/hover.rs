@@ -2,14 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{CableId, Document, PageId, Subject, WireId};
+use ecad_model::{CableId, Document, PageId, RepresentationId, Subject, WireId};
 
 use crate::hover::HoverLine;
 use crate::references::cables as refs;
 
-/// A cable slash: its tag, ID, designation, type and reference ends on `page`, and its members in
-/// stored order with their cores.
-pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<HoverLine> {
+/// A cable: its tag, ID, designation, type and reference ends on `page`, and its members in
+/// stored order with their cores. Over one `slash` of it, only the cores that slash shows.
+pub fn cable_lines(doc: &Document, page: PageId, k: CableId, slash: Option<RepresentationId>) -> Vec<HoverLine> {
     let cable = doc.cables().get(&k);
     let mut lines = vec![
         HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
@@ -33,12 +33,15 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<HoverLine> {
     if let Some(line) = crate::terminal_strips::hover::cable_hover(doc, k) {
         lines.insert(1, line.into());
     }
-    let members = cable.map(|x| x.cores.as_slice()).unwrap_or_default();
-    if members.is_empty() {
+    let all = cable.map(|x| x.cores.as_slice()).unwrap_or_default();
+    let shows = slash.and_then(|r| doc.representations().get(&r)).and_then(|r| r.form.slash());
+    let members: Vec<&ecad_model::Core> = all.iter().filter(|m| shows.is_none_or(|s| s.contains(&m.id))).collect();
+    if all.is_empty() {
         lines.push("Wires: none".into());
     } else {
         // The stored member order, nothing more.
-        lines.push(format!("Wires: {}", members.len()).into());
+        let count = members.len();
+        lines.push(if count < all.len() { format!("Shows {count} of its {} cores", all.len()).into() } else { format!("Wires: {count}").into() });
         lines.extend(members.iter().map(|m| match super::member_core(m) {
             Some(c) => format!("  {}  core {c}", super::slash::position_name(doc, m.position)).into(),
             None => format!("  {}", super::slash::position_name(doc, m.position)).into(),

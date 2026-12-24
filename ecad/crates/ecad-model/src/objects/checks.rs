@@ -425,6 +425,9 @@ check_kinds! {
     /// A core on a line with one end landed: it moves onto a wire when
     /// the other end lands.
     CoreOneEnd = "core-one-end", Cables, Warning, "Core landed at one end only";
+    /// A slash names a core whose line it does not meet, even drawn on to it: the wire was moved clear of it, or it was
+    /// moved clear of the wire.
+    SlashMissesCore = "slash-misses-core", Cables, Warning, "Cable slash does not meet a core it shows";
     /// A core's stored place is not where the drawing puts it (a file made elsewhere): reading never
     /// works it out, so it is reported.
     CorePlaceStale = "core-place-stale", Cables, Error, "Core's stored place disagrees with the drawing";

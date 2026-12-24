@@ -126,10 +126,10 @@ pub(super) fn bounds(pts: &[Pt]) -> Option<(Pt, Pt)> {
 /// order.
 pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ecad_model::ConnectionPointId, Pt)> {
     let shown = crate::devices::merge::shown_connection_points(doc, c, r);
-    match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+    match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
         (Form::Symbol, Some((_, pl))) if pl.is_valid() => shown.into_iter().map(|(t, p)| (t, pl.apply(p))).filter(|(_, p)| p.is_finite()).collect(),
         (Form::Symbol, _) => Vec::new(),
-        (Form::Drawn, _) => shown,
+        (Form::Drawn | Form::Slash { .. }, _) => shown,
         (Form::Footprint(_), _) => Vec::new(),
     }
 }

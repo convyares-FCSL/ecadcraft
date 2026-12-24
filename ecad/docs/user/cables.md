@@ -35,7 +35,8 @@ cables not drawn yet, and the drawn cables. A slash with a drawn cable's tag sho
 any page and as often as you need it on one page: the wires it crosses that are already the cable's
 cores are shown again, and wires in no cable become new cores of it (the next spare cores of its offer,
 or unlabelled cores when it has none). So one cable can carry its power cores on one page and its
-signal cores on another. A crossed wire that is in another cable, or more new wires than the offer has
+signal cores on another. Each slash keeps its own list of the cores it shows
+([below](#which-cores-a-slash-shows)). A crossed wire that is in another cable, or more new wires than the offer has
 spare cores, is refused and nothing is changed.
 
 Typed: `cableslash {"from":[28,-3],"to":[32,18]}`, with `"tag":"-W1"` to name it or
@@ -62,9 +63,10 @@ Right-click the slash for the cable's wheel:
   wire. On a wire already in a cable the slot is greyed and says which cable. Typed: `cableadd {"wires":["<id>"]}`,
   with `"cable":"<id>"` for a cable that exists.
 - **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
-  slashes also takes off the cores only that page shows, unless another slash there still crosses them. The wheel's **Delete**
+  slashes also takes off the cores only that page shows, unless another slash there shows them too. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
-- **Hover** the slash: the cable's tag, view and wires. On a wire: `In cable …`, with its core.
+- **Hover** the slash: the cable's tag and view, and the wires of the cores this slash shows (`Shows 2 of its 5 cores`
+  when the cable has more). On a wire: `In cable …`, with its core.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
   `H07RN-F 4G1.5`; with no type, its cores as typed).
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
@@ -305,15 +307,29 @@ with one core. A device with no location is not judged.
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, **Drain core on a cable with no screen**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no screen**, **Cable slash does not meet a core it shows**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
 only, a drawn end no gland type suits and a gland that does not suit its cable (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
+
+## Which cores a slash shows
+
+A slash shows the cores of the wires it was drawn across, and remembers them. Its dots, the core labels beside it, the
+hover, Properties and the cable list all read that one list.
+
+- **Move a wire** and it stays with its own slash. If the slash no longer crosses it, the slash is drawn on, in its
+  own direction, until it meets the wire. Another slash of the cable that the wire now runs under does not take it.
+- **Move the slash** and it still shows the same cores. **Renumbering** a wire changes nothing.
+- When the slash cannot meet a wire however far it is drawn on, Checks says so: **Cable slash does not meet a core it
+  shows**.
+- **Delete a wire**, or erase its last line on the page, and the slash stops showing its core. Undo gives it back.
+- **Add to cable** on a wire that a slash of that cable crosses adds the core to that slash too.
+- To show fewer cores, erase the slash and draw it again. A **copied** slash is a plain line and says nothing of the
+  cable.
 
 ## Limits
 
 - Only straight two-point slashes; one cable per slash.
-- Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)); if the slash
-  no longer crosses it, only its dot goes, with no warning. Deleting a cable's last wire leaves an empty cable.
+- Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)). Deleting a cable's last wire leaves an empty cable.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
 - One gland for each end: a gland that takes several cables is not known.
@@ -347,7 +363,7 @@ drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To e
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and
-where it is drawn. **Rating** shows the cable's volt drop, or a dash and what is missing for one
+where it is drawn, each slash with its cores (`2/D1: 1, 2`). **Rating** shows the cable's volt drop, or a dash and what is missing for one
 ([Circuits](circuits.md), "Volt drop"). Its cores are its own, else its cable type's; **Add core** and **Remove** are in the ribbon. A slash
 clicked in Draw shows the same panel. The
 head has one check line; when there are more, **Checks** at the foot lists them with their go-tos.
