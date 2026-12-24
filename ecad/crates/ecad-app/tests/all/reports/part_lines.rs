@@ -13,6 +13,66 @@ fn run(h: &mut H, id: &str, p: Value) -> Value {
     r
 }
 
+/// The BOM rows that buy part number `pn`: each row's tag cell and quantity cell.
+fn bought(h: &mut H, pn: &str) -> Vec<(String, String)> {
+    let bom = run(h, "bom", json!({"limit": 500}));
+    let text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    let rows = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == pn);
+    rows.map(|r| (text(&r["tags"]), text(&r["qty"]))).collect()
+}
+
+/// A main part's own quantity and unit are what the BOM buys and the Properties panel shows, as an accessory's are.
+#[test]
+fn a_main_part_counts_its_own_quantity_on_the_bom() {
+    let (_tmp, mut h, _) = demo("main-quantity");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    let set = |h: &mut H, more: Value| {
+        let mut p = json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run(h, "partset", p);
+    };
+    set(&mut h, json!({}));
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "1", "no quantity given is one");
+    set(&mut h, json!({"quantity": "2"}));
+    assert_eq!(bought(&mut h, "CT-9Q")[0].1, "2");
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "AB-1NO"}}));
+    assert_eq!(ecad_electrical::reports::bom::part_set(&doc(&mut h), k)[0].qty, "2", "the panel's main line says the same");
+    // A pack and a length, as on any other line.
+    set(&mut h, json!({"pack": 10}));
+    let row = |h: &mut H| {
+        run(h, "bom", json!({"limit": 500}))["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "CT-9Q").unwrap().to_string()
+    };
+    assert!(row(&mut h).contains("pack of 10"), "{}", row(&mut h));
+    set(&mut h, json!({"pack": null, "unit": "m", "quantity": "1.5"}));
+    assert!(bought(&mut h, "CT-9Q")[0].1.starts_with("1.5"), "{}", row(&mut h));
+}
+
+/// A connector bought as one part (both halves under one number) is on the BOM once, whoever sets it: the Properties
+/// panel's Part number writes the same field. Its halves' own parts keep their rows.
+#[test]
+fn a_connectors_own_part_is_on_the_bom() {
+    let (_tmp, mut h, _) = demo("connector-part");
+    let x = doc(&mut h).devices().iter().find(|(_, d)| d.device_type.as_connector().is_some_and(|c| c.mating)).map(|(c, _)| *c).unwrap();
+    let unbought = |h: &mut H| {
+        let v = run(h, "checks", json!({}));
+        v["checks"].as_array().unwrap().iter().filter(|c| c["kind"] == "no-part" && c.to_string().contains("X01")).count()
+    };
+    assert_eq!(unbought(&mut h), 1, "nothing chosen yet");
+    // As the panel does, and as an agent does.
+    run(&mut h, "setprop", json!({"device": x.hex(), "key": "part_number", "value": "M12-SET"}));
+    assert_eq!(bought(&mut h, "M12-SET").len(), 1);
+    run(&mut h, "partset", json!({"device": x.hex(), "made_by": {"company": "Generic", "part_number": "M12-SET"}, "quantity": "2"}));
+    let rows = bought(&mut h, "M12-SET");
+    assert_eq!((rows.len(), rows[0].1.as_str()), (1, "2"), "{rows:?}");
+    assert_eq!(unbought(&mut h), 0, "the connector's part buys both halves");
+    run(&mut h, "setprop", json!({"device": x.hex(), "key": "half.p.part_number", "value": "M12-P"}));
+    assert_eq!((bought(&mut h, "M12-P").len(), bought(&mut h, "M12-SET").len()), (1, 1), "a half's own part is a row of its own");
+    // Under devices, a half's accessory is listed once: under its half, not again under the connector.
+    run(&mut h, "partline", json!({"device": x.hex(), "add": {"part_number": "HOOD-1", "half": "p"}}));
+    run(&mut h, "setdefault", json!({"key": "bom.lines", "value": "nested"}));
+    assert_eq!(bought(&mut h, "HOOD-1").len(), 1);
+}
+
 #[test]
 fn partset_edits_the_main_part_and_points_to_partline_for_more_lines() {
     let (_tmp, mut h, _) = demo("part-lines");
@@ -33,6 +93,54 @@ fn partset_edits_the_main_part_and_points_to_partline_for_more_lines() {
     let d = doc(&mut h).devices().get(&k).cloned().unwrap();
     assert_eq!(d.accessories.len(), 1);
     assert!(d.main.is_some(), "the main part is kept");
+}
+
+/// A line counted per fuse shows and takes its own quantity in Project ▸ Devices' right panel, with what the BOM buys
+/// in all beside it.
+#[test]
+fn a_line_counted_per_fuse_is_typed_per_fuse() {
+    use crate::common::{ById as _, get_by_key, has_key};
+    use eframe::egui::{Key, Modifiers};
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let (_tmp, mut h, _) = demo("quantity-per-fuse");
+    run(&mut h, "newpage", json!({"title": "Fuse bank"}));
+    run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
+    let bank = doc(&mut h).components_tagged("-F20")[0];
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "INS-5", "for": "1-3"}}));
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "LABEL-1", "qty": 2}}));
+    assert_eq!(bought(&mut h, "INS-5")[0].1, "3", "one insert for each of three fuses");
+
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(bank);
+    h.run_steps(6);
+    let pick = |h: &mut H, part: &str| {
+        h.get_by_id("ecad.project.detail.part").click();
+        h.run_steps(4);
+        h.get_by_label(&format!("Accessory \u{b7} {part}")).click();
+        h.run_steps(4);
+    };
+    let read = |h: &H, id: &str| get_by_key(h, id).accesskit_node().value().unwrap_or_default();
+    let (field, total) = ("ecad.project.detail.part.1.qty", "ecad.project.detail.part.1.total");
+    pick(&mut h, "INS-5");
+    assert_eq!(read(&h, field), "1", "the line's own quantity");
+    assert!(read(&h, total).contains('3'), "and what is bought: {}", read(&h, total));
+
+    get_by_key(&h, field).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    get_by_key(&h, field).type_text("2");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert_eq!(bought(&mut h, "INS-5")[0].1, "6", "two for each of three fuses");
+    assert_eq!(read(&h, field), "2", "the field keeps what was typed");
+    assert!(read(&h, total).contains('6'), "{}", read(&h, total));
+
+    // A line for the whole device buys what its field says: no total beside it.
+    pick(&mut h, "LABEL-1");
+    assert_eq!(read(&h, "ecad.project.detail.part.2.qty"), "2");
+    assert!(!has_key(&h, "ecad.project.detail.part.2.total"));
 }
 
 /// A part line repeating the main part (or another line) is a mistake as often as a wish: Checks says to give one
@@ -58,4 +166,135 @@ fn the_same_part_twice_on_one_device_is_a_check_until_it_is_one_line() {
     assert_eq!(rows(&mut h).len(), before, "one line, no row");
     run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "CT-9B", "maker": "Generic", "qty": 2}}));
     assert_eq!(rows(&mut h).len(), before, "quantity 2 on one line, no row");
+}
+
+/// Checks' rows for a part listed twice on `tag`, with the buttons each offers and the command behind each button.
+fn twice(h: &mut H, tag: &str) -> Vec<(String, Vec<String>, Vec<(&'static str, Value)>)> {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let rows = p.configure(&mut t.cad.session, |p| {
+        let o = p.reports();
+        let own = o.checks().into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::PartTwice);
+        own.map(|c| {
+            let fix = c.fix.map(|f| (f, ecad_electrical::reports::accessory_fix_commands(o, f)));
+            (c.which(), fix)
+        })
+        .collect::<Vec<_>>()
+    });
+    let rows = rows.unwrap().into_iter().filter(|(w, _)| w.starts_with(tag));
+    rows.map(|(which, fix)| match fix {
+        Some((f, commands)) => (which, ecad_app::checks::list::fix_names(f), commands.into_iter().map(|(_, id, params)| (id, params)).collect()),
+        None => (which, Vec::new(), Vec::new()),
+    })
+    .collect()
+}
+
+/// The row's two buttons: one line with the quantities added up, or one line with its own quantity. Either leaves one
+/// line that says everything the lines said between them, in one undoable step.
+#[test]
+fn a_part_listed_twice_becomes_one_line_either_way() {
+    let (_tmp, mut h, _) = demo("part-merge");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "quantity": "2"}));
+    run(
+        &mut h,
+        "partline",
+        json!({"device": k.hex(), "add": [
+            {"part_number": "ct-9a", "maker": "generic", "supplier": "Example Supplies", "article_number": "ES-1"},
+            {"part_number": "AB-1NO"},
+            {"part_number": "CT-9A", "maker": "Generic", "description": "Contactor 9 A", "qty": 3}
+        ]}),
+    );
+    let total = |h: &mut H| -> u64 {
+        let rows = bought(h, "CT-9A").into_iter().chain(bought(h, "ct-9a"));
+        rows.map(|(_, q)| q.parse::<u64>().unwrap()).sum()
+    };
+    let others = total(&mut h) - 6;
+    let start = doc(&mut h).devices()[&k].clone();
+    for (button, quantity) in [(0, 6), (1, 2)] {
+        let rows = twice(&mut h, "-K01");
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert!(rows[0].1[0].contains('6'), "the button says what it makes: {:?}", rows[0].1);
+        let (id, params) = rows[0].2[button].clone();
+        run(&mut h, id, params);
+        let d = doc(&mut h).devices()[&k].clone();
+        assert_eq!(d.accessories.len(), 1, "every repeat goes, another part stays");
+        assert_eq!(d.accessories[0].line.part_number(), Some("AB-1NO"));
+        let main = d.main.as_deref().unwrap();
+        assert_eq!((main.supplier(), main.order_code()), (Some("Example Supplies"), Some("ES-1")), "blanks are filled from the others");
+        assert_eq!(main.description.as_ref().map(|t| t.as_str()), Some("Contactor 9 A"));
+        assert_eq!(total(&mut h) - others, quantity, "what the BOM buys");
+        assert!(twice(&mut h, "-K01").is_empty());
+        run(&mut h, "u", json!({}));
+        assert_eq!(doc(&mut h).devices()[&k], start, "one undo brings the lines back");
+    }
+}
+
+/// Lines that disagree are never merged for the person: the row says what differs, and the command says the same.
+#[test]
+fn repeats_that_disagree_offer_no_button_and_say_what_differs() {
+    let (_tmp, mut h, _) = demo("part-differ");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(
+        &mut h,
+        "partset",
+        json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "bought_from": {"company": "Shop A"}}),
+    );
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "CT-9A", "maker": "Generic", "supplier": "Shop B"}}));
+    let rows = twice(&mut h, "-K01");
+    assert!(rows[0].1.is_empty(), "no button: {rows:?}");
+    assert!(rows[0].0.contains("Shop A") && rows[0].0.contains("Shop B"), "{}", rows[0].0);
+    let e = h.state_mut().cad.run("partline", json!({"device": k.hex(), "line": 0, "repeats": "merge"})).unwrap_err().to_string();
+    assert!(e.contains("Shop A") && e.contains("Shop B"), "{e}");
+    // A pack of ten and a single are not two of one thing.
+    run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"supplier": "shop a", "pack": 10}}));
+    assert!(twice(&mut h, "-K01")[0].1.is_empty());
+    // Too many for one line: only the merge goes.
+    run(&mut h, "partline", json!({"device": k.hex(), "line": 1, "set": {"pack": null, "qty": 9999}}));
+    assert_eq!(twice(&mut h, "-K01")[0].1.len(), 1);
+}
+
+/// A pack of ten on one device and a single piece on another are two rows: added together they would order twenty for
+/// eleven. The same pack on both is one row.
+#[test]
+fn packs_and_single_pieces_of_one_part_are_never_added_together() {
+    let (_tmp, mut h, _) = demo("part-packs");
+    let part = json!({"part_number": "MS-10", "maker": "Generic", "description": "Marker"});
+    let add = |h: &mut H, tag: &str, more: Value| {
+        let d = doc(h).components_tagged(tag)[0];
+        let mut p = part.clone();
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run(h, "partline", json!({"device": d.hex(), "add": p}));
+    };
+    add(&mut h, "-K01", json!({"pack": 10}));
+    add(&mut h, "-Q01", json!({}));
+    let rows = |h: &mut H| {
+        let bom = run(h, "bom", json!({"limit": 500, "group": "part"}));
+        let of = bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == "MS-10");
+        of.map(Value::to_string).collect::<Vec<_>>()
+    };
+    let two = rows(&mut h);
+    assert_eq!(two.len(), 2, "{two:?}");
+    assert_eq!(two.iter().filter(|r| r.contains("pack of 10")).count(), 1, "{two:?}");
+    assert!(two.iter().all(|r| r.contains("\"qty\":1")), "{two:?}");
+    add(&mut h, "-Q11", json!({"pack": 10}));
+    assert_eq!(rows(&mut h).len(), 2, "a second pack joins the first");
+}
+
+/// A strip's terminals and accessories are bought from the supplier typed for them, as any part is: its number on the
+/// BOM without its name could not be ordered.
+#[test]
+fn a_strips_terminals_and_accessories_show_their_supplier_on_the_bom() {
+    let (_tmp, mut h, _) = demo("strip-supplier");
+    let x = doc(&mut h).components_tagged("-X01")[0].hex();
+    for (item, pn, shop) in [("feed-through", "FT-1", "Shop A"), ("end_stop", "ES-1", "Shop B")] {
+        let p = json!({"strip": x, "item": item, "part_number": pn, "maker": "Generic", "supplier": shop, "order_code": "77"});
+        run(&mut h, "strippart", p);
+    }
+    run(&mut h, "accessory", json!({"strip": x, "at": "start", "items": ["end_stop"]}));
+    let bom = run(&mut h, "bom", json!({"limit": 500, "columns": ["article"]}));
+    for (pn, shop) in [("FT-1", "Shop A"), ("ES-1", "Shop B")] {
+        let row = bom["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == pn).unwrap_or_else(|| panic!("{pn}: {bom}"));
+        assert!(row.to_string().contains(shop), "{row}");
+    }
 }

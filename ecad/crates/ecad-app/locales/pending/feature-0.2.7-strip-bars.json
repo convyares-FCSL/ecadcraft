@@ -1,0 +1,11 @@
+{
+  "en": {
+    "terminal_strips.plan.on_clamp": "clamp {clamps}"
+  },
+  "fr": {
+    "terminal_strips.plan.on_clamp": "serrage {clamps}"
+  },
+  "de": {
+    "terminal_strips.plan.on_clamp": "Klemmstelle {clamps}"
+  }
+}

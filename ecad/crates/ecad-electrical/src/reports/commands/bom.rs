@@ -17,6 +17,7 @@ use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
 use crate::reports::bom::*;
+use crate::reports::repeats::Repeats;
 use ecad_model::naming::text::TextError;
 
 // ---------------------------------------------------------------------------------------------
@@ -55,7 +56,7 @@ pub(crate) struct PartlinePlan {
 pub struct PartlineDevice {
     /// The device or strip.
     pub device: DeviceId,
-    /// The lines written (their numbers).
+    /// The lines written (their numbers; 0 is the main part).
     pub lines: Vec<u8>,
 }
 
@@ -559,7 +560,8 @@ pub enum AddParam {
 }
 
 /// Adds part lines to each device (`{component | devices, add, kit?}`, at most 20 lines), sets a line's fields
-/// (`{component, line, set}`), or removes a line (`{component, line, remove: true}`). One transaction.
+/// (`{component, line, set}`), removes a line (`{component, line, remove: true}`), or makes the lines that repeat one
+/// part one line (`{component, line, repeats}`). One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartlineParams {
@@ -575,7 +577,7 @@ pub struct PartlineParams {
     /// With `add`: the kit the lines belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<String>,
-    /// With `set` or `remove`: the line's number (1 to 99).
+    /// With `set`, `remove` or `repeats`: the line's number (1 to 99; with `repeats`, 0 is the main part).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
     /// The line's fields to set (null clears a field).
@@ -584,6 +586,11 @@ pub struct PartlineParams {
     /// True removes the line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove: Option<bool>,
+    /// With `line` (0: the main part): the lines that give the same part to the same place become one, the main part
+    /// when it is one of them, else the first. `merge` adds their quantities up, `remove` keeps that line's own.
+    /// Blanks are filled from the others; refused while the lines disagree on a field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<Repeats>,
 }
 
 /// The fields of an item (null clears a field).
@@ -713,6 +720,25 @@ impl ItemParams {
     }
 }
 
+/// `partline {line, repeats}`: the lines of each device that repeat its line `line` made one.
+fn one_line(doc: &Document, cs: &[DeviceId], line: Option<u64>, what: Repeats) -> Result<Outcome<PartlineReply>, CmdError> {
+    let line = line.and_then(|n| u8::try_from(n).ok()).ok_or_else(|| CmdError::input("`line` (0: the main part) is required with `repeats`."))?;
+    let (mut ops, mut rows, mut said) = (Vec::new(), Vec::new(), Vec::new());
+    for c in cs {
+        let before = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+        let (after, n, kept) = crate::reports::repeats::planned(doc, *c, line, what)?;
+        let tag = crate::devices::tags::tag_words(doc, *c);
+        said.push(format!("{tag} has one line of {}, quantity {}.", kept.part_number().unwrap_or_default(), kept.count()));
+        ops.push(Op::ModifyDevice { id: *c, before: before.clone(), after });
+        rows.push((*c, vec![n]));
+    }
+    let label = match what {
+        Repeats::Merge => "Merge part lines",
+        Repeats::Remove => "Remove repeated part line",
+    };
+    Ok(echoed(Outcome::edit(label, ops, partline_reply(&rows, Some(&said.join(" "))))))
+}
+
 /// `partline`: a device's part lines.
 pub enum Partline {}
 impl Request for Partline {
@@ -725,6 +751,13 @@ impl Generic for Partline {
     const TITLE: &'static str = "Part Line";
 
     fn run(p: PartlineParams, cx: &mut Cx<'_>) -> Result<Outcome<PartlineReply>, CmdError> {
+        if let Some(what) = p.repeats {
+            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() {
+                return Err(CmdError::input("Give `repeats` with `device` and `line` alone."));
+            }
+            let cs = partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?;
+            return one_line(cx.doc, &cs, p.line, what);
+        }
         let change = match p.add {
             Some(add) => {
                 let lines = match add {

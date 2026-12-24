@@ -369,6 +369,48 @@ fn relabel_moves_every_position_keyed_property() {
     same_as_built(&mut h);
 }
 
+/// A part line bought for some positions stays with its terminals however one's number is changed, so what is bought
+/// does not change; the relabel and the line are one undo step.
+#[test]
+fn a_part_line_follows_a_terminal_given_another_number() {
+    let bought = |h: &mut H| {
+        let v = h.run("bom", json!({})).unwrap();
+        let row = v["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "SL-1").cloned();
+        row.map(|r| (r["qty"].clone(), r["tags"].clone())).unwrap_or_default()
+    };
+    let cases = [
+        json!({"position": "9"}),
+        // The Checks fixes, on a terminal that goes whole.
+        json!({"move_to": "next"}),
+        json!({"move_to": "new"}),
+    ];
+    for change in cases {
+        let mut h = H::new(0x0360_000e);
+        wires(&mut h, 0.0);
+        let f = fence(&mut h, None, "Feedthrough", "1", 20.0);
+        let x1: DeviceId = id(&f, "strip");
+        let t2 = connection_points(&f)[1];
+        h.run("accessory", json!({"strip": x1.hex(), "at": "2", "on": true, "items": ["marker"]})).unwrap();
+        h.run("partline", json!({"device": x1.hex(), "add": {"part_number": "SL-1", "for": "2, 3"}})).unwrap();
+        let (was, before) = (bought(&mut h), h.doc());
+        let mut p = change.clone();
+        p["connection_point"] = json!(t2.hex());
+        h.run("terminalblocklabel", p).unwrap();
+        let doc = h.doc();
+        let now = doc.connection_points()[&t2].label.as_ref().unwrap().to_string();
+        assert_ne!(now, "2", "{change}");
+        let names: std::collections::BTreeSet<String> = doc.devices()[&x1].accessories[0].applies_to.iter().map(ToString::to_string).collect();
+        let is = bought(&mut h);
+        assert_eq!(names, [now.clone(), "3".to_string()].into(), "{change}: was {was:?}, is {is:?}");
+        assert_eq!(is.0, was.0, "as many are bought: {is:?}");
+        let marked: Vec<String> = doc.devices()[&x1].device_type.as_strip().unwrap().accessories.markers.iter().map(ToString::to_string).collect();
+        assert_eq!(marked, [now], "{change}: the marker goes along");
+        same_as_built(&mut h);
+        h.run("undo", json!({})).unwrap();
+        assert!(h.doc() == before, "one undo takes it back");
+    }
+}
+
 /// An edit unrelated to strips recomputes none; the project separator recomputes only the strips
 /// with a multi-level position that inherit it.
 #[test]

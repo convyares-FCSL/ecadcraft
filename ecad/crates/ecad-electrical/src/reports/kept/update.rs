@@ -367,39 +367,23 @@ impl ReportModels {
         for e in entries {
             self.add_entry(e);
         }
+        let has_main = main.is_some();
         if let Some(m) = main {
             self.add_entry(m);
         }
-        self.find_repeats(c);
+        let sides: Vec<crate::symbols::Side> = halves.iter().map(|h| h.side).collect();
+        for r in crate::reports::repeats::repeats(comp, &sides, has_main) {
+            if let Some(first) = r.lines.first() {
+                self.part_twice.insert((c, *first), r);
+                self.checks_changed += 1;
+            }
+        }
         if gaps > 0 {
             self.fuse_gaps.insert(c, gaps);
             self.checks_changed += 1;
         }
         if inserts > 0 {
             self.inserts.insert(c, inserts);
-            self.checks_changed += 1;
-        }
-    }
-
-    /// The parts device `c` lists on more than one line, from its entries. Lines are the same when they give one part to
-    /// one place: another connector half, kit or `for` is another use of it, and lengths are cut one by one.
-    fn find_repeats(&mut self, c: DeviceId) {
-        let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
-        let mut seen: BTreeMap<_, (u8, PartTwice)> = BTreeMap::new();
-        for ((_, line), e) in self.entries.range((Owner::Device(c), 0)..=(Owner::Device(c), u8::MAX)) {
-            if e.part_number.is_none() || e.metres {
-                continue;
-            }
-            let same = (low(&e.maker), low(&e.part_number), e.tag.clone(), e.kit.clone(), e.subs.clone(), e.missing.clone());
-            seen.entry(same)
-                .and_modify(|(_, t)| {
-                    t.lines += 1;
-                    t.qty = t.qty.checked_add(e.qty).unwrap_or(t.qty);
-                })
-                .or_insert((*line, PartTwice { lines: 1, qty: e.qty }));
-        }
-        for (line, t) in seen.into_values().filter(|(_, t)| t.lines > 1) {
-            self.part_twice.insert((c, line), t);
             self.checks_changed += 1;
         }
     }
@@ -548,20 +532,21 @@ impl ReportModels {
             function: locations::resolve_function(doc, c),
             goto,
         };
-        // A connector has one BOM row per drawn half, kept apart;
-        // its part lines are entries, each under its half (`part.<n>.half`).
+        // A connector has one BOM row per drawn half, kept apart; a part of its own (both halves under one number) and
+        // its part lines, each under its half (`part.<n>.half`), are entries.
         let connector = crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
         // A BOM lists what is bought: a half or a main part that names nothing to buy has no row, and the device is a
         // Checks row instead.
+        let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
         let mut unbought = false;
         if connector {
             let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
                 connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
-            unbought = !none.is_empty();
+            // A connector bought as one part buys both halves.
+            unbought = !none.is_empty() && !bought;
             self.set_connector(c, rows);
         }
         let strip = crate::terminal_strips::strip_of(doc, c).is_some();
-        let bought = comp.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought);
         if !strip && !connector && !bought {
             unbought = true;
         }
@@ -575,7 +560,7 @@ impl ReportModels {
         }
         // A strip has one BOM row per terminal type, from the strip model; its
         // part lines are entries like a device's.
-        let main = (!strip && !connector && bought).then(|| Entry {
+        let main = comp.main.as_deref().filter(|_| !strip && bought).map(|part| Entry {
             owner: Owner::Device(c),
             line: 0,
             tag: row.tag.clone(),
@@ -583,17 +568,17 @@ impl ReportModels {
             location: row.location.value.clone(),
             // The part's own words; with none, the device's description, else its symbol's name (worked out here,
             // never stored).
-            description: clean(comp.main.as_deref().and_then(|m| m.description.as_ref()).map(|t| t.as_str()))
+            description: clean(part.description.as_ref().map(|t| t.as_str()))
                 .or_else(|| row.description.clone())
                 .or_else(|| crate::devices::tags::symbol_name(doc, c)),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
             supplier: clean(comp.supplier()),
-            pack: None,
+            pack: part.pack,
             ratings: comp.device_type.rating_parts(),
-            qty: Qty::ONE,
-            metres: false,
+            qty: Qty(part.count().0),
+            metres: part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres,
             kit: None,
             subs: Vec::new(),
             missing: Vec::new(),

@@ -54,6 +54,30 @@ fn setprop_of_a_text_field_records_modify_device() {
     }
 }
 
+/// Making a part's repeated lines one line through MCP records one `ModifyDevice` as the agent and answers with the
+/// line kept; it is refused, recording nothing, with writes off, with no repeat there and beside another edit.
+#[test]
+fn partline_repeats_records_one_modify_device() {
+    let mut c = Client::new(EcadMcp::in_memory("part-repeats", 74, Options { write: true, agent: None }).unwrap());
+    let id = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["device"].as_str().unwrap().to_string();
+    c.exec("partset", json!({"device": id, "made_by": {"company": "Generic", "part_number": "CT-9A"}}));
+    c.exec("partline", json!({"device": id, "add": {"part_number": "CT-9A", "maker": "Generic"}}));
+    let before = c.log().len();
+    c.refused("execute", json!({"command": "partline", "params": {"device": id, "line": 0, "repeats": "merge", "remove": true}}));
+    assert_eq!(c.log().len(), before);
+    let v = c.exec("partline", json!({"device": id, "line": 0, "repeats": "merge"}));
+    assert_eq!((&v["changed"], &v["lines"]), (&json!(true), &json!([0])), "{v}");
+    let log = c.log();
+    assert_eq!(log.len(), before + 1);
+    let last = log.last().unwrap();
+    assert_eq!(last.author, Author::Agent(AGENT.into()));
+    assert!(matches!(last.ops.as_slice(), [Op::ModifyDevice { .. }]), "{:?}", last.ops);
+    c.refused("execute", json!({"command": "partline", "params": {"device": id, "line": 0, "repeats": "merge"}}));
+
+    let mut r = reader();
+    r.refused("execute", json!({"command": "partline", "params": {"device": id, "line": 0, "repeats": "merge"}}));
+}
+
 /// `setlocation` through MCP records one `ModifyDevice` (with the new list entry) as the agent, the
 /// location fixed.
 #[test]

@@ -105,7 +105,8 @@ make sure it follows the clean-room rules above.
 
 ## Branches and pull requests
 
-- `main` is the released baseline; `dev` is where work lands. **Open your pull request against `dev`.**
+- `dev` is where work lands and where releases are tagged; `main` is updated from it now and then.
+  **Open your pull request against `dev`.**
 - Fork the repository, branch from `dev`, and keep your branch focused. Don't merge `dev` into it unless a reviewer asks or
   it no longer builds.
 - Fill in the pull request template: what it does, what you ran (and what you didn't), and the issue or discussion it comes
@@ -120,6 +121,7 @@ make sure it follows the clean-room rules above.
 2. **Review.** The maintainer reads the change for correctness, the house rules, and fit with the design. Expect questions;
    a review comment is a conversation, not an order. We aim to answer within a few days. ECADCraft is a spare-time project,
    so it may take longer.
-3. **Merge.** Only the maintainer merges. Green CI is required but isn't approval on its own. Work reaches `main` through a
-   release gate with the full test suite, benchmarks and a hands-on trial.
+3. **Merge.** Only the maintainer merges. Green CI is required but isn't approval on its own. A release is
+   tagged on `dev` after the maintainer's hands-on trial. `main` is updated only when the maintainer decides, with the full test
+   suite and benchmarks.
 

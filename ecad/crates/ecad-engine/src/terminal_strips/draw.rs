@@ -23,9 +23,9 @@ use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::reports::kept::ReportModels;
-use ecad_electrical::terminal_strips::accessories::Acc;
+use ecad_electrical::terminal_strips::accessories::{Acc, JumperBarInfo};
 use ecad_electrical::terminal_strips::pages::*;
-use ecad_electrical::terminal_strips::strip_model::{SideCell, StripData};
+use ecad_electrical::terminal_strips::strip_model::{BarSide, BlockRow, SideCell, StripData};
 use ecad_model::look::TextDraw;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 use {ecad_electrical::pages::generated::LAYER, ecad_electrical::pages::generated::MISSING};
@@ -36,8 +36,20 @@ pub(crate) const MAX_CABLE_LANES: usize = 8;
 pub(crate) const MAX_LEADS_PER_SIDE: usize = 2;
 /// Guard: far devices named under a cable box; more are counted `+n`.
 pub(crate) const MAX_FAR_DEVICES: usize = 3;
-/// Lane spacing (`ecad.strip.lane-gap`): jumper bars, cable bars.
-const JUMPER_BAR_LANE_MM: f64 = 2.0;
+/// The first jumper bar's height above the band's centre line, clear of the terminals' numbers.
+const JUMPER_BAR_FIRST_MM: f64 = 3.0;
+/// On a strip with a bar past a fuse or disconnect terminal: the first bar's distance inside the band's edge, the
+/// spacing of the next ones inwards, and the least half height left between the two sides for the fuse and the number.
+const CLAMP_BAR_EDGE_MM: f64 = 1.75;
+const CLAMP_BAR_LANE_MM: f64 = 1.5;
+const BREAK_HALF_MM: f64 = 4.2;
+/// The number and the place beside a fuse: their distance from the column's centre.
+const BESIDE_BREAK_MM: f64 = 3.0;
+/// A bar that changes sides does so this far inside the right edge of the column it leaves.
+const BAR_STEP_MM: f64 = 0.8;
+/// A potential's name's distance from the band.
+const POTENTIAL_GAP_MM: f64 = 1.6;
+/// Lane spacing (`ecad.strip.lane-gap`): cable bars.
 const CABLE_LANE_MM: f64 = 2.5;
 /// `ecad.jumper bar-stub`: a jumper bar's continuation past the sheet's first or last column.
 const JUMPER_BAR_STUB_MM: f64 = 4.0;
@@ -99,6 +111,10 @@ impl Pen {
             self.line((a.0 + ux * s, a.1 + uy * s), (a.0 + ux * e, a.1 + uy * e));
             s += 2.5;
         }
+    }
+    /// A line, dashed when `skips`.
+    fn run(&mut self, a: (f64, f64), b: (f64, f64), skips: bool) {
+        if skips { self.dashed(a, b) } else { self.line(a, b) }
     }
     fn rect(&mut self, a: (f64, f64), b: (f64, f64)) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
@@ -304,6 +320,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     let (half, yc) = (g.body / 2.0, fr.yc);
     // The strip tag box.
     tag_box(pen, s, g, fr, lk);
+    let lanes = BarLanes::of(s, g, yc);
     // Bodies, labels, leads.
     let mut in_leads: Vec<(f64, &SideCell)> = Vec::new();
     let mut out_leads: Vec<(f64, &SideCell)> = Vec::new();
@@ -327,14 +344,27 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                     (Some(rt), true) => format!("{} {rt}", r.shown),
                     _ => r.shown.clone(),
                 };
-                let mid = if r.breaks() { yc + up + g.body * 0.2 } else { yc + up };
-                pen.text((cx - 1.2, mid), lk.point, &label, HAlign::Center, true, Some(g.body * if r.breaks() { 0.55 } else { 0.9 }));
+                // Every level's label at one height, below the jumper bars.
+                // A fuse stands under its number; with bars at its clamps, between them, its number beside it.
+                let beside = lanes.between.filter(|_| r.breaks());
+                let (mid, room) = match beside {
+                    Some((lo, hi)) => ((lo + hi) / 2.0, hi - lo),
+                    None if r.breaks() => (yc + up + g.body * 0.2, g.body * 0.55),
+                    None => (yc, g.body * 0.9),
+                };
+                let (left, right) = if beside.is_some() { (BESIDE_BREAK_MM, BESIDE_BREAK_MM) } else { (1.2, 2.0) };
+                pen.text((cx - left, mid), lk.point, &label, HAlign::Center, true, Some(room));
                 if let Some(place) = &r.place {
-                    pen.text((cx + 2.0, mid), lk.reference, &place.text(style), HAlign::Center, true, Some(g.body * 0.55));
+                    pen.text((cx + right, mid), lk.reference, &place.text(style), HAlign::Center, true, Some(room.min(g.body * 0.55)));
                 }
                 if r.breaks() {
-                    // A fuse a 3 × 6 mm box on a line, a disconnect a slanted stroke.
-                    let (y0, y1) = (bot + 1.0, yc + up - 1.0);
+                    // A fuse a 3 × 6 mm box on a line, a disconnect a slanted stroke. With bars, the line runs from
+                    // clamp to clamp, so a bar's dot is on its own clamp's side of the break.
+                    let (y0, y1) = if beside.is_some() { (mid - 5.0, mid + 5.0) } else { (bot + 1.0, yc + up - 1.0) };
+                    if beside.is_some() {
+                        pen.line((cx, bot), (cx, y0));
+                        pen.line((cx, y1), (cx, top));
+                    }
                     if r.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
                         let m = (y0 + y1) / 2.0;
                         pen.line((cx, y0), (cx, y1));
@@ -369,8 +399,10 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
         }
     }
     level_boxes(pen, &placed, g, yc);
-    jumper_bars(pen, &placed, s, yc);
-    bridges(pen, &placed, g, yc, lk);
+    jumper_bars(pen, &placed, s, g, &lanes);
+    potentials(pen, &placed, true, g, yc, lk);
+    potentials(pen, &placed, false, g, yc, lk);
+    bridges(pen, &placed, g, &lanes.bridges, lk);
     if fr.shows.end_devices {
         let cx = ecad_electrical::reports::PageCx::of(doc);
         for (clamp, up) in [(1, true), (2, false)] {
@@ -402,7 +434,7 @@ fn tag_box(pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
     let loc = s.location.clone().unwrap_or_else(|| MISSING.into());
     pen.text((x0 + g.tagbox * 0.62, fr.yc), lk.location, &loc, HAlign::Center, true, room);
     pen.text((x0 + g.tagbox * 0.85, fr.yc), lk.description, &s.counts_text(), HAlign::Center, true, room);
-    // The lanes the band uses: jumper bars in its upper half, wire bridges in its lower half.
+    // The lanes the band uses: jumper bars in its upper half (at clamp 2 of a fuse, in its lower), wire bridges in its lower.
     if !s.acc.jumper_bars.is_empty() {
         pen.text((x0, y1 + 2.0), lk.description, "jumper bars \u{25b8}", HAlign::Left, false, Some(g.tagbox));
     }
@@ -523,48 +555,170 @@ fn level_boxes(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64) {
     }
 }
 
-/// Jumper bars in lanes in the band's upper half, with continuation stubs at the sheet's edges.
-fn jumper_bars(pen: &mut Pen, placed: &[Placed<'_>], s: &StripData, yc: f64) {
-    let positions: Vec<usize> = placed.iter().filter_map(|p| if let Col::Block(i, _) = p.col { Some(s.position_index(i)) } else { None }).collect();
-    let (Some(lo), Some(hi)) = (positions.iter().min().copied(), positions.iter().max().copied()) else { return };
-    for l in s.acc.jumper_bars.iter().filter(|l| l.span > 0 && l.last >= lo && l.first <= hi) {
-        let y = yc + 3.0 + l.lane.min(4) as f64 * JUMPER_BAR_LANE_MM;
-        let pts: Vec<(f64, bool)> = placed
-            .iter()
-            .filter_map(|p| match p.col {
-                Col::Block(i, r) => {
-                    let pi = s.position_index(i);
-                    (l.first <= pi && pi <= l.last && l.runs_on(r.level)).then(|| (p.cx(), l.labels.contains(&r.label) && l.names_level(r.level)))
+/// The heights a strip's jumper bars are drawn at, by side and lane.
+struct BarLanes {
+    clamp_1: Lanes,
+    clamp_2: Lanes,
+    /// The heights left between the two sides' bars, where a bar passes a terminal that breaks the net: its break and
+    /// its number stand here.
+    between: Option<(f64, f64)>,
+    /// The wire bridges, in the band's lower half: on a strip with `between`, next inside clamp 2's bars.
+    bridges: Lanes,
+}
+
+/// One side's lanes: the first one's height, and each next one's from it.
+struct Lanes {
+    first: f64,
+    pitch: f64,
+}
+
+impl BarLanes {
+    /// One group in the band's upper half, clear of the numbers; on a strip with a bar past a fuse or disconnect
+    /// terminal, clamp 1's along the band's top edge and clamp 2's along its bottom edge.
+    fn of(s: &StripData, g: &Geometry, yc: f64) -> BarLanes {
+        let half = g.body / 2.0;
+        let pitch = |lanes: usize, most: f64, room: f64| most.min(room / lanes.max(1) as f64);
+        let breaks = |l: &JumperBarInfo| l.rows().is_some_and(|(a, z)| s.rows.get(a..=z).unwrap_or_default().iter().any(BlockRow::breaks));
+        if !s.acc.jumper_bars.iter().any(breaks) {
+            let lanes = s.acc.jumper_bars.iter().map(|l| l.lane).max().unwrap_or(0);
+            let one =
+                || Lanes { first: yc + JUMPER_BAR_FIRST_MM, pitch: pitch(lanes, JUMPER_BAR_LANE_MM, (half - 1.0 - JUMPER_BAR_FIRST_MM).max(1.0)) };
+            return BarLanes {
+                clamp_1: one(),
+                clamp_2: one(),
+                between: None,
+                bridges: Lanes { first: yc - JUMPER_BAR_FIRST_MM, pitch: -JUMPER_BAR_LANE_MM },
+            };
+        }
+        // The last lane each side uses.
+        let last = |side: BarSide| s.acc.jumper_bars.iter().filter(|l| s.bar_points(l).iter().any(|p| p.1 == side)).map(|l| l.lane).max();
+        // Levels stand higher than one another: clamp 2's bars are inside the highest one's body.
+        let raised = s.rows.iter().map(ecad_electrical::terminal_strips::raise).fold(0.0, f64::max);
+        let (top, bottom) = (yc + half - CLAMP_BAR_EDGE_MM, yc - half + raised + CLAMP_BAR_EDGE_MM);
+        let lanes = |side: BarSide, first: f64, inwards: f64| {
+            let room = ((first - yc).abs() - BREAK_HALF_MM).max(0.5);
+            let pitch = pitch(last(side).unwrap_or(0), CLAMP_BAR_LANE_MM, room) * inwards;
+            let inner = last(side).map_or(first - inwards * (CLAMP_BAR_EDGE_MM - 1.0), |n| first + n as f64 * pitch + inwards * (DOT_MM + 0.3));
+            (Lanes { first, pitch }, inner)
+        };
+        let ((clamp_1, hi), (clamp_2, lo)) = (lanes(BarSide::Clamp1, top, -1.0), lanes(BarSide::Clamp2, bottom, 1.0));
+        let bridges = Lanes { first: lo + DOT_MM, pitch: CLAMP_BAR_LANE_MM };
+        let bridged = s.rows.iter().filter_map(|r| r.bridge_group).max().map(|n| n.min(g.bridge_lanes()) - 1);
+        let lo = bridged.map_or(lo, |n| bridges.first + n as f64 * bridges.pitch + DOT_MM + 0.3);
+        BarLanes { clamp_1, clamp_2, between: Some((lo, hi)), bridges }
+    }
+
+    fn y(&self, side: BarSide, lane: usize) -> f64 {
+        let l = if side == BarSide::Clamp1 { &self.clamp_1 } else { &self.clamp_2 };
+        l.first + lane as f64 * l.pitch
+    }
+}
+
+/// Jumper bars, each on a line of its own with a dot on every terminal it joins, at the clamp it joins where the
+/// terminal breaks the net: solid past other levels, dashed past a skipped terminal of a level it names, with a stub
+/// where it runs on to another sheet. A bar that joins clamp 1 of one terminal and clamp 2 of another steps from one
+/// side to the other between them.
+fn jumper_bars(pen: &mut Pen, placed: &[Placed<'_>], s: &StripData, g: &Geometry, lanes: &BarLanes) {
+    let blocks: Vec<(usize, u32, f64)> =
+        placed.iter().filter_map(|p| if let Col::Block(i, r) = p.col { Some((i, r.level, p.cx())) } else { None }).collect();
+    let (Some(lo), Some(hi)) = (blocks.first(), blocks.last()) else { return };
+    let step = g.pitch / 2.0 - BAR_STEP_MM;
+    for l in &s.acc.jumper_bars {
+        let Some((first, last)) = l.rows().filter(|(first, last)| *last >= lo.0 && *first <= hi.0) else { continue };
+        let points = s.bar_points(l);
+        let side_from = |row: usize| points.iter().find(|(i, _)| *i >= row).map_or(BarSide::Clamp1, |p| p.1);
+        let mut leg = |from: (f64, BarSide), to: (f64, BarSide), skips: bool| {
+            let (a, b) = (lanes.y(from.1, l.lane), lanes.y(to.1, l.lane));
+            if from.1 == to.1 {
+                pen.run((from.0, a), (to.0, a), skips);
+            } else {
+                let x = from.0 + step;
+                pen.run((from.0, a), (x, a), skips);
+                pen.run((x, a), (x, b), skips);
+                pen.run((x, b), (to.0, b), skips);
+            }
+        };
+        // Where the line has got to, and whether it has skipped a terminal since.
+        let mut at = (first < lo.0).then(|| (lo.2 - JUMPER_BAR_STUB_MM, side_from(lo.0)));
+        let mut skips = false;
+        let mut dots = Vec::new();
+        for (i, level, x) in blocks.iter().filter(|(i, ..)| first <= *i && *i <= last) {
+            if l.joins(*i) {
+                for (_, side) in points.iter().filter(|p| p.0 == *i) {
+                    if let Some(from) = at {
+                        leg(from, (*x, *side), skips);
+                    }
+                    dots.push((*x, lanes.y(*side, l.lane)));
+                    (at, skips) = (Some((*x, *side)), false);
                 }
-                Col::Gap(_) => None,
-            })
-            .collect();
-        let (Some(first), Some(last)) = (pts.first(), pts.last()) else { continue };
-        for w in pts.windows(2) {
-            if let [a, b] = w {
-                if a.1 && b.1 {
-                    pen.line((a.0, y), (b.0, y));
-                } else {
-                    pen.dashed((a.0, y), (b.0, y));
-                }
+            } else if l.names_level(*level) {
+                skips = true;
             }
         }
-        for (x, on) in &pts {
-            if *on {
-                pen.dot((*x, y), DOT_MM);
-            }
+        if last > hi.0
+            && let Some(from) = at
+        {
+            let to = side_from(hi.0 + 1);
+            let end = if to == from.1 { hi.2 + JUMPER_BAR_STUB_MM } else { hi.2 + step + JUMPER_BAR_STUB_MM / 2.0 };
+            leg(from, (end, to), skips);
         }
-        if l.first < lo {
-            pen.line((first.0 - JUMPER_BAR_STUB_MM, y), (first.0, y));
-        }
-        if l.last > hi {
-            pen.line((last.0, y), (last.0 + JUMPER_BAR_STUB_MM, y));
+        for d in dots {
+            pen.dot(d, DOT_MM);
         }
     }
 }
 
+/// The potential's name over each run of neighbouring terminals that carry it (`up`: clamp 1's, above the band), a line
+/// from the name to the run's last terminal. Below the band, only where clamp 2 carries another potential than clamp 1.
+fn potentials(pen: &mut Pen, placed: &[Placed<'_>], up: bool, g: &Geometry, yc: f64, lk: &Draws) {
+    let raise = |p: &Placed<'_>| if let Col::Block(_, r) = p.col { ecad_electrical::terminal_strips::raise(r) } else { 0.0 };
+    let clear = lk.wire.mm / 2.0 + POTENTIAL_GAP_MM;
+    let y = if up { yc + g.body / 2.0 + placed.iter().map(raise).fold(0.0, f64::max) + clear } else { yc - g.body / 2.0 - clear };
+    let named = |p: &Placed<'_>| match p.col {
+        Col::Block(_, r) if up => r.potentials[0].clone(),
+        Col::Block(_, r) => r.potentials[1].clone().filter(|p| r.potentials[0].as_ref() != Some(p)),
+        Col::Gap(_) => None,
+    };
+    // The space between a column's leads (with the wire number left of each) and the next column's.
+    let leads = |p: &Placed<'_>| match p.col {
+        Col::Block(_, r) if r.clamp(if up { 1 } else { 2 }).len() > 1 => LEAD_OFFSET_MM,
+        _ => 0.0,
+    };
+    let after = |p: &Placed<'_>| p.cx() + leads(p) + 0.8;
+    let before = |p: &Placed<'_>| p.cx() - leads(p) - 1.4 - lk.wire.mm / 2.0;
+    let mut i = 0;
+    while let Some(p) = placed.get(i) {
+        let Some(name) = named(p) else {
+            i += 1;
+            continue;
+        };
+        let run = placed.get(i..).unwrap_or_default().iter().take_while(|q| named(q).as_ref() == Some(&name)).count();
+        let room = (p.x + p.w).max(after(p) + 1.0) - after(p) + (p.cx() - p.x - 1.4 - lk.wire.mm / 2.0).max(0.0);
+        pen.text((after(p), y), lk.wire, &name, HAlign::Left, false, Some(room));
+        // The line on from the name, open at each lead so that it never reads as joined to one.
+        let wide = (name.chars().count() as f64 * lk.wire.mm * ecad_electrical::pages::frames::CHAR_WIDTH).min(room);
+        for (k, w) in placed.get(i..i + run).unwrap_or_default().windows(2).enumerate() {
+            if let [a, b] = w {
+                let from = if k == 0 { after(a) + wide + 0.6 } else { after(a) };
+                if before(b) > from {
+                    pen.line((from, y), (before(b), y));
+                }
+            }
+        }
+        if run > 1
+            && let Some(z) = placed.get(i + run - 1)
+        {
+            // It ends in a tick past the last terminal's leads.
+            let x = after(z) + 1.5;
+            pen.line((after(z), y), (x, y));
+            pen.line((x, y), (x, if up { y - 1.0 } else { y + 1.0 }));
+        }
+        i += run;
+    }
+}
+
 /// Wire bridges (the bridge groups) in the band's lower half, with the group number.
-fn bridges(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64, lk: &Draws) {
+fn bridges(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, at: &Lanes, lk: &Draws) {
     let mut groups: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
     for p in placed {
         if let Col::Block(_, r) = p.col
@@ -573,9 +727,8 @@ fn bridges(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64, lk: &Dra
             groups.entry(gr).or_default().push(p.cx());
         }
     }
-    let lanes = ((g.body / 2.0 - 4.0) / JUMPER_BAR_LANE_MM).floor().max(1.0) as usize;
     for (gr, xs) in &groups {
-        let y = yc - 3.0 - (gr.saturating_sub(1) % lanes) as f64 * JUMPER_BAR_LANE_MM;
+        let y = at.first + (gr.saturating_sub(1) % g.bridge_lanes()) as f64 * at.pitch;
         if let (Some(a), Some(z)) = (xs.first(), xs.last()) {
             pen.line((*a, y), (*z, y));
             pen.text((*a - 0.8, y), lk.description, &gr.to_string(), HAlign::Right, false, None);

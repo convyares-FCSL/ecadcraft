@@ -51,6 +51,8 @@ pub struct BlockRow {
     pub pe: bool,
     /// A fuse position's rating (`rating.<p>`).
     pub rating: Option<String>,
+    /// The potential each clamp's net carries (clamp 1, clamp 2), as one text; several joined in one net are all named.
+    pub potentials: [Option<String>; 2],
     /// The internal bridge group of the position's type this level is in (1…).
     pub internal_bridge: Option<usize>,
     /// The conductors on each clamp: `clamps[0]` is clamp 1. As many entries as the level's highest clamp drawn.
@@ -106,6 +108,7 @@ impl BlockRow {
             free: false,
             pe: ty.pe_level == Some(level),
             rating: None,
+            potentials: [None, None],
             internal_bridge: None,
             clamps: Vec::new(),
             bridge_group: None,
@@ -303,22 +306,61 @@ impl StripData {
         out
     }
 
-    /// The jumper bars through plan row `i`: (jumper bar, whether its level of its position is one the jumper bar
-    /// names). A jumper bar runs on its own level; a cross-level jumper bar only through the
-    /// levels of its position.
+    /// The jumper bars whose lines pass plan row `i`: (jumper bar, whether it joins that row's terminal). One that
+    /// passes without joining skips the terminal, or is on another level of its position.
     pub fn jumper_bars_at(&self, i: usize) -> Vec<(&crate::terminal_strips::accessories::JumperBarInfo, bool)> {
-        let Some(r) = self.rows.get(i) else { return Vec::new() };
-        let pi = self.position_index(i);
-        self.acc
-            .jumper_bars
-            .iter()
-            .filter(|l| l.span > 0 && l.first <= pi && pi <= l.last && l.runs_on(r.level))
-            .map(|l| (l, l.labels.contains(&r.label) && l.names_level(r.level)))
-            .collect()
+        let passes = |l: &crate::terminal_strips::accessories::JumperBarInfo| l.rows().is_some_and(|(a, z)| a <= i && i <= z);
+        self.acc.jumper_bars.iter().filter(|l| passes(l)).map(|l| (l, l.joins(i))).collect()
+    }
+
+    /// What jumper bar `l`'s line goes through, in plan order: each terminal it joins (its plan row) and the side it is
+    /// on there. A terminal that breaks the net is joined on the side of the clamp named, on both when both are; at any
+    /// other terminal, whose clamps are one piece of metal, the line keeps the side it is on.
+    pub fn bar_points(&self, l: &crate::terminal_strips::accessories::JumperBarInfo) -> Vec<(usize, BarSide)> {
+        let Some((first, last)) = l.rows() else { return Vec::new() };
+        let named = |i: usize| -> Vec<BarSide> {
+            let mut sides: Vec<BarSide> = if self.rows.get(i).is_some_and(BlockRow::breaks) {
+                l.clamps_at(i).map(|c| if c < 2 { BarSide::Clamp1 } else { BarSide::Clamp2 }).collect()
+            } else {
+                Vec::new()
+            };
+            sides.dedup();
+            sides
+        };
+        let mut side = (first..=last).find_map(|i| named(i).first().copied()).unwrap_or(BarSide::Clamp1);
+        let mut out = Vec::new();
+        for i in (first..=last).filter(|i| l.joins(*i)) {
+            let mut at = named(i);
+            if at.is_empty() {
+                at.push(side);
+            } else if at.first() != Some(&side) {
+                at.reverse();
+            }
+            for s in at {
+                side = s;
+                out.push((i, s));
+            }
+        }
+        out
+    }
+
+    /// The clamps the jumper bars on plan row `i` are on, where its terminal breaks the net, bar by bar in lane order:
+    /// `1`, `2` (once when all are on the same), `1, 2`; `1+2` for one bar on both. `None` on any other terminal, and on one no bar joins.
+    pub fn bar_clamps(&self, i: usize) -> Option<String> {
+        self.rows.get(i).filter(|r| r.breaks())?;
+        let mut on: Vec<_> = self.acc.jumper_bars.iter().filter(|l| l.joins(i)).collect();
+        on.sort_by_key(|l| l.lane);
+        let clamps = |l: &crate::terminal_strips::accessories::JumperBarInfo| l.clamps_at(i).map(|c| c.to_string()).collect::<Vec<_>>().join("+");
+        let mut each: Vec<String> = on.into_iter().map(clamps).collect();
+        // All on the same: said once.
+        if each.iter().all(|c| Some(c) == each.first()) {
+            each.truncate(1);
+        }
+        (!each.is_empty()).then(|| each.join(", "))
     }
 
     /// The Bridge cell of a terminal row: `● n`, then one mark per jumper bar
-    /// lane: `●` on a position it joins, `┆` past a skipped one.
+    /// lane: `●` on a terminal it joins, `┆` past one it does not; then the clamps joined where it breaks the net.
     pub fn bridge_cell(&self, i: usize) -> String {
         let mut text = self.rows.get(i).and_then(|r| r.bridge_group).map_or_else(String::new, |g| format!("\u{25cf} {g}"));
         let at = self.jumper_bars_at(i);
@@ -335,8 +377,18 @@ impl StripData {
             }
             text.extend(marks);
         }
+        if let Some(clamps) = self.bar_clamps(i) {
+            text.push_str(&format!(" clamp {clamps}"));
+        }
         text
     }
+}
+
+/// The side of a terminal's break a jumper bar is on: clamp 1's, or that of clamp 2 and any after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BarSide {
+    Clamp1,
+    Clamp2,
 }
 
 /// One row of a strip's plan in physical order.
@@ -663,6 +715,16 @@ fn far_cell(doc: &Document, o: &ReportModels, w: WireId, far: End, cx: &PageCx) 
     (cell.text(doc.settings().reference_style()), comp)
 }
 
+/// The potential of the net connection point `t` is on; where a jumper bar or wire joins several, all of them.
+fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
+    let conn = doc.connectivity();
+    let net = conn.net(conn.net_of_connection_point(t)?)?;
+    let w = &doc.settings().wiring;
+    let mut names: BTreeSet<String> = net.potentials.keys().map(|id| w.potential_name(*id)).collect();
+    names.extend(ecad_model::connectivity::wiring::net_potential(doc, net).name);
+    (!names.is_empty()).then(|| names.into_iter().collect::<Vec<_>>().join(" + "))
+}
+
 fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
@@ -909,6 +971,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 let drawn_clamps: BTreeSet<u8> = points.iter().map(|x| tt::level_of(doc, *x).1).collect();
                 if drawn_clamps.len() < 2 {
                     d.one_clamp.push((row.shown.clone(), t));
+                }
+                for x in &points {
+                    let clamp = usize::from(tt::level_of(doc, *x).1.max(1)) - 1;
+                    if let Some(p) = row.potentials.get_mut(clamp).filter(|p| p.is_none()) {
+                        *p = potential_at(doc, *x);
+                    }
                 }
                 row.points = points;
                 if k > 0 || !seen_levels.insert(n) {

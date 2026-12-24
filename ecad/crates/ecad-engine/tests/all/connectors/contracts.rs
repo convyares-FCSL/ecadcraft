@@ -1606,7 +1606,7 @@ fn registry_area_and_description_defaults() {
 // ------------------------------------------------------------------------------- BOM
 
 /// One BOM row per drawn half with that half's description, maker, part and location;
-/// a lone half one row; a bulkhead one row; the connector's own fields unused while it has a half.
+/// a lone half one row; a bulkhead one row; a part of the connector's own is one row more.
 #[test]
 fn bom_one_row_per_drawn_half() {
     let mut c = fixture_c(0x7044_0070);
@@ -1616,7 +1616,6 @@ fn bom_one_row_per_drawn_half() {
     let (x2, _) = with_x02(&mut c);
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.part_number", "value": "SKT-4"}));
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.maker", "value": "Acme"}));
-    step(&mut c.h, "partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "WHOLE"}}));
     let sr = bom_rows(&mut c.h, "-X01.S");
     let pr = bom_rows(&mut c.h, "-X01.P");
     assert_eq!((sr.len(), pr.len()), (1, 0), "a half with no part has no row: {sr:?} {pr:?}");
@@ -1626,8 +1625,11 @@ fn bom_one_row_per_drawn_half() {
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.p.part_number", "value": "PLG-4"}));
     assert_eq!(bom_rows(&mut c.h, "-X01.P").len(), 1, "with a part, the plug half has its row");
     bought(&mut c.h, x2);
-    assert!(!bom(&mut c.h).iter().any(|r| s(&r["part_number"]) == "WHOLE"), "the connector's own part is not used while it has a half");
-    assert!(bom_rows(&mut c.h, "-X01").is_empty(), "no whole-device row");
+    assert!(bom_rows(&mut c.h, "-X01").is_empty(), "no whole-device row for a connector with no part of its own");
+    step(&mut c.h, "partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "WHOLE"}}));
+    let whole = bom_rows(&mut c.h, "-X01");
+    assert_eq!(whole.iter().map(|r| s(&r["part_number"])).collect::<Vec<_>>(), ["WHOLE"], "its own part is a row of its own");
+    assert_eq!((bom_rows(&mut c.h, "-X01.S").len(), bom_rows(&mut c.h, "-X01.P").len()), (1, 1), "and its halves keep theirs");
     assert_eq!(bom_rows(&mut c.h, "-X02.S").len(), 1);
     assert_eq!(bom_rows(&mut c.h, "-X02.P").len(), 1);
     assert_eq!(s(&bom_rows(&mut c.h, "-X02.S")[0]["description"]), "Socket, 4-pin", "pin-by-pin half counts `pins_json` (no family is stored)");

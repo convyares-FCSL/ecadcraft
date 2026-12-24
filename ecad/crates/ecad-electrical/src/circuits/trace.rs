@@ -123,7 +123,7 @@ pub(crate) fn crossed(doc: &Document, c: DeviceId) -> bool {
 }
 
 /// What reaching terminal `t` means.
-enum Step {
+pub(crate) enum Step {
     /// A protective device's load side (with a bank's fuse or a strip's position).
     Found(DeviceId, Option<String>),
     /// Cross to these terminals.
@@ -131,7 +131,8 @@ enum Step {
     Stop,
 }
 
-fn step(doc: &Document, t: ConnectionPointId) -> Step {
+/// What a trace does at terminal `t`.
+pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
     let Some(term) = doc.connection_points().get(&t) else { return Step::Stop };
     let Some(c) = term.device() else { return Step::Stop };
     let label = term.label.as_ref().map(ToString::to_string).unwrap_or_default();

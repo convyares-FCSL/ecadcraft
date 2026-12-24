@@ -631,7 +631,7 @@ pub fn device_section(
     let mut buttons = Vec::new();
     match (one, devices.iter().next().copied()) {
         // A strip's offer, its counts and the PE row's part.
-        (true, Some(c)) if crate::terminal_strips::strip_of(doc, c).is_some() => strip_rows(doc, c, &mut rows, &mut buttons),
+        (true, Some(c)) if crate::terminal_strips::strip_of(doc, c).is_some() => strip_rows(doc, c, symbol, &mut rows, &mut buttons),
         (true, Some(c)) => {
             rating_rows(doc, c, &mut rows);
             device_reference_rows(doc, c, symbol, &mut rows, &mut buttons);
@@ -838,10 +838,10 @@ fn continuation_rows(
 }
 
 /// Rows of a strip: Terminals offered, the read-only counts with
-/// **Show plan** (`showplan:<strip>`), its numbering, what is placed, and the part of each accessory and of each
+/// **Show plan** (`showplan:<strip>`), its numbering (with the picked `symbol`, that terminal's own too), what is placed, and the part of each accessory and of each
 /// terminal type it uses (a field the strip leaves blank shows the project's, marked as inherited). The rows' keys
 /// are written by `strip` and `strippart` ([`crate::terminal_strips::parts::edit_line`]).
-fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
+fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::RepresentationId>, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
     use crate::terminal_strips;
     use crate::terminal_strips::parts;
     let strip = terminal_strips::strip_of(doc, c);
@@ -875,6 +875,17 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
             s.numbering.word(),
             <ecad_model::objects::devices::TerminalNumbering as Word>::WORDS,
         ));
+        // The picked terminal's own; one that breaks the net has a number each side anyway.
+        let point = symbol.and_then(|r| doc.representations().get(&r)).and_then(|r| r.connection_points.keys().next().copied());
+        if let Some(t) = point.filter(|t| !terminal_strips::terminal_blocks::type_of_connection_point(doc, *t).breaks)
+            && let Some(l) = doc.connection_points().get(&t).and_then(|x| x.label.as_ref())
+        {
+            let own = s.numbering_at.iter().find(|(p, _)| p.as_str() == l.as_str()).map(|(_, n)| n.word());
+            let mut words = vec![terminal_strips::numbering::AS_STRIP];
+            words.extend(<ecad_model::objects::devices::TerminalNumbering as Word>::WORDS);
+            let key = format!("{}{}", terminal_strips::numbering::NUMBERING_PREFIX, l.as_str());
+            rows.push(choice(&key, "This terminal's numbering", own.unwrap_or(terminal_strips::numbering::AS_STRIP), &words));
+        }
     }
     rows.push(Row::ro("acc.placed", "Accessories placed", placed_words(strip)));
     // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part).

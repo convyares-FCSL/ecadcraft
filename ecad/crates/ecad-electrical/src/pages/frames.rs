@@ -280,7 +280,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
 }
 
 /// Roughly how wide a character of the standard font is, per unit height.
-const CHAR_WIDTH: f64 = 0.8;
+pub const CHAR_WIDTH: f64 = 0.8;
 
 /// The narrowest width factor a title-block text is squeezed to before it is cut.
 const MIN_WIDTH_FACTOR: f64 = 0.6;

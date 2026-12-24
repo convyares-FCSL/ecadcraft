@@ -80,7 +80,7 @@ pub(crate) struct TerminalblocklabelPlan {
     /// The transaction's label.
     pub label: &'static str,
     pub message: String,
-    /// The jumper bar lines that follow a relabel.
+    /// The jumper bars, accessories and part lines that follow a relabel.
     pub lines: Vec<String>,
 }
 
@@ -143,7 +143,13 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
             MoveTo::Next => chooser.choose(doc, Some(c), ty, Some(n), None),
             MoveTo::New => chooser.choose(doc, Some(c), ty, None, None),
         }?;
-        ops.extend(relabel_ops(doc, &who, &crate::devices::point_label(&to)?));
+        let rel = relabel_ops(doc, &who, &crate::devices::point_label(&to)?);
+        // The whole terminal goes: what the strip holds for it goes along. Else it stays with the levels left.
+        let whole = here.connection_points().all(|x| who.contains(&x));
+        let (follow, fl) = if whole { crate::terminal_strips::accessories::follow_ops(doc, &rel)? } else { Default::default() };
+        ops.extend(rel);
+        ops.extend(follow);
+        lines.extend(fl);
         message = format!("Moved {tag}:{pos} level {n} to position {to}.");
     } else if let Some(q) = &position
         && q != &pos
@@ -154,7 +160,7 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         }
         let ts: Vec<ConnectionPointId> = here.connection_points().collect();
         let rel = relabel_ops(doc, &ts, &crate::devices::point_label(q)?);
-        let (follow, fl) = crate::terminal_strips::accessories::renumber_ops(doc, &rel);
+        let (follow, fl) = crate::terminal_strips::accessories::follow_ops(doc, &rel)?;
         ops.extend(rel);
         ops.extend(follow);
         lines.extend(fl);
@@ -483,7 +489,7 @@ pub struct TerminalblocklabelReply {
     pub changed: bool,
     /// What to tell the person.
     pub message: String,
-    /// The jumper bar lines that follow a relabel.
+    /// The jumper bars, accessories and part lines that follow a relabel.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
 }

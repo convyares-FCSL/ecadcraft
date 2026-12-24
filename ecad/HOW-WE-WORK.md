@@ -12,13 +12,23 @@ rule changes, change it here, in the same commit as the change of practice.
 - **Lanes start in steps: at most three at once on the PC, five on the Thor and then up to ten** while memory
   and build times hold. Each lane has its own worktree and one fixed build folder. On the PC
   a lane is a linked session (desktop app); on the Thor it is a `worker` subagent that the overseer starts.
-- **First wave:** each lane works on its own feature branch.
-- **Finish:** the rest of a release goes on **one branch, `release/<version>-finish`**, one item at a time, with one PR
-  into `dev`. Parallel PRs that touch the same files cost more in re-merging than they save.
+- **The lane stays, its context is cleared.** A lane keeps one worktree, one branch and one build folder from its first item to its
+  last, so nothing is downloaded or built from scratch again. Its worker gets one roadmap item at a time: it builds it, tests it,
+  commits it, reports and stops. Its context is then cleared (on the PC the same session, on the Thor a new subagent in the same
+  worktree), and it starts the next item from the lane rules and a few lines on what the last one learned. An item too big for one
+  go is cut into parts that each work on their own.
+- **A rolling wave, not a PR per lane.** Each lane has its own local branch. The overseer checks each finished item and merges it at
+  once into one local branch, `release/<wave>`, so clashes show early, and brings the lane up to it. When several items are in,
+  that branch gets the full checks once and goes up as **one PR** into `dev`, listing its items by lane and number. A PR per lane
+  runs the same tests again for each one, which is what slowed us down.
 - **The record version moves once per release.** Pre-v1 there is no migration. A later format change in the same
   release regenerates the golden project and the pin row at that number, with no new table row.
 - **The owner merges.** Agents never merge, auto-merge, delete branches or force-push. A PR goes to the owner only
   when its CI is green and it merges cleanly.
+- **Releases are tagged on `dev`,** after the owner's trial of a stamped build of that commit. There is no pull request into
+  `main` for a release. `main` is updated only when the owner says, with the full tests.
+- **Only wrong wiring, a wrong BOM or lost work holds a tag.** Anything else goes on the roadmap. The last fixes get the quick
+  check and the tests for the code they touch; agent and page tests that use the API run alongside or after.
 - **Always name a brief item together with its PR**, for example "B3 (PR #157)". The two numbers differ.
 
 ## Builds, disk and memory
@@ -52,18 +62,20 @@ rule changes, change it here, in the same commit as the change of practice.
 - **Wait for a run in the foreground,** with a timeout. A turn that ends mid-run stalls.
 - **Messages:** a worker messages the overseer only at a STOP, when blocked, or when the item is done, in one short
   message.
-- **The same worker keeps a lane** across its fix rounds. Near the context limit it writes a short state note (done,
-  commits, which tests passed at which commit, what's left), and the next worker starts from that note without
-  re-testing.
+- **The same worker fixes what is found in its own item;** then its context is cleared for the next. A worker near its context limit
+  writes a short state note (done, commits, which tests passed at which commit, what's left), and carries on from that
+  note, context cleared, without re-testing.
+- **Read only what the item needs:** search for it, don't read whole guides or files. A full context is slow and costly on every turn.
 - **Don't build workarounds** for code that is about to change. Fold the fix into the change.
 
 ## Tests and checks
 
 - **Demo first:** every fault starts with a headless test that opens the project `ecad-demo` writes, follows the
   reported steps, and fails before the fix. Tests on a worker's own fixtures have passed while hand checks failed.
-- **Checks before each push:** `cargo fmt --all -- --check`, `cargo xtask layers`, `cargo xtask test-changed`
+- **Checks for each item:** `cargo fmt --all -- --check`, `cargo xtask layers`, its own tests, and clippy for the crates it changed.
+- **Checks once for the wave,** on the combined branch before it is pushed: `cargo fmt --all -- --check`, `cargo xtask layers`, `cargo xtask test-changed`
   (including `-p ecad-mcp` when commands change), and clippy with `-D warnings`. CI runs the dependents; the slow set
-  runs only at the dev→main gate.
+  and the full suite run only when the owner has `main` updated.
 - **`cargo xtask layers` refuses dates, brief numbers and history** in current docs and source comments. Run it before
   pushing a docs change.
 - **Tests assert relations** (inside, one device, the same as the wire list), not coordinates or counts the demo

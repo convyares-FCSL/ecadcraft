@@ -22,15 +22,6 @@ use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 use ecad_model::look::Look;
 
-/// One part on several lines of a device.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct PartTwice {
-    /// How many lines list it.
-    lines: usize,
-    /// What they add up to: the quantity one line would give.
-    qty: Qty,
-}
-
 /// The kept report models (see the module docs).
 #[derive(Debug, Clone, Default)]
 pub struct ReportModels {
@@ -56,7 +47,7 @@ pub struct ReportModels {
     /// Lines whose `for` names sub-items the device lacks.
     for_missing: BTreeSet<(DeviceId, u8)>,
     /// Parts a device lists on more than one line (Checks `part-twice`), under the first of those lines.
-    part_twice: BTreeMap<(DeviceId, u8), PartTwice>,
+    part_twice: BTreeMap<(DeviceId, u8), crate::reports::repeats::Repeat>,
     /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
     no_part: BTreeSet<DeviceId>,
     /// Enclosures, rails, trunking runs and busbars with nothing bought (Checks `no-part`), with their row's page and words.

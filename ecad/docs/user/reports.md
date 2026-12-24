@@ -39,8 +39,8 @@ accessories; a loose item, a cable and a cable type each have one. Any field may
 built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
 [Fields](../reference/fields.md)).
 
-**What the BOM lists: what is bought.** A device, connector half, terminal type, strip accessory, enclosure, rail,
-trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
+**What the BOM lists: what is bought.** A device, connector, connector half, terminal type, strip accessory, enclosure,
+rail, trunking run or busbar is on the BOM once its part names something to buy: a manufacturer, a part number, a supplier
 or an article number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
 busbar with no such part has no row; it is a Checks row instead, **No part chosen** (`no-part`, a note), whose
 **Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
@@ -53,7 +53,8 @@ device's lines are listed under its tag.
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
-  `part_number`, `supplier`, `article_number`). A device has one main part, so a second `partset` edits the same
+  `part_number`, `supplier`, `article_number`). `"quantity": "2"`, `"unit": "m"` and `"pack": 10` say how many of it
+  the device takes, as on a part line; with none given, one. A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
@@ -72,10 +73,14 @@ memory card, fuse inserts. Each is an **accessory** (a part line) with a part nu
 supplier part number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another maker than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. The Properties panel's **Parts** section shows
-them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
+them read only, each with its total. In Project ▸ Devices' right panel they are edited: **Qty** is the line's own quantity
+(per fuse for a `for` line), and the total the BOM buys is shown under it when the two differ (`1 each, 3 in all`).
+A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
-`"set"` or `"remove"` with the line's number edits or removes one.
+`"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
+makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
+line 0 is the main part. It is what the two buttons of the Checks row **Same part listed twice on one device** run.
 
 ### Items
 
@@ -114,7 +119,8 @@ same way, read from the level their part number comes from.
 
 A device, a part line or an item can name its **supplier** (who it is ordered from; the article number is the
 supplier's part number), and a part line or an item can come in **packs**: `pack` is the pieces per pack, and its
-quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. With
+quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. Single
+pieces, and packs of each size, are rows of their own on the BOM. A strip's terminals and accessories show their supplier too. With
 **Article number** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
 reads `pcs`, `m` or `pack of 10`.
 
@@ -248,5 +254,6 @@ The BOM table and its CSV keep their own columns, with Supplier beside the artic
 - The report generator is not built: each report has one built-in table layout; its layout, place
   in the book and settings show a dash or are greyed in Project ▸ Reports.
 - No XLSX export.
-- No panel for part lines yet: they are the `partline` command; the parts catalogue comes later.
+- A part line's supplier, supplier part number, pack, unit, kit and `for` have no field yet: they are the `partline`
+  command; the parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.

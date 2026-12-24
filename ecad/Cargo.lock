@@ -2193,7 +2193,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecad-app"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "craft-host",
@@ -2220,7 +2220,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-bench"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "ecad-canvas",
  "ecad-drawing-style",
@@ -2237,7 +2237,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-canvas"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "cadcraft-engine",
  "cadcraft-ui-egui",
@@ -2249,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-desktop"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "craft-dialogs",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-drawing-style"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "ecad-electrical",
  "ecad-model",
@@ -2284,7 +2284,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-electrical"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "ecad-file",
@@ -2299,7 +2299,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-engine"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "craft-control",
@@ -2322,7 +2322,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-file"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "ecad-model",
@@ -2339,7 +2339,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-inspector"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "ecad-file",
  "ecad-model",
@@ -2353,7 +2353,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-mcp"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "craft-control",
  "craft-mcp-server",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-merge-derive"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2384,7 +2384,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-model"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "ecad-merge-derive",
@@ -2401,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-store"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "chrono",
  "redb",
@@ -2412,14 +2412,14 @@ dependencies = [
 
 [[package]]
 name = "ecad-text-macros"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "ecad-widgets"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "ecad-model",
  "egui",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-xtask"
-version = "0.2.7-dev"
+version = "0.2.7"
 dependencies = [
  "calamine",
  "rust_xlsxwriter",
