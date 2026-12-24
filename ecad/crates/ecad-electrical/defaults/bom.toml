@@ -12,6 +12,7 @@
 "bom.saw_cut" = 0.0
 "bom.cables" = "premade"
 "bom.wires" = "out"
+"bom.roll_up" = "all"
 "bom.page.form" = "list"
 "bom.page.group" = "location"
 "bom.page.tags" = "each"

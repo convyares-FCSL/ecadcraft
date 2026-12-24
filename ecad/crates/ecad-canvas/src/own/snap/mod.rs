@@ -355,6 +355,10 @@ impl<'a> Found<'a> {
 
     /// Takes in one shape; `m` places it when it is in a block, whose far pieces are left out.
     fn shape(&mut self, kind: &EntityKind, m: Option<&Mat3>) {
+        // Wires and lines are drawn over a picture, not to it.
+        if matches!(kind, EntityKind::Picture(_)) {
+            return;
+        }
         let at = |p: Vec2| m.map_or(p, |m| m.apply(p));
         match kind {
             // Only a block or text of the page itself is a place to snap to, not one inside a block.

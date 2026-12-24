@@ -53,7 +53,8 @@ tests, never a routine update.
 - **Append-only is enforced by ECAD's API**, not by redb. The only write paths (`ecad_file::store::Writer`)
   are: `append_tx` (a `transactions` row directly after the branch's last one; any other `seq` is refused, with
   checked arithmetic, so nothing follows a row at 2^64 − 1), `put_chunk` and `put_asset` (insert only if absent;
-  a chunk's hash must match its body), `put_branch`, `put_version` and removing a version row, `set_meta` (only
+  a chunk's hash must match its body), `mend_asset` (the right bytes for a hash whose stored bytes are damaged) and
+  removing an asset nothing names (**Clean up**), `put_branch`, `put_version` and removing a version row, `set_meta` (only
   the names below) and `copy_all` (every row into an empty file, for Save As). No code path updates or deletes a
   `transactions` row.
 
@@ -161,7 +162,7 @@ content.
 | --- | --- |
 | `page:<PageId>` | the page, the items on it and the representations on it |
 | `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings and the orders typed on the BOM (each left out while empty) |
-| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item` and `underlay` |
+| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -185,11 +186,21 @@ content.
 ### `assets`
 
 Images, PDFs and other binary files, keyed by SHA-256 of their bytes, stored as they are (not recompressed), with
-a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. An underlay's
-DXF is the one asset stored today (media type `image/vnd.dxf`): its ops name the hash, and a save writes the bytes
-with the transaction that first names them. Open keeps in memory the assets that the document's underlays and the
-loaded transactions name, so a copy made from the open project carries them. A file that lacks an underlay's DXF
-opens read-only, naming the page and the hash. Assets are stored uncompressed, since no other row has a flag for
+a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. Two kinds are
+stored today: an underlay's DXF (media type `image/vnd.dxf`) and an image's picture (`image/png`, `image/jpeg`). The ops
+name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
+written again.
+
+- **DXFs.** Open keeps in memory those that the document's underlays and the loaded transactions name, so a copy made from
+  the open project carries them. A file that lacks an underlay's DXF opens read-only, naming the page and the hash.
+- **Pictures.** Open reads none: it looks up only that each image's row is there. A picture is read, and checked against
+  its hash, when it is first shown. One that is missing or damaged is a row in Checks (`image-lost`); the project
+  opens and can be edited, and giving the image its picture again mends the row.
+- **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
+  row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
+  The room is used again by later writes; Save As makes the file itself smaller.
+
+ Assets are stored uncompressed, since no other row has a flag for
 them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
 
 ### Compression
@@ -261,6 +272,7 @@ Each element of `ops` is a flat object:
 | Drawing aids and loose parts | `CreateAid`, `DeleteAid`, `ModifyAid`, `CreateLoosePart`, `DeleteLoosePart`, `ModifyLoosePart` |
 | Panel layout | `CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`, `CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem` |
 | Underlays | `CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay` |
+| Images | `CreateImage`, `DeleteImage`, `ModifyImage`, `CreatePlacedImage`, `DeletePlacedImage`, `ModifyPlacedImage` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
@@ -570,6 +582,13 @@ Each field is left out while empty.
   `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
   it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
   "manufacturer", "part_number"}`, in mm, whatever is not known left out.
+- An **image** is `{"name", "hash", "media", "px": [width, height], "bytes", "before"}`: `hash` names its picture in
+  `assets`, `media` is `image/png` or `image/jpeg`, `px` and `bytes` are the kept picture's, and `before`
+  (`{"media", "px", "bytes"}`, left out when the file was kept as it came) is what the file was. Two images of one picture
+  name one asset. A device's `images` (left out while empty) lists the images linked to it, each once, at most 50.
+- A **placed image** is an image on a page: `{"image", "page", "at": [x, y], "size": [width, height], "turn", "layer"}`,
+  in paper mm. `at` is its middle, `size` is before the turn, and `turn` (quarter turns anticlockwise) is left out while
+  upright. Its image, page and layer must exist.
 
 ## Canonical JSON
 
@@ -657,7 +676,7 @@ Open reads only what it needs:
 4. The transactions after the snapshot, each checked against its chain value and replayed with every check.
 
 It never reads other branches (beyond the ancestry it needs), older versions, transactions before the snapshot,
-or assets other than the DXFs of the underlays shown and of the loaded transactions. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
+or assets other than the DXFs of the underlays shown and of the loaded transactions: no picture is read. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
 stacks are read at once, so labels never wait), or when an earlier state is asked for (the nearest snapshot, then
 the rows after it). Open time therefore follows the active branch's tail, not the file's size, the number of
 branches or the history's length.
@@ -721,9 +740,27 @@ replay, every chunk against its hash on load, every head against its log, and th
 own rules (every reference leads somewhere, every value is within its bounds).
 
 **Damage found while opening** (a failed hash, chain or replay check, a drawing that breaks the model's rules, a head
-that is not the last row, a missing chunk) opens the project **read-only at the last state that verifies**, with a report; it is not refused. The file
-is kept as it is. **Save As** rescues what verifies: the copy leaves out rows after the verified head and points
-the cache at the snapshot that loaded.
+that is not the last row, a missing chunk, an asset that is gone or does not match its hash) opens the project **read-only
+at the newest state that can be proved** (`ecad_file::Project::open_sound`). The file is kept as it is.
+
+1. Every row that reads is copied into a database in memory, table by table: from the front to the first place that does
+   not read, from the back to the last one, then from the middle of what is missing, a bounded number of times. After each
+   failure the file is opened again, for reading only. A row is kept only if it is sound by itself: a transaction by its
+   chain value, a chunk and an asset by their hashes, the other rows by decoding.
+2. A lost row of `main` is made again from its last transaction; how far `main` went is then not known. The `cache` is not used.
+3. The branch of `meta.active` is loaded from that copy: the newest snapshot whose chunks are whole and whose point is the
+   chain value of its row (or, that row being lost, of the recorded head or of the next row's `prev`), then the rows after it.
+   Older snapshots follow, then the branch's start. When only the rows under the snapshot are lost, the state is
+   shown without undo. `main` and then the other open branches are tried only when that branch gives nothing.
+4. The report says the time of the last change shown, how many are missing (or that it is not known), the branch
+   that was lost, and the pages of underlays that lost their kept drawing.
+
+The damaged file is let go of before the project is shown; undo, branches and Save As read the copy. A file that was not
+closed cleanly and is damaged too is repaired by the engine in memory only.
+
+**Save As** copies the rows up to the verified head, drops automatic snapshots with a part lost, makes the parts of named
+versions and revisions again from the rows, and runs Verify on the new file before it takes its name. If a row before
+the head is lost, or Verify finds anything, the new file holds what is shown as one step, without the history.
 
 **Damage found beside the open project.** Opening reads the latest snapshot and the rows after it, so the rows before
 it are taken on trust. Once the project is shown they are read in the background (`ecad_file::project::HistoryCheck`):
@@ -736,12 +773,11 @@ program, so a difference is a fault of the program and not of the file. Only Ver
 **Damage below the records** (a damaged redb page) can make redb panic on an ordinary read; redb does not promise
 to survive damaged input. Every call into redb runs under a guard (`ecad_store::guard`) that catches the panic,
 reports it as `StoreError::Halted` ("the file is damaged and cannot be read: the storage engine stopped at a damaged
-page (redb: …, at …)") and halts that handle: nothing more is read or written through it. While opening, this
-**refuses the file**: nothing more can be read to open it at an earlier state. Opened read-only, the file is kept
-exactly as it is; a writable open may let redb update its own header, as it does for every file. After open (an
+page (redb: …, at …)") and halts that handle: nothing more is read or written through it. While opening, the rows
+that still read are gathered as above; a file of which no state can be proved is refused. After open (an
 earlier state, undo past the snapshot, a branch switch, Verify), the read fails with that error and the session goes
 on: what is shown stays, edits work in memory, and nothing more is read from or written to that file, so writing it
-fails and Save As cannot copy it either.
+fails and Save As keeps what is shown, without the history.
 
 **Verify** checks a whole file, on request only (never as part of open):
 
@@ -763,6 +799,10 @@ fails and Save As cannot copy it either.
   `ECAD_CRASH_ROUNDS` sets the number of rounds.
 - **Hostile input:** limits and damage at rest (stored values corrupted in the file image) open read-only or are
   refused, never crash.
+- **What a damaged file still gives** (`ecad-file/tests/all/container/salvage.rs`): one place damaged at a time, a byte of a
+  row or its whole page (a snapshot chunk, a transaction in the middle, the last one, a branch row, an asset, any page):
+  no panic, the file unchanged, the state shown equal to the project's at that number of changes, and Save As giving a file
+  that verifies.
 - **Damaged pages** (`ecad-file/tests/all/container/damaged_pages.rs`): a corpus of damaged copies of the golden
   file, one per redb panic site seen (`ecad-file/tests/damaged/redb-panics.txt`, kept as byte patches to
   `tests/damaged/base.ecad`, a copy of the golden file at this build's format version that a format change

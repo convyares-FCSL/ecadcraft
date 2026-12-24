@@ -1,4 +1,4 @@
-//! Translating a CADCraft commit into an ECAD transaction.
+//! Translating a canvas commit into an ECAD transaction.
 //!
 //! The owner compares the engine's drawing with the last projection it wrote, classifies every
 //! difference using the handle map and the engine's provenance records, applies the movement
@@ -24,7 +24,7 @@ use ecad_model::connectivity::derive::{connection_point_position, connection_poi
 use ecad_model::objects::panel_labels::LabelKey;
 use ecad_model::{
     ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Ledger,
-    Op, PageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
+    Op, PageId, PlacedImage, PlacedImageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
 };
 
 use crate::convert::{ECAD_PREFIX, MARKER_LAYER, item_from, marker_entity, marker_position};
@@ -60,6 +60,9 @@ pub(crate) const MOVE_TABLE: &str = "Move contact table";
 pub(crate) const MOVE_PANEL_LABEL: &str = "Move panel label";
 pub(crate) const DELETE_PANEL_LABEL: &str = "Delete panel label";
 pub(crate) const MOVE_WIRE_LABEL: &str = "Move wire label";
+pub(crate) const CHANGE_IMAGE: &str = "Change image";
+pub(crate) const COPY_IMAGE: &str = "Copy image";
+pub(crate) const DELETE_IMAGE: &str = "Delete image";
 
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
@@ -67,6 +70,7 @@ pub(crate) struct Translation {
     pub ops: Vec<Op>,
     pub new_items: Vec<(ItemId, Handle)>,
     pub new_markers: Vec<((RepresentationId, ConnectionPointId), Handle)>,
+    pub new_images: Vec<(PlacedImageId, Handle)>,
     /// Handles whose geometry the owner changed beyond what the engine committed (M2, M3).
     pub amended: BTreeSet<Handle>,
     pub summary: String,
@@ -180,6 +184,8 @@ impl Scope {
                 Op::AddRoute { id, .. } | Op::RemoveRoute { id, .. } | Op::ModifyRoute { id, .. } => {
                     s.routes.insert(*id);
                 }
+                // An image carries nothing with it.
+                Op::CreatePlacedImage { .. } | Op::ModifyPlacedImage { .. } | Op::DeletePlacedImage { .. } => {}
                 // New objects; a definition the document lacks cannot be shown by anything in it.
                 Op::CreateDevice { id, .. } if !doc.devices().contains_key(id) => {}
                 Op::AddConnectionPoint { id, .. } if !doc.connection_points().contains_key(id) => {}
@@ -342,8 +348,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let mut counts = [0usize; 4]; // added, modified, removed, copied components
     // Whether an object with a meaning (an item of a representation, a terminal marker) was removed.
     let mut linked_removed = false;
-    // Whether such an object was changed in place (BREAK and TRIM keep the handle since CADCraft
-    // 0.18.0).
+    // Whether such an object was changed in place (BREAK and TRIM keep the handle).
     let mut linked_changed = false;
 
     // Removed and changed entities.
@@ -545,6 +550,11 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 erased_links.insert((c, g));
             }
             Some(Mapped::Frame(_)) => {}
+            Some(Mapped::Image(id)) => {
+                let placed = placed_image(cx.ledger.document(), id)?.clone();
+                t.ops.push(Op::DeletePlacedImage { id, placed: Box::new(placed) });
+                counts[2] += 1;
+            }
             // Erasing a device's tag text or terminal label erases that symbol.
             Some(Mapped::Tag(rid)) => erased_references.push(rid),
             Some(Mapped::Marker(rid, term)) => {
@@ -642,6 +652,17 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Fan(k)) => return Err(ProjectError::refused(crate::cables::views::refusal(cx.map, k))),
             Some(Mapped::RefText(_)) => return Err(ProjectError::refused(ecad_electrical::references::cables::TEXT_DERIVED)),
             Some(Mapped::Frame(_)) => {}
+            Some(Mapped::Image(id)) => {
+                let doc = cx.ledger.document();
+                let placed = placed_image(doc, id)?;
+                let after = crate::images::draw::edited(doc, placed, new).map_err(|e| ProjectError::refused(e.to_string()))?;
+                if after != *placed {
+                    t.ops.push(Op::ModifyPlacedImage { id, before: Box::new(placed.clone()), after: Box::new(after) });
+                    counts[1] += 1;
+                }
+                // Its turn is drawn from the quarter turns it is stored in.
+                t.amended.insert(*h);
+            }
             Some(Mapped::JumperBar(..)) if skipped.contains(h) => {}
             Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
             Some(Mapped::SymbolLink(..)) if skipped.contains(h) => {}
@@ -684,6 +705,17 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         }
         counts[1] += dragged_labels.len();
         counts[2] += erased_labels.len();
+    }
+
+    // Images alone, or with others: a step that touches nothing else says what it did to them.
+    let of_images = |h: &Handle| matches!(cx.map.get(*h), Some(Mapped::Image(_)));
+    let image_copied = |h: &Handle| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::Image(_))));
+    if touched > 0 && removed.iter().map(|(h, _)| h).chain(changed.iter().map(|(h, _)| h)).all(of_images) && added_handles.iter().all(image_copied) {
+        t.label = Some(match (removed.is_empty(), added_handles.is_empty()) {
+            (false, _) => DELETE_IMAGE,
+            (true, false) => COPY_IMAGE,
+            (true, true) => CHANGE_IMAGE,
+        });
     }
 
     // Added entities: with provenance (copies, pastes) or new drawing; copies of left-out parts
@@ -821,12 +853,13 @@ pub(crate) struct ClipPage {
     connection_points: BTreeMap<DeviceId, Vec<(ConnectionPointId, ConnectionPoint)>>,
     definitions: BTreeMap<DefinitionId, Definition>,
     routes: BTreeMap<RouteId, Route>,
+    images: BTreeMap<PlacedImageId, PlacedImage>,
 }
 
 impl ClipPage {
     /// The objects of `page` in `doc` a paste reads.
     pub(crate) fn of(doc: &Document, page: PageId) -> ClipPage {
-        let mut c = ClipPage::default();
+        let mut c = ClipPage { images: ecad_electrical::images::on_page(doc, page).map(|(id, p)| (id, p.clone())).collect(), ..ClipPage::default() };
         for (id, r) in doc.representations_on(page) {
             match r.subject {
                 Subject::Device(d) => {
@@ -891,12 +924,23 @@ impl<'a> CopyFrom<'a> {
         }
     }
 
+    fn image(self, id: PlacedImageId) -> Option<&'a PlacedImage> {
+        match self {
+            CopyFrom::Live(d) => d.placed_images().get(&id),
+            CopyFrom::Clip(c) => c.images.get(&id),
+        }
+    }
+
     fn route(self, id: RouteId) -> Option<&'a Route> {
         match self {
             CopyFrom::Live(d) => d.routes().get(&id),
             CopyFrom::Clip(c) => c.routes.get(&id),
         }
     }
+}
+
+fn placed_image(doc: &Document, id: PlacedImageId) -> Result<&PlacedImage, ProjectError> {
+    doc.placed_images().get(&id).ok_or(ProjectError::refused("mapped image missing"))
 }
 
 /// One copy operation's new entities.
@@ -1102,6 +1146,18 @@ fn copy_batch(
             return Err(ProjectError::refused("copying connection point markers without their whole component is not supported yet"));
         }
         let e = after.get(new).ok_or(ProjectError::refused("copied entity missing"))?;
+        if let Some(Mapped::Image(id)) = smap.get(sh) {
+            let doc = cx.ledger.document();
+            let from = sdoc.image(id).filter(|p| doc.images().contains_key(&p.image));
+            let from = from.ok_or(ProjectError::refused("That image is no longer in the project."))?;
+            let placed = crate::images::draw::edited(doc, from, e).map_err(|e| ProjectError::refused(e.to_string()))?;
+            let id: PlacedImageId = cx.ids.fresh();
+            t.ops.push(Op::CreatePlacedImage { id, placed: Box::new(placed) });
+            t.new_images.push((id, *new));
+            t.amended.insert(*new);
+            counts[0] += 1;
+            continue;
+        }
         let item = item_from(cx.ledger.document(), cx.page, e)?;
         if matches!(item.kind, ItemKind::Symbol(_)) {
             return Err(ProjectError::refused("a symbol copied without its component; this is not supported yet"));

@@ -51,6 +51,8 @@ Measured on the large bench project (134 MB; `ecad-bench --write large churned`,
 - **30 s** keeps the journal short during steady work, and keeps a write well under the 1,000 changes where
   making it would be felt.
 - The journal takes about half a millisecond for a change, so it does not wait to collect them.
+- **An added or replaced image is written at once**, without the wait: the journal holds steps, not pictures, so only the
+  file can bring a picture back after a crash.
 
 ## When the file cannot be written
 
@@ -141,6 +143,27 @@ before its snapshot), on a busy 14-core computer (load 13 to 18):
   in a new, sound file, without the history.
 - **The last row is not for the released app.** Those are worked out by the program from the drawing, and opening builds the
   indexes and nets afresh, so a difference would be a fault of the program in a sound file.
+
+**What is shown of a damaged file** is the newest state that can be proved: every hash and chain value in it agrees and the
+drawing keeps the model's rules. ECAD never shows a guess.
+
+1. The branch shown last, from its newest snapshot that is whole and the changes after it as far as the chain holds; else
+   from an older snapshot; else from the first change. Another branch is shown only when that one gives nothing, and the
+   message names both.
+2. One sentence says which state it is: when its last change was made, and how many changes after it are missing, or
+   that this is not known. An underlay whose kept drawing is lost is named by its page.
+3. The rest follows from the project being read-only: the file is never written, not even by the storage engine's own repair,
+   which is tried on a copy in memory. Its journal is put on top only when it goes on from exactly the state shown;
+   otherwise it stays where it is, and that is said.
+4. **Save As** makes a new file with the history, and checks the whole of it before it takes the name. When the history has a
+   gap, the new file holds the drawing alone, and the command line says so.
+
+**A file is called damaged only when it was read at one moment.** Another session may save while it is read, and the pages of
+two moments do not hold together. So the project is read through one view, and a file that seems damaged but was saved
+meanwhile is opened again; if that happens every time, it is refused as open in another session.
+
+How the rows are read is in [File format](../reference/file-format.md), "Damage and Verify". There is no repair in place and no
+page-level repair tool: a file of which nothing can be read is refused, in one sentence that says what to do.
 
 ## A new project
 

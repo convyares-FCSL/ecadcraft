@@ -20,7 +20,7 @@ How catalogs, pending files and translations work is in
 - `locales/en.json`: a small example catalog, read only by the doctests.
 
 ## Must not depend on
-Macro rule: no workspace crate (ECAD's or CADCraft's) and nothing beyond `proc-macro2`, `quote`, `syn` and
+Macro rule: no workspace crate and nothing beyond `proc-macro2`, `quote`, `syn` and
 `serde_json`; only crates that call `tr!` depend on it (`cargo xtask layers` checks both). It reads the calling
 crate's own files at build time and nothing else; the calling crate tracks those files for rebuilds.
 

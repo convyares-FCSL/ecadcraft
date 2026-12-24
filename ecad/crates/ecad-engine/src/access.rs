@@ -1,4 +1,4 @@
-//! The lock boundary between an ECAD project and the CADCraft session.
+//! The lock boundary between an ECAD project and the canvas session.
 //!
 //! # Ownership and re-entry contract
 //! A [`Project`] is the owner of its page documents. The engine locks it (with `try_lock`) while it
@@ -124,6 +124,16 @@ impl ProjectHandle {
         if let Ok(mut p) = self.lock(s) {
             p.write_after_call(&mut Pages(s), std::time::Instant::now());
         }
+    }
+
+    /// The bytes of a kept picture, read now ([`Project::picture`]); what is wrong with them when they are lost.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn picture(
+        &self, s: &mut Session, hash: &ecad_model::objects::image::AssetHash,
+    ) -> Result<Result<Arc<[u8]>, ecad_electrical::checks::images::Lost>, ProjectError> {
+        Ok(self.lock(s)?.picture(hash))
     }
 
     /// Put everything in the file now, as closing does.

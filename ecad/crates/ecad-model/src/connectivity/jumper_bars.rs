@@ -19,7 +19,7 @@
 //!   `from` to `to`); any other range is a **position range**: every label from `from` to `to` in natural order
 //!   ([`natural_key`]), both on one level. `from` is never after `to`; a range is never written for one end.
 //!
-//! This module holds no I/O and does not depend on any CADCraft crate.
+//! This module holds no I/O and does not depend on any canvas crate.
 
 use std::cmp::Ordering;
 

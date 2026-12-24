@@ -28,6 +28,9 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
             if let Some(d) = m.devices.get(&c).and_then(|c| c.definition) {
                 out.push((Obj::Definition(d), Use::DeviceDefinition));
             }
+            if let Some(d) = m.devices.get(&c) {
+                out.extend(d.images.iter().map(|i| (Obj::Image(*i), Use::DeviceImage)));
+            }
         }
         Obj::ConnectionPoint(t) => {
             if let Some(t) = m.connection_points.get(&t) {
@@ -91,6 +94,13 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
                 }
             }
         }
+        Obj::PlacedImage(p) => {
+            if let Some(p) = m.placed_images.get(&p) {
+                out.push((Obj::Image(p.image), Use::Whole));
+                out.push((Obj::Page(p.page), Use::Whole));
+                out.push((Obj::Layer(p.layer), Use::Whole));
+            }
+        }
         Obj::Folder(f) => {
             if let Some(p) = m.folders.get(&f).and_then(|f| f.parent) {
                 out.push((Obj::Folder(p), Use::FolderParent));
@@ -108,7 +118,7 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
                 }
             }
         }
-        Obj::Layer(_) | Obj::Definition(_) | Obj::Aid(_) | Obj::LoosePart(_) | Obj::Enclosure(_) | Obj::Project => {}
+        Obj::Layer(_) | Obj::Definition(_) | Obj::Aid(_) | Obj::LoosePart(_) | Obj::Enclosure(_) | Obj::Image(_) | Obj::Project => {}
     }
     out
 }
@@ -143,7 +153,11 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
             all.extend(m.representations.iter().filter(|(_, r)| r.subject == Subject::Cable(c)).map(|(k, _)| Obj::Representation(*k)));
         }
         Obj::Representation(_) | Obj::LoosePart(_) | Obj::Project => {}
-        Obj::Underlay(_) => {}
+        Obj::Underlay(_) | Obj::PlacedImage(_) => {}
+        Obj::Image(i) => {
+            all.extend(m.placed_images.iter().filter(|(_, p)| p.image == i).map(|(k, _)| Obj::PlacedImage(*k)));
+            all.extend(m.devices.iter().filter(|(_, d)| d.images.contains(&i)).map(|(k, _)| Obj::Device(*k)));
+        }
         Obj::Enclosure(e) => {
             all.extend(m.panel_items.iter().filter(|(_, x)| x.enclosure == e).map(|(k, _)| Obj::PanelItem(*k)));
             all.extend(m.underlays.iter().filter(|(_, x)| x.enclosure == Some(e)).map(|(k, _)| Obj::Underlay(*k)));
@@ -162,8 +176,12 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
             all.extend(m.representations.iter().filter(|(_, r)| r.page == p).map(|(k, _)| Obj::Representation(*k)));
             all.extend(m.routes.iter().filter(|(_, r)| r.page == p).map(|(k, _)| Obj::Route(*k)));
             all.extend(m.underlays.iter().filter(|(_, u)| u.page == p).map(|(k, _)| Obj::Underlay(*k)));
+            all.extend(m.placed_images.iter().filter(|(_, x)| x.page == p).map(|(k, _)| Obj::PlacedImage(*k)));
         }
-        Obj::Layer(l) => all.extend(m.items.iter().filter(|(_, x)| x.style.layer == l).map(|(k, _)| Obj::Item(*k))),
+        Obj::Layer(l) => {
+            all.extend(m.items.iter().filter(|(_, x)| x.style.layer == l).map(|(k, _)| Obj::Item(*k)));
+            all.extend(m.placed_images.iter().filter(|(_, x)| x.layer == l).map(|(k, _)| Obj::PlacedImage(*k)));
+        }
         Obj::Definition(d) => {
             all.extend(m.items.iter().filter(|(_, x)| matches!(&x.kind, ItemKind::Symbol(s) if s.definition == d)).map(|(k, _)| Obj::Item(*k)));
             all.extend(m.devices.iter().filter(|(_, c)| c.definition == Some(d)).map(|(k, _)| Obj::Device(*k)));
@@ -214,6 +232,11 @@ pub(super) fn drop_use(m: &mut Document, x: Obj, y: Obj, how: Use, check: &mut B
         (Obj::Device(c), Use::DeviceDefinition) => {
             if let Some(c) = m.devices.get_mut(&c) {
                 c.definition = None;
+            }
+        }
+        (Obj::Device(c), Use::DeviceImage) => {
+            if let (Some(c), Obj::Image(i)) = (m.devices.get_mut(&c), y) {
+                c.images.retain(|k| *k != i);
             }
         }
         (Obj::Representation(r), Use::RepItem) => {

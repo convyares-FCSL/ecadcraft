@@ -51,8 +51,21 @@ pub struct ModelMeta {
 pub(crate) const MAX_BUCKETS: u32 = 1 << 20;
 
 /// The model kinds split into chunks, by their key name.
-pub const KINDS: [&str; 11] =
-    ["layer", "device", "connection_point", "wire", "cable", "definition", "aid", "loose_part", "enclosure", "panel_item", "underlay"];
+pub const KINDS: [&str; 13] = [
+    "layer",
+    "device",
+    "connection_point",
+    "wire",
+    "cable",
+    "definition",
+    "aid",
+    "loose_part",
+    "enclosure",
+    "panel_item",
+    "underlay",
+    "image",
+    "placed_image",
+];
 
 /// A model kind that is split into chunks (the entries of [`KINDS`], as a type).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -68,6 +81,8 @@ pub enum ModelKind {
     Enclosure,
     PanelItem,
     Underlay,
+    Image,
+    PlacedImage,
 }
 
 impl ModelKind {
@@ -85,6 +100,8 @@ impl ModelKind {
             "enclosure" => Self::Enclosure,
             "panel_item" => Self::PanelItem,
             "underlay" => Self::Underlay,
+            "image" => Self::Image,
+            "placed_image" => Self::PlacedImage,
             _ => return None,
         })
     }
@@ -174,7 +191,9 @@ raw_id!(
     ecad_model::LoosePartId,
     ecad_model::EnclosureId,
     ecad_model::PanelItemId,
-    ecad_model::UnderlayId
+    ecad_model::UnderlayId,
+    ecad_model::ImageId,
+    ecad_model::PlacedImageId
 );
 
 /// A version row's `chunks`: key → hex hash.
@@ -247,6 +266,8 @@ impl Dirty {
         add("enclosure", t.enclosures.iter().map(|i| i.0).collect());
         add("panel_item", t.panel_items.iter().map(|i| i.0).collect());
         add("underlay", t.underlays.iter().map(|i| i.0).collect());
+        add("image", t.images.iter().map(|i| i.0).collect());
+        add("placed_image", t.placed_images.iter().map(|i| i.0).collect());
         for op in ops {
             match op {
                 Op::AddPage { id, .. } | Op::RemovePage { id, .. } | Op::ModifyPage { id, .. } => {
@@ -383,6 +404,8 @@ fn model_chunk(doc: &Document, kind: &str, b: u32, count: u32) -> Result<NewChun
         "enclosure" => encode(&pick(doc.enclosures(), b, count)),
         "panel_item" => encode(&pick(doc.panel_items(), b, count)),
         "underlay" => encode(&pick(doc.underlays(), b, count)),
+        "image" => encode(&pick(doc.images(), b, count)),
+        "placed_image" => encode(&pick(doc.placed_images(), b, count)),
         other => Err(FileError::ModelKind(other.to_string())),
     }
 }
@@ -400,6 +423,8 @@ fn kind_len(doc: &Document, kind: &str) -> usize {
         "enclosure" => doc.enclosures().len(),
         "panel_item" => doc.panel_items().len(),
         "underlay" => doc.underlays().len(),
+        "image" => doc.images().len(),
+        "placed_image" => doc.placed_images().len(),
         _ => 0,
     }
 }
@@ -555,6 +580,8 @@ enum Parsed {
     Enclosure(BTreeMap<ecad_model::EnclosureId, ecad_model::Enclosure>),
     PanelItem(BTreeMap<ecad_model::PanelItemId, ecad_model::PanelItem>),
     Underlay(BTreeMap<ecad_model::UnderlayId, ecad_model::Underlay>),
+    Image(BTreeMap<ecad_model::ImageId, ecad_model::Image>),
+    PlacedImage(BTreeMap<ecad_model::PlacedImageId, ecad_model::PlacedImage>),
 }
 
 /// A model chunk's objects, checked to belong in bucket `b` of `count`.
@@ -614,6 +641,8 @@ fn parse_chunk(set: &ChunkSet, key: &str, body: &[u8]) -> Result<Parsed, FileErr
         "enclosure" => Parsed::Enclosure(typed(body, key, b, count)?),
         "panel_item" => Parsed::PanelItem(typed(body, key, b, count)?),
         "underlay" => Parsed::Underlay(typed(body, key, b, count)?),
+        "image" => Parsed::Image(typed(body, key, b, count)?),
+        "placed_image" => Parsed::PlacedImage(typed(body, key, b, count)?),
         other => return Err(FileError::ChunkKind { key: key.to_string(), kind: other.to_string() }),
     })
 }
@@ -692,6 +721,8 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(Document, Opt
             Parsed::Enclosure(m) => merge(&mut doc.enclosures, m, "enclosure")?,
             Parsed::PanelItem(m) => merge(&mut doc.panel_items, m, "panel item")?,
             Parsed::Underlay(m) => merge(&mut doc.underlays, m, "underlay")?,
+            Parsed::Image(m) => merge(&mut doc.images, m, "image")?,
+            Parsed::PlacedImage(m) => merge(&mut doc.placed_images, m, "placed_image")?,
         }
     }
     if !project {

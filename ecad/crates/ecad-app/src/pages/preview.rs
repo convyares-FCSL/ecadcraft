@@ -126,6 +126,7 @@ impl Preview {
                     page = (ecad_electrical::references::cables::page_number(&doc, page)).to_string(),
                     title = (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()
                 );
+                let _images = project.read(s, |p, _| p.images_for(&doc, &[page]));
                 match ecad_engine::pages::preview::preview_drawing_of(&doc, page, tol, sheet) {
                     Ok(d) => {
                         if self.view.height <= 0.0 {

@@ -93,6 +93,13 @@ pub(crate) fn cube(p: &mut Pen) {
     p.line((8.0, 7.75), (8.0, 14.25));
 }
 
+/// Image: a framed landscape, two hills under a sun.
+pub(crate) fn image(p: &mut Pen) {
+    p.rect(2.0, 3.0, 14.0, 13.0);
+    p.circle(5.5, 6.25, 1.25);
+    p.poly(&[(2.0, 11.5), (5.75, 8.75), (8.0, 10.5), (10.75, 7.25), (14.0, 10.5)], false);
+}
+
 /// Lock: a closed padlock.
 pub(crate) fn lock(p: &mut Pen) {
     p.rect(3.0, 7.5, 13.0, 14.0);

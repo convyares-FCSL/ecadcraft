@@ -839,9 +839,10 @@ impl Generic for Checks {
         let limit = p.limit.unwrap_or(crate::checks::DEFAULT_LIMIT).clamp(1, crate::checks::MAX_LIMIT);
         let after = p.after.unwrap_or(0);
         // The project's kept report models (built on first use, then kept from each change).
+        let lost = cx.derived.inputs().lost_images.clone();
         let reports = cx.derived.reports(cx.doc);
         let asked = |k: crate::checks::Kind| kinds.as_ref().is_none_or(|kinds| kinds.contains(&k));
-        let all = crate::checks::listed(cx.doc, cx.tolerance, reports, cx.look, cx.registry);
+        let all = crate::checks::listed(cx.doc, cx.tolerance, reports, cx.look, cx.registry, &lost);
         let mut places = ecad_model::naming::numbering::Places::new(cx.doc);
         let rows: Vec<_> = all.open.into_iter().filter(|c| asked(c.kind)).collect();
         let ignored = all.ignored.into_iter().filter(|r| after == 0 && asked(r.check.kind));

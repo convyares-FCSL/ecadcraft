@@ -8,8 +8,8 @@ placed, so a project never depends on a library file.
 
 **Library** in the top bar (Ctrl+3) opens the browser.
 
-- **Tabs** in the ribbon: **Symbols**, **Parts** and **Title blocks**. Title blocks are described in
-  [Pages](pages.md).
+- **Tabs** in the ribbon: **Symbols**, **Parts**, **Title blocks** and **Images**. Title blocks are described in
+  [Pages](pages.md), images in [Images](images.md).
 - **The ribbon** holds the commands: **Symbol** (a new one), **Edit** and **Place** for the picked symbol,
   **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:

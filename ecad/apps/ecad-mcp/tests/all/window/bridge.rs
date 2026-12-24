@@ -12,7 +12,7 @@
 //! `--connect` mode on its own thread, served over a pipe exactly as over stdio (closing the pipe
 //! is stdin closing); the test thread pumps the app's frames until each reply arrives (10 s
 //! guard, longer only for the 5 s hold). Raw control lines go over a real socket with the token
-//! read from upstream's token file.
+//! read from the control channel's token file.
 //!
 //! `Agent::use_settings` gives each test its own settings folder.
 
@@ -1768,7 +1768,6 @@ fn bridged_sticks_and_a_closed_window_is_said_in_words() {
     let m = r["result"]["content"][0]["text"].as_str().or(r["error"]["message"].as_str()).unwrap_or_default().to_string();
     assert!(r["result"]["isError"] == json!(true) || r.get("error").is_some(), "{r}");
     assert!(m.contains("The ECAD window at") || m.contains("check ecad_history"), "{m} | full reply: {r}");
-    assert!(!m.contains("CADCraft at"), "reworded: {m}");
     // The next call after a real close (the process gone, the socket closed) cannot be made
     // in-process: the listener thread outlives the dropped window. By hand.
     assert_eq!(a.connection(None)["mode"], json!("bridged"));

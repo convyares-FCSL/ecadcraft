@@ -1,0 +1,417 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> line 1200,0 1230,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1230,0 b 0,0]
+  last point: 1230,0
+  shapes + [line #695 a 1200,0 b 1230,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Line"]
+> line 1220,-20 1220,20
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1220,20 b 0,0]
+  last point: 1220,20
+  shapes + [line #696 a 1220,-20 b 1220,20]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Line"; "Line"]
+> line 1300,0 1330,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1330,0 b 0,0]
+  last point: 1330,0
+  shapes + [line #697 a 1300,0 b 1330,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Line"; "Line"; "Line"]
+> line 1320,-20 1320,20
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1320,20 b 0,0]
+  last point: 1320,20
+  shapes + [line #698 a 1320,-20 b 1320,20]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Line"; "Line"; "Line"; "Line"]
+> line 1400,0 1430,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1430,0 b 0,0]
+  last point: 1430,0
+  shapes + [line #699 a 1400,0 b 1430,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Line"; "Line"; "Line"; "Line"; "Line"]
+> line 1420,-20 1420,20
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1420,20 b 0,0]
+  last point: 1420,20
+  shapes + [line #700 a 1420,-20 b 1420,20]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 13 of them, 0 numbers 0, words CF56A012h
+> line 1500,0 1530,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1530,0 b 0,0]
+  last point: 1530,0
+  shapes + [line #701 a 1500,0 b 1530,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 14 of them, 0 numbers 0, words 24D49E01h
+> line 1520,-20 1520,20
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1520,20 b 0,0]
+  last point: 1520,20
+  shapes + [line #702 a 1520,-20 b 1520,20]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 15 of them, 0 numbers 0, words BAE93CF0h
+> line 1600,0 1630,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1630,0 b 0,0]
+  last point: 1630,0
+  shapes + [line #703 a 1600,0 b 1630,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 16 of them, 0 numbers 0, words A5637CDFh
+> line 1620,-20 1620,20
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1620,20 b 0,0]
+  last point: 1620,20
+  shapes + [line #704 a 1620,-20 b 1620,20]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 17 of them, 0 numbers 0, words B9125DCEh
+> line 1700,0 1730,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1730,0 b 0,0]
+  last point: 1730,0
+  shapes + [line #705 a 1700,0 b 1730,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 18 of them, 0 numbers 0, words 8BC4DFBDh
+> line 1720,-20 1720,20
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1720,20 b 0,0]
+  last point: 1720,20
+  shapes + [line #706 a 1720,-20 b 1720,20]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 19 of them, 0 numbers 0, words 744A02ACh
+> arc 1800,0 1810,10 1820,0
+  said: Command: ARC
+  last point: 1820,0
+  shapes + [arc #707 center 1810,0 end 3.141593 radius 10]
+  undo + ["Arc"]
+> line 1800,30 1812,-5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1812,-5 b 0,0]
+  last point: 1812,-5
+  shapes + [line #708 a 1800,30 b 1812,-5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 21 of them, 0 numbers 0, words DE725C90h
+> line 1900,0 1910,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1910,0 b 0,0]
+  last point: 1910,0
+  shapes + [line #709 a 1900,0 b 1910,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 22 of them, 0 numbers 0, words 2422FC7Fh
+> line 1900,8 1910,8
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1910,8 b 0,0]
+  last point: 1910,8
+  shapes + [line #710 a 1900,8 b 1910,8]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 23 of them, 0 numbers 0, words A6A83D6Eh
+> f r 5
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 0.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1205,0
+  prompt: "Select second object or [Radius]:"
+  selection + [695]
+  last point: 1205,0
+> 1220,-15
+  prompt: null
+  selection - [695]
+  last point: 1220,-15
+  shapes + [line #695 a 1200,0 b 1215,0; line #696 a 1220,-20 b 1220,-5; arc #711 center 1215,-5 end 1.570796 radius 5]
+  undo + ["Fillet"]
+> f
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 5.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1305,0
+  prompt: "Select second object or [Radius]:"
+  selection + [697]
+  last point: 1305,0
+> 1320,-15
+  prompt: null
+  selection - [697]
+  last point: 1320,-15
+  shapes + [line #697 a 1300,0 b 1315,0; line #698 a 1320,-20 b 1320,-5; arc #712 center 1315,-5 end 1.570796 radius 5]
+  undo, in another order: 25 of them, 0 numbers 0, words B7F5C208h
+> f t n r 3
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 5.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1405,0
+  prompt: "Select second object or [Radius]:"
+  selection + [699]
+  last point: 1405,0
+> 1420,-15
+  prompt: null
+  selection - [699]
+  last point: 1420,-15
+  shapes + [arc #713 center 1417,-3 end 1.570796 radius 3]
+  undo, in another order: 26 of them, 0 numbers 0, words 4CA37DF5h
+> f t t r 0
+  said: Command: FILLET
+  said: Current settings: Mode = NOTRIM, Radius = 3.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1505,0
+  prompt: "Select second object or [Radius]:"
+  selection + [701]
+  last point: 1505,0
+> 1520,-15
+  prompt: null
+  selection - [701]
+  last point: 1520,-15
+  shapes + [line #701 a 1500,0 b 1520,0; line #702 a 1520,-20 b 1520,0]
+  undo, in another order: 27 of them, 0 numbers 0, words 935CF5A2h
+> f r 2
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 0.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1000,115
+  prompt: "Select second object or [Radius]:"
+  selection + [694]
+  band: [arc #0 center 998,294.616188 end 1.859772 radius 2 start 0]
+  last point: 1000,115
+> 1005,120
+  prompt: null
+  selection - [694]
+  band: []
+  last point: 1005,120
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {bulge 0.414214 p 1002,120}; {p 1000,118}; {p 1000,60}]]
+  undo, in another order: 28 of them, 0 numbers 0, words 747A790Fh
+> f
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 2.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1000,90
+  prompt: "Select second object or [Radius]:"
+  selection + [694]
+  band: [arc #0 center 998,294.616188 end 1.859772 radius 2 start 0]
+  last point: 1000,90
+> 1030,120
+  prompt: null
+  selection - [694]
+  band: []
+  last point: 1030,120
+  undo, in another order: 29 of them, 0 numbers 0, words C230583Ch
+> f
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 2.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1802,24
+  prompt: "Select second object or [Radius]:"
+  selection + [708]
+  band: [arc #0 center 1641.561606,485.945314 end 1.859772 radius 2 start 0.330297]
+  last point: 1802,24
+> 1802,5
+  prompt: null
+  selection - [708]
+  band: []
+  last point: 1802,5
+  shapes + [arc #707 center 1810,0 end 3.141593 radius 10 start 2.045742; line #708 a 1800,30 b 1806.404413,11.320461; arc #714 center 1804.512521,10.671812 end 0.330297 radius 2 start 5.187334]
+  undo, in another order: 30 of them, 0 numbers 0, words 958EE329h
+> f
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 2.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1905,0
+  prompt: "Select second object or [Radius]:"
+  selection + [709]
+  last point: 1905,0
+> 1905,8
+  said: Lines are parallel.
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+  selection - [709]
+  last point: 1905,8
+> f r 4 p
+  prompt: "Select 2D polyline:"
+> 1030,60
+  said: 1 lines were filleted
+  prompt: null
+  last point: 1030,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {bulge 0.414214 p 1060,116}; {p 1056,120}; {bulge 0.414214 p 1002,120}; {p 1000,118}; {p 1000,60}]]
+  undo, in another order: 31 of them, 0 numbers 0, words 6B8269D6h
+> f m
+  said: Command: FILLET
+  said: Current settings: Mode = TRIM, Radius = 4.0000
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+> 1405,0
+  prompt: "Select second object or [Radius]:"
+  selection + [699]
+  last point: 1405,0
+> 1420,-15
+  prompt: "Select first object or [Undo/Polyline/Radius/Trim/Multiple]:"
+  selection - [699]
+  last point: 1420,-15
+  shapes + [line #699 a 1400,0 b 1416,0; line #700 a 1420,-20 b 1420,-4; arc #715 center 1416,-4 end 1.570796 radius 4]
+> u
+  shapes - [715]
+  shapes + [line #699 a 1400,0 b 1430,0; line #700 a 1420,-20 b 1420,20]
+> 
+  prompt: null
+  undo, in another order: 32 of them, 0 numbers 0, words 01D33C43h
+> cha d 2 3
+  said: Command: CHAMFER
+  said: (TRIM mode) Current chamfer Dist1 = 0.0000, Dist2 = 0.0000
+  prompt: "Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]:"
+> 1605,0
+  prompt: "Select second line or [Distance/Angle/mEthod]:"
+  selection + [703]
+  last point: 1605,0
+> 1620,-15
+  prompt: null
+  selection - [703]
+  last point: 1620,-15
+  shapes + [line #703 a 1600,0 b 1618,0; line #704 a 1620,-20 b 1620,-3; line #715 a 1618,0 b 1620,-3]
+  undo + ["Chamfer"]
+> cha a 4 30
+  said: Command: CHAMFER
+  said: (TRIM mode) Current chamfer Dist1 = 2.0000, Dist2 = 3.0000
+  prompt: "Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]:"
+> 1705,0
+  prompt: "Select second line or [Distance/Angle/mEthod]:"
+  selection + [705]
+  last point: 1705,0
+> 1720,-15
+  prompt: null
+  selection - [705]
+  last point: 1720,-15
+  shapes + [line #705 a 1700,0 b 1716,0; line #706 a 1720,-20 b 1720,-2.309401; line #716 a 1716,0 b 1720,-2.309401]
+  undo, in another order: 34 of them, 0 numbers 0, words 75A753E3h
+> cha p
+  said: Command: CHAMFER
+  said: (TRIM mode) Current chamfer Length = 4.0000, Angle = 30
+  prompt: "Select 2D polyline:"
+> 1060,100
+  said: 0 lines were chamfered
+  prompt: null
+  last point: 1060,100
+  undo, in another order: 35 of them, 0 numbers 0, words 8C48C65Ah
+> :run fillet {"h1": "zz"}
+  answer: {error "invalid parameters for `fillet`: `h1` is required"}
+> :run chamfer {}
+  answer: {error "invalid parameters for `chamfer`: `h1` is required"}
+> u
+  said: Command: U
+  said: Chamfer
+  undo, in another order: 34 of them, 0 numbers 0, words 75A753E3h
+  redo + ["Chamfer"]
+> u
+  said: Command: U
+  said: Chamfer
+  shapes - [716]
+  shapes + [line #705 a 1700,0 b 1730,0; line #706 a 1720,-20 b 1720,20]
+  undo, in another order: 33 of them, 0 numbers 0, words 27B9E1FAh
+  redo, in another order: ["Chamfer"; "Chamfer"]

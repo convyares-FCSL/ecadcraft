@@ -5,7 +5,7 @@ use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_canvas::doc::{Entity, Handle};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -149,7 +149,6 @@ impl Interactive for CableCore {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cablecore", |s| self.step(s, i))
     }
 }

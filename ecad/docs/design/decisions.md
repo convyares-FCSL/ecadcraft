@@ -43,7 +43,7 @@ command ids use the same words.
 - The canvas palette (`Color`, sheet colours, markers, wire colours and dashes, line weights, the sheet font) is
   `ecad_model::palette`, so the UI kit uses `ecad-model` and nothing else of ours.
 - `ecad-canvas` is the drawing canvas of ours, reached by a list of names that the engine, the app and the programs use.
-  No Core crate uses it. It alone may depend on a `cadcraft-*` crate, and only for its comparisons with CADCraft.
+  No Core crate uses it, and it uses no other crate of ours.
 - No Core crate except `ecad-store` touches the OS: no files, environment, processes, network, clocks or
   randomness; the caller passes them in. Threads are allowed.
 - Dependencies: `anyhow` only in Programs, `ecad-bench` and `xtask` (libraries return their own error type); no
@@ -105,17 +105,15 @@ As in [`layout.md`](layout.md), and:
 - The debugger is read-only: it copies what it shows and releases the project before drawing, and runs replay and
   file checks only on request, on copies.
 
-## 7. Upstream CADCraft
+## 7. The canvas and CADCraft
 
-- ECAD runs on its own canvas, `ecad-canvas`, based on CADCraft's work and with its credit kept. CADCraft's crates are
-  used only to compare the two canvases, by path; nothing ECAD-specific enters them.
-- Every change to a file outside `ecad/` is a listed upstream patch (`ecad/UPSTREAM-PATCHES.md`, checked by
-  `cargo xtask patches`), marked `// ECAD-SEAM(owner):` in code, and kept generic.
+- ECAD runs on its own canvas, `ecad-canvas`, based on CADCraft's work and with its credit kept (`NOTICE`,
+  `ATTRIBUTION.md`, which names the commit it was taken from). ECAD is not a fork: no CADCraft crate is in the
+  repository and nothing is synced from it. A single fix is copied, with credit, when ECAD needs it.
 - The canvas has no block editing, external references, LISP, layouts or 3D, on a project's page or on a plain drawing.
 - ECAD IDs are allocated by ECAD, never taken from drawing handles; the engine keeps a map between them, because
   handles change on import, paste and explode.
-- Upstream releases are merged as real merges of the release tag; the incorporated commit is recorded in
-  `ecad/UPSTREAM.md`.
+- Shared libraries come from `craft-libs`, held to one commit. The commit moves on our own account, in a change of its own.
 
 ## 8. Platforms and versions
 
@@ -292,8 +290,7 @@ As in [`layout.md`](layout.md), and:
   app compiles. New messages go in one `locales/pending/` file per pull request; `cargo xtask i18n fold-pending`
   folds them in by hand on `dev`. Each translation's status (draft or checked) is kept in a sidecar file, with the
   English it was made from, so a changed English shows the translation as stale. ECAD keeps its own catalogs in
-  this repository; CADCraft keeps its TSV catalogs, and ECAD's translations reach CADCraft's lookup through its
-  overlay hook.
+  this repository.
 
 ## 19. Views and update maps
 

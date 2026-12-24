@@ -49,6 +49,8 @@ pub struct EngineInputs {
     pub look: Arc<dyn Look + Send + Sync>,
     /// Every crate's defaults and style catalogues.
     pub registry: &'static ecad_model::registry::data::Registry,
+    /// The pictures whose bytes are lost, as far as the engine knows ([`Views::set_lost_images`]).
+    pub lost_images: Arc<crate::checks::images::LostImages>,
 }
 
 impl std::fmt::Debug for EngineInputs {
@@ -154,7 +156,7 @@ impl Detached {
 
     /// As [`Detached::checks`], with the ignored rows.
     pub fn listed_checks(&self, doc: &Document, tol: f64) -> crate::checks::Listed {
-        crate::checks::listed(doc, tol, self.reports(), &*self.inputs.look, self.inputs.registry)
+        crate::checks::listed(doc, tol, self.reports(), &*self.inputs.look, self.inputs.registry, &self.inputs.lost_images)
     }
 }
 
@@ -233,7 +235,7 @@ impl Views {
 
     /// As [`Views::install_reports`], for the Checks list and the rating results and load tree it
     /// was built with (kept unless already kept).
-    pub fn install_checks(&mut self, epoch: u64, rating: RatingView, power: PowerView, view: ChecksView) -> bool {
+    pub fn install_checks(&mut self, doc: &Document, epoch: u64, rating: RatingView, power: PowerView, mut view: ChecksView) -> bool {
         if epoch != self.epoch || self.checks.get().is_some() {
             return false;
         }
@@ -243,6 +245,7 @@ impl Views {
         if self.power.get().is_none() {
             self.power.set(power);
         }
+        view.set_lost_images(doc, &self.inputs.lost_images);
         self.checks.set(view);
         true
     }
@@ -322,6 +325,7 @@ impl Views {
         if let Some(mark) = self.checks_mark.take() {
             view.model_mut().set_mark(mark);
         }
+        view.set_lost_images(doc, &self.inputs.lost_images);
         view.model()
     }
 
@@ -352,6 +356,14 @@ impl Views {
             }
         }
         moved
+    }
+
+    /// Say which pictures of the project are lost: the kept Checks list names their images.
+    pub fn set_lost_images(&mut self, doc: &Document, lost: crate::checks::images::LostImages) {
+        self.inputs.lost_images = Arc::new(lost);
+        if let Some(view) = self.checks.get_mut() {
+            view.set_lost_images(doc, &self.inputs.lost_images);
+        }
     }
 
     /// The load tree, built on its first show and kept after that (Project ▸ Power reads it).

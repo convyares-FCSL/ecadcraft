@@ -1,0 +1,264 @@
+> pline 0,0 10,0
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 10,0 b 0,0]
+  last point: 10,0
+  shapes + [lwPolyline #688 vertices [{p 0,0}; {p 10,0}]]
+> :at 20,3
+  band: [line #0 a 10,0 b 20,3]
+> w 1 2
+> 10,10
+  band: [line #0 a 10,10 b 20,3]
+  last point: 10,10
+  shapes + [lwPolyline #688 vertices [{p 0,0}; {end_width 2 p 10,0 start_width 1}; {p 10,10}]]
+> h
+  prompt: "Specify starting half-width <1.0000>:"
+> 1
+  prompt: "Specify ending half-width <1.0000>:"
+> 0,10
+  said: Requires a distance.
+> l 5
+  said: Requires a distance.
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+> l
+  prompt: "Specify length of line:"
+  band: [lwPolyline #0 vertices [{p 10,10}; {p 10,22.206556}]]
+> :at -5,30
+  band: [lwPolyline #0 vertices [{p 10,10}; {p 10,35}]]
+> -5,30
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 10,35 b -5,30]
+  last point: -5,30
+  shapes + [lwPolyline #688 vertices [{p 0,0}; {end_width 2 p 10,0 start_width 1}; {end_width 10 p 10,10 start_width 2}; {p 10,35}]]
+> u
+  band: [line #0 a 10,10 b -5,30]
+  shapes + [lwPolyline #688 vertices [{p 0,0}; {end_width 2 p 10,0 start_width 1}; {p 10,10}]]
+> a
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 0.333333 p 10,10}; {p -5,30}]]
+> :at 3,33
+  band: [lwPolyline #0 vertices [{bulge 0.148804 p 10,10}; {p 3,33}]]
+> 5,40
+  band: [lwPolyline #0 vertices [{bulge 3.184182 p 5,40}; {p 3,33}]]
+  last point: 5,40
+  shapes + [lwPolyline #688 vertices [{p 0,0}; {end_width 2 p 10,0 start_width 1}; {bulge 0.082763 end_width 10 p 10,10 start_width 10}; {p 5,40}]]
+> cl
+  prompt: null
+  band: []
+  shapes + [lwPolyline #688 closed true vertices [{p 0,0}; {end_width 2 p 10,0 start_width 1}; {bulge 0.082763 end_width 10 p 10,10 start_width 10}; {bulge 4.322928 end_width 10 p 5,40 start_width 10}]]
+  undo + ["Polyline"]
+> pl
+  said: Command: PLINE
+  prompt: "Specify start point:"
+> 1,1
+  said: Current line-width is 10.0000
+  prompt: "Specify next point or [Arc/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1,1 b 3,33]
+  last point: 1,1
+> 
+  prompt: null
+  band: []
+> pline 0,0 u 0,0 5,0 a
+  said: Command: PLINE
+  said: Current line-width is 10.0000
+  said: Current line-width is 10.0000
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 1.062441 p 5,0}; {p 3,33}]]
+  last point: 5,0
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {p 5,0}]]
+> a 90
+  prompt: "Specify endpoint of arc or [CEnter/Radius]:"
+  band: [lwPolyline #0 vertices [{bulge 0.414214 p 5,0}; {p 3,33}]]
+> :at 9,9
+  band: [lwPolyline #0 vertices [{bulge 0.414214 p 5,0}; {p 9,9}]]
+> 15,5
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 0.763796 p 15,5}; {p 9,9}]]
+  last point: 15,5
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {p 15,5}]]
+> a 90 ce
+  prompt: "Specify center point of arc:"
+  band: [lwPolyline #0 vertices [{bulge 0.414214 p 15,5}; {p 13,15}]]
+> :at 3,3
+  band: [lwPolyline #0 vertices [{bulge 0.414214 p 15,5}; {p 1,15}]]
+> 15,10
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 1.493222 p 20,10}; {p 3,3}]]
+  last point: 15,10
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {p 20,10}]]
+> a -60 r 4
+  prompt: "Specify direction of chord for arc <60>:"
+  band: [lwPolyline #0 vertices [{bulge -0.267949 p 20,10}; {p 16.301288,8.477001}]]
+> 
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 99.075581 p 22,13.464102}; {p 3,3}]]
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {p 22,13.464102}]]
+> a 90 r
+  prompt: "Specify radius of arc:"
+  band: []
+> :at 40,40
+> 20,20
+  prompt: "Specify direction of chord for arc <75>:"
+  band: [lwPolyline #0 vertices [{bulge 0.414214 p 22,13.464102}; {p 27.426258,21.463581}]]
+  last point: 20,20
+> 30
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge -0.078046 p 30.371198,18.297215}; {p 40,40}]]
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {p 30.371198,18.297215}]]
+> ce 0,20
+  prompt: "Specify endpoint of arc or [Angle/Length]:"
+  band: [lwPolyline #0 vertices [{bulge 0.13065 p 30.371198,18.297215}; {p 27.207486,33.603743}]]
+  last point: 0,20
+> :at 9,30
+  band: [lwPolyline #0 vertices [{bulge 0.227294 p 30.371198,18.297215}; {p 20.349167,42.610186}]]
+> 5,30
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 1.225832 p 13.603743,47.207486}; {p 9,30}]]
+  last point: 5,30
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {p 13.603743,47.207486}]]
+> ce 0,20 a 45
+  band: [lwPolyline #0 vertices [{bulge 1.606576 p -9.619299,48.857897}; {p 9,30}]]
+  last point: 0,20
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {p -9.619299,48.857897}]]
+> ce 0,20 l 3
+  band: [lwPolyline #0 vertices [{bulge 1.607397 p -12.415106,47.770025}; {p 9,30}]]
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {p -12.415106,47.770025}]]
+> d
+  prompt: "Specify the tangent direction for the start point of arc:"
+  band: []
+> :at 7,7
+> 0,50
+  prompt: "Specify endpoint of the arc:"
+  band: [lwPolyline #0 vertices [{bulge -0.763431 p -12.415106,47.770025}; {p 7,7}]]
+  last point: 0,50
+> :at 8,40
+  band: [lwPolyline #0 vertices [{bulge -0.277509 p -12.415106,47.770025}; {p 8,40}]]
+> 20,40
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge -2.97641 p 20,40}; {p 8,40}]]
+  last point: 20,40
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {p 20,40}]]
+> d 45 30,60
+  band: [lwPolyline #0 vertices [{bulge 2.777895 p 30,60}; {p 8,40}]]
+  last point: 30,60
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {p 30,60}]]
+> r 30
+  prompt: "Specify endpoint of arc or [Angle]:"
+  band: [lwPolyline #0 vertices [{bulge 0.265193 p 30,60}; {p 8,40}]]
+> :at 40,60
+  band: [lwPolyline #0 vertices [{bulge 0.08392 p 30,60}; {p 40,60}]]
+> 45,62
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 285.2617 p 45,62}; {p 40,60}]]
+  last point: 45,62
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {bulge 0.128178 p 30,60}; {p 45,62}]]
+> r -30 a 60
+  prompt: "Specify direction of chord for arc <52>:"
+  band: [lwPolyline #0 vertices [{bulge 0.267949 p 45,62}; {p 72.854301,73.14172}]]
+> :at 50,50
+  band: [lwPolyline #0 vertices [{bulge 0.267949 p 45,62}; {p 33.461538,89.692308}]]
+> 
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 1.896139 p 26.614077,38.29435}; {p 50,50}]]
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {bulge 0.128178 p 30,60}; {bulge 0.267949 p 45,62}; {p 26.614077,38.29435}]]
+> s 60,60
+  prompt: "Specify end point of arc:"
+  band: [lwPolyline #0 vertices [{bulge -9.53811 p 26.614077,38.29435}; {p 50,50}]]
+  last point: 60,60
+> :at 70,40
+  band: [lwPolyline #0 vertices [{bulge -1.119709 p 26.614077,38.29435}; {p 70,40}]]
+> 70,50
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge -0.240719 p 70,50}; {p 70,40}]]
+  last point: 70,50
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {bulge 0.128178 p 30,60}; {bulge 0.267949 p 45,62}; {bulge -0.810213 p 26.614077,38.29435}; {p 70,50}]]
+> s
+  prompt: "Specify second point on arc:"
+  band: []
+> 
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge -0.240719 p 70,50}; {p 70,40}]]
+> u
+  band: [lwPolyline #0 vertices [{bulge 1.192773 p 26.614077,38.29435}; {p 70,40}]]
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {bulge 0.128178 p 30,60}; {bulge 0.267949 p 45,62}; {p 26.614077,38.29435}]]
+> u
+  band: [lwPolyline #0 vertices [{bulge -0.619433 p 45,62}; {p 70,40}]]
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {bulge 0.128178 p 30,60}; {p 45,62}]]
+> l
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 45,62 b 70,40]
+> 99,99
+  band: [line #0 a 99,99 b 70,40]
+  last point: 99,99
+  shapes + [lwPolyline #689 const_width 10 vertices [{p 0,0}; {bulge 0.414214 p 5,0}; {bulge 0.414214 p 15,5}; {bulge -0.267949 p 20,10}; {bulge 0.414214 p 22,13.464102}; {bulge 0.299272 p 30.371198,18.297215}; {bulge 0.198912 p 13.603743,47.207486}; {bulge 0.024671 p -9.619299,48.857897}; {bulge -0.20948 p -12.415106,47.770025}; {bulge 0.162278 p 20,40}; {bulge 0.128178 p 30,60}; {p 45,62}; {p 99,99}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Polyline"; "Polyline"]
+> pline 0,0
+  said: Command: PLINE
+  said: Current line-width is 10.0000
+  prompt: "Specify next point or [Arc/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 0,0 b 70,40]
+  last point: 0,0
+> a
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 0.265564 p 0,0}; {p 70,40}]]
+> s 5,5
+  prompt: "Specify end point of arc:"
+  band: [lwPolyline #0 vertices [{bulge -0.146769 p 0,0}; {p 70,40}]]
+  last point: 5,5
+> 0,5
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 6.162278 p 0,5}; {p 70,40}]]
+  last point: 0,5
+  shapes + [lwPolyline #690 const_width 10 vertices [{bulge 2.414214 p 0,0}; {p 0,5}]]
+> ce
+  prompt: "Specify center point of arc:"
+  band: []
+> 
+  prompt: "Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]:"
+  band: [lwPolyline #0 vertices [{bulge 6.162278 p 0,5}; {p 70,40}]]
+> xyz
+  said: Point or option keyword required.
+> u
+  prompt: "Specify next point or [Arc/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 0,0 b 70,40]
+  shapes - [690]
+> u
+  prompt: "Specify start point:"
+  band: []
+> u
+  said: Point or option keyword required.
+> w -1
+  said: Point or option keyword required.
+  said: Point or option keyword required.
+> 3
+  said: Point or option keyword required.
+> 0,0 10,0
+  said: Current line-width is 10.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 10,0 b 70,40]
+  last point: 10,0
+  shapes + [lwPolyline #691 const_width 10 vertices [{p 0,0}; {p 10,0}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Polyline"; "Polyline"; "Polyline"]
+> :run pline {"vertices": [[0,0],[5,0],{"p": [9,9], "bulge": 0.5}], "closed": true}
+  answer: {handle "2B4"}
+  shapes + [lwPolyline #692 closed true const_width 10 vertices [{p 0,0}; {p 5,0}; {bulge 0.5 p 9,9}]]
+  undo, in another order: ["Polyline"; "Polyline"; "Polyline"; "Polyline"]
+> :run pline {"vertices": [{"p": [0,0], "startWidth": 1, "endWidth": 2},[5,0]]}
+  answer: {handle "2B5"}
+  shapes + [lwPolyline #693 vertices [{end_width 2 p 0,0 start_width 1}; {p 5,0}]]
+  undo, in another order: ["Polyline"; "Polyline"; "Polyline"; "Polyline"; "Polyline"]
+> :run pline {"vertices": [[0,0],[5,0]], "width": 0}
+  answer: {handle "2B6"}
+  shapes + [lwPolyline #694 vertices [{p 0,0}; {p 5,0}]]
+  undo, in another order: ["Polyline"; "Polyline"; "Polyline"; "Polyline"; "Polyline"; "Polyline"]
+> :run pline {"vertices": [[0,0]]}
+  answer: {error "invalid parameters for `pline`: `vertices` needs at least 2 points"}
+> :run pline {"vertices": [[0,0],[5,0]], "width": -1}
+  answer: {error "invalid parameters for `pline`: `width` must be zero or positive"}

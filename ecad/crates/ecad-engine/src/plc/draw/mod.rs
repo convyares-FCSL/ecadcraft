@@ -1,4 +1,4 @@
-//! The engine side of the PLC model: the card frames' text measured in CADCraft's
+//! The engine side of the PLC model: the card frames' text measured in the canvas's
 //! fonts, and the PLC sheets drawn.
 
 pub mod card;
@@ -9,7 +9,7 @@ use ecad_model::{Document, Op};
 use crate::styles::draw::LOOK;
 use ecad_electrical::plc::kept;
 
-/// The kept PLC model ([`kept::Plc`]) with text measured in CADCraft's fonts.
+/// The kept PLC model ([`kept::Plc`]) with text measured in the canvas's fonts.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Plc(pub kept::Plc);
 

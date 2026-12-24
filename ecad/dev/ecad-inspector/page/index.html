@@ -134,7 +134,6 @@ function render() {
     <tr><th>Sequence shown</th><td>${esc(s.seq)}</td></tr>
     <tr><th>Head / persisted</th><td>${esc(s.head)} / ${esc(s.persisted)} ${s.unsaved ? '<span class="warn">unsaved</span>' : '<span class="ok">saved</span>'}</td></tr>
     <tr><th>Versions</th><td>product ${esc(s.product_version)}, schema ${esc(s.schema_version)}</td></tr>
-    <tr><th>CADCraft commit</th><td class="mono">${esc(short(s.upstream || ""))}</td></tr>
     </table></div><div>
     <h2>Checks</h2><table>
     <tr><th>Replay equals live</th><td>${ok(checks.replay_equals_live)}</td></tr>
@@ -335,7 +334,7 @@ async function show() {
   if (info.head_hex) h += `<h2>First bytes</h2><pre>${esc(info.head_hex)}</pre>`;
   const o = info.open || {};
   if (o.state === "damaged") {
-    h += msg({ why: `Damage at transaction ${o.damage && o.damage.seq != null ? o.damage.seq : "?"}: shown read-only at ${o.verified_seq}, as the app opens it.`,
+    h += msg({ why: o.said || `Damage at transaction ${o.damage && o.damage.seq != null ? o.damage.seq : "?"}: shown read-only at ${o.verified_seq}, as the app opens it.`,
       way_out: "The Checks tab has Verify's full report; the app's Save As makes a clean copy." });
   }
   if (o.repaired) h += msg({ why: "This copy needed a repair in memory (probably copied while ECAD was saving); the file is unchanged.", way_out: "Wait for the save and drop it again." });

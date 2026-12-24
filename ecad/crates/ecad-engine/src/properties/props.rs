@@ -1,4 +1,4 @@
-//! The selection half of the ECAD section of CADCraft's Properties palette: which devices, wires, cables and
+//! The selection half of the ECAD section of the canvas's Properties palette: which devices, wires, cables and
 //! references the drawing's selected handles stand for, and the view built from them by
 //! [`ecad_electrical::properties`], which holds the sections, their update map and the edit lines.
 
@@ -74,7 +74,7 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
                 out.wires.insert(w);
                 continue;
             }
-            None => None,
+            Some(Mapped::Image(_)) | None => None,
         };
         let Some((rid, r)) = rep.and_then(|id| doc.representations().get(&id).map(|r| (id, r))) else {
             out.plain += 1;

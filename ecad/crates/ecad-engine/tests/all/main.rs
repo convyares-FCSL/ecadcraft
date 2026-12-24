@@ -16,6 +16,7 @@ mod dev;
 mod devices;
 mod export;
 mod history;
+mod images;
 mod interact;
 mod locations;
 mod numbering;

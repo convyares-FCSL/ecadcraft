@@ -4,6 +4,10 @@
 //!   If another session holds the lock, the file opens read-only and follows nothing: a second
 //!   opener reads the last committed state. A lock left by a session that crashed is reclaimed
 //!   and reported. redb's quick-repair makes reopening after a crash fast.
+//! - **A damaged file** is never written, not even by redb's repair: one that does not open as it is has the repair
+//!   tried on a copy in memory first. It opens read-only at the newest state that can be proved
+//!   ([`Project::open_sound`]). A file that another session saved while it was read is opened again before it is
+//!   called damaged.
 //! - **Save** checks that the file at the path is still the one opened (its identity), then
 //!   writes one redb transaction ([`Project::save`]).
 //! - **Save As** (and the first save) writes a temporary file beside the target (a copy of the
@@ -85,16 +89,20 @@ impl std::fmt::Display for ReadOnly {
     }
 }
 
-/// A ledger whose one step makes the project `ledger` holds now: no undo, branches or named versions.
+/// A ledger whose one step makes the project `ledger` holds now: no undo, branches or named versions, and no underlay
+/// whose kept drawing is lost.
 fn without_history(ledger: &Ledger) -> Result<Ledger, DiskError> {
-    let ops = ecad_model::document::diff::ops_between(&ecad_model::Document::default(), ledger.document(), &|_| true);
+    let cannot = |e: ecad_model::ModelError| DiskError::BeforeReplacement { error: e.to_string() };
+    let mut doc = std::borrow::Cow::Borrowed(ledger.document());
     let mut whole = Ledger::new(disk::now_secs());
-    for hash in ledger.document().underlays().values().map(|u| u.dxf) {
-        if let Some(asset) = ledger.asset(&hash) {
-            whole.keep_asset(hash, asset);
+    for (id, underlay) in ledger.document().underlays() {
+        match ledger.asset(&underlay.dxf) {
+            Some(asset) => whole.keep_asset(underlay.dxf, asset),
+            None => ecad_model::Op::DeleteUnderlay { id: *id, underlay: Box::new(underlay.clone()) }.apply(doc.to_mut()).map_err(cannot)?,
         }
     }
-    whole.commit(ecad_model::Author::User, "Rescued from a damaged file", ops).map_err(|e| DiskError::BeforeReplacement { error: e.to_string() })?;
+    let ops = ecad_model::document::diff::ops_between(&ecad_model::Document::default(), &doc, &|_| true);
+    whole.commit(ecad_model::Author::User, "Rescued from a damaged file", ops).map_err(cannot)?;
     Ok(whole)
 }
 
@@ -358,6 +366,31 @@ fn holder_text(holder: Option<&str>) -> String {
     }
 }
 
+/// The first bytes of the file, in which the storage engine names the state the file is in: every save changes them.
+const HEAD: usize = 320;
+
+/// How often a file that another session saves meanwhile is opened again.
+const OPENS: u32 = 5;
+
+/// What `open` gives. One that is not `whole` counts only when `head` is what it was before: a save by another session
+/// in between writes over pages that were being read, and a sound file would look damaged. Then the file is opened
+/// again; `None` when it was saved during every one of [`OPENS`] tries.
+fn at_one_moment<T>(head: impl Fn() -> Option<Vec<u8>>, mut open: impl FnMut() -> T, whole: impl Fn(&T) -> bool) -> Option<T> {
+    let mut before = head();
+    for _ in 0..OPENS {
+        let opened = open();
+        if whole(&opened) {
+            return Some(opened);
+        }
+        let after = head();
+        if after == before {
+            return Some(opened);
+        }
+        before = after;
+    }
+    None
+}
+
 impl DiskProject {
     /// Open the project file at `path`. `seed` seeds IDs allocated after opening.
     ///
@@ -379,6 +412,12 @@ impl DiskProject {
     }
 
     fn open_as(path: &Path, seed: u64, writer: &str, reading: bool) -> Result<OpenedDisk, DiskError> {
+        let whole = |o: &Result<OpenedDisk, DiskError>| o.as_ref().is_ok_and(|o| o.report.damage.is_none());
+        at_one_moment(|| disk::read_head(path, HEAD).ok(), || Self::open_once(path, seed, writer, reading), whole)
+            .unwrap_or_else(|| Err(DiskError::Open { path: show(path), error: StoreError::Busy.into() }))
+    }
+
+    fn open_once(path: &Path, seed: u64, writer: &str, reading: bool) -> Result<OpenedDisk, DiskError> {
         let open_err = |e: OpenFailure| DiskError::Open { path: show(path), error: e };
         if !ecad_store::disk::is_file(path) {
             return Err(open_err(OpenFailure::NoFile));
@@ -390,7 +429,10 @@ impl DiskProject {
             Ok(LockAttempt::HeldByOther { holder }) => (None, Some(ReadOnly::Locked { holder }), None),
             Err(e) => (None, Some(ReadOnly::NoLock(e.to_string())), None),
         };
-        let store = match Store::open(path, lock.is_some()) {
+        let as_is = |reading: bool| if reading { Store::open(path, false) } else { Store::open_as_is(path) };
+        // The file as it is, or a copy in memory of one that does not open so because it is damaged.
+        let mut copy = None;
+        let store = match as_is(lock.is_none()) {
             Ok(s) => s,
             Err(StoreError::Busy) if lock.is_some() => {
                 // redb's lock is held by a program that does not take ours (a tool).
@@ -403,7 +445,29 @@ impl DiskProject {
                 read_only = Some(ReadOnly::NotWritable(e.to_string()));
                 Store::open(path, false).map_err(|e| open_err(e.into()))?
             }
-            Err(e) => return Err(open_err(e.into())),
+            Err(e @ (StoreError::Busy | StoreError::Denied(_))) => return Err(open_err(e.into())),
+            // Held by another session, it may be in the middle of a save.
+            Err(e) if lock.is_none() && !reading => return Err(open_err(e.into())),
+            Err(e) => {
+                // Not closed cleanly, or damaged: the repair is tried on a copy, so a damaged file is not written to.
+                let Ok(bytes) = disk::read(path) else { return Err(open_err(e.into())) };
+                match Store::from_bytes(bytes.clone()).map_err(OpenError::Store).and_then(|s| Project::open(s, seed, writer)) {
+                    Ok(o) if o.report.damage.is_none() => {
+                        if reading {
+                            return Err(open_err(e.into()));
+                        }
+                        Store::open(path, true).map_err(|e| open_err(e.into()))?
+                    }
+                    Err(e @ (OpenError::Unsupported(_) | OpenError::OtherVersion { .. })) => return Err(open_err(e.into())),
+                    _ => match Store::from_bytes(bytes.clone()) {
+                        Ok(s) => {
+                            copy = Some(bytes);
+                            s
+                        }
+                        Err(e) => return Err(open_err(OpenError::NothingSound(e.to_string()).into())),
+                    },
+                }
+            }
         };
         let identity = match disk::retry_transient(|| FileIdentity::at(path)) {
             Ok(id) => Some(Arc::new(id)),
@@ -413,7 +477,18 @@ impl DiskProject {
                 None
             }
         };
-        let Opened { mut project, ledger, report, unknown_words } = Project::open(store, seed, writer).map_err(|e| open_err(e.into()))?;
+        let again = || match &copy {
+            Some(bytes) => Store::from_bytes(bytes.clone()),
+            None => Store::open(path, false),
+        };
+        let opened = Project::open_sound(store, &again, seed, writer);
+        // A drive that went away while the file was read says nothing about the file.
+        if !matches!(&opened, Ok(o) if o.report.damage.is_none())
+            && let Err(e) = disk::read_head(path, MAGIC.len())
+        {
+            return Err(open_err(StoreError::Engine(e.to_string()).into()));
+        }
+        let Opened { mut project, ledger, report, unknown_words } = opened.map_err(|e| open_err(e.into()))?;
         if report.damage.is_some() {
             read_only = read_only.or(Some(ReadOnly::Damaged));
         }
@@ -489,7 +564,21 @@ impl DiskProject {
                     store.compact().map_err(|e| before("compacting the temporary file", e.to_string()))?;
                 }
             }
-            drop(store);
+            if from.is_some_and(Project::salvaged) {
+                // Copied from a damaged file: it is sound only if every step and snapshot in it is, and it opens whole.
+                let found = super::verify::verify(&store);
+                if !found.ok {
+                    return Err(before("checking the copy", found.lines.join("; ")));
+                }
+                drop(store);
+                let copy = Store::open(&temp, false).map_err(|e| before("checking the copy", e.to_string()))?;
+                let opened = Project::open(copy, 0, writer).map_err(|e| before("checking the copy", e.to_string()))?;
+                if let Some(d) = opened.report.damage {
+                    return Err(before("checking the copy", d.detail));
+                }
+            } else {
+                drop(store);
+            }
             disk::replace(&temp, path).map_err(|e| before("replacing the file", e.to_string()))
         })();
         if let Err(e) = written {
@@ -623,7 +712,7 @@ impl DiskProject {
     /// Whether Save As can bring the history along: it is sound, and the file can be read and still has it up to where
     /// this session left it.
     fn history_to_copy(&self) -> bool {
-        if self.lock.as_ref().is_some_and(|l| !l.held()) {
+        if !self.project.salvaged() && self.lock.as_ref().is_some_and(|l| !l.held()) {
             // Its drive was away: the handle is dead, though the file may be there. If not, the read below says so.
             let _ = self.project.store().renew();
         }
@@ -661,15 +750,23 @@ impl DiskProject {
             return Ok(None);
         }
         let id = self.project.project_id();
-        let (next, unconfirmed) = if !self.history_to_copy() {
-            // Copied, damage would make the new file read-only too: what is shown is kept, as one step.
-            let mut whole = without_history(ledger)?;
-            let made = Self::create(path, id, &mut whole, None, created_ms, writer)?;
-            *ledger = whole;
-            made
-        } else {
-            Self::create(path, id, ledger, Some(&self.project), created_ms, writer)?
-        };
+        let copied = self.history_to_copy().then(|| Self::create(path, id, ledger, Some(&self.project), created_ms, writer));
+        let damaged = || self.project.salvaged() || self.project.store().halted().is_some();
+        let (next, unconfirmed) = match copied {
+            Some(Err(DiskError::BeforeReplacement { .. })) if damaged() => None,
+            Some(made) => Some(made?),
+            None => None,
+        }
+        .map_or_else(
+            || {
+                // Copied, damage would make the new file read-only too: what is shown is kept, as one step.
+                let mut whole = without_history(ledger)?;
+                let made = Self::create(path, id, &mut whole, None, created_ms, writer)?;
+                *ledger = whole;
+                Ok::<_, DiskError>(made)
+            },
+            Ok,
+        )?;
         *self = next;
         Ok(unconfirmed)
     }
@@ -738,5 +835,37 @@ impl DiskProject {
     /// The writer lock, while this project has one: what writes beside the file asks it first ([`WriterLock::held`]).
     pub fn lock(&self) -> Option<&Arc<WriterLock>> {
         self.lock.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    /// A file saved while it was read says nothing about damage until it was read at one moment.
+    #[test]
+    fn a_file_saved_while_it_is_read_is_read_again_before_it_is_called_damaged() {
+        let (saves, opens) = (Cell::new(0), Cell::new(0));
+        // Another session saves during the first `n` opens, and what is read meanwhile does not hold together.
+        let open_during = |n: u32| {
+            saves.set(0);
+            opens.set(0);
+            let open = || {
+                opens.set(opens.get() + 1);
+                let saved = opens.get() <= n;
+                saves.set(saves.get() + u8::from(saved));
+                if saved { Err("damaged") } else { Ok(()) }
+            };
+            at_one_moment(|| Some(vec![saves.get()]), open, |o| o.is_ok())
+        };
+        assert_eq!(open_during(1), Some(Ok(())));
+        assert_eq!(open_during(u32::MAX), None, "never read at one moment, never called damaged");
+
+        // Nobody saves: damage is damage, at the first reading.
+        opens.set(0);
+        let damaged = at_one_moment(|| Some(vec![0]), || opens.set(opens.get() + 1), |()| false);
+        assert_eq!((damaged, opens.get()), (Some(()), 1));
     }
 }

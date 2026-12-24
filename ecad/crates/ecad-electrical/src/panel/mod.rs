@@ -3,8 +3,10 @@
 //! outline comes from the device's datasheet values when it is read, never stored.
 //!
 //! # Semantics
-//! - [`enclosures`], [`placed`] and [`unplaced`] are what other features (heat, the BOM) read; nothing here
-//!   keeps a copy or a list between commits.
+//! - [`enclosures`], [`devices_of`], [`placed`] and [`unplaced`] are what other features (heat, the BOM) read;
+//!   nothing here keeps a copy or a list between commits.
+//! - An enclosure's devices are those in its location and in the locations under it, up to a location that has an
+//!   enclosure of its own: from there they are that one's ([`enclosure_of`]).
 //! - A device's footprint size is its datasheet front size; a terminal strip's is its positions × pitch
 //!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
 //!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
@@ -181,6 +183,39 @@ pub fn enclosure_at(doc: &Document, location: LocationId) -> Option<EnclosureId>
     enclosures(doc).find(|(_, e)| e.location == location).map(|(id, _)| id)
 }
 
+/// The locations from `l` up to the one whose enclosure holds what is there: `l` alone when it has an enclosure of its
+/// own. Empty when neither it nor any location above it has one.
+pub(crate) fn way_to_enclosure(doc: &Document, l: LocationId) -> Vec<LocationId> {
+    let mut way = Vec::new();
+    let mut at = Some(l);
+    while let Some(x) = at.filter(|_| way.len() < ecad_model::document::project::MAX_LEVELS) {
+        way.push(x);
+        if enclosure_at(doc, x).is_some() {
+            return way;
+        }
+        at = doc.project().location(x).and_then(|e| e.parent);
+    }
+    Vec::new()
+}
+
+/// The enclosure device `d` is in: its location's, else the nearest one's above that has an enclosure.
+pub fn enclosure_of(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
+    let l = crate::locations::location_id(doc, d)?;
+    enclosure_at(doc, *way_to_enclosure(doc, l).last()?)
+}
+
+/// The devices in enclosure `e`, placed or not, in ID order.
+pub fn devices_of(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
+    if !doc.enclosures().contains_key(&e) {
+        return Vec::new();
+    }
+    // Read once per location: a panel has many more devices than locations.
+    let mut held: std::collections::BTreeMap<LocationId, bool> = std::collections::BTreeMap::new();
+    let mut is_held =
+        |l: LocationId| *held.entry(l).or_insert_with(|| way_to_enclosure(doc, l).last().and_then(|l| enclosure_at(doc, *l)) == Some(e));
+    doc.devices().keys().copied().filter(|d| crate::locations::location_id(doc, *d).is_some_and(&mut is_held)).collect()
+}
+
 /// The panel layout overview page of enclosure `e` (both faces, whole: it holds the footprints), if it has one.
 pub fn page_of(doc: &Document, e: EnclosureId) -> Option<PageId> {
     pages_of(doc, e).find(|p| matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.is_overview()))
@@ -250,29 +285,33 @@ pub fn placed(doc: &Document, e: EnclosureId) -> Vec<(DeviceId, Face)> {
     footprints(doc, e).into_iter().map(|f| (f.device, f.place.face)).collect()
 }
 
-/// The devices whose location is enclosure `e`'s location and that have no footprint, in ID order
-/// (devices mounted elsewhere included; [`to_place`] leaves them out).
+/// The devices in enclosure `e` that have no footprint, in ID order (devices mounted elsewhere included;
+/// [`to_place`] leaves them out).
 pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    let Some(enc) = doc.enclosures().get(&e) else { return Vec::new() };
-    doc.devices()
-        .iter()
-        .filter(|(id, _)| crate::locations::location_id(doc, **id) == Some(enc.location))
-        .map(|(id, _)| *id)
-        .filter(|id| footprint_of(doc, *id).is_none())
-        .collect()
+    devices_of(doc, e).into_iter().filter(|id| footprint_of(doc, *id).is_none()).collect()
+}
+
+/// Whether device `d` still has a place to be given in its enclosure: it is in one, has no footprint and is not mounted
+/// elsewhere.
+pub fn is_to_place(doc: &Document, d: DeviceId) -> bool {
+    footprint_of(doc, d).is_none() && !mounts_elsewhere(doc, d) && enclosure_of(doc, d).is_some()
+}
+
+fn mounts_elsewhere(doc: &Document, d: DeviceId) -> bool {
+    doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere))
 }
 
 /// The devices still to place in enclosure `e`: [`unplaced`] less those mounted elsewhere.
 pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    unplaced(doc, e).into_iter().filter(|id| doc.devices().get(id).is_none_or(|d| d.datasheet.mounting != Some(Mounting::Elsewhere))).collect()
+    unplaced(doc, e).into_iter().filter(|id| !mounts_elsewhere(doc, *id)).collect()
 }
 
-/// What Place from list says when enclosure `e` has nothing left to place: every device of its location is on
-/// the panel, or its location has no devices yet and how to give it one.
+/// What Place from list says when enclosure `e` has nothing left to place: every device in it is on
+/// the panel, or it has no devices yet and how to give it one.
 pub fn nothing_to_place(doc: &Document, e: EnclosureId) -> String {
     let Some(enc) = doc.enclosures().get(&e) else { return String::new() };
     let code = checks::code(doc, enc);
-    if doc.devices().keys().any(|c| crate::locations::location_id(doc, *c) == Some(enc.location)) {
+    if !devices_of(doc, e).is_empty() {
         format!("All devices of {code} are on the panel.")
     } else {
         format!(
@@ -388,5 +427,5 @@ pub fn anchor_point(doc: &Document, enc: &Enclosure, a: &ecad_model::objects::pa
     }
 }
 
-/// The refusal when a CADCraft edit reaches a panel layout page's computed drawing.
+/// The refusal when a canvas edit reaches a panel layout page's computed drawing.
 pub const PANEL_DERIVED: &str = "The panel layout is drawn from its records; use Move, Rotate or Remove on its wheel.";

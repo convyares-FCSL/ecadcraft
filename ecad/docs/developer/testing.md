@@ -101,7 +101,7 @@ cargo xtask test-changed --with-dependents  # also every crate that depends on t
 - A changed file selects the innermost crate whose folder holds it. Markdown files and files in no crate (docs,
   CI) select nothing; `ecad/examples/` selects `ecad-mcp`, which embeds the demo's commands. The workspace
   manifest and lock file, the repository root manifest, cargo configuration and the toolchain file select every
-  crate. A change to a CADCraft crate used by path selects the ECAD crates that use it.
+  crate.
 - It runs `cargo test --all-features` for those crates, never the slow set.
 
 The everyday checks:
@@ -110,13 +110,10 @@ The everyday checks:
 cargo fmt --all -- --check          # before each commit
 cargo xtask test-changed            # before each commit
 cargo clippy --workspace --all-targets --all-features -- -D warnings   # before each push (compiles every test)
-cargo xtask patches                 # only when files outside ecad/ changed
 ```
 
 The crates that depend on yours are not tested locally: CI runs their fast tests on the pull request. Never run
-the whole workspace's tests by hand. Documentation-only changes need no cargo at all. When a change touches
-files outside `ecad/`, also build and clippy CADCraft's root workspace and run the affected CADCraft crates'
-tests.
+the whole workspace's tests by hand. Documentation-only changes need no cargo at all.
 
 ## What CI runs
 
@@ -125,11 +122,10 @@ features (so every test must still compile), then `cargo xtask test-changed --ba
 --with-dependents`. A push to `dev` builds every test binary for the cache the pull requests restore, and runs
 nothing.
 
-**The QA gate** (pull requests into `main`, pushes to `main`, and by hand): CADCraft's own workspace, and the ECAD
-workspace on Linux and natively on Windows. For ECAD, CI runs what `cargo xtask ci` runs, split into parallel
+**The QA gate** (pull requests into `main`, pushes to `main`, and by hand): the workspace on Linux and natively on Windows. CI runs what `cargo xtask ci` runs, split into parallel
 jobs:
 
-- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers` and `patches`;
+- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers`;
 - every test with all features, the slow set included, through cargo-nextest in three shards: `ecad-bench`'s
   tests except its slow translation test, and the rest (with that test) split in two;
 - the fast tests with default features, and the doctests (nextest does not run doctests);

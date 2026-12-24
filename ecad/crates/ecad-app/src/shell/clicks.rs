@@ -6,6 +6,8 @@
 //!   drag draws a selection window; a click never leaves one following the pointer.
 //! - A plain click on a selected symbol's grip picks the symbol; it does not start stretching it.
 //!   Moving a symbol is the wheel's Move.
+//! - A click inside a symbol's body picks the symbol and not an image that lies under it.
+//! - A selected image dragged by its middle moves, and by a corner is made larger or smaller, seen as it is dragged.
 //! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
 //!   near one); the symbol is selected after it, so its device stays
 //!   in reach. The page view itself moves a grip by click and click only.
@@ -37,7 +39,11 @@ impl App {
             });
             (i.pointer.primary_down(), i.pointer.latest_pos(), released.unwrap_or(i.modifiers.shift))
         });
-        self.text_drag(ctx);
+        let press = ctx.input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten());
+        self.grip_drag(ctx, shift);
+        if let Some(at) = press {
+            self.symbol_over_image(ctx, at, shift);
+        }
         if down {
             return;
         }
@@ -63,18 +69,53 @@ impl App {
         }
     }
 
+    /// The press just read at `at` took an image: the symbol whose body lies over it there is picked instead.
+    fn symbol_over_image(&mut self, ctx: &egui::Context, at: egui::Pos2, shift: bool) {
+        let Some(xf) = self.cad.canvas.xf.filter(|xf| xf.rect.contains(at)) else { return };
+        let covered = ctx.layer_id_at(at).is_some_and(|l| l.order != egui::Order::Background);
+        if covered || self.shell.grip_drag.is_some() || self.cad.session.running.is_some() || self.cad.session.pending_window.is_some() {
+            return;
+        }
+        let p = xf.to_world(at);
+        let image = self.cad.session.pick_candidates(p).first().copied().filter(|h| self.is_image(*h));
+        let Some((image, symbol)) = image.and_then(|h| Some((h, self.symbol_under(p)?))) else { return };
+        if shift {
+            // The press took the image in or out: put that back.
+            self.pick(image, true);
+        }
+        self.pick(symbol, shift);
+    }
+
+    fn is_image(&self, h: Handle) -> bool {
+        self.cad.session.doc().ok().and_then(|d| d.entity(h)).is_some_and(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Picture(_)))
+    }
+
     /// A tag or label dragged by its grip: held when the button goes down on the grip of a selected text on the tags
-    /// layer or a panel label (no command running), moved to where the button comes up once that is a drag away.
-    fn text_drag(&mut self, ctx: &egui::Context) {
+    /// layer or a panel label (no command running), moved to where the button comes up once that is a drag away. An
+    /// image's grips the same, the image seen as it will be while the button is down.
+    fn grip_drag(&mut self, ctx: &egui::Context, shift: bool) {
         let (pressed, released, at) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos()));
         let Some(xf) = self.cad.canvas.xf else { return };
         if pressed && self.cad.session.running.is_none() {
-            self.shell.text_drag = at.and_then(|at| self.text_grip_at(&xf, at)).map(|(h, i)| (h, i, at.unwrap_or_default()));
+            self.shell.grip_drag =
+                at.and_then(|at| self.image_grip_at(&xf, at).or_else(|| self.text_grip_at(&xf, at))).map(|(h, i)| (h, i, at.unwrap_or_default()));
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.shell.grip_drag = None;
         }
         if !released {
+            if let Some((h, i, from)) = self.shell.grip_drag
+                && self.cad.session.running.is_none()
+                && at.is_some_and(|to| to.distance(from) >= DRAG_POINTS)
+                && self.is_image(h)
+                && let Err(e) = self.cad.session.start_grip_edit(&[(h, i)])
+            {
+                self.shell.grip_drag = None;
+                self.cad.session.echo(e.to_string());
+            }
             return;
         }
-        let Some((h, i, from)) = self.shell.text_drag.take() else { return };
+        let Some((h, i, from)) = self.shell.grip_drag.take() else { return };
         let Some(to) = at.filter(|to| to.distance(from) >= DRAG_POINTS) else { return };
         // A click on the grip the page view read as its own (it waits for the second click): that edit gives way.
         if self.cad.session.running.as_ref().is_some_and(|r| r.id == "grip") {
@@ -83,7 +124,10 @@ impl App {
         self.cad.canvas.hot_grips.clear();
         let rep = self.symbol_of_tag(h);
         let mode = ecad_canvas::grips::GripMode::Stretch;
-        if let Err(e) = self.cad.session.grip_edit(h, i, xf.to_world(to), mode) {
+        // An image goes where it was seen, on the grid when that is on.
+        let to = self.cad.canvas.cursor.filter(|_| self.is_image(h)).unwrap_or_else(|| xf.to_world(to));
+        self.cad.session.shift_down = shift;
+        if let Err(e) = self.cad.session.grip_edit(h, i, to, mode) {
             self.cad.session.echo(e.to_string());
         }
         self.after_logic();
@@ -91,6 +135,14 @@ impl App {
         if let Some(rep) = rep {
             self.select_symbol(rep);
         }
+    }
+
+    /// The grip of a selected image under screen point `at`.
+    fn image_grip_at(&self, xf: &ecad_canvas::view::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
+        self.cad.session.selection().into_iter().filter(|h| self.is_image(*h)).find_map(|h| {
+            let grips = self.cad.session.grips_of(h).ok()?;
+            grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (h, i))
+        })
     }
 
     /// The grip under screen point `at` of a text on the tags layer or a panel label that is selected, or whose symbol is.
@@ -145,9 +197,6 @@ impl App {
 
     /// The symbol whose drawn box holds `at` on the page shown, the smallest when several do.
     fn symbol_under(&mut self, at: Vec2) -> Option<Handle> {
-        if self.cad.session.layout_space() != ecad_canvas::doc::Space::Model {
-            return None;
-        }
         let st = self.cad.session.state().ok()?;
         let (uid, d) = (st.uid, &st.doc);
         let mut under: Vec<(f64, Handle)> = d

@@ -9,8 +9,6 @@
 //! Excluded: what an electrical shape means, and project files.
 
 pub mod atomic_write;
-#[cfg(feature = "compare")]
-pub mod cadcraft;
 pub mod file_access;
 pub mod fonts;
 pub mod own;
@@ -20,7 +18,7 @@ pub mod view;
 pub use own::session::{
     Accept, CommandSpec, DocState, Drag, EngineError, Input, Interactive, Prompt, Result, Session, Settings, Step, View, command_specs, find_command,
 };
-pub use own::{doc, geom, grips, pick, render, session, snap, text};
+pub use own::{doc, geom, grips, pick, pictures, render, session, snap, text};
 
 /// The commands and the registry they are listed in.
 pub mod cmd {

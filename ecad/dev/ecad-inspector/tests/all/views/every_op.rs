@@ -276,6 +276,33 @@ EOF
             .concat(),
         )
         .unwrap();
+    // An image, its bytes kept so the file holds them, on the first page.
+    let picture = b"a picture's bytes";
+    let picture_hash = AssetHash(ecad_file::schema::asset_hash(picture));
+    ledger.keep_asset(picture_hash, Asset { media: "image/png".into(), bytes: picture.as_slice().into() });
+    let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
+    let image = |name: &str| {
+        Box::new(ecad_model::Image {
+            name: name.parse().unwrap(),
+            hash: picture_hash,
+            media: ecad_model::objects::image::ImageMedia::Png,
+            px: [300, 100],
+            bytes: picture.len() as u64,
+            before: None,
+        })
+    };
+    let on_page = |width: f64| {
+        Box::new(ecad_model::PlacedImage { image: image_id, page, at: Pt::new(50.0, 50.0), size: [width, 10.0], turn: Default::default(), layer })
+    };
+    ledger
+        .commit(
+            Author::User,
+            "images",
+            vec![Op::CreateImage { id: image_id, image: image("Logo") }, Op::CreatePlacedImage { id: placed_id, placed: on_page(30.0) }],
+        )
+        .unwrap();
+    let spare_image: ecad_model::ImageId = ids.fresh();
+    ledger.commit(Author::User, "spare image", vec![Op::CreateImage { id: spare_image, image: image("Spare") }]).unwrap();
     let moved = line(page, layer, 7.0);
     let mut rep_after = rep_wire_v.clone();
     rep_after.role = ecad_model::Role::Drawn;
@@ -440,6 +467,13 @@ EOF
         Op::CreateUnderlay { id: ids.fresh(), underlay: Box::new(drawing(2.0)) },
         Op::ModifyUnderlay { id: underlay_id, before: Box::new(drawing(1.0)), after: Box::new(drawing(0.5)) },
         Op::DeleteUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
+        // An image and its place on a page, made, changed and removed.
+        Op::CreateImage { id: ids.fresh(), image: image("Photo") },
+        Op::ModifyImage { id: image_id, before: image("Logo"), after: image("Mark") },
+        Op::DeleteImage { id: spare_image, image: image("Spare") },
+        Op::CreatePlacedImage { id: ids.fresh(), placed: on_page(20.0) },
+        Op::ModifyPlacedImage { id: placed_id, before: on_page(30.0), after: on_page(60.0) },
+        Op::DeletePlacedImage { id: placed_id, placed: on_page(30.0) },
     ];
     for op in ops {
         let name = op.name();

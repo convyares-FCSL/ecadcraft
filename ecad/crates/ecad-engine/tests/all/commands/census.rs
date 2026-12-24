@@ -1,4 +1,4 @@
-//! Command census: every CADCraft command's JSON form, with default parameters,
+//! Command census: every canvas command's JSON form, with default parameters,
 //! on an ECAD page holding a component, a symbol and a wire. Each outcome is classified; whatever
 //! happens, the harness checks must still hold. The table is written to
 //! `$CARGO_TARGET_TMPDIR/ecad-census.md`.
@@ -63,7 +63,7 @@ fn every_command_leaves_the_project_consistent() {
             broken.push(id);
         }
     }
-    let mut md = String::from("# Command census\n\nEvery CADCraft command's JSON form with default parameters on an ECAD page.\n\n");
+    let mut md = String::from("# Command census\n\nEvery canvas command's JSON form with default parameters on an ECAD page.\n\n");
     for (class, list) in &rows {
         md.push_str(&format!("## {class} ({})\n\n{}\n\n", list.len(), list.join(", ")));
     }

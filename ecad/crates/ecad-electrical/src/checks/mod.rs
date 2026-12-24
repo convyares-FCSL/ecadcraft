@@ -30,6 +30,7 @@
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
+//! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
@@ -54,6 +55,7 @@ pub mod cables;
 pub mod choice;
 pub(crate) mod devices;
 mod grid;
+pub mod images;
 mod joined;
 pub mod kept;
 pub(crate) mod miswired;
@@ -361,6 +363,7 @@ impl Check {
             | Kind::StripNotLinked
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
+            | Kind::ImageLost
                 if !self.said.is_empty() =>
             {
                 Some(&self.said)
@@ -530,8 +533,6 @@ pub enum Key {
     Rating(crate::circuits::RatedSubject),
     /// The count rows, unread devices and the rating table's own rows.
     RatingSummary,
-    /// The project's list of functions and locations (duplicate codes).
-    Designations,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
@@ -540,6 +541,8 @@ pub enum Key {
     Power,
     /// The drawings from 3D's rows (out of date, unknown devices).
     Underlays,
+    /// The images whose picture is lost ([`images`]).
+    Images,
     /// An object's or the project's stored values the program cannot use ([`stored`]).
     Stored(stored::Holder),
 }
@@ -562,10 +565,9 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 6] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
     &crate::styles::checks::StyleRows,
     &crate::pages::front::CoverRows,
-    &devices::DesignationRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
     &crate::panel::checks::UnderlayRows,
@@ -596,14 +598,14 @@ pub struct Scope {
     slash_pages: BTreeSet<PageId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
-    /// The list's rows (an entry's code changed, added or removed).
-    pub(crate) designations: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
+    /// The rows of lost pictures ([`images`]).
+    pub(crate) images: bool,
     /// The holders of stored values to check again.
     stored: stored::Touched,
 }
@@ -868,6 +870,8 @@ impl Scope {
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
             Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
+            // The rows of lost pictures say what the images are called and where they are.
+            Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
             // The project's default context for every device (rare).
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, default_key};
@@ -876,14 +880,13 @@ impl Scope {
                     self.devices.extend(doc.devices().keys().copied());
                 }
             }
-            // The objects storing an entry that reads otherwise, and the duplicate rows.
+            // The objects storing an entry that reads otherwise, with their boxes.
             Effect::Designation { .. } => {
                 use crate::locations::designations::{Aspect, changed_entries};
                 for a in Aspect::ALL {
                     let changed = changed_entries(doc, effect, a);
                     if !changed.is_empty() {
                         self.relocate = true;
-                        self.designations = true;
                     }
                     for entry in &changed {
                         // The cables planning an end there (their rows name its code).
@@ -1014,11 +1017,11 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
 }
 
 /// Every open row of the project with the report models already kept, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass CADCraft's fonts).
+/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass the canvas's fonts).
 pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {
-    listed(doc, tol, reports, m, registry).open
+    listed(doc, tol, reports, m, registry, &images::LostImages::new()).open
 }
 
 /// The rows of a document: the open ones and the ignored ones, each in book order.
@@ -1047,13 +1050,15 @@ impl Listed {
     }
 }
 
-/// As [`all_measured`], with the ignored rows.
+/// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
 pub fn listed(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
+    lost: &images::LostImages,
 ) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
     out.open.extend(reports.checks());
     out.ignored.extend(reports.ignored_checks());

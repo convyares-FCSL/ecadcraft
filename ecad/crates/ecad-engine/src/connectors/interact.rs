@@ -11,7 +11,7 @@ use ecad_model::{DeviceId, Pt, Word};
 use crate::connectors::commands::{Connector, ConnectorParams, NamesParam};
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
-use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, safely};
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, Said};
 use ecad_electrical::connectors::{self as cn, FamilyRules};
 use ecad_electrical::defaults::connectors::{ConnectorSide, MakerLayout};
@@ -447,12 +447,11 @@ impl Interactive for PlaceConnector {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "connector", |s| self.step(s, i))
     }
-    fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
+    fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         match self.first {
-            Some(a) if crate::pointer::pick::model_space(s) && in_range(cursor) => vec![line_kind(a, pt(cursor))],
+            Some(a) if in_range(cursor) => vec![line_kind(a, pt(cursor))],
             _ => Vec::new(),
         }
     }

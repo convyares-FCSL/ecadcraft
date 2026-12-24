@@ -21,14 +21,6 @@ use crate::translate::connection_point_at;
 
 /// Refusal on a drawing that is not an ECAD page.
 pub const NOT_OWNED: &str = "this page is not owned by an ECAD project";
-/// Refusal while a paper-space layout is shown: ECAD objects live in the page's model space.
-pub(crate) const PAPER_SPACE: &str = "Switch to the Model tab to draw ECAD objects.";
-
-/// Whether the Model tab is shown: not a paper-space layout, nor a viewport of one (where
-/// `Session::space` reports model space but the canvas shows the sheet).
-pub(crate) fn model_space(s: &Session) -> bool {
-    s.layout_space() == ecad_canvas::doc::Space::Model
-}
 
 pub(crate) fn pt(v: Vec2) -> Pt {
     Pt::new(v.x, v.y)
@@ -47,9 +39,6 @@ pub(crate) fn in_range(p: Vec2) -> bool {
 /// the usual wording) off an ECAD page, on an unavailable page and when the project is busy.
 pub(crate) fn read<R>(s: &Session, f: impl FnOnce(&Project, PageId) -> Result<R, ProjectError>) -> Result<R, ProjectError> {
     let owner = owner_of_active(s).map_err(|_| NOT_OWNED.to_string()).map_err(ProjectError::refused)?;
-    if !model_space(s) {
-        return Err(ProjectError::refused(PAPER_SPACE));
-    }
     let uid = s.state().map_err(|e| ProjectError::refused(e.to_string()))?.uid;
     let mut guard = try_lock(&owner)?;
     let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(ProjectError::refused(NOT_OWNED))?;
@@ -77,12 +66,12 @@ pub(crate) fn from_cursor(s: &Session, p: Vec2) -> bool {
     p.is_finite() && s.cursor.is_finite() && p.near(s.cursor, tol)
 }
 
-/// The pick box's radius in drawing units (as CADCraft's single-object prompts pick).
+/// The pick box's radius in drawing units (as the canvas's single-object prompts pick).
 pub(crate) fn pick_radius(s: &Session) -> Option<f64> {
     Some(pixel(s)? * s.settings.pickbox.max(1.0) * 1.5)
 }
 
-/// The object under the pick box at `p` (as CADCraft's single-object prompts pick).
+/// The object under the pick box at `p` (as the canvas's single-object prompts pick).
 pub(crate) fn pick(s: &Session, p: Vec2) -> Option<Handle> {
     let r = pick_radius(s)?;
     if !in_range(p) {
@@ -164,7 +153,7 @@ pub(crate) fn drawn_component(p: &Project, page: PageId, h: Handle) -> Result<(D
         Some(Mapped::SymbolLink(..)) => return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED)),
         Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
         Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
-        Some(Mapped::RefText(_)) | None => return Err(ProjectError::refused(NOT_COMPONENT)),
+        Some(Mapped::RefText(_) | Mapped::Image(_)) | None => return Err(ProjectError::refused(NOT_COMPONENT)),
     };
     let Some((_, rep)) = doc.representation_of_item(item) else { return Err(ProjectError::refused(NOT_COMPONENT)) };
     let Subject::Device(c) = rep.subject else { return Err(ProjectError::refused(NOT_OUTLINE)) };

@@ -1,6 +1,6 @@
 # Contributing to ECADCraft
 
-Thank you for helping. ECADCraft is a pre-alpha electrical CAD built on the CADCraft drawing engine, and contributions of every
+Thank you for helping. ECADCraft is a pre-alpha electrical CAD, and contributions of every
 size are welcome: a bug report with a small project file, a translation fix, a test, a feature. People who draw electrical
 schematics for a living are especially welcome. Real-world pain points shape what gets built next.
 
@@ -41,8 +41,7 @@ cargo run --release -p ecad-desktop
 `cargo xtask demo` writes a small demo project you can open. Machine setup, build folders and per-platform notes:
 [Building ECAD](ecad/docs/developer/build.md). Using the app: the [quick start](ecad/docs/user/quick-start.md).
 
-The repository holds two Cargo workspaces: ECAD in `ecad/` (build and test from there) and the upstream CADCraft engine at
-the root, which ECAD uses by path.
+The Cargo workspace is in `ecad/`: build and test from there.
 
 ## Test your change
 
@@ -61,17 +60,14 @@ crate that depends on them. Tests that take more than a couple of seconds are ma
 before a release. The test layout (one integration test executable per crate, under `tests/all/`) is in
 [Testing and benches](ecad/docs/developer/testing.md).
 
-If your change touches files outside `ecad/` (the CADCraft engine), also build and clippy the root workspace, and list the file
-in [`ecad/UPSTREAM-PATCHES.md`](ecad/UPSTREAM-PATCHES.md).
-
 ## House rules, in plain words
 
-The full rules are in [`AGENTS.md`](AGENTS.md) (shared by every Craft repository) and [`ecad/CLAUDE.md`](ecad/CLAUDE.md)
+The full rules are in [`AGENTS.md`](AGENTS.md) and [`ecad/CLAUDE.md`](ecad/CLAUDE.md)
 (ECAD's own). They apply to people and AI agents alike. The ones that matter most:
 
 - **Rust only** for anything a user runs. Developer tools under `ecad/dev/` are the one exception.
 - **Never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` outside tests; errors go through the crate's error type.
-- **Respect the layers.** A crate uses only the layers above it, and only `ecad-engine` talks to the CADCraft engine
+- **Respect the layers.** A crate uses only the layers above it, and `ecad-canvas`, the drawing canvas, knows nothing about projects
   ([Architecture](ecad/docs/developer/architecture.md)). `cargo xtask layers` checks this.
 - **Use the glossary's words** ([`ecad/docs/reference/glossary.md`](ecad/docs/reference/glossary.md)) in code, commands and
   everything a person sees: a device's landing point is a *connection point*, one unit on a DIN rail is a *terminal block*.

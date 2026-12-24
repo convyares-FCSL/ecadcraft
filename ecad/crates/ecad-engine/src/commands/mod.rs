@@ -21,6 +21,7 @@ pub mod reply;
 use ecad_canvas::{CommandSpec, EngineError, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::Request;
+use ecad_electrical::images::commands as images;
 use ecad_model::{Color, PageId, Style};
 use serde_json::Value;
 
@@ -64,6 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::pages::commands::page_types::specs());
     v.extend(crate::title_blocks::commands::specs());
     v.extend(crate::underlay::specs());
+    v.extend(crate::images::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -201,6 +203,13 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::devices::commands::sub_part::Subpart>(),
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
+    Entry::of::<images::Images>(),
+    Entry::of::<images::Renameimage>(),
+    Entry::of::<images::Removeimage>(),
+    Entry::of::<images::Placeimage>().interactive(crate::images::interact::placeimage),
+    Entry::of::<images::Modifyplacedimage>(),
+    Entry::of::<images::Deleteplacedimage>(),
+    Entry::of::<images::Deviceimages>(),
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
@@ -417,6 +426,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::agent::session::TYPED,
             crate::cables::draw::TYPED,
             crate::underlay::TYPED,
+            crate::images::TYPED,
         ]
         .concat(),
     );

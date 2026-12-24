@@ -113,6 +113,12 @@ pub(crate) struct Base {
     /// A drawing from 3D on the page.
     underlay: ecad_model::UnderlayId,
     underlay_v: ecad_model::Underlay,
+    /// An image and its place on the page.
+    image: ecad_model::ImageId,
+    placed: ecad_model::PlacedImageId,
+    /// An image nothing uses.
+    spare_image: ecad_model::ImageId,
+    layer_id: LayerId,
 }
 
 /// An underlay on `page` at `scale`, lines only.
@@ -128,6 +134,24 @@ fn underlay(page: PageId, scale: f64) -> ecad_model::Underlay {
         scale,
         crop: false,
     }
+}
+
+/// An image of `px` pixels each way.
+fn image(px: u32) -> Box<ecad_model::Image> {
+    use ecad_model::objects::image::{AssetHash, ImageMedia};
+    Box::new(ecad_model::Image {
+        name: "Logo".parse().unwrap(),
+        hash: AssetHash([2; 32]),
+        media: ImageMedia::Png,
+        px: [px, px],
+        bytes: 900,
+        before: None,
+    })
+}
+
+/// `image` on `page`, `width` mm wide.
+fn placed(image: ecad_model::ImageId, page: PageId, layer: LayerId, width: f64) -> Box<ecad_model::PlacedImage> {
+    Box::new(ecad_model::PlacedImage { image, page, at: Pt::new(50.0, 50.0), size: [width, 20.0], turn: Default::default(), layer })
 }
 
 /// An enclosure at `location`.
@@ -269,6 +293,8 @@ pub(crate) fn base() -> Base {
     let rail_v = rail(enclosure_id, 500.0);
     let underlay_id: ecad_model::UnderlayId = ids.fresh();
     let underlay_v = underlay(page, 1.0);
+    let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
+    let spare_image: ecad_model::ImageId = ids.fresh();
     ledger
         .commit(
             Author::User,
@@ -301,6 +327,9 @@ pub(crate) fn base() -> Base {
                 Op::CreateEnclosure { id: enclosure_id, enclosure: enclosure_v.clone() },
                 Op::CreatePanelItem { id: rail_id, item: rail_v.clone() },
                 Op::CreateUnderlay { id: underlay_id, underlay: Box::new(underlay_v.clone()) },
+                Op::CreateImage { id: image_id, image: image(10) },
+                Op::CreateImage { id: spare_image, image: image(10) },
+                Op::CreatePlacedImage { id: placed_id, placed: placed(image_id, page, layer, 20.0) },
             ],
         )
         .unwrap();
@@ -351,6 +380,10 @@ pub(crate) fn base() -> Base {
         rail_v,
         underlay: underlay_id,
         underlay_v,
+        image: image_id,
+        placed: placed_id,
+        spare_image,
+        layer_id: layer,
     }
 }
 
@@ -503,6 +536,12 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::CreateUnderlay { id: b.ids.fresh(), underlay: Box::new(underlay(b.page, 2.0)) },
         Op::ModifyUnderlay { id: b.underlay, before: Box::new(b.underlay_v.clone()), after: Box::new(underlay(b.page, 0.5)) },
         Op::DeleteUnderlay { id: b.underlay, underlay: Box::new(b.underlay_v.clone()) },
+        Op::CreateImage { id: b.ids.fresh(), image: image(30) },
+        Op::ModifyImage { id: b.image, before: image(10), after: image(20) },
+        Op::CreatePlacedImage { id: b.ids.fresh(), placed: placed(b.image, b.page, b.layer_id, 5.0) },
+        Op::ModifyPlacedImage { id: b.placed, before: placed(b.image, b.page, b.layer_id, 20.0), after: placed(b.image, b.page, b.layer_id, 40.0) },
+        Op::DeletePlacedImage { id: b.placed, placed: placed(b.image, b.page, b.layer_id, 20.0) },
+        Op::DeleteImage { id: b.spare_image, image: image(10) },
         Op::DeletePanelItem { id: b.rail, item: b.rail_v.clone() },
     ]
 }
@@ -696,6 +735,15 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::CreateUnderlay { id: b.ids.fresh(), underlay: Box::new(underlay(b.page, 0.0)) },
         Op::ModifyUnderlay { id: b.underlay, before: Box::new(underlay(b.page, 2.0)), after: Box::new(b.underlay_v.clone()) },
         Op::DeleteUnderlay { id: b.ids.fresh(), underlay: Box::new(b.underlay_v.clone()) },
+        // An image twice; one of no pixels; one that is not there; a `before` not as stored.
+        Op::CreateImage { id: b.image, image: image(10) },
+        Op::CreateImage { id: b.ids.fresh(), image: image(0) },
+        Op::DeleteImage { id: b.ids.fresh(), image: image(10) },
+        Op::ModifyImage { id: b.image, before: image(11), after: image(12) },
+        // An image on a page twice; of no width; one that is not there.
+        Op::CreatePlacedImage { id: b.placed, placed: placed(b.image, b.page, b.layer_id, 20.0) },
+        Op::DeletePlacedImage { id: b.ids.fresh(), placed: placed(b.image, b.page, b.layer_id, 20.0) },
+        Op::ModifyPlacedImage { id: b.placed, before: placed(b.image, b.page, b.layer_id, 20.0), after: placed(b.image, b.page, b.layer_id, 0.0) },
     ]
 }
 

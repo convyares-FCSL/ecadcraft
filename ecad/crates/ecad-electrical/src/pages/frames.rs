@@ -14,7 +14,7 @@ use crate::language::Language;
 use crate::releases::revisions::Column;
 use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look};
 
-/// The reserved layer of the frame (`ecad.frame`), locked so CADCraft's own commands leave it.
+/// The reserved layer of the frame (`ecad.frame`), locked so the canvas's own commands leave it.
 pub const LAYER: &str = "ECAD-FRAME";
 
 /// `ecad.frame`: ACI 7.
@@ -295,6 +295,8 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::Definition { .. } => false,
     }
 }

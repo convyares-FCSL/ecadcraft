@@ -451,7 +451,7 @@ impl Picked {
                     }
                 }
                 // The sheet frame names no subject.
-                Some(Mapped::Frame(_)) | None => {}
+                Some(Mapped::Image(_) | Mapped::Frame(_)) | None => {}
             }
         }
         Picked {

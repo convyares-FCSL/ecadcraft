@@ -381,6 +381,7 @@ fn summary(s: &dyn Source) -> Value {
                 "snapshot_seq": r.snapshot_seq,
                 "tail": r.tail,
                 "repaired": r.repaired,
+                "said": r.damaged_sentence(|t| ecad_file::history::full_time_in(Some(t), None)),
                 "damage": r.damage.as_ref().map(|d| json!({"seq": d.seq, "detail": d.detail})),
             });
             let d = &o.doc;

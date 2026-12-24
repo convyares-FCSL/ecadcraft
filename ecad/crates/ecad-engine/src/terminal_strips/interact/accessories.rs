@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::pointer::pick::{can_start, connection_point_for, in_range, pt, read, v2};
 use crate::pointer::preview::line_kind;
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips;
 use ecad_electrical::terminal_strips::connection_point_words;
@@ -139,7 +139,6 @@ impl Interactive for StripAccessory {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "accessory", |s| self.step(s, i))
     }
     /// The mark beside the terminal: a short bar across it.
@@ -299,14 +298,13 @@ impl Interactive for Jumper {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "jumper", |s| self.step(s, i))
     }
     /// The jumper bar as picked so far, and a rubber band to the terminal under the cursor (else the
     /// cursor).
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let Some((_, _, last)) = self.picks.last() else { return Vec::new() };
-        if !(crate::pointer::pick::model_space(s) && in_range(cursor)) {
+        if !in_range(cursor) {
             return Vec::new();
         }
         let mut out: Vec<EntityKind> = self.picks.windows(2).filter_map(|w| Some(line_kind(w.first()?.2, w.get(1)?.2))).collect();

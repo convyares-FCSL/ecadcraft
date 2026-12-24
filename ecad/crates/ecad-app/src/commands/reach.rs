@@ -33,7 +33,7 @@
 
 use crate::commands::actions::{Action, App, Params};
 use crate::commands::ribbon::{
-    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
+    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
 };
 use crate::shell::Tab;
 
@@ -266,6 +266,14 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
             LibraryRun::NewBlock => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),
+            LibraryRun::Images(i) => match i {
+                ImagesRun::Add => Command("addimage"),
+                ImagesRun::Replace => Command("replaceimage"),
+                ImagesRun::Remove => Command("removeimage"),
+                ImagesRun::Place => Command("placeimage"),
+                ImagesRun::GoTo => Window(GO_TO),
+                ImagesRun::CleanUp => Command("cleanupimages"),
+            },
         },
         ShellRun::Revision(r) => match r {
             RevisionRun::Issue => Command("issuerevision"),

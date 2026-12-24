@@ -6,7 +6,7 @@
 //!   device over a rail sits on its centre line butted against its neighbours, and a problem (off the face,
 //!   overlapping, past the rail's end) turns it the warning colour and says why in the intent line. Nothing is
 //!   refused for it.
-//! - A device at another location asks before it moves (`[Move/Leave] <Leave>`); one with no location is
+//! - A device in another enclosure, or at a location in none, asks before it moves (`[Move/Leave] <Leave>`); one with no location is
 //!   proposed the enclosure's.
 //! - Moving is a base point and a second point; over the other face it moves there.
 
@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use super::{PanelPage, WARNING_ACI, face_keyword, mm};
 use crate::pointer::pick::{can_start, read};
 use crate::pointer::preview::ATTACHED_ACI;
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, other, safely};
 
 /// Refusal of `placefootprint`'s form on another kind of page.
 pub(crate) const FOOTPRINTS_ON_PANEL: &str = "Panel footprints go on a panel layout page.";
@@ -199,12 +199,12 @@ impl PlaceForm {
             }
             (None, Input::Point(p)) => {
                 let (face, at) = self.page.point(s, p, self.typed).ok_or_else(|| other(super::OFF_FACES))?;
-                let home = self.page.enclosure.location;
+                let home = self.page.id;
                 let planned = self.read(s, |doc| {
                     let placing = self.placing(doc)?;
                     let place = self.place_at(doc, &placing, face, at);
                     let elsewhere = ecad_electrical::locations::location_id(doc, placing.device)
-                        .filter(|l| *l != home)
+                        .filter(|_| ecad_electrical::panel::enclosure_of(doc, placing.device) != Some(home))
                         .map(|l| doc.project().location_designation(l).unwrap_or_else(|| l.short()));
                     Some((placing.device, place, elsewhere))
                 })?;
@@ -271,7 +271,6 @@ impl Interactive for PlaceForm {
             .kw(&["Rotate", "Next", "List", "Tag", "Door", "Plate"])
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "placefootprint", |s| self.step(s, i))
     }
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
@@ -431,7 +430,6 @@ impl Interactive for MoveForm {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "panelmove", |s| self.step(s, i))
     }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
@@ -518,7 +516,6 @@ impl Interactive for PickForm {
         Prompt::new(what, Accept::POINT)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, self.name(), |s| self.step(s, i))
     }
 }

@@ -230,7 +230,7 @@ fn inside_body(def: &Definition, pl: &Placement, p: Pt) -> bool {
 /// Every derived text shown on `page` (what the page draws and prints): `all_texts_on_page`'s
 /// shown ones.
 ///
-/// `m` measures the texts (the C wrapper `texts_on_page` passes CADCraft's fonts).
+/// `m` measures the texts (the C wrapper `texts_on_page` passes the canvas's fonts).
 pub fn texts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec<DerivedText> {
     all_texts_measured(doc, page, None, m).into_iter().filter(|t| t.shown).map(|t| t.text).collect()
 }
@@ -268,7 +268,7 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
 /// the first symbol of its run only. Hostile values (non-finite placements) give nothing
 /// for that representation. PLC addresses are read from the kept model `plc` when there is one,
 /// and `m` measures the texts (the C wrappers
-/// `all_texts_on_page` and `all_texts_on_page_with` pass CADCraft's fonts).
+/// `all_texts_on_page` and `all_texts_on_page_with` pass the canvas's fonts).
 pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc::kept::Plc>, m: &dyn Look) -> Vec<PageText> {
     #[cfg(feature = "test-counts")]
     crate::dev::count_text_pass(page);

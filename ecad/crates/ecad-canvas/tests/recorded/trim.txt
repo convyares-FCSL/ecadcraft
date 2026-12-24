@@ -1,0 +1,181 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> tr
+  said: Command: TRIM
+  said: Current settings: Edge=None, Mode=Quick
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/eRase/Undo]:"
+> 1030,0
+  last point: 1030,0
+  shapes + [line #688 a 1000,0 b 1020,0; line #695 a 1040,0 b 1100,0]
+> 1010,0
+  last point: 1010,0
+  shapes - [688]
+> 1130,20
+  last point: 1130,20
+  shapes + [arc #692 center 1130,0 end 0.25268 radius 20 start 2.888912]
+> 1020,30
+  last point: 1020,30
+  shapes - [689]
+> 1020,-5
+  prompt: "Specify next fence point:"
+  band: [line #0 a 1020,-5 b 0,0]
+  last point: 1020,-5
+> u
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/eRase/Undo]:"
+  band: []
+> 1000,20 1100,20
+  last point: 1100,20
+  shapes + [line #690 a 1040,-10 b 1040,0; line #691 a 1060,-10 b 1060,0]
+> 1000,300 1001,301
+  said: No objects found.
+  last point: 1001,301
+> c 1030,-20 1070,30
+  last point: 1070,30
+  shapes - [690; 691; 695]
+> f 1000,90 1070,90
+  prompt: "Specify next fence point or [Undo]:"
+  band: [line #0 a 1000,90 b 1070,90; line #0 a 1070,90 b 0,0]
+  last point: 1070,90
+> 1150,30
+  band: [line #0 a 1000,90 b 1070,90; line #0 a 1070,90 b 1150,30; line #0 a 1150,30 b 0,0]
+  last point: 1150,30
+> 1160,40
+  band: [line #0 a 1000,90 b 1070,90; line #0 a 1070,90 b 1150,30; line #0 a 1150,30 b 1160,40; line #0 a 1160,40 b 0,0]
+  last point: 1160,40
+> 
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/eRase/Undo]:"
+  band: []
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}]; lwPolyline #696 vertices [{p 1060,120}; {p 1000,120}]]
+> :run trim {"fence": [[1000,10],[1100,10]], "mode": "quick"}
+  answer: {error "No objects found."}
+> u
+  shapes - [696]
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> tr o s
+  said: Select cutting edges ...
+  prompt: "Select objects or <select all>:"
+> 1040,30
+  window: 1040,30
+> 
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Edge/eRase/Undo]:"
+> 1030,0
+  prompt: "Specify opposite corner:"
+  band: [lwPolyline #0 closed true vertices [{p 1030,0}; {p 0,0}; {p 0,0}; {p 1030,0}]]
+  last point: 1030,0
+> 1090,0
+  said: No objects found.
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Edge/eRase/Undo]:"
+  band: []
+  last point: 1090,0
+> e e
+> 1130,-20
+  last point: 1130,-20
+  shapes + [arc #692 center 1130,0 end 4.593991 radius 20 start 2.888912; arc #696 center 1130,0 end 0.25268 radius 20 start 5.264416]
+> 1155,5
+  last point: 1155,5
+  shapes + [line #693 a 1100,5 b 1149.364917,5]
+> r 1040,30
+  prompt: "Select objects to erase or <exit>:"
+  window: null
+> 
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Edge/eRase/Undo]:"
+> f 1000,90 1070,90
+  prompt: "Specify next fence point or [Undo]:"
+  band: [line #0 a 1000,90 b 1070,90; line #0 a 1070,90 b 0,0]
+  last point: 1070,90
+> 
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Edge/eRase/Undo]:"
+  band: []
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}]; lwPolyline #697 vertices [{p 1060,100}; {p 1060,120}; {p 1000,120}; {p 1000,100}]]
+> 1090,0
+  prompt: "Specify opposite corner:"
+  band: [lwPolyline #0 closed true vertices [{p 1090,0}; {p 0,0}; {p 0,0}; {p 1090,0}]]
+  last point: 1090,0
+> 
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Edge/eRase/Undo]:"
+  band: []
+> tr o q
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/eRase/Undo]:"
+> 
+  prompt: null
+  undo + ["Trim"]
+> select 1040,30
+  said: Command: SELECT
+  prompt: "Select objects:"
+  window: 1040,30
+> 
+  prompt: null
+  window: null
+> tr 1050,0
+  said: Command: TRIM
+  said: Current settings: Edge=Extend, Mode=Quick
+  prompt: "Specify next fence point:"
+  band: [line #0 a 1050,0 b 0,0]
+  last point: 1050,0
+> 
+  prompt: "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/eRase/Undo]:"
+  band: []

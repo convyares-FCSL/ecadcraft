@@ -17,6 +17,7 @@ mod entity;
 mod fill;
 mod header;
 pub mod library;
+mod picture;
 mod store;
 mod tables;
 
@@ -27,6 +28,7 @@ pub use entity::{
 };
 pub use fill::{DOT, Fill, FillPattern, MIN_SPACING, fill_dots, fill_lines};
 pub use header::{HVal, Header};
+pub use picture::{Picture, Source};
 pub use store::EntityStore;
 pub use tables::{Block, Group, Layer, Linetype, NamedList, NamedMap, TextStyle};
 
@@ -38,13 +40,6 @@ pub enum DocError {
     /// No shape has this handle.
     #[error("no such shape {0:?}")]
     NoEntity(Handle),
-}
-
-/// Where a shape is. A page has one space.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Space {
-    #[default]
-    Model,
 }
 
 /// One page's drawing.

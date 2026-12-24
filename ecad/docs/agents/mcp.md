@@ -70,7 +70,7 @@ answering (closed?)…" until it is back.
 | Tool | Writes | What it does |
 | --- | --- | --- |
 | `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate; with `dry_run: true`, answers what a generic command would record and records nothing (see [Dry runs](#dry-runs)) |
-| `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `cadcraft://commands` resource is the offered list too |
+| `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `ecad://commands` resource is the offered list too |
 | `inspect_drawing`, `query_entities`, `find_text`, `render` | no | reads of the drawing; `render` returns the image and refuses a `path` |
 | `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether the file still lacks changes and how many. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
@@ -167,6 +167,8 @@ serves headless and live, so the same project state gives the same reply text in
   data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` and
   `reloadunderlay` take a drawing from 3D as data: the DXF's text (`dxf`) and the drawing map's JSON (`map`); such
   an underlay has no file and its status is `from data`. A `reloadunderlay` without `map` keeps the kept map.
+  `addimage` and `replaceimage` take a picture as base64 `data` (PNG or JPEG) in place of `path`; a request line's cap
+  holds for it.
 - **One step per call:** one `execute` runs one command, which records at most one transaction. A request line
   (a JSON-RPC batch counts as one line) may record at most one; a call that records more is taken back and
   refused. `undo`, `redo` and `mredo` go one step per call (no count above 1, no `undo` back mode, no `mredo`

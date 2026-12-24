@@ -70,6 +70,8 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

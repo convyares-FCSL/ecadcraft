@@ -16,7 +16,7 @@ use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullabl
 use crate::commands::names::DeviceOrHalf;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome, Pages};
-use crate::defaults::bom::{CablesOnBom, WiresOnBom};
+use crate::defaults::bom::{CablesOnBom, RollUp, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
 use crate::reports::BomRow;
@@ -1031,7 +1031,7 @@ impl Generic for Bomorder {
     }
 }
 
-/// How the BOM is made: which cables and wires it lists. Only what is given changes; null
+/// How the BOM is made: which cables and wires it lists, and the level of locations it is rolled up to. Only what is given changes; null
 /// takes the company standard's again. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1042,6 +1042,10 @@ pub struct BomsetupParams {
     /// Whether wire is listed when its type does not say: `out` or `in`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub wires: Option<Option<WiresOnBom>>,
+    /// The level of locations the BOM by location is rolled up to: `all` (every location its own rows), or `1` to `8`:
+    /// what is under a location of that level is listed as that location's, one row per part.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub roll_up: Option<Option<RollUp>>,
     /// project (default), or standard: the company's defaults, which the project then follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Said<Level>>,
@@ -1054,6 +1058,7 @@ pub struct BomsetupReply {
     pub changed: bool,
     pub cables: CablesOnBom,
     pub wires: WiresOnBom,
+    pub roll_up: RollUp,
 }
 
 impl Reply for BomsetupReply {}
@@ -1077,6 +1082,7 @@ impl Generic for Bomsetup {
         let given = [
             (&crate::defaults::bom::CABLES, p.cables.map(|v| v.map(|v| word(v.word())))),
             (&crate::defaults::bom::WIRES, p.wires.map(|v| v.map(|v| word(v.word())))),
+            (&crate::defaults::bom::ROLL_UP, p.roll_up.map(|v| v.map(|v| word(v.word())))),
         ];
         let mut out = Vec::new();
         for (entry, value) in given {
@@ -1090,7 +1096,7 @@ impl Generic for Bomsetup {
         let changed = !out.is_empty();
         Ok(Outcome::edit_then("BOM setup", out, move |doc| {
             let s = Setup::of(doc);
-            BomsetupReply { changed, cables: s.cables, wires: s.wires }
+            BomsetupReply { changed, cables: s.cables, wires: s.wires, roll_up: s.roll_up }
         }))
     }
 }

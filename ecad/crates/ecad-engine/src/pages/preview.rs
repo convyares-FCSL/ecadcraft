@@ -103,6 +103,7 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
     if !doc.pages().contains_key(&page) {
         return Err(ProjectError::refused("The previewed page no longer exists."));
     }
+    let _images = p.images_for(doc, &[page]);
     project_page_with(
         doc,
         page,
@@ -175,7 +176,8 @@ pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawi
 }
 
 /// Project `page` of `doc` (another state of a project, such as an issued revision)
-/// into a fresh drawing with no cable views, in the colours of sheet `colours`.
+/// into a fresh drawing with no cable views, in the colours of sheet `colours`. Its images show when their bytes were read
+/// first ([`Project::images_for`]).
 ///
 /// # Errors
 /// Unknown page, or an item that cannot be drawn.

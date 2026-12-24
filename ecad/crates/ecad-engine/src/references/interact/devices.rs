@@ -16,7 +16,7 @@ use crate::references::commands::devices::{Refgoto, RefgotoParams};
 use crate::pointer::pick::{can_start, in_range, pick, pt, read};
 use crate::pointer::preview::line_kind;
 use crate::project::{Mapped, Project};
-use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 
 const NOT_A_TABLE: &str = "That is not a contact table or a coil. Click a coil or its table.";
@@ -140,7 +140,6 @@ impl Interactive for MirrorMove {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "mirrormove", |s| self.step(s, i))
     }
     /// The table follows the cursor, as it will be drawn.

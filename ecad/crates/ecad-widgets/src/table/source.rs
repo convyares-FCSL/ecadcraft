@@ -239,7 +239,17 @@ pub enum Cell {
     /// A terminal of a strip, drawn: its body with its label, a ring each side (green and yellow bars
     /// for PE), the rail above the first and below the last of the strip.
     Terminal(TerminalCell),
+    /// A small picture, whole and in its own shape. It has no text: another column names it.
+    Picture(Picture),
     Empty,
+}
+
+/// What a [`Cell::Picture`] draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub texture: egui::TextureId,
+    /// Its width and height in pixels.
+    pub size: [usize; 2],
 }
 
 /// What a [`Cell::Terminal`] draws.
@@ -294,7 +304,7 @@ impl Cell {
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
-            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
+            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
 
@@ -332,6 +342,7 @@ impl Cell {
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
             Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
+            Cell::Picture(p) => (p.texture, p.size).hash(&mut h),
             Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),
             other => other.text(&Words::default()).hash(&mut h),
         }
@@ -402,6 +413,12 @@ pub trait TableSource {
     /// The value committed for one of the person's own typed in an [`Editor::Pick`] cell.
     fn own_value(&self, _col: ColumnId, typed: &str) -> String {
         typed.to_string()
+    }
+
+    /// The groups that group `group` of column `col` is in, from the top one down to itself: a tree's branches, listed in
+    /// this order. One group: itself.
+    fn group_levels(&self, _col: ColumnId, group: &str) -> Vec<String> {
+        vec![group.to_string()]
     }
 
     /// What group `group`'s row says (its title, words and summary); `None`: its value and count.

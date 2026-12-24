@@ -11,7 +11,7 @@
 //! refusals), each field's doc comment that field's help, and a closed set of words is an enum, so
 //! its words are listed.
 //!
-//! Excludes: the session (drawing, cursor, selection, CADCraft entities), locking and committing,
+//! Excludes: the session (drawing, cursor, selection, canvas entities), locking and committing,
 //! which are the engine's. A command that needs the session is not generic.
 
 use std::collections::BTreeMap;

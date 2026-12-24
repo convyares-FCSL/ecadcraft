@@ -1,0 +1,185 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> arc c 1200,0 1210,0 1200,10
+  said: Command: ARC
+  last point: 1200,10
+  shapes + [arc #695 center 1200,0 end 1.570796 radius 10]
+  undo + ["Arc"]
+> pline 1300,0 1320,0 1320,20
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1320,20 b 0,0]
+  last point: 1320,20
+  shapes + [lwPolyline #696 vertices [{p 1300,0}; {p 1320,0}; {p 1320,20}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"]
+> len
+  said: Command: LENGTHEN
+  prompt: "Select an object to measure or [DElta/Percent/Total/DYnamic] <DYnamic>:"
+> 1050,0
+  said: Current length: 100.0000
+  last point: 1050,0
+> 1210,0
+  said: Current length: 15.7080, included angle: 90
+  last point: 1210,0
+> de 5
+  prompt: "Select an object to change or [Undo]:"
+> 1010,0
+  last point: 1010,0
+  shapes + [line #688 a 995,0 b 1100,0]
+> 1090,0
+  last point: 1090,0
+  shapes + [line #688 a 995,0 b 1105,0]
+> 1320,18
+  last point: 1320,18
+  shapes + [lwPolyline #696 vertices [{p 1300,0}; {p 1320,0}; {p 1320,25}]]
+> 1301,0
+  last point: 1301,0
+  shapes + [lwPolyline #696 vertices [{p 1295,0}; {p 1320,0}; {p 1320,25}]]
+> u
+  shapes + [lwPolyline #696 vertices [{p 1300,0}; {p 1320,0}; {p 1320,25}]]
+> 
+  prompt: null
+  undo + ["Lengthen"]
+> len p 50
+  said: Command: LENGTHEN
+  prompt: "Select an object to change or [Undo]:"
+> 1020,30
+  last point: 1020,30
+  shapes + [line #689 a 1020,-10 b 1020,15]
+> 1208,6
+  last point: 1208,6
+  shapes + [arc #695 center 1200,0 end 1.570796 radius 10 start 0.785398]
+> 
+  prompt: null
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"; "Lengthen"; "Lengthen"]
+> len t 12
+  said: Command: LENGTHEN
+  prompt: "Select an object to change or [Undo]:"
+> 1040,30
+  last point: 1040,30
+  shapes + [line #690 a 1040,-10 b 1040,2]
+> 1210,0
+  said: *Invalid selection*
+  last point: 1210,0
+> 
+  prompt: null
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"; "Lengthen"; "Lengthen"; "Lengthen"]
+> len t a 45
+  said: Command: LENGTHEN
+  prompt: "Select an object to change or [Undo]:"
+> 1209,1
+  said: *Invalid selection*
+  last point: 1209,1
+> 
+  prompt: null
+> len de a 30
+  said: Command: LENGTHEN
+  prompt: "Select an object to change or [Undo]:"
+> 1040,30
+  said: *Invalid selection*
+  last point: 1040,30
+> 1209,1
+  said: *Invalid selection*
+  last point: 1209,1
+> 
+  prompt: null
+> len dy
+  said: Command: LENGTHEN
+  prompt: "Select an object to change or [Undo]:"
+> 1060,30
+  prompt: "Specify new end point:"
+  band: [line #0 a 1060,-10 b 1060,0]
+  last point: 1060,30
+> 1066,55
+  prompt: "Select an object to change or [Undo]:"
+  band: []
+  last point: 1066,55
+  shapes + [line #691 a 1060,-10 b 1060,55]
+> 
+  prompt: null
+  undo, in another order: 13 of them, 0 numbers 0, words 54E3BBB8h
+> len p -5
+  said: Command: LENGTHEN
+  said: Requires a positive percentage.
+  prompt: "Enter percentage length:"
+> 0
+  said: Requires a positive percentage.
+> :esc
+  said: *Cancel*
+  prompt: null
+> :run lengthen {}
+  answer: {error "invalid parameters for `lengthen`: `handle` is required"}
+> u
+  said: Command: U
+  said: Lengthen
+  shapes + [line #691 a 1060,-10 b 1060,40]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"; "Lengthen"; "Lengthen"; "Lengthen"]
+  redo + ["Lengthen"]

@@ -17,7 +17,7 @@ its value reads in the conflict through `ecad_model`'s `Shown` trait. How mergin
   default, set by the caller after).
 
 ## Must not depend on
-Macro rule: no workspace crate (ECAD's or CADCraft's) and nothing beyond `proc-macro2`, `quote` and `syn`; only
+Macro rule: no workspace crate and nothing beyond `proc-macro2`, `quote` and `syn`; only
 `ecad-model`, whose stored structs derive `Merge3`, depends on it (`cargo xtask layers` checks both). The code it
 writes names `crate::merge::fields`, so it serves `ecad-model` alone.
 

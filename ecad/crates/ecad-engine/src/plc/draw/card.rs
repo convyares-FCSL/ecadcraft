@@ -1,5 +1,5 @@
 //! The engine side of a PLC card's frame: its parts with their texts
-//! measured in CADCraft's fonts. The runs and the frame rules are [`ecad_electrical::plc::draw`].
+//! measured in the canvas's fonts. The runs and the frame rules are [`ecad_electrical::plc::draw`].
 
 use ecad_model::{Document, PageId};
 

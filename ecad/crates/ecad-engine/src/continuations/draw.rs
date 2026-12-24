@@ -1,4 +1,4 @@
-//! The engine half of [`crate::continuations`]: the reference parts laid out with CADCraft's fonts,
+//! The engine half of [`crate::continuations`]: the reference parts laid out with the canvas's fonts,
 //! and an arrow's other-end text coloured in the sheet's ink.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,12 +9,12 @@ use crate::styles::draw::LOOK;
 use {ecad_electrical::references::devices::places::Places, ecad_electrical::references::devices::table::Part};
 
 /// The parts drawn on `page`: each arrow's reference text and each caption run, laid out with
-/// CADCraft's fonts ([`ecad_electrical::continuations::parts_on_page_measured`]).
+/// the canvas's fonts ([`ecad_electrical::continuations::parts_on_page_measured`]).
 pub fn parts_on_page(doc: &Document, places: &mut Places<'_>, page: PageId) -> Vec<Part> {
     ecad_electrical::continuations::parts_on_page_measured(doc, places, page, &LOOK)
 }
 
-/// What the arrows named `names` show, by page, laid out with CADCraft's fonts
+/// What the arrows named `names` show, by page, laid out with the canvas's fonts
 /// ([`ecad_electrical::continuations::shown_measured`]).
 pub fn shown(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<String>) -> BTreeMap<PageId, Vec<Part>> {
     ecad_electrical::continuations::shown_measured(doc, places, names, &LOOK)

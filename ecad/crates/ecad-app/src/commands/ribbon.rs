@@ -236,6 +236,25 @@ pub enum LibraryRun {
     NewBlock,
     /// A title block from a DXF.
     ImportDxf,
+    /// The project's images.
+    Images(ImagesRun),
+}
+
+/// What a Library \u{25b8} Images ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImagesRun {
+    /// A picture into the project.
+    Add,
+    /// Another picture for the picked image.
+    Replace,
+    /// The picked image out of the project.
+    Remove,
+    /// The picked image onto a page: it follows the pointer.
+    Place,
+    /// The first page or device that uses the picked image.
+    GoTo,
+    /// Pictures nothing needs any more out of the file.
+    CleanUp,
 }
 
 /// What a Panels ribbon button does.
@@ -471,6 +490,7 @@ const SCHEMATIC: &[Group] = &[
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
@@ -560,6 +580,7 @@ const LAYOUT: &[Group] = &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -753,6 +774,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Release, Tab::Revisions) => REVISIONS,
         (Workspace::Library, Tab::Parts) => LIBRARY_PARTS,
         (Workspace::Library, Tab::TitleBlocks) => TITLE_BLOCKS,
+        (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
         _ => TABLE,
@@ -1011,6 +1033,7 @@ const THREE_D: &[Group] = &[
             off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -1149,6 +1172,27 @@ const LIBRARY: &[Group] = &[
 /// Library \u{25b8} Parts: read from the project until the catalogue comes.
 const LIBRARY_PARTS: &[Group] = &[g("New", 1, &[off("Part", Icon::Plus, WHY_LIBRARY)], &[])];
 
+const fn images(run: ImagesRun) -> Run {
+    Run::Shell(ShellRun::Library(LibraryRun::Images(run)))
+}
+
+/// Library \u{25b8} Images: the pictures the project keeps.
+const IMAGES: &[Group] = &[
+    g("New", 3, &[b("Add image", Icon::Plus, None, images(ImagesRun::Add))], &[]),
+    g(
+        "Image",
+        2,
+        &[
+            b("Place", Icon::Pin, None, images(ImagesRun::Place)),
+            b("Go to", Icon::GoTo, None, images(ImagesRun::GoTo)),
+            b("Replace", Icon::Folder, None, images(ImagesRun::Replace)),
+            b("Remove", Icon::Delete, None, images(ImagesRun::Remove)),
+        ],
+        &[],
+    ),
+    g("File", 1, &[b("Clean up", Icon::Checks, None, images(ImagesRun::CleanUp))], &[]),
+];
+
 /// Library \u{25b8} Title blocks: the editor's tools.
 const TITLE_BLOCKS: &[Group] = &[
     g(
@@ -1206,6 +1250,7 @@ pub fn all() -> impl Iterator<Item = &'static Group> {
         LIBRARY,
         LIBRARY_PARTS,
         TITLE_BLOCKS,
+        IMAGES,
     ]
     .into_iter()
     .flatten()

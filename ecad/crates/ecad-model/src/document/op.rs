@@ -249,6 +249,34 @@ pub enum Op {
         before: Box<crate::objects::underlay::Underlay>,
         after: Box<crate::objects::underlay::Underlay>,
     },
+    /// An image kept in the project; the op names its bytes by their hash.
+    CreateImage {
+        id: crate::naming::id::ImageId,
+        image: Box<crate::objects::image::Image>,
+    },
+    DeleteImage {
+        id: crate::naming::id::ImageId,
+        image: Box<crate::objects::image::Image>,
+    },
+    ModifyImage {
+        id: crate::naming::id::ImageId,
+        before: Box<crate::objects::image::Image>,
+        after: Box<crate::objects::image::Image>,
+    },
+    /// An image placed on a page.
+    CreatePlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        placed: Box<crate::objects::image::PlacedImage>,
+    },
+    DeletePlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        placed: Box<crate::objects::image::PlacedImage>,
+    },
+    ModifyPlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        before: Box<crate::objects::image::PlacedImage>,
+        after: Box<crate::objects::image::PlacedImage>,
+    },
     CreateCable {
         id: CableId,
         cable: Cable,
@@ -518,6 +546,12 @@ impl Op {
             Op::CreateUnderlay { id, underlay } => Op::DeleteUnderlay { id, underlay },
             Op::DeleteUnderlay { id, underlay } => Op::CreateUnderlay { id, underlay },
             Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id, before: after, after: before },
+            Op::CreateImage { id, image } => Op::DeleteImage { id, image },
+            Op::DeleteImage { id, image } => Op::CreateImage { id, image },
+            Op::ModifyImage { id, before, after } => Op::ModifyImage { id, before: after, after: before },
+            Op::CreatePlacedImage { id, placed } => Op::DeletePlacedImage { id, placed },
+            Op::DeletePlacedImage { id, placed } => Op::CreatePlacedImage { id, placed },
+            Op::ModifyPlacedImage { id, before, after } => Op::ModifyPlacedImage { id, before: after, after: before },
             Op::CreateCable { id, cable } => Op::DeleteCable { id, cable },
             Op::DeleteCable { id, cable } => Op::CreateCable { id, cable },
             Op::ModifyCable { id, before, after } => Op::ModifyCable { id, before: after, after: before },
@@ -871,6 +905,42 @@ impl Op {
                 }
                 doc.underlays.insert(*id, (**after).clone());
             }
+            Op::CreateImage { id, image } => {
+                absent(&doc.images, *id, "image")?;
+                if let Some(e) = image.problem() {
+                    return Err(pre(format!("image {id}: {e}")));
+                }
+                doc.images.insert(*id, (**image).clone());
+            }
+            Op::DeleteImage { id, image } => {
+                holds(&doc.images, *id, image, "image", checked)?;
+                doc.images.remove(id);
+            }
+            Op::ModifyImage { id, before, after } => {
+                holds(&doc.images, *id, before, "image", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("image {id}: {e}")));
+                }
+                doc.images.insert(*id, (**after).clone());
+            }
+            Op::CreatePlacedImage { id, placed } => {
+                absent(&doc.placed_images, *id, "placed image")?;
+                if let Some(e) = placed.problem() {
+                    return Err(pre(format!("placed image {id}: {e}")));
+                }
+                doc.placed_images.insert(*id, (**placed).clone());
+            }
+            Op::DeletePlacedImage { id, placed } => {
+                holds(&doc.placed_images, *id, placed, "placed image", checked)?;
+                doc.placed_images.remove(id);
+            }
+            Op::ModifyPlacedImage { id, before, after } => {
+                holds(&doc.placed_images, *id, before, "placed image", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("placed image {id}: {e}")));
+                }
+                doc.placed_images.insert(*id, (**after).clone());
+            }
             Op::CreateCable { id, cable } => {
                 absent(&doc.cables, *id, "cable")?;
                 doc.index.cable(*id, cable, Delta::Add);
@@ -1107,12 +1177,24 @@ impl Op {
         Ok(())
     }
 
-    /// The assets the op names (an underlay's kept DXF): what a save must have in the file.
+    /// The assets the op names (an underlay's kept DXF, an image's bytes): what a save puts in the file.
     pub fn assets(&self) -> Vec<crate::objects::underlay::AssetHash> {
         match self {
             Op::CreateUnderlay { underlay, .. } | Op::DeleteUnderlay { underlay, .. } => vec![underlay.dxf],
             Op::ModifyUnderlay { before, after, .. } if before.dxf == after.dxf => vec![after.dxf],
             Op::ModifyUnderlay { before, after, .. } => vec![before.dxf, after.dxf],
+            Op::CreateImage { .. } | Op::DeleteImage { .. } | Op::ModifyImage { .. } => self.images(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The images' bytes among [`Op::assets`]: read only when a picture is shown, never to open a project, and a
+    /// project whose copy is lost still opens and saves.
+    pub fn images(&self) -> Vec<crate::objects::underlay::AssetHash> {
+        match self {
+            Op::CreateImage { image, .. } | Op::DeleteImage { image, .. } => vec![image.hash],
+            Op::ModifyImage { before, after, .. } if before.hash == after.hash => vec![after.hash],
+            Op::ModifyImage { before, after, .. } => vec![before.hash, after.hash],
             _ => Vec::new(),
         }
     }
@@ -1159,6 +1241,12 @@ impl Op {
             Op::CreateUnderlay { .. } => "CreateUnderlay",
             Op::DeleteUnderlay { .. } => "DeleteUnderlay",
             Op::ModifyUnderlay { .. } => "ModifyUnderlay",
+            Op::CreateImage { .. } => "CreateImage",
+            Op::DeleteImage { .. } => "DeleteImage",
+            Op::ModifyImage { .. } => "ModifyImage",
+            Op::CreatePlacedImage { .. } => "CreatePlacedImage",
+            Op::DeletePlacedImage { .. } => "DeletePlacedImage",
+            Op::ModifyPlacedImage { .. } => "ModifyPlacedImage",
             Op::CreateCable { .. } => "CreateCable",
             Op::DeleteCable { .. } => "DeleteCable",
             Op::ModifyCable { .. } => "ModifyCable",

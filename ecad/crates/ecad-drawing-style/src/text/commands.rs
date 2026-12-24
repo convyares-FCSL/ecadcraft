@@ -446,7 +446,7 @@ pub struct TextstyleReply {
 
 impl Reply for TextstyleReply {}
 
-/// The style table as `textstyle` returns it. Heights are cap heights: CADCraft draws a text's height
+/// The style table as `textstyle` returns it. Heights are cap heights: the canvas draws a text's height
 /// as the height of its capitals, so `height` 2.5 is 2.5 mm from baseline to the top of a `K`.
 /// `fonts` is the project's font resolved on this machine.
 pub fn textstyle_reply(doc: &Document, fonts: &crate::text::fonts::Fonts, changed: bool) -> TextstyleReply {

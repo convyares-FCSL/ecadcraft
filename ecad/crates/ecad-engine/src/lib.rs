@@ -1,18 +1,18 @@
-//! ecad-engine: the link between an ECAD project and CADCraft's drawing engine.
+//! ecad-engine: the link between an ECAD project and the canvas's drawing engine.
 //!
-//! It draws each page from the model, turns CADCraft edits into ECAD transactions, owns undo, redo and save, and
-//! runs the ECAD commands. It is the only ECAD crate that depends on CADCraft; the rules themselves live in
+//! It draws each page from the model, turns canvas edits into ECAD transactions, owns undo, redo and save, and
+//! runs the ECAD commands. It is the only ECAD crate that depends on the canvas; the rules themselves live in
 //! `ecad-electrical`, and the engine holds only what needs the session (drawing, cursor, selection, entities).
 //!
 //! The project and its boundary:
-//! - [`project`]: [`Project`], the CADCraft document owner: page drawings, the handle map, undo, redo and save,
+//! - [`project`]: [`Project`], the canvas document owner: page drawings, the handle map, undo, redo and save,
 //!   and redrawing every page after a failed commit so the drawing always matches the document.
 //! - [`ProjectHandle`] (the `access` module): the only way to reach a project from outside, under its lock.
-//! - [`cad`]: the CADCraft types and functions the app and the programs may name.
+//! - [`cad`]: the canvas types and functions the app and the programs may name.
 //! - [`commands`]: the command registry and the shared helpers of session commands.
 //! - [`mod@pointer`]: what is under the cursor, the running tool's intent, the marks drawn over pages, the hover
 //!   text, and what the click-based forms of the commands share (each form is in its feature's `interact` module).
-//! - [`convert`] and each feature's `draw` module: building CADCraft entities, text styles and fonts from
+//! - [`convert`] and each feature's `draw` module: building canvas entities, text styles and fonts from
 //!   what the rules decide.
 //! - [`mod@file`]: the project's `.ecad` file on disk, the home folder and path rules.
 //! - [`history`]: the History tab: versions, points, restore, branches and merging.
@@ -27,7 +27,7 @@
 //! [`terminal_strips`], [`title_blocks`], [`wires`].
 //!
 //! This crate contains **no** UI, no file encoding of its own (that is `ecad-file`) and no ECAD meaning inside
-//! upstream crates.
+//! the canvas.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod access;
@@ -46,6 +46,7 @@ pub mod export;
 pub mod file;
 pub(crate) mod generic;
 pub mod history;
+pub mod images;
 pub mod import;
 pub(crate) mod locations;
 pub mod pages;
@@ -76,9 +77,6 @@ pub use crate::project::{
     Change, Faults, HandleMap, Mapped, PageRow, PageView, Persistence, Project, SAVE_UNAVAILABLE, TreeRow, View, now_ms, project_page,
     project_page_with, session_seed, tree_rows, writer,
 };
-
-/// The incorporated CADCraft commit (see `ecad/UPSTREAM.md`).
-pub const UPSTREAM_COMMIT: &str = "e07c3f0c11f5bf5e6c1101c3f6fc6f41cafd1236";
 
 /// Install the ECAD commands into the engine's registry. Call once, before the engine's command
 /// list is first used. Returns `false` if it was too late or already done.

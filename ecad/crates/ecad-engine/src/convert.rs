@@ -1,4 +1,4 @@
-//! Conversion between ECAD items and CADCraft entities.
+//! Conversion between ECAD items and canvas entities.
 //!
 //! Every conversion is checked by converting back: an entity is only accepted when the ECAD item
 //! reproduces it exactly (projection fidelity). Anything else is reported as unsupported
@@ -56,7 +56,7 @@ fn color_from(c: ecad_canvas::doc::color::Color) -> Color {
     }
 }
 
-/// CADCraft common properties for an ECAD style.
+/// Canvas common properties for an ECAD style.
 pub(crate) fn common_for(style: &Style, layer_name: &str) -> Common {
     Common {
         layer: layer_name.to_string(),
@@ -67,7 +67,7 @@ pub(crate) fn common_for(style: &Style, layer_name: &str) -> Common {
     }
 }
 
-/// The CADCraft kind for a primitive.
+/// The canvas kind for a primitive.
 pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
     match p {
         Primitive::Line { a, b } => EntityKind::Line(Line { a: v3(*a), b: v3(*b) }),
@@ -218,6 +218,7 @@ pub fn kind_name(kind: &EntityKind) -> &'static str {
         EntityKind::Insert(_) => "block reference",
         EntityKind::Solid(_) => "filled shape",
         EntityKind::Wipeout(_) => "wipeout",
+        EntityKind::Picture(_) => "image",
     }
 }
 

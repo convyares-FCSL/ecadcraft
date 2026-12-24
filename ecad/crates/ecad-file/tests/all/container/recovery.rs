@@ -521,7 +521,7 @@ fn second_openers_during_a_stream_of_saves_always_see_a_committed_state() {
             ready_tx.send(()).unwrap();
             let mut rng = Rng::new(9);
             let mut saves = 0;
-            while stop_rx.try_recv().is_err() && saves < 150 {
+            while matches!(stop_rx.try_recv(), Err(mpsc::TryRecvError::Empty)) && saves < 150 {
                 let n = 1 + rng.below(20);
                 lines(&mut ledger, &mut rng, n);
                 // Send before saving: the second opener may see it as soon as it commits.
@@ -563,7 +563,7 @@ fn second_openers_during_a_stream_of_saves_always_see_a_committed_state() {
             }
         }
     }
-    stop.send(()).unwrap();
+    drop(stop);
     let saves = writer.join().unwrap();
     eprintln!("second openers: 40 opens during {saves} saves saw {} distinct heads", heads.len());
     assert!(failures.is_empty(), "{failures:#?}");

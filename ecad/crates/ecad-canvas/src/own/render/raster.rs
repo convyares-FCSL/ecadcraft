@@ -6,11 +6,16 @@
 //! [`RasterOptions::hairline`], so none disappears however small the page is shown.
 
 use craft_image_codecs::{ChannelLayout, EncodeOptions, Image, PngRows};
-use tiny_skia::{Color, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Rect, Stroke, Transform};
+use tiny_skia::{
+    Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PixmapPaint, PixmapRef, PremultipliedColorU8, Rect, Stroke,
+    Transform,
+};
 
 use super::{DisplayList, Kind};
+use crate::own::doc::Source;
 use crate::own::doc::color::Rgb;
 use crate::own::geom::{Bounds2, Vec2};
+use crate::own::pictures;
 
 /// The longest side of an image, in pixels.
 const MAX_SIDE: u32 = 16_384;
@@ -94,7 +99,7 @@ pub fn render(list: &DisplayList, view: &View, o: &RasterOptions) -> Option<Pixm
     image.fill(Color::from_rgba8(ground.0, ground.1, ground.2, 255));
     let shown = view.world_bounds();
     let mut thin = ThinLines { antialias: o.antialias, ..ThinLines::default() };
-    for m in &list.marks {
+    for (i, m) in list.marks.iter().enumerate() {
         let pts = list.points(m);
         // A dot is wider than its point.
         let reach = if m.kind == Kind::Point { 2.0 / view.scale } else { 0.0 };
@@ -130,6 +135,16 @@ pub fn render(list: &DisplayList, view: &View, o: &RasterOptions) -> Option<Pixm
                     path.push_rect(dot);
                 }
             }
+            Kind::Picture => {
+                thin.flush(&mut image);
+                let corners: Vec<(f32, f32)> = pts.iter().map(at).collect();
+                let drawn = list.picture(i).is_some_and(|p| picture(&mut image, &p.source, &corners, m.alpha()));
+                if !drawn {
+                    trace(&mut path, &corners);
+                    stroke(&mut image, path, color, o.hairline, o.antialias);
+                }
+                continue;
+            }
         }
         thin.flush(&mut image);
         if let Some(path) = path.finish() {
@@ -138,6 +153,22 @@ pub fn render(list: &DisplayList, view: &View, o: &RasterOptions) -> Option<Pixm
     }
     thin.flush(&mut image);
     Some(image)
+}
+
+/// Draws a photo or logo between its corners (the upper left one, then clockwise). False: it cannot be read.
+fn picture(image: &mut Pixmap, source: &Source, corners: &[(f32, f32)], alpha: u8) -> bool {
+    let [a, b, _, d, ..] = corners else { return false };
+    let along = |to: &(f32, f32)| (to.0 - a.0, to.1 - a.1);
+    let (right, down) = (along(b), along(d));
+    let longest = f64::from(right.0.hypot(right.1).max(down.0.hypot(down.1)));
+    let Some(read) = pictures::read_at(source, source.level(longest)) else { return false };
+    let [w, h] = read.px;
+    let Some(pixels) = PixmapRef::from_bytes(&read.rgba, w, h) else { return false };
+    let (w, h) = (w as f32, h as f32);
+    let place = Transform::from_row(right.0 / w, right.1 / w, down.0 / h, down.1 / h, a.0, a.1);
+    let paint = PixmapPaint { opacity: f32::from(alpha) / 255.0, quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
+    image.draw_pixmap(0, 0, pixels, &paint, place, None);
+    true
 }
 
 fn paint(color: [u8; 4], antialias: bool) -> Paint<'static> {

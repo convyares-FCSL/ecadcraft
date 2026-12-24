@@ -8,10 +8,10 @@
 //! - [`grips`]: what dragging a shape's grips does.
 //! - [`text`]: fonts, how wide a text is, and where its characters are drawn.
 //! - [`pick`]: what a click, a window or a fence selects.
+//! - [`pictures`]: the pixels of the pictures on a page.
 //! - [`render`]: the picture of a drawing, for the page view, print and images.
 //! - [`session`]: the open drawings, the command that runs and what it asks, the selection, undo and the owner hooks.
 //! - [`cmd`]: the drawing and editing commands.
-//! - `compare`: a CADCraft drawing read into ours, for the comparison tests (the `compare` feature).
 //!
 //! Excluded: what an ECAD page never holds. Layouts and viewports, 3D, splines and ellipses, dimensions, leaders,
 //! tables, hatches of their own (a closed polyline or a circle has a fill), attributes, clipped or gridded block references, annotation scales.
@@ -21,10 +21,8 @@ pub mod doc;
 pub mod geom;
 pub mod grips;
 pub mod pick;
+pub mod pictures;
 pub mod render;
 pub mod session;
 pub mod snap;
 pub mod text;
-
-#[cfg(feature = "compare")]
-pub mod compare;

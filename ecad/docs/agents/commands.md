@@ -83,6 +83,16 @@ Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `cate
 one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
 with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
 
+## Images
+
+`images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
+`placed` id) and the devices that link to it. `addimage` and `replaceimage` keep a PNG or JPEG file (`path`) or base64
+`data`, made smaller unless `keep_original` is true; `renameimage` and `removeimage` do what they say. `placeimage`,
+`modifyplacedimage` and `deleteplacedimage` put an image on a page, change it and take it off; a placed image is also moved,
+copied, turned (in quarters), scaled and erased by its handle like any object. It lies under everything else on the page.
+With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
+it is not a step and cannot be undone.
+
 ## Report rows
 
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
@@ -108,4 +118,5 @@ headers, so the keys and the cells always line up.
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack` the sizes it is sold in, and `row`
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
-  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.
+  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed
+  under: with `bomsetup {"roll_up":"2"}`, the one at level 2 above the device's own.

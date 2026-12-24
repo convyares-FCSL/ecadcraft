@@ -30,6 +30,8 @@ fn on_a_drive(tag: &str, seed: u64) -> (Drive, Kept) {
 
 /// The next try, and frames until nothing of it is under way. Whether it came to `done`.
 fn tried(k: &mut Kept, done: impl Fn(&Saving) -> bool) -> bool {
+    // A Save As that failed set the next try by the computer's clock, which this one may be behind by now.
+    k.now = k.now.max(Instant::now());
     let mut next = k.frame(RETRY_AFTER);
     for _ in 0..12_000 {
         // Called again soon means a job is under way; after a try that failed the next is seconds away.

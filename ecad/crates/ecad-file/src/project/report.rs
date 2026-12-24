@@ -20,6 +20,12 @@ pub enum OpenError {
     /// The container facts or the branch are unusable.
     #[error("the file is damaged: {0}")]
     Damaged(FileError),
+    /// The file is damaged and no state of any branch in it can be proved. Holds what was found wrong first.
+    #[error(
+        "it is damaged and nothing of the project in it can be read, so it was left as it is. Open a copy of it instead: from a backup, or \
+         from OneDrive's version history if its folder is in OneDrive"
+    )]
+    NothingSound(String),
 }
 
 /// Why a save did not complete. The file then holds exactly what it held before, and the
@@ -86,9 +92,65 @@ pub struct Report {
     /// redb repaired the file while opening it (it was not closed cleanly).
     pub repaired: bool,
     pub damage: Option<Damage>,
+    /// The numbers of the pages with an underlay whose kept drawing the file has lost.
+    pub lost_underlays: Vec<String>,
+    /// Which state is shown, when the file did not open whole ([`super::Project::open_sound`]).
+    pub shown: Option<Shown>,
+}
+
+/// The state shown of a damaged file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    /// When its last change was made (milliseconds since 1970), if that can be read.
+    pub time_ms: Option<u64>,
+    /// How many changes came after it; `None` when the file no longer says.
+    pub missing: Option<u64>,
+    /// The branch shown.
+    pub branch: String,
+    /// The branch that should be shown and cannot be.
+    pub instead_of: Option<LostBranch>,
+}
+
+/// A branch of which nothing can be proved: its name, if that still reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LostBranch {
+    pub name: Option<String>,
 }
 
 impl Report {
+    /// The one sentence a person reads when a damaged file was opened: which state it is and what is missing. `time`
+    /// writes a time (milliseconds since 1970) for them. `None` when the file opened whole.
+    pub fn damaged_sentence(&self, time: impl Fn(u64) -> String) -> Option<String> {
+        let shown = self.shown.as_ref()?;
+        let mut s = String::from("Opened read-only: the file is damaged and is kept as it is; ");
+        match &shown.instead_of {
+            Some(LostBranch { name: Some(name) }) => s.push_str(&format!("branch \"{name}\" cannot be read, so this is branch \"{}\"", shown.branch)),
+            Some(LostBranch { name: None }) => {
+                s.push_str(&format!("the branch shown last cannot be read, so this is branch \"{}\"", shown.branch));
+            }
+            None => s.push_str("this is the project"),
+        }
+        let changes = |n: u64| if n == 1 { "change".to_string() } else { format!("{n} changes") };
+        match (shown.missing, shown.time_ms.map(time)) {
+            (Some(0), _) => s.push_str(" with every change that was saved"),
+            (Some(n), Some(t)) => s.push_str(&format!(" as it was on {t}, without the {} after it", changes(n))),
+            (Some(n), None) => s.push_str(&format!(" without its last {}", changes(n))),
+            (None, Some(t)) => s.push_str(&format!(" as it was on {t}, and whether anything was changed after that is not known")),
+            (None, None) => s.push_str(", and whether its last changes are here is not known"),
+        }
+        match self.lost_underlays.as_slice() {
+            [] => s.push_str(". Save As makes a sound new file from it."),
+            [page] => s.push_str(&format!(
+                ". The kept drawing of the underlay on page {page} is lost. Save As makes a sound new file from the rest, without that underlay."
+            )),
+            pages => s.push_str(&format!(
+                ". The kept drawings of underlays on pages {} are lost. Save As makes a sound new file from the rest, without those underlays.",
+                pages.join(", ")
+            )),
+        }
+        Some(s)
+    }
+
     /// One paragraph for the user.
     pub fn describe(&self) -> String {
         let mut s = format!("Opened: {} transactions (from the snapshot at {}, then {} replayed).", self.verified_seq, self.snapshot_seq, self.tail);

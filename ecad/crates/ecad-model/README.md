@@ -31,7 +31,7 @@ One folder per area (the crate docs say the same):
 - `dev` (private): the verify-mode switch (a developer and test hook).
 
 ## Must not depend on
-No other ECAD crate and no `cadcraft-*` crate (principle P10), so an upstream CADCraft change cannot
+No other ECAD crate (principle P10), so a change of the canvas cannot
 change the document or replay. No UI. No OS access: it reads no environment, clock or file, and the
 program passes in anything it needs (for example `dev::set_verify_invariants`).
 

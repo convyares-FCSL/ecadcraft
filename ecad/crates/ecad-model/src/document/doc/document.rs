@@ -53,6 +53,12 @@ pub struct Document {
     /// The underlays: drawings from another program, at most one per page.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
+    /// The images kept in the project; their bytes are assets.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The images placed on pages.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     /// The typed links between devices.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
@@ -119,6 +125,10 @@ pub(super) struct DocumentData {
     #[serde(default)]
     underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     #[serde(default)]
+    images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    #[serde(default)]
+    placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
+    #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     #[serde(default, with = "crate::objects::checks::as_list")]
     ignored: crate::objects::checks::Ignored,
@@ -160,6 +170,8 @@ impl From<DocumentData> for Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -189,6 +201,8 @@ impl From<DocumentData> for Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -228,6 +242,8 @@ impl PartialEq for Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -258,6 +274,8 @@ impl PartialEq for Document {
             && *enclosures == other.enclosures
             && *panel_items == other.panel_items
             && *underlays == other.underlays
+            && *images == other.images
+            && *placed_images == other.placed_images
             && *device_links == other.device_links
             && *ignored == other.ignored
             && *bom_orders == other.bom_orders
@@ -298,6 +316,10 @@ pub struct DocumentParts {
     pub panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
     /// The underlays: drawings from another program, at most one per page.
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
+    /// The images kept in the project.
+    pub images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The images placed on pages.
+    pub placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     /// The typed links between devices.
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     /// The ignored findings of Checks.
@@ -348,6 +370,8 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -377,6 +401,8 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -415,6 +441,8 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -446,6 +474,8 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
             bom_orders,
@@ -561,6 +591,16 @@ impl Document {
     #[must_use]
     pub fn panel_items(&self) -> &BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem> {
         &self.panel_items
+    }
+
+    /// The images kept in the project; their bytes are assets.
+    pub fn images(&self) -> &BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image> {
+        &self.images
+    }
+
+    /// The images placed on pages.
+    pub fn placed_images(&self) -> &BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage> {
+        &self.placed_images
     }
 
     /// The `underlays` of the document.

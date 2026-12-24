@@ -241,7 +241,7 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
     out.push_str(&format!(
         "Median of {runs} runs each; generation not timed. xref is the cable reference derivation \
          on the opened document. draw move, move+wires and draw wire (the draw edit columns): one edit on \
-         page 1 made through the engine in a headless CADCraft session. switch: `openpage` \
+         page 1 made through the engine in a headless canvas session. switch: `openpage` \
          making another page the one active page, and back to page 1; preview: project, build and \
          rasterise a page at 480 x 320; panel: rebuild the Project panel's rows after one renamepage; \
          each a median over up to 10 pages spread over the project. Targets: switch <= 5 ms \

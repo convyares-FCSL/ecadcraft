@@ -16,6 +16,7 @@
 //! - [`error`]: the crate's error type and the refusals said in more than one place.
 //! - [`fields`]: the grammars of text typed into a field, each refusing with a named error (a
 //!   command's JSON parameters are read in [`commands::input`]).
+//! - [`images`]: the images kept in the project, where they are used and placed.
 //! - [`locations`]: device locations and functions, location boxes and designations.
 //! - [`merge`]: what a value typed in a merge conflict is stored as.
 //! - [`numbering`]: renumbering, fixed and provisional tags.
@@ -32,7 +33,7 @@
 //! - [`views`]: the one update pipeline for every derived view.
 //! - [`wires`]: wires on the page: conductor labels, routes, joins and continuation texts.
 //!
-//! It contains **no** drawing engine (no `cadcraft-*` crate, no entities or handles), **no** UI, **no** OS access
+//! It contains **no** drawing engine (no canvas, no entities or handles), **no** UI, **no** OS access
 //! (no files, clock, environment or process: callers pass the time in) and **no** font lookup: text is measured
 //! through [`ecad_model::look::Look`], which the caller supplies.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -52,6 +53,7 @@ pub mod devices;
 pub(crate) mod error;
 pub mod fields;
 pub mod hover;
+pub mod images;
 pub mod language;
 pub mod locations;
 pub mod merge;

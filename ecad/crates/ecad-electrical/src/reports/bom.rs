@@ -854,11 +854,12 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
     best.unwrap_or("Rating")
 }
 
-/// How the BOM is made, chosen when it is: which wires and cables it lists.
+/// How the BOM is made, chosen when it is: which wires and cables it lists, and the level of locations it is rolled up to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Setup {
     pub cables: defaults::bom::CablesOnBom,
     pub wires: defaults::bom::WiresOnBom,
+    pub roll_up: defaults::bom::RollUp,
 }
 
 impl Setup {
@@ -868,6 +869,7 @@ impl Setup {
         Setup {
             cables: ecad_model::registry::resolve(doc, &defaults::bom::CABLES, at).choice().unwrap_or_default(),
             wires: ecad_model::registry::resolve(doc, &defaults::bom::WIRES, at).choice().unwrap_or_default(),
+            roll_up: ecad_model::registry::resolve(doc, &defaults::bom::ROLL_UP, at).choice().unwrap_or_default(),
         }
     }
 }

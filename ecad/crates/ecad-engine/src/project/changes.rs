@@ -123,6 +123,20 @@ impl Project {
         Some(out)
     }
 
+    /// The images whose bytes the file lacks are now `lost`: the checks say it. No step, and no page changes.
+    pub(crate) fn set_lost_images(&mut self, lost: ecad_electrical::checks::images::LostImages) {
+        self.derived.set_lost_images(self.ledger.document(), lost);
+        self.counts.change_count += 1;
+        let n = self.counts.change_count;
+        self.counts.changes.push_back(Change {
+            n,
+            pages: Some(BTreeSet::new()),
+            devices: Default::default(),
+            props: Some(BTreeSet::new()),
+            tree: false,
+        });
+    }
+
     pub(super) fn record_change(
         &mut self, pages: Option<BTreeSet<PageId>>, devices: ecad_electrical::devices::device_list::DeviceTouch,
         props: Option<BTreeSet<ecad_model::ObjectRef>>, tree: bool,
@@ -153,7 +167,7 @@ impl Project {
     }
 
     /// Project one page; `committed` is the engine's drawing (with its new handles already in the
-    /// map) after a CADCraft commit, used as the base and for the normal-path fidelity check.
+    /// map) after a canvas commit, used as the base and for the normal-path fidelity check.
     /// `recovery` marks a reprojection with fresh handles (a recovery); it and any rebuild are
     /// checked by [`verify_page`](crate::dev::verify::verify_page) instead, which does not rely on handle numbers.
     pub(crate) fn refresh_page(

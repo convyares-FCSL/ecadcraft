@@ -59,8 +59,8 @@ pub struct Display {
     pub(crate) said_not_remembered: bool,
     /// The page shown in the page window, if any.
     pub(super) active: Option<PageId>,
-    /// Each page's views as the user left them.
-    pub(super) page_views: HashMap<PageId, Vec<(ecad_canvas::doc::Space, ecad_canvas::View)>>,
+    /// Each page's view as the user left it.
+    pub(super) page_views: HashMap<PageId, ecad_canvas::View>,
     /// The sheet (0-based) each generated page of several sheets shows in the page window; the
     /// first when not set. Display only, like the views; clamped to the page's sheets when drawn.
     pub(super) sheets: HashMap<PageId, usize>,

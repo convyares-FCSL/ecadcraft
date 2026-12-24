@@ -5,6 +5,43 @@ use crate::checks::choice::{IgnoredRow, tally};
 use crate::checks::{About, Fill, Sentence};
 use crate::terminal_strips::checks::accessory_checks;
 
+/// A row per box of `page` drawn inside a box whose location is in another branch of the project's locations: neither
+/// above nor under its own. Locations with none above or under them are a list, not branches: boxes of two of those say
+/// nothing, as a panel's box round a field device's does.
+fn other_branch(doc: &Document, page: PageId, boxes: &[locations::LocBox]) -> Vec<Check> {
+    use crate::locations::designations::{Aspect, Tree, about_key, raw};
+    let placed: Vec<(&locations::LocBox, u128)> = boxes.iter().filter_map(|b| Some((b, raw(b.location_key.as_deref()?)?))).collect();
+    if placed.len() < 2 {
+        return Vec::new();
+    }
+    let tree = Tree::of(doc.project(), Aspect::Location);
+    let in_branch = |l: u128| tree.above(l).len() > 1 || tree.children(Some(l)).next().is_some();
+    let around = |b: &locations::LocBox| {
+        let holds = |o: &locations::LocBox| o.aid != b.aid && o.area > b.area && b.vertices.iter().all(|p| locations::contains(&o.vertices, *p));
+        placed.iter().filter(|(o, _)| holds(o)).min_by(|x, y| x.0.area.total_cmp(&y.0.area).then(x.0.aid.cmp(&y.0.aid)))
+    };
+    let mut out = Vec::new();
+    for (b, l) in &placed {
+        let Some((o, m)) = around(b) else { continue };
+        let (Some(inner), Some(outer)) = (b.location.as_deref(), o.location.as_deref()) else { continue };
+        if tree.is_under(*l, *m) || tree.is_under(*m, *l) || !(in_branch(*l) || in_branch(*m)) {
+            continue;
+        }
+        let named = |b: &locations::LocBox| b.location_key.as_deref().and_then(|k| about_key(Aspect::Location, k));
+        out.push(Check {
+            kind: Kind::BoxOtherBranch,
+            page: Some(page),
+            at: b.vertices.first().copied(),
+            object: Object::Aid(b.aid),
+            said: Sentence::new("{inner} is drawn inside {outer}, which is not above it")
+                .with("inner", Fill::names(named(b), inner))
+                .with("outer", Fill::names(named(o), outer)),
+            fix: Some(Fix::ShowDesignations),
+        });
+    }
+    out
+}
+
 impl ReportModels {
     pub(super) fn set_box_checks(&mut self, doc: &Document, page: PageId) {
         if !doc.pages().contains_key(&page) {
@@ -41,6 +78,7 @@ impl ReportModels {
                 }
             }
         }
+        out.extend(other_branch(doc, page, &boxes));
         let old = self.box_checks.get(&page);
         if old.map_or(out.is_empty(), |o| *o == out) {
             return;

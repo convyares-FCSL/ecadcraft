@@ -730,9 +730,9 @@ pub fn manifest(doc: &Document, row: &revisions::Revision, issued: &Issued, b: &
             "potentials_not_checked": left_out.potentials}})
 }
 
-/// `ECAD <version> (CADCraft <commit>)`, for example `ECAD 0.2.5 (CADCraft e07c3f0)`.
+/// `ECAD <version>`, for example `ECAD 0.2.5`.
 pub fn app() -> String {
-    format!("ECAD {} (CADCraft {})", env!("CARGO_PKG_VERSION"), crate::UPSTREAM_COMMIT.get(..7).unwrap_or_default())
+    format!("ECAD {}", env!("CARGO_PKG_VERSION"))
 }
 
 /// Now, UTC, `2026-11-12T14:30:05Z` (through `chrono`).
@@ -1168,6 +1168,7 @@ pub(crate) fn release_pending(
             accepted,
             chosen,
         };
+        let _images = p.images_for(b.doc, b.doc.page_order());
         let built = fail.and_then(|()| stage(&b, &staging, progress));
         match built.and_then(|st| landing(&target, &st, existing).map(|l| (st, l))) {
             Ok(x) => (x, b.stem.clone(), b.options),
@@ -1294,6 +1295,7 @@ pub(crate) fn release_issued(
     let fan = p.display.views.clone();
     let b =
         Build { doc: &then, reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem: stem(p), rev: rev.clone(), accepted: false, chosen };
+    let _images = p.images_for(b.doc, b.doc.page_order());
     let built =
         injected(p, Step::Partial).and_then(|()| stage(&b, &staging, progress)).and_then(|st| landing(&target, &st, existing).map(|l| (st, l)));
     let (st, l) = match built {
