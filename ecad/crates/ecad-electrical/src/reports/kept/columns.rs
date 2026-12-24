@@ -191,6 +191,7 @@ impl CableColumn {
             CableColumn::FromLocation => loc(&r.from_location),
             CableColumn::ToLocation => loc(&r.to_location),
             CableColumn::Used => Cell::ok(r.count.used().to_string()),
+            CableColumn::Spare if r.custom => Cell::ok(r.count.spare_text().unwrap_or_default()),
             CableColumn::Spare => Cell::opt(&r.count.spare_text(), || "Set the cable's cores or type (7G1.5) to count spares.".into()),
             CableColumn::From => Cell::ok(ends_text(&r.from_location, &r.from_devices)),
             CableColumn::To => Cell::ok(ends_text(&r.to_location, &r.to_devices)),

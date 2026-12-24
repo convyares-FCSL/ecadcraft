@@ -302,7 +302,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             underlay_page::show(t, ui, v, writable, full);
                         } else {
                             let mut cx = cx!();
-                            device::page_fields(ui, &mut cx);
+                            device::page_fields(ui, &mut cx, &mut acts);
                             device::page_defaults(ui, &mut cx, &mut acts);
                             out = cx.panel_out;
                         }
@@ -476,6 +476,8 @@ pub struct Row {
     /// The object's own choice names no style ("Not found: drawn as
     /// Tag").
     pub dangling: Option<String>,
+    /// The wire's own values, when its category is **Custom**.
+    pub custom: Option<crate::settings::custom_type::Values>,
 }
 
 impl Row {
@@ -693,6 +695,8 @@ pub struct Inspector {
     connector_edits: BTreeMap<String, String>,
     /// The values being typed, by key.
     edits: BTreeMap<&'static str, String>,
+    /// What is being typed under a wire's **Custom** category.
+    custom: crate::settings::custom_type::State,
     /// A refusal per key.
     pub errors: BTreeMap<&'static str, String>,
     /// Full builds of the rows (tests: the update map).
@@ -753,7 +757,7 @@ fn style_row(
     {
         let draws = styles::wire::WireDraws::new(doc);
         let (id, from) = draws.category(doc, c);
-        let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).collect();
+        let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
         let value = match (name, from) {
             (Some(n), styles::wire::CategoryFrom::Potential(p)) => {
@@ -928,6 +932,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 },
                 styles,
                 dangling,
+                custom: scope
+                    .conductor
+                    .filter(|_| e.key == ecad_model::connectivity::wiring::WIRE_CATEGORY)
+                    .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
         .collect();
@@ -1030,6 +1038,7 @@ fn sync(t: &mut App) {
             i.table = table;
             if what != i.what {
                 i.edits.clear();
+                i.custom = Default::default();
                 i.errors.clear();
             }
             i.what = what;
@@ -1193,6 +1202,14 @@ impl Inspector {
                     if r.on_hover_text(tr!("inspector.set_in_settings_standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
+                }
+            }
+            if let Some(values) = &row.custom {
+                let id = format!("ecad.inspector.style.{}", row.key);
+                if let Some((on, change)) = crate::settings::custom_type::show(ui, &id, values, &mut self.custom, writable) {
+                    let p = crate::settings::custom_type::params(on, change);
+                    let line = ecad_engine::commands::line::<ecad_electrical::styles::commands::custom::Customtype>(&p).map_err(AppError::from);
+                    out.push(InspectorAction::Run(row.key, line));
                 }
             }
             if let Some(d) = &row.dangling {

@@ -421,6 +421,8 @@ pub struct CableRow {
     pub cable: CableId,
     pub tag: Option<String>,
     pub kind: Option<String>,
+    /// Its type is values typed for it alone (**Custom**): nothing asks for the ones left blank.
+    pub custom: bool,
     pub cores: usize,
     pub from_location: Option<String>,
     pub to_location: Option<String>,

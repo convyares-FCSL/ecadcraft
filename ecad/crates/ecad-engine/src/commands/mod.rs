@@ -115,6 +115,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<style::Styles>(),
     Entry::of::<style::Standard>(),
     Entry::of::<style::Setstyle>(),
+    Entry::of::<ecad_electrical::styles::commands::custom::Customtype>().undoable(),
     Entry::of::<style::Deletestyle>(),
     Entry::of::<style::Promote>(),
     Entry::of::<ecad_drawing_style::title_blocks::commands::Titleblocks>(),

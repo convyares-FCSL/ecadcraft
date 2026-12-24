@@ -208,7 +208,7 @@ are on the ribbon.
 
 1. **Add cable** adds a new `-W` row, badge `not drawn`, selected, with its Properties open.
 2. In Properties set **Tag**, **Cable type** (which gives its cores; **New type…** at the end of its list makes a type
-   from the name typed, its cores and size read from the name: `H07RN-F 4G1.5`), **Cores**, **Length**, **Shield**, and each
+   from the name typed, its cores and size read from the name: `H07RN-F 4G1.5`; **Custom** is for a cable on no list), **Cores**, **Length**, **Shield**, and each
    end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
@@ -241,21 +241,22 @@ are on the ribbon.
 
 A gland is picked from the **gland types** (**Settings ▸ Standards ▸ Gland types**). A gland type has a **Gland size**,
 the **Cable diameter from** and **to** it takes, two ticks, **For shielded cable** and **For armoured cable**, and its
-part. The standard sizes are there from the start, M12 to M63 and PG7 to PG48, with no part: their diameters are the
-ones every manufacturer compared takes in that size, so a manufacturer's own gland often takes more. None is for
-shielded or armoured cable. Add the glands you buy with **New gland type**, or give a standard size a part.
+part. The standard sizes are there from the start, M12 to M63 and PG7 to PG48, as a size and nothing else: which
+diameters a gland takes is its manufacturer's to say. Add the glands you buy with **New gland type**, or give a standard
+size its part and diameters. With no diameters on a gland type, whether the cable fits is not checked and nothing is said.
 
 - **The rule.** Give the cable type its **Outer diameter**, its **Shield** and the **Armoured** tick. An end then takes a
   gland type whose diameters take the cable and whose two ticks are just what the cable needs: first one with a part,
   then the smallest. It follows when the cable, its type or a gland type changes; nothing is stored on the cable. A
-  PG size is chosen only once you have edited it (given it a part, say); otherwise you pick it.
+  gland type with no diameters is never chosen; you pick it.
 - **Picked by hand,** a gland stays, whatever the cable becomes. When it no longer suits (the usual case: the cable is
   changed to a shielded one and the standard gland stays), the end and Checks say so at once: **Gland that does not suit
   its cable**, one row for each reason.
 - **Shield connected inside** (shown at each end of a cable with an overall shield): the shield is joined to earth on a
   clamp or a terminal inside the enclosure, not in the gland, so a gland for cable without a shield is right. The shields
   of pairs alone end at terminals and never need such a gland.
-- **None chosen.** The end says why: the cable type has no outer diameter, or no gland type suits. Only the second is
+- **None chosen.** When some gland type has diameters, the end says why it got none: the cable type has no outer
+  diameter, or no gland type suits. Only the second is
   a Checks row, for an end that is drawn. A gland picked for a cable with no diameter is not judged on size.
 
 A gland with a part is on the BOM, one for each end that has one, under the cable's tag; one with no part is listed in
@@ -263,6 +264,16 @@ Checks under **No part chosen**. Typed:
 `setstyle {"catalogue":"gland","new":true,"name":"Stock M20","fields":{"size":"M20","diameter_from":7,"diameter_to":13,"for_shielded":true}}`,
 `cableedit {"cable":"-W01","set":{"to":{"gland":"Stock M20","shield_inside":true}}}`; `"gland":"none"` is no gland and
 `null` has it chosen.
+
+**Custom.** For a cable or a gland that is on no list, choose **Custom** at the end of its **Cable type** or **Gland**
+list. Its values are typed in the boxes under it, for that one cable or that one end: size, core colours, outer diameter
+and ratings for a cable (its cores, shield and part have rows of their own); size, diameters, ticks and part for a gland.
+Leave blank what you do not know: it gives no result where it would be used, and no check asks for it. **Save as type**
+keeps the values under a name, on the list for the next one; a core count, a shield or a part typed on the cable goes
+with them, and the cable reads as before. Choosing another type drops the values (Undo brings them back). A wire's
+**Category** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
+`customtype {"cable":"-W01","fields":{"size":"1.5","outer_diameter":9.5}}`, `customtype {"cable":"-W01","end":"to","fields":{"size":"M20"}}`,
+`customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
 type's. A type in use cannot be deleted. See [Styles](styles.md).

@@ -452,6 +452,14 @@ pub(crate) fn fixture() -> Fixture {
                     }),
                 )),
             },
+            // Values typed for one object: a record that says it is on no list.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+                id: ecad_model::objects::styles::StyleRef::Own(0x91a4e),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::custom(ecad_model::objects::styles::StyleBody::Wire(Default::default()))),
+            },
         ],
     );
     // An additional main symbol of c1: its symbol drawn again, showing its point A1 there, with a description.

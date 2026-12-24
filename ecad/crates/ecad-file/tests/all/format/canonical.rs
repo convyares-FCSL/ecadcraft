@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
-        ("head", "458a73ee2077e6a619a1e9d673a50ccf0dcd7bece42992dbab8382e04a2ad695"),
+        ("head", "7c8a855fb52a57200bf2eedf3acf604f84a3a9a1523e9bfb3d8041b479663ce9"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -198,6 +198,7 @@ fn record_and_definition_hashes_are_pinned() {
 // A PLC slot's one stated `plc_type`, its groups each with a signal of their own kind, and a channel's `signal` and
 // `not_used`; the fixture has a mixed slot.
 // A part line's `packs` and `on_bom`, a cable's `supplied`, and the orders typed on the BOM (`SetBomOrder`).
+// A style record's `kind` (`custom`: one object's own values).
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -251,8 +252,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 13,
-        records: "458a73ee2077e6a619a1e9d673a50ccf0dcd7bece42992dbab8382e04a2ad695",
-        snapshot: Some("b9a61af236be156bf273d00756c3a7138a09b4ec1f2443033aaa8b76b5705152"),
+        records: "7c8a855fb52a57200bf2eedf3acf604f84a3a9a1523e9bfb3d8041b479663ce9",
+        snapshot: Some("84bd8dfa8ca2a489d6ef8d38744b5142a410adf03aba85bc1bccbf1b2c4638e5"),
     },
 ];
 

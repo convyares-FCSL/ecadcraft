@@ -279,7 +279,8 @@ pub struct CategoryParams {
     /// These wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<Bounded<WireId, 0, { MAX_HANDLES }>>,
-    /// The wire category (its ID or name), or null to clear the wires' own.
+    /// The wire category (its ID or name), `custom` for values of each wire's own (`customtype` types them), or null to
+    /// clear the wires' own.
     #[serde(deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
     pub value: Option<Option<String>>,
@@ -726,7 +727,7 @@ impl Generic for Category {
             (None, None, Some(v)) => Wires::Many(v),
             _ => return Err(CmdError::input("Give one of `wire`, `net` or `wires`.")),
         };
-        let done = rules::category(cx.doc, which, value.as_deref())?;
+        let done = rules::category(cx.doc, cx.ids, which, value.as_deref())?;
         let reply =
             CategoryReply { changed: !done.ops.is_empty(), wires: done.wires, category: done.category.map(|i| i.text()), message: done.message };
         Ok(Outcome::edit_if_any(done.label, done.ops, reply))

@@ -778,6 +778,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {
         Some(n) => format!("{kind} \"{n}\""),
+        None if record.is_some_and(|r| !r.kind.is_listed()) => format!("{kind} {}", crate::registry::styles::CUSTOM),
         None => format!("{kind} {id}"),
     }
 }

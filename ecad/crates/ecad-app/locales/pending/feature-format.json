@@ -1,5 +1,9 @@
 {
   "en": {
+    "cmd.customtype": "Custom Type",
+    "inspector.wire_category": "Wire category",
+    "settings.custom_type.save_as_type": "Save as type",
+    "settings.custom_type.type_name": "Type name",
     "checks.list.ignored": "Ignored",
     "checks.list.reason": "Reason",
     "checks.panel.ignore_this": "Ignore “{row}”?",
@@ -112,6 +116,7 @@
     "reports.list.order_as_worked_out": "Order as worked out"
   },
   "fr": {
+    "inspector.wire_category": "Catégorie de fil",
     "checks.list.ignored": "Ignorés",
     "checks.list.reason": "Motif",
     "checks.panel.ignore_this": "Ignorer « {row} » ?",
@@ -224,6 +229,7 @@
     "reports.list.order_as_worked_out": "Commander comme calculé"
   },
   "de": {
+    "inspector.wire_category": "Drahtkategorie",
     "checks.list.ignored": "Ignoriert",
     "checks.list.reason": "Grund",
     "checks.panel.ignore_this": "„{row}“ ignorieren?",

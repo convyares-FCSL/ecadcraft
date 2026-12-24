@@ -147,6 +147,7 @@ const ECAD_COMMANDS: &[&str] = &[
     // Standards and styles.
     "standard",
     "setstyle",
+    "customtype",
     "deletestyle",
     "promote",
     "styles",

@@ -139,7 +139,15 @@ pub struct CableInput {
 }
 
 impl CableInput {
-    /// The slot of a part field or the length (`setprop` on a cable gives one of these).
+    /// The plan and gland of end `side`.
+    pub fn end_mut(&mut self, side: Side) -> &mut EndInput {
+        match side {
+            Side::From => self.from.get_or_insert_default(),
+            Side::To => self.to.get_or_insert_default(),
+        }
+    }
+
+    /// The slot of a part field, a gland or the length (`setprop` on a cable gives one of these).
     pub fn slot(&mut self, f: CableField) -> &mut Option<Option<String>> {
         match f {
             CableField::Maker => &mut self.maker,
@@ -149,6 +157,8 @@ impl CableInput {
             CableField::Pack => &mut self.pack,
             CableField::Supplied => &mut self.supplied,
             CableField::OnBom => &mut self.on_bom,
+            CableField::Gland(side) => &mut self.end_mut(side).gland,
+            CableField::ShieldInside(side) => &mut self.end_mut(side).shield_inside,
             _ => &mut self.length,
         }
     }
@@ -217,6 +227,9 @@ fn checked(
             }
             None => Err(bad(BadReason::NotANumber)),
         },
+        CableField::Gland(_) if styles::custom::is_word(&t) => {
+            Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Gland(Default::default()), ops).text()))
+        }
         CableField::Gland(_) => gland_named(doc, &t).map(|g| g.text()).ok_or_else(|| bad(BadReason::UnknownEntry)),
         CableField::ShieldInside(_) => {
             let on = ecad_model::naming::words::flag(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
@@ -252,6 +265,9 @@ fn checked(
         CableField::Cores => crate::cables::cores::parse_core_offer(&t)
             .map(|o| Some(crate::cables::cores::offer_record(&o)))
             .map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
+        CableField::CableType if styles::custom::is_word(&t) => {
+            Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Cable(Default::default()), ops).text()))
+        }
         CableField::CableType => match styles::find(doc, &styles::cable::CATALOGUE, &t) {
             Ok(id) => Ok(Some(id.text())),
             // A name that is no cable type makes one, its cores and size read from the name.
@@ -259,6 +275,15 @@ fn checked(
         },
         CableField::EndLocation(_) => pending.store(doc, ids, Aspect::Location, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
         CableField::EndFunction(_) => pending.store(doc, ids, Aspect::Function, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
+    }
+}
+
+/// The values typed for cable `k` where `field` picks a type, when it has its own (**Custom**).
+fn own_values(doc: &Document, k: CableId, field: CableField) -> Option<StyleRef> {
+    match field {
+        CableField::CableType => styles::custom::On::Cable(k).values(doc),
+        CableField::Gland(side) => styles::custom::On::Gland(k, side).values(doc),
+        _ => None,
     }
 }
 
@@ -601,6 +626,9 @@ pub(crate) fn edit_ops(
                     Some(given.text)
                 }
             }
+        } else if let Some(own) = v.filter(|v| styles::custom::is_word(v)).and_then(|_| own_values(doc, k, field)) {
+            // Custom already: its values stay.
+            Some(own.text())
         } else {
             checked(doc, ids, &mut pending, field, v, &mut ops)?
         };
@@ -867,8 +895,9 @@ pub struct EndParams {
     /// The planned function (=PUMP); null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub function: Option<Option<TextOrNumber>>,
-    /// The gland: a gland type's ID or name (M20), which stays when the cable changes, or `none` for an end without one
-    /// (a connector, a trunking entry); null has it chosen for the cable's diameter, shield and armour.
+    /// The gland: a gland type's ID or name (M20), which stays when the cable changes, `custom` for values of its own
+    /// (`customtype` types them), or `none` for an end without one (a connector, a trunking entry); null has it chosen
+    /// for the cable's diameter, shield and armour.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub gland: Option<Option<TextOrNumber>>,
     /// The cable's shield is connected inside, so a gland for a cable without a shield is right.
@@ -884,7 +913,8 @@ pub struct CablenewParams {
     /// The tag (-W05).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub tag: Option<Option<TextOrNumber>>,
-    /// The cable type: a style ID or name from the project's standards.
+    /// The cable type: a style ID or name from the project's standards, or `custom` for values of its own (`customtype`
+    /// types them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<Option<TextOrNumber>>,
     /// The type notation (H07RN-F 4G1.5).
