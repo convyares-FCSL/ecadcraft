@@ -29,7 +29,7 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
 device that already has that tag;
 `place {"device":"-K05","at":[40,0]}`, with no symbol, draws what the device has still to draw, and names the choices when
-there are several. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+there are several; `"pin":"21/22"` beside the device draws that contact of its list. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
 what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
 or `definition`), with the device, its tag and its connection points.
 
@@ -37,7 +37,7 @@ or `definition`), with the device, its tag and its connection points.
 
 A device made with **Add** or **Duplicate**, or by an import, waits under **Not on a page yet** in Draw's **Devices**
 panel. Click its row, then the page, or drag the row onto the page: its own symbol goes there, with its tag, parts and
-location as they are. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
+location as they are. Rest the pointer on the row to read which symbol. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
 
 - A device drawn in part shows what comes next after a plus (`+ NO 13/14`, or a connector's other half). The button at
   the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
@@ -47,6 +47,31 @@ location as they are. It is one undo step, and Esc, or letting go off the page, 
   lists no contacts.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
   page open beside the table (**Split**), drag the row onto it.
+
+### Place a contact from the device's own list
+
+Select a symbol of the device: the Device panel's **Symbols** section lists every contact its part offers, drawn or not.
+
+- Click a contact marked **not used yet**, then the page, or drag its row onto the page. With the keyboard: Tab to the row,
+  Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
+  still free before it.
+- A click on a contact that is drawn goes to its symbol.
+- Main contacts are drawn three or four together, so picking one places its whole symbol.
+- A greyed row cannot be placed; rest the pointer on it to read why.
+
+At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
+
+### Set the contacts while placing
+
+While a relay, a contactor, a switch, a sensor or a breaker is placed, the Device panel shows **Contacts offered**, the
+same field as afterwards. Type what the device has (`3P+1NO+1NC`, or `13/14 NO, 21/22 NC`) before you click the page:
+
+- A new device gets them with its first symbol, in one step, and a first contact takes its numbers from them.
+- A device that exists has them set at once, as its own undo step: they stay if you then press Esc.
+- Enter confirms them and the tool goes on; a click on the page takes them too. Text that does not read is refused under
+  the field.
+
+Contacts are typed on the device: choosing a part does not fill them in.
 
 ## Symbols of one device
 
@@ -181,9 +206,9 @@ counted by the Checks row **No part chosen**.
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
-- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, To draw (what **Place** draws next), Manufacturer, Manufacturer Part
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
   number, Parts, Current, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). Current is what
+  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). Current is what
   the device draws; for a breaker, a fuse or an overload relay it is the rated current or setting range with its
   curve or class (`curve B, 16 A`), and the filter finds it (`16 A`). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No

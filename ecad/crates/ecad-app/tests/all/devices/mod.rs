@@ -1,5 +1,7 @@
 pub(crate) mod additional_on_the_demo;
 pub(crate) mod connector_pins_on_the_demo;
+pub(crate) mod contact_from_list_on_the_demo;
+pub(crate) mod contacts_while_placing_on_the_demo;
 pub(crate) mod estop_on_the_demo;
 pub(crate) mod numbering;
 pub(crate) mod offer_on_the_demo;

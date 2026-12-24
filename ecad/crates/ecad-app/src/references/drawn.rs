@@ -2,6 +2,7 @@
 //! device, and each contact its part offers that is not drawn yet, with the page and zone each
 //! sits at. The rows come from `ecad_electrical::references`; this module only words them.
 
+use crate::devices::place::CannotPlace;
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
@@ -16,11 +17,24 @@ pub struct DrawnRow {
     /// `this symbol`, `NO`, `NC, not used yet`.
     pub what: String,
     /// `2/D4`; empty when it is not drawn.
-    pub place: String,
+    pub at: String,
     /// The symbol that draws it (a go-to).
     pub rep: Option<RepresentationId>,
     /// It is the selected symbol.
     pub this: bool,
+    /// A contact that is not drawn: what a click places, or why it cannot be placed.
+    pub place: Option<Result<PlaceContact, CannotPlace>>,
+}
+
+/// A contact of the device's list that a click on its row places.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaceContact {
+    pub device: DeviceId,
+    /// Its numbers, as the list writes them: `21/22`.
+    pub contact: String,
+    pub symbol: ecad_electrical::symbols::StarterKey,
+    /// `Place -K01: NC contact 21/22`.
+    pub words: String,
 }
 
 /// Pins joined as they are written on the drawing: `A1–A2`, `1–2, 3–4`.
@@ -39,6 +53,26 @@ pub(crate) fn rep_labels(doc: &Document, c: DeviceId, r: &ecad_model::Representa
         return r.connection_points.keys().take(8).map(|t| label(doc, *t)).collect();
     }
     points.into_iter().take(8).map(|(t, _)| label(doc, t)).collect()
+}
+
+/// What a click on each contact of `c`'s list that is not drawn places, with symbol `rep` selected on the page shown.
+fn undrawn(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<Result<PlaceContact, CannotPlace>> {
+    let page = doc.representations().get(&rep).is_some_and(|r| crate::devices::place::takes_symbols(doc, r.page));
+    let tag = ecad_electrical::devices::tags::tag_words(doc, c);
+    ecad_electrical::devices::next_symbol::undrawn(doc, c)
+        .into_iter()
+        .map(|u| {
+            let n = u.symbol.map_err(CannotPlace::Contact)?;
+            let ecad_electrical::devices::next_symbol::What::Starter(symbol) = n.what else {
+                return Err(CannotPlace::Contact(ecad_electrical::devices::next_symbol::NoSymbol::Kind));
+            };
+            if !page {
+                return Err(CannotPlace::Page);
+            }
+            let words = tr!("devices.place.place_what", tag = tag.clone(), what = crate::devices::place::words(&n));
+            Ok(PlaceContact { device: c, contact: u.labels.join("/"), symbol, words })
+        })
+        .collect()
 }
 
 /// The rows of "Where it is drawn" for device `c` with symbol `rep` selected, and how many are drawn;
@@ -68,10 +102,11 @@ pub(crate) fn rows(
         };
         let labels = rep_labels(doc, c, r);
         let first = if dev.head == Some(id) { tr!("references.drawn.coil_labels", labels = pins(&labels).to_string()) } else { pins(&labels) };
-        out.push(DrawnRow { pins: first, what, place: place_of(places, r), rep: Some(id), this: id == rep });
+        out.push(DrawnRow { pins: first, what, at: place_of(places, r), rep: Some(id), this: id == rep, place: None });
     }
-    if dev.head.is_some() {
-        let offer = ecad_electrical::references::devices::parse::offer_of(doc, c);
+    let offer = ecad_electrical::references::devices::parse::offer_of(doc, c);
+    if dev.head.is_some() || offer.is_some() {
+        let mut undrawn = undrawn(doc, c, rep).into_iter();
         for row in ecad_electrical::references::devices::table::rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()))
             .into_iter()
             .take(crate::inspector::details::MAX_ROWS)
@@ -87,10 +122,12 @@ pub(crate) fn rows(
                     (tr!("references.drawn.kind_beyond_the_part", kind = kind.to_string()), row.place.clone())
                 }
             };
-            out.push(DrawnRow { pins: pins(&row.labels), what, place, rep: row.rep, this: row.rep == Some(rep) });
+            // The undrawn contacts come in the table's order.
+            let next = if row.rep.is_none() { undrawn.next() } else { None };
+            out.push(DrawnRow { pins: pins(&row.labels), what, at: place, rep: row.rep, this: row.rep == Some(rep), place: next });
         }
     }
     out.truncate(crate::inspector::details::MAX_ROWS);
-    let count = out.iter().filter(|r| !r.place.is_empty()).count();
+    let count = out.iter().filter(|r| !r.at.is_empty()).count();
     (out, count)
 }

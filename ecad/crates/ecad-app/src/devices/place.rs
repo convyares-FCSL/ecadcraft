@@ -6,7 +6,7 @@
 //! letting go there answers the tool's point.
 
 use ecad_canvas::Input;
-use ecad_electrical::devices::next_symbol::{self, Next, NextSymbol, NoneLeft, What};
+use ecad_electrical::devices::next_symbol::{self, Next, NextSymbol, NoSymbol, NoneLeft, What};
 use ecad_electrical::symbols::StarterKey;
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_text_macros::tr;
@@ -33,7 +33,28 @@ pub(crate) fn why_words(why: NoneLeft) -> &'static str {
     }
 }
 
-fn words(n: &NextSymbol) -> String {
+/// Why a contact of a device's list cannot be placed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CannotPlace {
+    Contact(NoSymbol),
+    /// The page shown is a panel layout or a report.
+    Page,
+}
+
+impl CannotPlace {
+    /// For its greyed row.
+    pub(crate) fn words(&self) -> String {
+        match self {
+            CannotPlace::Contact(NoSymbol::FewMain) => tr!("devices.place.few_main").to_string(),
+            CannotPlace::Contact(NoSymbol::Kind) => tr!("devices.place.no_symbol_draws_it").to_string(),
+            CannotPlace::Contact(NoSymbol::Taken(l)) => tr!("devices.place.number_taken", n = l.clone()),
+            CannotPlace::Page => tr!("devices.place.open_a_schematic_page").to_string(),
+        }
+    }
+}
+
+/// A symbol in words: `NO contact 13/14`.
+pub(crate) fn words(n: &NextSymbol) -> String {
     let name = match &n.what {
         What::Starter(_) => crate::text::label(n.name()).to_string(),
         What::Project { name, .. } => name.clone(),
@@ -99,7 +120,12 @@ impl App {
         }
     }
 
-    /// Start Place Symbol with the one symbol `key` of device `d`: the next point places it and ends the tool.
+    /// Place the contact `pin` (`21/22`) of device `d`'s list, which `symbol` draws: it goes to the cursor.
+    pub(crate) fn place_contact(&mut self, d: DeviceId, pin: &str, symbol: StarterKey, dragged: bool) {
+        self.shell.tools.placing.dragged = self.start_next(d, pin, Some(symbol)).is_ok() && dragged;
+    }
+
+    /// Start Place Symbol with the one symbol `key` of device `d`, or a contact of its list by its numbers (`21/22`): the next point places it and ends the tool.
     ///
     /// # Errors
     /// The command's refusal, echoed too.

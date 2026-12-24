@@ -10,12 +10,12 @@ use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-fn named(d: &Document, tag: &str) -> DeviceId {
+pub(crate) fn named(d: &Document, tag: &str) -> DeviceId {
     ecad_electrical::devices::tags::device_named(d, tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
 /// The drawing symbols of `tag`, by name, with the labels of their points.
-fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
+pub(crate) fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
     let d = doc(h);
     let mut v: Vec<(String, Vec<String>)> = d
         .representations_of(Subject::Device(named(&d, tag)))
@@ -32,7 +32,7 @@ fn drawn(h: &mut H, tag: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// The demo on an empty page of its own, with a copy of -K01 (-K02) on no page, and Draw's Devices panel open.
-fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
+pub(crate) fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
     let (tmp, mut h, _) = demo(name);
     let k01 = named(&doc(&mut h), "-K01");
     h.state_mut().cad.run("ecadduplicate", json!({"device": k01.hex()})).unwrap();
@@ -40,7 +40,7 @@ fn with_a_copy(name: &str) -> (tempfile::TempDir, H) {
     (tmp, h)
 }
 
-fn empty_page(h: &mut H) {
+pub(crate) fn empty_page(h: &mut H) {
     ok(h, r#"newpage {"title":"Placing"}"#);
     let page = *doc(h).page_order().last().unwrap();
     h.state_mut().show_page(page).unwrap();
@@ -48,35 +48,35 @@ fn empty_page(h: &mut H) {
     h.run_steps(6);
 }
 
-fn contacts(h: &mut H, tag: &str, offer: &str) {
+pub(crate) fn contacts(h: &mut H, tag: &str, offer: &str) {
     h.state_mut().cad.run("setprop", json!({"device": tag, "key": "contacts", "value": offer})).unwrap();
     h.run_steps(4);
 }
 
-fn at(h: &mut H, p: Pos2) {
+pub(crate) fn at(h: &mut H, p: Pos2) {
     h.event(Event::PointerMoved(p));
     h.run_steps(3);
 }
 
-fn press(h: &mut H, p: Pos2, pressed: bool) {
+pub(crate) fn press(h: &mut H, p: Pos2, pressed: bool) {
     h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     h.run_steps(3);
 }
 
-fn click(h: &mut H, p: Pos2) {
+pub(crate) fn click(h: &mut H, p: Pos2) {
     at(h, p);
     press(h, p, true);
     press(h, p, false);
 }
 
-fn row(h: &H, tag: &str) -> Pos2 {
+pub(crate) fn row(h: &H, tag: &str) -> Pos2 {
     let is = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with(&format!("Device {tag}: ")));
     let found = h.query_all_by_role(eframe::egui::accesskit::Role::Button).find(is);
     found.unwrap_or_else(|| panic!("{tag}")).rect().center()
 }
 
 /// What the tool shows at the cursor: how many drawn pieces, and the prompt that says what the click makes.
-fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
+pub(crate) fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
     let s = &h.state().cad.session;
     let at = ecad_canvas::geom::Vec2::new(x, y);
     let n = s.running.as_ref().map_or(0, |r| r.machine.preview(s, at).len() + r.machine.preview_objects(s, at).len());
@@ -84,7 +84,7 @@ fn preview(h: &H, x: f64, y: f64) -> (usize, String) {
 }
 
 /// Where the main symbols of `tag` stand.
-fn origins(h: &mut H, tag: &str) -> Vec<(i64, i64)> {
+pub(crate) fn origins(h: &mut H, tag: &str) -> Vec<(i64, i64)> {
     let d = doc(h);
     d.representations_of(Subject::Device(named(&d, tag)))
         .filter_map(|(_, r)| ecad_electrical::devices::device_list::position(&d, r))
@@ -163,6 +163,19 @@ fn a_drag_places_as_the_clicks_do_and_esc_or_a_drop_elsewhere_changes_nothing() 
     assert!(h.state().cad.session.running.is_none());
     ok(&mut h, "u");
     assert!(drawn(&mut h, "-K02").is_empty(), "one step");
+}
+
+/// The row of a device on no page says what it is; the symbol a click places is read by resting the pointer on it.
+#[test]
+fn resting_on_an_undrawn_device_says_which_symbol_it_places() {
+    let (_t, mut h) = with_a_copy("place-rest");
+    let r = row(&h, "-K02");
+    let words = "Place -K02: Contactor / relay coil A1/A2";
+    let said = |h: &H| h.query_all_by_label(words).filter(|n| n.accesskit_node().role() != eframe::egui::accesskit::Role::Button).count();
+    assert_eq!(said(&h), 0);
+    at(&mut h, r);
+    h.run_steps(60);
+    assert_eq!(said(&h), 1);
 }
 
 /// A contactor offers its part's next contact and says which; with two that could be next the choice opens; with none

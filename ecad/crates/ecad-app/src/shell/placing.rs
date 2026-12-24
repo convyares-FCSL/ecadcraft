@@ -68,9 +68,24 @@ pub struct State {
     choices: Option<((symbols::StarterKey, u64), Vec<Choice>)>,
     /// How many times the second step was read from the project (tests).
     pub reads: u64,
+    /// The contacts of the device being placed, for the prompt, symbol and change count they were read at.
+    pub(crate) offer: Option<((String, Option<symbols::StarterKey>, u64), Option<Offer>)>,
+    /// Why the contacts typed in the Device panel were refused, and what was typed.
+    pub(crate) offer_refusal: Option<(String, String)>,
+    /// Contacts being typed there and not confirmed yet.
+    pub(crate) offer_typed: Option<String>,
     /// What was typed at the command line last frame while the tool asked for a symbol: the
     /// answer it took when the prompt moved on.
     typed: Option<String>,
+}
+
+/// The contacts of the device being placed, which the Device panel sets before the click.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Offer {
+    /// As written: `1NO+1NC`; empty when it lists none.
+    pub contacts: String,
+    /// The numbers a new device's first contact takes from them; empty: the symbol's own.
+    pub labels: Vec<String>,
 }
 
 /// The built-in symbol a typed answer to "Enter symbol" names: its key, or the one symbol the
@@ -103,6 +118,24 @@ pub(crate) fn tag_in(prompt: &str) -> Option<String> {
     (!tag.is_empty()).then_some(tag)
 }
 
+/// The device a Place Symbol prompt says the symbol joins, by its whole printed name (`-B01 K1`).
+fn joined_in(prompt: &str) -> Option<&str> {
+    let (_, rest) = prompt.split_once("joins ")?;
+    let name = rest.split_once(", rotation ").map_or(rest, |(n, _)| n);
+    Some(name.split_once(" as ").map_or(name, |(n, _)| n))
+}
+
+/// The contacts a Place Symbol prompt says the new device is given (`1/2 NC, 1/2 NC`).
+fn contacts_in(prompt: &str) -> Option<&str> {
+    prompt.split_once(ecad_engine::devices::WITH_CONTACTS)?.1.rsplit_once(", rotation ").map(|(c, _)| c)
+}
+
+/// The labels a Place Symbol prompt says the symbol gets when it joins a device ("… (joins -K01 as 13/14, …)").
+pub(crate) fn labels_in(prompt: &str) -> Vec<String> {
+    let said = prompt.split_once("joins ").and_then(|(_, rest)| rest.split_once(" as ")).and_then(|(_, rest)| rest.split_once(", rotation "));
+    said.map(|(l, _)| l.split('/').map(str::to_string).collect()).filter(|v: &Vec<String>| v.iter().all(|l| !l.contains(' '))).unwrap_or_default()
+}
+
 impl App {
     /// What the picker shows: open while Place Symbol asks for a symbol or the person opened it,
     /// folded while it asks for anything else, nothing when it is not running.
@@ -114,6 +147,82 @@ impl App {
         let asks_symbol =
             self.cad.session.current_prompt().is_some_and(|p| p.message.starts_with("Enter symbol") && !p.message.contains(" to add to "));
         if asks_symbol || self.shell.tools.placing.open { Shown::Open } else { Shown::Chip }
+    }
+
+    /// The contacts of the device being placed, read again when the prompt or the project moved.
+    pub(crate) fn sync_offer(&mut self) {
+        let prompt = self.cad.session.current_prompt().filter(|_| self.picker_shown() != Shown::Nothing);
+        let Some((message, keywords)) = prompt.map(|p| (p.message.clone(), p.keywords.clone())) else {
+            self.shell.tools.placing.offer = None;
+            self.shell.tools.placing.offer_refusal = None;
+            self.shell.tools.placing.offer_typed = None;
+            return;
+        };
+        let key = (message, self.shell.tools.placing.symbol, self.change_count());
+        if self.shell.tools.placing.offer.as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
+        }
+        let symbol = key.1.map(symbols::catalogue::starter);
+        let offer = if let Some(tag) = joined_in(&key.0) {
+            self.project.clone().and_then(|p| {
+                let read = |p: &ecad_engine::Project| {
+                    use ecad_electrical::devices::traits::DeviceKind;
+                    let doc = p.ledger.document();
+                    let c = ecad_electrical::devices::tags::device_named(doc, tag).ok()?;
+                    let contacts = doc.devices().get(&c)?.device_type.as_contacts()?.contacts().to_string();
+                    Some(Offer { contacts, labels: Vec::new() })
+                };
+                p.read(&mut self.cad.session, |p, _| read(p)).ok().flatten()
+            })
+        } else if keywords.iter().any(|k| k == ecad_engine::devices::CONTACTS) {
+            let contacts = contacts_in(&key.0).unwrap_or_default().to_string();
+            let labels = symbol.and_then(|s| ecad_electrical::devices::placing::first_labels(s, &contacts).ok().flatten()).unwrap_or_default();
+            Some(Offer { contacts, labels })
+        } else {
+            None
+        };
+        self.shell.tools.placing.offer = Some((key, offer));
+        self.shell.tools.placing.offer_refusal = None;
+    }
+
+    /// Set the contacts of the device being placed, typed in the Device panel, by the tool's Contacts: a device that exists
+    /// has them set as its panel does afterwards, a new one gets them with its first symbol. The tool goes on; a refusal is
+    /// said under the field.
+    pub(crate) fn set_offer(&mut self, text: &str) {
+        self.sync_offer();
+        let Some((_, Some(offer))) = self.shell.tools.placing.offer.clone() else { return };
+        let text = text.trim();
+        // The same contacts written another way are no change.
+        let read = ecad_electrical::references::devices::parse::parse_offer;
+        if text == offer.contacts || read(text).is_ok_and(|new| read(&offer.contacts).is_ok_and(|old| new == old)) {
+            self.shell.tools.placing.offer_refusal = None;
+            return;
+        }
+        // Read first: refused, the tool would still ask for them.
+        let refusal = read(text).err().filter(|_| !text.is_empty()).map(|e| e.to_string()).or_else(|| {
+            use ecad_canvas::Input;
+            let session = &mut self.cad.session;
+            let answers = [Input::Keyword(ecad_engine::devices::CONTACTS.into()), Input::Text(text.into())];
+            answers.into_iter().try_for_each(|a| session.input(a)).err().map(|e| e.to_string())
+        });
+        self.sync_offer();
+        self.command.focus_drawing = refusal.is_none();
+        self.shell.tools.placing.offer_refusal = refusal.map(|e| (text.to_string(), e));
+        self.after_logic();
+    }
+
+    /// Contacts typed and not confirmed are taken when the pointer is pressed, before the page takes the click: the
+    /// symbol it places has their numbers.
+    pub(crate) fn take_typed_offer(&mut self, ctx: &egui::Context) {
+        if self.shell.tools.placing.offer_typed.is_none() || !ctx.input(|i| i.pointer.any_pressed()) {
+            return;
+        }
+        if let Some(text) = self.shell.tools.placing.offer_typed.take() {
+            self.set_offer(&text);
+            if let Some((_, why)) = &self.shell.tools.placing.offer_refusal {
+                self.cad.session.echo(why.clone());
+            }
+        }
     }
 
     /// Open the picker while placing (P, Change, the chip).
@@ -497,6 +606,15 @@ mod tests {
         assert_eq!(tag_in("Specify insertion point (new device -K02, rotation 0)").as_deref(), Some("-K02"));
         assert_eq!(tag_in("Specify insertion point (joins -K01 as 13/14, rotation 90)").as_deref(), Some("-K01"));
         assert_eq!(tag_in("Specify insertion point (rotation 0)"), None);
+    }
+
+    #[test]
+    fn the_prompt_says_whose_contacts_are_set() {
+        assert_eq!(contacts_in("Specify insertion point (new device -S03 with contacts 1/2 NC, 1/2 NC, rotation 0)"), Some("1/2 NC, 1/2 NC"));
+        assert_eq!(contacts_in("Specify insertion point (new device -S03, rotation 0)"), None);
+        // A sub-part's name has a space: never its parent's contacts.
+        assert_eq!(joined_in("Specify insertion point (joins -B01 K1 as 13/14, rotation 0)"), Some("-B01 K1"));
+        assert_eq!(joined_in("Specify insertion point (joins -K01, rotation 0)"), Some("-K01"));
     }
 
     #[test]

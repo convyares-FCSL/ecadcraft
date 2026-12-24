@@ -662,6 +662,7 @@ impl App {
             if page_rect.is_none() {
                 ui.set_invisible();
             }
+            self.take_typed_offer(&ctx);
             self.cad.ui_embedded(ui);
         });
         self.drop_dragged(&ctx, page_rect);

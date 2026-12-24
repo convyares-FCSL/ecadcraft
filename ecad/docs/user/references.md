@@ -62,8 +62,8 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
   offer takes the next free numbers. The offer can come with the device's first symbol: `place {"symbol": "pbnc",
   "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
-  Place Symbol's insertion point choose **Contacts** and type the offer before clicking (it goes with the new device
-  only). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
+  Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
+  ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
