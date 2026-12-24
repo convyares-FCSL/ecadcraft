@@ -175,10 +175,10 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
 }
 
 /// `-A01 · CPU · <part number> · 32 slots, 6 used`.
-pub fn rack_heading(doc: &Document, plc: &Plc, rack: &crate::plc::RackData) -> String {
+pub fn rack_heading(plc: &Plc, rack: &crate::plc::RackData) -> String {
     let mut parts = vec![rack.tag.clone(), rack.ty.code().to_string()];
-    if let Some(p) = doc.devices().get(&rack.id).and_then(|x| x.part_number()).filter(|v| !v.is_empty()) {
-        parts.push(p.to_string());
+    if let Some(p) = &rack.part_number {
+        parts.push(p.clone());
     }
     parts.push(plc.slot_count(rack).words());
     parts.join(" \u{b7} ")

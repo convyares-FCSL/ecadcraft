@@ -61,6 +61,8 @@ pub struct Row {
     pub at: Option<Pt>,
     pub targets: Vec<Target>,
     pub wire: Option<String>,
+    /// The signal it carries, when its slot has it.
+    pub signal: Option<ecad_model::objects::plc::Signal>,
     /// The PLC tag, the own safe state, and the default an
     /// output without one takes (`None` for inputs).
     pub tag: Option<String>,
@@ -190,12 +192,12 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
         _ => None,
     };
     let mut out = Vec::new();
-    let safe_default = crate::plc::signals::safe_default(doc, card.id, card.ty);
+    let safe_default = &card.safe_default;
     let safe_fixed = crate::plc::signals::safe_fixed(doc, card.id, card.ty);
     for i in indexes(card) {
         let ch = card.chans.get(&i);
-        let (address, typed) = plc.address_of(doc, card.id, i);
-        let address_out = (card.ty == crate::plc::rack::CardType::Iol).then(|| plc.automatic(doc, card.id, i, true)).flatten();
+        let (address, typed) = plc.address_of(card.id, i);
+        let address_out = (card.ty == crate::plc::rack::CardType::Iol).then(|| plc.automatic(card.id, i, true)).flatten();
         let pins: Vec<(ecad_model::ChannelRole, String)> = ch.map(|c| c.points.iter().map(|(r, _, p)| (*r, p.clone())).collect()).unwrap_or_default();
         let (place, page, at) = match ch.and_then(|c| c.cells.first()).and_then(|(rid, _, _)| doc.representations().get(rid)) {
             Some(r) => {
@@ -261,6 +263,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             safe_default: safe_default.clone(),
             safe_fixed,
             safety: card.safety,
+            signal: usize::try_from(i).ok().and_then(|i| card.signals.get(i).copied()).flatten(),
             tag,
             test: crate::plc::signals::TestState::None,
             drawn: ch.is_some_and(|c| !c.points.is_empty()),

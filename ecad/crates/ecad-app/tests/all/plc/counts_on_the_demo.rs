@@ -85,7 +85,7 @@ fn tag(h: &mut H, c: DeviceId) -> String {
 }
 
 /// The node `n` picked in the PLC workspace.
-fn pick(h: &mut H, n: DeviceId) {
+pub(crate) fn pick(h: &mut H, n: DeviceId) {
     h.state_mut().show_list(ecad_app::shell::ListsView::Plc);
     h.run_steps(4);
     let i = view(h).chips.iter().position(|c| matches!(c, overview::Chip::Rack(r, _) if *r == n)).unwrap();

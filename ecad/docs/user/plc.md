@@ -159,7 +159,7 @@ The **Network** tab draws the nodes by the network each is on, over a table of t
 location, network, address, slots). A node holds one network connection; ports, cables between nodes and
 further connections are not there yet.
 
-A channel with a wire on any of its terminals is **used**; with no wire but a description or a PLC variable,
+A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description or a PLC variable,
 **reserved**; with none of them, **spare**. The workspace, the PLC racks and I/O list pages and the CSV count them the
 same way, over the channels the slot has.
 

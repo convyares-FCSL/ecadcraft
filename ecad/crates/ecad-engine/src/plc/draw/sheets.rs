@@ -185,7 +185,7 @@ pub(crate) fn rack_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
             y -= TILE_ROW_GAP;
         }
         let (words, tiles) = match rack.and_then(|r| plc.racks.get(&r)) {
-            Some(r) => (rack_heading(doc, plc, r), overview::rack_tiles(doc, plc, r)),
+            Some(r) => (rack_heading(plc, r), overview::rack_tiles(doc, plc, r)),
             None => ("No rack".to_string(), overview::unracked_tiles(doc, plc)),
         };
         let words = if seg.continued { format!("{words} (continued)") } else { words };

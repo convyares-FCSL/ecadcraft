@@ -149,9 +149,9 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         };
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.state() != ecad_electrical::plc::ChannelState::Spare).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
-        let start = plc.automatic(doc, c, 0, ecad_electrical::plc::address::shows_output(card.ty)).unwrap_or_default();
+        let start = plc.automatic(c, 0, ecad_electrical::plc::address::shows_output(card.ty)).unwrap_or_default();
         let slot_words = card.slot.map(|s| tr!("plc.card_editor.slot_s", s = s.to_string())).unwrap_or_default();
-        let kind = overview::kind_words(doc, card);
+        let kind = card.kind.english();
         let ty_name = overview::type_name(card.ty);
         let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), format!("{ty_name}, {kind}"));
         Some(Info {
@@ -165,7 +165,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
                 rack_title = rack_title.to_string(),
                 slot_words = slot_words.to_string()
             ),
-            description: overview::description(doc, card).unwrap_or_default(),
+            description: card.description.clone().unwrap_or_default(),
             function,
             location,
             rack,
