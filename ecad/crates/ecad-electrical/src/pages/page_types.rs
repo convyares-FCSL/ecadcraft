@@ -25,7 +25,7 @@ use ecad_model::document::book::{self, Book, MAX_FOLDER_DEPTH};
 use ecad_model::{Document, FolderId, ObjectRef, PageId, StyleRef};
 use serde_json::{Value, json};
 
-use crate::checks::{Check, Kind, Object, Sentence};
+use crate::checks::{About, Check, Fill, Kind, Object, Sentence};
 use crate::pages::generated;
 use crate::reports::kept::ReportModels;
 use crate::styles::page as ptype;
@@ -147,12 +147,13 @@ pub(crate) fn overlap_sentence(doc: &Document, from: Option<FolderId>, into: Opt
     let name = |run: Option<FolderId>| run.and_then(|f| doc.folders().get(&f)).map(|f| f.name.to_string());
     let width = start_value(doc, into).1;
     let said = match (name(from), name(into)) {
-        (Some(a), Some(b)) => Sentence::new("Folder {from}'s numbers run into {into}'s ({n}).").with("from", a).with("into", b),
-        (Some(a), None) => Sentence::new("Folder {from}'s numbers run into the book's ({n}).").with("from", a),
-        (None, Some(b)) => Sentence::new("The book's numbers run into {into}'s ({n}).").with("into", b),
+        (Some(a), Some(b)) => Sentence::new("Folder {from}'s numbers run into {into}'s ({n}).").with("from", Fill::own(a)).with("into", Fill::own(b)),
+        (Some(a), None) => Sentence::new("Folder {from}'s numbers run into the book's ({n}).").with("from", Fill::own(a)),
+        (None, Some(b)) => Sentence::new("The book's numbers run into {into}'s ({n}).").with("into", Fill::own(b)),
         (None, None) => Sentence::new("The book's numbers run into the book's ({n})."),
     };
-    said.with("n", fmt(n, width))
+    // Which number they meet at is a place, not a fact: it moves with every page added.
+    said.with("n", Fill::names(from.into_iter().chain(into).map(About::Folder), fmt(n, width)))
 }
 
 /// What [`renumber`] would write: each page whose number changes, with its new number.
@@ -305,6 +306,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Style { .. }
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
+        | Effect::CheckChoice
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -340,6 +342,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::Version { .. }
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
+        | Effect::CheckChoice
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -366,7 +369,7 @@ pub fn check_rows(doc: &Document) -> Vec<Check> {
         }
         let used = ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &ptype::type_of(doc, p));
         let said = Sentence::new("Page {page}: page type {value} not found; drawn as {used}")
-            .with("page", book::page_number(doc, p))
+            .with("page", Fill::own(book::page_number(doc, p)))
             .with("value", format!("{value:?}"))
             .with("used", used);
         let mut r = row(Kind::PageTypeUnknown, Some(p), said);
@@ -381,7 +384,7 @@ pub fn check_rows(doc: &Document) -> Vec<Check> {
             let mut r = row(
                 Kind::FolderStartUnknown,
                 None,
-                Sentence::new("Folder {name}'s start number is not 1 to 6 digits").with("name", f.name.to_string()),
+                Sentence::new("Folder {name}'s start number is not 1 to 6 digits").with("name", Fill::name(About::Folder(*id), f.name.to_string())),
             );
             r.fix = Some(crate::checks::Fix::Page(PageFix::RemoveStart(*id)));
             out.push(r);

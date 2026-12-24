@@ -2,6 +2,7 @@
 //! styles.
 
 pub mod aid;
+pub mod checks;
 pub mod devices;
 pub mod fields;
 pub mod loose_part;

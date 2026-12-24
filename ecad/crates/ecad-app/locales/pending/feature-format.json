@@ -1,0 +1,98 @@
+{
+  "en": {
+    "checks.list.ignored": "Ignored",
+    "checks.list.reason": "Reason",
+    "checks.panel.ignore_this": "Ignore “{row}”?",
+    "checks.panel.reason_if_wanted": "Reason, if wanted",
+    "settings.checks.which_checks": "Which checks run",
+    "settings.checks.required_fields": "Required fields",
+    "settings.checks.check": "Check",
+    "settings.checks.on": "On",
+    "settings.checks.off": "Off",
+    "settings.checks.off_note": "A check that is off makes no row, is in no count and holds no release. A release says which are off.",
+    "settings.checks.project_over": "This project says {state}",
+    "settings.checks.group.faults": "Wiring that can't work",
+    "settings.checks.group.wires": "Wires, nets and numbers",
+    "settings.checks.group.devices": "Devices, tags, locations and functions",
+    "settings.checks.group.parts": "Parts and the BOM",
+    "settings.checks.group.pages": "Pages, styles and title blocks",
+    "settings.checks.find_check": "Find a check",
+    "settings.checks.no_check_shown": "No check has those words.",
+    "history.release_dialog.rows_ignored": {
+      "one": "{n} row ignored",
+      "other": "{n} rows ignored"
+    },
+    "history.release_dialog.checks_off": {
+      "one": "{n} check off",
+      "other": "{n} checks off"
+    },
+    "history.release_dialog.not_listed": "Left out of this list, and named on the release's record: {what}",
+    "cmd.checkrule": "Turn a Check On or Off",
+    "cmd.checkrules": "Checks On or Off",
+    "cmd.ignorecheck": "Ignore a Check Row"
+  },
+  "fr": {
+    "checks.list.ignored": "Ignorés",
+    "checks.list.reason": "Motif",
+    "checks.panel.ignore_this": "Ignorer « {row} » ?",
+    "checks.panel.reason_if_wanted": "Motif, si souhaité",
+    "settings.checks.which_checks": "Vérifications actives",
+    "settings.checks.required_fields": "Champs obligatoires",
+    "settings.checks.check": "Vérification",
+    "settings.checks.on": "Active",
+    "settings.checks.off": "Inactive",
+    "settings.checks.off_note": "Une vérification inactive ne crée aucune ligne, n’est dans aucun compteur et ne retient aucune publication. Une publication dit lesquelles sont inactives.",
+    "settings.checks.project_over": "Dans ce projet : {state}",
+    "settings.checks.group.faults": "Câblage qui ne peut pas fonctionner",
+    "settings.checks.group.wires": "Fils, réseaux et numéros",
+    "settings.checks.group.devices": "Appareils, repères et emplacements",
+    "settings.checks.group.parts": "Pièces et nomenclature",
+    "settings.checks.group.pages": "Pages, styles et cartouches",
+    "settings.checks.find_check": "Chercher une vérification",
+    "settings.checks.no_check_shown": "Aucune vérification ne contient ces mots.",
+    "history.release_dialog.rows_ignored": {
+      "one": "{n} ligne ignorée",
+      "other": "{n} lignes ignorées"
+    },
+    "history.release_dialog.checks_off": {
+      "one": "{n} vérification inactive",
+      "other": "{n} vérifications inactives"
+    },
+    "history.release_dialog.not_listed": "Hors de cette liste, et cités dans la publication : {what}",
+    "cmd.checkrule": "Activer ou désactiver une vérification",
+    "cmd.checkrules": "Vérifications actives ou non",
+    "cmd.ignorecheck": "Ignorer une ligne de vérification"
+  },
+  "de": {
+    "checks.list.ignored": "Ignoriert",
+    "checks.list.reason": "Grund",
+    "checks.panel.ignore_this": "„{row}“ ignorieren?",
+    "checks.panel.reason_if_wanted": "Grund, falls gewünscht",
+    "settings.checks.which_checks": "Aktive Prüfungen",
+    "settings.checks.required_fields": "Pflichtfelder",
+    "settings.checks.check": "Prüfung",
+    "settings.checks.on": "Ein",
+    "settings.checks.off": "Aus",
+    "settings.checks.off_note": "Eine ausgeschaltete Prüfung erzeugt keine Zeile, steht in keinem Zähler und hält keine Freigabe auf. Eine Freigabe nennt, welche aus sind.",
+    "settings.checks.project_over": "In diesem Projekt: {state}",
+    "settings.checks.group.faults": "Verdrahtung, die nicht funktionieren kann",
+    "settings.checks.group.wires": "Drähte, Netze und Nummern",
+    "settings.checks.group.devices": "Geräte, Kennzeichen, Orte, Funktionen",
+    "settings.checks.group.parts": "Teile und Stückliste",
+    "settings.checks.group.pages": "Seiten, Stile und Schriftfelder",
+    "settings.checks.find_check": "Prüfung suchen",
+    "settings.checks.no_check_shown": "Keine Prüfung enthält diese Wörter.",
+    "history.release_dialog.rows_ignored": {
+      "one": "{n} Zeile ignoriert",
+      "other": "{n} Zeilen ignoriert"
+    },
+    "history.release_dialog.checks_off": {
+      "one": "{n} Prüfung aus",
+      "other": "{n} Prüfungen aus"
+    },
+    "history.release_dialog.not_listed": "Nicht in dieser Liste, aber in der Freigabe vermerkt: {what}",
+    "cmd.checkrule": "Prüfung ein- oder ausschalten",
+    "cmd.checkrules": "Prüfungen ein oder aus",
+    "cmd.ignorecheck": "Prüfungszeile ignorieren"
+  }
+}

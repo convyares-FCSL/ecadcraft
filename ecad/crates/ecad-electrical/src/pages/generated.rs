@@ -24,6 +24,7 @@
 //! page is redrawn the same way when the strip or cable rows changed while it is shown. Contents reads the book order
 //! (O(pages)) only when it is drawn.
 
+use crate::checks::{About, Fill};
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeSet;
 
@@ -251,11 +252,11 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
                         crate::checks::Sentence::new(
                             "{title} ({number}) runs to {last} and meets page {taken} ({theirs}). Renumber pages to make room.",
                         )
-                        .with("title", title)
-                        .with("number", number.clone())
-                        .with("last", last.clone())
-                        .with("taken", taken)
-                        .with("theirs", theirs)
+                        .with("title", Fill::name(About::Page(*p), title))
+                        .with("number", Fill::own(number.clone()))
+                        .with("last", Fill::own(last.clone()))
+                        .with("taken", Fill::own(taken))
+                        .with("theirs", Fill::own(theirs))
                     },
                     fix: Some(Fix::RenumberPage(*other)),
                 });

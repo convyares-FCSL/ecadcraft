@@ -161,7 +161,7 @@ pub(crate) fn descriptions_value(doc: &Document, o: ObjectRef, _: &str, value: O
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }
 
-/// A connector's pins, pin names, half parts or ignored rows: one `ModifyDevice`.
+/// A connector's pins, pin names or half parts: one `ModifyDevice`.
 ///
 /// # Errors
 /// [`crate::connectors::with_field`]'s refusals.

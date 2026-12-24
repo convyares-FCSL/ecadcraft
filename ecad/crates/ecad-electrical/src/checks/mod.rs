@@ -39,6 +39,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use ecad_model::connectivity::name_key;
 use ecad_model::connectivity::wiring;
 use ecad_model::document::effect::Effect;
+use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, NetData, NetKey, ObjectRef, PageId, Pt, RouteEnd, RouteId, Subject, WireId};
 use serde_json::Value;
 
@@ -48,6 +49,7 @@ use crate::wires::{self, ON_WIRE};
 use ecad_model::look::Look;
 
 pub mod cables;
+pub mod choice;
 pub(crate) mod devices;
 mod grid;
 mod joined;
@@ -56,6 +58,7 @@ pub(crate) mod miswired;
 pub mod nets;
 mod sentence;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
+pub mod commands;
 pub(crate) mod places;
 pub(crate) mod view;
 pub mod words_check;
@@ -66,440 +69,7 @@ pub const GRID_MM: f64 = 10.0;
 pub const DEFAULT_LIMIT: usize = 200;
 pub const MAX_LIMIT: usize = 2000;
 
-/// How serious a check is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Severity {
-    Error,
-    Warning,
-    Info,
-}
-
-impl Severity {
-    pub fn name(self) -> &'static str {
-        match self {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-            Severity::Info => "info",
-        }
-    }
-}
-
-/// One row per check kind: its variant, its JSON name
-/// (persisted: never renamed), its severity, the words of the Show list and, after them, `count`
-/// for a row that shows a count rather than a place (`12 wires`). Generates [`Kind`],
-/// [`Kind::ALL`] (in table order), [`Kind::name`], [`Kind::severity`], [`Kind::words`] and
-/// [`Kind::is_count`]; a new check is one row here plus its source module.
-macro_rules! check_kinds {
-    ($($(#[$doc:meta])* $kind:ident = $name:literal, $severity:ident, $words:expr $(, $count:ident)?;)*) => {
-        /// What a check found (in the table's order).
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub enum Kind {
-            $($(#[$doc])* $kind,)*
-        }
-
-        impl Kind {
-            /// Every kind, in table order (the Show list's order).
-            pub const ALL: [Kind; [$(stringify!($kind)),*].len()] = [$(Kind::$kind),*];
-
-            /// The JSON name.
-            pub fn name(self) -> &'static str {
-                match self {
-                    $(Kind::$kind => $name,)*
-                }
-            }
-
-            /// The words of the Show list.
-            pub fn words(self) -> &'static str {
-                match self {
-                    $(Kind::$kind => $words,)*
-                }
-            }
-
-            pub fn severity(self) -> Severity {
-                match self {
-                    $(Kind::$kind => Severity::$severity,)*
-                }
-            }
-
-            /// Whether the kind's row shows a count rather than a place (`12 wires`).
-            pub fn is_count(self) -> bool {
-                match self {
-                    $(Kind::$kind => check_kinds!(@count $($count)?),)*
-                }
-            }
-        }
-
-        /// Written as its JSON name.
-        impl serde::Serialize for Kind {
-            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-                s.serialize_str(self.name())
-            }
-        }
-
-        /// Read from its JSON name.
-        impl<'de> serde::Deserialize<'de> for Kind {
-            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-                let text = <String as serde::Deserialize>::deserialize(d)?;
-                Kind::ALL.iter().copied().find(|k| k.name() == text).ok_or_else(|| serde::de::Error::custom(format!("unknown check kind `{text}`")))
-            }
-        }
-
-        impl schemars::JsonSchema for Kind {
-            fn schema_name() -> std::borrow::Cow<'static, str> {
-                "CheckKind".into()
-            }
-
-            fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-                let names: Vec<&str> = Kind::ALL.iter().map(|k| k.name()).collect();
-                schemars::json_schema!({"type": "string", "enum": names})
-            }
-        }
-    };
-    (@count count) => {
-        true
-    };
-    (@count) => {
-        false
-    };
-}
-
-#[rustfmt::skip]
-check_kinds! {
-    JoinsPotentials = "joins-potentials", Error, "Net joins two potentials";
-    /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
-    PotentialsToCheck = "potentials-to-check", Warning, "Terminals of two potentials joined";
-    SharedNumber = "shared-number", Error, "Two nets share a number";
-    TwoFixed = "two-fixed", Error, "One net, two fixed numbers";
-    OpenEnd = "open-end", Warning, "Open end";
-    LooseWire = "loose-wire", Warning, "Loose wire";
-    /// A drawn line with a free end carries no wire until both ends land.
-    NoWireYet = "no-wire-yet", Info, "Line not connected at both ends: no wire yet";
-    LooksConnected = "looks-connected", Warning, nets::looks_connected_words();
-    DrawnAway = "drawn-away", Warning, "End drawn away from its connection point";
-    SinglePoint = "single-point", Warning, "Net with a single connection point";
-    Unconnected = "unconnected", Info, "Connection point not connected";
-    /// A connection point with more wires than it accepts.
-    OverCount = "over-count", Error, "Connection point has more wires than it accepts";
-    /// A coil, lamp, two-point load or three-winding motor with two of its points on one net.
-    LoadShorted = "load-shorted", Error, "Load with both sides on one net";
-    /// A pole of a contact or protective device with both sides on one net.
-    ContactBypassed = "contact-bypassed", Warning, "Contact with both sides on one net";
-    /// A pole wired on one side only, whose supply comes to no load.
-    SupplyDeadEnd = "supply-dead-end", Warning, "Supply that goes nowhere";
-    /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
-    StripNotLinked = "strip-not-linked", Warning, "Terminals of one potential not linked";
-    /// A supply's two outputs on one net.
-    SupplyShorted = "supply-shorted", Error, "Supply with its outputs joined";
-    LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";
-    /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
-    ArrowLandedTwice = "arrow-landed-twice", Warning, "Arrow with wires on both its tail and its tip";
-    MixedPotentials = "mixed-potentials", Info, "Mixed potentials in one net";
-    Unnumbered = "unnumbered", Info, "Unnumbered nets", count;
-    UnknownName = "unknown-name", Warning, "Continuation name not a potential";
-    /// Two cables, or a cable and a device, share a tag (one namespace).
-    DuplicateTag = "duplicate-tag", Error, "Two cables share a tag";
-    /// A provisional tag.
-    ProvisionalTag = "provisional-tag", Warning, "Provisional tag";
-    /// Nets without a number while provisional tags are on: one summary row.
-    ProvisionalWires = "provisional-wires", Warning, "Wire numbers provisional", count;
-    /// A device's stored location is the context of none of its
-    /// symbols.
-    LocationUnused = "location-unused", Warning, "Location used by none of its symbols";
-    /// The same for its function.
-    FunctionUnused = "function-unused", Warning, "Function used by none of its symbols";
-    /// A device whose location was set by hand has a symbol inside a
-    /// location box of another location; one row on every placed symbol of the device.
-    TiedLocations = "symbol-tied-locations", Error, "Symbol tied to multiple locations";
-    /// The same for its function.
-    TiedFunctions = "symbol-tied-functions", Error, "Symbol tied to multiple functions";
-    /// A stored function or location names no entry of the project's list.
-    DesignationMissing = "designation-missing", Warning, "Function or location no longer in the list";
-    /// Two entries of one aspect share a code (only a branch merge makes them).
-    DesignationDuplicate = "designation-duplicate", Warning, "Two entries share a code";
-    /// A device with two heads (only a merge makes them).
-    TwoHeads = "two-heads", Warning, "A device with two heads";
-    /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
-    AdditionalAlone = "additional-alone", Warning, "Additional main symbol without a main symbol";
-    /// A busbar none of whose runs is drawn.
-    BusbarNotDrawn = "busbar-not-drawn", Info, "Busbar not drawn";
-    /// A location box outline crosses itself.
-    BoxCrosses = "box-crosses", Warning, "Location box outline crosses itself";
-    /// Two location boxes overlap without nesting.
-    BoxesOverlap = "boxes-overlap", Info, "Location boxes overlap without nesting";
-    /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
-    RequiredBlank = "required-blank", Info, "Required fields left blank", count;
-    /// A device with more contacts of a kind drawn than its part offers.
-    TooManyContacts = "too-many-contacts", Warning, "More contacts than the part offers";
-    /// A device whose group has typed rating fields, none
-    /// set (a rating note does not count).
-    NoRating = "no-rating", Warning, "Device with no rating";
-    /// A motor whose rated voltage or frequency differs from the supply typed on its potentials.
-    SupplyMismatch = "supply-mismatch", Warning, "Rating differs from its supply";
-    /// A device whose stored data differs from what its symbol draws (a fuse bank's ways, a
-    /// protective earth point).
-    SymbolMismatch = "symbol-mismatch", Warning, "Data differs from its symbol";
-    /// A strip with more terminals drawn than it offers.
-    TooManyTerminalBlocks = "too-many-terminal-blocks", Warning, "More terminals than the strip offers";
-    /// A terminal strip with one terminal drawn.
-    StripOnePosition = "strip-one-position", Warning, "Terminal strip with one terminal";
-    /// Two terminals of one strip with one label.
-    TerminalBlockTwice = "terminal-block-twice", Error, "Terminal drawn twice";
-    /// A cable with more members than cores offered.
-    TooManyCores = "too-many-cores", Warning, "More cores used than the cable offers";
-    /// Two members of one cable with one core label.
-    CoreTwice = "core-twice", Warning, "Core used by two wires";
-    /// A cable reference end with no other end.
-    OrphanReference = "orphan-reference", Warning, "Cable reference with no other end";
-    /// An accessory placed after or on a position the strip lacks.
-    AccessoryOrphan = "accessory-orphan", Warning, "Accessory at a position the strip lacks";
-    /// A jumper bar spanning a partition.
-    JumperBarAcrossPartition = "jumper-bar-across-partition", Warning, "Jumper bar crosses a partition";
-    /// A jumper bar naming positions the strip does not have.
-    JumperBarOrphan = "jumper-bar-orphan", Warning, "Jumper bar names positions the strip lacks";
-    /// A contact table the user placed overlaps the title block.
-    TableOverTitle = "table-over-title", Warning, "Contact table over the title block";
-    /// A generated page grew onto another page's number.
-    ContinuationClash = "continuation-clash", Warning, "Report pages run into another page's number";
-    /// A sub-part whose device no longer exists, or is itself a sub-part.
-    SubpartOrphan = "subpart-orphan", Error, "Sub-part without its device";
-    /// Two sub-parts of one device with one name.
-    SubpartTwice = "subpart-twice", Error, "Sub-part name used twice on one device";
-    /// A level of a multi-level position drawn twice.
-    LevelTwice = "level-twice", Error, "Terminal level drawn twice";
-    /// A terminal level drawn with fewer than two clamps: where its conductors land cannot be told apart.
-    LevelOneClamp = "level-one-clamp", Error, "Terminal level with one clamp";
-    /// A position whose levels are drawn by symbols of two types.
-    PositionMixed = "position-mixed", Warning, "Position mixes terminal types";
-    /// A jumper bar naming a level its position does not have.
-    LevelMissing = "level-missing", Warning, "Jumper bar names a level the position lacks";
-    /// A strip whose offer or terminal parts name a terminal type the project's libraries do not have.
-    TerminalTypeUnknown = "terminal-type-unknown", Warning, "Strip names a terminal type no library has";
-    /// Fuse terminals that are devices of their own (one count row).
-    FuseDevice = "fuse-device", Info, "Fuse terminals that are devices of their own";
-    /// Built-in symbols the project embeds in an older version than the library's (one count row).
-    StarterOutOfDate = "starter-out-of-date", Info, "Built-in symbols older than the library", count;
-    /// Fuse positions with no rating (one count row).
-    NoFuseRating = "no-fuse-rating", Info, "Fuse positions without a rating";
-    /// A wire or core colour code the app does not know (drawn in ink).
-    UnknownColour = "unknown-colour", Info, "Colour code not defined (drawn in ink); define it in Standards";
-    /// A page with more two-colour dashes than it draws (one row per page).
-    DashesLeftOut = "dashes-left-out", Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
-    /// Two cards in one slot of a rack.
-    SlotTwice = "slot-twice", Error, "Two cards in one slot";
-    /// A card naming a rack that is not in the project.
-    RackMissing = "rack-missing", Warning, "Card names a rack that is not in the project";
-    /// A card in a slot its rack does not have (or in a rack but no slot).
-    SlotRange = "slot-range", Warning, "Card in a slot its rack does not have";
-    /// PLC cards in no rack (one count row).
-    Unracked = "unracked", Info, "PLC cards in no rack", count;
-    /// One channel drawn twice.
-    ChannelTwice = "channel-twice", Error, "Channel drawn twice";
-    /// A channel drawn beyond its card's channel count.
-    ChannelOver = "channel-over", Warning, "Channel beyond the card's count";
-    /// A channel drawn by a symbol of another card type.
-    ChannelType = "channel-type", Warning, "Channel drawn as another card type";
-    /// Two cards' address blocks overlap.
-    AddressOverlap = "address-overlap", Warning, "Address blocks overlap";
-    /// One address given to two channels (one typed).
-    AddressTwice = "address-twice", Warning, "Address given twice";
-    /// A block past byte 65 535.
-    AddressOverflow = "address-overflow", Warning, "Address block past byte 65535";
-    /// Used channels with no address (one count row).
-    NoAddress = "no-address", Info, "Used channels with no address";
-    /// A wire that runs on through a PLC card to another point.
-    WireThroughCard = "wire-through-card", Warning, "Wire runs through a PLC card";
-    /// A run's texts are wider or deeper than its cells at the
-    /// project's text styles (Info; nothing is shrunk).
-    PlcTextWide = "plc-text-wide", Info, "PLC texts wider than their cells";
-    /// A connector pin drawn twice on one half.
-    ConnectorPinTwice = "connector-pin-twice", Error, "Connector pin drawn twice on one half";
-    /// A connector whose whole halves are of two families.
-    ConnectorFamily = "connector-family", Warning, "Connector halves of two families";
-    /// A connector whose whole halves differ in size.
-    ConnectorSize = "connector-size", Warning, "Connector halves of two sizes";
-    /// A connector's pins with no mate (one count row per connector).
-    ConnectorLonePin = "connector-lone-pin", Info, "Connector pins without a mate";
-    /// A connector pin numbered beyond its `pins`.
-    ConnectorOver = "connector-over", Info, "Connector pin beyond its pin count";
-    /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
-    FuseNoInsert = "fuse-no-insert", Info, "Fuses without an insert", count;
-    /// One part number with two article numbers.
-    ArticleConflict = "article-conflict", Warning, "One part, two Supplier Part Nos";
-    /// A part line's `for` names a fuse or position the device does not have.
-    PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
-    /// A device lists one part on two or more lines that serve the same thing: two of a part is quantity 2 on one line.
-    PartTwice = "part-twice", Warning, "Same part listed twice on one device";
-    /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
-    /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
-    /// where it shows.
-    NoPart = "no-part", Info, "No part chosen";
-    /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
-    /// An object's style choice names no style (drawn with the next level's).
-    StyleUnknown = "style-unknown", Info, "Style not found; drawn without it";
-    /// Style records past the bounds, ignored.
-    StyleLimits = "style-limits", Info, "Style records past the limits are ignored";
-    /// A wire's own category names no category (drawn without one).
-    CategoryUnknown = "category-unknown", Info, "Wire category not found; drawn without one";
-    /// Two categories name one potential (the first by ID is used).
-    CategoryPotentialTwice = "category-potential-twice", Warning, "Two wire categories are the default for one potential";
-    /// A category with a part number has no allowance: its BOM row
-    /// has no length.
-    WireAllowance = "wire-allowance", Info, "Wire length not set (set an allowance in Standards)";
-    /// A page's `page.type` names no page type.
-    PageTypeUnknown = "page-type-unknown", Warning, "Page type not found; drawn as its usual type";
-    /// A `folder.<id>.start` names no folder or is not 1–6 digits.
-    FolderStartUnknown = "folder-start-unknown", Info, "Folder start number not read";
-    /// A folder's run of numbers reaches another run's.
-    FolderRunsOverlap = "folder-runs-overlap", Warning, "A folder's page numbers run into another folder's";
-    /// The cover's symbol legend shows fewer symbols than are
-    /// used.
-    CoverLegendCut = "cover-legend-cut", Info, "The cover's symbol legend does not show every symbol";
-    /// Stored cover notes past the bounds, read cut.
-    CoverNotesCut = "cover-notes-cut", Warning, "The cover's notes are past 40 notes of 400 characters; the rest are not shown";
-    RatingUnder = "rating-under", Error, "Wire or cable rated below its protective device";
-    RatingTooHot = "rating-too-hot", Error, "Conductor at or above its maximum temperature";
-    RatingLoadOver = "rating-load-over", Warning, "Load above the protective device's rating";
-    VoltdropOver = "voltdrop-over", Warning, "Volt drop over its limit";
-    RatingBundlingUnset = "rating-bundling-unset", Warning, "Panel wires with no bundling factor";
-    RatingDeviceMissing = "rating-device-missing", Warning, "Protected by names no device";
-    RatingNoDevice = "rating-no-device", Info, "Rated wires and cables with no protective device";
-    RatingTwoDevices = "rating-two-devices", Info, "Fed by two protective devices";
-    RatingDeviceUnread = "rating-device-unread", Info, "Device rating has no readable current";
-    RatingNamedDevice = "rating-named-device", Info, "Protected by a device that is not a protective kind";
-    RatingNoData = "rating-no-data", Info, "Protected wires with no rating data";
-    RatingNoTable = "rating-no-table", Info, "No rating table value for this subject";
-    RatingTableBadRow = "rating-table-bad-row", Info, "Rating table rows not read";
-    RatingTableOdd = "rating-table-odd", Info, "Rating table values out of order";
-    RatingAssumed = "rating-assumed", Info, "Cables with no cable type (values assumed)";
-    RatingNoCurrent = "rating-no-current", Info, "Cables with no load and no device (no volt drop)";
-    /// Rated wires and cables whose volt drop cannot be worked out: one row for each thing missing, wires and cables apart.
-    VoltdropMissing = "voltdrop-missing", Info, "Wires and cables with no volt drop (a value is missing)";
-    /// A cable whose cores' line potentials are on different supplies.
-    RatingSupplyMixed = "rating-supply-mixed", Info, "Cable cores on different supplies";
-    /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
-    RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
-    RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
-    /// A cable core not connected at both ends, not marked spare: a warning, as a spare core is normal until marked.
-    CoreOpen = "core-open", Warning, "Cable core not assigned (slash or add a wire, or mark it spare)";
-    /// A bound value is cut in the title block on at least one page.
-    TitleValueCut = "title-value-cut", Info, "A value is cut in the title block";
-    /// A frame has fields this build cannot fill, or items past the bounds.
-    TitleBindingUnknown = "title-binding-unknown", Info, "Title block fields this build cannot fill";
-    /// A page's own sheet differs from its frame's; the frame wins.
-    FrameSheetDiffers = "frame-sheet-differs", Warning, "Page sheet differs from its frame's; the frame wins";
-    /// A cable built in Project ▸ Cables that is not in the drawing yet
-    /// (Info; Warning in the release check).
-    CableNotDrawn = "cable-not-drawn", Info, "Cable not in the drawing yet";
-    /// A cable with no length (one row per cable) while the project requires one (`cable.length`): its cable type's
-    /// used length leaves it out.
-    CableNoLength = "cable-no-length", Info, "Cable with no length";
-    /// A core on a line with one end landed: it moves onto a wire when
-    /// the other end lands.
-    CoreOneEnd = "core-one-end", Warning, "Core landed at one end only";
-    /// A core's stored place is not where the drawing puts it (a file made elsewhere): reading never
-    /// works it out, so it is reported.
-    CorePlaceStale = "core-place-stale", Error, "Core's stored place disagrees with the drawing";
-    /// A drawn cable end differs from that end's planned location.
-    CableEndOffPlan = "cable-end-off-plan", Warning, "Cable end drawn away from its plan";
-    /// A drawn cable whose cores land in more than one place at one end, or one core that runs apart from the others: a
-    /// cable has two ends.
-    CableEndPlaces = "cable-end-places", Warning, "Cable cores do not run between the same two places";
-    /// A drawn cable end with no gland size.
-    NoGland = "no-gland", Info, "Cable end with no gland size";
-    /// A cable value ECAD does not read (out of bounds); it is ignored.
-    CableBadValue = "cable-bad-value", Warning, "Cable value ECAD does not read";
-    /// A cable with a drain core and no screen.
-    CableDrainUnshielded = "cable-drain-unshielded", Warning, "Drain core on a cable with no screen";
-    /// Two channels of one PLC share a tag (without case).
-    PlcTagTwice = "plc-tag-twice", Error, "PLC tag given twice in one PLC";
-    /// A tag an export leaves out (a control character, too long).
-    PlcTagChars = "plc-tag-chars", Warning, "PLC tag an export leaves out";
-    /// A built-in default failed to load (not reachable in a tested
-    /// build); the affected entries use their kind's safe value.
-    DefaultsDamaged = "defaults-damaged", Warning, "Built-in defaults damaged: safe values used";
-    /// The footprints on a rail need more than its length, or reach past its end.
-    RailFull = "rail-full", Warning, "Rail too full";
-    /// Two footprints on one rail overlap.
-    RailOverlap = "rail-overlap", Warning, "Devices overlap on a rail";
-    /// A trunking run's estimated fill is over its limit.
-    TrunkingFill = "trunking-fill", Warning, "Trunking fill over its limit (estimated)";
-    /// A wire beside a trunking run has a cross-section with no outer diameter in the standard.
-    TrunkingFillNoData = "trunking-fill-no-data", Info, "Trunking fill not known: type outer diameters in Standards \u{25b8} Panel";
-    /// A footprint, run or cut-out not wholly on its face.
-    OffFace = "off-face", Warning, "Off the plate or door";
-    /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
-    FootprintOverlap = "footprint-overlap", Warning, "Footprints overlap";
-    /// A footprint whose device has another location than its enclosure.
-    FootprintLocation = "footprint-location", Warning, "Placed in another location's panel";
-    /// A placed device with no size: drawn at the placeholder size.
-    NoSize = "no-size", Info, "Placed device with no size";
-    /// Devices of an enclosure's location still to place (one row per enclosure).
-    NotInPanel = "not-in-panel", Info, "Devices not in the panel yet";
-    /// An enclosure's faces do not fit the sheet at its page's scale.
-    PanelTooBig = "panel-too-big", Warning, "Panel does not fit the sheet at its scale";
-    /// An enclosure's mounting plate is wider or taller than the enclosure itself.
-    PlateTooBig = "plate-too-big", Warning, "Mounting plate bigger than its enclosure";
-    /// A dimension whose anchor is gone.
-    DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
-    /// A busbar with an end device not on its rail: it draws nothing and counts 0 on the BOM.
-    BusbarOffRail = "busbar-off-rail", Warning, "Busbar not drawn: a device left its rail";
-    /// A panel item's note that a page showing the item has no room for (one row per page).
-    PanelNoteNotShown = "panel-note-not-shown", Warning, "Panel note does not fit its page";
-    /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
-    /// the BOM.
-    LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
-    /// A source running more than its capacity.
-    PowerOver = "power-over", Error, "Supply runs over its capacity";
-    /// A source running above the warn level of its capacity.
-    PowerAboveWarn = "power-above-warn", Warning, "Supply above its warn level";
-    /// A source's peak past its peak limit.
-    PowerPeakOver = "power-peak-over", Warning, "Supply peak over its limit";
-    /// A load fed by more than one source.
-    PowerTwoSources = "power-two-sources", Warning, "Load fed by two sources";
-    /// A source with loads and no rated current.
-    PowerNoCapacity = "power-no-capacity", Info, "Supply with loads but no rated current";
-    /// Loads under sources with no current, power or supply current (one count row).
-    PowerNoLoadData = "power-no-load-data", Info, "Loads with no current data", count;
-    /// A motor with power and no rated current.
-    PowerMotorNoCurrent = "power-motor-no-current", Info, "Motor with no rated current";
-    /// A potential that sources feed with no supply typed.
-    PowerNoSupply = "power-no-supply", Info, "Potential with no supply typed";
-    /// A potential's loose nets reach no source.
-    PowerPotentialUnfed = "power-potential-unfed", Info, "Potential nets reach no supply";
-    /// A power or heat value out of range in a file made elsewhere: it is not used.
-    PowerValueIgnored = "power-value-ignored", Info, "Power value out of range, not used";
-    /// Sources that feed each other in a loop: the looping draw is left out.
-    PowerLoop = "power-loop", Warning, "Supplies feed each other in a loop";
-    /// A source's trace stopped at its bound.
-    PowerTraceBounded = "power-trace-bounded", Info, "Supply trace stopped at its bound";
-    /// A power supply or transformer with no connection point given a role.
-    PowerNoSupplySide = "power-no-supply-side", Info, "Power supply with no supply side";
-    /// A potential's Fed by names a device no longer in the project.
-    PowerFedByMissing = "power-fed-by-missing", Warning, "Potential fed by a device that is gone";
-    /// An enclosure making more heat than it can lose at its limit.
-    HeatOver = "heat-over", Error, "Enclosure makes more heat than it can lose";
-    /// An enclosure above the warn level of what it can lose.
-    HeatAboveWarn = "heat-above-warn", Warning, "Enclosure heat above its warn level";
-    /// A heated enclosure whose heaters give less than it needs.
-    HeatHeaterShort = "heat-heater-short", Warning, "Enclosure heater too small";
-    /// An enclosure whose inside limit is not above its ambient.
-    HeatLimitBelowAmbient = "heat-limit-below-ambient", Error, "Enclosure limit not above its ambient";
-    /// An enclosure with heat conditions and no heat transfer chosen.
-    HeatNoTransfer = "heat-no-transfer", Info, "Enclosure with no heat transfer chosen";
-    /// An enclosure's devices with no dissipation typed (one row per enclosure).
-    HeatNoLoss = "heat-no-loss", Info, "Devices with no dissipation typed";
-    /// A drawing from 3D whose map was built from another export of its enclosure.
-    UnderlayOutOfDate = "underlay-out-of-date", Warning, "Drawing from 3D out of date";
-    /// A drawing from 3D whose map names a device the project lacks (one row each).
-    UnderlayUnknownDevice = "underlay-unknown-device", Info, "Drawing from 3D names a device not in the project";
-}
-
-impl Kind {
-    /// The kind a JSON name gives.
-    pub fn parse(text: &str) -> Option<Kind> {
-        Kind::ALL.into_iter().find(|k| k.name() == text.trim())
-    }
-}
+pub use ecad_model::objects::checks::{About, CheckGroup, CheckKind as Kind, Finding, Severity};
 
 /// What a row points at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -585,8 +155,6 @@ pub enum Fix {
     /// **Place mates**: Place ▸ Connector on this connector, pin by pin, on the side
     /// the lone pins lack.
     PlaceMates(DeviceId, crate::symbols::Side),
-    /// **Ignore** this warning on this connector (`setprop ignore.<kind> yes`).
-    IgnoreConnector(DeviceId, Kind),
     /// **Use A-0110 for all**: the most common article number of the part of line
     /// `n` of the device, or of the item (`article`).
     UseArticle(crate::reports::Owner, u8),
@@ -671,6 +239,34 @@ impl Check {
             Kind::CableNotDrawn | Kind::NotInPanel => Severity::Warning,
             _ => self.severity(),
         }
+    }
+
+    /// What makes it the same row after an edit: its check, the objects it is about by their ids, and the facts it
+    /// reports (`docs/design/checks.md`). Names, places and page numbers are no part of it.
+    pub fn finding(&self) -> Finding {
+        let (mut about, mut facts) = (Vec::new(), Vec::new());
+        about.extend(match self.object {
+            Object::Wire(x) => Some(About::Wire(x)),
+            Object::Route(x) => Some(About::Route(x)),
+            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
+            Object::Device(x) => Some(About::Device(x)),
+            Object::Aid(x) => Some(About::Aid(x)),
+            Object::Reference(x) => Some(About::Symbol(x)),
+            Object::Cable(x) => Some(About::Cable(x)),
+            Object::Enclosure(x) => Some(About::Enclosure(x)),
+            Object::PanelItem(x) => Some(About::PanelItem(x)),
+            Object::None => None,
+        });
+        self.said.state(&mut about, &mut facts);
+        // A row about a page and nothing on it.
+        if about.is_empty() {
+            about.extend(self.page.map(About::Page));
+        }
+        // Nothing to know it by but its words.
+        if about.is_empty() && facts.is_empty() {
+            facts.push(self.which());
+        }
+        Finding::new(self.kind, about, facts)
     }
 
     /// What the row says or names, in English (CSV, the agent, refusals).
@@ -807,6 +403,7 @@ impl Check {
             text: self.what(),
             which: self.which(),
             place: self.locator(doc),
+            finding: self.finding(),
             fix: match self.fix {
                 Some(Fix::Page(f)) => {
                     let (command, params) = f.command();
@@ -847,6 +444,8 @@ pub struct CheckRow {
     /// Where the row is, as references name a place (`3-D-5`).
     #[serde(rename = "where")]
     pub place: String,
+    /// What makes it the same row after an edit: what `ignorecheck` takes.
+    pub finding: Finding,
     /// The command a page type or folder start fix runs.
     pub fix: Option<RowFix>,
 }
@@ -1274,7 +873,7 @@ impl Scope {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } => {}
+            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {}
         }
     }
 
@@ -1368,19 +967,55 @@ impl Scope {
 
 /// `rows` in book order.
 pub fn sort(doc: &Document, mut rows: Vec<Check>) -> Vec<Check> {
-    let order: HashMap<PageId, usize> = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
+    let order = book_order(doc);
     rows.sort_by_key(|c| c.order_key(&order));
     rows
 }
 
-/// Every check of the project with the report models already kept, measuring text with `m`
+/// Each page's place in the book ([`Check::order_key`]).
+pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
+    doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect()
+}
+
+/// Every open row of the project with the report models already kept, in book order, measuring text with `m`
 /// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass CADCraft's fonts).
 pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {
+    listed(doc, tol, reports, m, registry).open
+}
+
+/// The rows of a document: the open ones and the ignored ones, each in book order.
+#[derive(Debug, Clone, Default)]
+pub struct Listed {
+    pub open: Vec<Check>,
+    pub ignored: Vec<choice::IgnoredRow>,
+}
+
+impl Listed {
+    /// Each list in book order.
+    pub fn sort(&mut self, doc: &Document) {
+        let order = book_order(doc);
+        self.open.sort_by_key(|c| c.order_key(&order));
+        self.ignored.sort_by_key(|r| r.check.order_key(&order));
+    }
+
+    /// What the open rows do not say of `doc`: how many rows are ignored, and which checks are off.
+    pub fn left_out(&self, doc: &Document) -> ChecksLeftOut {
+        ChecksLeftOut { ignored: u32::try_from(self.ignored.len()).unwrap_or(u32::MAX), off: choice::off(doc) }
+    }
+}
+
+/// As [`all_measured`], with the ignored rows.
+pub fn listed(
+    doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
+) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree).rows().cloned().collect();
-    rows.extend(reports.checks());
-    sort(doc, rows)
+    let kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
+    out.open.extend(reports.checks());
+    out.ignored.extend(reports.ignored_checks());
+    out.sort(doc);
+    out
 }

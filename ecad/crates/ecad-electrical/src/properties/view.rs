@@ -181,7 +181,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
             }
         }
         // Styles and the standard show in the property views of the project.
-        Effect::Version { .. } | Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } => {
+        Effect::Version { .. } | Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {
             out.insert(ObjectRef::Project);
         }
         // A project symbol's new or removed version changes whether the
@@ -246,6 +246,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<ObjectRef>)
         | Effect::Style { .. }
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
+        | Effect::CheckChoice
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

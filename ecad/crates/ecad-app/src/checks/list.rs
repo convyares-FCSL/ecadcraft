@@ -25,16 +25,28 @@ pub(crate) const MESSAGE: ColumnId = ColumnId(1);
 pub const OBJECT: ColumnId = ColumnId(2);
 pub const PAGE: ColumnId = ColumnId(3);
 pub const FIX: ColumnId = ColumnId(4);
+/// Ignore, or Put back on an ignored row.
+pub const IGNORE: ColumnId = ColumnId(5);
+/// Why a row is ignored, in the place of the fixes while the ignored rows show.
+pub const REASON: ColumnId = ColumnId(6);
+/// The chip that shows the ignored rows ([`TableSource::apart`]).
+pub const IGNORED_CHIP: usize = 3;
 
-/// The columns.
-pub fn columns() -> Vec<Column> {
-    vec![
+/// The columns: of the open rows, or of the ignored ones.
+pub fn columns(ignored: bool) -> Vec<Column> {
+    let last = if ignored {
+        [Column::read(REASON.0, en!("checks.list.reason"), Width::Initial(260.0)), Column::read(IGNORE.0, "", Width::Initial(84.0))]
+    } else {
+        [Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right), Column::read(IGNORE.0, "", Width::Initial(84.0))]
+    };
+    let mut cols = vec![
         Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).groupable(),
         Column::read(MESSAGE.0, en!("checks.list.message"), Width::Remainder).groupable(),
         Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)).groupable(),
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(96.0)).groupable(),
-        Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right),
-    ]
+    ];
+    cols.extend(last);
+    cols
 }
 
 /// Whether a check's row shows a count rather than a place (`12 wires`): the kind's `count` flag in
@@ -88,7 +100,6 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::ConnectorNextPin(_) => crate::text::label(cp::MOVE_NEXT_FREE),
             Fix::SetPins(..) => crate::text::label(cp::SET_PINS),
             Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),
-            Fix::IgnoreConnector(..) => crate::text::label(cp::IGNORE),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
             // Named above.
             Fix::PartTwice(..) => crate::text::label(cp::REMOVE_REPEAT),
@@ -129,7 +140,7 @@ pub struct ChecksSource {
 
 impl Default for ChecksSource {
     fn default() -> Self {
-        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), fixes: true }
+        Self { cols: columns(false), keys: Vec::new(), rows: HashMap::new(), fixes: true }
     }
 }
 
@@ -137,6 +148,7 @@ fn identity(r: &Row) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     format!("{:?}|{:?}|{:?}|{:?}|{}|{:?}", r.check.kind, r.check.page, r.check.at, r.check.object, r.check.which(), r.check.fix).hash(&mut h);
     r.locator.hash(&mut h);
+    r.ignored.hash(&mut h);
     h.finish()
 }
 
@@ -144,6 +156,14 @@ impl ChecksSource {
     /// The row of `key`.
     pub fn row(&self, key: CheckKey) -> Option<&Row> {
         self.rows.get(&key)
+    }
+
+    /// Show the columns of the ignored rows, or of the open ones. Returns whether they changed.
+    pub fn show_ignored(&mut self, on: bool) -> bool {
+        let cols = columns(on);
+        let changed = cols != self.cols;
+        self.cols = cols;
+        changed
     }
 
     /// Replace the rows with `rows` (in book order). Returns what the table must do: the keys that
@@ -205,6 +225,10 @@ impl TableSource for ChecksSource {
             OBJECT if count => Cell::Empty,
             OBJECT => Cell::read(crate::checks::which(&r.check)),
             PAGE => Cell::Read { text: r.locator.clone(), go: r.check.page.is_some() },
+            REASON => Cell::read(r.ignored.clone().unwrap_or_default()),
+            IGNORE if !self.fixes => Cell::Empty,
+            IGNORE if r.ignored.is_some() => Cell::Buttons(vec![crate::text::label(cp::PUT_BACK).to_string()]),
+            IGNORE => Cell::Buttons(vec![crate::text::label(cp::IGNORE).to_string()]),
             FIX => match r.check.fix.filter(|_| self.fixes) {
                 Some(f) => Cell::Buttons(fix_names(f)),
                 None => Cell::Empty,
@@ -219,12 +243,19 @@ impl TableSource for ChecksSource {
 
     fn chips(&self) -> &[&'static str] {
         // Names the table translates where it draws them.
-        const CHIPS: &[&str] = &["Errors", "Warnings", "Notes"];
+        const CHIPS: &[&str] = &["Errors", "Warnings", "Notes", "Ignored"];
         CHIPS
     }
 
     fn chip(&self, key: CheckKey, chip: usize) -> bool {
+        if chip == IGNORED_CHIP {
+            return self.rows.get(&key).is_some_and(|r| r.ignored.is_some());
+        }
         let want = [Severity::Error, Severity::Warning, Severity::Info].get(chip).copied();
         self.rows.get(&key).is_some_and(|r| Some(r.check.severity()) == want)
+    }
+
+    fn apart(&self) -> Option<usize> {
+        Some(IGNORED_CHIP)
     }
 }

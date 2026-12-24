@@ -1196,6 +1196,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("fieldrules", "None yet: a read; commands and agents list the field rules"),
     ("fieldrule", "None yet: commands and agents set a field's rule"),
     ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
+    ("checkrules", "a read; Settings \u{25b8} Checks lists the checks"),
+    ("checkrule", "Settings \u{25b8} Checks: a check's switch and Reset"),
+    ("ignorecheck", "the Checks screen: Ignore and Put back on a row, and Ctrl+I"),
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),

@@ -601,6 +601,9 @@ pub struct ProjectSettings {
     /// The project's required-field rules and display names, the model's strict record; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: m::objects::fields::FieldRules,
+    /// The checks the project switches on or off, by name; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checks: m::objects::checks::CheckSwitches,
 }
 
 /// Where contact mirror tables go by default.
@@ -1068,6 +1071,19 @@ pub enum Op {
         before: Option<m::objects::fields::FieldRule>,
         after: Option<m::objects::fields::FieldRule>,
     },
+    /// One level's switch of a check (`null`: the level below decides).
+    SetCheckSwitch {
+        at: m::objects::fields::RuleLevel,
+        check: m::objects::checks::CheckKind,
+        before: Option<bool>,
+        after: Option<bool>,
+    },
+    /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
+    SetIgnore {
+        finding: m::objects::checks::Finding,
+        before: Option<m::objects::checks::Ignore>,
+        after: Option<m::objects::checks::Ignore>,
+    },
     /// The project's own data, the model's strict record.
     ModifyProject {
         before: m::Project,
@@ -1492,6 +1508,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             power: s.power.clone(),
             strips: s.strips.clone(),
             fields: s.fields.clone(),
+            checks: s.checks.clone(),
         }
     }
 }
@@ -1557,6 +1574,8 @@ impl From<&m::Op> for Op {
                 Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
             }
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
+            m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
+            m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
             m::Op::CreateAid { id, aid } => Op::CreateAid { id: *id, aid: aid.clone() },
@@ -1827,6 +1846,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             power: s.power,
             strips: s.strips,
             fields: s.fields,
+            checks: s.checks,
         }
     }
 }
@@ -1886,6 +1906,8 @@ impl TryFrom<Op> for m::Op {
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
             Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
+            Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
+            Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },
             Op::CreateAid { id, aid } => m::Op::CreateAid { id, aid },

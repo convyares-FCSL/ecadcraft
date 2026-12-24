@@ -3,6 +3,7 @@
 mod aids_loose_parts;
 mod cable_records;
 mod canonical;
+mod check_choices;
 mod chunk_key;
 mod field_rules;
 mod laws;

@@ -453,12 +453,15 @@ pub struct Standard {
     /// The company's required-field rules and display names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: crate::objects::fields::FieldRules,
+    /// The checks the company switches on or off.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checks: crate::objects::checks::CheckSwitches,
 }
 
 impl Standard {
-    /// A standard with `header`, no values, no styles and no field rules.
+    /// A standard with `header`, no values, no styles, no field rules and no check switches.
     pub fn new(header: StandardHeader) -> Self {
-        Standard { header, values: Properties::new(), styles: StyleCatalogues::new(), fields: BTreeMap::new() }
+        Standard { header, values: Properties::new(), styles: StyleCatalogues::new(), fields: BTreeMap::new(), checks: BTreeMap::new() }
     }
 }
 

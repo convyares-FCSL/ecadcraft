@@ -165,6 +165,42 @@ fn prerelease_groups_the_check_and_records_nothing() {
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
 }
 
+/// A release says what its checks left out, and keeps it on the revision, in the manifest and in `checks.csv`.
+#[test]
+fn a_release_says_how_many_rows_are_ignored_and_which_checks_are_off() {
+    let mut f = fixture("left-out");
+    let rows = f.h.run("checks", json!({"kinds": ["orphan-reference"]})).unwrap();
+    f.h.run("ignorecheck", json!({"finding": rows["checks"][0]["finding"], "reason": "Continues in the next book"})).unwrap();
+    f.h.run("checkrule", json!({"check": "loose-wire", "on": "no"})).unwrap();
+    let pre = f.h.run("prerelease", json!({})).unwrap();
+    assert_eq!((&pre["ignored"], &pre["checks_off"]), (&json!(1), &json!(["loose-wire"])), "{pre}");
+    let v = f.h.run("release", json!({})).unwrap();
+    let said = v["message"].as_str().unwrap();
+    assert!(said.contains("1 row ignored") && said.contains("1 check off: Loose wire"), "{said}");
+    let out = folder(&f, "B");
+    let m = manifest(&out);
+    assert_eq!((&m["checks"]["ignored"], &m["checks"]["off"]), (&json!(1), &json!(["loose-wire"])));
+    let csv = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
+    let line = |word: &str| csv.lines().find(|l| l.contains(word)).unwrap_or_else(|| panic!("{word}: {csv}")).to_string();
+    assert!(line("-C01 /?").contains("Continues in the next book"), "{csv}");
+    assert!(line("Loose wire").contains("off"), "{csv}");
+    let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
+    let left = row.left_out.expect("on the revision");
+    assert_eq!((left.ignored, left.off.iter().map(|k| k.name()).collect::<Vec<_>>()), (1, vec!["loose-wire"]));
+}
+
+/// Released beside a folder that is there already, the revision names the folder it was written to.
+#[test]
+fn keep_both_records_the_folder_written() {
+    let mut f = fixture("keep-both-record");
+    f.h.run("release", json!({"rev": "A"})).unwrap();
+    std::fs::rename(folder(&f, "A"), folder(&f, "B")).unwrap();
+    let v = f.h.run("release", json!({"existing": "keep-both"})).unwrap();
+    let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
+    let recorded = row.released.unwrap();
+    assert!(v["folder"].as_str().unwrap().ends_with(&recorded), "{recorded}: {v}");
+}
+
 /// Releasing writes the folder from the state as issued, issues with the revision's `released`
 /// folder, saves, and the manifest's hashes match the files.
 #[test]
@@ -224,7 +260,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     let pdf = std::fs::read(out.join("D-1001 Rev B.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     let checks = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
-    assert!(checks.starts_with("\u{feff}Severity,Group,Kind,Where,What,Accepted\r\n"), "{checks}");
+    assert!(checks.starts_with("\u{feff}Severity,Group,Kind,Where,What,Accepted,Ignored,Reason\r\n"), "{checks}");
     assert!(checks.contains("warning,Orphans,Cable reference with no other end,"), "{checks}");
     assert!(checks.contains("-C01 /?"), "{checks}");
     // What was printed is the state as issued: its title block and revision list read Rev B.
@@ -262,7 +298,7 @@ fn errors_need_release_anyway() {
     let out = folder(&f, "B");
     assert_eq!(manifest(&out)["checks"]["accepted_errors"], true);
     let checks = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
-    assert!(checks.contains("error,Errors,Net joins two potentials,") && checks.contains(",yes\r\n"), "{checks}");
+    assert!(checks.contains("error,Errors,Net joins two potentials,") && checks.contains(",yes,,\r\n"), "{checks}");
 }
 
 /// Provisional items refuse a release without a choice, with both ways forward;

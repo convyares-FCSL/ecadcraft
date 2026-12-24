@@ -25,7 +25,7 @@ use ecad_model::geometry::units::number_text;
 use ecad_model::objects::panel::{Anchor, Face, PanelItemKind, Scale};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PageId, PanelItemId, Word};
 
-use crate::checks::{Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
+use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
 use crate::panel::geometry::{Rect, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
@@ -55,16 +55,16 @@ impl RunName {
     /// `Rail 2`, `Trunking 1`, as a sentence of its own.
     pub fn sentence(self) -> Sentence {
         match self {
-            RunName::Rail(n) => Sentence::new("Rail {n}").with("n", n),
-            RunName::Trunking(n) => Sentence::new("Trunking {n}").with("n", n),
+            RunName::Rail(n) => Sentence::new("Rail {n}").with("n", Fill::own(n.to_string())),
+            RunName::Trunking(n) => Sentence::new("Trunking {n}").with("n", Fill::own(n.to_string())),
         }
     }
 
     /// `rail 2`, `trunking 1`: in the middle of a sentence.
     pub fn lower(self) -> Sentence {
         match self {
-            RunName::Rail(n) => Sentence::new("rail {n}").with("n", n),
-            RunName::Trunking(n) => Sentence::new("trunking {n}").with("n", n),
+            RunName::Rail(n) => Sentence::new("rail {n}").with("n", Fill::own(n.to_string())),
+            RunName::Trunking(n) => Sentence::new("trunking {n}").with("n", Fill::own(n.to_string())),
         }
     }
 }
@@ -142,6 +142,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Settings { .. }
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
+        | Effect::CheckChoice
         | Effect::Style { .. }
         | Effect::LoosePart { .. } => true,
         Effect::Layer { .. }
@@ -198,7 +199,9 @@ fn underlay_rows(doc: &Document, out: &mut Vec<Check>) {
             let cp = u.enclosure.and_then(|e| doc.enclosures().get(&e)).map_or_else(String::new, |e| code(doc, e));
             out.push(row(
                 Kind::UnderlayOutOfDate,
-                Sentence::new("{code}'s drawing from 3D: {status}; export again").with("code", cp).with("status", s.sentence(map.made_by.as_ref())),
+                Sentence::new("{code}'s drawing from 3D: {status}; export again")
+                    .with("code", Fill::own(cp))
+                    .with("status", s.sentence(map.made_by.as_ref())),
             ));
         }
         for (_, tag) in unknown_devices(doc, map) {
@@ -219,13 +222,13 @@ fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
         let cp = code(doc, enc);
         let page = page_of(doc, *e);
         if let Some(pn) = low(enc.part.part_number()) {
-            drawn.push((pn, Object::Enclosure(*e), Sentence::new("{code}'s enclosure").with("code", cp.clone()), page));
+            drawn.push((pn, Object::Enclosure(*e), Sentence::new("{code}'s enclosure").with("code", Fill::own(cp.clone())), page));
         }
         let names = run_names(doc, *e);
         for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == *e) {
             let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.part_number())) else { continue };
             let name = names.iter().find(|(i, _)| i == id).map_or_else(|| Sentence::new("a run"), |(_, n)| n.lower());
-            drawn.push((pn, Object::PanelItem(*id), Sentence::new("{run} on {code}").with("run", name).with("code", cp.clone()), page));
+            drawn.push((pn, Object::PanelItem(*id), Sentence::new("{run} on {code}").with("run", name).with("code", Fill::own(cp.clone())), page));
         }
     }
     if drawn.is_empty() {
@@ -272,7 +275,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
             Kind::PanelTooBig,
             None,
             Object::Enclosure(e),
-            said.with("code", cp.clone()).with("sheet", sheet.summary()).with("scale", l.scale.word()),
+            said.with("code", Fill::own(cp.clone())).with("sheet", sheet.summary()).with("scale", l.scale.word()),
         );
     }
     // Accepted as typed (a check never refuses), and said here.
@@ -280,7 +283,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
     if plate.width.0 > size.width.0 + 1e-6 || plate.height.0 > size.height.0 + 1e-6 {
         let mm = |v: f64| number_text(v, "");
         let said = Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is bigger than the enclosure {ew} \u{d7} {eh}")
-            .with("code", cp.clone())
+            .with("code", Fill::own(cp.clone()))
             .with("pw", mm(plate.width.0))
             .with("ph", mm(plate.height.0))
             .with("ew", mm(size.width.0))
@@ -299,7 +302,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 Sentence::new("{what} is on {face}, which {code} no longer has")
                     .with("what", name(*id))
                     .with("face", face_word(it.face))
-                    .with("code", cp.clone()),
+                    .with("code", Fill::own(cp.clone())),
             );
             continue;
         };
@@ -332,7 +335,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 Object::PanelItem(*id),
                 Sentence::new("{run} on {code}: {used} of {length} used")
                     .with("run", name(*id))
-                    .with("code", cp.clone())
+                    .with("code", Fill::own(cp.clone()))
                     .with("used", number_text(u.used.round(), ""))
                     .with("length", number_text(u.length, "mm")),
             );
@@ -341,7 +344,9 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
             && [a, b].into_iter().any(|x| !anchor_exists(doc, x))
         {
             let said = match page {
-                Some(p) => Sentence::new("A dimension on page {page} lost its end").with("page", crate::references::cables::page_number(doc, p)),
+                Some(p) => {
+                    Sentence::new("A dimension on page {page} lost its end").with("page", Fill::own(crate::references::cables::page_number(doc, p)))
+                }
                 None => Sentence::new("A dimension lost its end"),
             };
             row(Kind::DimensionOrphan, None, Object::PanelItem(*id), said);
@@ -351,7 +356,9 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         {
             let off = [*from, *to].into_iter().find(|d| crate::panel::footprint_of(doc, *d).is_none_or(|f| f.place.rail != Some(*rail)));
             let tag = off.map_or_else(String::new, |d| tag_words(doc, d));
-            let said = Sentence::new("A busbar on {code} is not drawn: {tag} is not on its rail").with("code", cp.clone()).with("tag", tag);
+            let said = Sentence::new("A busbar on {code} is not drawn: {tag} is not on its rail")
+                .with("code", Fill::own(cp.clone()))
+                .with("tag", Fill::names(off.map(About::Device), tag));
             row(Kind::BusbarOffRail, None, Object::PanelItem(*id), said);
         }
     }
@@ -367,7 +374,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 Object::PanelItem(f.run),
                 Sentence::new("{run} on {location}: no outer diameter for {sizes} mm\u{b2}")
                     .with("run", name(f.run))
-                    .with("location", cp.clone())
+                    .with("location", Fill::own(cp.clone()))
                     .with("sizes", sizes.join(", ")),
             );
         } else if f.is_over()
@@ -384,7 +391,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 Kind::TrunkingFill,
                 r,
                 Object::PanelItem(f.run),
-                said.with("run", name(f.run)).with("code", cp.clone()).with("p", p).with("limit", number_text(f.limit, "")),
+                said.with("run", name(f.run)).with("code", Fill::own(cp.clone())).with("p", p).with("limit", number_text(f.limit, "")),
             );
         }
     }
@@ -401,7 +408,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                     here,
                     Object::Device(f.device),
                     Sentence::new("{tag} is off {face} by {past}")
-                        .with("tag", tag.clone())
+                        .with("tag", Fill::own(tag.clone()))
                         .with("face", face_word(f.place.face))
                         .with("past", number_text(past, "mm")),
                 );
@@ -412,9 +419,9 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 None,
                 Object::Device(f.device),
                 Sentence::new("{tag} is on {face}, which {code} no longer has")
-                    .with("tag", tag.clone())
+                    .with("tag", Fill::own(tag.clone()))
                     .with("face", face_word(f.place.face))
-                    .with("code", cp.clone()),
+                    .with("code", Fill::own(cp.clone())),
             );
         }
         let size = footprint_size(doc, f.device);
@@ -424,7 +431,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                 here,
                 Object::Device(f.device),
                 Sentence::new("{tag} has no size; drawn {w} \u{d7} {h}")
-                    .with("tag", tag.clone())
+                    .with("tag", Fill::own(tag.clone()))
                     .with("w", Fill::number(size.size.width.0))
                     .with("h", Fill::number(size.size.height.0)),
             );
@@ -432,15 +439,16 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         if doc.devices().contains_key(&f.device) && crate::locations::location_id(doc, f.device) != Some(enc.location) {
             let other = crate::locations::location_id(doc, f.device)
                 .and_then(|l| doc.project().location(l))
-                .map_or(Fill::Word("no location"), |l| Fill::Text(l.code.to_string()));
+                .map_or(Fill::own(Fill::Word("no location")), |l| Fill::own(l.code.to_string()));
             row(
                 Kind::FootprintLocation,
                 here,
                 Object::Device(f.device),
                 Sentence::new("{tag} is in {other} but placed on {code}'s panel")
-                    .with("tag", tag.clone())
+                    .with("tag", Fill::own(tag.clone()))
                     .with("other", other)
-                    .with("code", cp.clone()),
+                    .with("code", Fill::own(cp.clone()))
+                    .also(Fill::names(crate::locations::location_id(doc, f.device).map(About::Location), "")),
             );
         }
         for (g, s) in placed.iter().skip(i + 1) {
@@ -453,13 +461,19 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                     Kind::RailOverlap,
                     here,
                     Object::Device(f.device),
-                    Sentence::new("{tag} and {other} overlap on {run}").with("tag", tag.clone()).with("other", other).with("run", lower(a)),
+                    Sentence::new("{tag} and {other} overlap on {run}")
+                        .with("tag", Fill::own(tag.clone()))
+                        .with("other", Fill::name(About::Device(g.device), other))
+                        .with("run", lower(a))
+                        .also(Fill::name(About::PanelItem(a), "")),
                 ),
                 _ => row(
                     Kind::FootprintOverlap,
                     here,
                     Object::Device(f.device),
-                    Sentence::new("{tag} overlaps {other}").with("tag", tag.clone()).with("other", other),
+                    Sentence::new("{tag} overlaps {other}")
+                        .with("tag", Fill::own(tag.clone()))
+                        .with("other", Fill::name(About::Device(g.device), other)),
                 ),
             }
         }
@@ -473,7 +487,10 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                     Kind::FootprintOverlap,
                     here,
                     Object::Device(f.device),
-                    Sentence::new("{tag} overlaps {run}").with("tag", tag.clone()).with("run", lower(*id)),
+                    Sentence::new("{tag} overlaps {run}")
+                        .with("tag", Fill::own(tag.clone()))
+                        .with("run", lower(*id))
+                        .also(Fill::name(About::PanelItem(*id), "")),
                 );
             }
         }
@@ -486,7 +503,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         } else {
             Sentence::new("{code}: {n} devices not in panel yet").with("n", left)
         };
-        row(Kind::NotInPanel, None, Object::Enclosure(e), said.with("code", cp.clone()));
+        row(Kind::NotInPanel, None, Object::Enclosure(e), said.with("code", Fill::own(cp.clone())));
     }
     for c in out.iter_mut().skip(first) {
         c.fix = fix_of(doc, c, page, enc, &suggested).map(Fix::Panel);
@@ -576,7 +593,7 @@ fn note_rows(doc: &Document, look: &dyn ecad_model::look::Look, out: &mut Vec<Ch
             object: Object::PanelItem(item),
             said: Sentence::new("The note of the {item} on {code} does not fit this page; shorten it or the notes above it")
                 .with("item", name)
-                .with("code", cp),
+                .with("code", Fill::own(cp)),
             fix: None,
         });
     }

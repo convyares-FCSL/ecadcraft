@@ -291,6 +291,7 @@ impl Named {
             | Effect::Style { .. }
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
+            | Effect::CheckChoice
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

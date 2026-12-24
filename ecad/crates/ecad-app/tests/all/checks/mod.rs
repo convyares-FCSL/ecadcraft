@@ -1,3 +1,4 @@
+pub(crate) mod ignored;
 pub(crate) mod joined;
 pub(crate) mod miswired;
 pub(crate) mod on_the_demo;

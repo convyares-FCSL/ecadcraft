@@ -273,10 +273,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | CHK-7 | A check for one connector pin drawn on two pages with different wires | Not built | Use |
-| CHK-8 | Every check can be turned off in Settings ▸ Checks, for the company or the project, and every row in Checks has **Ignore**, with a reason if wanted. An ignored row leaves the counters and does not stop a release; it stays listed under **Ignored**, where it can be put back, and it comes back by itself when what it was about changes | The Checks screen can hide a kind from its own list; one row cannot be ignored, and a release has errors accepted all at once. Agreed: the ignored rows and the switches are kept in the file, made with the other file changes | Owner |
 | CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 | CHK-10 | Checks say Note, not Info, and their words match the settled names | Info, note and old names | Review |
 | CHK-11 | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | A note: Mixed potentials in one net | Use |
+| CHK-12 | The Release button's error and warning counts are those of the Checks screen | They leave out the PLC rows and the arrows' rows, until a check is off or a row ignored; the Checks screen and the release itself have them | Review |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -652,7 +652,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | WIR-16 | A continuation-arrow report, and an arrow that shows direction | Not built | Owner |
-| WIR-44 | On **Wiring ▸ Potentials**: a **Check** tick per potential, on unless cleared, leaves that potential out of the checks on supplies and joins (its short circuits, voltage and volt drop), and the table shows which are left out; made with CHK-8. And a split-phase supply (120/240 V 60 Hz, Japan's 100/200 V, the 110 V site supply of 55-0-55 V) typed, read and among the usual ones, so a load between its two lines has a volt drop. And whether a potential follows the incoming supply is kept as such, not read from its voltage being the same | The incoming supply is picked over the table and the mains potentials follow it. No way to leave a potential out. A single-phase supply holds its line-to-neutral voltage only. A voltage typed the same as the incoming supply follows it. All need a new field in the file: the tick on a potential, and the voltage between two lines on a single-phase supply (`line_to_line`, left out when not typed) | Owner |
+| WIR-44 | On **Wiring ▸ Potentials**: a **Check** tick per potential, on unless cleared, leaves that potential out of the checks on supplies and joins (its short circuits, voltage and volt drop), and the table shows which are left out. And a split-phase supply (120/240 V 60 Hz, Japan's 100/200 V, the 110 V site supply of 55-0-55 V) typed, read and among the usual ones, so a load between its two lines has a volt drop. And whether a potential follows the incoming supply is kept as such, not read from its voltage being the same | The incoming supply is picked over the table and the mains potentials follow it. No way to leave a potential out. A single-phase supply holds its line-to-neutral voltage only. A voltage typed the same as the incoming supply follows it. All need a new field in the file: the tick on a potential, and the voltage between two lines on a single-phase supply (`line_to_line`, left out when not typed) | Owner |
 
 **Reports and issue**
 

@@ -48,8 +48,16 @@ pub(crate) const SET_CORES: &str = "Set cores\u{2026}";
 pub(crate) const SET_PINS: &str = "Set pins";
 /// `connector-lone-pin`'s fix.
 pub(crate) const PLACE_MATES: &str = "Place mates";
-/// `connector-family` / `connector-size`'s fix.
-pub(crate) const IGNORE: &str = "Ignore";
+/// Every row's button (and Ctrl+I): the row leaves the counts and the release.
+pub const IGNORE: &str = "Ignore";
+/// An ignored row's button (and Ctrl+I).
+pub const PUT_BACK: &str = "Put back";
+/// The reason's field, while a row is being ignored.
+pub const REASON: &str = "ecad.checks.ignore.reason";
+/// The button that ignores the row with the reason typed.
+pub const IGNORE_IT: &str = "ecad.checks.ignore.go";
+/// The key that ignores the picked row, or puts it back.
+pub const IGNORE_KEY: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::I);
 pub(crate) const NEXT_FREE_CORE: &str = "Next free core";
 /// Fix buttons for terminal strip accessory and jumper bar checks, two per row.
 pub(crate) const MOVE_TO_END: &str = "Move to end";
@@ -103,6 +111,17 @@ pub struct Row {
     pub check: Check,
     /// `/2.1`.
     pub locator: String,
+    /// It is ignored, and why (empty: no reason given).
+    pub ignored: Option<String>,
+}
+
+/// A row being ignored: the reason is asked over the table.
+#[derive(Debug, Clone, PartialEq)]
+struct Asking {
+    row: Row,
+    reason: String,
+    /// The field takes the keyboard on its first frame.
+    focus: bool,
 }
 
 /// The accessible label of a row: `Warning: Open end, /3.2, -W01 3`.
@@ -125,6 +144,16 @@ pub fn row_label(r: &Row) -> String {
         parts.push(which);
     }
     format!("{sev}: {}", parts.join(", "))
+}
+
+/// The reason field's width.
+const REASON_WIDTH: f32 = 320.0;
+
+/// `ignorecheck` of row `r`.
+fn run_ignore(r: &Row, reason: Option<String>, back: bool) -> Option<Action> {
+    use ecad_electrical::checks::commands::{Ignorecheck, IgnorecheckParams};
+    let p = IgnorecheckParams { finding: r.check.finding(), reason, back: back.then_some(true) };
+    ecad_engine::commands::line::<Ignorecheck>(&p).ok().map(Action::RunLine)
 }
 
 /// The tab's state.
@@ -156,6 +185,7 @@ pub struct ChecksPanel {
     pub table: ecad_widgets::table::Table<crate::checks::list::CheckKey>,
     /// What the last copy did to the table (tests).
     pub last_change: Option<ecad_widgets::table::Changed<crate::checks::list::CheckKey>>,
+    asking: Option<Asking>,
 }
 
 impl Default for ChecksPanel {
@@ -176,12 +206,13 @@ impl Default for ChecksPanel {
             source: Default::default(),
             table,
             last_change: None,
+            asking: None,
         }
     }
 }
 
 impl ChecksPanel {
-    /// The rows shown now.
+    /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
@@ -224,11 +255,16 @@ impl ChecksPanel {
         let Some(list) = p.kept_checks() else { return };
         let mut all: Vec<Check> = list.rows().cloned().collect();
         all.extend(p.kept_reports().map(|o| o.checks()).unwrap_or_default());
-        let rows: Vec<Row> = ecad_electrical::checks::sort(doc, all)
-            .into_iter()
-            .filter(|c| !hidden.contains(&c.kind))
-            .map(|c| Row { locator: c.locator(doc), check: c })
-            .collect();
+        let row = |check: Check, ignored: Option<String>| Row { locator: check.locator(doc), check, ignored };
+        let rows: Vec<Row> =
+            ecad_electrical::checks::sort(doc, all).into_iter().filter(|c| !hidden.contains(&c.kind)).map(|c| row(c, None)).collect();
+        // The ignored rows go to the table alone: no counter or card reads them.
+        let mut ignored: Vec<_> = list.ignored().collect();
+        ignored.extend(p.kept_reports().map(|o| o.ignored_checks()).unwrap_or_default());
+        let order = ecad_electrical::checks::book_order(doc);
+        ignored.sort_by_key(|r| r.check.order_key(&order));
+        let mut listed = rows.clone();
+        listed.extend(ignored.into_iter().filter(|r| !hidden.contains(&r.check.kind)).map(|r| row(r.check, Some(r.reason.unwrap_or_default()))));
         self.counts = (
             rows.iter().filter(|r| r.check.severity() == Severity::Error).count(),
             rows.iter().filter(|r| r.check.severity() == Severity::Warning).count(),
@@ -236,7 +272,7 @@ impl ChecksPanel {
         // The update map: a new project or Show filter rebuilds; otherwise only the rows that
         // appeared or went are patched.
         let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == hidden && *l == language);
-        let changed = self.source.set(&rows);
+        let changed = self.source.set(&listed);
         let changed = if same_view { changed } else { ecad_widgets::table::Changed::All };
         self.table.update(&self.source, changed.clone());
         self.last_change = Some(changed);
@@ -248,10 +284,50 @@ impl ChecksPanel {
         self.copies += 1;
     }
 
-    /// The go-to of row `i`.
-    fn goto(&self, i: usize) -> Option<Action> {
-        let r = self.rows.get(i)?;
-        Some(Action::GotoCheck(Box::new(r.check.clone())))
+    /// Ask the reason to ignore row `r`, or put it back: what its button and Ctrl+I do.
+    fn ignore(&mut self, r: Row) -> Option<Action> {
+        if r.ignored.is_none() {
+            self.asking = Some(Asking { row: r, reason: String::new(), focus: true });
+            return None;
+        }
+        run_ignore(&r, None, true)
+    }
+
+    /// The line over the table that asks why a row is ignored; Enter or Ignore ignores it, Esc or Cancel does not.
+    fn ask(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        let mut asking = self.asking.take()?;
+        let (mut go, mut close) = (false, false);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tr!("checks.panel.ignore_this", row = crate::checks::line(&asking.row.check))).strong());
+            let r = ecad_widgets::control::TextEntry::new(&mut asking.reason, tr!("checks.list.reason"))
+                .placeholder(tr!("checks.panel.reason_if_wanted"))
+                .char_limit(ecad_model::objects::checks::MAX_REASON)
+                .author_id(REASON)
+                .width(REASON_WIDTH)
+                .show(ui);
+            if asking.focus {
+                r.request_focus();
+                asking.focus = false;
+            }
+            let (enter, esc) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+            go = r.lost_focus() && enter;
+            close = esc;
+            let b = ui.add(ecad_widgets::prim::Button::new(crate::text::label(IGNORE)).kind(ecad_widgets::prim::Kind::Primary).small());
+            ecad_widgets::prim::author_id(&b, IGNORE_IT);
+            go |= b.clicked();
+            close |= ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
+        });
+        if go || close {
+            // The keyboard goes back to the rows.
+            ui.memory_mut(|m| m.request_focus(self.table.id()));
+        }
+        if go {
+            return run_ignore(&asking.row, Some(asking.reason.trim().to_string()).filter(|r| !r.is_empty()), false);
+        }
+        if !close {
+            self.asking = Some(asking);
+        }
+        None
     }
 
     /// Button `k` of row `r`'s fix `f`, as an action.
@@ -304,7 +380,6 @@ impl ChecksPanel {
                 | Fix::Plc(..)
                 | Fix::ConnectorNextPin(_)
                 | Fix::SetPins(..)
-                | Fix::IgnoreConnector(..)
                 | Fix::AccessoryOrphan(..)
                 | Fix::JumperBarAcrossPartition(..)
                 | Fix::JumperBarOrphan(..)
@@ -331,6 +406,13 @@ impl ChecksPanel {
             (Fix::OpenPowerStandards, _) => Action::OpenStandards(ecad_model::StyleCatalogue::HeatTransfer),
             (Fix::OpenPotentials, _) => Action::OpenPotentials,
         })
+    }
+
+    /// Show row `key` on its page, and mark it picked.
+    fn goto(&mut self, key: crate::checks::list::CheckKey) -> Option<Action> {
+        let r = self.source.row(key)?;
+        self.selected = self.rows.iter().position(|x| x == r);
+        Some(Action::GotoCheck(Box::new(r.check.clone())))
     }
 
     /// The tab's contents: the Show filter and counts, then the table. Returns the actions asked
@@ -366,23 +448,36 @@ impl ChecksPanel {
             self.source.fixes = fixes;
             self.table.update(&self.source, ecad_widgets::table::Changed::All);
         }
+        out.extend(self.ask(ui));
+        // Ctrl+I on the picked row, while the table has the keyboard.
+        let id = self.table.id();
+        if fixes
+            && ui.memory(|m| m.has_focus(id))
+            && ui.input_mut(|i| i.consume_shortcut(&IGNORE_KEY))
+            && let Some(r) = self.table.selection.cursor().and_then(|k| self.source.row(k)).cloned()
+        {
+            out.extend(self.ignore(r));
+        }
+        if self.source.show_ignored(self.table.view.chip_on(crate::checks::list::IGNORED_CHIP)) {
+            self.table.update(&self.source, ecad_widgets::table::Changed::All);
+        }
         let events = self.table.show(ui, &self.source);
         self.rows_drawn = self.table.rows_drawn;
-        let index = |k: crate::checks::list::CheckKey| self.source.row(k).and_then(|r| self.rows.iter().position(|x| x == r));
         for e in events {
             match e {
                 // One row clicked (or reached with the arrows): show it.
                 TableEvent::Selected(keys) if keys.len() == 1 => {
-                    if let Some(i) = keys.first().and_then(|k| index(*k)) {
-                        self.selected = Some(i);
+                    if let Some(k) = keys.first() {
                         self.armed = true;
-                        out.extend(self.goto(i));
+                        out.extend(self.goto(*k));
                     }
                 }
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {
-                    if let Some(i) = index(key) {
-                        self.selected = Some(i);
-                        out.extend(self.goto(i));
+                    out.extend(self.goto(key));
+                }
+                TableEvent::Button { key, col: crate::checks::list::IGNORE, .. } => {
+                    if let Some(r) = self.source.row(key).cloned() {
+                        out.extend(self.ignore(r));
                     }
                 }
                 TableEvent::Button { key, index: k, .. } => {

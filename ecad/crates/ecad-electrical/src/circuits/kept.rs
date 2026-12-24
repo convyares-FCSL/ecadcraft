@@ -125,7 +125,7 @@ impl Touch {
                     }
                 }
             }
-            Effect::FieldRule { .. } => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.table = true;

@@ -522,7 +522,7 @@ impl Request for Renumberwires {
 
 // ---------------------------------------------------------------- checks
 
-/// The Checks rows, a page at a time. Read only.
+/// The Checks rows, a page at a time, the rows a person ignored, and the checks that are off. Read only.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ChecksParams {
@@ -540,15 +540,30 @@ pub struct ChecksParams {
 /// One page of the Checks rows.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct ChecksReply {
-    /// The rows, in book order.
+    /// The open rows, in book order.
     pub checks: Vec<CheckRow>,
-    /// How many rows there are in all.
+    /// How many open rows there are in all.
     pub total: usize,
+    /// The rows a person ignored, with why, on the first page only: they are in no count and hold no release.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<IgnoredCheck>,
+    /// The checks turned off (`checkrules`), so nothing says whether they would find anything.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<String>,
     /// The `after` of the next page (absent: this is the last).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<usize>,
 }
 impl Reply for ChecksReply {}
+
+/// An ignored row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct IgnoredCheck {
+    #[serde(flatten)]
+    pub row: CheckRow,
+    /// Why it is ignored, when a reason was given.
+    pub reason: Option<String>,
+}
 
 /// `checks`: the Checks rows.
 pub enum Checks {}
@@ -799,12 +814,14 @@ impl Generic for Checks {
         let after = p.after.unwrap_or(0);
         // The project's kept report models (built on first use, then kept from each change).
         let reports = cx.derived.reports(cx.doc);
-        let rows: Vec<_> = crate::checks::all_measured(cx.doc, cx.tolerance, reports, cx.look, cx.registry)
-            .into_iter()
-            .filter(|c| kinds.as_ref().is_none_or(|k| k.contains(&c.kind)))
-            .collect();
+        let asked = |k: crate::checks::Kind| kinds.as_ref().is_none_or(|kinds| kinds.contains(&k));
+        let all = crate::checks::listed(cx.doc, cx.tolerance, reports, cx.look, cx.registry);
+        let rows: Vec<_> = all.open.into_iter().filter(|c| asked(c.kind)).collect();
+        let ignored = all.ignored.into_iter().filter(|r| after == 0 && asked(r.check.kind));
+        let ignored = ignored.take(crate::checks::MAX_LIMIT).map(|r| IgnoredCheck { row: r.check.row(cx.doc), reason: r.reason }).collect();
+        let off = crate::checks::choice::off(cx.doc).into_iter().filter(|k| asked(*k)).map(|k| k.name().to_string()).collect();
         let checks = rows.iter().skip(after).take(limit).map(|c| c.row(cx.doc)).collect();
         let next = (rows.len() > after + limit).then_some(after + limit);
-        Ok(Outcome::answer(ChecksReply { checks, total: rows.len(), next }))
+        Ok(Outcome::answer(ChecksReply { checks, total: rows.len(), ignored, off, next }))
     }
 }

@@ -65,6 +65,10 @@ pub struct PrereleaseReply {
     pub warnings: usize,
     /// How many notes.
     pub info: usize,
+    /// How many rows are ignored: they are in no group and hold nothing (`checks` lists them).
+    pub ignored: u32,
+    /// The checks that are off (`checkrules`): the release says nothing of them.
+    pub checks_off: Vec<String>,
     /// How many provisional tags and wire numbers.
     pub provisional: usize,
     /// The folder the release writes, as shown.

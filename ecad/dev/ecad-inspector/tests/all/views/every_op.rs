@@ -353,6 +353,18 @@ EOF
                 name: Some(ecad_model::objects::fields::FieldName::new("Article No").unwrap()),
             }),
         },
+        // A check turned off, and a row ignored with its reason.
+        Op::SetCheckSwitch {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            check: ecad_model::objects::checks::CheckKind::OpenEnd,
+            before: None,
+            after: Some(false),
+        },
+        Op::SetIgnore {
+            finding: ecad_model::objects::checks::Finding::new(ecad_model::objects::checks::CheckKind::Unnumbered, [], ["12".to_string()]),
+            before: None,
+            after: Some(ecad_model::objects::checks::Ignore { reason: Some("Numbered on site".parse().unwrap()) }),
+        },
         // The project's lists changed.
         Op::ModifyProject {
             before: lists.clone(),
@@ -425,6 +437,7 @@ fn every_op_kind_renders_raw_and_readable() {
     assert_eq!(rows.len() as u64, ledger.head(), "one row per transaction");
     let mut readable_ops = BTreeSet::new();
     let mut field_rule_seen = false;
+    let mut choices_seen = BTreeSet::new();
     for r in &rows {
         let key = r["key"].as_str().unwrap();
         let readable = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
@@ -441,6 +454,19 @@ fn every_op_kind_renders_raw_and_readable() {
         let hex = raw["hex"].as_str().unwrap();
         assert_eq!(raw["form"], "raw");
         assert!(!hex.is_empty() && hex.len() == 2 * raw["size"].as_u64().unwrap() as usize && raw["truncated"] == false, "{key}: {raw:#}");
+        for o in record["ops"].as_array().into_iter().flatten() {
+            // Readable names the check, and says off, or ignored and why; Raw is the same record's bytes.
+            let said = match o["op"].as_str() {
+                Some("SetCheckSwitch") => o["check"] == "open-end" && o["at"] == "project" && (o["after"] == false || o["before"] == false),
+                Some("SetIgnore") => {
+                    let reason = |side: &str| o[side]["reason"] == "Numbered on site";
+                    o["finding"]["check"] == "unnumbered" && o["finding"]["facts"][0] == "12" && (reason("after") || reason("before"))
+                }
+                _ => continue,
+            };
+            assert!(said, "{key}: {o:#}");
+            choices_seen.insert(o["op"].as_str().unwrap().to_string());
+        }
         if let Some(rule) = record["ops"].as_array().into_iter().flatten().find(|o| o["op"] == "SetFieldRule") {
             // Readable names the field, the level, and what the rule sets.
             field_rule_seen = true;
@@ -453,6 +479,7 @@ fn every_op_kind_renders_raw_and_readable() {
             );
         }
     }
+    assert_eq!(choices_seen.len(), 2, "the switch and the ignored row are in the table");
     assert!(field_rule_seen, "the field rule's transaction is in the table");
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");

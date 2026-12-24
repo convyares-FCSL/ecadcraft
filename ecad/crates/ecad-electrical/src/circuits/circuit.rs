@@ -590,7 +590,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         if is_cable { inp.method.map(|m| m.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::METHOD)) } else { "B1" };
     let cores = super::supply::of_nets(doc, super::supply::nets_of(doc, s));
     if is_cable && !cores.mixed.is_empty() {
-        issues.push(Issue::SupplyMixed(super::supply::mixed_words(&cores.mixed)));
+        issues.push(Issue::SupplyMixed(cores.mixed.clone()));
     }
     let loaded = super::supply::loaded(doc, s, &inp, &cores, &ctx.loads.power.0);
     let grouping_factor = |data: Option<&Dataset>, issues: &mut Vec<Issue>, factors: &mut Vec<Factor>| -> Option<f64> {
@@ -819,7 +819,7 @@ fn currents(doc: &Document, power: &NetLoads, s: RatedSubject, load: Option<Load
     let known = load.map(|l| l.amps);
     let mut out: Vec<(f64, RestsOn)> = known.map(|a| (a, RestsOn::KnownLoads)).into_iter().collect();
     // Not a limit on the load: a device that is no protection, one of two with no rating, or one the known loads pass.
-    let limits = !issues.iter().any(|i| matches!(i, Issue::NamedDevice(_) | Issue::DeviceUnread(..)));
+    let limits = !issues.iter().any(|i| matches!(i, Issue::NamedDevice(..) | Issue::DeviceUnread(..)));
     if let (RatedSubject::Cable(_), Some(d)) = (s, device)
         && let Some(a) = d.amps.filter(|a| limits && known.is_none_or(|k| k <= *a))
     {

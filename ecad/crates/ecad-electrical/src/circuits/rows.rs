@@ -3,7 +3,7 @@
 use super::kept::*;
 use super::*;
 
-use crate::checks::{Check, Fix, Kind as CheckKind, Object, Sentence};
+use crate::checks::{About, Check, Fix, Kind as CheckKind, Object, Sentence};
 
 /// Whether `k` is one of the rated kinds.
 pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
@@ -71,7 +71,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     Sentence::new("{who} carries {iz} A; {device} is {amps} A")
                         .with("who", who.clone())
                         .with("iz", fmt_amps(iz, Some(a)))
-                        .with("device", d.tag.clone())
+                        .with("device", Fill::name(About::Device(d.component), d.tag.clone()))
                         .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     fix,
                 );
@@ -92,7 +92,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     Sentence::new("{who} load {load} A is above {device}'s {amps} A")
                         .with("who", who.clone())
                         .with("load", crate::devices::ratings::dataset::fmt_num(l.amps))
-                        .with("device", d.tag.clone())
+                        .with("device", Fill::name(About::Device(d.component), d.tag.clone()))
                         .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     show,
                 );
@@ -140,8 +140,8 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     None => Sentence::new("{who} is fed by {a} and {b}"),
                 }
                 .with("who", who.clone())
-                .with("a", a.clone())
-                .with("b", b.clone());
+                .with("a", Fill::name(About::Device(a.0), a.1.clone()))
+                .with("b", Fill::name(About::Device(b.0), b.1.clone()));
                 row(CheckKind::RatingTwoDevices, said, None);
             }
             // The bound, said in words.
@@ -152,11 +152,11 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     .with("nets", trace::MAX_TRACE_NETS),
                 show,
             ),
-            Issue::NamedDevice(t) => row(
+            Issue::NamedDevice(c, t) => row(
                 CheckKind::RatingNamedDevice,
                 Sentence::new("{who} is protected by {device} by hand; {device} is not a protective device")
                     .with("who", who.clone())
-                    .with("device", t.clone()),
+                    .with("device", Fill::name(About::Device(*c), t.clone())),
                 None,
             ),
             Issue::NoTableChosen => {
@@ -181,7 +181,14 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
             }
             Issue::SupplyMixed(what) => row(
                 CheckKind::RatingSupplyMixed,
-                Sentence::new("{who}'s cores carry {what}").with("who", who.clone()).with("what", what.clone()),
+                Sentence::new("{who}'s cores carry {what}")
+                    .with("who", who.clone())
+                    .with(
+                        "what",
+                        crate::checks::nets::potentials_fill(doc, &what.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())
+                            .shown(super::supply::mixed_words(what)),
+                    )
+                    .also(what.iter().map(|(_, s)| s.to_string()).collect::<Vec<_>>().join(", ")),
                 None,
             ),
             Issue::SupplyNoVoltage(names, supply) => row(
@@ -192,7 +199,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     None => Sentence::new("{who} is on {names} with a neutral; type its line-to-neutral voltage for a volt drop"),
                 }
                 .with("who", who.clone())
-                .with("names", names.clone()),
+                .with("names", crate::checks::nets::potentials_fill(doc, &names.split(", ").map(str::to_string).collect::<Vec<_>>())),
                 Some(Fix::OpenPotentials),
             ),
             _ => {}
@@ -304,8 +311,9 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         };
         row(CheckKind::RatingNoCurrent, said, None);
     }
-    let wires = t.no_drop.iter().map(|(why, n)| (no_drop_said(*why), *n));
-    let cables = t.cables_no_drop.iter().map(|(why, n)| (cables_no_drop_said(*why), *n));
+    // Each reason is a row of its own, told apart by its word.
+    let wires = t.no_drop.iter().map(|(why, n)| (no_drop_said(*why).map(|(s, f)| (s.also("wires").also(why.word()), f)), *n));
+    let cables = t.cables_no_drop.iter().map(|(why, n)| (cables_no_drop_said(*why).map(|(s, f)| (s.also("cables").also(why.word()), f)), *n));
     for (said, n) in wires.chain(cables).filter(|(_, n)| *n > 0) {
         if let Some((said, fix)) = said {
             row(CheckKind::VoltdropMissing, said.with("n", n), Some(fix));
@@ -325,7 +333,7 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             } else {
                 Sentence::new("{tag}'s rating '{text}' has no rated current").with("text", text)
             }
-            .with("tag", tag),
+            .with("tag", Fill::own(tag)),
             fix: None,
         });
     }
@@ -342,7 +350,8 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             said: if loc.is_empty() {
                 Sentence::new("A location box has panel temperature '{value}', which ECAD does not read (\u{2212}40 to 90 \u{b0}C)")
             } else {
-                Sentence::new("{box} has panel temperature '{value}', which ECAD does not read (\u{2212}40 to 90 \u{b0}C)").with("box", loc)
+                Sentence::new("{box} has panel temperature '{value}', which ECAD does not read (\u{2212}40 to 90 \u{b0}C)")
+                    .with("box", Fill::own(loc))
             }
             .with("value", v),
             fix: None,

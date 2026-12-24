@@ -56,6 +56,9 @@ pub struct Document {
     /// The typed links between devices.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
+    /// The ignored findings of Checks.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::checks::as_list")]
+    pub(crate) ignored: crate::objects::checks::Ignored,
     pub(crate) definitions: BTreeMap<DefinitionId, Definition>,
     pub(crate) settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -114,6 +117,8 @@ pub(super) struct DocumentData {
     underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
+    #[serde(default, with = "crate::objects::checks::as_list")]
+    ignored: crate::objects::checks::Ignored,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
     #[serde(with = "crate::document::rev::as_points")]
@@ -151,6 +156,7 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -178,6 +184,7 @@ impl From<DocumentData> for Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -215,6 +222,7 @@ impl PartialEq for Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -243,6 +251,7 @@ impl PartialEq for Document {
             && *panel_items == other.panel_items
             && *underlays == other.underlays
             && *device_links == other.device_links
+            && *ignored == other.ignored
             && *definitions == other.definitions
             && *settings == other.settings
             && *versions == other.versions
@@ -282,6 +291,8 @@ pub struct DocumentParts {
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The typed links between devices.
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
+    /// The ignored findings of Checks.
+    pub ignored: crate::objects::checks::Ignored,
     pub definitions: BTreeMap<DefinitionId, Definition>,
     pub settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -327,6 +338,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -354,6 +366,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -390,6 +403,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -419,6 +433,7 @@ impl Document {
             panel_items,
             underlays,
             device_links,
+            ignored,
             definitions,
             settings,
             versions,
@@ -536,6 +551,11 @@ impl Document {
     /// The underlay on page `page`, if it has one.
     pub fn underlay_on(&self, page: crate::naming::id::PageId) -> Option<(crate::naming::id::UnderlayId, &crate::objects::underlay::Underlay)> {
         self.underlays.iter().find(|(_, u)| u.page == page).map(|(id, u)| (*id, u))
+    }
+
+    /// The ignored findings of Checks.
+    pub fn ignored(&self) -> &crate::objects::checks::Ignored {
+        &self.ignored
     }
 
     /// The `device_links` of the document.

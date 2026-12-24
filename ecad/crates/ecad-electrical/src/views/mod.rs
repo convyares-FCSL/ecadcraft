@@ -146,10 +146,15 @@ impl Detached {
         self.reports.model()
     }
 
-    /// Every check of that state `doc`, worked out from scratch with tolerance `tol`, the report
+    /// Every open row of that state `doc`, worked out from scratch with tolerance `tol`, the report
     /// models' rows included, in book order.
     pub fn checks(&self, doc: &Document, tol: f64) -> Vec<crate::checks::Check> {
-        crate::checks::all_measured(doc, tol, self.reports(), &*self.inputs.look, self.inputs.registry)
+        self.listed_checks(doc, tol).open
+    }
+
+    /// As [`Detached::checks`], with the ignored rows.
+    pub fn listed_checks(&self, doc: &Document, tol: f64) -> crate::checks::Listed {
+        crate::checks::listed(doc, tol, self.reports(), &*self.inputs.look, self.inputs.registry)
     }
 }
 

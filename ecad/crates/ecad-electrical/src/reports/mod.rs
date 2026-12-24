@@ -859,7 +859,7 @@ impl Scope {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
             // Other style records and the standard header change no report row.
-            Effect::Standard { .. } | Effect::FieldRule { .. } => self.rules = true,
+            Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => self.rules = true,
             Effect::Style { .. } => {}
             Effect::ConnectionPoint { id, before, after } => {
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
@@ -1292,13 +1292,6 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {
             vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
-        }
-        Fix::IgnoreConnector(c, k) => {
-            vec![(
-                "Ignore".to_string(),
-                "setprop",
-                json!({"device": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
-            )]
         }
         _ => Vec::new(),
     }

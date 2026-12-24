@@ -450,6 +450,13 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             before: None,
             after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
         },
+        Op::SetCheckSwitch {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            check: ecad_model::objects::checks::CheckKind::OpenEnd,
+            before: None,
+            after: Some(false),
+        },
+        Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
         Op::ModifyProject { before: b.project_v.clone(), after: lists(b) },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
@@ -476,6 +483,12 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::DeleteUnderlay { id: b.underlay, underlay: Box::new(b.underlay_v.clone()) },
         Op::DeletePanelItem { id: b.rail, item: b.rail_v.clone() },
     ]
+}
+
+/// A finding about device `d`.
+fn finding(d: ecad_model::DeviceId) -> ecad_model::objects::checks::Finding {
+    use ecad_model::objects::checks::{About, CheckKind, Finding};
+    Finding::new(CheckKind::LoadShorted, [About::Device(d)], ["A1".to_string()])
 }
 
 /// The base project with one location more.
@@ -586,6 +599,20 @@ fn failing(b: &mut Base) -> Vec<Op> {
             before: None,
             after: Some(ecad_model::objects::fields::FieldRule { required: None, name: None }),
         },
+        // A company switch with no standard; a switch not as recorded; an ignore that is not held.
+        Op::SetCheckSwitch {
+            at: ecad_model::objects::fields::RuleLevel::Standard,
+            check: ecad_model::objects::checks::CheckKind::OpenEnd,
+            before: None,
+            after: Some(false),
+        },
+        Op::SetCheckSwitch {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            check: ecad_model::objects::checks::CheckKind::OpenEnd,
+            before: Some(true),
+            after: None,
+        },
+        Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
         Op::ModifyProject { before: lists(b), after: ecad_model::Project::default() },
         // The same link again; a link that is not there.
         Op::AddDeviceLink { id: b.ids.fresh(), link: b.link_v },

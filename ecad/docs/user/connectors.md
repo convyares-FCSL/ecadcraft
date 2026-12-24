@@ -74,8 +74,8 @@ A connector that belongs to a device (a sensor's own plug) is that device's [sub
 | Connector pins without a mate | A pin is drawn on one half only |
 | Connector pin beyond its pin count | A pin number is past the connector's pin count |
 
-The family and size rows can be ignored per connector (`setprop` key `ignore.connector-family` or
-`ignore.connector-size`).
+A family or size row that is meant (an adapter between them) can be ignored like any other
+([Checks](checks.md#ignoring-a-row)).
 
 ## Command window
 

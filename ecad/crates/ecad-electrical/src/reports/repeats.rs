@@ -10,7 +10,7 @@ use ecad_model::{Device, DeviceId, Document};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::checks::Sentence;
+use crate::checks::{Fill, Sentence};
 use crate::error::CmdError;
 use crate::reports::bom::{MAX_QTY_MILLI, Qty};
 use crate::symbols::Side;
@@ -45,7 +45,7 @@ impl Repeat {
             (Ok(_), Some(q)) => Sentence::new("{tag} lists {pn} on {n} lines: keep one line with Qty {qty}").with("qty", q.to_string()),
             (Ok(_), None) => Sentence::new("{tag} lists {pn} on {n} lines, together more than one line holds"),
         };
-        s.with("tag", tag.to_string()).with("pn", pn.to_string()).with("n", n)
+        s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n)
     }
 }
 
@@ -67,7 +67,7 @@ impl Differ {
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
             Differ::Pack(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different pack sizes ({values})"), v),
         };
-        s.with("tag", tag.to_string()).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
+        s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
     }
 }
 
