@@ -2,7 +2,7 @@
 //!
 //! Which fonts a machine has and how wide a text is drawn are the drawing engine's knowledge. It
 //! reaches this module through one trait, [`TextMetrics`]: is a font found, and how wide is a text
-//! in it. ecad-engine implements it over CADCraft's fonts. [`FontLook`] answers the rules'
+//! in it. ecad-engine implements it over the canvas's fonts. [`FontLook`] answers the rules'
 //! [`ecad_model::look::Look`] with it.
 //!
 //! This module looks nothing up itself and makes no OS call.

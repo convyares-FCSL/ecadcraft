@@ -109,7 +109,7 @@ fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
     // Erasing a frame line alone is refused with its words; nothing recorded.
     let head = h.head();
     let line = ents.iter().find(|e| matches!(e.kind, EntityKind::Line(_))).unwrap().handle;
-    // CADCraft leaves objects on a locked layer out of ERASE; were one changed anyway, the
+    // The canvas leaves objects on a locked layer out of ERASE; were one changed anyway, the
     // translation refuses it with its words.
     match h.run("erase", json!({"handles": [line.hex()]})) {
         Ok(v) => assert_eq!(v["erased"], 0, "{v}"),

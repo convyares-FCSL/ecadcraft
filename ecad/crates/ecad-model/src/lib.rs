@@ -18,8 +18,8 @@
 //! - [`palette`]: the canvas palette: sheet colours, markers, wire colours and dashes, line weights, the sheet font.
 //! - `error`: the crate's error type ([`ModelError`], [`ParseError`]).
 //!
-//! This crate contains **no** drawing engine, UI, file encoding or I/O, and depends on no CADCraft crate, so an
-//! upstream CADCraft change cannot alter the document, its history or replay.
+//! This crate contains **no** drawing engine, UI, file encoding or I/O, and does not know the canvas, so a
+//! change of the canvas cannot alter the document, its history or replay.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod connectivity;

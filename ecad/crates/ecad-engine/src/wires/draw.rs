@@ -1,6 +1,6 @@
 //! The engine half of [`crate::wires`]: wire routes in their colours, line types and dashes,
 //! conductor labels as text entities in the page's text styles, the label layout measured with
-//! CADCraft's fonts, and the quiet ends of the cables drawn on a page.
+//! the canvas's fonts, and the quiet ends of the cables drawn on a page.
 
 use ecad_canvas::doc::{Common, Entity, EntityKind, HAlign, Handle, Text, VAlign};
 use ecad_canvas::geom::Vec3;
@@ -11,7 +11,7 @@ use {ecad_electrical::wires::DASH_LAYER, ecad_electrical::wires::LABEL_LAYER, ec
 
 /// [`labels_on_page`] without the routes whose items are `hidden` (a cable drawn as a fan: its
 /// members' routes and their labels are not shown), measured with
-/// CADCraft's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `draws`: the project's
+/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `draws`: the project's
 /// wire categories, read once for the page.
 pub fn labels_on_page_with(
     doc: &Document, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, draws: &ecad_electrical::styles::wire::WireDraws,

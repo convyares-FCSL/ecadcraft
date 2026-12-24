@@ -165,10 +165,6 @@ impl Session {
     }
 
     /// The settings, with the snap and grid steps of the drawing in front.
-    pub fn layout_space(&self) -> crate::own::doc::Space {
-        crate::own::doc::Space::Model
-    }
-
     pub fn drafting_settings(&self) -> Settings {
         let mut settings = self.settings.clone();
         if let Ok(d) = self.doc() {

@@ -7,3 +7,5 @@ crates/ecad-file/tests/golden/*.ecad -text
 *.md   text eol=lf
 *.toml text eol=lf
 *.json text eol=lf
+# What the canvas did, as its tests write it.
+crates/ecad-canvas/tests/recorded/*.txt text eol=lf

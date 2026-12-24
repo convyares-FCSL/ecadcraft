@@ -1,0 +1,137 @@
+> pasteclip
+  answer: {error "command `pasteclip` is not available right now: the clipboard is empty"}
+> copyclip
+  said: Command: COPYCLIP
+  prompt: "Select objects:"
+> :esc
+  said: *Cancel*
+  prompt: null
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> select w 990,-10 1020,20
+  said: Command: SELECT
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: null
+  previous + [688; 689; 690; 691]
+> copyclip
+  said: Command: COPYCLIP
+> :run pasteclip {"at": [2000,0]}
+  answer: {handles ["2B4"; "2B5"; "2B6"; "2B7"]}
+  selection - [688; 689; 690; 691]
+  selection + [692; 693; 694; 695]
+  shapes + [line #692 a 2000,0 b 2010,0; line #693 a 2010,0 b 2010,10; line #694 a 2010,10 b 2000,10; line #695 a 2000,10 b 2000,0]
+  undo + ["Paste"]
+> pasteclip
+  said: Command: PASTECLIP
+  prompt: "Specify insertion point:"
+  band: [line #0 a 0,0 b 10,0; line #0 a 10,0 b 10,10; line #0 a 10,10 b 0,10; line #0 a 0,10 b 0,0]
+> :at 2100,50
+  band: [line #0 a 2100,50 b 2110,50; line #0 a 2110,50 b 2110,60; line #0 a 2110,60 b 2100,60; line #0 a 2100,60 b 2100,50]
+> 2100,0
+  prompt: null
+  selection - [692; 693; 694; 695]
+  selection + [696; 697; 698; 699]
+  band: []
+  last point: 2100,0
+  shapes + [line #696 a 2100,0 b 2110,0; line #697 a 2110,0 b 2110,10; line #698 a 2110,10 b 2100,10; line #699 a 2100,10 b 2100,0]
+  undo, in another order: ["Line"; "Paste"; "Paste"]
+> cutclip
+  said: Command: CUTCLIP
+  selection - [696; 697; 698; 699]
+  shapes - [696; 697; 698; 699]
+  undo + ["Cut"]
+  previous - [688; 689; 690; 691]
+  previous + [696; 697; 698; 699]
+> u
+  said: Command: U
+  said: Cut
+  shapes + [line #696 a 2100,0 b 2110,0; line #697 a 2110,0 b 2110,10; line #698 a 2110,10 b 2100,10; line #699 a 2100,10 b 2100,0]
+  undo - ["Cut"]
+  redo + ["Cut"]
+> copybase
+  said: Command: COPYBASE
+  prompt: "Specify base point:"
+> 1000,0
+  prompt: "Select objects:"
+  last point: 1000,0
+> p
+  said: 4 found, 4 total
+  selection + [696; 697; 698; 699]
+> 
+  prompt: null
+  selection - [696; 697; 698; 699]
+> select l
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [699]
+> 
+  prompt: null
+  previous - [696; 697; 698]
+> :run copybase {"base": [1010,0]}
+  answer: {copied 1}
+> :new
+  selection - [699]
+  view - [429.858587,87.471036; 949.363721]
+  view + [148.5,105; 297]
+  shapes - 414 of them, 414 numbers 119280.253335, words 219B3E71h
+  layers - ["power"; "locked"; "off"; "not printed"; "nowhere"]
+  line types - ["dashes"; "dash dot"; "dots"; "gap first"; "gaps"; "tiny"]
+  styles - ["sans"]
+  blocks - 621 numbers 65716.095189, words 543E470Ah
+  undo - ["Line"; "Paste"; "Paste"]
+  redo - ["Cut"]
+  previous - [699]
+> :run pasteclip {}
+  answer: {handles ["100"]}
+  selection + [256]
+  shapes + [line #256 a 2100,10 b 2100,0]
+  undo + ["Paste"]
+> :run pasteclip {"at": [50,50]}
+  answer: {handles ["101"]}
+  selection - [256]
+  selection + [257]
+  shapes + [line #257 a 1140,60 b 1140,50]
+  undo, in another order: ["Paste"; "Paste"]
+> select all
+  said: Command: SELECT
+  said: 2 found, 2 total
+  prompt: "Select objects:"
+  selection + [256]
+> 
+  prompt: null
+  previous + [256; 257]
+> cutclip
+  said: Command: CUTCLIP
+  selection - [256; 257]
+  shapes - [256; 257]
+  undo + ["Cut"]
+> pasteclip 0,0
+  said: Command: PASTECLIP
+  selection + [258; 259]
+  last point: 0,0
+  shapes + [line #258 a 960,10 b 960,0; line #259 a 0,60 b 0,50]
+  undo, in another order: ["Paste"; "Paste"; "Cut"; "Paste"]
+> copybase 5,5
+  said: Command: COPYBASE
+  last point: 5,5
+  previous - [256; 257]
+  previous + [258; 259]
+> l
+  said: Command: LINE
+  prompt: "Specify first point:"
+> 
+  prompt: null
+> pasteclip 0,0
+  said: Command: PASTECLIP
+  selection - [258; 259]
+  selection + [260; 261]
+  last point: 0,0
+  shapes + [line #260 a 955,5 b 955,-5; line #261 a -5,55 b -5,45]
+  undo, in another order: ["Paste"; "Paste"; "Cut"; "Paste"; "Paste"]

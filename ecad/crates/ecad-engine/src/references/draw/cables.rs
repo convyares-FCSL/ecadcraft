@@ -1,11 +1,11 @@
-//! The engine half of [`crate::references`]: picking a reference end through CADCraft's fonts, and
+//! The engine half of [`crate::references`]: picking a reference end through the canvas's fonts, and
 //! the `cableslash` continue command run against a live [`crate::Project`].
 
 use ecad_model::{CableId, PageId, Pt, RepresentationId};
 
 use crate::styles::draw::LOOK;
 
-/// The cable reference end at `p` on `page` within `radius`, measuring flags with CADCraft's fonts
+/// The cable reference end at `p` on `page` within `radius`, measuring flags with the canvas's fonts
 /// ([`ecad_electrical::references::cables::reference_at_measured`]).
 pub fn reference_at(doc: &ecad_model::Document, page: PageId, p: Pt, radius: f64) -> Option<RepresentationId> {
     ecad_electrical::references::cables::reference_at_measured(doc, page, p, radius, &LOOK)

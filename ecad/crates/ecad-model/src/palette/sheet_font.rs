@@ -1,6 +1,6 @@
 //! The sheet font's two faces: Barlow Semi
 //! Condensed Regular and SemiBold, from `ecad/assets/fonts/` (OFL-1.1, `ATTRIBUTION.md`), embedded
-//! once here so the shell (`ecad-widgets`, egui) and the page (`ecad-engine`, CADCraft's text
+//! once here so the shell (`ecad-widgets`, egui) and the page (`ecad-engine`, the canvas's text
 //! renderer) use the same bytes. Plain data: nothing is read at run time.
 
 /// The family name the page's text styles name.

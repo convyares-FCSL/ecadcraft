@@ -25,7 +25,7 @@ is `ecad-drawing-style`; the rules reach it only through `ecad_model::look::Look
 - `commands/`, `fields.rs`, `error.rs`, `merge.rs`, `views/`: the generic command runner and its JSON input, the grammars of text typed into a field, the crate's errors, merge value rules, and the update pipeline for derived views.
 
 ## Must not depend on
-Core rules: no `cadcraft-*` crate, no UI, no OS access (no files, clock, environment or process:
+Core rules: no canvas, no UI, no OS access (no files, clock, environment or process:
 callers pass the time in) and no font lookup. It uses only `ecad-model`, `ecad-store` and
 `ecad-file` (for `definition_hash`), the Core crates before it. Only `ecad-drawing-style` comes
 after it in Core.

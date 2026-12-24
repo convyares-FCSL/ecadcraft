@@ -203,7 +203,7 @@ pub(crate) fn marker_text_dir(doc: &Document, reference: RepresentationId) -> Op
 /// by Go to Reference and the hover, because a continued end's middle stub
 /// starts exactly on its reference point and would otherwise win the pick.
 ///
-/// `m` measures the flag's text (the C wrapper `reference_at` passes CADCraft's fonts).
+/// `m` measures the flag's text (the C wrapper `reference_at` passes the canvas's fonts).
 pub fn reference_at_measured(doc: &Document, page: PageId, p: Pt, radius: f64, m: &dyn Look) -> Option<RepresentationId> {
     if !(p.is_finite() && radius.is_finite() && radius >= 0.0) {
         return None;

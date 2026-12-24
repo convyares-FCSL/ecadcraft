@@ -1,5 +1,5 @@
 //! Probes of routes: wires point to point on routes, drawing order, the T-join rule, junctions not
-//! stored, and CADCraft edits (erase, undo, save) becoming the right transaction. Driven through
+//! stored, and canvas edits (erase, undo, save) becoming the right transaction. Driven through
 //! the commands' JSON forms.
 
 use std::collections::BTreeSet;
@@ -80,7 +80,7 @@ fn tee_joins_nearer_end_then_far_end_then_nearer_anyway() {
 }
 
 /// A point that leaves is cut out: routes A–X, X–B and B–A (a loop is allowed); erasing both of
-/// X's lines in CADCraft leaves one wire A–B, net_order 1, same net id. One undo puts both back.
+/// X's lines in the canvas leaves one wire A–B, net_order 1, same net id. One undo puts both back.
 #[test]
 fn erasing_a_points_lines_cuts_it_out_and_undo_restores() {
     let mut h = H::new(SEED + 2);

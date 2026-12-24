@@ -2,7 +2,7 @@
 //! on for the next mark until Enter.
 
 use crate::pointer::pick::{can_start, in_range, pt};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::cables::cable_marks::{MarkSymbol, SCREEN_KEYWORD, TWIST_KEYWORD};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
@@ -69,7 +69,6 @@ impl Interactive for CableMark {
         p
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "cablemark", |s| self.step(s, i))
     }
 }

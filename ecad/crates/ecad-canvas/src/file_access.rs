@@ -495,7 +495,7 @@ mod tests {
         assert!(read_only.check(s(base.join("out/new.dxf")), Access::Read).is_err(), "a read root alone grants no read of another folder");
     }
 
-    /// A write to the write root itself would put its `.cadcraft-tmp` file beside the root: refused.
+    /// A write to the write root itself would put its temporary file beside the root: refused.
     #[test]
     fn writing_to_the_write_root_itself_is_refused() {
         let (base, roots) = folders("write-root");

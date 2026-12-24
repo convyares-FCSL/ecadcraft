@@ -1,0 +1,330 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> rotate w 990,-10 1020,20
+  said: Command: ROTATE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+  previous + [688; 689; 690; 691]
+> 1000,0
+  prompt: "Specify rotation angle or [Copy/Reference] <0>:"
+  band: [line #0 a 1000,0 b 990,0; line #0 a 990,0 b 990,-10; line #0 a 990,-10 b 1000,-10; line #0 a 1000,-10 b 1000,0; line #0 a 1000,0 b 0,0]
+  last point: 1000,0
+> :at 1005,5
+  band: [line #0 a 1000,0 b 1007.071068,7.071068; line #0 a 1007.071068,7.071068 b 1000,14.142136; line #0 a 1000,14.142136 b 992.928932,7.071068; line #0 a 992.928932,7.071068 b 1000,0; line #0 a 1000,0 b 1005,5]
+> 30
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #688 a 1000,0 b 1008.660254,5; line #689 a 1008.660254,5 b 1003.660254,13.660254; line #690 a 1003.660254,13.660254 b 995,8.660254; line #691 a 995,8.660254 b 1000,0]
+  undo + ["Rotate"]
+> rotate p
+  said: Command: ROTATE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0
+  prompt: "Specify rotation angle or [Copy/Reference] <30>:"
+  band: [line #0 a 1000,0 b 1002.58819,9.659258; line #0 a 1002.58819,9.659258 b 992.928932,12.247449; line #0 a 992.928932,12.247449 b 990.340742,2.58819; line #0 a 990.340742,2.58819 b 1000,0; line #0 a 1000,0 b 1005,5]
+> 
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #688 a 1000,0 b 1005,8.660254; line #689 a 1005,8.660254 b 996.339746,13.660254; line #690 a 996.339746,13.660254 b 991.339746,5; line #691 a 991.339746,5 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"]
+> rotate p
+  said: Command: ROTATE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 c
+  said: Rotating a copy of the selected objects.
+  prompt: "Specify rotation angle or [Copy/Reference] <30>:"
+  band: [line #0 a 1000,0 b 997.41181,9.659258; line #0 a 997.41181,9.659258 b 987.752551,7.071068; line #0 a 987.752551,7.071068 b 990.340742,-2.58819; line #0 a 990.340742,-2.58819 b 1000,0; line #0 a 1000,0 b 1005,5]
+> nonsense
+  said: Requires an angle or point.
+> 1000,5
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  last point: 1000,5
+  shapes + [line #692 a 1000,0 b 991.339746,5; line #693 a 991.339746,5 b 986.339746,-3.660254; line #694 a 986.339746,-3.660254 b 995,-8.660254; line #695 a 995,-8.660254 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"]
+> rotate p
+  said: Command: ROTATE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 r
+  prompt: "Specify the reference angle <0>:"
+  last point: 1000,0
+> :at 1000,40
+> 0,0 10,10
+  prompt: "Specify the new angle or [Points] <0>:"
+  band: [line #0 a 1000,0 b 997.41181,9.659258; line #0 a 997.41181,9.659258 b 987.752551,7.071068; line #0 a 987.752551,7.071068 b 990.340742,-2.58819; line #0 a 990.340742,-2.58819 b 1000,0; line #0 a 1000,0 b 1000,40]
+  last point: 10,10
+> :at 1000,50
+  band: [line #0 a 1000,0 b 997.41181,9.659258; line #0 a 997.41181,9.659258 b 987.752551,7.071068; line #0 a 987.752551,7.071068 b 990.340742,-2.58819; line #0 a 990.340742,-2.58819 b 1000,0; line #0 a 1000,0 b 1000,50]
+> 90
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #688 a 1000,0 b 997.41181,9.659258; line #689 a 997.41181,9.659258 b 987.752551,7.071068; line #690 a 987.752551,7.071068 b 990.340742,-2.58819; line #691 a 990.340742,-2.58819 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"]
+> rotate p
+  said: Command: ROTATE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 r
+  prompt: "Specify the reference angle <0>:"
+  last point: 1000,0
+> 45 p
+  prompt: "Specify first point:"
+> :at 3,3
+> 0,0
+  prompt: "Specify second point:"
+  band: [line #0 a 1000,0 b 997.41181,9.659258; line #0 a 997.41181,9.659258 b 987.752551,7.071068; line #0 a 987.752551,7.071068 b 990.340742,-2.58819; line #0 a 990.340742,-2.58819 b 1000,0; line #0 a 0,0 b 3,3]
+  last point: 0,0
+> :at 7,1
+  band: [line #0 a 1000,0 b 1003.725003,9.280321; line #0 a 1003.725003,9.280321 b 994.444682,13.005323; line #0 a 994.444682,13.005323 b 990.719679,3.725003; line #0 a 990.719679,3.725003 b 1000,0; line #0 a 0,0 b 7,1]
+> 0,0
+  said: The two points must differ.
+> 5,1
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  last point: 5,1
+  shapes + [line #688 a 1000,0 b 1003.204488,9.472658; line #689 a 1003.204488,9.472658 b 993.731829,12.677146; line #690 a 993.731829,12.677146 b 990.527342,3.204488; line #691 a 990.527342,3.204488 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"]
+> rotate p
+  said: Command: ROTATE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 r
+  prompt: "Specify the reference angle <0>:"
+  last point: 1000,0
+> 
+  prompt: "Specify the new angle or [Points] <0>:"
+  band: [line #0 a 1000,0 b 996.785974,-9.469427; line #0 a 996.785974,-9.469427 b 1006.255401,-12.683452; line #0 a 1006.255401,-12.683452 b 1009.469427,-3.214026; line #0 a 1009.469427,-3.214026 b 1000,0; line #0 a 1000,0 b 7,1]
+> 
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"]
+> scale p
+  said: Command: SCALE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0
+  prompt: "Specify scale factor or [Copy/Reference] <1.0000>:"
+  band: [line #0 a 1000,0 b 4182.058026,9406.354592; line #0 a 4182.058026,9406.354592 b -5224.296566,12588.412618; line #0 a -5224.296566,12588.412618 b -8406.354592,3182.058026; line #0 a -8406.354592,3182.058026 b 1000,0; line #0 a 1000,0 b 7,1]
+> :at 1002,0
+  band: [line #0 a 1000,0 b 1006.408976,18.945317; line #0 a 1006.408976,18.945317 b 987.463659,25.354293; line #0 a 987.463659,25.354293 b 981.054683,6.408976; line #0 a 981.054683,6.408976 b 1000,0; line #0 a 1000,0 b 1002,0]
+> 2
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #688 a 1000,0 b 1006.408976,18.945317; line #689 a 1006.408976,18.945317 b 987.463659,25.354293; line #690 a 987.463659,25.354293 b 981.054683,6.408976; line #691 a 981.054683,6.408976 b 1000,0]
+  undo + ["Scale"]
+> scale p
+  said: Command: SCALE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 -1
+  said: Requires a positive number.
+  prompt: "Specify scale factor or [Copy/Reference] <2.0000>:"
+  band: [line #0 a 1000,0 b 1012.817951,37.890634; line #0 a 1012.817951,37.890634 b 974.927318,50.708585; line #0 a 974.927318,50.708585 b 962.109366,12.817951; line #0 a 962.109366,12.817951 b 1000,0; line #0 a 1000,0 b 1002,0]
+> 0
+  said: Requires a positive number.
+> 
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #688 a 1000,0 b 1012.817951,37.890634; line #689 a 1012.817951,37.890634 b 974.927318,50.708585; line #690 a 974.927318,50.708585 b 962.109366,12.817951; line #691 a 962.109366,12.817951 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Scale"; "Scale"]
+> scale p
+  said: Command: SCALE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 r
+  prompt: "Specify reference length or [Copy] <1>:"
+> 0,0
+  prompt: "Specify second point:"
+  band: [line #0 a 0,0 b 1002,0]
+  last point: 0,0
+> :at 4,4
+  band: [line #0 a 0,0 b 4,4]
+> 10,0
+  prompt: "Specify new length or [Points/Copy]:"
+  band: [line #0 a 1000,0 b 2276.678246,3773.937553; line #0 a 2276.678246,3773.937553 b -1497.259307,5050.615799; line #0 a -1497.259307,5050.615799 b -2773.937553,1276.678246; line #0 a -2773.937553,1276.678246 b 1000,0; line #0 a 1000,0 b 4,4]
+  last point: 10,0
+> :at 1000,20
+  band: [line #0 a 1000,0 b 1025.635903,75.781267; line #0 a 1025.635903,75.781267 b 949.854635,101.41717; line #0 a 949.854635,101.41717 b 924.218733,25.635903; line #0 a 924.218733,25.635903 b 1000,0; line #0 a 1000,0 b 1000,20]
+> c
+  said: Scaling a copy of the selected objects.
+> 20
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #696 a 1000,0 b 1025.635903,75.781267; line #697 a 1025.635903,75.781267 b 949.854635,101.41717; line #698 a 949.854635,101.41717 b 924.218733,25.635903; line #699 a 924.218733,25.635903 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Scale"; "Scale"; "Scale"]
+> scale p
+  said: Command: SCALE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 r
+  prompt: "Specify reference length or [Copy] <1>:"
+  last point: 1000,0
+> 
+  prompt: "Specify new length or [Points/Copy]:"
+  band: [line #0 a 1000,0 b 1256.359026,757.812675; line #0 a 1256.359026,757.812675 b 498.546352,1014.171701; line #0 a 498.546352,1014.171701 b 242.187325,256.359026; line #0 a 242.187325,256.359026 b 1000,0; line #0 a 1000,0 b 1000,20]
+> p
+  prompt: "Specify first point:"
+  band: []
+> 0,0
+  prompt: "Specify second point:"
+  band: [line #0 a 1000,0 b 13820.514643,37898.211096; line #0 a 13820.514643,37898.211096 b -24077.696453,50718.725739; line #0 a -24077.696453,50718.725739 b -36898.211096,12820.514643; line #0 a -36898.211096,12820.514643 b 1000,0; line #0 a 0,0 b 1000,20]
+  last point: 0,0
+> :at 0,3
+  band: [line #0 a 1000,0 b 1038.453854,113.671901; line #0 a 1038.453854,113.671901 b 924.781953,152.125755; line #0 a 924.781953,152.125755 b 886.328099,38.453854; line #0 a 886.328099,38.453854 b 1000,0; line #0 a 0,0 b 0,3]
+> 0,0.5
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  last point: 0,0.5
+  shapes + [line #688 a 1000,0 b 1006.408976,18.945317; line #689 a 1006.408976,18.945317 b 987.463659,25.354293; line #690 a 987.463659,25.354293 b 981.054683,6.408976; line #691 a 981.054683,6.408976 b 1000,0]
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Scale"; "Scale"; "Scale"; "Scale"]
+> scale p
+  said: Command: SCALE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point:"
+> 1000,0 r 2
+  prompt: "Specify new length or [Points/Copy]:"
+  band: [line #0 a 1000,0 b 4204.502247,9472.701059; line #0 a 4204.502247,9472.701059 b -5268.198811,12677.203306; line #0 a -5268.198811,12677.203306 b -8472.701059,3204.502247; line #0 a -8472.701059,3204.502247 b 1000,0; line #0 a 1000,0 b 0,3]
+  last point: 1000,0
+> 
+  prompt: null
+  band: []
+> :run select {"clear": true}
+  answer: {}
+  selection - [688; 689; 690; 691]
+> scale all
+  said: Command: SCALE
+  said: 322 found, 322 total
+  prompt: "Select objects:"
+  selection + 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+> 
+  prompt: "Specify base point:"
+  previous + 318 of them, 318 numbers 90254.936806, words 40B31851h
+> 0,0 2
+  prompt: null
+  selection - 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+  last point: 0,0
+  shapes + 245 of them, 2417 numbers 537677.817712, words 169B4A0Fh
+  undo, in another order: ["Line"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Rotate"; "Scale"; "Scale"; "Scale"; "Scale"; "Scale"]
+> rotate all
+  said: Command: ROTATE
+  said: 322 found, 322 total
+  prompt: "Select objects:"
+  selection + 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+> 
+  prompt: "Specify base point:"
+> 0,0 33
+  prompt: null
+  selection - 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+  shapes + 245 of them, 2418 numbers 495178.993814, words 86BBAED1h
+  undo, in another order: 13 of them, 0 numbers 0, words EED17221h
+> mirror all
+  said: Command: MIRROR
+  said: 322 found, 322 total
+  prompt: "Select objects:"
+  selection + 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+> 
+  prompt: "Specify first point of mirror line:"
+> 0,0
+  prompt: "Specify second point of mirror line:"
+  band: 323 of them, 2365 numbers 113668.76025, words C7F72F1Ah
+> :at 40,60
+  band: 323 of them, 2365 numbers 468423.508758, words C7F72F1Ah
+> 0,0
+  said: Mirror line points must differ.
+> 10,30
+  prompt: "Erase source objects? [Yes/No] <No>:"
+  band: 322 of them, 2360 numbers 323110.16772, words 74F25411h
+  last point: 10,30
+> 
+  prompt: null
+  selection - 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+  band: []
+  shapes + 322 of them, 3104 numbers 515484.635336, words 17E3078Eh
+  undo + ["Mirror"]
+> mirror p
+  said: Command: MIRROR
+  said: 322 found, 322 total
+  prompt: "Select objects:"
+  selection + 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+> 
+  prompt: "Specify first point of mirror line:"
+> 0,0 10,0 y
+  prompt: null
+  selection - 322 of them, 322 numbers 91052.785363, words E7CAA93Dh
+  last point: 10,0
+  shapes + 245 of them, 2418 numbers 71170.514944, words 86BBAED1h
+  undo, in another order: 15 of them, 0 numbers 0, words CE5FB115h
+> :run rotate {"base": [0,0]}
+  answer: {error "invalid parameters for `rotate`: `angle` (number) is required"}
+> selectall
+  said: Command: SELECTALL
+  selection + 530 of them, 530 numbers 160635.402864, words A27C412Dh
+> :run rotate {"base": [0,0], "angle": 10}
+  answer: 530 numbers 81612.231691, words F7E47BC1h
+  shapes + 490 of them, 4836 numbers 485624.546079, words 49C5549Bh
+  undo, in another order: 16 of them, 0 numbers 0, words 6F519A6Bh
+> :run rotate {"base": [0,0], "angle": 10, "copy": true}
+  answer: 530 numbers 97673.642034, words 57500D94h
+  shapes + 530 of them, 4976 numbers 504835.077546, words 6025E64Fh
+  undo, in another order: 17 of them, 0 numbers 0, words 82885041h
+> :run scale {"base": [0,0], "factor": 0.5}
+  answer: 530 numbers 81612.231691, words F7E47BC1h
+  shapes + 490 of them, 4836 numbers 460435.561381, words 49C5549Bh
+  undo, in another order: 18 of them, 0 numbers 0, words 884AB3A4h
+> :run scale {"base": [0,0], "factor": -1}
+  answer: {error "invalid parameters for `scale`: factor must be positive"}
+> :run mirror {"p1": [0,0], "p2": [0,1], "erase": true}
+  answer: 530 numbers 81612.231691, words F7E47BC1h
+  shapes + 490 of them, 4836 numbers 191551.226061, words 49C5549Bh
+  undo, in another order: 19 of them, 0 numbers 0, words AD5A7B9Eh
+> :run mirror {"p1": [0,0], "p2": [0,0]}
+  answer: {error "invalid parameters for `mirror`: mirror line points coincide"}

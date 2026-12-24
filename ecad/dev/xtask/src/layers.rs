@@ -14,19 +14,17 @@ use super::*;
 /// order (below), and is otherwise free, except on Dev crates.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Class {
-    /// What a project is and means, without a screen or a drawing engine: no `cadcraft-*` crate,
-    /// no UI toolkit or UI kit, no Engine, App or Programs crate, and only Core crates before it
+    /// What a project is and means, without a screen or a drawing: no Canvas, no UI toolkit or UI kit, no Engine, App or Programs crate, and only Core crates before it
     /// in [`CORE_ORDER`].
     Core,
-    /// The one doorway to CADCraft (`ecad-canvas`), and the only crate that may depend on a `cadcraft-*`
-    /// crate: no other ECAD crate, and a window or UI toolkit only through its [`VIEW`] feature.
+    /// The drawing canvas (`ecad-canvas`): no other ECAD crate, and a window or UI toolkit only through its [`VIEW`] feature.
     Canvas,
     /// The link between a project and its drawing (`ecad-engine`): Core and the Canvas without its view; no
     /// UI toolkit or UI kit, no App or Programs crate.
     Engine,
     /// ECAD's interface kit: may use egui, epaint and
-    /// egui_extras and ecad-model (the canvas palette), but no `cadcraft-*`
-    /// crate and no other ECAD crate, so the widgets stay swappable and test without wgpu.
+    /// egui_extras and ecad-model (the canvas palette), but
+    /// no other ECAD crate, so the widgets stay swappable and test without wgpu.
     UiKit,
     /// The application (`ecad-app`): Core, Canvas and its view, Engine and UI kit, but no Programs crate.
     App,
@@ -123,12 +121,12 @@ pub(crate) const DEV_FEATURE_HOOKS: (&[&str], &str) = (
 /// Paths a layer's sources (`src/`, outside `//` comments) must not name, each matched where it
 /// starts a name. Cargo alone is not enough for the Engine and `ecad-mcp`, because a workspace build turns
 /// the Canvas's view on for every crate; for ecad-electrical the check repeats Cargo's rule with a clearer
-/// message. That no crate but the Canvas names CADCraft is [`super::canvas_guards`].
+/// message.
 pub(crate) fn forbidden_paths(name: &str, class: Class) -> &'static [&'static str] {
     match class {
         Class::Engine => &["ecad_canvas::view"],
         Class::Programs if !VIEW_OK.contains(&name) => &["ecad_canvas::view"],
-        Class::Core if name == "ecad-electrical" => &["cadcraft_", "ecad_canvas"],
+        Class::Core if name == "ecad-electrical" => &["ecad_canvas"],
         _ => &[],
     }
 }
@@ -204,8 +202,7 @@ pub(crate) const RAYON_OK: &[&str] = &["ecad-model", "ecad-file", "ecad-electric
 
 /// UI toolkits and ECAD's own UI kit: Core and Engine crates may depend on none of them (the
 /// kit too, so the document and engine crates never draw).
-pub(crate) const UI_CRATES: &[&str] =
-    &["cadcraft-ui-egui", "craft-ui", "egui", "epaint", "egui_extras", "eframe", "egui-wgpu", "wgpu", "winit", "rfd", "ecad-widgets"];
+pub(crate) const UI_CRATES: &[&str] = &["craft-ui", "egui", "epaint", "egui_extras", "eframe", "egui-wgpu", "wgpu", "winit", "rfd", "ecad-widgets"];
 
 /// What a UiKit crate may depend on, besides dev-dependencies.
 pub(crate) const UIKIT_ALLOWED: &[&str] = &["egui", "epaint", "egui_extras", "ecad-model"];
@@ -300,7 +297,6 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             let dep = d["name"].as_str().unwrap_or_default();
             let dev = d["kind"].as_str() == Some("dev");
             let ui = UI_CRATES.contains(&dep) || class_of(dep) == Some(Class::UiKit);
-            let cadcraft = dep.starts_with("cadcraft-");
             let dep_class = class_of(dep);
             let above_engine = matches!(dep_class, Some(Class::App | Class::Programs));
             // A dev-dependency is held to the layer order only: no crate
@@ -316,7 +312,6 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             let above = dev && matches!((rank(class), dep_class.and_then(rank)), (Some(own), Some(theirs)) if theirs > own);
             let view = dep_class == Some(Class::Canvas) && d["features"].as_array().is_some_and(|f| f.iter().any(|x| x.as_str() == Some(VIEW)));
             let bad = above
-                || cadcraft && class != Class::Canvas
                 || !dev
                     && match class {
                         Class::Core => {
@@ -449,11 +444,10 @@ pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// The crate rules on ECAD's own manifests in `meta`; CADCraft's and
-/// transitive dependencies are not checked:
+/// The crate rules on ECAD's own manifests in `meta`; transitive dependencies are not checked:
 /// - `anyhow` only in Programs and [`ANYHOW_OK`] (dev-dependencies aside);
 /// - `tokio` nowhere, dev-dependencies included (ECAD runs no async runtime: commands are
-///   synchronous on the project's lock, and a second runtime beside CADCraft's event loop would
+///   synchronous on the project's lock, and a second runtime beside the window's event loop would
 ///   split where work happens);
 /// - `rayon` only in [`RAYON_OK`], as a plain dependency.
 pub(crate) fn dependency_rule_violations(meta: &Value) -> Result<Vec<String>, String> {
@@ -469,7 +463,7 @@ pub(crate) fn dependency_rule_violations(meta: &Value) -> Result<Vec<String>, St
                 "anyhow" if !dev && class != Some(Class::Programs) && !ANYHOW_OK.contains(&name) => out.push(format!(
                     "{name} must not depend on anyhow: a library returns its own error type so callers can tell failures apart (only Programs and {ANYHOW_OK:?} may)"
                 )),
-                "tokio" => out.push(format!("{name} must not depend on tokio: ECAD runs no async runtime beside CADCraft's event loop")),
+                "tokio" => out.push(format!("{name} must not depend on tokio: ECAD runs no async runtime beside the window's event loop")),
                 "rayon" if !(RAYON_OK.contains(&name) && plain) => out.push(format!(
                     "{name}: rayon only in {RAYON_OK:?}, as a plain dependency (normal, not optional, no target table: ECAD is desktop-only)"
                 )),

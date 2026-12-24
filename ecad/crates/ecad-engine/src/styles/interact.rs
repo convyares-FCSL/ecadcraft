@@ -9,7 +9,7 @@ use ecad_model::{DeviceId, Form, PageId, RepresentationId, Subject};
 
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use crate::styles::commands::{ShowLevelWord, Showtext, ShowtextParams};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::texts::TextOf;
@@ -156,7 +156,6 @@ impl Interactive for ShowText {
         Prompt::new(format!("Pick a text to hide, or a symbol to show its hidden texts <{default}>"), Accept::POINT).kw(&others)
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "showtext", |s| self.step(s, i))
     }
 }
@@ -311,7 +310,6 @@ impl Interactive for TextPlace {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        paper_guard(s, &i)?;
         safely(s, "textplace", |s| self.step(s, i))
     }
 }

@@ -153,7 +153,7 @@ impl Project {
     }
 
     /// Project one page; `committed` is the engine's drawing (with its new handles already in the
-    /// map) after a CADCraft commit, used as the base and for the normal-path fidelity check.
+    /// map) after a canvas commit, used as the base and for the normal-path fidelity check.
     /// `recovery` marks a reprojection with fresh handles (a recovery); it and any rebuild are
     /// checked by [`verify_page`](crate::dev::verify::verify_page) instead, which does not rely on handle numbers.
     pub(crate) fn refresh_page(

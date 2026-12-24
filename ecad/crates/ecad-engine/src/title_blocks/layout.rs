@@ -222,7 +222,7 @@ fn value_text(pen: &mut Pen, input: &FrameInput, r: Rect, origin: (f64, f64), va
         Align::Centre => (r.x + r.w / 2.0, HAlign::Center),
         Align::Right => (r.right() - INSET_MM, HAlign::Right),
     };
-    // The ink as CADCraft's colour index; plain ink takes the pen's.
+    // The ink as the canvas's colour index; plain ink takes the pen's.
     let aci = match draw.colour {
         Ink::Ink => None,
         Ink::Red => Some(RED_ACI),

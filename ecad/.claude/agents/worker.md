@@ -16,8 +16,7 @@ Rules:
   from `dev` if it does not exist yet. Push it when you finish. Never commit to `dev` or `main`.
 - Stay inside the brief's scope. If the brief is unclear, wrong, or would need a change it does not
   allow, stop and report back instead of guessing.
-- Files outside `ecad/` are CADCraft's. Do not change them unless the brief explicitly approves a
-  named seam; any such change is marked `// ECAD-SEAM(owner):` and listed in `UPSTREAM-PATCHES.md`.
+- Files outside `ecad/` (the root documents, `vendor/`, `.github/`) are changed only when the brief says so.
 - Code must build and behave the same on Windows and Linux: paths through `std::path`, no
   shell-specific scripts, any `#[cfg(unix)]` code needs a working `#[cfg(windows)]` counterpart or a
   documented reason.
@@ -32,8 +31,7 @@ Rules:
 - **Before every commit:** `cargo fmt --all -- --check` and `cargo xtask test-changed` (the fast
   tests of the crates you touched since your last push; the fast tests of their dependents run in
   CI on the pull request into `dev`).
-  **Before every push:** `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-  (plus `cargo xtask patches` when files outside `ecad/` changed). Never `--include-ignored` and
+  **Before every push:** `cargo clippy --workspace --all-targets --all-features -- -D warnings`. Never `--include-ignored` and
   never the whole workspace: the slow set and the full suite run only at the dev→main QA gate, or when the owner
   calls for them. A test that takes more than about 2 s is marked `#[ignore = "slow: <why>"]`.
   New tests go in the crate's `tests/all/<feature>/` (see "Test layout" in `ecad/CLAUDE.md`).

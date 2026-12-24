@@ -1,4 +1,4 @@
-//! The CADCraft side of text styles: the engine's text styles and
+//! The canvas side of text styles: the engine's text styles and
 //! fonts a page installs, styling a text entity, measuring text in the font it is drawn with, and
 //! drawing hidden texts. The rules (kinds, resolved heights, own styles, placement) are
 //! [`ecad_drawing_style::text`] and `ecad_electrical::devices::text_place`.
@@ -13,7 +13,7 @@ use ecad_model::look::TextMetrics;
 use ecad_model::look::{OwnStyle, TextKind, TextStyle};
 use ecad_model::objects::styles::text::Weight;
 
-/// Write the two CADCraft text styles of `family` into `d` (an object's own text style's font).
+/// Write the two canvas text styles of `family` into `d` (an object's own text style's font).
 pub(crate) fn install_family(d: &mut ecad_canvas::doc::Drawing, doc: &Document, family: &str) {
     let f = Fonts::for_family(doc, family.to_string());
     put_style(d, &family_style_name(family, Weight::Regular), &f.regular);
@@ -49,7 +49,7 @@ fn style_entity(e: &mut ecad_canvas::doc::Entity, s: TextStyle, bold_lineweight:
     }
 }
 
-/// The sheet font's faces as given to CADCraft's font table.
+/// The sheet font's faces as given to the canvas's font table.
 static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
     ecad_canvas::fonts::ttf::EmbeddedFace {
         family: ecad_model::palette::sheet_font::FAMILY,
@@ -63,7 +63,7 @@ static SHEET_FACES: [ecad_canvas::fonts::ttf::EmbeddedFace; 2] = [
     },
 ];
 
-/// Give CADCraft's font table the sheet font, Barlow Semi Condensed Regular and SemiBold,
+/// Give the canvas's font table the sheet font, Barlow Semi Condensed Regular and SemiBold,
 /// so every page ECAD draws or prints, in the window or headless (MCP,
 /// Print Book, release), uses it. Called by [`crate::install`] and before a print; idempotent.
 /// Whether the faces are registered (the same faces, or another embedder's, given first).
@@ -115,8 +115,8 @@ pub(crate) fn printable(d: &ecad_canvas::doc::Drawing, e: &mut ecad_canvas::doc:
     }
 }
 
-/// CADCraft's fonts as the rules' [`TextMetrics`]: a font is found when CADCraft's font table
-/// has it, and a text's width is CADCraft's measure of it in that font.
+/// The canvas's fonts as the rules' [`TextMetrics`]: a font is found when the canvas's font table
+/// has it, and a text's width is the canvas's measure of it in that font.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EngineMetrics;
 
@@ -135,10 +135,10 @@ impl TextMetrics for EngineMetrics {
     }
 }
 
-/// The rules' text look on this machine: their text styles, measured with CADCraft's fonts.
+/// The rules' text look on this machine: their text styles, measured with the canvas's fonts.
 pub static LOOK: fonts::FontLook<EngineMetrics> = fonts::FontLook(EngineMetrics);
 
-/// [`fonts::Fonts`] resolved on this machine with CADCraft's fonts ([`EngineMetrics`]); it reads
+/// [`fonts::Fonts`] resolved on this machine with the canvas's fonts ([`EngineMetrics`]); it reads
 /// as the rules' type ([`std::ops::Deref`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fonts(pub fonts::Fonts);
@@ -226,7 +226,7 @@ fn put_style(d: &mut ecad_canvas::doc::Drawing, name: &str, font: &String) {
     }
 }
 
-/// [`fonts::DrawStyles`] resolved on this machine with CADCraft's fonts ([`EngineMetrics`]) for
+/// [`fonts::DrawStyles`] resolved on this machine with the canvas's fonts ([`EngineMetrics`]) for
 /// one sheet, and how a derived text entity takes it; it reads as the rules' type
 /// ([`std::ops::Deref`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -260,7 +260,7 @@ pub(crate) trait DrawApply {
     fn apply(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind);
 
     /// [`DrawApply::apply`] with an object's own text style: its weight, colour and
-    /// the CADCraft style naming its font.
+    /// the canvas style naming its font.
     fn apply_own(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind, own: &OwnStyle);
 }
 

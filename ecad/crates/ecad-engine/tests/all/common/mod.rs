@@ -1,4 +1,4 @@
-//! Shared harness for the integration experiment: a CADCraft session with one ECAD project, and
+//! Shared harness for the integration experiment: a canvas session with one ECAD project, and
 //! the harness checks (replay equals the live document, the drawing equals the projection) run after
 //! every step.
 

@@ -293,8 +293,8 @@ fn picture(r: Result<Value, String>) -> Value {
 const BUSY: &str = "the ECAD session is busy with another call";
 
 /// The resources: the active page's drawing, and the commands an agent may run.
-const DRAWING_URI: &str = "cadcraft://drawing";
-const COMMANDS_URI: &str = "cadcraft://commands";
+const DRAWING_URI: &str = "ecad://drawing";
+const COMMANDS_URI: &str = "ecad://commands";
 
 /// The server's tools and resources, over the shared state.
 struct Shared(Rc<RefCell<State>>);

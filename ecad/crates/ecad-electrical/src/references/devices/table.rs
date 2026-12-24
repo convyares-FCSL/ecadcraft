@@ -234,7 +234,7 @@ pub fn over_line(doc: &Document, c: DeviceId, labels: &[String], make: bool) -> 
 
 // ---------------------------------------------------------------- drawing
 
-/// Where a reference text sits across its point (the drawing maps it to CADCraft's alignment,
+/// Where a reference text sits across its point (the drawing maps it to the canvas's alignment,
 /// `draw::reference`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HAlign {
