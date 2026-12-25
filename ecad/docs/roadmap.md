@@ -345,7 +345,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-65 ✓ | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
 | WIR-66 W | The next core a wire takes is never one marked **Spare** | Built | Use |
 | WIR-67 | A continued cable's type, under its tag, keeps clear of the number of its top core | The two are drawn over each other where the slash ends close above the top core | Review |
-| WIR-68 | The wires above the first breaker have their current and their phases from the loads below them | They have none, so **From the supply** reads `at least` past any panel wire there; a cable there needs its load, voltage and system typed | Use |
+| WIR-68 W | The wires above the first breaker have their current and their phases from the loads below them | Built. A panel wire that feeds single- and three-phase loads has its phases when the wires of the other lines run beside it, from device to device | Use |
 
 **Checks**
 

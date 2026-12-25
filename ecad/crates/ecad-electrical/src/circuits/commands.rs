@@ -597,13 +597,15 @@ pub struct FromSupplyRow {
     pub percent: f64,
     /// As shown: `2.1 %`; `at least 2.1 %` when something on the way is missing from it.
     pub shown: String,
-    /// What is missing: `-W12 has no volt drop`.
+    /// How many cables are counted in it.
+    pub cables: usize,
+    /// What is missing: `-W12 has no volt drop`, `3 panel wires have no length`.
     pub missing: Vec<String>,
 }
 
 impl FromSupplyRow {
     pub(super) fn of(doc: &Document, d: &circuits::from_supply::Dropped) -> Self {
-        FromSupplyRow { percent: d.percent, shown: d.shown(), missing: d.why(doc) }
+        FromSupplyRow { percent: d.percent, shown: d.shown(), cables: d.cables, missing: d.why(doc) }
     }
 }
 

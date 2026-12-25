@@ -184,7 +184,17 @@
     "wires.rating.from_supply_how": "The volt drop added up from the incoming supply to the far end of this one, its own counted. It starts again at a power supply or a transformer. Where contacts give several ways, the worst is counted.",
     "wires.rating.no_drop_of": "{cables} not counted",
     "wires.rating.no_drop_of_a_wire": "a wire on the way not counted",
-    "wires.rating.way_not_known": "part of the way not known"
+    "wires.rating.way_not_known": "part of the way not known",
+    "wires.rating.cables_counted": {
+      "one": "{n} cable counted",
+      "other": "{n} cables counted"
+    },
+    "wires.rating.wires_no_length": {
+      "one": "{n} panel wire has no length",
+      "other": "{n} panel wires have no length"
+    },
+    "wires.rating.own_line": "Its line",
+    "wires.rating.own_line_how": "The line this wire is, with the neutral's current added in full, told from the wires that run beside it from the same device to the same device. One power factor for every load and no harmonics are assumed."
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -370,7 +380,17 @@
     "wires.rating.from_supply_how": "La chute de tension additionnée depuis l’alimentation d’arrivée jusqu’à l’extrémité de celui-ci, la sienne comprise. Elle repart de zéro à une alimentation ou un transformateur. Si des contacts donnent plusieurs chemins, le plus défavorable compte.",
     "wires.rating.no_drop_of": "{cables} non compté",
     "wires.rating.no_drop_of_a_wire": "un fil du chemin non compté",
-    "wires.rating.way_not_known": "une partie du chemin inconnue"
+    "wires.rating.way_not_known": "une partie du chemin inconnue",
+    "wires.rating.cables_counted": {
+      "one": "{n} câble compté",
+      "other": "{n} câbles comptés"
+    },
+    "wires.rating.wires_no_length": {
+      "one": "{n} fil d’armoire sans longueur",
+      "other": "{n} fils d’armoire sans longueur"
+    },
+    "wires.rating.own_line": "Sa ligne",
+    "wires.rating.own_line_how": "La ligne de ce fil, celui du neutre ajouté en entier, d’après les fils qui vont avec lui du même appareil au même appareil. Un même facteur de puissance pour toutes les charges et aucun harmonique sont supposés."
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -556,6 +576,16 @@
     "wires.rating.from_supply_how": "Der Spannungsfall, addiert von der Einspeisung bis zum fernen Ende, der eigene mitgezählt. Er beginnt an einem Netzteil oder Transformator neu. Wo Kontakte mehrere Wege ergeben, zählt der ungünstigste.",
     "wires.rating.no_drop_of": "{cables} nicht gezählt",
     "wires.rating.no_drop_of_a_wire": "ein Leiter auf dem Weg nicht gezählt",
-    "wires.rating.way_not_known": "ein Teil des Wegs nicht bekannt"
+    "wires.rating.way_not_known": "ein Teil des Wegs nicht bekannt",
+    "wires.rating.cables_counted": {
+      "one": "{n} Kabel gezählt",
+      "other": "{n} Kabel gezählt"
+    },
+    "wires.rating.wires_no_length": {
+      "one": "{n} Schaltschrankleiter ohne Länge",
+      "other": "{n} Schaltschrankleiter ohne Länge"
+    },
+    "wires.rating.own_line": "Ihr Außenleiter",
+    "wires.rating.own_line_how": "Der Außenleiter dieser Ader mit dem voll addierten Neutralleiterstrom, aus den Adern, die mit ihr vom selben zum selben Gerät führen. Angenommen sind ein Leistungsfaktor für alle Lasten und keine Oberschwingungen."
   }
 }

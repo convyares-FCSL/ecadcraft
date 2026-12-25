@@ -39,6 +39,11 @@ const IN: [&str; 3] = ["1", "3", "5"];
 /// The page and its cable; the lamps -H91 to -H93 draw nothing known yet. With `named`, the wires in the cable are given
 /// the potentials `L1`, `L2`, `L3` themselves; else they are only traced back to them, through -Q90.
 pub(crate) fn board(h: &mut H, named: bool) -> (PageId, CableId) {
+    board_on(h, named, ["L1", "L2", "L3"])
+}
+
+/// [`board`] on the lines `lines`.
+pub(crate) fn board_on(h: &mut H, named: bool, lines: [&str; 3]) -> (PageId, CableId) {
     all_supplies(h);
     let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Lighting"}))["page"].clone()).unwrap();
     run(h, "openpage", json!({"page": page.hex()}));
@@ -55,10 +60,17 @@ pub(crate) fn board(h: &mut H, named: bool) -> (PageId, CableId) {
     place("terminal_block", [140.0, 230.0], None);
     place("terminal_block", [140.0, 190.0], None);
     wire(h, &[[140.0, 230.0], [140.0, 190.0]], Some("N"));
+    let mut incoming: Option<Value> = None;
     for i in 0..3 {
-        let (top, line) = (pin(h, page, "Q90", IN[i]), ["L1", "L2", "L3"][i]);
+        let (top, line) = (pin(h, page, "Q90", IN[i]), lines[i]);
         let up = [top[0], 265.0];
-        run(h, "place", json!({"symbol": "terminal_block", "at": up}));
+        // The three on one strip.
+        let mut terminal = json!({"symbol": "terminal_block", "at": up});
+        if let Some(strip) = &incoming {
+            terminal["device"] = strip.clone();
+        }
+        let placed = run(h, "place", terminal);
+        incoming.get_or_insert_with(|| placed["device"].clone());
         wire(h, &[up, top], Some(line));
         let (a, b) = (pin(h, page, "Q90", OUT[i]), pin(h, page, "Q91", IN[i]));
         wire(h, &[a, b], named.then_some(line));

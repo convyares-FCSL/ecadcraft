@@ -189,6 +189,23 @@ fn potentials_give(doc: &Document, s: RatedSubject, cores: &Cores, loads: &NetLo
     if lines.iter().flat_map(|n| fed_from(doc, *n)).any(|n| row_of(doc, n).flatten().is_some_and(|p| p.supply.is_none())) {
         return Err(NoDrop::Supply);
     }
+    // A wire that runs with the other lines of its supply is told apart from them, whatever is past each
+    // ([`super::worst_line`]).
+    if let Some(run) = loads.together(s) {
+        let nets = run.iter().filter_map(|w| doc.connectivity().net_of_conductor(*w));
+        let on = Lines::of(doc, nets.flat_map(|n| fed_from(doc, n)));
+        let cores = on.cores();
+        match cores.supply {
+            Some(Supply::Ac1 { line_to_neutral, .. }) => {
+                return Ok(Given::new(Ok(line_to_neutral.0), SupplySystem::Ac1.word(), on.first_to_last()));
+            }
+            _ => {
+                if let Some(g) = cores.given {
+                    return Ok(g);
+                }
+            }
+        }
+    }
     // One line of a single-phase supply with no neutral core may still feed a load between two such lines.
     let lone = matches!(cores.supply, Some(Supply::Ac1 { .. })) && !nets.iter().any(|n| is_return(doc, *n));
     // On split phase it says nothing by itself: the load may be at either voltage.
@@ -219,8 +236,7 @@ fn potentials_give(doc: &Document, s: RatedSubject, cores: &Cores, loads: &NetLo
         if !matches!(s, RatedSubject::Cable(_)) || !found.iter().all(of_it) {
             return Err(NoDrop::Phases);
         }
-        let names = [on.lines.first(), on.lines.get(1..).and_then(<[_]>::last)].into_iter().flatten().map(|(name, _)| name.as_str());
-        return Ok(Given::new(Ok(line_to_neutral.0), "ac1", names.collect::<Vec<_>>().join("\u{2013}")));
+        return Ok(Given::new(Ok(line_to_neutral.0), "ac1", on.first_to_last()));
     }
     let names: BTreeSet<&str> = found.iter().map(|g| g.names.as_str()).collect();
     Ok(Given::new(first.volts, first.system, names.into_iter().collect::<Vec<_>>().join(", ")))
@@ -403,6 +419,12 @@ impl Lines {
             .filter_map(|p| p.supply.map(|s| (p.name.to_string(), s)))
             .collect();
         Lines { lines, neutral }
+    }
+
+    /// Their names, `L1–L3`.
+    fn first_to_last(&self) -> String {
+        let names = [self.lines.first(), self.lines.get(1..).and_then(<[_]>::last)].into_iter().flatten().map(|(name, _)| name.as_str());
+        names.collect::<Vec<_>>().join("\u{2013}")
     }
 
     /// What they give together.

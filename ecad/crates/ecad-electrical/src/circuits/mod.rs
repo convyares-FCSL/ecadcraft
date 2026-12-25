@@ -50,6 +50,7 @@ pub mod commands;
 pub mod from_supply;
 mod graph;
 pub mod heat_command;
+mod incoming;
 pub mod kept;
 pub mod load;
 pub mod load_tree;

@@ -29,7 +29,7 @@ use ecad_model::objects::route::RouteEnd;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetData, NetKey, RouteId, WireId};
 
 use super::graph::Graph;
-use super::load_tree::{LoadTree, SourceKey, To};
+use super::load_tree::{LoadTree, To, Walk};
 use super::ways::{Around, Exit, Place, Reached, Ways};
 
 /// The most joins of one ring that is looked at for each net on it. The wires on a larger one count all their net's.
@@ -57,7 +57,6 @@ struct Part<'a> {
 /// The nets of the load tree whose wires have a direction, and the jumper bars that join their points.
 pub(super) struct Directions<'a> {
     doc: &'a Document,
-    tree: &'a LoadTree,
     /// The nets where the way from the source is not known.
     unclear: BTreeSet<NetKey>,
     /// The jumper bars of the strips asked for so far: the joined groups of each, by point.
@@ -65,21 +64,20 @@ pub(super) struct Directions<'a> {
 }
 
 impl<'a> Directions<'a> {
-    pub(super) fn new(doc: &'a Document, tree: &'a LoadTree) -> Self {
+    pub(super) fn new(doc: &'a Document, tree: &LoadTree) -> Self {
         let mut walked: BTreeSet<NetKey> = BTreeSet::new();
         let mut unclear: BTreeSet<NetKey> = BTreeSet::new();
-        for (_, walk) in tree.sources.values() {
+        for walk in tree.sources.values().map(|(_, w)| w).chain(&tree.incoming) {
             unclear.extend(walk.nets.iter().filter(|n| !walked.insert(**n)));
             if walk.bounded {
                 unclear.extend(&walk.nets);
             }
         }
-        Directions { doc, tree, unclear, bars: BTreeMap::new() }
+        Directions { doc, unclear, bars: BTreeMap::new() }
     }
 
-    /// What each wire of net `n`, which source `key` walked by `ways`, carries; none when no wire of it has a direction.
-    pub(super) fn carried(&mut self, ways: &Ways<'a>, key: &SourceKey, n: NetKey) -> Option<Carried<'a>> {
-        let (_, walk) = self.tree.sources.get(key)?;
+    /// What each wire of net `n`, which `walk` came to by `ways`, carries; none when no wire of it has a direction.
+    pub(super) fn carried(&mut self, ways: &Ways<'a>, walk: &'a Walk, n: NetKey) -> Option<Carried<'a>> {
         if self.unclear.contains(&n) {
             return None;
         }
@@ -137,8 +135,7 @@ impl<'a> Directions<'a> {
     /// parallel that leave a net at two of its points and meet again take a part of what the net's wire between those points
     /// carries, and what comes back by them goes on past it. The part depends on the resistances, which are not known, so it
     /// is all that is past either. Where the wires of a net have no direction it is said of all of them.
-    pub(super) fn beside(&mut self, ways: &Ways<'a>, key: &SourceKey) -> Vec<(BTreeSet<WireId>, Rc<Reached<'a>>)> {
-        let Some((_, walk)) = self.tree.sources.get(key) else { return Vec::new() };
+    pub(super) fn beside(&mut self, ways: &Ways<'a>, walk: &'a Walk) -> Vec<(BTreeSet<WireId>, Rc<Reached<'a>>)> {
         let doc = self.doc;
         let mut out: Vec<(BTreeSet<WireId>, Rc<Reached<'a>>)> = Vec::new();
         // By each ring that comes back to a net, all that can flow round it.

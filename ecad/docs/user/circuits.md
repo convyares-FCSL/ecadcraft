@@ -76,6 +76,14 @@ motor breaker with one phase, counts once in each wire on the way: from the sour
 pole, and on to the load. A load tapped off between two poles counts up to there. It is the same for a breaker, a
 contactor, an isolator and an overload relay. The way back through another pole reads no load, as any return does.
 
+**Above the first breaker** the wires and cables carry what the breakers, fuses and power supplies below them run, line by
+line. The supply is taken to come in where the drawing ends: at a terminal, a plug or a device with one wire on it that is no
+load. A feed looped to breakers that run 4, 2 and 1 A carries 7 A to the first, 3 A to the second and 1 A to the last. Where the
+drawing ends at several such places, or at none, which one the supply comes in at is not known, and each wire between them counts
+all the current of its net. It reads `at least` when part of what is fed is not told: a potential of the same name is drawn in
+two places with no arrow between them, or the feed goes on through a device whose inside ECAD does not know (a meter wired in
+series) to other breakers.
+
 A lead to one pole of a breaker carries what that pole feeds. With poles 1 and 3 of -Q01 fed from one terminal, a lamp of 4 A
 past the first and one of 1 A past the second, the lead to 1 reads 4 A, the lead to 3 reads 1 A and the wire before the
 terminal 5 A.
@@ -206,6 +214,11 @@ The Rating section names it: **Worst line** `L2`, `10 A, neutral 7.94 A`. A load
 device's rating, does not say which line it is in: when single-phase loads are fed it is counted with as much again in
 the neutral, and reads high. `at least` leaves the neutral out, as another load can make its current smaller.
 
+**A panel wire** is worked out by its own line in the same way when the wires of the other lines run beside it, from the same
+device to the same device, and one of them feeds a single-phase load: with 4, 10 and 1 A on three wires from -X1 to -Q1, the one on
+`L1` drops (4 + 7.94) A × R × L / 1000 of 230 V. The Rating section shows **Its line** `L1`. When the wires do not run together, a
+wire that feeds loads of one kind goes by that kind, as in the table, and one that feeds both kinds has no figure.
+
 **A cable on the two lines of split phase** (`120/240 V 1~`) goes by its worst line in the same way. The two lines are 180°
 apart, so the neutral carries the difference of their currents. With 10 A from `L1` and 4 A from `L2` to the neutral and 6 A
 between the lines, `L1` carries 16 A, `L2` 10 A and the neutral 10 − 4 = 6 A: `L1` is the worst, (16 + 6) A × R × L / 1000 of
@@ -223,7 +236,7 @@ counted as long as the cable and of its size, so type the length with that in mi
 
 On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
 two lines has no figure and says `no voltage between two lines typed`. A cable that feeds loads of both kinds, some to the
-neutral and some between the lines, is worked out line by line, as above; a wire that does has no figure. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
+neutral and some between the lines, is worked out line by line, as above, and so is a panel wire beside the other line's. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
 A **Voltage** and a **System** (single-phase AC, three-phase AC or DC) typed in a cable's Rating section win; type both.
 One alone counts only when the cores' potentials agree with it. Clear the voltage and pick **From the potentials** to go
@@ -245,14 +258,14 @@ agent gets it as `from_supply` in `ratings`, and for each load of one source in 
 - A cable passed a second time (out to a button and back in the same cable) adds half its two-wire figure, which already is
   there and back; a three-phase one adds all of it.
 - Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
-  terminals or cable. Power gives no current there, so type the **Load**, and where it asks the voltage and system, on the incoming cable. A panel
-  wire there on a three-phase line has no figure, so what is fed past it reads `at least`.
+  terminals or cable.
 - A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.
 
 It reads `at least 1.2 %`, and says beside it what is not counted, when a cable or a wire on the way has no volt drop (no
 length, size or current), when a figure rests on the known loads only, and when part of the way is not known: the supply can
-come in at several places, or a circuit is reached by its potential's name only. Panel wires with no length are among them:
-they drop little, but they are never taken as nothing without saying so.
+come in at several places, or a circuit is reached by its potential's name only. It also says what is in it, so you see whether
+a cable is missing or only panel wiring: `at least 3.4 %`, `2 cables counted, 5 panel wires have no length` has every cable on the
+way, and `-W90 not counted` has not. Panel wires drop little, but they are never taken as nothing without saying so.
 
 ## The Rating section
 
