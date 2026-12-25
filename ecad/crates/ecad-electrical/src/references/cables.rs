@@ -710,12 +710,11 @@ fn what_references_read(p: &ecad_model::document::project::Project) -> Places<'_
         location,
         functions,
         function,
-        // The title block's values, the revision rows and their scheme, the user fields and the tag numbers' high-water
+        // The title block's values, the revision rows and their scheme and the tag numbers' high-water
         // marks: none is drawn in a reference or at a reference end, nor moves a page's grid.
         info: _,
         revisions: _,
         rev_scheme: _,
-        user_fields: _,
         numbering_high: _,
     } = p;
     (locations, *location, functions, *function)
