@@ -107,6 +107,9 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
             Some((c, fuse)) => {
                 let tag = circuits::trace::device_words(doc, c, fuse.as_deref());
                 if circuits::trace::amps_of(doc, c, fuse.as_deref()).is_none() {
+                    if circuits::trace::is_power_supply(doc, c) {
+                        return Err(CmdError::refused(format!("{tag} has no output current; type its Output current first (for example 10 A).")));
+                    }
                     return Err(CmdError::refused(format!("{tag} has no rated current; set its rating first (for example C16).")));
                 }
                 Ok(tag)
@@ -741,7 +744,8 @@ pub struct RatingItemParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
+    /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
@@ -794,7 +798,8 @@ pub struct RatingParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
+    /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.

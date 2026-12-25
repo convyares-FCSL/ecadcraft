@@ -138,7 +138,7 @@ const CHECKS: &[&str] = &[
     "power-no-supply L1 has no supply typed; power on its nets gives no current",
     "power-no-supply L2 has no supply typed; power on its nets gives no current",
     "power-no-supply L3 has no supply typed; power on its nets gives no current",
-    "rating-no-data 19 protected wires and cables have no rating data",
+    "rating-no-data 22 protected wires and cables have no rating data",
     "rating-no-table -W01: No rating table chosen",
     "required-blank 1 cable has no End location",
     "required-blank 1 cable has no Manufacturer",

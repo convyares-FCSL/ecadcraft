@@ -441,7 +441,6 @@ pub(crate) fn transformer_output(t: &ecad_model::objects::devices::Transformer) 
 pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> {
     let d = doc.devices().get(&key.device)?;
     match (ty, &d.device_type) {
-        (SourceType::PowerSupply, DeviceType::PowerSupply(PowerSupply::Psu(p))) => p.output_current.map(|a| a.0),
         (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => transformer_output(t),
         (SourceType::PlcBackplane, DeviceType::PlcRack(r)) => r.backplane_budget.map(|ma| ma.0 / 1000.0),
         _ => super::trace::amps_of(doc, key.device, key.output.as_deref()),
