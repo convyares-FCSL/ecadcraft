@@ -26,7 +26,6 @@ pub(crate) fn takes_symbols(doc: &Document, page: PageId) -> bool {
 pub(crate) fn why_words(why: NoneLeft) -> &'static str {
     match why {
         NoneLeft::Drawn => tr!("devices.place.fully_drawn"),
-        NoneLeft::FewMain => tr!("devices.place.few_main"),
         NoneLeft::NoContactsListed => tr!("devices.place.no_contacts_listed"),
         NoneLeft::Strip => tr!("devices.place.a_strip"),
         NoneLeft::Busbar => tr!("devices.place.a_busbar"),
@@ -45,7 +44,6 @@ impl CannotPlace {
     /// For its greyed row.
     pub(crate) fn words(&self) -> String {
         match self {
-            CannotPlace::Contact(NoSymbol::FewMain) => tr!("devices.place.few_main").to_string(),
             CannotPlace::Contact(NoSymbol::Kind) => tr!("devices.place.no_symbol_draws_it").to_string(),
             CannotPlace::Contact(NoSymbol::Taken(l)) => tr!("devices.place.number_taken", n = l.clone()),
             CannotPlace::Page => tr!("devices.place.open_a_schematic_page").to_string(),

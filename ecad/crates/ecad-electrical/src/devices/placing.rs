@@ -30,6 +30,9 @@ pub fn joins_as_additional(doc: &Document, c: DeviceId, s: &Starter) -> bool {
     matches!(s.kind, Kind::Fixed { exclusive: true }) && crate::symbols::reps::head(doc, c).is_some()
 }
 
+/// The main contact points a contactor numbers from 1: four poles. Its auxiliary contacts' numbers start at 11.
+const MAIN_POINTS: usize = 8;
+
 /// The labels a symbol `s` gets when it joins `c`, in its definition's terminal order; `extra`
 /// are labels already given in the same transaction. An additional main symbol
 /// ([`joins_as_additional`]) keeps its own labels, those the device has naming the same points.
@@ -85,6 +88,14 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
                 && offered.len() == labels.len()
             {
                 return Ok(offered);
+            }
+            // A device that lists no contacts gives poles drawn one or two at a time its next free numbers: 1/2, then 3/4.
+            if matches!(s.key, K::Power1 | K::Power2) {
+                let from = |first: usize| (first..first + labels.len()).map(|n| n.to_string()).collect::<Vec<_>>();
+                let free = (1..=MAIN_POINTS).step_by(2).map(from).find(|v| !v.iter().any(|l| used.contains(l)));
+                if let Some(v) = free.filter(|v| v.last().and_then(|l| l.parse().ok()).is_some_and(|n: usize| n <= MAIN_POINTS)) {
+                    return Ok(v);
+                }
             }
             if let Some(l) = labels.iter().find(|l| used.contains(*l)) {
                 return Err(CmdError::refused(format!("{who} already has connection point {l}.")));

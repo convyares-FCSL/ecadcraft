@@ -198,6 +198,8 @@ impl Connector {
             | K::ContinuationFilled
             | K::Co
             | K::Swco
+            | K::Power1
+            | K::Power2
             | K::Power4
             | K::Rcbo2
             | K::Rcd2
@@ -620,6 +622,13 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
             g.push(line((-8.0, -2.5), (-8.0, 3.5)));
             g
         }
+        K::Power1 => contact_no(),
+        K::Power2 => {
+            let mut g = contact_no();
+            g.extend(shifted(contact_no(), 10.0));
+            g.extend(dashed(-2.0, 8.0, 0.5));
+            g
+        }
         K::Power4 => {
             let mut g = Vec::new();
             for x in [-15.0, -5.0, 5.0, 15.0] {
@@ -826,8 +835,8 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::No | K::Pbno | K::Sel | K::Floatno | K::Rollerno | K::Interlockno => vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)],
         K::Nc | K::Pbnc | K::Floatnc | K::Rollernc | K::Interlocknc => vec![t("11", 0.0, 10.0), t("12", 0.0, -10.0)],
         K::Power3 => vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)],
-        K::Mcb1 | K::Fuse => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
-        K::Mcb2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0)],
+        K::Power1 | K::Mcb1 | K::Fuse => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
+        K::Power2 | K::Mcb2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0)],
         K::Isolator3 | K::Mcb3 | K::Mpcb3 | K::Overload3 => {
             vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0), t("5", 20.0, 10.0), t("6", 20.0, -10.0)]
         }

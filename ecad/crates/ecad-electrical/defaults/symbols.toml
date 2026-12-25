@@ -26,6 +26,8 @@
 "symbol.do.prefix" = "A"
 "symbol.co.prefix" = "K"
 "symbol.swco.prefix" = "S"
+"symbol.power1.prefix" = "K"
+"symbol.power2.prefix" = "K"
 "symbol.power4.prefix" = "K"
 "symbol.rcbo2.prefix" = "Q"
 "symbol.rcd2.prefix" = "Q"

@@ -84,6 +84,8 @@ prefixes! {
     DO = Do "do", "PLC digital output";
     CO = Co "co", "Change-over contact";
     SWCO = Swco "swco", "Switch, change-over";
+    POWER1 = Power1 "power1", "Power contact, 1-pole";
+    POWER2 = Power2 "power2", "Power contacts, 2-pole";
     POWER4 = Power4 "power4", "Power contacts, 4-pole";
     RCBO2 = Rcbo2 "rcbo2", "RCBO, 1P+N";
     RCD2 = Rcd2 "rcd2", "RCD, 2-pole";

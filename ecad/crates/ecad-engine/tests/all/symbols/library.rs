@@ -463,7 +463,7 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
 }
 
 /// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
-/// terminal blocks, by stage (64 keys).
+/// terminal blocks, by stage (66 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
     const S2: u128 = 0x200;
@@ -475,6 +475,8 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         // Stage 1.
         sym("co", "K", "change-over", &co, Some((5.0, 10.0)), &[], S1),
         sym("swco", "S", "change-over", &co, Some((13.0, 10.0)), &[], S1),
+        sym("power1", "K", "1-pole", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((2.0, 10.0)), &[], S1),
+        sym("power2", "K", "2-pole", &[("1", 0.0, 5.0), ("2", 0.0, -5.0), ("3", 5.0, 5.0), ("4", 5.0, -5.0)], Some((7.0, 10.0)), &[], S1),
         sym(
             "power4",
             "K",
@@ -730,7 +732,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 64, "the test table");
+    assert_eq!(cat.len(), 66, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
@@ -821,7 +823,7 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(act.contains(k), "actuators finds {k}: {act:?}");
     }
     let contacts = search_keys(&mut h, "contacts");
-    for k in ["co", "swco", "power4", "ssrout"] {
+    for k in ["co", "swco", "power1", "power2", "power4", "ssrout"] {
         assert!(contacts.contains(k), "contacts finds {k}: {contacts:?}");
     }
     for (alias, k) in [("change-over", "co"), ("spdt", "co"), ("rccb", "rcd2"), ("profinet", "rj45"), ("io-link", "plciol"), ("sub-d", "dsub9s")] {

@@ -145,7 +145,9 @@
       "one": "Remove {name} and the entry under it? No device or page uses them.",
       "other": "Remove {name} and the {n} entries under it? No device or page uses them."
     },
-    "settings.shortcuts.group_structure": "Locations and functions"
+    "settings.shortcuts.group_structure": "Locations and functions",
+    "symbols.name.power1": "Power contact, 1-pole",
+    "symbols.name.power2": "Power contacts, 2-pole"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -292,7 +294,9 @@
       "one": "Supprimer {name} et l'entrée en dessous ? Aucun appareil ni aucune page ne les utilise.",
       "other": "Supprimer {name} et les {n} entrées en dessous ? Aucun appareil ni aucune page ne les utilise."
     },
-    "settings.shortcuts.group_structure": "Emplacements et fonctions"
+    "settings.shortcuts.group_structure": "Emplacements et fonctions",
+    "symbols.name.power1": "Contact de puissance, 1 pôle",
+    "symbols.name.power2": "Contacts de puissance, 2 pôles"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -439,6 +443,8 @@
       "one": "{name} und den Eintrag darunter entfernen? Kein Betriebsmittel und keine Seite verwendet sie.",
       "other": "{name} und die {n} Einträge darunter entfernen? Kein Betriebsmittel und keine Seite verwendet sie."
     },
-    "settings.shortcuts.group_structure": "Einbauorte und Funktionen"
+    "settings.shortcuts.group_structure": "Einbauorte und Funktionen",
+    "symbols.name.power1": "Hauptkontakt, 1-polig",
+    "symbols.name.power2": "Hauptkontakte, 2-polig"
   }
 }
