@@ -95,6 +95,9 @@ connector the cable's other cores go to, wherever along the line the T is, and i
 wire that is no drain keeps the nearer end of the line it lands on. With arrows, any of the lines takes the
 slash, also the one between the arrow and the T.
 
+Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
+it.
+
 ## Screen, pairs and length
 
 In traditional view each slash shows what the cable is, from its own data:
