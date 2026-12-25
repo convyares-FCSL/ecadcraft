@@ -34,7 +34,7 @@ fn the_tag_and_type_at_a_slash_are_drawn_over_no_core_and_no_number() {
         let made = run(&mut h, "cableslash", json!({"from": from, "to": to, "tag": format!("-W{}", 80 + i)}));
         let id = made["cable"].as_str().unwrap();
         let k = CableId(u128::from_str_radix(id.rsplit('-').next().unwrap(), 16).unwrap());
-        run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"type": "H07RN-F 3G1.5", "length": "3"}}));
+        run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cable_type": "H07RN-F 3G1.5", "length": "3"}}));
         let d = doc(&mut h);
         let page = *d.page_order().last().unwrap();
         let height = ecad_electrical::cables::words::label_height(&d, look);

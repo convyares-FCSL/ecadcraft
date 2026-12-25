@@ -59,7 +59,7 @@ fn the_drop_adds_up_from_the_supply_to_the_load() {
     let mut cable = |tag: &str, y: f64| -> CableId {
         let k = run(&mut h, "cableslash", json!({"from": [x1[0] - 5.0, y], "to": [x1[0] + 5.0, y], "tag": tag}))["cable"].clone();
         let k: CableId = serde_json::from_value(k).unwrap();
-        run(&mut h, "setprop", json!({"cable": k.hex(), "key": "type", "value": "H07RN-F 3G1.5"}));
+        run(&mut h, "setprop", json!({"cable": k.hex(), "key": "cable_type", "value": "H07RN-F 3G1.5"}));
         k
     };
     let (w89, w90, w91) = (cable("-W89", 255.0), cable("-W90", 210.0), cable("-W91", 145.0));
@@ -138,7 +138,7 @@ fn a_cable_above_the_first_breaker_is_worked_out_line_by_line() {
     let x = pin(&mut h, page, "Q90", "1")[0];
     let k = run(&mut h, "cableslash", json!({"from": [x - 4.0, 256.0], "to": [x + 24.0, 256.0], "tag": "-W89"}))["cable"].clone();
     let w89: CableId = serde_json::from_value(k).unwrap();
-    for (key, v) in [("type", "H07RN-F 5G1.5"), ("length", "10 m")] {
+    for (key, v) in [("cable_type", "H07RN-F 5G1.5"), ("length", "10 m")] {
         run(&mut h, "setprop", json!({"cable": w89.hex(), "key": key, "value": v}));
     }
     let own = run(&mut h, "ratings", json!({"cable": w89.hex()}))["ratings"][0].clone();

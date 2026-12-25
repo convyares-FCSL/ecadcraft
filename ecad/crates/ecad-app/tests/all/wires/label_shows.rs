@@ -44,7 +44,7 @@ fn the_project_chooses_what_a_wire_label_and_a_cable_tag_show() {
 
     // A core of a cable drawn as text, without its size; with a slash, the type under the tag goes.
     run_ok(&mut h, "cableadd", json!({"wires": [w], "tag": "W73"}));
-    run_ok(&mut h, "cableedit", json!({"cable": "-W73", "set": {"type": "YSLY 2X1.5"}}));
+    run_ok(&mut h, "cableedit", json!({"cable": "-W73", "set": {"cable_type": "YSLY 2X1.5"}}));
     let k = doc(&mut h).cables_of(serde_json::from_value(w).unwrap())[0];
     run_ok(&mut h, "cableview", json!({"cable": k.hex(), "view": "text"}));
     let line = |h: &mut H| texts(h, page).into_iter().find(|t| t.starts_with("-W73")).unwrap_or_default();

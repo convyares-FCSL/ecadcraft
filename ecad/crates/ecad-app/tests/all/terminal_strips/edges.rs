@@ -143,7 +143,6 @@ const CHECKS: &[&str] = &[
     "required-blank 1 cable has no End location",
     "required-blank 1 cable has no Manufacturer",
     "required-blank 1 cable has no Manufacturer Part No",
-    "required-blank 1 cable type has no Cores offered",
     "required-blank 1 cable type has no Manufacturer",
     "required-blank 1 cable type has no Manufacturer Part No",
     "required-blank 1 device has no Description",

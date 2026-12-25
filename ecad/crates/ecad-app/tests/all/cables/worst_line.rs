@@ -238,7 +238,7 @@ fn a_split_phase_cable_goes_by_its_worst_line() {
     wire(&mut h, &[[160.0, 215.0], [160.0, 185.0]], Some("N"));
     let k = run(&mut h, "cableslash", json!({"from": [95.0, 200.0], "to": [165.0, 200.0], "tag": "-W90"}))["cable"].clone();
     let k: CableId = serde_json::from_value(k).unwrap();
-    for (key, v) in [("type", "H07RN-F 5G1.5"), ("length", "20 m")] {
+    for (key, v) in [("cable_type", "H07RN-F 5G1.5"), ("length", "20 m")] {
         run(&mut h, "setprop", json!({"cable": k.hex(), "key": key, "value": v}));
     }
     run(&mut h, "place", json!({"symbol": "lamp", "at": [200.0, 150.0], "tag": "H93"}));

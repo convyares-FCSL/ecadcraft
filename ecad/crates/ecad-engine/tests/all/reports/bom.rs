@@ -854,8 +854,7 @@ fn a_part_number_in_two_cases_is_one_part() {
     let F { mut h, x05, .. } = fixture(0xb0_1007);
     let x = id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap(), "device");
     let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
-    let bought = json!({"company": "Shop", "manufacturer_part_no": "S-1"});
-    h.run("partset", json!({"device": format!("{tag}.S"), "manufacturer": "Generic", "manufacturer_part_no": "HALF-1", "bought_from": bought}))
+    h.run("partset", json!({"device": format!("{tag}.S"), "manufacturer": "Generic", "manufacturer_part_no": "HALF-1", "supplier": "Shop", "supplier_part_no": "S-1"}))
         .unwrap();
     h.run("partset", json!({"device": format!("{tag}.P"), "manufacturer": "GENERIC", "manufacturer_part_no": "half-1"})).unwrap();
     for (n, positions, pn) in [(1, "1-2", "BAR-1"), (2, "4-5", "bar-1")] {
