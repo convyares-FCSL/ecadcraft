@@ -23,6 +23,7 @@ use ecad_model::objects::devices::ProtectionKind;
 use ecad_model::{DeviceType, connectivity};
 
 use super::miswired::{net_of, on_twice, poles};
+use super::nets::names_in_order;
 use super::places::connection_point_place;
 use super::*;
 use crate::circuits::trace::{MAX_TRACE_NETS, Step, step};
@@ -312,13 +313,12 @@ fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<Dev
 
 /// The row of what joins `points` of strip `strip`: its terminals by potential, at the first of them.
 fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], parts: &Parts, verdict: Verdict) -> Option<Check> {
-    let w = &doc.settings().wiring;
     // Potential words -> the terminals carrying them, in the strip's order.
     let mut named: Vec<(String, ConnectionPointId, String)> = points
         .iter()
         .filter_map(|t| {
             let on = parts.potentials.get(*parts.of.get(t)?).filter(|p| !p.is_empty())?;
-            let words = on.iter().map(|p| w.potential_name(*p)).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(" + ");
+            let words = names_in_order(doc, on).join(" + ");
             Some((terminal_blocks::connection_point_name(doc, *t), *t, words))
         })
         .collect();

@@ -357,6 +357,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-11 W | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | Built: an error, or a warning where they may be one supply | Use |
 | CHK-12 W | The Release button's error and warning counts are those of the Checks screen | Built: one list keeps both, the PLC rows and the arrows' rows with them | Review |
 | CHK-16 W | The release window's **? parts** line counts what has no part | Built: the groups are of check kinds, not of words, so one that does not exist cannot be asked for | Found by the devices lane |
+| CHK-17 W | A row for joined potentials names them in the order a person reads: `L1, L3` | Built | Found by the devices lane |
 
 **Project and tests**
 
