@@ -201,13 +201,18 @@ impl ReportModels {
                     continue;
                 }
                 let lines = r.lines();
+                let (above, below) = (r.side(1), r.side(2));
                 for i in 0..lines {
-                    let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
+                    let (c1, c2) = (above.get(i).copied(), below.get(i).copied());
                     let side = |c: Option<&crate::terminal_strips::strip_model::SideCell>,
                                 f: fn(&crate::terminal_strips::strip_model::SideCell) -> Option<String>,
                                 why: &str| match c {
                         None => Cell::default(),
                         Some(c) => Cell::opt(&f(c), || why.to_string()),
+                    };
+                    let target = |c: Option<&crate::terminal_strips::strip_model::SideCell>| match c {
+                        Some(c) if c.target.is_none() => Cell::unknown("A loose far end.".into()),
+                        c => c.map_or_else(Cell::default, target_cell),
                     };
                     let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                     // A side's cable and core, where the cable lands.
@@ -221,7 +226,7 @@ impl ReportModels {
                     };
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
-                        side(c1, |c| c.target.clone(), "A loose far end."),
+                        target(c1),
                         cable(c1),
                         core(c1),
                         side(c1, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
@@ -230,7 +235,7 @@ impl ReportModels {
                         side(c2, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
                         cable(c2),
                         core(c2),
-                        side(c2, |c| c.target.clone(), "A loose far end."),
+                        target(c2),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
                     ]);
                     go.push(r.go);
@@ -312,8 +317,10 @@ impl ReportModels {
                 let (maker, part_number) = part.map(|p| (p.maker(), p.part_number())).unwrap_or_default();
                 let (maker, part_number) = (maker.unwrap_or_default(), part_number.unwrap_or_default());
                 let lines = r.lines();
+                let (above, below) = (r.side(1), r.side(2));
                 for i in 0..lines {
-                    let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
+                    let (c1, c2) = (above.get(i).copied(), below.get(i).copied());
+                    let target = |c: Option<&crate::terminal_strips::strip_model::SideCell>| c.map_or_else(Cell::default, target_cell);
                     let label = if i == 0 { r.shown.clone() } else { format!("{}\u{2032}", r.shown) };
                     let cable = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
                         Cell::ok(c.and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default())
@@ -325,7 +332,7 @@ impl ReportModels {
                         Cell::ok(label),
                         r.ty.type_cell(),
                         Cell::word(r.state()),
-                        opt(c1.and_then(|c| c.target.as_ref())),
+                        target(c1),
                         cable(c1),
                         opt(c1.and_then(|c| c.core.as_ref())),
                         opt(c1.and_then(|c| c.wire.as_ref())),
@@ -333,7 +340,7 @@ impl ReportModels {
                         opt(c2.and_then(|c| c.wire.as_ref())),
                         cable(c2),
                         opt(c2.and_then(|c| c.core.as_ref())),
-                        opt(c2.and_then(|c| c.target.as_ref())),
+                        target(c2),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
                         Cell::word("terminal"),
                         Cell::default(),
@@ -447,5 +454,14 @@ impl ReportModels {
             states.push(state);
         }
         (t, states)
+    }
+}
+
+/// Where a terminal's conductor goes, with its clamp from the third on; empty for a loose end.
+fn target_cell(c: &crate::terminal_strips::strip_model::SideCell) -> Cell {
+    match c.target_said() {
+        None => Cell::default(),
+        Some(said) if said.is_subject() => Cell::ok(said.english()),
+        Some(said) => Cell::said(said),
     }
 }

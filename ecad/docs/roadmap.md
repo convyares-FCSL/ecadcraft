@@ -252,7 +252,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-9 W | "Join it" on an open terminal in the table | Built | Design |
 | TER-10 W | Choose where a long terminal plan starts a new sheet | Built | Use |
 | TER-11 W | Hide a jumper lane by right-click | Built | Use |
-| TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
+| TER-12 W | Wires on each side of every level, and on a third clamp | Built | Use |
 | TER-13 ✓ | A terminal plan printed as a table as well as a drawn strip | Built | Owner |
 | TER-18 ✓ | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | Built | Use |
 | TER-19 ✓ | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Built | Use |

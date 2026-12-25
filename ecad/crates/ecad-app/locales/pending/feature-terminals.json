@@ -72,7 +72,8 @@
     "reports.panel.after_shield_clamp": "After {at}: shield clamp",
     "reports.panel.after_custom": "After {at}: custom",
     "reports.panel.at_end_custom": "At end: custom",
-    "reports.panel.custom_name": "Its name, then Enter"
+    "reports.panel.custom_name": "Its name, then Enter",
+    "checks.which.target_on_clamp": "{target} (clamp {clamp})"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -134,7 +135,8 @@
     "reports.panel.after_shield_clamp": "Après {at} : étrier de blindage",
     "reports.panel.after_custom": "Après {at} : personnalisé",
     "reports.panel.at_end_custom": "À la fin : personnalisé",
-    "reports.panel.custom_name": "Son nom, puis Entrée"
+    "reports.panel.custom_name": "Son nom, puis Entrée",
+    "checks.which.target_on_clamp": "{target} (serrage {clamp})"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -196,6 +198,7 @@
     "reports.panel.after_shield_clamp": "Nach {at}: Schirmklemme",
     "reports.panel.after_custom": "Nach {at}: benutzerdefiniert",
     "reports.panel.at_end_custom": "Am Ende: benutzerdefiniert",
-    "reports.panel.custom_name": "Name, dann Enter"
+    "reports.panel.custom_name": "Name, dann Enter",
+    "checks.which.target_on_clamp": "{target} (Klemmstelle {clamp})"
   }
 }

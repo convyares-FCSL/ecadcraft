@@ -64,7 +64,9 @@ the roles (`terminal_block.terminal_block_sensor2.levels`, `S,+,-`) renames them
 Every level has two **clamps**, the places a conductor lands: clamp 1 on the top or left of its symbol, clamp 2 on
 the bottom or right. A level placed on a wire splits it there: the part from the top or left lands on clamp 1, the
 rest on clamp 2. A terminal block has no inside or outside: the terminal plan lists each conductor, with its cable and core, under the
-clamp it lands on (the printed plan has a Cable and a Core column each side of the terminal). A level drawn with a symbol that has only one clamp is a Checks error (**Terminal level with one
+clamp it lands on (the printed plan has a Cable and a Core column each side of the terminal). Every built-in terminal has two clamps a level; a
+symbol of your own edited from one may have more, its further connection point named `.1.3` (level 1, clamp 3). The wires there are listed on
+clamp 2's side, each with its clamp after where it goes: `-K01:A1 (clamp 3)`. A level drawn with a symbol that has only one clamp is a Checks error (**Terminal level with one
 clamp**): draw it with a symbol that has two.
 
 Hovering a terminal block shows its label, its type and level, and what each clamp reaches (`clamp 1  -K01:A1

@@ -59,7 +59,8 @@ shows the level drawn twice. Two new jumper bars with one number are both kept, 
   clamp is a connection point keyed `.n.c` (level n, clamp c). Clamps are numbered 1… in the order of the
   symbol's points, and every built-in level has two: clamp 1 on the top or left of its symbol, clamp 2 on the
   bottom or right. A level that does not break the net joins its clamps inside the block (its definition
-  bridges them). A key that does not start with `.` is level 1, clamp 1. A level drawn with fewer than two
+  bridges them). A symbol may have more: plans and the strip page have two sides, clamp 1's and the rest's, and a conductor from
+  clamp 3 on says its clamp with its target (`SideCell::target_said`), so none is left out. A key that does not start with `.` is level 1, clamp 1. A level drawn with fewer than two
   clamps is a Checks error (`level-one-clamp`): where its conductors land cannot be told apart, so nothing is
   guessed.
 - A feed-through or PE terminal block has four points on its circle, keyed `.edge.n`, `.edge.e`, `.edge.s`,

@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::pages::frame::Part;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, PageId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Op, PageId, PointKey};
 use serde_json::{Value, json};
 
 use crate::common::place;
-use crate::common::{H, id};
+use crate::common::{H, id, sides_of};
 
 /// Fixture G's objects.
 struct G {
@@ -403,4 +403,27 @@ fn a_style_switch_moves_the_total_on_the_shown_page() {
     assert_eq!(n, 1, "the shown page's frame (Total) is redrawn");
     g.h.check();
     let _ = plain;
+}
+
+/// A wire on a terminal's third clamp is in every plan, on clamp 2's side, and says its clamp there.
+#[test]
+fn a_wire_on_a_third_clamp_is_shown_with_its_clamp() {
+    let mut g = fixture(0x46_12);
+    let doc = g.h.doc();
+    // The terminal's lower side as a symbol with a third clamp has it.
+    let third = sides_of(&doc, g.terms[0]).into_iter().find(|t| doc.connection_points()[t].key == PointKey::parse(".edge.s").ok()).unwrap();
+    let before = doc.connection_points()[&third].clone();
+    let after = ecad_model::ConnectionPoint { key: PointKey::parse(".1.3").ok(), ..before.clone() };
+    let ops = vec![Op::RemoveConnectionPoint { id: third, connection_point: before }, Op::AddConnectionPoint { id: third, connection_point: after }];
+    g.h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "a third clamp", ops)).unwrap();
+    let want = "-M01:U1 (clamp 3)";
+    let o = reports(&mut g.h);
+    for t in [o.terminal_block_table(Some(g.x1)).0, o.terminal_block_plan_csv()] {
+        let on = t.rows.iter().filter(|r| r.iter().any(|c| c.text == want)).count();
+        assert_eq!(on, 1, "{t:#?}");
+    }
+    let page = strip_page(&mut g);
+    assert!(has(&parts(&mut g.h, page), want), "{:?}", texts(&parts(&mut g.h, page)));
+    let plan: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks", "strip": g.x1.hex()})).unwrap(), "page");
+    assert!(has(&parts(&mut g.h, plan), want), "{:?}", texts(&parts(&mut g.h, plan)));
 }

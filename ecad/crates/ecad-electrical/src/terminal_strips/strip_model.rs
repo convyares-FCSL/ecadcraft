@@ -17,6 +17,8 @@ use crate::reports::kept::ReportModels;
 /// One conductor on one clamp of a terminal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SideCell {
+    /// The clamp it is on, from 1.
+    pub clamp: u8,
     /// The wire; `None` for a line that ends in a continuation with no counterpart (it carries no wire).
     pub conductor: Option<WireId>,
     /// The far end as shown (`-K01:A1`, `24V >`); `None` for a loose end.
@@ -36,6 +38,16 @@ pub struct SideCell {
 }
 
 impl SideCell {
+    /// The far end as every terminal plan shows it: with its clamp from the third on, as clamp 2's side holds those too.
+    pub fn target_said(&self) -> Option<Sentence> {
+        let target = self.target.as_deref()?;
+        Some(if self.clamp < 3 {
+            Sentence::subject(target)
+        } else {
+            Sentence::new("{target} (clamp {clamp})").with("target", target).with("clamp", usize::from(self.clamp))
+        })
+    }
+
     /// The wire number as every terminal plan shows it: empty where none is due, `None` where one is missing.
     pub fn number_shown(&self) -> Option<String> {
         self.wire.clone().or_else(|| (!self.takes_number).then(String::new))
@@ -140,6 +152,12 @@ impl BlockRow {
         n.checked_sub(1).and_then(|i| self.clamps.get(i)).map_or(&[], Vec::as_slice)
     }
 
+    /// The conductors on one side of the terminal, as plans and the strip page show them: side 1 is clamp 1; side 2 is
+    /// clamp 2 and any further clamp, in clamp order.
+    pub fn side(&self, n: usize) -> Vec<&SideCell> {
+        if n < 2 { self.clamp(1).iter().collect() } else { self.clamps.iter().skip(1).flatten().collect() }
+    }
+
     /// The bridges the row is on: each one's group, and where the terminal breaks the net the clamps its wires land on
     /// (`2`; `1+2` for one on both).
     pub fn bridge_clamps(&self) -> impl Iterator<Item = (usize, Option<String>)> + '_ {
@@ -147,9 +165,9 @@ impl BlockRow {
         self.bridges.iter().map(move |b| (b.group, self.breaks().then(|| clamps(b))))
     }
 
-    /// The lines the row takes in a plan: its most conductors on one clamp, at least 1.
+    /// The lines the row takes in a plan: its most conductors on one side ([`BlockRow::side`]), at least 1.
     pub fn lines(&self) -> usize {
-        self.clamps.iter().map(Vec::len).max().unwrap_or(0).max(1)
+        self.clamp(1).len().max(self.clamps.iter().skip(1).map(Vec::len).sum()).max(1)
     }
 
     fn blank(label: String, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, level: u32, level_name: String) -> BlockRow {
@@ -781,7 +799,8 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
     let mut names_of: BTreeMap<crate::symbols::StarterKey, Vec<String>> = BTreeMap::new();
     // The conductors on one terminal, under the clamp it is.
     let mut cells = |t: ConnectionPointId, row: &mut BlockRow| {
-        let clamp = usize::from(tt::level_of(doc, t).1.max(1));
+        let on = tt::level_of(doc, t).1.max(1);
+        let clamp = usize::from(on);
         if row.clamps.len() < clamp {
             row.clamps.resize_with(clamp, Vec::new);
         }
@@ -821,6 +840,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
             });
             let row_of = o.wire(w);
             let cell = SideCell {
+                clamp: on,
                 conductor: Some(w),
                 target,
                 wire: row_of.and_then(|r| r.wire_number.clone()),
@@ -848,6 +868,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                 continue;
             }
             let cell = SideCell {
+                clamp: on,
                 conductor: None,
                 target: Some(format!("{name} >")),
                 wire: None,
