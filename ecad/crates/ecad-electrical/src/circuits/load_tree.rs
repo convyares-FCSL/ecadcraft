@@ -342,10 +342,10 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
     }
 }
 
-/// The nets source `key` feeds, by its walk `walk`, through the poles that are fed on nets `at`: the other point of each
+/// The nets source `key` feeds, by its walk `walk`, through the poles that are fed at its points `at`: the other point of each
 /// pole, and the nets it feeds through a potential only, with the pole on that potential, or with every pole when none is.
 /// All the walk started from when its poles cannot be told apart.
-pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk, at: &BTreeSet<NetKey>) -> BTreeSet<NetKey> {
+pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk, at: &BTreeSet<ConnectionPointId>) -> BTreeSet<NetKey> {
     let conn = doc.connectivity();
     let net_of = |t: ConnectionPointId| conn.net_of(&Node::ConnectionPoint(t));
     let outs: Vec<(String, NetKey)> = outputs(doc, key, ty).into_iter().filter_map(|t| Some((label(doc, t), net_of(t)?))).collect();
@@ -354,12 +354,8 @@ pub(crate) fn poles(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
         return walk.starts().collect();
     }
     let mut own = BTreeSet::new();
-    for t in at.iter().filter_map(|n| conn.net(*n)).flat_map(|net| &net.connection_points) {
-        let l = label(doc, *t);
-        if doc.connection_points().get(t).and_then(|x| x.device()) != Some(key.device) || outs.iter().any(|(o, _)| *o == l) {
-            continue;
-        }
-        let Some((_, n)) = pair(&l).and_then(|p| outs.iter().find(|(o, _)| *o == p)) else { return walk.starts().collect() };
+    for t in at {
+        let Some((_, n)) = pair(&label(doc, *t)).and_then(|p| outs.iter().find(|(o, _)| *o == p)) else { return walk.starts().collect() };
         own.insert(*n);
     }
     if own.is_empty() {

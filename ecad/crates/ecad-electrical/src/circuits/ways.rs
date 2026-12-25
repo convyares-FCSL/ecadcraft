@@ -25,11 +25,12 @@ pub(super) enum Place {
     Cross(ConnectionPointId),
 }
 
-/// The loads and the sources reached past some place, each source with the nets it was reached on.
+/// The loads and the sources reached past some place, each source with the points of it that were reached: the poles that are fed
+/// there. None of them when only the net is known.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Reached<'a> {
     pub(super) loads: BTreeSet<DeviceId>,
-    pub(super) branches: BTreeMap<&'a SourceKey, BTreeSet<NetKey>>,
+    pub(super) branches: BTreeMap<&'a SourceKey, BTreeSet<ConnectionPointId>>,
     /// Some of it is past a net or a device, not at a point its own wires lead to.
     pub(super) further: bool,
     /// Something past it is counted by no source.
@@ -41,8 +42,10 @@ pub(super) struct Reached<'a> {
 impl<'a> Reached<'a> {
     /// All that `walk` reached.
     pub(super) fn all(walk: &'a Walk) -> Self {
-        let branches = walk.branch_nets.iter().map(|(k, nets)| (k, nets.clone())).collect();
-        Reached { loads: walk.loads.keys().copied().collect(), branches, further: true, left_out: !walk.left_out.is_empty(), elsewhere: false }
+        let loads = walk.loads.keys().copied().collect();
+        let mut all = Reached { loads, further: true, left_out: !walk.left_out.is_empty(), ..Reached::default() };
+        sources_on(walk).for_each(|(_, k, at)| all.source(k, at));
+        all
     }
 
     pub(super) fn add(&mut self, other: &Reached<'a>) {
@@ -55,9 +58,17 @@ impl<'a> Reached<'a> {
         }
     }
 
-    pub(super) fn source(&mut self, k: &'a SourceKey, on: NetKey) {
-        self.branches.entry(k).or_default().insert(on);
+    pub(super) fn source(&mut self, k: &'a SourceKey, at: Option<ConnectionPointId>) {
+        self.branches.entry(k).or_default().extend(at);
     }
+}
+
+/// Each source `walk` reached, with the net and, where the walk has it, the point.
+fn sources_on(walk: &Walk) -> impl Iterator<Item = (NetKey, &SourceKey, Option<ConnectionPointId>)> {
+    let nets = walk.branch_nets.iter().flat_map(|(k, nets)| nets.iter().map(move |n| (*n, k, None)));
+    let points =
+        walk.at.iter().flat_map(|(n, at)| at.iter().filter_map(move |(t, to)| if let To::Source(k) = to { Some((*n, k, Some(*t))) } else { None }));
+    nets.chain(points)
 }
 
 /// The net and the point of it that a join leads from, and the device crossed there.
@@ -124,10 +135,8 @@ impl<'a> Ways<'a> {
                 own.entry(*n).or_default().loads.insert(*d);
             }
         }
-        for (k, nets) in &walk.branch_nets {
-            for n in nets {
-                own.entry(*n).or_default().source(k, *n);
-            }
+        for (n, k, at) in sources_on(walk) {
+            own.entry(n).or_default().source(k, at);
         }
         walk.left_out.iter().for_each(|n| own.entry(*n).or_default().left_out = true);
         walk.elsewhere.iter().for_each(|n| own.entry(*n).or_default().elsewhere = true);

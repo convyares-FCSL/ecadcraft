@@ -16,6 +16,8 @@
 //! - A ring of lines can go on by an arrow and come back by another of its name. Arrows of one name with only lines between
 //!   them, as at the two ends of a rail, are one place of it, so a rail is no ring by itself.
 //!
+//! - Each pole of a breaker is a place of its own: the lead to one of them carries what that pole feeds.
+//!
 //! Excludes: what a load draws and what a net carries ([`super::load`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -99,12 +101,12 @@ impl<'a> Directions<'a> {
                     let mut r = Reached::default();
                     for (_, to) in out.get(part.0..part.1).unwrap_or_default() {
                         match to {
-                            Leaves::By(To::Load(d)) => {
+                            Leaves::By(_, To::Load(d)) => {
                                 r.loads.insert(*d);
                             }
-                            Leaves::By(To::Source(k)) => r.source(k, n),
-                            Leaves::By(To::LeftOut) => r.left_out = true,
-                            Leaves::By(_) => {}
+                            Leaves::By(t, To::Source(k)) => r.source(k, Some(*t)),
+                            Leaves::By(_, To::LeftOut) => r.left_out = true,
+                            Leaves::By(..) => {}
                             Leaves::On(exit) => ways.add(a.of, exit, &mut r),
                         }
                     }
@@ -197,7 +199,7 @@ impl<'a> Directions<'a> {
 
 /// What leaves a net at a point of it, or a place beside it.
 enum Leaves<'a, 'x> {
-    By(&'a To),
+    By(ConnectionPointId, &'a To),
     On(&'x Exit),
 }
 
@@ -210,7 +212,9 @@ fn with_surroundings<'a, 'x>(
         inside.join(here, Node::Cross(p.cross));
     }
     let mut out: Vec<(Node, Leaves<'a, 'x>)> = Vec::new();
-    out.extend(at.iter().filter(|(_, to)| matches!(to, To::Load(_) | To::Source(_) | To::LeftOut)).map(|(t, to)| (Node::Point(*t), Leaves::By(to))));
+    out.extend(
+        at.iter().filter(|(_, to)| matches!(to, To::Load(_) | To::Source(_) | To::LeftOut)).map(|(t, to)| (Node::Point(*t), Leaves::By(*t, to))),
+    );
     out.extend(around.out.iter().map(|(t, exit)| (Node::Point(*t), Leaves::On(exit))));
     out.extend(around.beside.iter().map(|(p, exit)| {
         let at = match p {

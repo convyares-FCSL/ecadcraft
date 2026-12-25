@@ -451,15 +451,8 @@ impl Circuit {
                 if goes && !other && !nets.contains(&net) {
                     let mut past = nets.clone();
                     past.insert(net);
-                    // The poles of a breaker that are fed on one net count together.
-                    let beside = |(x, _): &(usize, usize)| next != from && self.points[*x].0 == self.points[at].0;
-                    let all = if let Source::Breaker(q) = next { self.poles(q).filter(beside).map(|(_, b)| b).collect() } else { Vec::new() };
-                    for to in if all.is_empty() { vec![to] } else { all } {
-                        let mut past = past.clone();
-                        past.insert(self.points[to].0);
-                        let next = next.breaker().filter(|q| next != from && self.starts(*q).is_empty()).map_or(next, |q| Source::ByOne(q, to));
-                        self.follow(to, next, &mut vec![to], by, &mut past, out);
-                    }
+                    let next = next.breaker().filter(|q| next != from && self.starts(*q).is_empty()).map_or(next, |q| Source::ByOne(q, to));
+                    self.follow(to, next, &mut vec![to], by, &mut past, out);
                 }
             }
             _ => {}
@@ -635,11 +628,6 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             let fed = |n: &usize| feeds.iter().filter(|on| on.contains(n)).count();
             if feeds.iter().filter(|on| on.contains(&net)).flatten().any(|n| fed(n) > 1) {
                 count("a wire where two sources meet");
-                continue;
-            }
-            // Past a fuse with a contact round it, what comes back to the net that feeds it counts too: high, never low.
-            if c.a_fuse_is_bridged() {
-                count("a wire beside a bridged fuse");
                 continue;
             }
             // Nothing past a net is nothing past its wires.

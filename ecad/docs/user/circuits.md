@@ -70,6 +70,10 @@ motor breaker with one phase, counts once in each wire on the way: from the sour
 pole, and on to the load. A load tapped off between two poles counts up to there. It is the same for a breaker, a
 contactor, an isolator and an overload relay. The way back through another pole reads no load, as any return does.
 
+A lead to one pole of a breaker carries what that pole feeds. With poles 1 and 3 of -Q01 fed from one terminal, a lamp of 4 A
+past the first and one of 1 A past the second, the lead to 1 reads 4 A, the lead to 3 reads 1 A and the wire before the
+terminal 5 A.
+
 When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
 Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
 current is known; above -Q03's 4 A`). Within the rating it proves nothing, so the check is not made and Checks says so

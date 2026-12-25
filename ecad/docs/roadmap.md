@@ -332,7 +332,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-57 ✓ | A ring closed through arrows of one name counts as a ring | Built | Use |
 | WIR-56 ✓ | A load fed by two fuses in parallel counts once in what feeds both | Built | Use |
 | WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
-| WIR-58 | A lead to one pole of a breaker reads what that pole feeds, also when another pole of it is fed from the same net | It reads what all the poles fed from that net give, so it can read high | Use |
+| WIR-58 W | A lead to one pole of a breaker reads what that pole feeds, also when another pole of it is fed from the same net | Built | Use |
 | WIR-59 | The flag of a cable that goes on to another page is sized for the text in it, whatever height References are set to | Sized for the Cable text height; a taller reference runs over its edge | Review |
 | WIR-60 W | Power names the loads that no source reaches | Built | Use |
 | WIR-61 W | A wire that feeds a fuse with a contact round it reads only what can come through it | Built | Use |
