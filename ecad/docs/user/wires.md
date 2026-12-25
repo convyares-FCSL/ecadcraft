@@ -277,6 +277,12 @@ The box is 10 mm long, longer for a long number, and slides along the wire to st
 wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
 which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
 
+**What a label shows.** The number is always there; the rest is the project's choice: Settings ▸ Standards ▸ Wire labels ▸
+**Potential on the wire label** (`wiring.label_potential`), **Size on the wire label** (`wiring.label_size`) and
+**Colour on the wire label** (`wiring.label_colour`), each on until you turn it off. A wire with no number whose size and
+colour are off shows no label. The Wires table and the lists show them all the same. Typed:
+`setdefault {"key": "wiring.label_colour", "value": "no"}`. What a cable's tag shows is under [Cables](cables.md#screen-pairs-and-length).
+
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
 `GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
 the Checks row **Colour code not defined**. Prints are black by default, with the colour in the

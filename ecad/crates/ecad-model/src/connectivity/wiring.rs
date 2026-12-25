@@ -1240,12 +1240,12 @@ pub struct Label {
 /// category (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
-    label_with(doc, c, w.size.map(|s| s.to_string()), w.colours.as_ref().map(ToString::to_string))
+    label_with(doc, c, w.size.map(|s| s.to_string()), w.colours.as_ref().map(ToString::to_string), true)
 }
 
 /// [`label`] with the cross-section and colour (a colour code, written in the project's colour
-/// style) given by the caller, which resolves them (the wire category's).
-pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>) -> Option<Label> {
+/// style) given by the caller, which resolves them (the wire category's); `potential`: whether it shows the potential.
+pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>, potential: bool) -> Option<Label> {
     let cond = doc.wires.get(&c)?;
     // A busbar run shows its busbar, not a wire label.
     if cond.busbar.is_some() {
@@ -1274,7 +1274,8 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
     if shows_number {
         words.push(number.clone().unwrap_or(unnumbered));
         let said = cond.number.as_ref().map(|n| &n.kind);
-        if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
+        if potential
+            && let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
             && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
             && !number.as_deref().is_some_and(|n| n.len() >= p.len() && n.is_char_boundary(p.len()) && n[..p.len()].eq_ignore_ascii_case(&p))
         {

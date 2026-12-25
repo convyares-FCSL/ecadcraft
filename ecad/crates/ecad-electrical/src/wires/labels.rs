@@ -82,8 +82,10 @@ fn shows(doc: &Document, page: PageId, c: WireId, m: &dyn Look, draws: &crate::s
     if draw.label_rule == "none" {
         return Err("The wire type of that wire shows no label");
     }
-    let label = ecad_model::connectivity::wiring::label_with(doc, c, draw.cross_section.map(|x| x.0), draw.colour.map(|x| x.0.to_string()))
-        .ok_or("That wire has no number to show")?;
+    let on = draws.label_shows;
+    let size = draw.cross_section.filter(|_| on.size).map(|x| x.0);
+    let colour = draw.colour.filter(|_| on.colour).map(|x| x.0.to_string());
+    let label = ecad_model::connectivity::wiring::label_with(doc, c, size, colour, on.potential).ok_or("That wire has no number to show")?;
     if hidden {
         return Err(HIDDEN);
     }

@@ -194,7 +194,12 @@
       "other": "{n} panel wires have no length"
     },
     "wires.rating.own_line": "Its line",
-    "wires.rating.own_line_how": "The line this wire is, with the neutral's current added in full, told from the wires that run beside it from the same device to the same device. One power factor for every load and no harmonics are assumed."
+    "wires.rating.own_line_how": "The line this wire is, with the neutral's current added in full, told from the wires that run beside it from the same device to the same device. One power factor for every load and no harmonics are assumed.",
+    "defaults.wires.label_potential": "Potential on the wire label",
+    "defaults.wires.label_size": "Size on the wire label",
+    "defaults.wires.label_colour": "Colour on the wire label",
+    "defaults.wires.cable_type": "Cable type at the slash",
+    "defaults.wires.cable_core_size": "Core size in a cable's text"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -390,7 +395,12 @@
       "other": "{n} fils d’armoire sans longueur"
     },
     "wires.rating.own_line": "Sa ligne",
-    "wires.rating.own_line_how": "La ligne de ce fil, celui du neutre ajouté en entier, d’après les fils qui vont avec lui du même appareil au même appareil. Un même facteur de puissance pour toutes les charges et aucun harmonique sont supposés."
+    "wires.rating.own_line_how": "La ligne de ce fil, celui du neutre ajouté en entier, d’après les fils qui vont avec lui du même appareil au même appareil. Un même facteur de puissance pour toutes les charges et aucun harmonique sont supposés.",
+    "defaults.wires.label_potential": "Potentiel sur l'étiquette de fil",
+    "defaults.wires.label_size": "Section sur l'étiquette de fil",
+    "defaults.wires.label_colour": "Couleur sur l'étiquette de fil",
+    "defaults.wires.cable_type": "Type de câble au trait oblique",
+    "defaults.wires.cable_core_size": "Section du conducteur dans le texte du câble"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -586,6 +596,11 @@
       "other": "{n} Schaltschrankleiter ohne Länge"
     },
     "wires.rating.own_line": "Ihr Außenleiter",
-    "wires.rating.own_line_how": "Der Außenleiter dieser Ader mit dem voll addierten Neutralleiterstrom, aus den Adern, die mit ihr vom selben zum selben Gerät führen. Angenommen sind ein Leistungsfaktor für alle Lasten und keine Oberschwingungen."
+    "wires.rating.own_line_how": "Der Außenleiter dieser Ader mit dem voll addierten Neutralleiterstrom, aus den Adern, die mit ihr vom selben zum selben Gerät führen. Angenommen sind ein Leistungsfaktor für alle Lasten und keine Oberschwingungen.",
+    "defaults.wires.label_potential": "Potenzial auf der Aderbeschriftung",
+    "defaults.wires.label_size": "Querschnitt auf der Aderbeschriftung",
+    "defaults.wires.label_colour": "Farbe auf der Aderbeschriftung",
+    "defaults.wires.cable_type": "Kabeltyp am Schrägstrich",
+    "defaults.wires.cable_core_size": "Aderquerschnitt im Kabeltext"
   }
 }

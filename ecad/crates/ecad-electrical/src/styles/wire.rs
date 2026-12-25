@@ -485,6 +485,8 @@ pub struct WireDraws {
     by_potential: BTreeMap<ecad_model::PotentialId, StyleRef>,
     /// Potentials named by two or more categories, with all of them (Checks).
     pub twice: BTreeMap<String, Vec<StyleRef>>,
+    /// What the project's wire labels show.
+    pub label_shows: crate::defaults::wires::LabelShows,
 }
 
 impl WireDraws {
@@ -509,7 +511,7 @@ impl WireDraws {
                 twice.insert(p, ids);
             }
         }
-        WireDraws { by_potential, twice }
+        WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc) }
     }
 
     /// Every category that is a potential's default.

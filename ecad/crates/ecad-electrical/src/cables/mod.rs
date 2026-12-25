@@ -805,7 +805,9 @@ pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<St
     if !mark.is_empty() {
         parts.push(mark);
     }
-    parts.extend(crate::styles::cable::core_size(doc, cab, core).map(|s| s.to_string()));
+    if crate::defaults::wires::core_size_shown(doc) {
+        parts.extend(crate::styles::cable::core_size(doc, cab, core).map(|s| s.to_string()));
+    }
     Some(parts.join(" / "))
 }
 

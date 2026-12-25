@@ -112,6 +112,8 @@ In traditional view each slash shows what the cable is, from its own data:
   wires keep their own lines, and a pair whose wires bend or are not parallel there is drawn straight.
 - **Length:** `LEN = 2m` under the tag and type, from the cable's Length; **Cable length at the slash**
   (`wiring.cable_length`, `show` or `hide`) turns it off.
+- **Type:** under the tag, the cable's type, else its cores; **Cable type at the slash** (`wiring.cable_type`, `yes` or
+  `no`) turns it off for the project.
 
 ## Twist and screen marks
 
@@ -182,7 +184,7 @@ moves a join (`"at":0.25` a quarter of the way along, `"at":null` the middle).
 
 A cable can be drawn with no slash: each core then reads its line along the wire, the cable's tag, the core's
 colour and label, and its size (`-W05 / BK 1 / 1.5`, the parts it has; the size is the wire's own when it has
-one). Every core shows its line, numbered or not, whatever the label rule. Unlike the views above this is part of
+one; **Core size in a cable's text**, `wiring.cable_core_size`, turns it off for the project). Every core shows its line, numbered or not, whatever the label rule. Unlike the views above this is part of
 the project: it is saved, counts as a change and undoes.
 
 - **Length:** a cable with a Length of its own (a part's default length is not enough) shows `LEN = 1m` once a page,

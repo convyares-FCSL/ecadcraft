@@ -844,7 +844,8 @@ fn slash_tag(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &dyn 
         .get(ecad_model::document::doc::cable::TYPE_KEY)
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
-        .or_else(|| crate::styles::cable::offer(doc, cable).map(|(_, _, text)| text));
+        .or_else(|| crate::styles::cable::offer(doc, cable).map(|(_, _, text)| text))
+        .filter(|_| crate::defaults::wires::slash_type(doc));
     let length = (crate::defaults::wires::slash_length(doc) == crate::defaults::wires::SlashLength::Show)
         .then(|| crate::cables::read(doc, cable, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of))
         .flatten()
