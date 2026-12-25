@@ -14,7 +14,7 @@ use ecad_canvas::Session;
 use ecad_electrical::checks::Kind;
 use ecad_engine::releases::release::{self, Step};
 use ecad_engine::{Persistence, ProjectHandle};
-use ecad_model::{CableId, Op, PageId};
+use ecad_model::{CableId, DeviceId, Op, PageId};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -163,6 +163,24 @@ fn prerelease_groups_the_check_and_records_nothing() {
     f.h.cfg(|p| p.path = Some("x/demo.ecad".into()));
     f.h.run("revision", json!({"drawn": null})).unwrap();
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
+}
+
+/// The **? parts** group counts what the project buys nothing for, and a part chosen takes its row off.
+#[test]
+fn the_parts_group_counts_what_has_no_part() {
+    let mut h = H::new(0x0272);
+    h.first_page();
+    let place = |h: &mut H, x: f64| h.run("place", json!({"symbol": "coil", "at": [x, 100]})).unwrap();
+    let k: DeviceId = id(&place(&mut h, 50.0), "device");
+    place(&mut h, 90.0);
+    let parts = |h: &mut H| {
+        let v = h.run("prerelease", json!({})).unwrap();
+        let group = v["groups"].as_array().unwrap().iter().find(|g| g["group"] == "parts").cloned();
+        group.map_or(0, |g| g["count"].as_u64().unwrap())
+    };
+    assert_eq!(parts(&mut h), 2);
+    h.run("partset", json!({"device": k.hex(), "made_by": {"company": "Generic", "part_number": "CT-9A"}, "quantity": "1"})).unwrap();
+    assert_eq!(parts(&mut h), 1);
 }
 
 /// A release says what its checks left out, and keeps it on the revision, in the manifest and in `checks.csv`.

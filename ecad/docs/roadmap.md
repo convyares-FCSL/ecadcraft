@@ -356,7 +356,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-10 W | Checks say Note, not Info, and their words match the settled names | Built, in the lists, the commands' answers and the release files | Review |
 | CHK-11 W | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | Built: an error, or a warning where they may be one supply | Use |
 | CHK-12 W | The Release button's error and warning counts are those of the Checks screen | Built: one list keeps both, the PLC rows and the arrows' rows with them | Review |
-| CHK-16 | The release window's **? parts** line counts devices with no part: it asks for a check kind that does not exist, so it always reads none | Fault | Found by the devices lane |
+| CHK-16 W | The release window's **? parts** line counts what has no part | Built: the groups are of check kinds, not of words, so one that does not exist cannot be asked for | Found by the devices lane |
 
 **Project and tests**
 

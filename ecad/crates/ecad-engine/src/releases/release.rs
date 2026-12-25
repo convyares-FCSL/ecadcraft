@@ -4,8 +4,8 @@
 //! # Semantics
 //! - **Pre-release check** ([`check_rows`], [`ecad_electrical::releases::release::grouped`]): the kept Checks of the state to be
 //!   issued (the project's own kept list and report models: opening it never rescans the
-//!   project), grouped for a release by [`GROUPS`](ecad_electrical::releases::release::GROUPS) (a view: kinds keep their severities). A kind
-//!   not in the table lands in **Other**.
+//!   project), grouped for a release by [`group_of`](ecad_electrical::releases::release::group_of) (a view: kinds keep their severities). A
+//!   kind no group is for lands in **Other**.
 //! - **Release of the pending revision** ([`release_pending`]), in this order so a failure leaves
 //!   nothing half-done: refusals (each with its way out); Finalise numbering (behind
 //!   [`numbering_seam`]); every output built from the state **as issued** (`ledger.preview` of the
