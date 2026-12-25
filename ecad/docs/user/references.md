@@ -38,6 +38,15 @@ projectprops {"sheet": "A3 letters numbers", "reference_style": "page-column-row
 A frame drawn for a sheet of its own (its **Frame** setting in the title block editor) gives that sheet's grid
 instead of the project's, so give it the same labels (`A3 letters numbers`).
 
+## Follow a reference
+
+**Double-click** a reference to go where it points: a contact's place goes to its coil, a row of a contact table to that
+contact, a continuation arrow (or its text) to the arrow it goes on at, a cable reference to the cable's other end. Double-click
+where you land to come back. **Go to target** on the reference's wheel and `refgoto` do the same, and nothing is recorded.
+
+**Rest the pointer** on a reference and its hover text has a picture under it of the other page, with a ring round the place. There is
+no picture when the place is on the page you are on.
+
 ## Contacts and coils
 
 A contact shows where its device's head is (its coil, actuator or breaker): the place sits under the
@@ -232,4 +241,3 @@ refgoto {"source": "<representation id>"}
   of another page, slash them with its tag.
 - The two sides of a change-over contact cannot be drawn as two contacts in two places: draw one side, or the whole.
 - A contact's place sits at a fixed spot under it; only the whole table of a head can be moved.
-- The hover text of a cable reference is text, not a picture of the other page.

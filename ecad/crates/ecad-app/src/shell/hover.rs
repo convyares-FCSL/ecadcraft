@@ -1,11 +1,60 @@
-//! The hover tooltip naming the ECAD object under the pointer.
+//! The hover tooltip naming the ECAD object under the pointer, with a picture of the other page for a reference; and
+//! following a reference by a double-click.
 
 use crate::shell;
 use crate::shell::app::*;
+use ecad_engine::pointer::follow::{self, Shows};
 use ecad_engine::pointer::hover::HoverLine;
 use eframe::egui::{self, RichText};
 
+/// The size of the other page's picture.
+const PICTURE: egui::Vec2 = egui::vec2(360.0, 240.0);
+
 impl App {
+    /// The reference at screen point `at` on the page shown and the place it shows, if there is one.
+    fn reference_shown(&mut self, at: egui::Pos2) -> Option<Shows> {
+        let world = self.cad.canvas.xf?.to_world(at);
+        let radius = self.cad.session.pixel_size() * self.cad.session.settings.pickbox.max(1.0) * 1.5;
+        let uid = self.cad.session.state().ok()?.uid;
+        let picked = self.cad.canvas.hover;
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| follow::shows(p, uid, world, radius, picked)).ok().flatten()
+    }
+
+    /// The reference double-clicked in this frame on the page shown, with no command running.
+    pub(crate) fn double_clicked_reference(&mut self, ctx: &egui::Context) -> Option<Shows> {
+        let at = ctx.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary).then(|| i.pointer.interact_pos()).flatten())?;
+        if self.cad.session.running.is_some() || !self.over_shown_page(ctx, at) {
+            return None;
+        }
+        self.reference_shown(at)
+    }
+
+    /// Go where a reference shows, as **Go to target** does.
+    pub(crate) fn follow_reference(&mut self, shows: Shows) {
+        use ecad_engine::references::commands::devices::{Refgoto, RefgotoParams};
+        self.hover.under = None;
+        self.hover.lines = None;
+        self.hover.other = None;
+        if let Err(why) = self.call::<Refgoto>(RefgotoParams { source: shows.source, target: Some(shows.target) }) {
+            self.refuse(crate::text::label("Go to target"), why.to_string(), None);
+        }
+    }
+
+    /// The page pictured under the hover description, if one is (tests).
+    pub fn hover_page(&self) -> Option<ecad_model::PageId> {
+        self.hover.other.as_ref().map(|v| v.page)
+    }
+
+    /// The picture of the page a reference shows, when it is another page than the one shown.
+    fn other_page(&mut self, at: egui::Pos2) -> Option<crate::pages::preview::Preview> {
+        let here = self.panel.active;
+        let shows = self.reference_shown(at).filter(|s| Some(s.page) != here)?;
+        let mut v = crate::pages::preview::Preview::at_reference(shows.page, shows.at);
+        v.patient = true;
+        Some(v)
+    }
+
     /// The cable reference end under the pointer (its point within the pick box, or its text),
     /// with its hover lines.
     fn reference_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::RepresentationId, Vec<HoverLine>)> {
@@ -65,12 +114,14 @@ impl App {
         let (Some((h, connection_point_lines)), Some(pointer)) = (target, pointer) else {
             self.hover.under = None;
             self.hover.lines = None;
+            self.hover.other = None;
             return;
         };
         let since = match self.hover.under {
             Some((was, since)) if was == h => since,
             _ => {
                 self.hover.lines = None;
+                self.hover.other = None;
                 now
             }
         };
@@ -83,6 +134,7 @@ impl App {
             return;
         }
         if self.hover.lines.is_none() {
+            self.hover.other = self.other_page(pointer);
             self.hover.lines = match h {
                 Hovered::ConnectionPoint(_) | Hovered::Reference(_) => connection_point_lines,
                 Hovered::Object(h) => {
@@ -96,6 +148,12 @@ impl App {
                 }
             };
         }
+        if let (Some(v), Some(p)) = (&mut self.hover.other, self.project.clone())
+            && !v.update(&p, &mut self.cad.session)
+        {
+            self.hover.other = None;
+        }
+        let other = &mut self.hover.other;
         let Some(lines) = &self.hover.lines else { return };
         // The shell's popover style and text colours.
         let t = shell::left::colours();
@@ -109,6 +167,12 @@ impl App {
                     for (i, line) in lines.iter().enumerate() {
                         let text = RichText::new(&line.text).monospace().small();
                         ui.label(text.color(if i > 0 && line.quiet { t.text_dim } else { t.text }));
+                    }
+                    if let Some(v) = other {
+                        ui.add_space(ecad_widgets::tokens::space::S);
+                        ui.label(RichText::new(&v.title).small().color(t.text_dim));
+                        let (rect, _) = ui.allocate_exact_size(PICTURE, egui::Sense::hover());
+                        v.paint_around(ui, rect);
                     }
                 });
             });

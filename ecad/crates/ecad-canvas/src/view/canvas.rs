@@ -56,7 +56,8 @@ pub(super) fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     let Some(xf) = place(app, rect) else { return };
 
     let idle = !app.session.prompting();
-    if pointer.inside && pointer.double_clicked && idle && edit_text(app, &xf, pointer.at) {
+    let left = std::mem::take(&mut app.leave_double_click);
+    if pointer.inside && pointer.double_clicked && idle && !left && edit_text(app, &xf, pointer.at) {
         return;
     }
     let used = presses(app, ui, &xf, &pointer);

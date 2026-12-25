@@ -442,7 +442,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-15 | A symbol locked in place, or changed to another variant | Shown, does nothing | Design |
 | DRW-16 | A drawn table that stays a table, from a button | Command only, drawn as plain lines | Owner |
 | DRW-17 | A symbol dropped on a wire's free end joins it | To check | Use |
-| DRW-18 | Double-click a reference to follow it, and see the other page when hovering | Text only | Owner |
+| DRW-18 W | Double-click a reference to follow it, and see the other page when hovering | Built | Owner |
 | DRW-19 W | Show which way the wires run at a T | Built | Design |
 | DRW-20 | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Partly | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page | Partly | Use |
