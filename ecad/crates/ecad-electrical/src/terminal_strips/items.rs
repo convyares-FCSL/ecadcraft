@@ -12,8 +12,8 @@
 //! - A relabelled block that takes the label of an undrawn one replaces it. The accessories after the undrawn one are then
 //!   after the relabelled one, before its own. The jumper bars joining the undrawn one leave it: they would otherwise join
 //!   the relabelled block's net without anybody asking. A bar left with one end goes.
-//! - A block that is not drawn has no fuse rating and no level label of its own; a level erased from a drawn one loses its
-//!   label.
+//! - A block whose drawing goes loses its fuse rating and its level labels, and a level erased from a drawn one its label.
+//!   One not drawn yet keeps what it was given (a copy of a strip), and still has it once it is drawn.
 //! - A new or relabelled block goes to its place in label order; every other item stays where it is.
 //! - The type and function of a drawn block are its symbol's (the lowest connection point's, when symbols of two types
 //!   draw it).
@@ -42,8 +42,14 @@ struct Point {
     ty: &'static BlockType,
 }
 
-/// A level an edit erased from a strip: the position label it was on, and its number.
-type Erased = (String, u8);
+/// What an edit takes off a strip's drawing.
+#[derive(Default)]
+struct Erased {
+    /// Each level no point is on any longer: the position label it was on, and its number.
+    levels: BTreeSet<(String, u8)>,
+    /// The position labels a point was taken off, some of them put back under another.
+    labels: BTreeSet<String>,
+}
 
 /// What a terminal block of type `ty` does to its wires.
 fn function_of(ty: &BlockType) -> BlockFunction {
@@ -147,7 +153,7 @@ fn claims(was: &TerminalStrip, now: &TerminalStrip, groups: &BTreeMap<&str, Vec<
 
 /// Strip `c` as its drawing (`points`) and offer make it: `was` before the edit, `now` as the edit's own ops leave it,
 /// `erased` the levels the edit takes off the drawing.
-fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[Point], erased: &BTreeSet<Erased>) -> TerminalStrip {
+fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[Point], erased: &Erased) -> TerminalStrip {
     let mut groups: BTreeMap<&str, Vec<&Point>> = BTreeMap::new();
     for p in points {
         groups.entry(p.label.as_str()).or_default().push(p);
@@ -163,6 +169,8 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
         Offer::of_entries(&now.offer).map(|o| spare_positions(&o, &drawn).into_iter().map(|(n, t)| (n.to_string(), t)).collect()).unwrap_or_default();
     let joined: BTreeSet<StripItemId> = now.jumper_bars.values().flat_map(|j| &j.ends).map(|e| e.item).collect();
     let had: BTreeMap<&str, StripItemId> = was.blocks().map(|(id, b)| (b.label.as_str(), id)).collect();
+    let was_drawn: BTreeSet<StripItemId> =
+        points.iter().filter_map(|p| p.was.as_deref()).chain(erased.labels.iter().map(String::as_str)).filter_map(|l| had.get(l).copied()).collect();
     let mut items: Vec<StripItem> = Vec::with_capacity(now.items.len());
     let mut moved: BTreeSet<StripItemId> = BTreeSet::new();
     // What a block whose points all went to another one held.
@@ -183,7 +191,7 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
         }
         if let StripItemKind::TerminalBlock(b) = &mut i.kind {
             if let Some(label) = holder.get(&id) {
-                b.levels.retain(|n, _| !erased.iter().any(|(l, m)| m == n && had.get(l.as_str()) == Some(&id)));
+                b.levels.retain(|n, _| !erased.levels.iter().any(|(l, m)| m == n && had.get(l.as_str()) == Some(&id)));
                 if b.label.as_str() != *label
                     && let Some(l) = groups.get(label).and_then(|g| g.first()).map(|p| p.label.clone())
                 {
@@ -209,9 +217,11 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
                 } else if !joined.contains(&id) {
                     continue;
                 }
-                b.levels.clear();
-                if let BlockFunction::Fuse(f) = &mut b.function {
-                    *f = Fuse::default();
+                if was_drawn.contains(&id) {
+                    b.levels.clear();
+                    if let BlockFunction::Fuse(f) = &mut b.function {
+                        *f = Fuse::default();
+                    }
                 }
             }
         }
@@ -284,9 +294,9 @@ fn strips_in(doc: &Document, ops: &[Op]) -> BTreeSet<DeviceId> {
     out
 }
 
-/// The labels the connection points `ops` take off strip `c` had first; none for one they add new. With the levels those
-/// that stay off were the last points of.
-fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<ConnectionPointId, Option<String>>, BTreeSet<Erased>) {
+/// The labels the connection points `ops` take off strip `c` had first; none for one they add new. With what those that
+/// stay off take from its drawing.
+fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<ConnectionPointId, Option<String>>, Erased) {
     let mut out = BTreeMap::new();
     let mut erased = BTreeSet::new();
     for op in ops {
@@ -308,6 +318,7 @@ fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<Connectio
             _ => {}
         }
     }
+    let labels = out.values().flatten().cloned().collect();
     if !erased.is_empty() {
         // A level some other point is still on is not erased.
         for (id, x) in doc.connection_points_of(c) {
@@ -317,7 +328,7 @@ fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<Connectio
             }
         }
     }
-    (out, erased)
+    (out, Erased { levels: erased, labels })
 }
 
 /// Strip `c` before `ops`, on the document after them.
@@ -380,7 +391,7 @@ pub(crate) fn relabelled(doc: &Document, ops: &[Op]) -> Vec<(DeviceId, TerminalS
                     })
                 })
                 .collect();
-            Some((c, was.clone(), reconciled(c, was, was, &points, &BTreeSet::new())))
+            Some((c, was.clone(), reconciled(c, was, was, &points, &Erased::default())))
         })
         .collect()
 }

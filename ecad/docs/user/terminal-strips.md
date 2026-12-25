@@ -127,9 +127,9 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
-  the upper list it makes another strip with the next tag and the same terminals, all spare, with their markers,
-  accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed types some terminals have another
-  number, and the message says how many. Fuse ratings and level labels are not copied.
+  the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
+  ratings, level labels, markers, accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed
+  types some terminals have another number, and the message says how many. What a terminal holds goes with it.
 - **Its page** and **On panel** go to where the picked terminal is drawn and to its strip on the panel.
 - **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
   off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
