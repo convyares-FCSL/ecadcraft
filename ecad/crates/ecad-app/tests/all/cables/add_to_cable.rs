@@ -134,3 +134,22 @@ fn the_core_picked_beside_a_cable_is_the_one_the_wire_takes() {
     assert_eq!(on, Some("3"));
     assert!(h.state().wheel_target().is_none(), "the wheel closed");
 }
+
+/// The wheel of a wire in a cable offers the way off it: the greyed slot's next step.
+#[test]
+fn a_wire_in_a_cable_is_taken_off_it_from_its_wheel() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, wires, five) = wires_and_cables(&deltas);
+    run(&mut h, "cableadd", json!({"cable": five.hex(), "wires": [wires[0].hex()]}));
+    let slot = wheel(&mut h, 135.0);
+    click(&mut h, slot);
+    h.run_steps(3);
+    if let Some(dir) = crate::pages::project_panel::shots() {
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &dir.join("wires-take-off.png"));
+    }
+    let off = h.get_by_label("Take off cable").rect().center();
+    click(&mut h, off);
+    let d = doc(&mut h);
+    assert!(d.wires().contains_key(&wires[0]) && d.cables_of(wires[0]).is_empty(), "the wire stays, off the cable");
+    assert!(h.state().wheel_target().is_none(), "the wheel closed");
+}

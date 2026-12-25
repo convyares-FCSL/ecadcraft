@@ -26,6 +26,9 @@ use serde_json::{Value, json};
 
 use crate::shell::{LeftTab, ListsView, Workspace};
 
+/// The step a wire in a cable has where one in none has **Add to cable**.
+const TAKE_OFF: &str = "wire.takeoffcable";
+
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -141,6 +144,7 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if let Some(why) = self.in_a_cable(a, &target) {
                 spec.greyed = Some(why);
+                spec.next = actions::find(TAKE_OFF).map(|n| crate::text::label(n.label).to_string());
             } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
                 let list = self.choices(c, &target);
                 spec.quick = matches!(a.params, Params::IdOrChoose(..));
@@ -292,7 +296,8 @@ impl crate::shell::app::App {
                 let cx = Context { target: Some(&target), writable: true };
                 let next = slots.get(i).copied().flatten().and_then(|a| match (a.enabled)(&cx) {
                     Enabled::Greyed { next, .. } => next.and_then(actions::find),
-                    Enabled::Ok => None,
+                    // A wire in a cable already ([`Self::in_a_cable`]).
+                    Enabled::Ok => (a.command == "cableadd").then(|| actions::find(TAKE_OFF)).flatten(),
                 });
                 run(self, next, None);
             }

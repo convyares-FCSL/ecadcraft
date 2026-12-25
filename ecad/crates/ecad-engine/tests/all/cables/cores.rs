@@ -2,7 +2,7 @@
 //! line and the checks say so; reading never works a core's place out, so a stored place the line
 //! no longer gives (a file made elsewhere) is reported, not changed.
 
-use ecad_model::{Author, CableId, ConnectionPointId, Core, CorePosition, Op, Purpose, RouteId};
+use ecad_model::{Author, CableId, ConnectionPointId, Core, CorePosition, Op, Purpose, RouteId, WireId};
 use serde_json::{Value, json};
 
 use crate::common::{H, id};
@@ -178,4 +178,31 @@ fn a_wire_takes_the_core_named() {
     }
     assert_eq!(on(&mut h, &wires[1]), None);
     h.check();
+}
+
+/// A wire comes off its cable as it is drawn; its core is spare again and leaves the slash, in one step.
+#[test]
+fn a_wire_taken_off_its_cable_leaves_its_core_spare() {
+    let mut h = H::new(0x72_e3);
+    let mut wires: Vec<WireId> = Vec::new();
+    for y in [0.0, 10.0] {
+        h.points_at(&[(0.0, y), (60.0, y)]);
+        wires.push(id(&h.run("wire", json!({"points": [[0, y], [60, y]]})).unwrap(), "wire"));
+    }
+    let k: CableId = id(&h.run("cablenew", json!({"tag": "-W01", "cores": "2"})).unwrap(), "cable");
+    h.run("cableslash", json!({"from": [30, -3], "to": [30, 13], "cable": k.hex()})).unwrap();
+    let before = h.doc().wires().clone();
+    let r = h.run("cabletakeoff", json!({"wires": [wires[0].hex()]})).unwrap();
+    assert_eq!(r["cables"], json!([k.hex()]));
+    let doc = h.doc();
+    assert_eq!(*doc.wires(), before, "the wires stay as they were");
+    let cores = &doc.cables()[&k].cores;
+    assert_eq!(cores.iter().map(|c| (c.label_str().unwrap_or_default(), c.wire())).collect::<Vec<_>>(), [("1", None), ("2", Some(wires[1]))]);
+    let slash = doc.representations_of(ecad_model::Subject::Cable(k)).next().unwrap().1;
+    assert_eq!(slash.form.slash().map(|c| c.len()), Some(1), "the slash shows the core that is left");
+    h.check();
+    let e = h.run("cabletakeoff", json!({"wires": [wires[0].hex()]})).unwrap_err();
+    assert!(e.contains("in no cable"), "{e}");
+    h.run("u", json!({})).unwrap();
+    assert_eq!(h.doc().cables_of(wires[0]), [k]);
 }

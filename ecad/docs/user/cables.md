@@ -64,6 +64,10 @@ Right-click the slash for the cable's wheel:
   click on the slot itself makes a new cable with the wire. On a wire already in a cable the slot is greyed and
   says which cable. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
+- **Take a wire off:** click the greyed **Add to cable** on its wheel, then **Take off cable**; also in Ctrl+K. The wire,
+  its number and its lines stay; its core is spare again and leaves the slash. Typed:
+  `cabletakeoff {"wires":["<id>"]}`. A wire that goes on to another page with the cable is refused until the cable's
+  reference there is deleted.
 - **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
   slashes also takes off the cores only that page shows, unless another slash there shows them too. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
