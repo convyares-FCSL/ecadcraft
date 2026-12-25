@@ -293,7 +293,7 @@ impl Command for Openpage {
             None => Ok(OpenpageReply { page, document: open(s, page)?, sheet: None, sheets: None }),
             // Show sheet `n` (1-based) of the page.
             Some(n) => in_any_page(s, |p, pg| {
-                p.set_sheet(pg, page, n.get().saturating_sub(1));
+                p.set_sheet(pg, page, n.get().saturating_sub(1), true);
                 let document = p.open_page(pg, page).map_err(CmdError::from)?;
                 let (shown, sheets) = p.shown_sheet(page);
                 Ok(OpenpageReply { page, document, sheet: Some(shown + 1), sheets: Some(sheets) })

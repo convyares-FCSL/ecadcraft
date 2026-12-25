@@ -717,7 +717,7 @@ pub(crate) fn project_page_kept(
         }
         let mut parts = Vec::new();
         for part in 0..l.parts() {
-            let key = crate::project::HandleMap::label_key(l.leg, part);
+            let key = crate::project::HandleMap::label_key(l.which.number(), part);
             let h = prev.label(l.rep, key).unwrap_or_else(|| d.new_handle());
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, h) {
                 ents.push(e);
@@ -808,7 +808,7 @@ impl Project {
     /// The report models a page in the window is drawn from: as they were last brought up to date, worked out now when
     /// they never were and a page needs them. What opens or shows a page drawn from them brings them up to date first
     /// ([`Project::follow_reports`]).
-    fn page_models(&self) -> Option<&ReportModels> {
+    pub(crate) fn page_models(&self) -> Option<&ReportModels> {
         self.last_reports().or_else(|| self.derived.page_reports(self.ledger.document()))
     }
 
@@ -819,6 +819,17 @@ impl Project {
         let doc = self.ledger.document();
         let reads_project = kind_of(doc, page).is_some() && !shows_reports(doc, page);
         (models.map(|o| o.build_id), if reads_project { self.change_count() } else { 0 })
+    }
+
+    /// What decides whether a window showing `page` as last drawn shows something else now, beside the page's own changes:
+    /// the report models last brought up to date and, for a page that reads the project itself, its change count.
+    pub fn shown_as_of(&self, page: PageId) -> (Option<u64>, u64) {
+        self.drawn_as_of(page, self.last_reports())
+    }
+
+    /// The build of the report models the page in the window was drawn from.
+    pub fn front_build(&self) -> Option<u64> {
+        self.frame.models.0
     }
 
     /// Whether `page` is drawn from the report models, and these are older than the project.
@@ -1037,6 +1048,9 @@ impl Project {
     /// page shown before gets its view back, one shown for the first time is zoomed to its
     /// extents. A page already active is only brought to the front.
     ///
+    /// A page drawn from the report models shows them as they were last brought up to date, and whoever shows it follows
+    /// them from there ([`Project::follow_reports`]): opening works them out only when they never were.
+    ///
     /// # Errors
     /// Unknown page or projection failure; the page shown before stays shown.
     pub(crate) fn open_page(&mut self, pg: &mut Pages<'_>, page: PageId) -> Result<u64, ProjectError> {
@@ -1046,10 +1060,9 @@ impl Project {
         if let Some(uid) = self.pages.get(&page).and_then(|v| v.uid)
             && pg.activate(uid)
         {
-            self.follow_reports(pg, true);
+            self.follow_reports(pg, false);
             return Ok(uid);
         }
-        self.read_page_reports(page);
         let (d, map) = self.project(page, &base_drawing(), &HandleMap::default())?;
         let empty = d.model.is_empty();
         let title = self.page_title(page);
@@ -1119,9 +1132,12 @@ impl Project {
 
     /// Make sheet `sheet` (0-based, clamped to its sheets) the one `page` shows in the page
     /// window, redrawing the window when it shows `page` and the sheet changed. Display only:
-    /// nothing is recorded, and the view is kept, since every sheet lies at the origin.
-    pub(crate) fn set_sheet(&mut self, pg: &mut Pages<'_>, page: PageId, sheet: usize) {
-        self.read_page_reports(page);
+    /// nothing is recorded, and the view is kept, since every sheet lies at the origin. How many there are goes by the
+    /// report models as they were last brought up to date; with `read` they are first (an answer that counts them).
+    pub(crate) fn set_sheet(&mut self, pg: &mut Pages<'_>, page: PageId, sheet: usize, read: bool) {
+        if read {
+            self.read_page_reports(page);
+        }
         let (shown, n) = self.shown_sheet(page);
         let sheet = sheet.min(n - 1);
         if sheet == shown {
@@ -1140,10 +1156,10 @@ impl Project {
 
     /// The sheet (0-based) of `page` that point `at` of its side-by-side layout lies on (as Print
     /// Book draws it, [`ecad_electrical::pages::generated::sheet_at`]) and the point on that sheet
-    /// as the page window shows it: what a go-to opens. An ordinary page's point is unchanged.
-    pub fn sheet_at(&mut self, page: PageId, at: Pt) -> (usize, Pt) {
-        self.read_page_reports(page);
-        ecad_electrical::pages::generated::sheet_at(self.ledger.document(), page, self.last_reports(), at)
+    /// as the page window shows it: what a go-to opens, by the rows the page opens with ([`Project::open_page`]). An
+    /// ordinary page's point is unchanged.
+    pub fn sheet_at(&self, page: PageId, at: Pt) -> (usize, Pt) {
+        ecad_electrical::pages::generated::sheet_at(self.ledger.document(), page, self.page_models(), at)
     }
 
     fn take_projection_fault(&mut self) -> bool {

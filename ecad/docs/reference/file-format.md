@@ -488,8 +488,8 @@ Each field is left out while empty.
   "function"?, "marker"?, "new_sheet"?, "part"?, "numbering"?, "levels"?}}` (`function` is `"protective_earth"`, `"disconnect"` or
   `{"fuse": {<rating>}}`, left out for feed-through; `new_sheet` is `true` where a terminal plan goes on to a new sheet at
   it; `part` is a part line of its own, over its type's; `levels` the levels' own labels by level, from 1) or
-  `{"accessory": {"item", "closes"?}}` (`item` is `end_stop`, `end_plate`, `partition` or `strip_label`; `closes` when it
-  stays last). No two items share an id, and no two blocks a label.
+  `{"accessory": {"item", "closes"?, "by_rule"?}}` (`item` is `end_stop`, `end_plate`, `partition` or `strip_label`; `closes` when it
+  stays last; `by_rule` when the strip's rule placed it, so that the rule may move it or take it off). No two items share an id, and no two blocks a label.
 - `numbering`, on the strip and on a block: `pass_through` (a strip's default, left out) or `new_number`: the wires on its
   second clamp take a number of their own.
 - `jumper_bars`, by number (1 to 999): `{"ends": [{"item": "<item id>", "level"?, "clamp"?}], "part"?, "shown"?}`,
@@ -527,7 +527,7 @@ Each field is left out while empty.
   `length` (left out when not given) is its run length in metres, which a volt drop uses.
 - A route's `potential` (left out when none) is chosen for a line with a free end and kept until the wire it becomes takes
   it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
-  its first point.
+  its first point: the number is shown at each of them.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
 - A **core offer** (a cable's `offer` and `type_cores`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or

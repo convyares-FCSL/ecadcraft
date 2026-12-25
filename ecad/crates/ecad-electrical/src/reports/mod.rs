@@ -1335,6 +1335,7 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
     match fix {
         Fix::JumperBarAcrossPartition(..)
         | Fix::JumperBarOrphan(..)
+        | Fix::PlaceByRule(_)
         | Fix::MoveToNextFree(_)
         | Fix::MoveToNewPosition(_)
         | Fix::LevelMissing(..)

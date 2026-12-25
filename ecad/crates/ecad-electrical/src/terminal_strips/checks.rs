@@ -56,6 +56,18 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
             });
         }
     }
+    if !s.acc.lacking.is_empty() {
+        out.push(Check {
+            kind: Kind::StripRuleNotFollowed,
+            page: last.map(|(p, _)| p),
+            at: last.map(|(_, a)| a),
+            object: Object::Device(s.component),
+            said: Sentence::new("{strip} does not have what its rule places: {what}")
+                .with("strip", Fill::own(s.tag.clone()))
+                .with("what", Fill::Saids(crate::terminal_strips::rule::said(&s.acc.lacking))),
+            fix: Some(Fix::PlaceByRule(s.component)),
+        });
+    }
     out
 }
 
@@ -68,7 +80,7 @@ pub(crate) fn strip(doc: &Document, c: DeviceId) -> Option<crate::terminal_strip
 /// The JSON forms that carry out a strip check's fix, one per button: (button words, command,
 /// params), each one transaction (**Split jumper bar at 4**,
 /// **Remove partition**; **Drop missing positions**, **Delete jumper bar**; **Move to next free**;
-/// **Drop missing levels**; **Make -F01 a strip position**). Empty when the strip or key is gone, or
+/// **Drop missing levels**; **Place them**; **Make -F01 a strip position**). Empty when the strip or key is gone, or
 /// for a fix that is not a strip's.
 pub(crate) fn fix_commands(doc: &Document, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
     use serde_json::json;
@@ -110,6 +122,7 @@ pub(crate) fn fix_commands(doc: &Document, fix: Fix) -> Vec<(String, &'static st
             out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
             out
         }
+        Fix::PlaceByRule(c) => vec![("Place them".to_string(), "placebyrule", json!({"strips": [c.hex()]}))],
         Fix::FuseDevices => doc
             .devices()
             .keys()

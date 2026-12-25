@@ -1012,7 +1012,7 @@ fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> 
             Some(l) => format!("after {l}"),
             None => "start".to_string(),
         };
-        let words = a.item.word().replace('_', " ");
+        let words = a.item.word().replace('_', " ") + if a.by_rule { " (by rule)" } else { "" };
         match parts.last_mut().filter(|_| place.as_ref() == Some(&here)) {
             Some(p) => {
                 p.push_str(", ");
@@ -1236,11 +1236,11 @@ pub fn reference_section(doc: &Document, r: ecad_model::RepresentationId) -> Sec
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([k]));
     let this = references.iter().find(|x| x.reference == r);
-    let others: Vec<String> = references.iter().filter(|x| x.reference != r).map(|x| x.locator()).collect();
+    let others = this.filter(|x| !x.orphan).map(|x| x.text.clone());
     let rows = vec![
         Row::ro("cable", "Cable", crate::cables::cable_title(doc, k)),
         Row::ro("this", "This end", this.map_or_else(|| "?".into(), |x| x.locator())),
-        Row::ro("others", "Other ends", if others.is_empty() { "none".into() } else { others.join(", ") }),
+        Row::ro("others", "Other ends", others.unwrap_or_else(|| "none".into())),
     ];
     Section { title: "ECAD · CABLE REFERENCE".into(), kind: SectionKind::Reference, target: None, rows, note: None, buttons: vec![Button::GoTo(r)] }
 }

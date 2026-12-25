@@ -309,6 +309,16 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
         json!({"device": device, "strip": f.strip})
     }),
+    ("placebyrule", |c, f| {
+        c.exec("setdefault", json!({"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}));
+        json!({"strips": [f.strip]})
+    }),
+    ("strippaste", |_, f| json!({"strip": f.strip, "text": "Terminal\tManufacturer Part No\n1\tT-4\n"})),
+    ("todevice", |c, f| {
+        let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
+        let position = s(&c.exec("toposition", json!({"device": device, "strip": f.strip})), "position");
+        json!({"strip": f.strip, "position": position})
+    }),
 ];
 
 /// Folders, pages, designations, the project and its styles.

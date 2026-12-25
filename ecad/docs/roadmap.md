@@ -242,11 +242,11 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TER-1 ✓ | Edit a strip in its table: new strip, insert, delete, move up and down, renumber | Built | Owner |
-| TER-2 | Reorder a strip by dragging, and swap a terminal's top and bottom | Greyed | Owner |
-| TER-3 | Type or paste terminals from a spreadsheet | Not built | Design |
+| TER-2 W | Reorder a strip by dragging, and swap a terminal's top and bottom | Built | Owner |
+| TER-3 W | Type or paste terminals from a spreadsheet | Built | Design |
 | TER-4 ✓ | Add jumpers and accessories from the table | Built | Owner |
-| TER-5 | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Greyed | Design |
-| TER-6 | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Placed by hand | Owner |
+| TER-5 W | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Built | Design |
+| TER-6 W | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Built | Owner |
 | TER-7 | Test plugs, shield clamps and other rail parts on a strip | Not built | Design |
 | TER-8 W | A part typed for one terminal, and the project's usual strip parts set in the app | Built | Design |
 | TER-9 W | "Join it" on an open terminal in the table | Built | Design |
@@ -261,6 +261,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-40 | Every terminal type's part in one list on the strip, so its main part can be a strip bought ready made | The strip's main part means the feed-through terminal's part | Review |
+| TER-41 | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | It takes the lowest free number, so a pasted row past a gap or with a name is left out | Use |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 W | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |
@@ -282,7 +283,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | WIR-1 | A ferrule on each wire end, and wire length, in the Wires table | Columns show a dash | Design |
-| WIR-2 | A cable referenced across more than two pages, or twice on one page | Two at most | Use |
+| WIR-2 W | A cable referenced across more than two pages, or twice on one page | Built | Use |
 | WIR-3 ✓ | Renumber wires from the Wires table | Built | Design |
 | WIR-4 | Other wire-numbering styles: point to point, or the customer's own | Not built | Owner |
 | WIR-5 | Choose what a wire label and a cable tag show | Partly: one rule and form | Use |
@@ -296,7 +297,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-13 | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Set on each device in Properties; a new copy takes it from the point's marking. Agreed: a new field on a symbol's stored point, made with the other file changes. | Design |
 | WIR-15 W | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Built: **From the supply** in the Rating section, `at least` with what is missing. Above the first breaker Power gives no current: WIR-68 | Use |
 | WIR-18 ✓ | Joining two numbered wires keeps the same number every time, and says which | Built | Use |
-| WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
+| WIR-19 W | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Built | Use |
 | WIR-20 ✓ | A cable screen drawn as a tee listed with its own two ends in the wire list | Built | Use |
 | WIR-21 W | A net split into two equal halves gives the same half its old number every time | Built | Use |
 | WIR-22 W | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | Built | Use |
@@ -314,16 +315,16 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
 | WIR-35 | A potential's kind is asked for when it is made, and its supply has one name; with WIR-11 | A blank kind is treated as a line, unsaid | Review |
 | WIR-36 W | Take one wire off its cable, from the wire's wheel and by command | Built | Use |
-| WIR-37 | Moving the end of a core's line keeps its wire along that line when a drain lands on it | The core is listed between the two points of the device at its other end | Use |
-| WIR-38 | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | `wire 999d8e8d…` in the hover card of a device or a cable, and in some refusals | Use |
+| WIR-37 W | Moving the end of a core's line keeps its wire along that line when a drain lands on it | Built | Use |
+| WIR-38 W | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | Built | Use |
 | WIR-41 ✓ | A gland is a type with fields, as a cable type has its Outer diameter and a breaker its current: **Gland size** (`M20`, `PG16`), **Cable diameter** from and to, two ticks, **For shielded cable** and **For armoured cable**, and the part fields. A cable type says the same of the cable: its Shield, and a new **Armoured** tick. The standard sizes come with the app, M12 to M63 and PG7 to PG48, each with the diameters every maker compared takes. Each cable end picks one or has it chosen for the cable's Outer diameter, by diameter, shield and armour. Checks warns when a gland does not suit its cable, and changing a cable or its type says so at once: a cable changed to a shielded one with its standard gland left on is the usual mistake, found only when building. A cable end can be marked **Shield connected inside**, and a standard gland is then right for a shielded cable. Glands with a part are on the BOM. Replaces the typed list of WIR-14, and covers WIR-39 and WIR-40 | Built | Owner |
 | WIR-42 ✓ | A wire carries the current of the loads past it, not its whole net's: a feed looped from terminal to terminal | Built | Use |
 | WIR-46 ✓ | The load against the breaker says when it is only the loads whose current is known: the **Load** row, and the check of the load against the device's rating | Built | Use |
 | WIR-45 ✓ | A cable's current rating counts its loaded conductors (two or three) from what its loads are connected to, as its volt drop does | Built | Use |
 | WIR-43 ✓ | A cable's volt drop assumes nothing either: no 400 V three-phase for a single line with no neutral core, no current that leaves out loads with none given | Built | Use |
-| WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
+| WIR-47 W | A cable's voltage and system typed in its Rating section | Built | Use |
 | WIR-48 ✓ | The volt drop of a cable with three lines and a neutral that feeds single-phase loads, by its worst line | Built | Use |
-| WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
+| WIR-49 W | The larger size offered for a volt drop stays within what is worked out | Built | Use |
 | WIR-50 ✓ | A net on a second way to a load, through other contacts, carries that load's current | Built | Use |
 | WIR-51 ✓ | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | Built | Use |
 | WIR-52 W | Contacts in parallel with a net's own wire carry a share of what that wire carries | Built: the share depends on the resistances, which are not known, so **In parallel** says the most it can be (`up to 5 A`) beside the load | Use |
@@ -340,7 +341,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-63 ✓ | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built | Owner |
 | WIR-64 ✓ | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | Built | Owner |
 | WIR-65 ✓ | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
-| WIR-66 | The next core a wire takes is never one marked **Spare** | The first core with no wire is taken, marked or not, and that label is then listed as used and as spare | Use |
+| WIR-66 W | The next core a wire takes is never one marked **Spare** | Built | Use |
+| WIR-67 | A continued cable's type, under its tag, keeps clear of the number of its top core | The two are drawn over each other where the slash ends close above the top core | Review |
 | WIR-68 | The wires above the first breaker have their current and their phases from the loads below them | They have none, so **From the supply** reads `at least` past any panel wire there; a cable there needs its load, voltage and system typed | Use |
 
 **Checks**

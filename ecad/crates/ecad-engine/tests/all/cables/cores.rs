@@ -206,3 +206,60 @@ fn a_wire_taken_off_its_cable_leaves_its_core_spare() {
     h.run("u", json!({})).unwrap();
     assert_eq!(h.doc().cables_of(wires[0]), [k]);
 }
+
+/// A core marked Spare is left open on purpose: wires joining the cable pass over it, and it is spare once.
+#[test]
+fn the_next_core_taken_is_never_one_marked_spare() {
+    let mut h = H::new(0x72_e4);
+    let mut wires: Vec<WireId> = Vec::new();
+    for y in [0.0, 10.0] {
+        h.points_at(&[(0.0, y), (60.0, y)]);
+        wires.push(id(&h.run("wire", json!({"points": [[0, y], [60, y]]})).unwrap(), "wire"));
+    }
+    let k: CableId = id(&h.run("cablenew", json!({"tag": "-W01", "cores": "3"})).unwrap(), "cable");
+    h.run("setprop", json!({"cable": k.hex(), "key": "unused.1", "value": "yes"})).unwrap();
+    h.run("cableadd", json!({"cable": k.hex(), "wires": [wires[0].hex(), wires[1].hex()]})).unwrap();
+    let on = |h: &mut H| h.doc().cables()[&k].cores.iter().map(|c| (c.label_str().unwrap_or_default().to_string(), c.wire())).collect::<Vec<_>>();
+    let want = vec![("1".to_string(), None), ("2".to_string(), Some(wires[0])), ("3".to_string(), Some(wires[1]))];
+    assert_eq!(on(&mut h), want);
+    // The same by a slash across the wires, and a cable with too few cores besides the spare one refuses.
+    h.run("u", json!({})).unwrap();
+    h.run("cableslash", json!({"from": [30, -3], "to": [30, 13], "cable": k.hex()})).unwrap();
+    assert_eq!(on(&mut h), want);
+    h.run("u", json!({})).unwrap();
+    h.run("setprop", json!({"cable": k.hex(), "key": "unused.2", "value": "yes"})).unwrap();
+    let e = h.run("cableadd", json!({"cable": k.hex(), "wires": [wires[0].hex(), wires[1].hex()]})).unwrap_err();
+    assert!(e.contains("1 free core (3)"), "{e}");
+}
+
+/// The end of a core's line moved to another point, in one step or two, while a drain lands on that line nearer the
+/// end that moves: the core stays the wire along its line, and never becomes the drain's.
+#[test]
+fn a_core_stays_on_its_line_when_its_end_moves_and_a_drain_lands_on_it() {
+    for (drain_at, one_step) in [(45.0, true), (45.0, false), (15.0, true), (15.0, false)] {
+        let mut h = H::new(0x72_e5);
+        // The core from `a` to `b`; the drain from `sh`, beside `a`, up to it; and `c`, where the end goes.
+        let p = h.points_at(&[(0.0, 0.0), (60.0, 0.0), (0.0, 20.0), (60.0, 40.0)]);
+        let [a, b, sh, c] = p[..] else { panic!("four points") };
+        let w: WireId = id(&h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap(), "wire");
+        let route = *h.doc().routes().keys().next().unwrap();
+        h.run("wire", json!({"points": [[0, 20], [drain_at, 20], [drain_at, 0]]})).unwrap();
+        let k: CableId = id(&h.run("cablenew", json!({"tag": "-W01", "cores": "2"})).unwrap(), "cable");
+        h.run("cableadd", json!({"cable": k.hex(), "wires": [w.hex()]})).unwrap();
+        let core = |h: &mut H| h.doc().cables()[&k].cores.iter().find(|m| m.label_str() == Some("1")).cloned().unwrap();
+        let end = if h.doc().routes()[&route].ends[0].point() == Some(b) { "A" } else { "B" };
+        if !one_step {
+            h.run("disconnect", json!({"route": route.hex(), "end": end})).unwrap();
+            assert_eq!(core(&mut h).route(), Some(route), "T at {drain_at}: on its line while the end is free");
+        }
+        h.run("connect", json!({"route": route.hex(), "end": end, "connection_point": c.hex()})).unwrap();
+        let on = core(&mut h).wire().unwrap_or_else(|| panic!("T at {drain_at}: the core is on a wire"));
+        let mut ends = h.doc().wires()[&on].ends;
+        ends.sort();
+        let mut want = [a, c];
+        want.sort();
+        assert_eq!(ends, want, "T at {drain_at}, one step {one_step}");
+        assert_eq!(h.doc().wires().values().filter(|x| x.ends.contains(&sh)).count(), 1, "the drain has its wire");
+        h.check();
+    }
+}

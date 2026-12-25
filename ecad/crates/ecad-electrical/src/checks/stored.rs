@@ -165,7 +165,10 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
                 return out;
             }
             let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Wire(w)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
-            let whose = Fill::from(Sentence::new("Wire {wire}").with("wire", Fill::own(crate::wires::words::wire_words(doc, w))));
+            let whose = match crate::wires::words::number_known(doc, w) {
+                Some(n) => Fill::from(Sentence::new("Wire {wire}").with("wire", Fill::own(n))),
+                None => Fill::own(Fill::Word("A wire with no number")),
+            };
             let row = Row { whose, page, at, object: Object::Wire(w) };
             row.unread(doc, registry, &x.display, Level::Object, At { conductor: Some(w), page, ..At::project() }, &mut out);
             row.potential(doc, x.potential, &mut out);

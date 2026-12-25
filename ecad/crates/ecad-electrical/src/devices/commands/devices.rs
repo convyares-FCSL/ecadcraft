@@ -202,7 +202,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: &Doomed) -> Result<Deleted, Cm
     for w in &doomed.wires {
         let routes = direct_routes(doc, doc.wires().get(w).ok_or(CmdError::NotFound(Noun::Wire))?);
         if routes.is_empty() {
-            let which = if one { "This wire".to_string() } else { format!("Wire {}", crate::cables::slash::wire_name(doc, *w)) };
+            let which = if one { "This wire".to_string() } else { format!("Wire {}", crate::cables::slash::bare_wire_name(doc, *w)) };
             return Err(CmdError::refused(format!(
                 "{which} is not drawn as one line between its two points; erase the lines it runs along instead."
             )));
@@ -247,7 +247,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: &Doomed) -> Result<Deleted, Cm
         kept = one.then(|| cable.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count());
     }
     let message = match (kept, doomed.cables.first()) {
-        (Some(n), Some(k)) => Some(format!("Cable {} deleted; its {} kept.", k.hex(), kept_words(n))),
+        (Some(n), Some(k)) => Some(format!("Cable {} deleted; its {} kept.", crate::cables::cable_title(doc, *k), kept_words(n))),
         _ => deleted_words(doc, doomed, &subs, released, one),
     };
     Ok(Deleted { ops, released, kept, message })

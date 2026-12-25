@@ -53,8 +53,7 @@ fn reference_ops(ids: &mut IdAllocator, page: PageId, style: Style, cable: Cable
 /// `cablereference`: the ops of a reference end of `cable` on `page` at `at`.
 ///
 /// # Errors
-/// No such cable; the cable already has a reference here, already has two, or has no wire drawn
-/// here.
+/// No such cable; the cable has the most references it can, or has no wire drawn here.
 pub fn reference(doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, at: Pt) -> Result<Referenced, CmdError> {
     cables::check_reference(doc, page, cable)?;
     Ok(reference_ops(ids, page, style, cable, at))
@@ -87,10 +86,10 @@ pub struct Continued {
     pub ops: Vec<Op>,
 }
 
-/// `cablecontinue`: the second drawing of
-/// `cable` on `page`. A reference end at `at`; then, for each continued core (`members`, its wire
-/// or its loose line, restricts and orders them), one named point on each of the cable's two
-/// references: the source page's loose line lands on the one there, and a stub, a new route from
+/// `cablecontinue`: the next drawing of
+/// `cable`, on `page`. A reference end at `at`; then, for each continued core (`members`, its wire
+/// or its loose line, restricts and orders them), one named point on this reference and on the one it
+/// goes on from (`from`, else the one waiting): the source page's loose line lands on the one there, and a stub, a new route from
 /// the one here to a free end, is drawn; then a slash across the stubs. Cross-page joins go only
 /// through these points: once the stub lands on a device point, the rewrite makes one wire from
 /// device point to device point across the pages.
@@ -99,13 +98,13 @@ pub struct Continued {
 /// `members` longer than a cable holds; the refusals.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn continue_cable(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, members: Option<&[WireId]>, at: Pt, toward: Pt, tol: f64,
-    look: &dyn ecad_model::look::Look,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, from: Option<RepresentationId>, members: Option<&[WireId]>,
+    at: Pt, toward: Pt, tol: f64, look: &dyn ecad_model::look::Look,
 ) -> Result<Continued, CmdError> {
     if members.is_some_and(|m| m.len() > crate::cables::slash::MAX_CABLE_MEMBERS) {
         return Err(CmdError::refused(cables::too_many_members()));
     }
-    let plan = cables::plan_continue(doc, page, cable, members, at, toward, tol, look)?;
+    let plan = cables::plan_continue(doc, page, cable, from, members, at, toward, tol, look)?;
     let source = doc.representations().get(&plan.source).ok_or(CmdError::refused(cables::no_reference(doc, cable)))?;
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let mut reference = reference_ops(ids, page, style.clone(), cable, at);
@@ -115,15 +114,15 @@ pub(crate) fn continue_cable(
     let mut routes = Vec::with_capacity(plan.stubs.len());
     let mut stub_ops = Vec::new();
     for stub in &plan.stubs {
-        let points: [ConnectionPointId; 2] = [ids.fresh(), ids.fresh()];
+        let points: [ConnectionPointId; 2] = [stub.named.unwrap_or_else(|| ids.fresh()), ids.fresh()];
         source_after.connection_points.insert(points[0], stub.line_at);
         if let Some(Op::LinkRepresentation { rep, .. }) = reference.ops.get_mut(1) {
             rep.connection_points.insert(points[1], stub.a);
         }
         if let Some(core) = cable_after.cores.get_mut(stub.core) {
-            core.through = points.to_vec();
+            goes_on(doc, core, plan.source_page, points);
         }
-        if let Some(line) = doc.routes().get(&stub.line) {
+        if let Some(line) = doc.routes().get(&stub.line).filter(|_| stub.named.is_none()) {
             let mut after = line.clone();
             if let Some(e) = after.ends.get_mut(stub.line_end) {
                 *e = RouteEnd::Point(points[0]);
@@ -145,6 +144,19 @@ pub(crate) fn continue_cable(
     let (slash_item, slash_rep, drawn) = crate::cables::commands::draw::draw_slash(ids, page, style, cable, plan.slash.0, plan.slash.1, shows);
     ops.extend(drawn);
     Ok(Continued { reference, routes, slash_item, slash_rep, plan, ops })
+}
+
+/// Core `core` goes on from its point `there` on page `from` to its point `here` on the next page. Its named points stay in
+/// the order it runs, so the page break is added at the end that is on `from`.
+fn goes_on(doc: &Document, core: &mut ecad_model::Core, from: PageId, [there, here]: [ConnectionPointId; 2]) {
+    let on_from = |t: Option<&ConnectionPointId>| t.is_some_and(|t| doc.representations_showing(*t).any(|(_, r)| r.page == from));
+    let (first, last) = (on_from(core.through.first()), on_from(core.through.last()));
+    core.through.retain(|t| *t != there);
+    if first && !last {
+        core.through.splice(0..0, [here, there]);
+    } else {
+        core.through.extend([there, here]);
+    }
 }
 
 /// The other end of a reference, as `cablegoto` goes to it.
@@ -195,8 +207,8 @@ fn reference_fields(doc: &Document, reference: RepresentationId) -> (String, boo
     }
 }
 
-/// A reference end of the cable on the active page, at `at`, in one transaction. Refused when the cable already
-/// has a reference here, already has two, or has no wire drawn here.
+/// A reference end of the cable on the active page, at `at`, in one transaction: one for each place the cable leaves
+/// the page. Refused when it has no wire drawn here.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableReferenceParams {
@@ -206,7 +218,7 @@ pub struct CableReferenceParams {
     pub at: Point,
 }
 
-/// The cable's second drawing, on the active page, in one transaction: a reference end at `at`; for each
+/// The cable's next drawing, on the active page, in one transaction: a reference end at `at`; for each
 /// continued core a named point on each reference, the source line landed on the one there and a stub from the
 /// one here to a free end; then a slash across the stubs. Once a stub lands on a device point, one wire runs from
 /// device point to device point across the pages.
@@ -219,6 +231,9 @@ pub struct CablecontinueParams {
     pub at: Point,
     /// The direction the stubs leave in.
     pub toward: Point,
+    /// The reference it goes on from (default: the first waiting for its other end that a core can go on from).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<RepresentationId>,
     /// The cores that continue, in order, each by its wire or, with no wire yet, its line (default
     /// every one that can).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -336,7 +351,7 @@ pub struct SkippedCore {
     pub reason: String,
 }
 
-/// `cablecontinue`: the cable's second drawing.
+/// `cablecontinue`: the cable's next drawing.
 pub enum Cablecontinue {}
 impl Request for Cablecontinue {
     const ID: &'static str = "cablecontinue";
@@ -356,7 +371,7 @@ impl Generic for Cablecontinue {
         let at = p.at.within(crate::commands::input::MAX_COORD, "at")?;
         let toward = p.toward.within(crate::commands::input::MAX_COORD, "toward")?;
         let page = cx.page.ok_or(CmdError::refused("page view not found"))?;
-        let done = continue_cable(cx.doc, cx.ids, page, cx.plain.clone(), p.cable, p.members.as_deref(), at, toward, cx.tolerance, cx.look)?;
+        let done = continue_cable(cx.doc, cx.ids, page, cx.plain.clone(), p.cable, p.from, p.members.as_deref(), at, toward, cx.tolerance, cx.look)?;
         let rep = done.reference.rep;
         let item = done.reference.item;
         let (slash, slash_item) = (done.slash_rep, done.slash_item);

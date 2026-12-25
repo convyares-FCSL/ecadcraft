@@ -127,6 +127,7 @@ pub const fn of_app(app: App) -> Reach {
         App::GotoOther => Command("contacts"),
         App::DeviceRow => Command("devices"),
         App::TerminalStripRow => Command("stripplan"),
+        App::SwapTerminal => Command("stripposition"),
         App::CableRow => Command("cablelist"),
         App::ShowNet => Command("net"),
         App::MakeBusbar => Command("busbar"),
@@ -243,9 +244,12 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Terminals(t) => match t {
             TerminalsRun::New => Command("stripnew"),
             TerminalsRun::Renumber => Command("renumber"),
-            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
+            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap => Command("stripposition"),
+            TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
             TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumper"),
             TerminalsRun::Accessory => Command("accessory"),
+            TerminalsRun::Paste => Command("strippaste"),
+            TerminalsRun::PlaceByRule => Command("placebyrule"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
         ShellRun::PanelLabel(l) => Command(match l {

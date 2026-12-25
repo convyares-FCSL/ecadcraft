@@ -148,6 +148,12 @@ impl ListField {
         }
     }
 
+    /// Whether a device list's heading, as [`plain`] writes it, is this field's.
+    pub(crate) fn is_headed(self, heading: &str) -> bool {
+        let languages = [Language::English, Language::German, Language::French];
+        self.also(ListKind::Devices).contains(&heading) || languages.iter().any(|l| plain(l.say(self.label())) == heading)
+    }
+
     /// Other headings in use for it, in English, German and French, as [`plain`] writes them.
     fn also(self, kind: ListKind) -> &'static [&'static str] {
         match (self, kind) {
@@ -262,7 +268,7 @@ impl ListField {
 }
 
 /// A heading as it is compared: its letters and digits, lower case, without a unit in brackets.
-fn plain(heading: &str) -> String {
+pub(crate) fn plain(heading: &str) -> String {
     let words = heading.split(['(', '[']).next().unwrap_or_default();
     words.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }

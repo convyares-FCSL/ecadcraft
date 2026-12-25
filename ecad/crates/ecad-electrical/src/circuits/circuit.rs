@@ -207,6 +207,18 @@ impl RestsOn {
     }
 }
 
+/// The largest cross-section (mm²) a volt drop is worked out for: above it the reactance counts too.
+const WORKED_OUT_TO: f64 = 16.0;
+
+/// What a larger core would do for a volt drop over its limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Larger {
+    /// The next size of the class that would be within the limit (mm²), and what it would drop (%).
+    Within { size: f64, percent: f64 },
+    /// No size a volt drop is worked out for would be; the rating table has larger ones, whose drop is not known.
+    NotWorkedOut,
+}
+
 /// A wire's or cable's volt drop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VoltDrop {
@@ -219,8 +231,9 @@ pub struct VoltDrop {
     pub rests_on: RestsOn,
     pub limit: f64,
     pub limit_from: &'static str,
-    /// The next size of the class that would be within the limit, with its drop; none for the known loads only.
-    pub larger: Option<(f64, f64)>,
+    /// What a larger core would do, when it is over the limit; none for the known loads only, or when the rating table has
+    /// no larger size.
+    pub larger: Option<Larger>,
     /// The line it is the drop of, the worst of a three-phase cable's (`L2`; `L1–L2` for a load between two); none for
     /// any other, and when it is not known which.
     pub line: Option<String>,
@@ -267,6 +280,8 @@ pub struct Rating {
     pub beside: Option<super::load::Beside>,
     /// Its length (m).
     pub metres: Option<f64>,
+    /// A cable's voltage (V) and system typed on it; either alone counts only with potentials that agree.
+    pub typed_supply: (Option<f64>, Option<ecad_model::objects::wire::SupplySystem>),
     /// The volt drop of this wire or cable alone, or everything that is missing for it.
     pub voltdrop: Result<VoltDrop, Vec<NoDrop>>,
     /// Whether Checks speaks of its volt drop: not when a line it is on is left out of the checks.
@@ -876,6 +891,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
         beside: ctx.loads.power.0.beside(doc, s).filter(|_| load.is_none_or(|l| l.from == LoadFrom::Power)),
         metres: circuit.and_then(|c| c.length()),
+        typed_supply: (inp.voltage.map(|v| v.0), inp.system),
         voltdrop,
         drop_checked,
         custom,
@@ -976,7 +992,7 @@ fn volt_drop_of(
         lacks(NoDrop::Table, None);
     }
     let r20 = match (size, table) {
-        (Some(size), Some(_)) if size > 16.0 => {
+        (Some(size), Some(_)) if size > WORKED_OUT_TO => {
             let said = Sentence::new("{who}: volt drop needs reactance above 16 mm\u{b2}; not computed");
             lacks(NoDrop::Reactance, Some(Issue::NoResistance(said)));
             None
@@ -1019,8 +1035,13 @@ fn volt_drop_of(
     }
     let larger = (over && rests_on != RestsOn::KnownLoads)
         .then(|| {
-            let sizes = t.data.resistance_sizes(sh.class).into_iter().filter(|x| *x > size + 1e-9);
-            sizes.filter_map(|x| Some((x, drop_at(t.data.resistance(sh.class, x)?, &way)?.1))).find(|(_, p)| *p <= limit)
+            let (known, beyond): (Vec<f64>, Vec<f64>) =
+                t.data.resistance_sizes(sh.class).into_iter().filter(|x| *x > size + 1e-9).partition(|x| *x <= WORKED_OUT_TO);
+            let within = known
+                .into_iter()
+                .filter_map(|x| Some(Larger::Within { size: x, percent: drop_at(t.data.resistance(sh.class, x)?, &way)?.1 }))
+                .find(|l| matches!(l, Larger::Within { percent, .. } if *percent <= limit));
+            within.or_else(|| (!beyond.is_empty()).then_some(Larger::NotWorkedOut))
         })
         .flatten();
     Ok(VoltDrop {

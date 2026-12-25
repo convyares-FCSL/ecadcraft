@@ -180,6 +180,13 @@ impl Route {
         self.label_at.iter().copied().find(|s| self.leg_of(*s) == Some(leg))
     }
 
+    /// The stored places still on the route, in the order they lie along it.
+    pub fn label_places(&self) -> Vec<f64> {
+        let mut v: Vec<f64> = self.label_at.iter().copied().filter(|s| self.leg_of(*s).is_some()).collect();
+        v.sort_by(f64::total_cmp);
+        v
+    }
+
     /// How far along the route the point of leg `leg` nearest `at` lies; `None` for no such leg.
     pub fn along_leg(&self, leg: usize, at: Pt) -> Option<f64> {
         let (a, b, start) = *self.legs().get(leg)?;

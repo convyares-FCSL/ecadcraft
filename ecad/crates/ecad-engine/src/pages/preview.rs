@@ -94,18 +94,31 @@ pub const NOT_A_REFERENCE: &str = "Select a cable reference (its point or text),
 pub(crate) const ORPHAN: &str = "This reference has no other end (orphan).";
 
 /// Project `page` of `p` into a fresh drawing, as its page window would show it (cable views,
-/// reference texts and the sheet it is shown on included). Hold the project only for this call.
+/// reference texts and the sheet it is shown on included), its report rows brought up to date: what is written to a file
+/// or answered. Hold the project only for this call.
 ///
 /// # Errors
 /// Unknown page, or an item that cannot be drawn.
 pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
+    drawing_with(p, page, p.derived().page_reports(p.ledger.document()))
+}
+
+/// [`preview_drawing`] for a window that follows the project ([`Project::shown_as_of`]): report rows as they were last
+/// brought up to date, worked out now only when they never were.
+///
+/// # Errors
+/// As [`preview_drawing`].
+pub fn window_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
+    drawing_with(p, page, p.page_models())
+}
+
+fn drawing_with(p: &Project, page: PageId, reports: Option<&ecad_electrical::reports::kept::ReportModels>) -> Result<Drawing, ProjectError> {
     let doc = p.ledger.document();
     if !doc.pages().contains_key(&page) {
         return Err(ProjectError::refused("The previewed page no longer exists."));
     }
     let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
-    project_page_with(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, p.derived().page_reports(doc), p.display.sheet)
-        .map(|(d, _)| d)
+    project_page_with(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, reports, p.display.sheet).map(|(d, _)| d)
 }
 
 /// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left

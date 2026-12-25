@@ -94,7 +94,7 @@ impl CableCore {
                 })
                 .unwrap_or_default();
                 match r.get("core").and_then(Value::as_str) {
-                    Some(c) => s.echo(format!("Wire {name} is now core {c} of cable {cable}.")),
+                    Some(c) => s.echo(format!("Wire {} is now core {c} of cable {cable}.", name.strip_prefix("wire ").unwrap_or(&name))),
                     None => s.echo(format!("Core label of {name} cleared.")),
                 }
                 let dups: Vec<String> = r

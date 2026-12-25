@@ -832,7 +832,7 @@ fn fmt_mm(v: f64) -> String {
     if (r - r.round()).abs() < 1e-9 { format!("{}", r.round() as i64) } else { format!("{r:.1}") }
 }
 
-/// A wire in a sentence that already says "Wires": its number, without a leading `wire `.
+/// A wire in a sentence that already says "Wires": its name, without a leading `wire `.
 fn wire_words(doc: &Document, c: ecad_model::CorePosition) -> String {
     let n = crate::cables::slash::position_name(doc, c);
     n.strip_prefix("wire ").map(str::to_string).unwrap_or(n)

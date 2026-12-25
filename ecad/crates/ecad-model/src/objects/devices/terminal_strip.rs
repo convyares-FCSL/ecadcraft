@@ -8,7 +8,8 @@
 //! - A terminal block is named by its position label, one block a label. The strip's connection points say which block
 //!   they are on (`ConnectionPoint.label`) and which level and clamp (their key); the item does not list them. The list
 //!   and the drawing are kept in step by the pass every edit ends with, not here.
-//! - An accessory is where it is in the list; one that closes the strip stays last. Nothing is placed by a rule.
+//! - An accessory is where it is in the list; one that closes the strip stays last. One the strip's rule placed says so
+//!   ([`Accessory::by_rule`]): only those does the rule move or take off.
 //! - `numbering` is the strip's [`TerminalNumbering`], a block's own is over it. A new-number block gives the new number
 //!   to the wires on its second clamp.
 //! - `jumper_bars`: the strip's jumper bars by number 1…999 ([`crate::connectivity::jumper_bars`]), each a list of ends
@@ -123,7 +124,7 @@ impl StripItem {
 
     /// An accessory as an item (`closes`: it stays at the strip's end).
     pub fn accessory(id: StripItemId, item: GapItem, closes: bool) -> StripItem {
-        StripItem { id, kind: StripItemKind::Accessory(Accessory { item, closes }) }
+        StripItem { id, kind: StripItemKind::Accessory(Accessory { item, closes, by_rule: false }) }
     }
 
     /// The terminal block it is, if it is one.
@@ -156,6 +157,9 @@ pub struct Accessory {
     /// Whether it closes the strip: it stays last when terminal blocks are added.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closes: bool,
+    /// Whether the strip's rule placed it: asked again, the rule moves it or takes it off. One a person placed stays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_rule: bool,
 }
 
 /// One terminal block on the rail.

@@ -208,7 +208,7 @@ pub fn add_to_cable(
     // Each wire once per call, and the cap holds for the whole cable, not only for one call.
     let mut seen = BTreeSet::new();
     if let Some(w) = conductors.iter().find(|w| !seen.insert(**w)) {
-        return Err(CmdError::refused(format!("`wires` lists wire {} twice; nothing was changed", w.hex())));
+        return Err(CmdError::refused(format!("`wires` lists wire {} twice; nothing was changed", slash::bare_wire_name(doc, *w))));
     }
     let had = match existing {
         Some(c) => doc
@@ -231,10 +231,10 @@ pub fn add_to_cable(
     {
         crate::cables::commands::cables::assign_cores(doc, k, conductors.len())?;
     }
-    let mut spare: VecDeque<String> =
-        existing.and_then(|k| crate::cables::cores::cable_cores(doc, k)).map(|c| c.spare.into_iter().collect()).unwrap_or_default();
+    let mut free: VecDeque<String> =
+        existing.and_then(|k| crate::cables::cores::cable_cores(doc, k)).map(|c| c.free.into_iter().collect()).unwrap_or_default();
     if let Some(named) = cores {
-        spare = named_cores(doc, existing, named, conductors.len())?;
+        free = named_cores(doc, existing, named, conductors.len())?;
     }
     let (cable, before, mut after) = match existing.and_then(|c| doc.cables().get(&c).map(|x| (c, x))) {
         Some((c, x)) => (c, Some(x), x.clone()),
@@ -250,7 +250,7 @@ pub fn add_to_cable(
     let mut added: BTreeMap<CorePosition, CoreId> = BTreeMap::new();
     // Each wire takes the next free core, the stored unplaced one of that label.
     for w in conductors {
-        let label = spare.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
+        let label = free.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
         added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w)));
     }
     match before {
@@ -372,7 +372,7 @@ pub fn core(doc: &Document, conductor: WireId, core: Option<&str>) -> Result<Cor
         return Err(CmdError::NotFound(ecad_model::Noun::Wire));
     }
     let Some(cable) = doc.cables_of(conductor).first().copied() else {
-        return Err(CmdError::refused(format!("Wire {} is not in a cable.", slash::wire_name(doc, conductor))));
+        return Err(CmdError::refused(format!("Wire {} is not in a cable.", slash::bare_wire_name(doc, conductor))));
     };
     let cab = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let members = cab.cores.as_slice();

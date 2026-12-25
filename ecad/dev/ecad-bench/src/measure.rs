@@ -240,7 +240,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<(Measured, Do
     }
     let (mut netupd_ms, mut netcut_ms, netcut_size) = net_edits(path, &scratch.join("nets.ecad"), runs)?;
     // A debug build (the tests) uses a small rail: the release benchmark measures the real one.
-    let mut rail_ms = rail_cut(runs, if cfg!(debug_assertions) { 200 } else { RAIL_WIRES })?;
+    let (mut rail_ms, _) = rail_cut(runs, if cfg!(debug_assertions) { 200 } else { RAIL_WIRES })?;
     let mut sheet = sheet_edits(app, &scratch.join("sheets.ecad"), runs)?;
     let numbering = numbering_edits(app, &scratch.join("numbering.ecad"), runs)?;
     let mut xr = device_reference_edits(path, &scratch.join("references.ecad"), runs)?;
@@ -362,7 +362,11 @@ pub const RAIL_WIRES: usize = 25_000;
 /// [`Measured::rail_ms`]: a star net of `wires` conductors ([`RAIL_WIRES`] in the benchmark) from one hub point to their
 /// own points, built and numbered once (not timed); per run one leaf conductor is deleted (timed:
 /// the commit with the numbering pass and the Checks update) and the deletion undone (not timed).
-fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
+/// The times, and the most wires one deletion had their own fields read again for the Checks list.
+///
+/// # Errors
+/// The rail could not be built, cut or put back.
+pub fn rail_cut(runs: usize, wires: usize) -> Result<(Vec<f64>, u64), String> {
     use ecad_model::{ConductorId, ConnectionPoint, ConnectionPointId, Device, DeviceId, Ledger, NetId, Op, Page, PageId, Wire, WireId};
     let mut ids = IdAllocator::seeded(EDIT_SEED ^ 0x0FA1);
     let mut ledger = Ledger::new(7);
@@ -414,7 +418,9 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
     let tol = 1e-6;
     let mut checks = KeptChecks::new(ledger.document(), tol);
     let mut out = Vec::with_capacity(runs);
+    let mut read = 0;
     for run in 0..runs {
+        let so_far = checks.0.work().wires;
         let victim = *leaves.get(run * 997 % wires.max(1)).ok_or("no leaf")?;
         let wire = ledger.document().wires().get(&victim).cloned().ok_or("leaf missing")?;
         let ops = vec![Op::DeleteWire { id: victim, wire }];
@@ -426,12 +432,13 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
         let last = ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
         checks.after(ledger.document(), &last, scope);
         out.push(ms(t));
+        read = read.max(checks.0.work().wires.saturating_sub(so_far));
         let undo = ledger.undo_ops().unwrap_or_default();
         let scope = checks.before(ledger.document(), &undo);
         ledger.undo(Author::User).map_err(|e| e.to_string())?;
         checks.after(ledger.document(), &undo, scope);
     }
-    Ok(out)
+    Ok((out, read))
 }
 
 /// Incremental net updates on a copy opened once (not timed). Per run:
