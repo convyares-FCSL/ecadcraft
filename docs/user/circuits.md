@@ -16,7 +16,8 @@ For each rated wire or cable: **Ib ≤ In ≤ Iz**.
 
 - **Ib**, the design current: the subject's own **Load** (typed, in A), else the current from Power (see
   "Current from Power").
-- **In**, the rated current of the protective device that feeds it (see below).
+- **In**, the rated current of the protective device that feeds it, or the output current of a power supply with no
+  protective device between (see below).
 - **Iz**, what the conductor carries here: its rating times the correction factors.
 
 Checks rows:
@@ -134,9 +135,11 @@ ECAD traces from the subject's net (each core's net, for a cable) through the co
 reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, motor circuit breaker, a fuse of a fuse
 bank, or a fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
 pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
-any other device stops it. A motor circuit breaker's In is the top of its setting range. If two devices are found
+any other device stops it. With no protective device between, a wire on the + of a power supply is judged by the supply's own
+**Output current**: `24V-01 carries 3 A; -G01 is 20 A`. A motor circuit breaker's In is the top of its setting range. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set
 **Protected by** by hand then (`-Q01`, `-F01:3` for one fuse of a bank, or `-X01:F2` for one fuse terminal of a strip).
+A power supply can be named too (`-G01`), once its **Output current** is typed.
 A typed **Protected by** always wins. It stays with the terminal when that is numbered again or moved to another strip.
 
 A protective device's rating is typed fields read from what you type: `B16` on an MCB reads as **curve

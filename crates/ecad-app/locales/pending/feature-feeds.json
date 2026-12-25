@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.which.tag_has_no_output_current": "{tag} has no output current"
+  },
+  "fr": {
+    "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie"
+  },
+  "de": {
+    "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom"
+  }
+}

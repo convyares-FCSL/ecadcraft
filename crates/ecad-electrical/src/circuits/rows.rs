@@ -391,7 +391,9 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             page,
             at,
             object: Object::Device(c),
-            said: if text.is_empty() {
+            said: if super::trace::is_power_supply(doc, c) {
+                Sentence::new("{tag} has no output current")
+            } else if text.is_empty() {
                 Sentence::new("{tag} has no rated current")
             } else {
                 Sentence::new("{tag}'s rating '{text}' has no rated current").with("text", text)
