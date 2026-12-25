@@ -93,6 +93,21 @@ pub struct Counts {
     /// ([`super::Project::refresh_page`]; tests: a commit that touched another page projects
     /// nothing).
     pub projections: u64,
+    /// What the changes took so far, by part (the load benchmark prints them).
+    pub spent: Spent,
+}
+
+/// The parts of what a change costs beyond the edit itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Spent {
+    /// What each kept view noted and updated, in the command.
+    pub views: std::time::Duration,
+    /// The change handed to the journal's thread, in the command.
+    pub journal: std::time::Duration,
+    /// The page drawn again, in the command.
+    pub page: std::time::Duration,
+    /// Checks, rating and power caught up with, after the command.
+    pub checks: std::time::Duration,
 }
 
 /// The active page's frame as last drawn, and whether the drawing is pending a revision.
@@ -102,6 +117,9 @@ pub struct FrameCache {
     pub(super) drawn: Option<(PageId, usize, Arc<Vec<crate::pages::frame::Part>>)>,
     /// An effect of the frame's update map was committed since the frame was drawn.
     pub(super) stale: bool,
+    /// Which build of the report models, and for a cover which change, the page was drawn with
+    /// ([`super::Project::follow_reports`]).
+    pub(super) models: (Option<u64>, u64),
     /// The drawing changed since the newest issued revision, as the title block shows it; worked
     /// out on first use and after every change.
     pub pending: bool,

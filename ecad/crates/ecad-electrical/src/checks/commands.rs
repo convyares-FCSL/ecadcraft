@@ -218,8 +218,8 @@ impl Generic for Ignorecheck {
     }
 }
 
-/// Whether an open row of Checks is `finding`, from the kept lists.
+/// Whether an open row of Checks is `finding`, from the kept list.
 fn is_row(cx: &mut Cx<'_>, finding: &Finding) -> bool {
     let is = |c: &super::Check| c.kind == finding.check && c.finding() == *finding;
-    cx.derived.checks(cx.doc, cx.tolerance).rows().any(is) || cx.derived.reports(cx.doc).checks().iter().any(is)
+    cx.derived.checks(cx.doc, cx.tolerance).rows().any(is)
 }

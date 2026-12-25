@@ -23,14 +23,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::document::effect::{AreaSet, Effect};
-use ecad_model::document::view::{DerivedView, NoteCx, Outcome, ViewScope};
+use ecad_model::document::effect::Effect;
 use ecad_model::objects::devices::{Operator, PowerSupply, ProtectionKind};
 use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Node, ObjectRef, Subject};
 
 use super::load::NetLoads;
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, Walk};
-use crate::views::Inputs;
 
 /// The kept load tree.
 #[derive(Debug, Default)]
@@ -43,11 +41,13 @@ pub struct PowerView {
     by_point: BTreeMap<ConnectionPointId, BTreeSet<SourceKey>>,
     /// The tree as read: the walks with the potentials attached through.
     tree: LoadTree,
-    /// The current through each net, for wire and cable ratings: worked out again after every
-    /// commit, as the sums are.
+    /// The current through each net, for wire and cable ratings: worked out again when a commit reaches a net a source
+    /// or a load is on, or a value the sums read.
     loads: std::sync::Arc<NetLoads>,
     /// Sources walked again by the last update.
     rewalked: usize,
+    /// Whether the last update worked the currents out again.
+    reached: bool,
 }
 
 impl PowerView {
@@ -77,9 +77,9 @@ impl PowerView {
         self.rewalked
     }
 
-    /// The end of the Before phase: the view was kept then.
-    pub fn close_before(&self, scope: &mut PowerScope) {
-        scope.begun = true;
+    /// Whether the last update reached the tree or a value its sums read: else no sum is other than it was.
+    pub(crate) fn reached(&self) -> bool {
+        self.reached
     }
 
     /// Walk source `key` from its outputs and index the points of the nets it walked.
@@ -119,13 +119,42 @@ impl PowerView {
     fn attach(&mut self, doc: &Document) {
         let mut tree = LoadTree { sources: self.base.clone(), ..LoadTree::default() };
         load_tree::attach_through(doc, &mut tree);
+        self.reached |= tree != self.tree;
         self.tree = tree;
     }
 
-    fn update_with(&mut self, doc: &Document, scope: PowerScope) {
+    /// Walk again what `scope` reaches on `doc`, and work out the currents.
+    pub(crate) fn update(&mut self, doc: &Document, scope: PowerScope) {
         self.rewalked = 0;
+        // A load on no source draws by what its own net carries.
+        let on_net = |t: &ConnectionPointId| {
+            self.by_point.contains_key(t) || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
+        };
+        self.reached = scope.values || scope.all || !scope.devices.is_empty() || scope.points.iter().any(on_net);
+        if !scope.is_empty() {
+            self.update_with(doc, scope);
+        }
+        if !self.reached {
+            return;
+        }
+        let loads = NetLoads::of(doc, &self.tree);
+        if loads != *self.loads {
+            self.loads = std::sync::Arc::new(loads);
+        }
+    }
+
+    /// Verify mode: how the kept tree differs from one worked out from scratch, if it does.
+    pub(crate) fn verify(&self, doc: &Document) -> Option<String> {
+        let fresh = load_tree::tree(doc);
+        if fresh != self.tree {
+            return Some("the kept load tree differs from one traced from scratch".to_string());
+        }
+        (NetLoads::of(doc, &fresh) != *self.loads).then(|| "the kept currents from Power differ from ones worked out from scratch".to_string())
+    }
+
+    fn update_with(&mut self, doc: &Document, scope: PowerScope) {
         if scope.all {
-            *self = PowerView::build(doc);
+            *self = PowerView { reached: true, ..PowerView::build(doc) };
             return;
         }
         let mut dirty: BTreeSet<SourceKey> = BTreeSet::new();
@@ -190,7 +219,7 @@ fn shape(d: &Device) -> Shape<'_> {
 }
 
 /// What a commit reaches of the tree: noted on both states.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct PowerScope {
     /// Connection points of the nets touched.
     points: BTreeSet<ConnectionPointId>,
@@ -202,11 +231,26 @@ pub struct PowerScope {
     through: bool,
     /// The whole tree again.
     all: bool,
-    /// The Before phase was closed ([`PowerView::close_before`]): the view was kept then.
-    begun: bool,
+    /// A value the sums read may be another: a device's, a potential's, the project's.
+    values: bool,
 }
 
 impl PowerScope {
+    /// Add what `other`, a later change, reaches.
+    pub(crate) fn extend(&mut self, other: PowerScope) {
+        self.points.extend(other.points);
+        self.owners.extend(other.owners);
+        self.devices.extend(other.devices);
+        self.through |= other.through;
+        self.all |= other.all;
+        self.values |= other.values;
+    }
+
+    /// Whether nothing it names can change the tree.
+    fn is_empty(&self) -> bool {
+        !(self.all || self.through) && self.points.is_empty() && self.owners.is_empty() && self.devices.is_empty()
+    }
+
     /// Every point of the net of `node` in `doc`.
     fn net(&mut self, doc: &Document, node: Node) {
         let conn = doc.connectivity();
@@ -242,6 +286,17 @@ impl PowerScope {
         if self.all {
             return;
         }
+        self.values |= matches!(
+            effect,
+            Effect::Device { .. }
+                | Effect::DeviceDefinition { .. }
+                | Effect::Definition { .. }
+                | Effect::Style { .. }
+                | Effect::Settings { .. }
+                | Effect::Standard { .. }
+                | Effect::Project { .. }
+                | Effect::Prop { .. }
+        );
         match effect {
             // Its number, size or colours: no net changes.
             Effect::Wire { before: Some(b), after: Some(a), .. } if b.ends == a.ends && b.potential == a.potential && b.wire_type == a.wire_type => {}
@@ -345,44 +400,5 @@ impl PowerScope {
             | Effect::Image { .. }
             | Effect::PlacedImage { .. } => {}
         }
-    }
-}
-
-impl ViewScope for PowerScope {
-    fn is_empty(&self) -> bool {
-        !self.begun
-    }
-
-    fn is_all(&self) -> bool {
-        self.all
-    }
-}
-
-impl<'i> DerivedView<Inputs<'i>> for PowerView {
-    type Scope = PowerScope;
-    const NAME: &'static str = "power";
-    const AREAS: AreaSet = AreaSet::ALL;
-
-    fn note(&self, cx: &NoteCx<'_>, effect: &Effect<'_>, scope: &mut PowerScope) {
-        scope.note(cx.doc, effect);
-    }
-
-    fn update(&mut self, doc: &Document, scope: PowerScope, _cx: &Inputs<'i>) -> Outcome {
-        if scope.begun {
-            self.update_with(doc, scope);
-            let loads = NetLoads::of(doc, &self.tree);
-            if loads != *self.loads {
-                self.loads = std::sync::Arc::new(loads);
-            }
-        }
-        Outcome::default()
-    }
-
-    fn verify(&self, doc: &Document, _cx: &Inputs<'i>) -> Option<String> {
-        let fresh = load_tree::tree(doc);
-        if fresh != self.tree {
-            return Some("the kept load tree differs from one traced from scratch".to_string());
-        }
-        (NetLoads::of(doc, &fresh) != *self.loads).then(|| "the kept currents from Power differ from ones worked out from scratch".to_string())
     }
 }

@@ -44,15 +44,6 @@ impl ReportModels {
         self.bom_page(doc, grouping(&id.group)).into_iter().map(|(_, r)| r).find(|r| r.id.as_ref() == Some(id))
     }
 
-    /// Work out the `order-qty-changed` rows again: nothing while no order is kept.
-    pub(super) fn refresh_order_checks(&mut self, doc: &Document) {
-        let rows = if self.orders.is_empty() { Vec::new() } else { self.order_rows(doc) };
-        if rows != self.order_checks {
-            self.order_checks = rows;
-            self.checks_changed += 1;
-        }
-    }
-
     /// Where the BOM lists the row `id` was ordered on now that it is rolled up to a level above its location: the
     /// location it was ordered for, and that row.
     fn rolled_away(&self, id: &BomRowId) -> Option<(&str, BomRowId)> {
@@ -66,7 +57,7 @@ impl ReportModels {
     /// A pack size picked is worked out again with the Qty, so it says nothing, unless its row is rolled up into another
     /// with no order of its own: there neither kind of order counts until the BOM lists every location again.
     /// A wire's or a cable's row left out by the BOM's setup is no change of the design, so it says nothing.
-    fn order_rows(&self, doc: &Document) -> Vec<Check> {
+    pub(super) fn order_rows(&self, doc: &Document) -> Vec<Check> {
         let mut out = Vec::new();
         for group in [PageGroup::None, PageGroup::Location, PageGroup::Function, PageGroup::Type] {
             let of_group = self.orders.iter().filter(|(id, _)| grouping(&id.group) == group);

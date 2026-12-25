@@ -210,3 +210,12 @@ crate::word_enum! {
         Hidden,
     }
 }
+
+crate::word_enum! {
+    /// Which contacts a contact table lists: the drawn ones, or every one the device has.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum TableRows {
+        Used,
+        All,
+    }
+}

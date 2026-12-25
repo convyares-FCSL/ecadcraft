@@ -110,7 +110,8 @@ impl Server {
             if let Ok(v) = self.rx.try_recv() {
                 return v;
             }
-            assert!(start.elapsed() < Duration::from_secs(10), "no reply within 10 s");
+            // Only so a hang ends: a flush on a busy disk was seen to take 12 s, and an answer waits for one.
+            assert!(start.elapsed() < Duration::from_secs(60), "no reply within 60 s");
             h.run_steps(1);
             std::thread::sleep(Duration::from_millis(5));
         }

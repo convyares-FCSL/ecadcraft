@@ -42,12 +42,20 @@ pub struct Checks {
     /// Bumped only when some row actually changed (an update that re-checked subjects and found
     /// the same rows leaves it), for views that show the rows themselves (the Release dialog).
     pub changed: u64,
+    /// How many times the rows of an object or a value were read again since the list was built.
+    read_again: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
+    /// The subjects traced through each net.
+    traced_by: BTreeMap<NetKey, BTreeSet<Key>>,
+    /// What the project buys, for the rows about more than one object.
+    pub(super) bought: super::bought::State,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
     /// What changed since [`Checks::mark`], while the list is marked.
     marked: Option<Marked>,
+    /// What changed since [`Checks::follow`], for the window's copy of the rows; none: it was never taken from this list.
+    followed: Option<Marked>,
     /// The pictures that are lost, as the engine last said.
     lost: std::sync::Arc<super::images::LostImages>,
 }
@@ -71,11 +79,22 @@ pub struct Moved {
     pub now: Vec<Check>,
 }
 
+/// A row as a list shows it: the check, and its reason when it is ignored (empty: none given).
+pub type Shown = (Check, Option<String>);
+
+/// The rows of the subjects that changed since a copy of the list was brought up to date: as they were, and as they are.
+#[derive(Debug, Clone, Default)]
+pub struct Followed {
+    pub before: Vec<Shown>,
+    pub now: Vec<Shown>,
+}
+
 impl Checks {
     /// The whole list, computed from scratch (open, reload, first show), its rating rows from the
     /// kept rating results `rating`, its Power and Heat rows from the load tree `power`.
     pub fn build_with(
         doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &LoadTree,
+        plc: &crate::plc::kept::Plc,
     ) -> Self {
         let mut ch = Checks { off: ecad_model::document::sheet::checks_off_pages(doc), choice: Choice::of(doc), ..Checks::default() };
         for r in doc.routes().keys() {
@@ -104,7 +123,7 @@ impl Checks {
         let mut places = Places::new(doc);
         for c in doc.devices().keys() {
             ch.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
-            ch.set(Key::Miswired(*c), device_shorts(doc, *c));
+            ch.set_shorts(doc, *c);
             ch.set_traced(Key::DeadEnd(*c), dead_ends(doc, *c));
             ch.set_traced(Key::Reversed(*c), reversed(doc, *c));
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
@@ -132,6 +151,7 @@ impl Checks {
         ch.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power));
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
+        ch.read_bought(doc, super::bought::Scope::build(), &BTreeSet::new(), plc);
         ch
     }
 
@@ -146,8 +166,9 @@ impl Checks {
         let Some(Marked { rows, choice, rebuilt }) = self.marked.take() else { return Moved::default() };
         let whole = rebuilt || choice.is_some();
         let was = choice.as_ref().unwrap_or(&self.choice);
-        // Built again, the list says nothing of what a subject not noted had: it had none.
-        let kept = self.by_key.iter().filter(|(k, _)| whole && !rebuilt && !rows.contains_key(k)).map(|(_, v)| v);
+        // Built again, the list says nothing of what a subject not noted had: it had none. The list itself is gone through
+        // only when the project's choice is another.
+        let kept = (whole && !rebuilt).then(|| self.by_key.iter().filter(|(k, _)| !rows.contains_key(k)).map(|(_, v)| v)).into_iter().flatten();
         let before = rows.values().chain(kept).flatten().filter(|c| was.is_open(c)).cloned().collect();
         let now = if whole {
             self.rows().cloned().collect()
@@ -155,6 +176,29 @@ impl Checks {
             rows.keys().filter_map(|k| self.by_key.get(k)).flatten().filter(|c| self.choice.is_open(c)).cloned().collect()
         };
         Moved { before, now }
+    }
+
+    /// What changed since this was last asked, for a copy of the rows that takes in only that. `None`: take every row
+    /// again ([`Checks::all_shown`]): it was never asked of this list, or the project's choice of checks changed.
+    pub fn follow(&mut self) -> Option<Followed> {
+        let Marked { rows, choice, .. } = self.followed.replace(Marked::default())?;
+        if choice.is_some() {
+            return None;
+        }
+        let now = rows.keys().filter_map(|k| self.by_key.get(k)).flatten().filter_map(|c| self.shown(c)).collect();
+        Some(Followed { before: rows.values().flatten().filter_map(|c| self.shown(c)).collect(), now })
+    }
+
+    /// Every open and ignored row, in no particular order.
+    pub fn all_shown(&self) -> impl Iterator<Item = Shown> {
+        self.by_key.values().flatten().filter_map(|c| self.shown(c))
+    }
+
+    fn shown(&self, c: &Check) -> Option<Shown> {
+        if self.choice.is_open(c) {
+            return Some((c.clone(), None));
+        }
+        self.choice.as_ignored(c).map(|r| (r.check, Some(r.reason.unwrap_or_default())))
     }
 
     /// The mark, for the list that takes this one's place.
@@ -176,9 +220,12 @@ impl Checks {
         self.marked = Some(marked);
     }
 
-    /// Work out the cover's rows again (after a change the cover's map names).
-    pub fn set_cover(&mut self, doc: &Document, m: &dyn Look) {
-        self.set(Key::Cover, crate::pages::front::check_rows(doc, m));
+    /// The rows about the generated pages, as they were just brought up to date. No command made them, so a mark does not
+    /// note them.
+    pub fn set_pages(&mut self, rows: Vec<Check>) {
+        let marked = self.marked.take();
+        self.set(Key::ReportPages, rows);
+        self.marked = marked;
         self.revision += 1;
     }
 
@@ -194,17 +241,43 @@ impl Checks {
     /// Set the rows of a subject read by tracing, with the nets it was traced through.
     fn set_traced(&mut self, key: Key, (rows, nets): (Vec<Check>, BTreeSet<NetKey>)) {
         self.set(key, rows);
-        if nets.is_empty() {
-            self.traced.remove(&key);
-        } else {
+        for n in self.traced.remove(&key).into_iter().flatten() {
+            if let Some(keys) = self.traced_by.get_mut(&n) {
+                keys.remove(&key);
+                if keys.is_empty() {
+                    self.traced_by.remove(&n);
+                }
+            }
+        }
+        for n in &nets {
+            self.traced_by.entry(*n).or_default().insert(key);
+        }
+        if !nets.is_empty() {
             self.traced.insert(key, nets);
         }
     }
 
-    fn set(&mut self, key: Key, mut v: Vec<Check>) {
+    /// The wiring rows of device `c`; one that has any is read again when a net at its points changes.
+    fn set_shorts(&mut self, doc: &Document, c: ecad_model::DeviceId) {
+        let rows = device_shorts(doc, c);
+        let conn = doc.connectivity();
+        let nets = if rows.is_empty() {
+            BTreeSet::new()
+        } else {
+            doc.connection_points_of(c).filter_map(|(t, _)| conn.net_of_connection_point(t)).collect()
+        };
+        self.set_traced(Key::Miswired(c), (rows, nets));
+    }
+
+    /// The keys with rows in `range`.
+    pub(super) fn keys_in(&self, range: std::ops::RangeInclusive<Key>) -> impl Iterator<Item = Key> + '_ {
+        self.by_key.range(range).map(|(k, _)| *k)
+    }
+
+    pub(super) fn set(&mut self, key: Key, mut v: Vec<Check>) {
+        self.read_again += 1;
         // No electrical row on a page with checks and references off.
-        let about_records = matches!(key, Key::Images | Key::Stored(_)) || PROJECT_SOURCES.iter().any(|s| s.key() == key && s.kept_on_pages_off());
-        if !self.off.is_empty() && !about_records {
+        if !self.off.is_empty() && !key.kept_on_pages_off() {
             v.retain(|c| c.page.is_none_or(|p| !self.off.contains(&p)));
         }
         let same = match self.by_key.get(&key) {
@@ -217,8 +290,12 @@ impl Checks {
         let add = tally(v.iter().filter(|c| self.choice.is_open(c)));
         let old = if v.is_empty() { self.by_key.remove(&key) } else { self.by_key.insert(key, v) };
         let gone = tally(old.iter().flatten().filter(|c| self.choice.is_open(c)));
+        let old = old.unwrap_or_default();
+        if let Some(m) = &mut self.followed {
+            m.rows.entry(key).or_insert_with(|| old.clone());
+        }
         if let Some(m) = self.marked.as_mut().filter(|m| !m.rebuilt) {
-            m.rows.entry(key).or_insert(old.unwrap_or_default());
+            m.rows.entry(key).or_insert(old);
         }
         for ((n, add), gone) in self.counts.iter_mut().zip(add).zip(gone) {
             *n = (*n + add).saturating_sub(gone);
@@ -231,10 +308,18 @@ impl Checks {
         let Some(choice) = self.choice.changed(doc) else { return };
         let was = std::mem::replace(&mut self.choice, choice);
         if let Some(m) = &mut self.marked {
+            m.choice.get_or_insert(was.clone());
+        }
+        if let Some(m) = &mut self.followed {
             m.choice.get_or_insert(was);
         }
         self.counts = tally(self.rows());
         self.changed += 1;
+    }
+
+    /// How many times the rows of an object or a value were read, since the list was built.
+    pub fn read_again(&self) -> u64 {
+        self.read_again
     }
 
     /// The open rows by severity: (errors, warnings, info). O(1): kept by every change.
@@ -304,19 +389,18 @@ impl Checks {
     #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self, doc: &Document, mut scope: Scope, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &RatingView,
-        power: &PowerView,
+        power: &PowerView, plc: &crate::plc::kept::Plc,
     ) {
         let kept = rating.kept();
         if scope.all {
             let lost = std::mem::take(&mut self.lost);
             let marked = self.take_mark();
-            *self = Checks {
-                revision: self.revision + 1,
-                changed: self.changed + 1,
-                marked,
-                ..Checks::build_with(doc, tol, m, registry, kept, power.tree())
-            };
+            let pages = marked.as_ref().map_or_else(|| self.by_key.get(&Key::ReportPages), |m| m.rows.get(&Key::ReportPages)).cloned();
+            let built = Checks::build_with(doc, tol, m, registry, kept, power.tree(), plc);
+            *self =
+                Checks { revision: self.revision + 1, changed: self.changed + 1, read_again: self.read_again + built.read_again, marked, ..built };
             self.set_lost_images(doc, &lost);
+            self.set_pages(pages.unwrap_or_default());
             return;
         }
         self.set_choice(doc);
@@ -403,20 +487,19 @@ impl Checks {
             }
         }
         // Wiring across a device follows its points' nets: a device with two points on a net checked again, a connector
-        // with one, a device touched itself or at a point, and one that had a row (the wire that made it may be gone).
+        // with one, a device touched itself or at a point, and one that had a row, traced below (the wire that made it may be gone).
         let mut miswired: BTreeSet<DeviceId> = scope.devices.clone();
         miswired.extend(scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device()));
         miswired.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| connectors_on(doc, n)));
         miswired.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| on_twice(doc, n)));
-        miswired.extend(self.by_key.keys().filter_map(|k| if let Key::Miswired(c) = k { Some(*c) } else { None }));
         for c in &miswired {
-            self.set(Key::Miswired(*c), device_shorts(doc, *c));
+            self.set_shorts(doc, *c);
         }
         // A device's half-wired poles and its + and - follow what lands on its own points; where that goes, the nets traced.
         let changed: BTreeSet<NetKey> = scope.old_nets.union(&nets).copied().collect();
         let own_points = scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
         let mut traced: BTreeSet<Key> = scope.devices.iter().copied().chain(own_points).flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c)]).collect();
-        traced.extend(self.traced.iter().filter(|(_, n)| !n.is_disjoint(&changed)).map(|(k, _)| *k));
+        traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
         for key in traced {
             match key {
@@ -425,6 +508,7 @@ impl Checks {
                         self.set_traced(key, net_checks(doc, id, net));
                     }
                 }
+                Key::Miswired(c) => self.set_shorts(doc, c),
                 Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
                 Key::Reversed(c) => self.set_traced(key, reversed(doc, c)),
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
@@ -451,7 +535,10 @@ impl Checks {
         }
         // The dash budget of the pages the re-checked wires are on, and of the pages
         // that had a row (a wire removed or recoloured there).
-        let mut pages: BTreeSet<PageId> = self.by_key.keys().filter_map(|k| if let Key::Page(p) = k { Some(*p) } else { None }).collect();
+        let mut pages: BTreeSet<PageId> = self
+            .keys_in(Key::Page(PageId(0))..=Key::Page(PageId(u128::MAX)))
+            .filter_map(|k| if let Key::Page(p) = k { Some(p) } else { None })
+            .collect();
         for c in &scope.wires {
             pages.extend(crate::wires::routes::wire_pages(doc, *c));
         }
@@ -462,7 +549,9 @@ impl Checks {
         }
         // The stored values the ops reached; a row says what is used instead, which any level may have changed.
         let mut stored = std::mem::take(&mut scope.stored.holders);
-        stored.extend(self.by_key.keys().filter_map(|k| if let Key::Stored(h) = k { Some(*h) } else { None }));
+        stored.extend(
+            self.by_key.range(Key::Stored(stored::Holder::Project)..).map_while(|(k, _)| if let Key::Stored(h) = k { Some(*h) } else { None }),
+        );
         if scope.stored.all {
             stored.extend(stored::holders(doc));
         }
@@ -485,9 +574,10 @@ impl Checks {
         if scope.images {
             self.set(Key::Images, super::images::rows(doc, &self.lost));
         }
-        if scope.power {
+        if scope.power || power.reached() {
             self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));
         }
+        self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc);
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);
         self.set_unnumbered();
         self.revision += 1;

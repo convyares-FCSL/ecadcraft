@@ -408,7 +408,7 @@ pub struct ProjectPanel {
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
     sheets: Sheets,
-    pub sheets_at: Option<(u64, u64, Option<PageId>, usize, Option<(u64, u64)>)>,
+    pub sheets_at: Option<(u64, u64, Option<PageId>, usize, Option<u64>)>,
     /// Every report page of several sheets and its sheets' numbers: each sheet is a page of the Book, its row after
     /// the report's own (the first sheet).
     reports: std::collections::BTreeMap<PageId, Vec<String>>,

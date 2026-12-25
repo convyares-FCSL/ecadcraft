@@ -285,6 +285,8 @@ ecad_model::word_enum! {
         /// The CSV of the nested layout: `0` a main part, `1`… a part line, blank for an item.
         Line,
         Description,
+        /// What the part is on its device: its main part, or what an accessory is.
+        PartType,
         Maker,
         PartNumber,
         /// Who the part is ordered from (shown with its number for the part).
@@ -314,6 +316,7 @@ impl BomField {
             BomField::Tags => "Tags",
             BomField::Line => "Line",
             BomField::Description => FieldId::PartDescription.label(),
+            BomField::PartType => ecad_model::objects::parts::PART_TYPE,
             BomField::Maker => FieldId::PartMaker.label(),
             BomField::PartNumber => FieldId::PartNumber.label(),
             BomField::ArticleNumber => FieldId::PartOrderCode.label(),
@@ -334,6 +337,7 @@ impl BomField {
             BomField::OrderQty => !(view.nested && group == Group::Location),
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::ArticleNumber | BomField::Supplier => view.article,
+            BomField::PartType => view.part_type,
             BomField::Item
             | BomField::Qty
             | BomField::Tags
@@ -394,6 +398,7 @@ impl BomColumn {
                 (None, false) => "0".into(),
             }),
             BomColumn::Field(BomField::Description) => Cell::said(if csv { r.description_words() } else { r.description_shown() }),
+            BomColumn::Field(BomField::PartType) => Cell::said(r.part_type_said()),
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
@@ -474,7 +479,7 @@ mod tests {
         let ratings = vec!["current", "power"];
         for group in [Group::Location, Group::Part] {
             for (article, nested, csv) in [(false, false, false), (true, true, true), (true, false, true), (false, true, false)] {
-                let view = BomView { article, ratings: ratings.clone(), nested, ..BomView::default() };
+                let view = BomView { article, part_type: article, ratings: ratings.clone(), nested, ..BomView::default() };
                 distinct("bom", &BomColumn::columns(group, &view, csv), BOM_IDS);
             }
         }

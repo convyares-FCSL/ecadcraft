@@ -61,7 +61,7 @@ impl ReportModels {
             })
             .collect();
         devices.sort_by_cached_key(|(tag, _)| tag_key(tag));
-        let mut panel: Vec<(String, Sentence)> = self.panel_no_part.values().map(|n| (String::new(), n.said.clone())).collect();
+        let mut panel: Vec<(String, Sentence)> = self.panel_no_part.values().map(|said| (String::new(), said.clone())).collect();
         panel.sort_by_cached_key(|(_, what)| locations::natural_key(&what.english()));
         let mut glands: Vec<(String, Sentence)> = self
             .gland_no_part
@@ -99,6 +99,7 @@ impl ReportModels {
                 qty: Qty::count(t.qty()),
                 tags: tags.clone(),
                 devices: vec![s.component],
+                roles: BTreeSet::from([Role::Main]),
                 description: Some(t.description.clone()),
                 worked: t.worked.clone(),
                 described: t.described,
@@ -119,6 +120,7 @@ impl ReportModels {
                 qty: Qty::count(a.qty),
                 tags: tags.clone(),
                 devices: vec![s.component],
+                roles: BTreeSet::from([Role::Accessory(None)]),
                 description: Some(a.description.clone()),
                 worked: a.worked.clone(),
                 described: a.described,
@@ -173,6 +175,7 @@ impl ReportModels {
             }),
             ratings,
             entries: es.iter().map(|e| (e.owner, e.line)).collect(),
+            roles: es.iter().filter_map(|e| e.role.clone()).collect(),
             item: es.iter().all(|e| e.is_item()),
             devices,
             ..BomRow::default()
@@ -237,6 +240,7 @@ impl ReportModels {
                     supplier: e.supplier.clone().map(Agreed::All),
                     packs: e.packs.clone(),
                     entries: vec![(Owner::Device(c), e.line)],
+                    roles: e.role.iter().cloned().collect(),
                     line: Some(e.line),
                     kit: e.kit.clone(),
                     ..BomRow::default()

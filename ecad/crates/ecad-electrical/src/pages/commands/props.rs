@@ -320,9 +320,6 @@ impl Generic for Pageprops {
         };
         let mut change = PageChange { number: p.number, title, function: p.function, location: p.location, sheet: p.sheet, mode: Default::default() };
         let doc = cx.doc;
-        if generated::has_bom_page(doc) {
-            cx.derived.reports(doc);
-        }
         let page = p.page.or(cx.page).ok_or(CmdError::input("`page` (hex id) is required: no page is shown"))?;
         if !doc.pages().contains_key(&page) {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
@@ -335,19 +332,21 @@ impl Generic for Pageprops {
         // A panel layout page's answer names the notes it has no room for.
         let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
         if !change.writes() && scale.is_none() && p.cable_entry.is_none() {
-            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()))));
+            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)))));
         }
         change.mode = proposal_mode(p.proposal);
-        let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, cx.derived.kept_reports())? } else { PropsPlan::default() };
+        // A typed number may be one of the sheets a report page has now.
+        let sheets = if change.number.is_some() { cx.derived.page_reports(doc) } else { cx.derived.last_reports() };
+        let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, sheets)? } else { PropsPlan::default() };
         if scale.is_some() || p.cable_entry.is_some() {
             with_view(doc, page, scale, p.cable_entry, &mut plan.ops);
         }
         if plan.ops.is_empty() {
-            let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()) };
+            let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)) };
             return Ok(Outcome::answer(with_notes(doc, reply)));
         }
         Ok(props_outcome(doc, "Page properties", plan, &mut cx.state, move |doc, views| {
-            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.kept_reports()) })
+            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.reports_of(doc, page)) })
         }))
     }
 }

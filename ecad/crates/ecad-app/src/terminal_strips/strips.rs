@@ -133,7 +133,7 @@ impl TableSource for StripsSource {
 pub struct StripsView {
     pub source: StripsSource,
     pub table: Table<DeviceId>,
-    built: Option<(u64, u64, u64)>,
+    built: Option<(u64, u64)>,
     /// The strip shown last frame (its change moves Properties to the strip).
     shown: Option<DeviceId>,
 }
@@ -149,7 +149,7 @@ impl Default for StripsView {
 impl StripsView {
     /// Bring the list up to date with the models.
     pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels) {
-        let key = (serial, o.build_id, o.strips.revision);
+        let key = (serial, o.build_id);
         if self.built == Some(key) {
             return;
         }

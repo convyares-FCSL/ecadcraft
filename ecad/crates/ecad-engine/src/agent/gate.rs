@@ -318,6 +318,10 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     // A command that may change the project: the check rows are marked as they are before it, so its reply can name
     // the errors and warnings it leaves (an agent does not otherwise read Checks back).
     let writes = policy::offered(&id) == Some(policy::Offered::Write) && !policy::reads_only(&id, &params);
+    // One that reads may read the drawing.
+    if !writes {
+        p.follow_reports(s, true);
+    }
     // Fail closed: a call whose transactions cannot be counted does not run.
     let before = log_len(s, p)?;
     // What this call may still record, told to the project before it runs: a command that
@@ -325,10 +329,11 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     // below would take back.
     let line_used = *call.line_transactions;
     set_budget(s, p, Some(MAX_TRANSACTIONS_PER_CALL.saturating_sub(line_used)))?;
-    let marked = writes && p.configure(s, crate::project::Project::mark_checks).is_ok();
+    // Only what the command changed is read: a list not built yet is built off the thread, and the reply says so.
+    let marked = writes && p.configure(s, |p| p.pump_checks() && p.mark_checks()).unwrap_or(false);
     let r = s.execute(&given, &params).map_err(|e| e.to_string());
     // Read at once, so the rows are never left marked.
-    let moved = if marked { p.configure(s, crate::project::Project::moved_checks).ok() } else { None };
+    let moved = if marked { p.configure(s, crate::project::Project::moved_checks).ok().flatten() } else { None };
     set_budget(s, p, None)?;
     let name = id.to_ascii_uppercase();
     let new = log_since(s, p, &before)
@@ -379,18 +384,23 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         left.truncate(MAX_NEW_CHECKS);
         left.push(format!("+{more} more: run checks"));
     }
-    Ok(match v {
-        Value::Object(mut o) => {
-            o.insert("ecadTransactions".into(), Value::Array(txs));
-            if !left.is_empty() {
-                o.insert("new_checks".into(), json!(left));
-            }
-            Value::Object(o)
-        }
-        other if left.is_empty() => json!({ "result": other, "ecadTransactions": txs }),
-        other => json!({ "result": other, "ecadTransactions": txs, "new_checks": left }),
-    })
+    let mut o = match v {
+        Value::Object(o) => o,
+        other => serde_json::Map::from_iter([("result".to_string(), other)]),
+    };
+    o.insert("ecadTransactions".into(), Value::Array(txs));
+    if !left.is_empty() {
+        o.insert("new_checks".into(), json!(left));
+    }
+    if writes && !marked {
+        o.insert("checks_pending".into(), json!(CHECKS_PENDING));
+    }
+    Ok(Value::Object(o))
 }
+
+/// Said in a reply that cannot name the problems its command made.
+pub const CHECKS_PENDING: &str =
+    "The project's checks are still being worked out, so this reply cannot name the problems this change made: run checks to read them all.";
 
 /// The most new Checks rows one reply names.
 const MAX_NEW_CHECKS: usize = 20;

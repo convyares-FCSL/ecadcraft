@@ -6,6 +6,8 @@
 //!
 //! Excluded: running a command ([`super::gate`]), and the ECAD tools ([`super::tools`]).
 
+use std::sync::LazyLock;
+
 use ecad_canvas::Session;
 use ecad_canvas::doc::color::Rgb;
 use ecad_canvas::geom::{Bounds2, Vec2};
@@ -79,7 +81,9 @@ fn fits(v: &Value, schema: &Value) -> bool {
 /// The invalid-params message.
 pub fn arguments(name: &str, args: &Value) -> Result<Value, ProjectError> {
     let refused = |e: String| Err(ProjectError::refused(e));
-    let Some(def) = definitions(false).into_iter().find(|d| d["name"] == name) else { return refused(super::not_offered(name)) };
+    // Made once: the tools do not change while ECAD runs.
+    static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| definitions(false));
+    let Some(def) = TOOLS.iter().find(|d| d["name"] == name) else { return refused(super::not_offered(name)) };
     let a = match args {
         Value::Null => json!({}),
         Value::Object(_) => args.clone(),
@@ -124,6 +128,9 @@ pub fn is_read(method: &str) -> bool {
 /// # Errors
 /// The method is not a read ([`is_read`]), no page is open, or a parameter is refused.
 pub fn read(session: &mut Session, method: &str, params: &Value) -> Result<Value, ProjectError> {
+    if matches!(method, "drawing.inspect" | "ui.render") {
+        crate::commands::follow_reports(session);
+    }
     match method {
         "drawing.inspect" => session.execute("drawing.inspect", params).map_err(|e| ProjectError::refused(e.to_string())),
         "engine.commands" => Ok(ecad_canvas::command_specs().iter().map(|c| serde_json::to_value(c.info(session)).unwrap_or_default()).collect()),

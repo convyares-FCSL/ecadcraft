@@ -17,6 +17,7 @@ use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, vec2};
 
+use super::part_type;
 use crate::shell::ListsView;
 use crate::shell::app::App;
 
@@ -216,6 +217,8 @@ pub(crate) struct Section {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct PartLine {
     pub(crate) n: u8,
+    /// What an accessory is, when that was chosen.
+    pub(crate) part_type: Option<ecad_model::objects::parts::PartType>,
     pub(crate) qty: String,
     pub(crate) description: String,
     /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
@@ -458,6 +461,8 @@ pub struct FieldStore {
     pub(crate) names: crate::reports::report::Names,
     /// The device whose part lines were last read, and the lines.
     pub(crate) part_lines: (Option<DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The part types a line's list offers, read with the lines.
+    pub(crate) part_types: part_type::Types,
     /// The loose item picked in Devices ▸ Parts list, and its part.
     pub(crate) item: Option<(ecad_model::LoosePartId, PartLine)>,
 }
@@ -822,7 +827,6 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
 /// the Library's parts, its type, quantity, manufacturer and part number, and whether it is left out of the
 /// BOM), and the buttons to add one blank or from the catalogue. A list with no owner is read here.
 fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable: bool) -> Vec<Out> {
-    use crate::inspector::widgets as w;
     use ecad_widgets::control::Select;
     let s = ecad_widgets::SHELL;
     let mut out = Vec::new();
@@ -834,7 +838,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         _ => None,
     };
     let owner = parts.owner.fields();
-    let kind = |l: &PartLine| if l.n == 0 { crate::text::label(MAIN) } else { tr!("commands.actions.accessory") };
+    let kind = |l: &PartLine| part_type::words(l.n, l.part_type.as_ref());
     let name_of = |l: &PartLine| {
         [l.part_number.as_str(), l.description.as_str(), l.described.as_str()]
             .into_iter()
@@ -866,14 +870,6 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         });
     }
     if let Some(l) = parts.lines.get(store.picked) {
-        // Main or accessory: which it is follows from where it is stored, so it is shown, not chosen.
-        let types = [crate::text::label(MAIN), tr!("commands.actions.accessory")];
-        let mut ty = usize::from(l.n != 0);
-        let name = format!("ecad.project.detail.part.{}.type", l.n);
-        w::row(ui, tr!("cables.editor.type"), |ui| {
-            ui.add_enabled_ui(false, |ui| Select::new(&mut ty, &types, tr!("cables.editor.type")).author_id(&name).show(ui)).inner
-        })
-        .on_disabled_hover_text(tr!("workspace.detail.part_type_later"));
         out.extend(part_fields(ui, parts, l, "ecad.project.detail.part", &[], store, can));
     }
     if let Some(c) = device {
@@ -905,6 +901,10 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         PartsOwner::Device(c) => Some(*c),
         _ => None,
     };
+    if let Some(c) = device {
+        let line = part_type::show(ui, &format!("{ids}.{}.type", l.n), (c, l.n), l.part_type.as_ref(), &mut store.part_types, can);
+        out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
+    }
     use ecad_model::objects::fields::FieldId as F;
     // Each owner's part has the same fields by the same names; a display name the project gave is its own.
     let fields = match &parts.owner {
@@ -1161,9 +1161,15 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     };
     let part_lines = owner
         .zip(t.project.clone())
-        .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_rows(p.ledger.document(), c)).ok())
+        .and_then(|(c, p)| {
+            let read = |p: &ecad_engine::Project| {
+                let doc = p.ledger.document();
+                (ecad_electrical::reports::bom::part_rows(doc, c), ecad_electrical::styles::parttype::names(doc))
+            };
+            p.read(&mut t.cad.session, |p, _| read(p)).ok()
+        })
         .unwrap_or_default();
-    t.panel.devices.store.part_lines = (owner, part_lines);
+    (t.panel.devices.store.part_lines, t.panel.devices.store.part_types.own) = ((owner, part_lines.0), part_lines.1);
     let item = match key {
         Some(Selected::Report(_)) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
         _ => None,
@@ -1377,9 +1383,6 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     }
 }
 
-/// The main part's row label.
-pub(crate) const MAIN: &str = "Main";
-
 /// The lines of a part list: the main part from the device's own maker, part number and description, then
 /// its further part lines as read from the project.
 pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
@@ -1404,6 +1407,7 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
     std::iter::once(main)
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
             n: r.n,
+            part_type: r.part_type.clone(),
             // What is typed is the line's own quantity; `parts_rows` says the total beside it.
             qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),

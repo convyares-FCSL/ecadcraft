@@ -1,11 +1,11 @@
-//! The kept PLC model, built from scratch after every commit (see [`super`]). The rules that measure text
+//! The PLC model, built from scratch when a change reaches a node or slot ([`touches`]; see [`super`]). The rules that measure text
 //! (an address wider than its cell) take the text look, [`ecad_model::look::Look`], which the
 //! caller supplies.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::{About, Fill, Sentence};
-use ecad_model::document::effect::{Effect, Effects};
+use ecad_model::document::effect::Effect;
 use ecad_model::{DeviceId, Document, ObjectRef};
 use serde_json::{Value, json};
 
@@ -13,12 +13,61 @@ use crate::plc::commands::racks::{AddressRange, CardPlan, RackEntry, RackPlan};
 use crate::plc::*;
 use ecad_model::look::Look;
 
-/// What one commit's effects name for the I/O rows (a renamed target, a renumbered wire), noted
-/// effect by effect ([`Plc::note`]); the model itself is rebuilt.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Touch {
-    /// The cards whose I/O rows can change.
-    rows: BTreeSet<DeviceId>,
+/// Whether `effect` can change the model, looked up in `doc` (the state before it, then the state after): a node or slot,
+/// a point or symbol of one, what the nets at its channels reach, a page it is drawn on, or what they all inherit.
+pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
+    let is = |c: DeviceId| card_type_of(doc, c).is_some();
+    let typed = |d: &ecad_model::Device| CardType::of_type(&d.device_type).is_some();
+    let drawn = |r: &ecad_model::Representation| matches!(r.subject, ecad_model::Subject::Device(c) if is(c));
+    let conn = doc.connectivity();
+    let on_net = |n: ecad_model::Node| {
+        let net = conn.net_of(&n).and_then(|n| conn.net(n));
+        net.is_some_and(|n| n.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device()).any(is))
+    };
+    let at = |t: ecad_model::ConnectionPointId| on_net(ecad_model::Node::ConnectionPoint(t));
+    let wired = |c: DeviceId| doc.connection_points_of(c).any(|(t, _)| at(t));
+    match effect {
+        Effect::Device { before: Some(b), after: Some(a), id } if b.only_text_differs(a) => is(*id),
+        Effect::Device { id, before, after } => is(*id) || before.iter().chain(after.iter()).any(|d| typed(d)) || wired(*id),
+        Effect::DeviceDefinition { id, .. } => is(*id) || wired(*id),
+        Effect::Prop { object: ObjectRef::Device(id), .. } => is(*id),
+        Effect::ConnectionPoint { id, before, after } => at(*id) || before.iter().chain(after.iter()).filter_map(|t| t.device()).any(is),
+        Effect::Rep { before, after, .. } => before.iter().chain(after.iter()).any(|r| drawn(r)),
+        Effect::Item { id, .. } => doc.representation_of_item(*id).is_some_and(|(_, r)| drawn(r)),
+        Effect::Wire { before: Some(b), after: Some(a), .. } if b.ends == a.ends => false,
+        Effect::Wire { before, after, .. } => before.iter().chain(after.iter()).flat_map(|w| w.ends.iter()).any(|t| at(*t)),
+        Effect::Aid { id, before, after } => {
+            let named = before.iter().chain(after.iter()).filter_map(|a| a.continuation_name());
+            doc.connection_points_of(*id).any(|(t, _)| at(t))
+                || named.into_iter().any(|n| on_net(ecad_model::Node::Name(ecad_model::connectivity::name_key(n.as_str()))))
+        }
+        Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, .. }
+        | Effect::Page { .. }
+        | Effect::Folder { .. }
+        | Effect::Definition { .. }
+        | Effect::Settings { .. }
+        | Effect::Standard { .. }
+        | Effect::Designation { .. }
+        | Effect::Project { .. } => true,
+        Effect::Style { catalogue, .. } => {
+            !matches!(catalogue, ecad_model::StyleCatalogue::Wire | ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::Gland)
+        }
+        Effect::Prop { .. }
+        | Effect::Layer { .. }
+        | Effect::Route { .. }
+        | Effect::Cable { .. }
+        | Effect::Version { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
+        | Effect::DeviceLink { .. } => false,
+    }
 }
 
 /// The kept PLC model.
@@ -36,15 +85,8 @@ pub struct Plc {
     pub blocks: BTreeMap<DeviceId, address::Block>,
     /// Used channels without an address, by rack (the `no-address` count row).
     no_address: BTreeMap<Group, usize>,
-    /// The racks and cards that read differently after the last update.
-    pub last_changed: BTreeSet<DeviceId>,
-    /// The cards whose I/O rows the last update may have changed (their own data, a
-    /// moved block, a target renamed, a wire renumbered): the I/O page and list patch these only.
-    pub rows_changed: BTreeSet<DeviceId>,
     /// How many lines each I/O row prints on, by card: the I/O page's sheets are counted from these, with no row made.
     pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
-    /// How many updates the model has had: a view that missed one rebuilds instead of patching.
-    pub updates: u64,
 }
 
 impl PartialEq for Plc {
@@ -69,7 +111,7 @@ impl Plc {
     }
 
     /// The model but for its line counts, from scratch.
-    fn read(doc: &Document, m: &dyn Look) -> Plc {
+    pub(crate) fn read(doc: &Document, m: &dyn Look) -> Plc {
         let mut p = Plc::default();
         let all: Vec<DeviceId> = doc.tagged().map(|(_, c)| c).collect();
         let mut groups = BTreeSet::new();
@@ -79,7 +121,6 @@ impl Plc {
         for g in groups {
             p.set_checks(doc, g, m);
         }
-        p.last_changed.clear();
         p
     }
 
@@ -89,7 +130,6 @@ impl Plc {
         let Some(ty) = ty else { return };
         let tag = crate::devices::tags::tag_words(doc, c);
         let page = first_page(doc, c);
-        self.last_changed.insert(c);
         groups.insert(c);
         let device = doc.devices().get(&c);
         let text = |k: &str| device.and_then(|d| d.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
@@ -165,163 +205,20 @@ impl Plc {
         }
     }
 
-    /// The card representation `r` draws, if it draws one.
-    fn card_of(&self, r: &ecad_model::Representation) -> Option<DeviceId> {
-        match r.subject {
-            ecad_model::Subject::Device(c) if self.cards.contains_key(&c) => Some(c),
-            _ => None,
-        }
-    }
-
-    /// Note the cards whose I/O rows one effect can change.
-    fn note_rows(&self, doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<DeviceId>) {
-        match effect {
-            Effect::Device { id: c, before: Some(before), after: Some(after) } if before.tag != after.tag && !self.cards.contains_key(c) => {
-                out.extend(iolist::cards_on_nets_of(doc, self, Some(*c), None));
-            }
-            // Where a channel is drawn: its cell moved, or its page renumbered, resized or moved in the book.
-            Effect::Item { id, before: Some(_), after: Some(_) } => {
-                out.extend(doc.representation_of_item(*id).and_then(|(_, r)| self.card_of(r)));
-            }
-            Effect::Page { .. } if ecad_model::document::book::moves_pages_by_one(effect) => out.extend(self.cards.keys()),
-            Effect::Page { id, before: Some(before), after: Some(after), .. } => {
-                let ch = before.change(after);
-                if ch.number || ch.sheet || ch.folder {
-                    out.extend(doc.representations_on(*id).filter_map(|(_, r)| self.card_of(r)));
-                }
-            }
-            // How a place is written, what a field is called and what a spare channel says are in every row.
-            Effect::Settings { .. } | Effect::FieldRule { .. } | Effect::Standard { .. } => out.extend(self.cards.keys()),
-            Effect::Prop { object: ObjectRef::Project, key, .. }
-                if [crate::defaults::plc::SPARE_TEXT.key, crate::defaults::plc::NOT_USED_TEXT.key].iter().any(|k| *key.raw == **k) =>
-            {
-                out.extend(self.cards.keys());
-            }
-            // A wire's property, or the wire changed in place.
-            Effect::Prop { object: ObjectRef::Wire(w), .. } | Effect::Wire { id: w, before: Some(_), after: Some(_) } => {
-                out.extend(iolist::cards_on_nets_of(doc, self, None, Some(*w)));
-            }
-            // A terminal relabelled (renumber, `terminalblocklabel`) or added, on the
-            // nets it is on.
-            Effect::ConnectionPoint { id, after: Some(_), .. } => {
-                out.extend(iolist::cards_on_nets_of_connection_points(doc, self, &[*id]));
-            }
-            // A continuation renamed joins or splits nets: every continuation of the old and
-            // the new name, and the nets they are on now.
-            Effect::Aid { id, before: Some(before), after: Some(after) } => {
-                let mut ts: Vec<ecad_model::ConnectionPointId> = doc.connection_points_of(*id).map(|(t, _)| t).collect();
-                for k in [before, after].into_iter().filter_map(|a| ecad_model::connectivity::continuation_key(a)) {
-                    for a in doc.continuations_named(&k) {
-                        ts.extend(doc.connection_points_of(a).map(|(t, _)| t));
-                    }
-                }
-                out.extend(iolist::cards_on_nets_of_connection_points(doc, self, &ts));
-            }
-            // A jumper bar joins its positions' nets.
-            Effect::Device { id: c, before: Some(before), after: Some(after) }
-                if ecad_model::connectivity::jumper_bars::positions_differ(before, after) =>
-            {
-                out.extend(iolist::cards_on_nets_of(doc, self, Some(*c), None));
-            }
-            Effect::Device { .. }
-            | Effect::Prop { .. }
-            | Effect::Wire { .. }
-            | Effect::ConnectionPoint { .. }
-            | Effect::Page { .. }
-            | Effect::Layer { .. }
-            | Effect::Item { .. }
-            | Effect::DeviceDefinition { .. }
-            | Effect::Rep { .. }
-            | Effect::Route { .. }
-            | Effect::Cable { .. }
-            | Effect::Definition { .. }
-            | Effect::Version { .. }
-            | Effect::Folder { .. }
-            | Effect::Style { .. }
-            | Effect::CheckChoice
-            | Effect::BomOrder
-            | Effect::Designation { .. }
-            | Effect::Project { .. }
-            | Effect::Aid { .. }
-            | Effect::LoosePart { .. }
-            | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. }
-            | Effect::Underlay { .. }
-            | Effect::Image { .. }
-            | Effect::PlacedImage { .. }
-            | Effect::DeviceLink { .. } => {}
-        }
-    }
-
-    /// Note the I/O rows one effect of the transaction just committed on `doc` (the state after)
-    /// can change, reading the model as it is before the update. Pair with
-    /// [`Plc::update_touched`].
-    pub fn note(&self, doc: &Document, effect: &Effect<'_>, t: &mut Touch) {
-        self.note_rows(doc, effect, &mut t.rows);
-    }
-
-    /// Build the model again after `effects` (just committed; `doc` is the state after). Returns
-    /// whether anything changed.
-    pub fn update_with(&mut self, doc: &Document, effects: &Effects<'_>, m: &dyn Look) -> bool {
-        let mut t = Touch::default();
-        for effect in effects {
-            self.note(doc, effect, &mut t);
-        }
-        self.update_touched(doc, t, m)
-    }
-
-    /// Build the model again from scratch on `doc`, the state after, and work out what reads
-    /// differently from the model before; `t` names the I/O rows the effects reach besides
-    /// ([`Plc::note`]). Returns whether anything changed.
-    pub(crate) fn update_touched(&mut self, doc: &Document, t: Touch, m: &dyn Look) -> bool {
-        let mut rebuilt = Plc::read(doc, m);
-        let ids: BTreeSet<DeviceId> =
-            self.cards.keys().chain(self.racks.keys()).chain(rebuilt.cards.keys()).chain(rebuilt.racks.keys()).copied().collect();
-        let last_changed: BTreeSet<DeviceId> = ids
-            .into_iter()
-            .filter(|c| {
-                self.cards.get(c) != rebuilt.cards.get(c) || self.racks.get(c) != rebuilt.racks.get(c) || self.blocks.get(c) != rebuilt.blocks.get(c)
-            })
-            .collect();
-        let checks_changed = self.checks != rebuilt.checks || self.no_address != rebuilt.no_address || self.unracked != rebuilt.unracked;
-        let mut rows_changed = t.rows;
-        rows_changed.extend(last_changed.iter().filter(|c| rebuilt.cards.contains_key(c)).copied());
-        // A row names its rack, and a heading says what its rack is.
-        rows_changed.extend(last_changed.iter().filter(|r| rebuilt.racks.contains_key(r)).flat_map(|r| rebuilt.cards_of(*r)).map(|c| c.id));
-        let changed = !last_changed.is_empty() || checks_changed || !rows_changed.is_empty();
-        let updates = self.updates + 1;
-        // The rows that read the same print on as many lines.
-        rebuilt.lines = std::mem::take(&mut self.lines);
-        rebuilt.lines.retain(|c, _| rebuilt.cards.contains_key(c));
-        for card in rows_changed.iter().filter_map(|c| rebuilt.cards.get(c)) {
-            let lines = iolist::line_counts(doc, &rebuilt, card);
-            rebuilt.lines.insert(card.id, lines);
-        }
-        *self = Plc { last_changed, rows_changed, updates, ..rebuilt };
-        changed
-    }
-
-    /// Work out group `g`'s Checks rows; returns whether they changed.
-    fn set_checks(&mut self, doc: &Document, g: Group, m: &dyn Look) -> bool {
-        let mut moved = false;
+    /// Work out group `g`'s address blocks and Checks rows.
+    fn set_checks(&mut self, doc: &Document, g: Group, m: &dyn Look) {
         if self.racks.contains_key(&g) {
             let members: Vec<address::Member> = self.cards_of(g).into_iter().filter_map(|c| Some((c.id, c.slot?))).collect();
-            for (c, b) in address::blocks(doc, g, &members) {
-                if self.blocks.insert(c, b) != Some(b) {
-                    moved = true;
-                    self.last_changed.insert(c);
-                }
-            }
+            self.blocks.extend(address::blocks(doc, g, &members));
             let n = self.no_address_of(g);
             if n > 0 {
                 self.no_address.insert(g, n);
-            } else {
-                self.no_address.remove(&g);
             }
         }
         let rows = self.group_checks(doc, g, m);
-        let old = if rows.is_empty() { self.checks.remove(&g) } else { self.checks.insert(g, rows.clone()) };
-        moved || old.unwrap_or_default() != rows
+        if !rows.is_empty() {
+            self.checks.insert(g, rows);
+        }
     }
 
     /// The address of channel `i` of card `c` as shown (typed, else automatic) and whether typed.
@@ -619,9 +516,14 @@ impl Plc {
         }
     }
 
-    /// Every PLC Checks row, from the kept rows.
-    pub fn checks(&self) -> Vec<Check> {
-        let mut out: Vec<Check> = self.checks.values().flatten().cloned().collect();
+    /// The Checks rows about each node and slot.
+    pub(crate) fn group_rows(&self) -> &BTreeMap<Group, Vec<Check>> {
+        &self.checks
+    }
+
+    /// The Checks rows about them together: how many are in no node or have no address, and the names channels share.
+    pub(crate) fn project_rows(&self) -> Vec<Check> {
+        let mut out = Vec::new();
         let n = self.unracked.len();
         if n > 0 {
             let said = if n == 1 { Sentence::new("1 PLC slot is in no node") } else { Sentence::new("{n} PLC slots are in no node").with("n", n) };

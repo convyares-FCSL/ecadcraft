@@ -48,13 +48,7 @@ pub(crate) fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
         assert_eq!(kept.bom_count(g), kept.bom_with(g, false).len(), "{g:?}: the count is the rows listed");
     }
     assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
-    assert_eq!(kept.check_counts(), built.check_counts());
-    let said = |m: &ReportModels| {
-        let mut c: Vec<String> = m.checks().iter().map(|c| format!("{c:?}")).collect();
-        c.sort();
-        c
-    };
-    assert_eq!(said(&kept), said(&built));
+    h.checks_as_built("consumables");
     kept.bom_with(g, false)
 }
 

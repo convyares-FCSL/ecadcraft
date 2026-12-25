@@ -451,12 +451,9 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), ProjectError> {
 /// The dialog's notes for printing `scope` of `p`: a continuation sheet's number
 /// chooses its whole page, and the pending-revision note. Reads only.
 pub fn notes(p: &mut crate::Project, scope: &Scope) -> Vec<String> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     p.refresh_pending();
     let doc = p.ledger.document();
-    let mut out = resolve_with(doc, scope, p.kept_reports()).map(|r| r.notes).unwrap_or_default();
+    let mut out = resolve_with(doc, scope, p.derived().page_reports(doc)).map(|r| r.notes).unwrap_or_default();
     out.extend(ecad_electrical::releases::revisions::pending_note(doc, p.frame.pending));
     out
 }
@@ -464,18 +461,15 @@ pub fn notes(p: &mut crate::Project, scope: &Scope) -> Vec<String> {
 /// What printing `scope` of `p` would give, for the dialog's live counts: sheets, numbers that
 /// match no page, `?` values on generated pages. Reads pages only (and the kept report models).
 pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usize) {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     let doc = p.ledger.document();
-    let Ok(r) = resolve_with(doc, scope, p.kept_reports()) else { return (0, Vec::new(), 0) };
+    let Ok(r) = resolve_with(doc, scope, p.derived().page_reports(doc)) else { return (0, Vec::new(), 0) };
     let sheets = r
         .pages
         .iter()
-        .map(|pg| r.only.get(pg).map_or_else(|| ecad_electrical::pages::generated::sheets_of(doc, *pg, p.kept_reports()), BTreeSet::len))
+        .map(|pg| r.only.get(pg).map_or_else(|| ecad_electrical::pages::generated::sheets_of(doc, *pg, p.derived().page_reports(doc)), BTreeSet::len))
         .sum();
     let generated: BTreeSet<PageId> = r.pages.iter().copied().filter(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg).is_some()).collect();
-    (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.kept_reports()))
+    (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.derived().page_reports(doc)))
 }
 
 #[cfg(test)]

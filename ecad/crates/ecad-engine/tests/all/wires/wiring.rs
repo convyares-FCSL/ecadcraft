@@ -438,7 +438,7 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     let before = h.cfg(|p| p.checks().clone());
     let lamp = h.doc().devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-H02")).map(|(k, _)| *k);
     if let Some(lamp) = lamp {
-        h.run("setprop", json!({"device": lamp.hex(), "key": "description", "value": "Spare"})).unwrap();
+        h.run("setprop", json!({"device": lamp.hex(), "key": "note", "value": "Spare"})).unwrap();
     }
     let after = h.cfg(|p| p.checks().clone());
     let doc = h.doc();
@@ -1126,18 +1126,15 @@ fn slash_reps(doc: &Document, k: CableId) -> Vec<(ecad_model::RepresentationId, 
 }
 
 fn same_reports_as_built(h: &mut H) {
-    let (kept, built, kept_checks, built_checks) = h.cfg(|p| {
+    let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
         let doc = p.ledger.document();
         let built = ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
-        let mut places = ecad_model::naming::numbering::Places::new(doc);
-        let kc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &kept).iter().map(|c| c.to_json(&mut places).to_string()).collect();
-        let bc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &built).iter().map(|c| c.to_json(&mut places).to_string()).collect();
-        (kept, built, kc, bc)
+        (kept, built)
     });
     assert_eq!(kept.cable_table(), built.cable_table(), "kept cable table = rebuild");
     assert_eq!(kept.wire_table(), built.wire_table(), "kept wire table = rebuild");
-    assert_eq!(kept_checks, built_checks, "Checks from kept outputs = from a rebuild");
+    h.checks_as_built("wiring");
 }
 
 /// Each core is one wire connected at both ends, so `cablecontinue` has nothing to continue and is

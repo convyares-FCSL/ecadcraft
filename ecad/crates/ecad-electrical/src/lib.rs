@@ -17,6 +17,7 @@
 //! - [`fields`]: the grammars of text typed into a field, each refusing with a named error (a
 //!   command's JSON parameters are read in [`commands::input`]).
 //! - [`images`]: the images kept in the project, where they are used and placed.
+//! - [`lists`]: importing a device list or an I/O list from a spreadsheet.
 //! - [`locations`]: device locations and functions, location boxes and designations.
 //! - [`merge`]: what a value typed in a merge conflict is stored as.
 //! - [`numbering`]: renumbering, fixed and provisional tags.
@@ -55,6 +56,7 @@ pub mod fields;
 pub mod hover;
 pub mod images;
 pub mod language;
+pub mod lists;
 pub mod locations;
 pub mod merge;
 pub mod numbering;

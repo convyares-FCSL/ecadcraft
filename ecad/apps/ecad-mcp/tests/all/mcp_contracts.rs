@@ -1340,3 +1340,25 @@ fn list_commands_lists_what_the_gate_offers_each_marked() {
 pub(crate) fn letters(c: &mut Client) {
     c.exec("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}}));
 }
+
+/// A failed call says its sentence in a field too, so an agent reads `structuredContent.error` and need not parse prose; a
+/// call that succeeds keeps its shape.
+#[test]
+fn a_failed_call_says_its_sentence_in_a_field_too() {
+    let mut c = writer(91);
+    let failing = [
+        ("execute", json!({"command": "open", "params": {"path": "x.ecad"}})),
+        ("execute", json!({"command": "wire", "params": {"points": [[0, 0]]}})),
+        ("execute", json!({"command": "wire", "params": {"points": [[0, 0], [10, 0]]}, "dry_run": true})),
+        ("save", json!({"path": "y.ecad"})),
+        ("render", json!({"path": "z.png"})),
+    ];
+    for (tool, args) in failing {
+        let r = c.call(tool, args.clone());
+        assert_eq!(r["isError"], json!(true), "{tool} {args}: {r}");
+        assert!(!r["content"][0]["text"].as_str().unwrap().is_empty(), "{r}");
+        assert_eq!(r["structuredContent"], json!({"error": r["content"][0]["text"]}), "{tool} {args}: {r}");
+    }
+    let r = c.call("execute", json!({"command": "place", "params": {"symbol": "fuse", "at": [50, 50]}}));
+    assert!(r.get("isError").is_none() && r.get("structuredContent").is_none(), "{r}");
+}

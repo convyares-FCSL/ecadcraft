@@ -26,7 +26,7 @@ fn dashes(h: &mut H) -> usize {
 fn tags_shown(h: &mut H, reps: &[RepresentationId]) -> Vec<bool> {
     let d = doc(h);
     let page = d.representations()[&reps[0]].page;
-    let texts = ecad_engine::devices::draw::all_texts_on_page_with(&d, page, None);
+    let texts = ecad_engine::devices::draw::all_texts_on_page(&d, page);
     reps.iter().map(|r| texts.iter().any(|t| t.text.rep == *r && t.text.of == ecad_electrical::devices::texts::TextOf::Tag && t.shown)).collect()
 }
 

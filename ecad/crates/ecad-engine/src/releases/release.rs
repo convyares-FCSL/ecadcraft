@@ -89,18 +89,8 @@ pub fn check_rows(p: &mut Project) -> Listed {
 
 /// [`check_rows`] in no order.
 fn kept_rows(p: &mut Project) -> Listed {
-    p.reports();
-    p.checks();
-    let mut out = Listed::default();
-    if let Some(c) = p.kept_checks() {
-        out.open.extend(c.rows().cloned());
-        out.ignored.extend(c.ignored());
-    }
-    if let Some(o) = p.kept_reports() {
-        out.open.extend(o.checks());
-        out.ignored.extend(o.ignored_checks());
-    }
-    out
+    let c = p.checks();
+    Listed { open: c.rows().cloned().collect(), ignored: c.ignored().collect() }
 }
 
 // ---------------------------------------------------------------- numbering seam
@@ -928,7 +918,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     let (inputs, tolerance) = (p.derived().inputs().clone(), p.tolerance);
     Ok(move || {
         if let Some(then) = then {
-            let detached = ecad_electrical::views::Detached::build(inputs, &then);
+            let detached = ecad_electrical::views::Detached::new(inputs);
             let rows = detached.listed_checks(&then, tolerance);
             v.left_out = rows.left_out(&then);
             fill_rows(&rows.open, limit, &mut v);
@@ -1024,17 +1014,15 @@ pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<Prerelea
 }
 
 /// What the Release dialog's view of the pending revision depends on:
-/// the rows (only when some row changed, `Checks::changed` and the report models'
-/// check key), the pending revision's fields, the refusal's inputs (file, read-only, branch,
+/// the rows (only when some row changed, `Checks::changed`), the pending revision's fields, the refusal's inputs (file, read-only, branch,
 /// provisional items) and the nothing-changed warning, with the tick. An edit that changes none of
 /// these leaves it, and the dialog takes no new view. `None` until the Checks are kept.
 pub fn dialog_key(p: &Project, accept: bool) -> Option<u64> {
     use std::hash::{Hash, Hasher};
     let checks = p.kept_checks()?;
-    let reports = p.kept_reports()?;
     let doc = p.ledger.document();
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (checks.changed, reports.checks_key(), accept).hash(&mut h);
+    (checks.changed, accept).hash(&mut h);
     revisions::pending(doc).map(|r| r.fields).hash(&mut h);
     revisions::issued(doc).len().hash(&mut h);
     (&p.path, read_only(p), crate::pages::commands::sheets::release_line_refusal(p, true), nothing_changed(p)).hash(&mut h);
@@ -1139,7 +1127,7 @@ pub(crate) fn release_pending(
     // With Finalise, the lists and the check are those of the finalised state (built on this
     // copy, as for a re-release); otherwise the kept ones (the issue changes no list or check).
     let finalised = finalise.as_ref().map(|_| {
-        let detached = p.derived().detached(&issued_doc);
+        let detached = p.derived().detached();
         let r = detached.listed_checks(&issued_doc, p.tolerance);
         (detached, r)
     });
@@ -1154,9 +1142,7 @@ pub(crate) fn release_pending(
     let stem = stem(p);
     let staged = {
         let fail = injected(p, Step::Partial);
-        p.reports();
-        let kept = p.kept_reports().ok_or(ProjectError::refused("the report models could not be built"))?;
-        let reports = finalised.as_ref().map_or(kept, |(o, _)| o.reports());
+        let reports = finalised.as_ref().map_or_else(|| p.reports(), |(o, _)| o.reports(&issued_doc));
         let b = Build {
             doc: &issued_doc,
             reports,
@@ -1212,7 +1198,7 @@ pub(crate) fn release_pending(
     let iss = Issued { branch: crate::history::current_name(p), transaction: tx, point: plan.head, chain };
     let doc = p.ledger.document().clone();
     let row = revisions::list(&doc).into_iter().find(|r| r.n == plan.n).unwrap_or_default();
-    let reports = p.kept_reports().cloned().unwrap_or_default();
+    let reports = p.reports().clone();
     let fan = p.display.views.clone();
     let b =
         Build { doc: &doc, reports: &reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem, rev: rev.clone(), accepted, chosen: None };
@@ -1289,8 +1275,8 @@ pub(crate) fn release_issued(
     let default = row.released.as_deref().and_then(|v| from_recorded(p, v)).or_else(|| default_folder(p, &rev));
     let target = folder_param(p, params.folder.as_deref(), default)?;
     let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?;
-    let detached = p.derived().detached(&then);
-    let reports = detached.reports();
+    let detached = p.derived().detached();
+    let reports = detached.reports(&then);
     let rows = detached.listed_checks(&then, p.tolerance);
     let staging = partial_of(&target);
     let fan = p.display.views.clone();

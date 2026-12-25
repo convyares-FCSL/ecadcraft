@@ -448,7 +448,7 @@ breaks a rule here is a read error, naming the field.
   `class30`) and auxiliary `contacts`.
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
   `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
-  `shown` or `hidden`, left out for the project's default.
+  `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
 - **Busbar.** `{"busbar": {"poles": "3p", "rated_current": 63.0}}`, each field left out when not set: a bought bar joining
   terminals as one conductor.
 

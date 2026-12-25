@@ -127,9 +127,23 @@ impl H {
         self.project.read(&mut self.s, f).expect("project not busy")
     }
 
-    /// Set up faults or the test medium.
+    /// Set up faults or the test medium. A transaction put straight into the ledger is a file made elsewhere: what is kept
+    /// is built from it as an open does.
     pub(crate) fn cfg<R>(&mut self, f: impl FnOnce(&mut Project) -> R) -> R {
-        self.project.configure(&mut self.s, f).expect("project not busy")
+        let set = |p: &mut Project| {
+            let before = (p.ledger.head(), p.change_count());
+            let out = f(p);
+            if p.ledger.head() != before.0 && p.change_count() == before.1 {
+                let doc = p.ledger.document().clone();
+                let shown = p.views_mut().frame().shown().map(|(page, input)| (page, input.clone()));
+                p.views_mut().rebuild(&doc);
+                if let Some((page, input)) = shown {
+                    p.views_mut().frame_mut().show(page, input);
+                }
+            }
+            out
+        };
+        self.project.configure(&mut self.s, set).expect("project not busy")
     }
 
     pub(crate) fn head(&mut self) -> u64 {
@@ -272,10 +286,26 @@ impl H {
     }
 
     pub(crate) fn check_with(&mut self, allow_mismatch: bool) {
+        // Looked at, a page shows the reports as they are.
+        self.p(|p| p.derived().page_reports(p.ledger.document()).is_some());
+        self.project.follow_reports(&mut self.s, true);
         // Unsaved state as the engine reports it; the project is not locked here (and cannot be:
         // `pv` holds the session).
         let unsaved_per_doc: Vec<(u64, bool)> = self.s.docs.iter().enumerate().map(|(i, d)| (d.uid, self.s.doc_unsaved(i))).collect();
         self.pv(|p, pg| check_project(p, pg, &unsaved_per_doc, allow_mismatch));
+    }
+
+    /// The kept Checks list, which each change updated for what it touched alone, says what one built afresh says.
+    pub(crate) fn checks_as_built(&mut self, what: &str) {
+        let (kept, built) = self.cfg(|p| {
+            let doc = p.ledger.document().clone();
+            let kept = p.checks().sorted(&doc);
+            (kept, ecad_engine::project::engine_views().checks(&doc, p.tolerance).sorted(&doc))
+        });
+        let extra = |a: &[ecad_electrical::checks::Check], b: &[ecad_electrical::checks::Check]| {
+            a.iter().filter(|c| !b.contains(c)).map(|c| format!("{:?}: {}", c.kind, c.which())).collect::<Vec<_>>()
+        };
+        assert!(kept == built, "{what}: only kept {:#?}, only built {:#?}", extra(&kept, &built), extra(&built, &kept));
     }
 
     pub(crate) fn mapped(&mut self, page: PageId, h: Handle) -> Option<Mapped> {

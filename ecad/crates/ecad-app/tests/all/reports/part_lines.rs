@@ -7,14 +7,14 @@ use serde_json::{Value, json};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
-fn run(h: &mut H, id: &str, p: Value) -> Value {
+pub(super) fn run(h: &mut H, id: &str, p: Value) -> Value {
     let r = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
     h.run_steps(2);
     r
 }
 
 /// Type `text` into the field with the stable id `id`, replacing what is there, and press Enter.
-fn type_into(h: &mut H, id: &str, text: &str) {
+pub(super) fn type_into(h: &mut H, id: &str, text: &str) {
     use eframe::egui::{Key, Modifiers};
     crate::common::get_by_key(h, id).focus();
     h.run_steps(1);
@@ -186,10 +186,10 @@ fn twice(h: &mut H, tag: &str) -> Vec<(String, Vec<String>, Vec<(&'static str, V
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     let rows = p.configure(&mut t.cad.session, |p| {
-        let o = p.reports();
-        let own = o.checks().into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::PartTwice);
+        let doc = p.ledger.document().clone();
+        let own = p.checks().sorted(&doc).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::PartTwice);
         own.map(|c| {
-            let fix = c.fix.map(|f| (f, ecad_electrical::reports::accessory_fix_commands(o, f)));
+            let fix = c.fix.map(|f| (f, ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), f)));
             (c.which(), fix)
         })
         .collect::<Vec<_>>()
@@ -322,7 +322,7 @@ fn press(h: &mut H, name: &str) {
 }
 
 /// Draw with a symbol of `-K01` selected, its main part chosen.
-fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
+pub(super) fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
     let k = doc(h).components_tagged("-K01")[0];
     run(h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}}));
     let rep = ecad_electrical::symbols::reps::goto(&doc(h), k, None).unwrap();
@@ -339,7 +339,7 @@ fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
 }
 
 /// Project ▸ Devices with device `c` picked.
-fn in_devices(h: &mut H, c: ecad_model::DeviceId) {
+pub(super) fn in_devices(h: &mut H, c: ecad_model::DeviceId) {
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.run_steps(4);
     h.state_mut().show_device_row(c);
@@ -612,7 +612,7 @@ fn an_accessory_just_added_has_no_description() {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let (d, o) = (p.ledger.document(), p.kept_reports().expect("the reports"));
+            let (d, o) = (p.ledger.document(), p.reports());
             let at = o.bom(Group::Location).iter().position(|r| r.entries == [(ecad_electrical::reports::Owner::Device(k), 1)]).expect("its row");
             let mut out = Vec::new();
             for csv in [false, true] {

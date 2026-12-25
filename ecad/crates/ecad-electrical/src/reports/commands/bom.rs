@@ -64,6 +64,9 @@ pub struct PartlineDevice {
     pub device: DeviceId,
     /// The lines written (their numbers; 0 is the main part).
     pub lines: Vec<u8>,
+    /// The part type of each of those lines that has one, by line number (`{"2": "contact_block"}`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub types: BTreeMap<u8, String>,
 }
 
 /// What `partline` answers: one device's row when it changed one, else the devices.
@@ -79,6 +82,9 @@ pub enum PartlineReply {
         device: DeviceId,
         /// The lines written.
         lines: Vec<u8>,
+        /// The part type of each of those lines that has one, by line number (`{"2": "contact_block"}`).
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        types: BTreeMap<u8, String>,
         /// Always true.
         changed: bool,
         /// What was done, in words.
@@ -100,11 +106,18 @@ impl Reply for PartlineReply {}
 
 /// What `partline` answers for each device and the lines written (`rows`): with no `message` nothing
 /// changed; else one device's row, or the devices for several, with the message.
-pub(crate) fn partline_reply(rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
-    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone() }).collect();
+pub(crate) fn partline_reply(doc: &Document, rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
+    let types = |c: &DeviceId, ns: &[u8]| {
+        let accessories = doc.devices().get(c).map(|d| d.accessories.as_slice()).unwrap_or_default();
+        let typed = |n: &u8| Some((*n, accessories.get(usize::from(*n).checked_sub(1)?)?.part_type.as_ref()?.to_string()));
+        ns.iter().filter_map(typed).collect()
+    };
+    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone(), types: types(c, ns) }).collect();
     match (message, devices.as_slice()) {
         (None, _) => PartlineReply::Several { devices, changed: false, message: None },
-        (Some(m), [one]) => PartlineReply::One { device: one.device, lines: one.lines.clone(), changed: true, message: m.to_string() },
+        (Some(m), [one]) => {
+            PartlineReply::One { device: one.device, lines: one.lines.clone(), types: one.types.clone(), changed: true, message: m.to_string() }
+        }
         (Some(m), _) => PartlineReply::Several { devices, changed: true, message: Some(m.to_string()) },
     }
 }
@@ -142,7 +155,10 @@ pub(crate) fn partline_targets(
 /// # Errors
 /// [`partline_targets`]'s refusals, a line that does not read, a device with no room or without
 /// that line.
-pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: PartlineChange) -> Result<PartlinePlan, CmdError> {
+pub(crate) fn plan_partline(
+    keyed: &crate::reports::accessories::Keyed<'_>, cs: &[DeviceOrHalf], change: PartlineChange,
+) -> Result<PartlinePlan, CmdError> {
+    let doc = keyed.doc;
     let mut ops = Vec::new();
     let mut rows = Vec::new();
     let no_component = || CmdError::NotFound(ecad_model::Noun::Device);
@@ -166,7 +182,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
             let mut lines_of: BTreeMap<DeviceId, _> = BTreeMap::new();
             for of in cs {
                 let c = &of.device;
-                let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
+                let props = keyed.device(*c).map(|x| &x.properties).ok_or_else(no_component)?;
                 let used = lines_of.entry(*c).or_insert_with(|| used_lines(props));
                 let mut ns = Vec::new();
                 for fields in &lines {
@@ -195,7 +211,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
                             }
                         }
                     }
-                    ops.extend(line_ops(doc, *c, n, &fields)?);
+                    ops.extend(line_ops(keyed, *c, n, &fields)?);
                     ns.push(n);
                 }
                 rows.push((*c, ns));
@@ -216,7 +232,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
             let n = n.ok_or_else(|| CmdError::input(format!("`line` (1 to {MAX_LINES}) is required with `set` or `remove`, or give `add`")))?;
             let set = set.map(sorted);
             for c in &whole(cs) {
-                let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
+                let props = keyed.device(*c).map(|x| &x.properties).ok_or_else(no_component)?;
                 if !used_lines(props).contains(&n) {
                     return Err(CmdError::refused(format!("{} has no part line {n}.", crate::devices::tags::tag_words(doc, *c))));
                 }
@@ -226,7 +242,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
                         ops.push(Op::SetProperty { object: ObjectRef::Device(*c), key: k.clone(), before: Some(v.clone()), after: None });
                     }
                 } else if let Some(fields) = &set {
-                    ops.extend(line_ops(doc, *c, n, fields)?);
+                    ops.extend(line_ops(keyed, *c, n, fields)?);
                 } else {
                     return Err(CmdError::input("Give `add`, `set` or `remove: true`."));
                 }
@@ -436,11 +452,14 @@ pub(crate) struct ArticlePlan {
 ///
 /// # Errors
 /// No part number, an article number that does not read, no such part, or too many.
-pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str>, article_number: Option<&str>) -> Result<ArticlePlan, CmdError> {
+pub(crate) fn plan_article(
+    keyed: &crate::reports::accessories::Keyed<'_>, part_number: &str, maker: Option<&str>, article_number: Option<&str>,
+) -> Result<ArticlePlan, CmdError> {
+    let doc = keyed.doc;
     let pn = Some(part_number.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`part_number` is required"))?;
     let maker = maker.map(str::trim).filter(|m| !m.is_empty());
     let after = plain(ARTICLE_KEY, article_number, MAX_ARTICLE_CHARS)?;
-    let targets = article_targets(doc, pn, maker);
+    let targets = article_targets(keyed, pn, maker);
     if targets.is_empty() {
         return Err(CmdError::refused(format!("No part {pn} in this project.")));
     }
@@ -483,7 +502,7 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
         // supplier stays as it is, blank or not).
         if let ObjectRef::Device(c) = object
             && key == ARTICLE_KEY
-            && let Some(d) = doc.devices().get(c)
+            && let Some(d) = keyed.device(*c)
         {
             let mut typed = d.clone();
             if let Some(m) = typed.main.as_deref_mut() {
@@ -498,7 +517,7 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
             continue;
         }
         let before = match object {
-            ObjectRef::Device(c) => doc.devices().get(c).and_then(|x| x.properties.get(key)).cloned(),
+            ObjectRef::Device(c) => keyed.device(*c).and_then(|x| x.properties.get(key)).cloned(),
             _ => doc.display().get(key).cloned(),
         };
         if before != after {
@@ -562,6 +581,23 @@ fn echoed<R: 'static>(out: Outcome<R>) -> Outcome<R> {
     out.echo_message()
 }
 
+/// The words of a part line's `type`, as its schema lists them; it also takes a name of the person's own.
+struct PartTypeWords;
+
+impl JsonSchema for PartTypeWords {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PartTypeWords".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "examples": ecad_model::objects::parts::PartType::BUILT_IN.map(|(_, word, _)| word)})
+    }
+}
+
 /// The fields of one part line (null clears a field).
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -575,6 +611,11 @@ pub struct LineParams {
     /// What the part is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
+    /// What the accessory is: one of these words, the name of a saved type, or `custom:` and a name of your own
+    /// (`custom:Brake`). Null: an accessory, nothing more said. It changes no quantity and no BOM tick.
+    #[serde(default, rename = "type", deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<PartTypeWords>")]
+    pub part_type: FieldValue,
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
@@ -619,7 +660,8 @@ pub enum AddParam {
 
 /// Adds part lines to each device (`{component | devices, add, kit?}`, at most 20 lines), sets a line's fields
 /// (`{component, line, set}`), removes a line (`{component, line, remove: true}`), or makes the lines that repeat one
-/// part one line (`{component, line, repeats}`). One transaction.
+/// part one line (`{component, line, repeats}`). One transaction. With the devices alone it answers their lines and
+/// the type of each, changing nothing.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartlineParams {
@@ -766,6 +808,7 @@ impl LineParams {
             (Field::PartNumber, self.part_number),
             (Field::Maker, self.maker),
             (Field::Description, self.description),
+            (Field::Type, self.part_type),
             (Field::ArticleNumber, self.article_number),
             (Field::Supplier, self.supplier),
             (Field::Pack, self.pack),
@@ -817,7 +860,8 @@ fn one_line(doc: &Document, cs: &[DeviceId], line: Option<u64>, what: Repeats) -
         Repeats::Merge => "Merge part lines",
         Repeats::Remove => "Remove repeated part line",
     };
-    Ok(echoed(Outcome::edit(label, ops, partline_reply(&rows, Some(&said.join(" "))))))
+    let said = said.join(" ");
+    Ok(echoed(Outcome::edit_then(label, ops, move |doc: &Document| partline_reply(doc, &rows, Some(&said)))))
 }
 
 /// `partline`: a device's part lines.
@@ -847,19 +891,28 @@ impl Generic for Partline {
                 };
                 PartlineChange::Add { lines, kit: p.kit }
             }
+            // The devices alone: what they have, changing nothing.
+            None if p.line.is_none() && p.set.is_none() && p.remove.is_none() && p.kit.is_none() => {
+                let cs = whole(&partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?);
+                let lines = |c: &DeviceId| {
+                    let props = crate::reports::accessories::line_props(cx.doc, *c);
+                    (*c, used_lines(&props).into_iter().collect::<Vec<u8>>())
+                };
+                return Ok(echoed(Outcome::answer(partline_reply(cx.doc, &cs.iter().map(lines).collect::<Vec<_>>(), None))));
+            }
             None => PartlineChange::Edit { line: p.line, remove: p.remove == Some(true), set: p.set.map(LineParams::fields) },
         };
         let doc = cx.doc;
         let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
-        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
-        let mut plan = plan_partline(&scratch, &cs, change)?;
-        plan.ops = crate::reports::accessories::fold(doc, &scratch, plan.ops)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
+        let mut plan = plan_partline(&keyed, &cs, change)?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         if plan.ops.is_empty() {
-            return Ok(echoed(Outcome::answer(partline_reply(&plan.rows, None))));
+            return Ok(echoed(Outcome::answer(partline_reply(doc, &plan.rows, None))));
         }
-        let answer = partline_reply(&plan.rows, Some(&plan.message));
-        Ok(echoed(Outcome::edit(plan.label, plan.ops, answer)))
+        let (rows, message) = (plan.rows, plan.message);
+        Ok(echoed(Outcome::edit_then(plan.label, plan.ops, move |doc: &Document| partline_reply(doc, &rows, Some(&message)))))
     }
 }
 
@@ -954,10 +1007,10 @@ impl Generic for Article {
 
     fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
         let value = p.article_number.flatten().map(|t| t.text());
-        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(cx.doc, None);
-        let mut plan = plan_article(&scratch, &p.part_number, p.maker.as_deref(), value.as_deref())?;
-        plan.ops = crate::reports::accessories::fold(cx.doc, &scratch, plan.ops)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(cx.doc, None);
+        let mut plan = plan_article(&keyed, &p.part_number, p.maker.as_deref(), value.as_deref())?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any("Set Supplier Part No", plan.ops, answer)))

@@ -9,16 +9,14 @@
 //!   is saved and opened again, so the measured project starts clean.
 //! - **stripbuild**: the strips and every cable's core count built from scratch (the report
 //!   models already built), as on first show.
-//! - **tplace**: a terminal placed on a wire (split), committed and the kept models updated.
+//! - **tplace**: a terminal placed on a wire (split), committed.
 //! - **tfence**: Place Terminals across 20 wires, committed and updated (a new strip).
 //! - **stripupd**: a wire drawn onto a terminal (attached), committed and updated.
 //! - **relocate**: the far device of one terminal's wire gets another location (`setprop`), so
-//!   that row's sides flip (the design moves it into a box; a location change takes the same
-//!   path of the update map).
+//!   that row's sides flip.
 //! - **tplan**: the first sheet of a one-strip terminal plan page drawn (frame and table parts).
 //! - **trenum**: one 20-terminal strip renumbered from another start (`renumber {kind:
 //!   "terminals", scope: "selection", strips}`), committed and updated, then undone.
-//! - **work**: the most strips one ordinary edit above recomputed (never all of them).
 //!
 //! - Accessories: the copy also gets project part defaults for every accessory,
 //!   end stops and end plates at both ends of every strip, a partition after every 5th terminal
@@ -40,12 +38,10 @@
 //!
 //! - Strip pages: **spage**: the first sheet of a one-strip graphic page drawn (the
 //!   bench strip: 20 positions, 10 two-core cables, links and accessories); **spageupd**: with
-//!   that page shown, a wire number set on a wire of that strip (the strip's drawing changes; a
-//!   draw command cannot run on a generated page), committed, updated, redrawn; **spageoff**: the
-//!   same on another strip (no projection, counted in `spageoff_projections`); **spagetype**: one
-//!   of the strip's cables gets another type with the page shown (`spagetype_work` strips marked).
-//!   **stripbuild** now includes the graphic pages' kept data (`StripPages::build`), as first show
-//!   does. **spageall**: with a graphic page of every strip shown (`spageall_sheets` sheets, one
+//!   that page in the window, a wire number set on a wire of that strip; **spageoff**: the
+//!   same on another strip (`spageoff_projections` counts the times the page was drawn); **spagetype**: one
+//!   of the strip's cables gets another type. The page follows the reports when it is looked at, so these are the edit alone.
+//!   **stripbuild** includes the graphic pages' kept data (`StripPages::build`). **spageall**: with a graphic page of every strip shown (`spageall_sheets` sheets, one
 //!   or more per strip), the same wire number set on the bench strip's wire: the page window
 //!   draws only the sheet it shows.
 //!
@@ -85,14 +81,12 @@ pub struct MeasuredStrips {
     pub accset_ms: f64,
     pub accmany_ms: f64,
     pub accproj_ms: f64,
-    pub accproj_work: usize,
     pub linkset_ms: f64,
     pub linkpage_ms: f64,
     /// Multi-level terminal blocks.
     pub lvlfence_ms: f64,
     pub lvlplace_ms: f64,
     pub lvlsep_ms: f64,
-    pub lvlsep_work: usize,
     pub toposition_ms: f64,
     pub lvltrenum_ms: f64,
     /// Strip pages.
@@ -101,7 +95,6 @@ pub struct MeasuredStrips {
     pub spageoff_ms: f64,
     pub spageoff_projections: u64,
     pub spagetype_ms: f64,
-    pub spagetype_work: usize,
     pub spageall_ms: f64,
     pub spageall_sheets: usize,
     /// The `StripPages::build` share of `stripbuild`.
@@ -110,8 +103,6 @@ pub struct MeasuredStrips {
     pub strips: usize,
     pub connection_points: usize,
     pub cables: usize,
-    /// The most strips an ordinary edit recomputed.
-    pub work: usize,
 }
 
 fn ms(t: Instant) -> f64 {
@@ -124,10 +115,6 @@ fn run(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<serde_js
 
 fn hex<T: From<u128>>(v: &serde_json::Value, key: &str) -> Result<T, String> {
     v[key].as_str().and_then(|t| u128::from_str_radix(t, 16).ok()).map(T::from).ok_or_else(|| format!("no `{key}` in {v}"))
-}
-
-fn work(p: &ProjectHandle, s: &mut Session) -> usize {
-    p.read(s, |p, _| p.kept_reports().map_or(0, |o| o.strips.last_work)).unwrap_or(0)
 }
 
 /// Add the strips, bridges and cables to the open project (one transaction per strip, straight
@@ -294,7 +281,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                     .configure(&mut s, |p| {
                         p.reports();
                         let doc = p.ledger.document();
-                        let Some(o) = p.kept_reports() else { return 0.0 };
+                        let o = p.reports();
                         let t = Instant::now();
                         let cx = ecad_electrical::reports::PageCx::of(doc);
                         let built = ecad_electrical::terminal_strips::strip_model::Strips::build(doc, o, &cx);
@@ -316,10 +303,10 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let (page1, first_strip, strips, connection_points, cables) = project
             .read(&mut s, |p, _| {
                 let doc = p.ledger.document();
-                let o = p.kept_reports();
-                let strips = o.map_or(0, |o| o.strips.len());
-                let connection_points = o.map_or(0, |o| o.strips.strips.values().map(|x| x.drawn).sum());
-                let first = o.and_then(|o| o.strips.sorted().first().map(|x| x.component));
+                let o = p.reports();
+                let strips = o.strips.len();
+                let connection_points = o.strips.strips.values().map(|x| x.drawn).sum();
+                let first = o.strips.sorted().first().map(|x| x.component);
                 (doc.page_order().first().copied(), first, strips, connection_points, doc.cables().len())
             })
             .map_err(|e| e.to_string())?;
@@ -333,7 +320,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "place", json!({"symbol": "terminal_block", "at": [X0 + PITCH, 40.0], "device": strip.hex()}))?;
             tplace.push(ms(t));
-            out.work = out.work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.tplace_ms = median(&mut tplace);
@@ -343,7 +329,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "terminalblocks", json!({"from": [X0 - 5.0, 160.0], "to": [X0 + PITCH * TERMINAL_BLOCKS as f64, 160.0]}))?;
             tfence.push(ms(t));
-            out.work = out.work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.tfence_ms = median(&mut tfence);
@@ -356,7 +341,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             // a cable core, where a join is refused), so the two stay comparable.
             run(&mut s, "wire", json!({"points": [[last + 30.0, 130.0], [last + 5.0, 100.0], [last, 100.0]], "join": false}))?;
             upd.push(ms(t));
-            out.work = out.work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.stripupd_ms = median(&mut upd);
@@ -390,7 +374,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [strip.hex()], "start": 101 + i}))?;
             trenum.push(ms(t));
-            out.work = out.work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.trenum_ms = median(&mut trenum);
@@ -413,7 +396,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "strippart", json!({"project": true, "item": "end_plate", "part_number": format!("EP-{}", i + 2)}))?;
             proj.push(ms(t));
-            out.accproj_work = out.accproj_work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.accproj_ms = median(&mut proj);
@@ -441,7 +423,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "projectprops", json!({"props": {"terminal_block.level.separator": if i % 2 == 0 { "" } else { "-" }}}))?;
             sep.push(ms(t));
-            out.lvlsep_work = out.lvlsep_work.max(work(&project, &mut s));
             run(&mut s, "undo", json!({}))?;
         }
         out.lvlsep_ms = median(&mut sep);
@@ -511,7 +492,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "setprop", json!({"device": lamp_c.hex(), "key": "location", "value": to}))?;
             relocate.push(ms(t));
-            out.work = out.work.max(work(&project, &mut s));
         }
         out.relocate_ms = median(&mut relocate);
         // The first sheet of a one-strip terminal plan page.
@@ -525,8 +505,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         p.reports();
                         let doc = p.ledger.document();
                         let t = Instant::now();
-                        let (input, total) = ecad_engine::pages::generated::input_of(doc, plan_page, p.kept_reports());
-                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, plan_page, &input, p.kept_reports(), total));
+                        let (input, total) = ecad_engine::pages::generated::input_of(doc, plan_page, Some(p.reports()));
+                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, plan_page, &input, Some(p.reports()), total));
                         ms(t)
                     })
                     .map_err(|e| e.to_string())?,
@@ -544,8 +524,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         p.reports();
                         let doc = p.ledger.document();
                         let t = Instant::now();
-                        let (input, total) = ecad_engine::pages::generated::input_of(doc, sp_page, p.kept_reports());
-                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, sp_page, &input, p.kept_reports(), total));
+                        let (input, total) = ecad_engine::pages::generated::input_of(doc, sp_page, Some(p.reports()));
+                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, sp_page, &input, Some(p.reports()), total));
                         ms(t)
                     })
                     .map_err(|e| e.to_string())?,
@@ -557,7 +537,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             .read(&mut s, |p, _| {
                 let doc = p.ledger.document();
                 let wire_of = |c: DeviceId| doc.connection_points_of(c).find_map(|(t, _)| doc.ends_at(t).into_iter().next().map(|(w, _)| w));
-                let other = p.kept_reports().and_then(|o| o.strips.strips.keys().copied().find(|c| *c != strip && *c != lv));
+                let other = p.reports().strips.strips.keys().copied().find(|c| *c != strip && *c != lv);
                 let cable = wire_of(strip).and_then(|_| {
                     doc.connection_points_of(strip).flat_map(|(t, _)| doc.ends_at(t)).find_map(|(w, _)| doc.cables_of(w).into_iter().next())
                 });
@@ -594,9 +574,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 let t = Instant::now();
                 run(&mut s, "setprop", json!({"cable": k.hex(), "key": "type", "value": format!("{}G1.5", 3 + i % 5)}))?;
                 v.push(ms(t));
-                out.spagetype_work = out
-                    .spagetype_work
-                    .max(project.read(&mut s, |p, _| p.kept_reports().map_or(0, |o| o.strip_pages.last_changed.len())).unwrap_or(0));
                 run(&mut s, "undo", json!({}))?;
             }
             out.spagetype_ms = median(&mut v);
@@ -606,7 +583,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let all_page: PageId = hex(&all, "page")?;
         run(&mut s, "openpage", json!({"page": all_page.hex()}))?;
         out.spageall_sheets =
-            project.read(&mut s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), all_page, p.kept_reports())).unwrap_or(0);
+            project.read(&mut s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), all_page, Some(p.reports()))).unwrap_or(0);
         if let Some(w) = mine {
             let mut v = Vec::new();
             for i in 0..runs {

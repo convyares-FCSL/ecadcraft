@@ -2,26 +2,16 @@
 //! block widths and sheet count, the pages' style and their sheets and titles. What
 //! `crate::strip_page` draws from them is the engine's.
 //!
-//! # No update map
-//! [`StripPages`] is kept in [`ReportModels`] beside the strips: per strip, its position block widths
-//! and its sheet count at the project's sheet, and two indexes, `by_cable` (cables with a core on
-//! the strip) and `by_far` (far devices named in a cable box). A full build takes 0.5 ms on the
-//! large project, under the ~5 ms bar, so [`StripPages::update`]
-//! builds it again from scratch after every commit, right after the strips' own update.
-//!
-//! Which strips' drawing changed (for the redraw) is still worked out from what the effects name
-//! ([`Named`]): the strips the strips' update changed, every strip when the layout changed, the
-//! strips of a cable changed in place (`by_cable`, box texts) and of a far device changed
-//! (`by_far`). The project's `terminal_block.plan.style` sets `style_changed`.
+//! [`StripPages`] is built with the report models, beside the strips: per strip, its position block widths and its
+//! sheet count at the project's sheet.
 //!
 //! A page's own style (`SetProperty(Page P, terminal_block.plan.style)`) is P's own property, which
 //! [`crate::pages::frames::touches`] already redraws; its sheet count reads the kept counts.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
-use ecad_model::{CableId, DeviceId, Document, ObjectRef, Op, Page, PageId, PageKind, PageTitle};
+use ecad_model::{DeviceId, Document, Op, Page, PageId, PageKind, PageTitle};
 
 use crate::defaults::strip_pages as entries;
 use crate::language::{Language, Prints};
@@ -259,8 +249,6 @@ struct Kept {
     blocks: Vec<f64>,
     /// Sheets at the project's sheet.
     sheets: usize,
-    cables: BTreeSet<CableId>,
-    far: BTreeSet<DeviceId>,
 }
 
 impl Kept {
@@ -268,134 +256,25 @@ impl Kept {
         let (_, blocks) = columns(s, g);
         let blocks: Vec<f64> = blocks.into_iter().map(|(_, _, w)| w).collect();
         let sheets = paginate(&blocks, avail).len();
-        let mut cables = BTreeSet::new();
-        let mut far = BTreeSet::new();
-        for r in &s.rows {
-            for c in r.clamp(2) {
-                if let Some((k, _)) = &c.cable {
-                    cables.insert(*k);
-                    far.extend(c.far);
-                }
-            }
-            for c in r.clamp(1) {
-                if let Some((k, _)) = &c.cable {
-                    cables.insert(*k);
-                }
-            }
-        }
-        Kept { blocks, sheets, cables, far }
+        Kept { blocks, sheets }
     }
 }
 
-/// What a transaction's effects name for the strip pages' redraw.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Named {
-    /// A layout setting or display option (`strippage.*`) or the project's sheet changed.
-    pub layout: bool,
-    /// The project's `terminal_block.plan.style` changed.
-    pub style: bool,
-    /// Cables changed in place (their strips' box texts).
-    pub cables: BTreeSet<CableId>,
-    /// Devices changed in place or given a property (as far devices in a cable box).
-    pub devices: BTreeSet<DeviceId>,
-}
-
-impl Named {
-    /// What `effects` name.
-    pub fn of(effects: &Effects<'_>) -> Named {
-        let mut n = Named::default();
-        for effect in effects {
-            n.note(effect);
-        }
-        n
-    }
-
-    /// Note what one effect names.
-    pub fn note(&mut self, effect: &Effect<'_>) {
-        match effect {
-            Effect::Prop { object: ObjectRef::Project, key, .. } if entries::is_layout_key(key.raw) => self.layout = true,
-            Effect::Prop { object: ObjectRef::Project, key, .. } if key.raw == entries::STYLE.key => self.style = true,
-            Effect::Settings { before, after } if before.sheet != after.sheet => self.layout = true,
-            Effect::Cable { id, before: Some(_), after: Some(_) } => {
-                self.cables.insert(*id);
-            }
-            // A far device's tag or description shows in the strip's rows.
-            Effect::Prop { object: ObjectRef::Device(d), .. } | Effect::Device { id: d, before: Some(_), after: Some(_) } => {
-                self.devices.insert(*d);
-            }
-            Effect::Prop { .. }
-            | Effect::Settings { .. }
-            | Effect::Cable { .. }
-            | Effect::Device { .. }
-            | Effect::Page { .. }
-            | Effect::Layer { .. }
-            | Effect::Item { .. }
-            | Effect::DeviceDefinition { .. }
-            | Effect::ConnectionPoint { .. }
-            | Effect::Rep { .. }
-            | Effect::Wire { .. }
-            | Effect::Route { .. }
-            | Effect::Definition { .. }
-            | Effect::Version { .. }
-            | Effect::Folder { .. }
-            | Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
-            | Effect::CheckChoice
-            | Effect::BomOrder
-            | Effect::Designation { .. }
-            | Effect::Project { .. }
-            | Effect::Aid { .. }
-            | Effect::LoosePart { .. }
-            | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. }
-            | Effect::Underlay { .. }
-            | Effect::Image { .. }
-            | Effect::PlacedImage { .. }
-            | Effect::DeviceLink { .. } => {}
-        }
-    }
-}
-
-/// The graphic pages' kept layout data, built from scratch after every commit.
+/// The graphic pages' kept layout data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StripPages {
     kept: BTreeMap<DeviceId, Kept>,
-    by_cable: BTreeMap<CableId, BTreeSet<DeviceId>>,
-    by_far: BTreeMap<DeviceId, BTreeSet<DeviceId>>,
     pub geometry: Geometry,
     /// The column width of the project's sheet the kept counts are for.
     avail: f64,
     /// Every strip's sheets at the project's sheet.
     pub sheets_total: usize,
-    /// The strips whose drawing the last update changed.
-    pub last_changed: BTreeSet<DeviceId>,
-    /// The last update changed the layout settings (every graphic page redraws).
-    pub layout_changed: bool,
-    /// The last update changed the project's `terminal_block.plan.style`.
-    pub style_changed: bool,
 }
 
 impl Default for StripPages {
     fn default() -> Self {
         let geometry = Geometry::default();
-        StripPages {
-            kept: BTreeMap::new(),
-            by_cable: BTreeMap::new(),
-            by_far: BTreeMap::new(),
-            avail: geometry.available(&SheetSpec::default()),
-            geometry,
-            sheets_total: 0,
-            last_changed: BTreeSet::new(),
-            layout_changed: false,
-            style_changed: false,
-        }
-    }
-}
-
-fn index_add<K: Ord + Copy>(map: &mut BTreeMap<K, BTreeSet<DeviceId>>, keys: &BTreeSet<K>, c: DeviceId) {
-    for k in keys {
-        map.entry(*k).or_default().insert(c);
+        StripPages { kept: BTreeMap::new(), avail: geometry.available(&SheetSpec::default()), geometry, sheets_total: 0 }
     }
 }
 
@@ -413,36 +292,7 @@ impl StripPages {
     fn add(&mut self, c: DeviceId, s: &StripData) {
         let k = Kept::of(s, &self.geometry, self.avail);
         self.sheets_total += k.sheets;
-        index_add(&mut self.by_cable, &k.cables, c);
-        index_add(&mut self.by_far, &k.far, c);
         self.kept.insert(c, k);
-    }
-
-    /// Build the kept data again from `strips` (just updated) on `doc`, the state after, and work
-    /// out which strips' drawing changed from what the effects named (`named`, see the module).
-    pub fn update(&mut self, doc: &Document, named: Named, strips: &Strips) {
-        let rebuilt = StripPages::build(doc, strips);
-        // A display option draws differently with the same geometry: what the effects named counts too.
-        let layout_changed = named.layout || rebuilt.geometry != self.geometry || (rebuilt.avail - self.avail).abs() > 1e-9;
-        let mut last_changed: BTreeSet<DeviceId> = if layout_changed { strips.strips.keys().copied().collect() } else { strips.last_changed.clone() };
-        for k in &named.cables {
-            for idx in [&self.by_cable, &rebuilt.by_cable] {
-                last_changed.extend(idx.get(k).into_iter().flatten().copied());
-            }
-        }
-        for d in &named.devices {
-            for idx in [&self.by_far, &rebuilt.by_far] {
-                last_changed.extend(idx.get(d).into_iter().flatten().copied());
-            }
-        }
-        *self = StripPages { last_changed, layout_changed, style_changed: named.style, ..rebuilt };
-    }
-
-    /// Take the kept data of `rebuilt` (verify mode put right), keeping what the last update
-    /// changed.
-    pub(crate) fn adopt(&mut self, rebuilt: StripPages) {
-        let (last_changed, layout_changed, style_changed) = (std::mem::take(&mut self.last_changed), self.layout_changed, self.style_changed);
-        *self = StripPages { last_changed, layout_changed, style_changed, ..rebuilt };
     }
 
     /// The sheets of strip `c` at column width `avail`: kept at the project's sheet, else counted

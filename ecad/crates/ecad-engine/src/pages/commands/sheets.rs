@@ -93,9 +93,6 @@ pub fn specs() -> Vec<CommandSpec> {
 pub(crate) fn new_page_ops_at(
     p: &mut Project, title: String, number: Option<String>, folder: Option<FolderId>, after: Option<PageId>, before: &[Op],
 ) -> Result<(PageId, String, Vec<Op>), CmdError> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     let mut ahead = None;
     if !before.is_empty() {
         let mut d = p.ledger.document().clone();
@@ -105,7 +102,7 @@ pub(crate) fn new_page_ops_at(
         ahead = Some(d);
     }
     let doc = ahead.as_ref().unwrap_or_else(|| p.ledger.document());
-    let reports = p.kept_reports();
+    let reports = p.derived().page_reports(p.ledger.document());
     rules::check_folder(doc, folder)?;
     let book = Book::of(doc);
     let (folder, index, place) = rules::new_page_at(doc, &book, folder, after)?;

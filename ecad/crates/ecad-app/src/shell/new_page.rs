@@ -158,7 +158,7 @@ impl App {
             let after = after.filter(|a| doc.pages().contains_key(a));
             let folder = folder.filter(|f| doc.folders().contains_key(f));
             let (f, _, place) = ecad_electrical::pages::commands::sheets::new_page_at(doc, &book, folder, after).ok()?;
-            let number = ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, place, p.kept_reports());
+            let number = ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, place, p.derived().page_reports(doc));
             let rows: Vec<TypeRow> = ptype::ordered(doc)
                 .into_iter()
                 .map(|r| {

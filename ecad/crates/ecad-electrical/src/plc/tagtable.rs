@@ -323,7 +323,7 @@ pub fn neutral(s: &str) -> String {
 }
 
 /// [`neutral`] undone on read.
-fn unneutral(s: &str) -> &str {
+pub(crate) fn unneutral(s: &str) -> &str {
     match s.strip_prefix('\'') {
         Some(rest) if rest.starts_with(FORMULA_START) || rest.starts_with('\r') => rest,
         _ => s,
@@ -337,13 +337,13 @@ pub fn quote(s: &str) -> String {
 
 /// The records of a CSV text (RFC 4180 quoting, `sep` the separator): each record's fields and
 /// whether it was broken (an unbalanced quote runs to the end of the text).
-struct Records<'a> {
+pub(crate) struct Records<'a> {
     rest: &'a str,
     sep: char,
 }
 
 impl<'a> Records<'a> {
-    fn new(text: &'a str, sep: char) -> Self {
+    pub(crate) fn new(text: &'a str, sep: char) -> Self {
         Records { rest: text, sep }
     }
 }

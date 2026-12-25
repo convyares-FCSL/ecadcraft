@@ -127,7 +127,7 @@ fn the_bom_page_ends_with_what_has_no_part() {
         let last = laid.rows.iter().rposition(|r| r.heading).unwrap();
         assert_eq!(laid.rows[last].cells[0], "No part chosen", "{form}");
         let under: Vec<&TRow> = laid.rows[last + 1..].iter().filter(|r| !r.marks.header).collect();
-        let checks = o.checks().iter().filter(|c| c.kind == Kind::NoPart).count();
+        let checks = ecad_engine::checks::all(&d, 1e-6).iter().filter(|c| c.kind == Kind::NoPart).count();
         assert!(checks > 0 && under.len() == checks, "{form}: the same as Checks lists");
         assert!(under.iter().all(|r| r.cells.iter().all(|c| c != "?")), "{form}: nothing to order, so no gap in an order");
         assert_eq!(laid.sheets.len(), sheets_of(&d, page, Some(&o)), "{form}: the sheets counted are the sheets drawn");

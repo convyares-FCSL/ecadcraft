@@ -163,6 +163,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::tags::Plcmaketags>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
+    Entry::of::<ecad_electrical::lists::commands::Importlist>(),
     Entry::of::<accessory::Accessory>().interactive(crate::terminal_strips::interact::accessories::accessory),
     Entry::of::<accessory::Jumper>().interactive(crate::terminal_strips::interact::accessories::jumper),
     Entry::of::<ecad_electrical::terminal_strips::commands::strip::Strippart>(),
@@ -384,6 +385,14 @@ pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut 
     let mut guard = try_lock(&owner).map_err(CmdError::from)?;
     let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(CmdError::refused("this page is not owned by an ECAD project"))?;
     f(p, &mut Pages(s))
+}
+
+/// Before the drawing of the active page is read: a page drawn from the report models is as the project is now.
+pub(crate) fn follow_reports(s: &mut Session) {
+    let _ = in_any_page(s, |p, pg| {
+        p.follow_reports(pg, true);
+        Ok(())
+    });
 }
 
 /// Put everything the project of the active page has in its file now, and answer once it is there: for whoever hands

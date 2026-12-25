@@ -453,10 +453,9 @@ pub(crate) fn fill_folders(rows: &mut [crate::settings::sheets::RevRow], p: &eca
 }
 
 /// The badge of the Project panel's Release button: errors (red), else warnings,
-/// from the counts the kept Checks and report models keep (O(1); no row is counted again);
+/// from the counts the kept Checks list keeps (O(1); no row is counted again);
 /// `None` when the Checks have not been kept yet (nothing is built for it).
 pub(crate) fn badge(p: &ecad_engine::Project) -> Option<(usize, usize)> {
     let (e, w, _) = p.kept_checks()?.counts();
-    let (oe, ow, _) = p.kept_reports().map_or((0, 0, 0), ecad_electrical::reports::kept::ReportModels::check_counts);
-    Some((e + oe, w + ow))
+    Some((e, w))
 }

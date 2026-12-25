@@ -92,12 +92,8 @@ impl<T: Send + 'static> Jobs<T> {
     /// The results ready now that were computed at `now`, in the order they finished. Results at
     /// any other state are dropped (counted in [`Jobs::dropped`]).
     pub fn take(&mut self, now: At) -> Vec<Result<T, JobFailed>> {
-        while let Ok(d) = self.rx.try_recv() {
-            self.ready.push(d);
-        }
-        self.running = self.running.saturating_sub(self.ready.len());
         let mut out = Vec::new();
-        for (at, r) in self.ready.drain(..) {
+        for (at, r) in self.take_any() {
             if at == now {
                 out.push(r);
             } else {
@@ -105,6 +101,15 @@ impl<T: Send + 'static> Jobs<T> {
             }
         }
         out
+    }
+
+    /// The results ready now, each with the state it was computed at.
+    pub fn take_any(&mut self) -> Vec<(At, Result<T, JobFailed>)> {
+        while let Ok(d) = self.rx.try_recv() {
+            self.ready.push(d);
+        }
+        self.running = self.running.saturating_sub(self.ready.len());
+        std::mem::take(&mut self.ready)
     }
 
     /// Jobs started and not yet finished (or finished and not yet taken).

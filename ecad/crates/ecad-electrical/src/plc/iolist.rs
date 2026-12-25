@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use crate::checks::{Fill, Sentence};
 use crate::language::{Language, Prints};
 use crate::plc::rack::RackRef;
-use crate::plc::{CardData, ChannelState, channels, kept::Plc};
+use crate::plc::{CardData, ChannelState, kept::Plc};
 use crate::reports::{Cell, Table};
 
 /// Said by the release when the project has no card with channels.
@@ -742,54 +742,4 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         }
     }
     Some(Table { names, headers, rows })
-}
-
-/// The cards a change of device `d` (its tag) or conductor `w` (its number) touches through their
-/// nets: the cards with a channel point on them.
-pub(crate) fn cards_on_nets_of(doc: &Document, plc: &Plc, d: Option<DeviceId>, w: Option<ecad_model::WireId>) -> Vec<DeviceId> {
-    let conn = doc.connectivity();
-    let mut nets = Vec::new();
-    if let Some(d) = d {
-        nets.extend(doc.connection_points_of(d).filter_map(|(t, _)| conn.net_of_connection_point(t)));
-    }
-    if let Some(w) = w {
-        nets.extend(conn.net_of_conductor(w));
-    }
-    let mut out = Vec::new();
-    for n in nets {
-        let Some(net) = conn.net(n) else { continue };
-        for t in &net.connection_points {
-            if let Some(x) = doc.connection_points().get(t)
-                && let Some(c) = x.device()
-                && plc.cards.contains_key(&c)
-                && channels::point_of(doc, *t).is_some()
-            {
-                out.extend(x.device());
-            }
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-/// The cards with a channel point on the nets of terminals `ts`.
-pub(crate) fn cards_on_nets_of_connection_points(doc: &Document, plc: &Plc, ts: &[ecad_model::ConnectionPointId]) -> Vec<DeviceId> {
-    let conn = doc.connectivity();
-    let mut out = Vec::new();
-    for n in ts.iter().filter_map(|t| conn.net_of_connection_point(*t)) {
-        let Some(net) = conn.net(n) else { continue };
-        for t in &net.connection_points {
-            if let Some(x) = doc.connection_points().get(t)
-                && let Some(c) = x.device()
-                && plc.cards.contains_key(&c)
-                && channels::point_of(doc, *t).is_some()
-            {
-                out.extend(x.device());
-            }
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
 }

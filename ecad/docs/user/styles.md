@@ -46,7 +46,7 @@ Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<oth
 ## Style catalogues
 
 Settings ▸ Standards lists the catalogues on the left under **All defaults**: **Text styles**,
-**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Gland types**, **Rating tables** and **Heat transfer**
+**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Gland types**, **Part types**, **Rating tables** and **Heat transfer**
 (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
 **New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
 limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)

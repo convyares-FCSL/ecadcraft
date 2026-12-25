@@ -1,2 +1,3 @@
 pub(crate) mod cables;
+pub(crate) mod contact_rows;
 pub(crate) mod devices;

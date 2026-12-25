@@ -356,11 +356,7 @@ fn same_as_built(h: &mut H, what: &str) {
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "{what}: BOM by location");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "{what}: BOM by part");
     assert_eq!(kept.wire_table(), built.wire_table(), "{what}: wires");
-    let mut a: Vec<String> = kept.checks().iter().map(|c| format!("{c:?}")).collect();
-    let mut b: Vec<String> = built.checks().iter().map(|c| format!("{c:?}")).collect();
-    a.sort();
-    b.sort();
-    assert_eq!(a, b, "{what}: checks");
+    h.checks_as_built(what);
 }
 
 /// The `designations` answer with the kept use index equals the answer after a rebuild (a reopen).

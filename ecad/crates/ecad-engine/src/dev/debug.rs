@@ -520,6 +520,7 @@ impl Project {
             })
             .collect();
         ProjectionInputs {
+            reports: self.reports_behind(),
             head: self.ledger.head(),
             doc: self.ledger.document().clone(),
             pages,
