@@ -36,7 +36,7 @@ and how: [What ECAD is for](docs/design/product.md).
 - Devices with several symbols each, wire numbers and potentials, cross-references that follow renumbering, continuation
   arrows across pages, connectors with mating halves, and a symbol builder.
 - Cables from a slash across wires, with cores, traditional and fan views, and a cable manager.
-- Terminal strips and their pages; PLC racks, cards, channels, signals and an I/O list.
+- Terminal strips and their pages; PLC nodes, slots, channels, signals and an I/O list.
 - Page types, frames, title blocks and generated front pages.
 
 **Panel, power and output**
@@ -56,7 +56,7 @@ and how: [What ECAD is for](docs/design/product.md).
   ([agent access](docs/user/agent-access.md)).
 - A read-only debugger, the `ecadinspect` file inspector, and a load benchmark.
 
-Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, network pages, and DWG.
+Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, and network pages.
 
 <table>
   <tr>
