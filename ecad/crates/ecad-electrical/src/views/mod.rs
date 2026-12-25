@@ -607,9 +607,9 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut connectors);
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut frame);
-        let plc_after = crate::plc::kept::touched(after, &effects);
+        let plc = plc || crate::plc::kept::touched(after, &effects);
         if let Some(mut noted) = noted {
-            noted.note(after, &effects, plc_after);
+            noted.note(after, &effects, plc);
             if let Some(building) = &mut self.building {
                 building.extend(noted.clone());
             }
@@ -618,7 +618,7 @@ impl Views {
         }
         self.reports.stale();
         self.pages_stale = true;
-        if plc || plc_after {
+        if plc {
             self.plc.stale();
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut tree);

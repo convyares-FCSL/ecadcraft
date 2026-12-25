@@ -13,11 +13,17 @@ use crate::plc::commands::racks::{AddressRange, CardPlan, RackEntry, RackPlan};
 use crate::plc::*;
 use ecad_model::look::Look;
 
-/// Whether any of `effects` can change the model, looked up in `doc` (the state before them, then the state after). Each
-/// net is gone through once, however many of its devices and wires they name.
+/// Whether any of `effects` can change the model, looked up in `doc` (the state before them, then the state after). Those
+/// that say so by themselves (the project's own data) are asked before those whose devices and nets have to be looked up,
+/// and each net is gone through once, however many of its devices and wires they name.
 pub(crate) fn touched(doc: &Document, effects: &ecad_model::document::effect::Effects<'_>) -> bool {
+    use Effect as E;
     let clear = std::cell::RefCell::new(BTreeSet::new());
-    effects.iter().any(|e| touches(doc, e, &clear))
+    let looked_up = |e: &Effect<'_>| {
+        matches!(e, E::Device { .. } | E::DeviceDefinition { .. } | E::ConnectionPoint { .. } | E::Rep { .. } | E::Item { .. } | E::Wire { .. })
+    };
+    effects.iter().filter(|e| !looked_up(e)).any(|e| touches(doc, e, &clear))
+        || effects.iter().filter(|e| looked_up(e)).any(|e| touches(doc, e, &clear))
 }
 
 /// Whether `effect` can change the model: a node or slot, a point or symbol of one, what the nets at its channels reach, a
