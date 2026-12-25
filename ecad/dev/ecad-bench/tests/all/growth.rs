@@ -61,7 +61,7 @@ impl Bench {
     fn work(&mut self) -> u64 {
         self.read(|p| {
             let w = p.derived().work();
-            w.checks + w.rated + w.walked + w.slots + p.counts.projections
+            w.checks + w.wires + w.rated + w.walked + w.slots + p.counts.projections
         })
     }
 
@@ -142,4 +142,11 @@ fn an_edit_does_no_report_work() {
         p.reports();
         assert!(p.derived().reports_current(), "reading brings them up to date");
     });
+}
+
+#[test]
+fn a_wire_taken_off_a_rail_has_only_itself_read_again() {
+    let read = |wires| ecad_bench::measure::rail_cut(1, wires).unwrap().1;
+    let (few, many) = (read(50), read(50 * TIMES));
+    assert_eq!(few, many, "the other wires of the rail say what they said, however many they are");
 }

@@ -216,6 +216,8 @@ impl ChecksBuild {
 pub struct Work {
     /// Objects and values whose check rows were read again.
     pub checks: u64,
+    /// Wires whose own fields were read again for the required-field counts.
+    pub wires: u64,
     /// Wires and cables whose rating was worked out again.
     pub rated: u64,
     /// Power sources whose circuits were walked again.
@@ -458,9 +460,10 @@ impl Views {
             plc
         });
         if let Some(view) = self.checks.get_mut() {
-            let before = view.model().read_again();
+            let before = (view.model().read_again(), view.model().wires_read());
             view.update(doc, checks, &self.inputs, results, tree, plc);
-            self.work.checks += view.model().read_again() - before;
+            self.work.checks += view.model().read_again() - before.0;
+            self.work.wires += view.model().wires_read() - before.1;
             view.set_lost_images(doc, &self.inputs.lost_images);
         }
     }

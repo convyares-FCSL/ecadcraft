@@ -692,6 +692,9 @@ pub(super) struct State {
     unrated: BTreeMap<DeviceId, usize>,
     /// The built-in symbols older than the library's.
     stale: usize,
+    /// The potential of its net each wire's type was read at: its type, size and colours are read again when the wire
+    /// changes or this does.
+    read_at: BTreeMap<WireId, Option<ecad_model::PotentialId>>,
 }
 
 /// Keep `v` under `k`, or nothing where it says nothing.
@@ -853,7 +856,7 @@ impl super::kept::Checks {
             state.blanks.set(Key::Styles, blanks::of_cable_types(doc));
         }
         if state.blanks.wants(&[O::Wire]) {
-            read_wires(doc, &mut state.blanks, &s, nets);
+            self.wires_read += read_wires(doc, &mut state, &s, nets);
         }
         for p in &s.boxes {
             self.set(Key::Boxes(*p), if doc.pages().contains_key(p) { box_rows(doc, *p) } else { Vec::new() });
@@ -891,12 +894,15 @@ impl super::kept::Checks {
     }
 }
 
-/// The blank fields of the wires in `s` and of every wire on `nets`: a wire's number and potential are its net's, whose
-/// numbers are worked out once for all its wires.
-fn read_wires(doc: &Document, out: &mut Blanks, s: &Scope, nets: &BTreeSet<NetKey>) {
+/// The blank fields of the wires in `s` and of every wire on `nets`: a wire's number and potential are its net's, worked
+/// out once for all its wires. What a wire says itself is read for those in `s` and, on `nets`, where the net carries
+/// another potential than when it was last read: a wire of no type of its own takes the potential's. How many were read.
+fn read_wires(doc: &Document, state: &mut State, s: &Scope, nets: &BTreeSet<NetKey>) -> u64 {
+    let State { blanks: out, read_at, .. } = state;
     let conn = doc.connectivity();
     for w in s.wires.iter().filter(|w| !doc.wires().contains_key(w)) {
         out.set(Key::Wire(*w), Blank::new());
+        read_at.remove(w);
     }
     let nets: BTreeSet<NetKey> = if s.all_wires {
         conn.nets().map(|(id, _)| id).collect()
@@ -904,13 +910,22 @@ fn read_wires(doc: &Document, out: &mut Blanks, s: &Scope, nets: &BTreeSet<NetKe
         nets.iter().copied().chain(s.wires.iter().filter_map(|w| conn.net_of_conductor(*w))).collect()
     };
     if nets.is_empty() {
-        return;
+        return 0;
     }
     let draws = crate::styles::wire::WireDraws::new(doc);
+    let mut read = 0;
     for net in nets.iter().filter_map(|id| conn.net(*id)) {
         let numbers: BTreeMap<WireId, String> = ecad_model::connectivity::wiring::shown_on(doc, net).into_iter().collect();
+        let of = blanks::OfNet::of(doc, net);
         for w in &net.wires {
-            out.set(Key::Wire(*w), blanks::of_wire(doc, &draws, *w, numbers.get(w).map(String::as_str)));
+            let same = !s.all_wires && !s.wires.contains(w) && read_at.get(w) == Some(&of.potential);
+            let own = same.then(|| out.kept(Key::Wire(*w)));
+            if own.is_none() {
+                read += 1;
+                read_at.insert(*w, of.potential);
+            }
+            out.set(Key::Wire(*w), blanks::of_wire(doc, &draws, *w, numbers.get(w).map(String::as_str), of, own.as_ref()));
         }
     }
+    read
 }
