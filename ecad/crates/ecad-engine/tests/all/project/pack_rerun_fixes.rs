@@ -375,10 +375,10 @@ fn bug_7_raising_a_cards_channel_count_addresses_the_new_channels() {
     }
     let all = addresses(&mut h, page);
     assert_eq!(all.len(), 8, "every channel has its address: {all:?}");
-    // On a device that is not a card, `channels` stays free text.
+    // A device that is not a card has no channels: the key is refused and nothing is written.
     let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
-    h.run("setprop", json!({"device": k.hex(), "key": "channels", "value": "x"})).unwrap();
-    assert_eq!(crate::plc::contracts::prop(&mut h, k, "channels").as_deref(), Some("x"));
+    h.run("setprop", json!({"device": k.hex(), "key": "channels", "value": "x"})).unwrap_err();
+    assert_eq!(crate::plc::contracts::prop(&mut h, k, "channels"), None);
     crate::plc::contracts::same_as_built(&mut h);
 }
 

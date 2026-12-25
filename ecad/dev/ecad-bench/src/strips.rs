@@ -187,12 +187,16 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 let halves: Vec<(RouteId, ConnectionPointId)> = f.placed.iter().take(TERMINAL_BLOCKS / 2).map(|x| (x.3, x.0)).collect();
                 for two in halves.chunks(2) {
                     let k: CableId = p.ids.fresh();
-                    let mut cable = ecad_model::Cable::default();
-                    cable.offer = Some(ecad_electrical::cables::cores::parse_core_offer("7G1.5").map_err(|e| e.to_string())?);
                     serial += 1;
-                    cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
-                    cable.cores =
-                        two.iter().map(|(route, landed)| Core::at(CorePosition::Route { route: *route, landed: Some(*landed) }, None)).collect();
+                    let cable = ecad_model::Cable {
+                        offer: Some(ecad_electrical::cables::cores::parse_core_offer("7G1.5").map_err(|e| e.to_string())?),
+                        tag: ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default()),
+                        cores: two
+                            .iter()
+                            .map(|(route, landed)| Core::at(CorePosition::Route { route: *route, landed: Some(*landed) }, None))
+                            .collect(),
+                        ..Default::default()
+                    };
                     ops.push(Op::CreateCable { id: k, cable });
                 }
                 p.ledger.commit_extended(Author::User, "bench strip", ops, None, passes).map_err(|e| e.to_string())?;
