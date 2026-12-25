@@ -366,6 +366,14 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
         let word = [Basis::Datasheet, Basis::Table, Basis::Manual].get(basis).map_or("datasheet", |b| b.word());
         let mut call = RatingParams::of(id);
         call.basis = Some(Some(TextOrNumber::Text(word.to_string())));
+        // Contacts beside it: the most that can come its way.
+        if let Some(b) = r.beside {
+            let most = dataset::amps_text(b.amps);
+            let most = if b.whole { tr!("wires.rating.up_to", amps = most) } else { tr!("wires.rating.or_more", amps = most) };
+            let mut x = row(tr!("wires.rating.beside"), most, tr!("wires.rating.beside_note"));
+            x.tip = tr!("wires.rating.beside_how").to_string();
+            v.push(x);
+        }
         out.push(RatingWrite::Rating(Box::new(call)));
     }
     // Method (cables).

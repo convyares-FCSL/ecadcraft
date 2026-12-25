@@ -500,7 +500,7 @@ impl Kept {
             && *power != *self.power
         {
             let conn = doc.connectivity();
-            for n in power.changed(&self.power) {
+            for n in power.changed(doc, &self.power) {
                 for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
                     loaded.insert(RatedSubject::Wire(*c));
                     loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));

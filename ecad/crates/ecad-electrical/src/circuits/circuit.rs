@@ -262,6 +262,9 @@ pub struct Rating {
     pub all_of: Option<String>,
     /// Its length (m).
     pub metres: Option<f64>,
+    /// The most it can carry with the contacts beside it closed too ([`NetLoads::beside`](super::load::NetLoads::beside)); none
+    /// when a load is typed.
+    pub beside: Option<super::load::Beside>,
     /// The volt drop of this wire or cable alone, or everything that is missing for it.
     pub voltdrop: Result<VoltDrop, Vec<NoDrop>>,
     /// Whether Checks speaks of its volt drop: not when a line it is on is left out of the checks.
@@ -871,6 +874,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
 /// fix).
 pub(super) fn larger_size(ctx: &Context, size: Option<f64>, method: &str, max: f64, loaded: u8, factors: &[Factor], i_n: f64) -> Option<f64> {
     let t = ctx.table.as_ref()?;
+        beside: ctx.loads.power.0.beside(doc, s).filter(|_| load.is_none_or(|l| l.from == LoadFrom::Power)),
     let size = size?;
     let ins = Insulation::of_max(max)?;
     let k: f64 = factors.iter().map(|f| f.factor).product();

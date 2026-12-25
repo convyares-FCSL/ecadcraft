@@ -174,7 +174,12 @@
     "checks.kind.power_load_unreached": "Load reached by no source",
     "checks.which.tag_is_reached_by_no_source": "{tag} is reached by no source: its current counts in no supply or breaker",
     "power.list.unreached": "no source reaches {tags}",
-    "power.list.unreached_more": "no source reaches {tags} and {n} more"
+    "power.list.unreached_more": "no source reaches {tags} and {n} more",
+    "wires.rating.beside": "In parallel",
+    "wires.rating.up_to": "up to {amps}",
+    "wires.rating.or_more": "{amps} or more",
+    "wires.rating.beside_note": "share not known",
+    "wires.rating.beside_how": "Contacts join two places of the net that feeds this. With all of them closed, part of what the net's own wire carries comes this way too. How much depends on the resistances, which are not known: this is the most it can be. The volt drop is worked out from the load above."
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -350,7 +355,12 @@
     "checks.kind.power_load_unreached": "Charge atteinte par aucune source",
     "checks.which.tag_is_reached_by_no_source": "{tag} n’est atteint par aucune source : son courant ne compte dans aucune alimentation ni aucun disjoncteur",
     "power.list.unreached": "aucune source n’atteint {tags}",
-    "power.list.unreached_more": "aucune source n’atteint {tags} et {n} autres"
+    "power.list.unreached_more": "aucune source n’atteint {tags} et {n} autres",
+    "wires.rating.beside": "En parallèle",
+    "wires.rating.up_to": "jusqu'à {amps}",
+    "wires.rating.or_more": "{amps} ou plus",
+    "wires.rating.beside_note": "part inconnue",
+    "wires.rating.beside_how": "Des contacts relient deux endroits du réseau qui alimente ceci. Quand ils sont tous fermés, une partie du courant du fil de ce réseau passe aussi par ici. Cette part dépend des résistances, qui ne sont pas connues : ceci est le maximum possible. La chute de tension est calculée avec la charge ci-dessus."
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -526,6 +536,11 @@
     "checks.kind.power_load_unreached": "Last, die keine Quelle erreicht",
     "checks.which.tag_is_reached_by_no_source": "{tag} wird von keiner Quelle erreicht: sein Strom zählt in keiner Versorgung und keinem Schutzschalter",
     "power.list.unreached": "keine Quelle erreicht {tags}",
-    "power.list.unreached_more": "keine Quelle erreicht {tags} und {n} weitere"
+    "power.list.unreached_more": "keine Quelle erreicht {tags} und {n} weitere",
+    "wires.rating.beside": "Parallel",
+    "wires.rating.up_to": "bis {amps}",
+    "wires.rating.or_more": "{amps} oder mehr",
+    "wires.rating.beside_note": "Anteil nicht bekannt",
+    "wires.rating.beside_how": "Kontakte verbinden zwei Stellen des Netzes, das dies speist. Sind alle geschlossen, fließt ein Teil des Stroms der Ader dieses Netzes auch hier. Wie viel, hängt von den Widerständen ab, die nicht bekannt sind: Dies ist der höchstmögliche Wert. Der Spannungsfall wird mit der Last darüber berechnet."
   }
 }

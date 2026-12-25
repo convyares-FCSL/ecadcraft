@@ -94,6 +94,15 @@ impl From {
         let tops = self.rings.get(&at).into_iter().flatten();
         tops.filter_map(|top| Some((self.found.beyond(*top)?.1, self.joins.get(top)?.as_slice())))
     }
+
+    /// The rings entered at net `n`, which is place `at`, that leave it at several points.
+    fn back_to(&self, at: usize, n: NetKey) -> Vec<(usize, Vec<ConnectionPointId>)> {
+        let of = |top: &usize| {
+            let points: BTreeSet<ConnectionPointId> = self.joins.get(top)?.iter().filter(|p| p.net == n).map(|p| p.point).collect();
+            (points.len() > 1).then(|| (*top, points.into_iter().collect()))
+        };
+        self.rings.get(&at).into_iter().flatten().filter_map(of).collect()
+    }
 }
 
 /// The ways of one walk.
@@ -125,6 +134,10 @@ pub(super) struct Around {
     pub(super) beside: Vec<(Place, Exit)>,
     /// What leaves the net by crossing a device, by the point it leaves at.
     pub(super) out: Vec<(ConnectionPointId, Exit)>,
+    /// The number of the ring the net is on, or of the join that leads to it; none for the output's own net.
+    pub(super) on: Option<usize>,
+    /// Each ring that leaves the net at several of its points and so comes back to it, by its number, with the points.
+    pub(super) back: Vec<(usize, Vec<ConnectionPointId>)>,
 }
 
 impl<'a> Ways<'a> {
@@ -216,6 +229,13 @@ impl<'a> Ways<'a> {
         }
     }
 
+    /// Add all that is past net `n`, on the ways of output `of`, to `to`.
+    pub(super) fn past_net(&self, of: usize, n: NetKey, to: &mut Reached<'a>) {
+        let Some(f) = self.from.get(of) else { return };
+        let past = self.graph.get(Place::Net(n)).and_then(|p| f.found.number(p)).and_then(|i| f.found.beyond(f.found.top(i)?));
+        self.add(of, &Exit::Past(past.map_or(0..usize::MAX, |(_, past)| past)), to);
+    }
+
     /// The surroundings of net `n` on the ways from each output that lead to it.
     pub(super) fn around(&self, n: NetKey) -> Vec<Around> {
         let mut out = Vec::new();
@@ -239,7 +259,26 @@ impl<'a> Ways<'a> {
                 let here = joins.iter().filter(|p| p.net == n);
                 here.map(move |p| (p.point, Exit::Past(past.clone())))
             });
-            out.push(Around { of, from: entry.and_then(|e| f.found.name(e)), ring, beside, out: own.collect() });
+            let out_by = own.collect();
+            out.push(Around { of, from: entry.and_then(|e| f.found.name(e)), ring, beside, out: out_by, on: top, back: f.back_to(i, n) });
+        }
+        out
+    }
+
+    /// The nets on the ways of each output that lie on a ring which comes back to a net at another of its points, that net
+    /// first, each with the number of the output.
+    pub(super) fn beside_a_net(&self) -> Vec<(usize, NetKey)> {
+        let mut out = Vec::new();
+        for (of, f) in self.from.iter().enumerate() {
+            let mut back: BTreeSet<usize> = BTreeSet::new();
+            for (i, name) in f.found.names_in(&(0..usize::MAX)).enumerate() {
+                let Place::Net(n) = name else { continue };
+                let own = f.back_to(i, n);
+                if !own.is_empty() || f.found.top(i).is_some_and(|t| back.contains(&t)) {
+                    out.push((of, n));
+                }
+                back.extend(own.into_iter().map(|(ring, _)| ring));
+            }
         }
         out
     }

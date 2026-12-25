@@ -11,6 +11,7 @@ use ecad_model::{CableId, Document, IdAllocator, Op, Wire, WireId, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::circuits::load::Beside;
 use crate::circuits::{self, RatedSubject};
 use crate::commands::input::{Bounded, TextOrNumber, nullable};
 use crate::commands::run::{Access, Cx, Generic, Got, Io, Outcome, Pages, Read, Reply, Request};
@@ -494,6 +495,10 @@ pub struct LoadRow {
     /// The net all of whose current it counts, as which way the wire is fed is not known: never less than its own.
     /// Empty for a net with no number, potential or name.
     pub all_of: Option<String>,
+    /// The most it can carry with the contacts in parallel with it closed too, which is more than its own loads draw. Its
+    /// share is not known, as it depends on the resistances. `whole` false: it can be more, as a load has no current.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beside: Option<Beside>,
 }
 
 /// A wire's or cable's volt drop.
@@ -606,7 +611,7 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         load: r.load.map(|l| {
             let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
             let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
-            LoadRow { amps: l.amps, from: l.from, shown, why: on.words(), all_of: r.all_of.clone() }
+            LoadRow { amps: l.amps, from: l.from, shown, why: on.words(), all_of: r.all_of.clone(), beside: r.beside }
         }),
         no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
         voltdrop: r.voltdrop.as_ref().ok().map(|v| VoltdropRow {

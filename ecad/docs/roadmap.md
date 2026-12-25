@@ -326,7 +326,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
 | WIR-50 ✓ | A net on a second way to a load, through other contacts, carries that load's current | Built | Use |
 | WIR-51 ✓ | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | Built | Use |
-| WIR-52 | Contacts in parallel with a net's own wire carry a share of what that wire carries | A start button and its sealing contact fed from two places of one net are a second path beside the wire between those places. Their leads read the coil only | Use |
+| WIR-52 W | Contacts in parallel with a net's own wire carry a share of what that wire carries | Built: the share depends on the resistances, which are not known, so **In parallel** says the most it can be (`up to 5 A`) beside the load | Use |
 | WIR-53 ✓ | A wire between fuses or supplies that feed each other in a loop says that a draw is left out | Built | Use |
 | WIR-54 ✓ | A load fed through two poles of one breaker in series counts in the wire between the poles and in all that feeds the breaker | Built | Use |
 | WIR-57 ✓ | A ring closed through arrows of one name counts as a ring | Built | Use |

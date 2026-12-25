@@ -61,9 +61,15 @@ ring still reads just the lamp. A net fed by two sources takes the larger. If yo
 
 When there is more than one way to a load, such as two contacts in parallel, which of them carries it depends on which
 are closed. Each way then reads all of the load, and so does each wire on it: with -K91 beside -K92 and -K93 in front
-of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the lamp once. ECAD takes it that current
-does not leave a net by one contact and come back to it by another: the leads of a start button beside its sealing
-contact read the coil, not a share of what the wire between their feed points carries.
+of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the lamp once.
+
+A start button and its sealing contact fed from two terminals of one feed are, when both are closed, a second way beside the
+wire between those terminals. Part of what that wire carries on to other loads then comes by the contacts. How much depends
+on the resistances of the wires and the contacts, which ECAD does not know. So **Load** reads what the contacts' own loads
+draw, and a row under it, **In parallel**, says the most it can be: `up to 5 A` for a 4 A lamp past the contacts and a 1 A lamp
+on the second terminal. Size the wires of that way for it. It reads `4 A or more` when a load in it has no current. The volt
+drop is worked out from **Load**: both ways join the same two places, so the contacts' way drops no more than the wire beside
+it. `ratings` gives it as `beside`.
 
 A load fed through two or three poles of one device in series, the usual way to break DC or to load all the poles of a
 motor breaker with one phase, counts once in each wire on the way: from the source to the first pole, from pole to

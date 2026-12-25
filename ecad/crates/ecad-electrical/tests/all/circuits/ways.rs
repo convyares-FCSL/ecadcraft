@@ -7,9 +7,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_electrical::circuits::RatedSubject;
 use ecad_electrical::circuits::budget::{self, Options};
 use ecad_electrical::circuits::load::NetLoads;
-use ecad_electrical::circuits::load_tree::{self, SourceKey};
+use ecad_electrical::circuits::load_tree::{self, LoadTree, SourceKey};
 use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::symbols::catalogue::starter;
 use ecad_model::geometry::units::Amps;
@@ -391,6 +392,57 @@ impl Circuit {
     }
 
     /// The two sides of each pole of breaker `q`.
+    /// As [`Self::leads`], but a way may come back to a net it left, at another point of it: in each point once.
+    fn round(&self) -> Leads {
+        let mut out = vec![Default::default(); self.wires.len()];
+        let starts = self.starts(0);
+        let outputs = self.poles(0).map(|(_, b)| b).filter(|b| starts.contains(&self.points[*b].0));
+        for at in std::iter::once(0).chain(outputs) {
+            let shut = starts.iter().copied().filter(|n| *n != self.points[at].0).collect();
+            self.follow_round(at, Source::Breaker(0), &mut vec![at], &mut Vec::new(), &shut, &mut out);
+        }
+        out
+    }
+
+    /// Go on from point `at`, fed by `from`: `been` are all the points passed, `by` the wires, `shut` the nets that way never
+    /// comes to.
+    fn follow_round(&self, at: usize, from: Source, been: &mut Vec<usize>, by: &mut Vec<(usize, Way)>, shut: &BTreeSet<usize>, out: &mut Leads) {
+        if matches!(self.points[at].1, Is::Load(amps) if amps > 0.0) {
+            by.iter().for_each(|(w, way)| {
+                out[*w].entry(*way).or_default().insert(at);
+            });
+        }
+        if let Is::Side(i) = self.points[at].1 {
+            let (kind, a, b) = self.crossings[i];
+            let to = if at == a { b } else { a };
+            let net = self.points[to].0;
+            let (goes, next) = match kind {
+                Kind::Contact | Kind::Disconnect => (true, from),
+                Kind::Fuse => (at == a, Source::Fuse(i)),
+                Kind::Pole(q) => (at == a, Source::Breaker(q)),
+            };
+            if goes && !shut.contains(&net) && !been.contains(&to) {
+                let mut past = shut.clone();
+                if next != from {
+                    past.extend(been.iter().map(|p| self.points[*p].0));
+                }
+                been.push(to);
+                self.follow_round(to, next, been, by, &past, out);
+                been.pop();
+            }
+        }
+        for (w, (a, b)) in self.wires.iter().enumerate() {
+            let to = if *a == at { *b } else { *a };
+            if (*a == at || *b == at) && !been.contains(&to) {
+                been.push(to);
+                by.push((w, (from, at)));
+                self.follow_round(to, from, been, by, shut, out);
+                by.pop();
+                been.pop();
+            }
+        }
+    }
+
     fn poles(&self, q: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.crossings.iter().filter(move |(k, ..)| *k == Kind::Pole(q)).map(|(_, a, b)| (*a, *b))
     }
@@ -604,7 +656,7 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
     for case in first..first + setting("ECAD_WAYS_CASES", 1000) {
         let mut rng = Rng(0x5EED_1000 + 0x9E37_79B9 * case as u64);
         let c = Circuit::random(&mut rng);
-        let (doc, leads) = (c.doc(), c.leads());
+        let (doc, leads, round) = (c.doc(), c.leads(), c.round());
         let tree = load_tree::tree(&doc);
         let loads = NetLoads::of(&doc, &tree);
         let b = budget::budget(&doc, &tree, Options::default(), &|_| None);
@@ -670,6 +722,22 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             assert!(
                 runs.partial || runs.running >= all - 1e-9,
                 "case {case}: the breaker runs {} of {all}, and does not say so: {c:#?}",
+            // All that can come round by contacts beside another wire is told, where it is more.
+            if !c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Pole(_))) {
+                let most = c.sum(&round[w].values().flatten().copied().collect());
+                let beside = loads.beside(&doc, RatedSubject::Wire(WireId(1 + w as u128))).map_or(got, |b| b.amps);
+                // Where a net is in a ring, which way round it is fed is not known.
+                let ring = (0..c.wires.len()).any(|v| c.can_be_in_a_ring(v));
+                let same = if ring { beside >= most - 1e-9 } else { (beside - most).abs() < 1e-9 };
+                assert!(same, "case {case}, wire {w}: {beside} at the most, not {most}: {c:#?}");
+                count(if ring {
+                    "a wire near a ring"
+                } else if most > got {
+                    "a wire beside another"
+                } else {
+                    "a wire on one way only"
+                });
+            }
                 runs.running
             );
         }
