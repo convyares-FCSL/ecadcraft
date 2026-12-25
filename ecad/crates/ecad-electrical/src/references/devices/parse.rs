@@ -158,17 +158,26 @@ pub(crate) fn offered(d: &StoredDevice) -> Option<Cow<'_, ContactSet>> {
     (!set.is_empty()).then_some(set)
 }
 
-/// The contacts the parts of device `c` bring, as written, when no list is typed on it: what its panel shows as the
+/// `set`, what device `d` offers, in words: as typed when one list says it all, whether the device's or one part's; added
+/// up when several parts bring it.
+fn offer_words(d: &StoredDevice, set: &ContactSet) -> String {
+    let own = d.device_type.as_contacts().map(|x| x.contacts());
+    let mut typed = own.into_iter().chain(d.main.iter().map(|m| &m.contacts)).chain(d.accessories.iter().map(|a| &a.line.contacts));
+    if typed.any(|t| t == set) { set.to_string() } else { set.added_up().to_string() }
+}
+
+/// The contacts the parts of device `c` bring, in words, when no list is typed on it: what its panel shows as the
 /// part's.
 pub fn from_its_parts(doc: &Document, c: DeviceId) -> Option<String> {
     let d = doc.devices().get(&c)?;
     d.device_type.as_contacts().filter(|x| x.contacts().is_empty())?;
-    offered(d).map(|s| s.to_string())
+    offered(d).map(|s| offer_words(d, &s))
 }
 
-/// What component `c` offers, as written and numbered, when it offers any.
+/// What component `c` offers, in words and numbered, when it offers any.
 pub fn offer_of(doc: &Document, c: DeviceId) -> Option<(String, Vec<OfferedPole>)> {
-    offered(doc.devices().get(&c)?).map(|s| (s.to_string(), poles_offered(&s)))
+    let d = doc.devices().get(&c)?;
+    offered(d).map(|s| (offer_words(d, &s), poles_offered(&s)))
 }
 
 /// The contacts typed for a part of device `d` (named `who`); blank clears them.

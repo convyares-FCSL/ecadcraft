@@ -235,6 +235,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-68 W | Two terminal strips merge into one, with the terminals, jumper bars and parts of both | Built: numbers in common are numbered on, and the answer names a part not kept | Found by the devices lane |
 | DEV-69 W | A device merged into a terminal strip keeps its part as an accessory | Built; a strip does not join a device that is no strip | Found by the devices lane |
 | DEV-70 W | The tests of refusal words say what `ecaddelete` and `bomitem` answer now | Built | Found by the devices lane |
+| DEV-71 W | Contacts that come from several parts read added up: `3P+2NO+1NC`, not `3P+1NO+1NO+1NC` | Built | Use |
 | DEV-65 W | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 
 **Terminals**
