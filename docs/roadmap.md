@@ -635,8 +635,9 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-13 | Room in the records for what 0.4.0 and 0.5.0 store, such as a part taken from a library and ladder pages | Not built | Owner |
+| FIL-13 | Room in the records for what 0.4.0 and 0.5.0 store, such as a part taken from a library, ladder pages and what a plugin keeps in a project | Not built | Owner |
 | FIL-5 | The encoding and compression measured on what is stored by then, and changed only where the gain is worth it ([brief](briefs/eep-0003-binary-encoding.md)); the inspector page reads what is chosen, with the size of each part before and after | JSON records compressed with Zstandard | Owner |
+| FIL-41 | A drawing from 3D takes little room: kept compressed, and a copy that has been replaced goes with **Clean up** as an unused image does, unless an issued revision shows it | A full-detail drawing is 4.2 MB and each update adds another; compressed it is 0.3 MB | A panel drawn on the PC |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-19 | A written statement of what the format freeze covers, with the words inside the file settled | Not built | Design |
 
@@ -709,6 +710,7 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 | TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed, and signed if a free signing scheme accepts it | A release build command | Review |
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
+| TOOL-20 | Plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
 
 **Files, history and format**
 
