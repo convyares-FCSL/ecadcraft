@@ -631,6 +631,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
 | TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more. The first page, the Devices list and the redraw did not show it when timed again, so the two versions are timed once more before anything is changed | Owner |
 | TOOL-19 | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | On a busy Windows machine some give up; the group takes about five times as long there as on Linux, cause unknown | Use |
+| TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
 
 **Files, history and format**
 
@@ -638,7 +639,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | --- | --- | --- | --- |
 | FIL-13 | Room in the records for what 0.4.0 and 0.5.0 store, such as a part taken from a library, ladder pages and what a plugin keeps in a project | Not built | Owner |
 | FIL-5 | The encoding and compression measured on what is stored by then, and changed only where the gain is worth it ([brief](briefs/eep-0003-binary-encoding.md)); the inspector page reads what is chosen, with the size of each part before and after | JSON records compressed with Zstandard | Owner |
-| FIL-41 | A drawing from 3D takes little room: kept compressed, and a copy that has been replaced goes with **Clean up** as an unused image does, unless an issued revision shows it | A full-detail drawing is 4.2 MB and each update adds another; compressed it is 0.3 MB | A panel drawn on the PC |
+| FIL-41 | A panel's drawing from 3D takes little room, however often it is updated. How waits for a trial: one front view for each device type, stored once and placed by position, against a whole drawing kept compressed. Whether replaced drawings are dropped is the owner's to decide after it | A full-detail drawing is 4 MB and each update adds another | A panel drawn on the PC |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 | FIL-19 | A written statement of what the format freeze covers, with the words inside the file settled | Not built | Design |
 
