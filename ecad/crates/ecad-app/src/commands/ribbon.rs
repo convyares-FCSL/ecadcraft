@@ -307,10 +307,20 @@ pub enum TerminalsRun {
     Insert,
     MoveUp,
     MoveDown,
+    /// The picked terminals' wires change clamps, top to bottom.
+    Swap,
+    /// The picked level becomes a terminal of its own, and a fuse terminal a device.
+    Promote,
+    /// The picked terminal becomes a level of the one before it.
+    Demote,
     /// Join the picked terminals with a jumper bar.
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
     RemoveJumperBar,
+    /// Paste terminals, a row each, from the clipboard.
+    Paste,
+    /// Place the end stops, end plates and partitions the picked strips' rule asks for.
+    PlaceByRule,
     /// Open the accessory menu for the picked terminal and its strip.
     Accessory,
 }
@@ -804,9 +814,6 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     }
 }
 
-/// Why Promote and Demote are greyed.
-const WHY_TERMINALS: &str = "Making a terminal a level of its neighbour, and back, comes later.";
-
 /// Terminals ▸ Strips: a new strip, the row picked (a strip or a terminal of it), its links and accessories, then the
 /// tables' own.
 const TERMINALS: &[Group] = &[
@@ -824,12 +831,14 @@ const TERMINALS: &[Group] = &[
         4,
         &[
             b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
+            b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste))),
             DUPLICATE_ROW,
             DELETE_ROW,
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
             b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
-            off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
-            off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
+            b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
+            b("Promote", Icon::ChevronsLeft, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
+            b("Demote", Icon::ChevronsRight, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
         ],
         &[],
     ),
@@ -840,6 +849,7 @@ const TERMINALS: &[Group] = &[
             b("Jumper bar", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::JumperBar))),
             b("Remove jumper bar", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
             b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
+            b("Place by rule", Icon::Checks, None, Run::Shell(ShellRun::Terminals(TerminalsRun::PlaceByRule))),
         ],
         &[],
     ),

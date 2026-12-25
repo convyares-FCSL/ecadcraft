@@ -76,7 +76,7 @@ impl Acc {
     }
 
     /// `n` of them: `1 end stop`, `2 end stops`.
-    fn counted(self, n: usize) -> Sentence {
+    pub(crate) fn counted(self, n: usize) -> Sentence {
         let many = match self {
             Acc::EndStop => "{n} end stops",
             Acc::EndPlate => "{n} end plates",
@@ -318,9 +318,10 @@ pub fn parse_items(text: &str, on: bool) -> Result<Vec<Acc>, CmdError> {
 pub fn positions(doc: &Document, c: DeviceId) -> Vec<String> {
     let drawn = tt::positions(doc, c);
     let mut labels: BTreeSet<String> = drawn.iter().map(|p| p.label.clone()).collect();
-    if let Some(o) = crate::terminal_strips::offer_of(doc, c) {
+    if let Some((s, o)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?))) {
+        let listed = crate::terminal_strips::strip_model::listed(s);
         let at: Vec<(&str, &'static tt::BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
-        labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at).into_iter().map(|(n, _)| n.to_string()));
+        labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at, &listed).into_iter().map(|(n, _)| n.to_string()));
     }
     let rail = items::rail(doc, c);
     let mut out: Vec<String> = labels.into_iter().collect();
@@ -438,6 +439,8 @@ pub struct StripAcc {
     pub markers: BTreeSet<String>,
     pub jumper_bars: Vec<JumperBarInfo>,
     pub bom: Vec<AccBom>,
+    /// What the strip's rule places that it does not have ([`super::rule`]); nothing while no rule is set.
+    pub lacking: BTreeMap<Acc, usize>,
     /// Placed items with no part number (a `required-blank` row, `strip.accessory_part_number`).
     pub no_part: usize,
     /// Bar size in use.

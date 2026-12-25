@@ -411,25 +411,21 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     );
 }
 
-/// The project's field list (`ModifyProject`) and a
-/// device's value (`ModifyDevice`) show in the readable log and the Readable row view, and the
-/// Raw view is the stored bytes.
+/// A user field's name (`SetFieldRule`) and a device's value of it (`ModifyDevice`) show in the readable log and the
+/// Readable row view, and the Raw view is the stored bytes.
 #[test]
-fn user_fields_and_a_device_s_value_are_shown_raw_and_readable() {
-    use ecad_model::naming::text::Text;
-    use ecad_model::{Project, UserFieldDef, UserFieldId, UserFieldKind, UserValue};
+fn a_user_field_s_name_and_a_device_s_value_are_shown_raw_and_readable() {
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
     let mut ids = IdAllocator::seeded(86);
-    let (c, f): (DeviceId, UserFieldId) = (ids.fresh(), ids.fresh());
-    let def = UserFieldDef { id: f, name: Text::new("Panel row").unwrap(), kind: UserFieldKind::Number { unit: Some(Text::new("mm").unwrap()) } };
-    let project = Project { user_fields: vec![def], ..Project::default() };
-    let add_field = Op::ModifyProject { before: Project::default(), after: project.clone() };
+    let c: DeviceId = ids.fresh();
+    let after = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
+    let named = Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(after) };
     let device = vec![Op::CreateDevice { id: c, device: Device::default() }];
-    shown("072b-user-field", device, vec![add_field], "ModifyProject", &["user_fields", "Panel row", "number", "mm"], "Panel row");
+    shown("user-field-name", device.clone(), vec![named], "SetFieldRule", &["device.user_1", "Panel row"], "Panel row");
     let before = Device::default();
     let mut after = before.clone();
-    after.user.insert(f, UserValue::Number(12.5));
-    let setup = [Op::of_project(&Project::default(), &project), vec![Op::CreateDevice { id: c, device: before.clone() }]].concat();
-    shown("072b-user-value", setup, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "12.5"], "12.5");
+    after.user.insert(ecad_model::UserFieldNo::One, "row 12".parse().unwrap());
+    shown("user-field-value", device, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "row 12"], "row 12");
 }
 
 /// `AddDeviceLink` and `RemoveDeviceLink` show

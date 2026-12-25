@@ -335,6 +335,10 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 None => *out = PageSet::All,
             }
         }
+        // A title block may show a page's user field: every page has one.
+        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
+            *out = PageSet::All;
+        }
         Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         Effect::Page { .. }
         | Effect::Layer { .. }

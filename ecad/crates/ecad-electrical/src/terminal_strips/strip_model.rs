@@ -647,24 +647,39 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// The terminal blocks on a strip's rail with a plain number, each with its type: what a spare keeps its type by
+/// ([`spare_positions`]).
+pub(crate) fn listed(
+    strip: &ecad_model::objects::devices::TerminalStrip,
+) -> BTreeMap<u32, &'static crate::terminal_strips::terminal_blocks::BlockType> {
+    let of = |b: &ecad_model::objects::devices::TerminalBlock| {
+        Some((crate::terminal_strips::plain_number(b.label.as_str())?, crate::terminal_strips::terminal_blocks::by_type_ref(b.terminal_type)?))
+    };
+    strip.blocks().filter_map(|(_, b)| of(b)).collect()
+}
+
 /// The spare positions offer `off` gives a strip whose drawn positions are `drawn` (label and type), in number order
-/// per type: the numbers 1…n no drawn position has, given to the offer's types in its order (feed-through first). An
-/// offer with no type codes gives its PE spares after the last drawn PE terminal.
+/// per type: the lowest numbers no drawn position has. One on the rail already (`listed`) keeps its type while the offer
+/// has one of it left; the rest are given to the offer's types in its order (feed-through first). An offer with no type
+/// codes gives its other PE spares after the last drawn PE terminal.
 pub(crate) fn spare_positions(
     off: &Offer, drawn: &[(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)],
+    listed: &BTreeMap<u32, &'static crate::terminal_strips::terminal_blocks::BlockType>,
 ) -> Vec<(u32, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
     use crate::terminal_strips::terminal_blocks as tt;
     let taken: BTreeSet<&str> = drawn.iter().map(|(l, _)| *l).collect();
-    let mut free = (1..=off.positions).filter(|n| !taken.contains(n.to_string().as_str()));
+    let free = (1..=off.positions).filter(|n| !taken.contains(n.to_string().as_str()));
     let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| std::ptr::eq(*t, ty)).count();
+    let is_listed = |n: &u32, ty: &tt::BlockType| listed.get(n).is_some_and(|t| std::ptr::eq(*t, ty));
     if off.counts_together(drawn.iter().map(|(_, t)| *t)) {
         // With no type codes: the PE spares follow the last drawn PE terminal; feed-through the rest.
         let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
-        let spare: Vec<u32> = free.collect();
+        let spare: Vec<u32> = free.take((off.positions as usize).saturating_sub(drawn.len())).collect();
         let pe_wanted = (off.pe as usize).saturating_sub(of_type(pe)).min(spare.len());
         let last_pe = drawn.iter().filter(|(_, t)| std::ptr::eq(*t, pe)).filter_map(|(l, _)| l.parse::<u32>().ok()).max().unwrap_or(0);
-        let mut pe_set: BTreeSet<u32> = spare.iter().copied().filter(|n| *n > last_pe).take(pe_wanted).collect();
-        for n in spare.iter().rev() {
+        let mut pe_set: BTreeSet<u32> = spare.iter().copied().filter(|n| is_listed(n, pe)).take(pe_wanted).collect();
+        let after = spare.iter().filter(|n| **n > last_pe && !is_listed(n, ft));
+        for n in after.chain(spare.iter().rev()) {
             if pe_set.len() >= pe_wanted {
                 break;
             }
@@ -672,11 +687,22 @@ pub(crate) fn spare_positions(
         }
         return spare.into_iter().map(|n| (n, if pe_set.contains(&n) { pe } else { ft })).collect();
     }
-    let mut out = Vec::new();
-    for ty in &tt::TYPES {
-        let want = (off.of(ty) as usize).saturating_sub(of_type(ty));
-        out.extend(free.by_ref().take(want).map(|n| (n, ty)));
+    let mut want: Vec<(&'static tt::BlockType, usize)> = tt::TYPES.iter().map(|ty| (ty, (off.of(ty) as usize).saturating_sub(of_type(ty)))).collect();
+    let numbers: Vec<u32> = free.take(want.iter().map(|(_, n)| n).sum()).collect();
+    let mut out = Vec::with_capacity(numbers.len());
+    let mut rest = Vec::new();
+    for n in numbers {
+        match want.iter_mut().find(|(ty, left)| *left > 0 && is_listed(&n, ty)) {
+            Some((ty, left)) => {
+                *left -= 1;
+                out.push((n, *ty));
+            }
+            None => rest.push(n),
+        }
     }
+    let given = want.into_iter().flat_map(|(ty, left)| std::iter::repeat_n(ty, left));
+    out.extend(rest.into_iter().zip(given));
+    out.sort_by_key(|(n, ty)| (tt::index_of(ty), *n));
     out
 }
 
@@ -965,7 +991,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
     let mut spare_by_type: [usize; tt::TYPE_COUNT] = [0; tt::TYPE_COUNT];
     if let Some(off) = d.offer {
         let at: Vec<(&str, &'static tt::BlockType)> = positions.iter().map(|p| (p.label.as_str(), p.ty)).collect();
-        for (n, ty) in spare_positions(&off, &at) {
+        for (n, ty) in spare_positions(&off, &at, &listed(&typed)) {
             let names = names_of.entry(ty.key).or_insert_with(|| tt::level_names(doc, c, ty));
             for lvl in 1..=ty.count() {
                 let name = names.get(usize::try_from(lvl - 1).unwrap_or(0)).cloned().unwrap_or_else(|| lvl.to_string());
@@ -1054,6 +1080,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
     }
     d.rows = rows;
     d.acc = crate::terminal_strips::accessories::strip_acc(doc, &typed, &d.rows);
+    d.acc.lacking = crate::terminal_strips::rule::lacking(doc, c, &typed, &d.rows, &d.acc.jumper_bars);
     d.finish();
     d
 }

@@ -294,7 +294,6 @@
   "cmd.undoissue": "Ausgabe rückgängig machen",
   "cmd.undomerge": "Zusammenführung rückgängig machen",
   "cmd.unlinkdevices": "Verknüpfung der Betriebsmittel lösen",
-  "cmd.userfield": "Benutzerfeld",
   "cmd.checkpoint": "Neue Version",
   "cmd.wirelist": "Drahtliste",
   "cmd.wiresettings": "Drahteinstellungen",

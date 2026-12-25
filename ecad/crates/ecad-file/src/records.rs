@@ -50,6 +50,8 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "m::PanelLabels::is_default")]
     pub panel_labels: m::PanelLabels,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: m::UserValues,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
 
@@ -236,9 +238,9 @@ pub struct Device {
     /// What the device is: the model's own type, whose words and fields are
     /// strict.
     pub device_type: m::DeviceType,
-    /// Its values of the project's user fields; left out while empty.
+    /// Its values of a device's user fields, by number (`"1"` to `"5"`); left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub user: BTreeMap<m::UserFieldId, m::UserValue>,
+    pub user: m::UserValues,
     /// Its datasheet values: the model's strict struct; left out while empty.
     #[serde(default, skip_serializing_if = "m::Datasheet::is_empty")]
     pub datasheet: Box<m::Datasheet>,
@@ -480,6 +482,9 @@ pub struct Cable {
     pub length: Option<m::objects::loose_part::Qty>,
     #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
     pub ends: Box<m::CableEnds>,
+    /// Its values of a cable's user fields, by number; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: m::UserValues,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_text: Option<m::document::doc::cable::CableTypeText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1492,6 +1497,7 @@ impl From<&m::Cable> for Cable {
             part: c.part.clone(),
             length: c.length,
             ends: c.ends.clone(),
+            user: c.user.clone(),
             type_text: c.type_text.clone(),
             type_cores: c.type_cores.clone(),
             form: c.form,
@@ -1533,6 +1539,7 @@ impl From<&m::Page> for Page {
             location: p.location,
             function: p.function,
             panel_labels: p.panel_labels.clone(),
+            user: p.user.clone(),
             display: p.display.clone(),
         }
     }
@@ -1551,6 +1558,7 @@ impl From<Page> for m::Page {
             location: p.location,
             function: p.function,
             panel_labels: p.panel_labels,
+            user: p.user,
             display: p.display,
         }
     }
@@ -1900,6 +1908,7 @@ impl From<Cable> for m::Cable {
             part: c.part,
             length: c.length,
             ends: c.ends,
+            user: c.user,
             type_text: c.type_text,
             type_cores: c.type_cores,
             form: c.form,

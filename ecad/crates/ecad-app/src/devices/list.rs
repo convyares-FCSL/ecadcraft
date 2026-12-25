@@ -13,6 +13,7 @@
 //! they change, the devices whose current differs are read again, that column only. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
+use crate::reports::report::user_field;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
@@ -71,7 +72,7 @@ pub fn property(col: ColumnId) -> Option<&'static str> {
     match col {
         TAG => Some("tag"),
         DESCRIPTION => Some("description"),
-        _ => None,
+        _ => user_field(col).map(ecad_electrical::user_fields::key),
     }
 }
 
@@ -105,7 +106,12 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
         Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
     ];
-    crate::reports::report::named_columns(cols, &FIELDS, names)
+    let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
+    // Before the last, which takes the room left.
+    let last = cols.pop();
+    cols.extend(crate::reports::report::user_columns(ecad_model::objects::fields::Object::Device, names, true));
+    cols.extend(last);
+    cols
 }
 
 /// The columns that show a field a project may rename.
@@ -125,6 +131,7 @@ pub const NOT_YET: &str = "not yet";
 /// One device's row: its list entry and its location as shown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRow {
+    pub user: ecad_model::UserValues,
     pub entry: DeviceEntry,
     /// `+CP1`, `+CP1 (from box on 105)`, `?`.
     pub location: String,
@@ -208,6 +215,7 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
         loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
+        user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
         rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
         panel,
     }
@@ -332,6 +340,7 @@ impl TableSource for DevicesSource {
                 None => Cell::Input(String::new()),
             },
             DESCRIPTION => Cell::Input(prop(1)),
+            _ if let Some(n) = user_field(col) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
             // On no page yet: the symbol it will be drawn with, when it has one.
@@ -424,8 +433,13 @@ impl TableSource for DevicesSource {
         }
         let q = query.trim();
         let close = |t: &str| t.to_lowercase().replace(' ', "");
+        // A user field nobody sees finds nothing.
+        let user =
+            |r: &DeviceRow| self.cols.iter().filter_map(|c| r.user.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&q.to_lowercase()));
         let rated = |r: &DeviceRow| close(&rated_text(&r.rated)).contains(&close(q));
-        Some(self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query) || r.is_in(q) || rated(r)))
+        Some(
+            self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query) || r.is_in(q) || rated(r) || user(r)),
+        )
     }
 }
 

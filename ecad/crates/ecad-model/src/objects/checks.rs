@@ -273,6 +273,8 @@ check_kinds! {
     /// An accessory placed after or on a position the strip lacks.
     /// A jumper bar spanning a partition.
     JumperBarAcrossPartition = "jumper-bar-across-partition", TerminalStrips, Warning, "Jumper bar crosses a partition";
+    /// A strip without the end stops, end plates or partitions its rule places.
+    StripRuleNotFollowed = "strip-rule-not-followed", TerminalStrips, Warning, "Strip without the accessories its rule places";
     /// A jumper bar naming positions the strip does not have.
     JumperBarOrphan = "jumper-bar-orphan", TerminalStrips, Warning, "Jumper bar names positions the strip lacks";
     /// A contact table the user placed overlaps the title block.

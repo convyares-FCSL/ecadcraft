@@ -25,9 +25,9 @@ pub fn never_blank(field: FieldId) -> bool {
 }
 
 /// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
-/// `no-rating` rows list each device.
+/// `no-rating` rows list each device, and the user fields, which are never required.
 fn counted(field: FieldId) -> bool {
-    field != FieldId::DeviceRating
+    field != FieldId::DeviceRating && field.user_no().is_none()
 }
 
 /// The channel fields of a PLC card, worded per channel rather than per card.

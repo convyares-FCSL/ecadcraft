@@ -87,6 +87,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
     if !t.shell.state.workspace.shows_page(t.shell.state.tab()) && t.project.is_some() && list_has_keys(t, ctx, slots) {
         crate::shell::ribbon::run_row_keys(t, ctx);
+        if t.strips_shown()
+            && let Some(text) = t.cad.take_pasted_text(ctx)
+        {
+            t.paste_terminals(text);
+        }
     }
     if typing {
         return;

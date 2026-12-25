@@ -26,6 +26,7 @@ use crate::references::devices::parse::CONTACTS_KEY;
 use crate::terminal_strips::parts::Slot;
 use ecad_model::objects::bom::PackSizes;
 use ecad_model::objects::devices::ContactSet;
+use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::objects::parts::{Half, OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
@@ -1023,6 +1024,38 @@ pub(crate) fn part_type_column(doc: &Document) -> bool {
 /// readable.
 pub(crate) fn rating_columns(doc: &Document) -> Vec<&'static str> {
     rating_column_words(&ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_RATING, Scope::project()).text()).unwrap_or_default()
+}
+
+/// The BOM's user field columns (`bom.column.user`): the fields ticked that have a name, one for each name.
+pub(crate) fn user_columns(doc: &Document) -> Vec<FieldId> {
+    let mut names = BTreeSet::new();
+    let mut out = shown_user_columns(doc, &defaults::bom::COLUMN_USER);
+    out.retain(|f| crate::required_fields::name_of(doc, *f).is_some_and(|n| names.insert(n.to_lowercase())));
+    out
+}
+
+/// The cable report's user field columns (`bom.column.cable_user`): the fields ticked that have a name.
+pub(crate) fn cable_user_columns(doc: &Document) -> Vec<FieldId> {
+    shown_user_columns(doc, &defaults::bom::CABLE_COLUMN_USER)
+}
+
+fn shown_user_columns(doc: &Document, key: &'static ecad_model::registry::Entry) -> Vec<FieldId> {
+    let ticked = user_column_words(&ecad_model::registry::resolve(doc, key, Scope::project()).text()).unwrap_or_default();
+    ticked.into_iter().filter(|f| crate::required_fields::name_of(doc, *f).is_some()).collect()
+}
+
+/// The user fields `text` names: `none`, or their words (`device.user_1`) separated by commas, each once; `None` when a
+/// word is no user field's.
+pub(crate) fn user_column_words(text: &str) -> Option<Vec<FieldId>> {
+    if text.trim().eq_ignore_ascii_case("none") {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::new();
+    for w in text.split(',').map(str::trim) {
+        let f = FieldId::parse(w).filter(|f| f.user_no().is_some() && !out.contains(f))?;
+        out.push(f);
+    }
+    Some(out)
 }
 
 /// The rating columns `text` names: `none`, or rating field words of any group separated by

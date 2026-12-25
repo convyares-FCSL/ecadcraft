@@ -105,6 +105,8 @@ pub struct CadApp {
     framework_host: Arc<craft_host::Host>,
     /// Clipboard commands the interface library caught for the page.
     fired_edits: Vec<&'static str>,
+    /// The text of the paste it caught.
+    fired_paste: Option<String>,
     shown_language: Option<&'static str>,
     shown_animations: Option<bool>,
 }
@@ -130,6 +132,7 @@ impl CadApp {
             gpu_faults: Arc::default(),
             framework_host: framework::host(),
             fired_edits: Vec::new(),
+            fired_paste: None,
             shown_language: None,
             shown_animations: None,
         }

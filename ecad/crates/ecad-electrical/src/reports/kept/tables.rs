@@ -50,6 +50,27 @@ impl ReportModels {
         all.into_iter().collect::<Vec<_>>().join(", ")
     }
 
+    /// What the devices, items, enclosures and cables BOM row `r` counts say in the user field `f` names, whichever type
+    /// of object has a field of that name: each value once, `Row 1, Row 3`.
+    pub(super) fn user_of(&self, r: &BomRow, f: FieldId) -> String {
+        use ecad_model::objects::fields::Object;
+        let Some(name) = self.field_names.get(&f).map(|n| n.to_lowercase()) else { return String::new() };
+        let same = |f: &FieldId| self.field_names.get(f).is_some_and(|n| n.to_lowercase() == name);
+        let mut all: BTreeSet<&str> = BTreeSet::new();
+        let owners = r.entries.iter().filter_map(|(owner, _)| match owner {
+            Owner::Loose(id) => Some((Object::Item, self.item_user.get(id)?)),
+            Owner::Enclosure(e) => Some((Object::PanelPart, self.enclosure_user.get(e)?)),
+            Owner::Gland(k, _) => Some((Object::Cable, &self.cables.get(k)?.user)),
+            Owner::Device(_) | Owner::PanelItem(_) => None,
+        });
+        let devices = r.devices.iter().filter_map(|c| Some((Object::Device, &self.devices.get(c)?.user)));
+        let cables = r.cables.iter().filter_map(|k| Some((Object::Cable, &self.cables.get(k)?.user)));
+        for (object, values) in owners.chain(devices).chain(cables) {
+            all.extend(values.iter().filter(|(n, _)| n.field(object).as_ref().is_some_and(same)).map(|(_, v)| v.as_str()));
+        }
+        all.into_iter().collect::<Vec<_>>().join(", ")
+    }
+
     /// Who a row's `?` hover names: the first tag, `Line 2 of -K03` for a nested line, or the item.
     pub(super) fn row_who(&self, r: &BomRow) -> String {
         if let (Some(n), Some(c)) = (r.line, r.devices.first()) {
@@ -90,10 +111,11 @@ impl ReportModels {
 
     /// The columns of the cable report, in order: the nine every report has, then `Manufacturer` and `Length`
     /// when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
-    /// when any has them, and `Drawn` when one is not drawn.
+    /// when any has them, `Drawn` when one is not drawn, and the user fields ticked for it.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);
-        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows)).collect()
+        let ticked = |c: &CableColumn| c.user_field().is_none_or(|f| self.cable_user.contains(&f));
+        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && ticked(c)).collect()
     }
 
     /// The cables the report lists: with or without the cables not drawn yet.

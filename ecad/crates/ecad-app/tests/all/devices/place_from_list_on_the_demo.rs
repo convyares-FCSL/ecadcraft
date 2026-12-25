@@ -361,7 +361,7 @@ fn a_sub_part_on_no_page_is_listed_and_placed_from_its_row() {
 }
 
 /// A strip's undrawn terminals are placed from its row one after another, each as itself: a gap is filled before the end,
-/// with the type the strip still offers.
+/// and each has the type its place on the strip was given.
 #[test]
 fn a_strips_undrawn_terminals_are_placed_from_its_row() {
     let (_t, mut h, _) = demo("place-terminals");
@@ -389,7 +389,7 @@ fn a_strips_undrawn_terminals_are_placed_from_its_row() {
     h.state_mut().panel.devices.filter = tag.clone();
     h.run_steps(4);
     assert!(h.query_all_by_label_contains(&format!("Device {tag}")).count() > 0, "the strip's row is in sight");
-    for (what, y) in [("PE terminal 2", 120.0), ("Terminal 4", 140.0)] {
+    for (what, y) in [("Terminal 2", 120.0), ("PE terminal 4", 140.0)] {
         let steps = head(&mut h);
         button(&h, &format!("Place {tag}: {what}")).click();
         h.run_steps(4);

@@ -72,5 +72,6 @@ pub mod styles;
 pub mod symbols;
 pub mod terminal_strips;
 pub mod title_blocks;
+pub mod user_fields;
 pub mod views;
 pub mod wires;

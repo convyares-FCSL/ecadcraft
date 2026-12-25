@@ -411,8 +411,7 @@ which turns the drawing into a project symbol you can place again ([Library](lib
 
 - Tag texts and connection point labels are placed automatically; move a text with the text
   wheel's **Move text**. A tag text cannot be edited on its own: change the tag.
-- User fields and links between devices are set by command only (`userfield`, `linkdevices`,
-  `unlinkdevices`); no panel shows them yet.
+- Links between devices are set by command only (`linkdevices`, `unlinkdevices`); no panel shows them yet.
 - On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
 - A strip's undrawn terminals and a PLC slot's undrawn channels are not offered by the Devices list.

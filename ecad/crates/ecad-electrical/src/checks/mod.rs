@@ -131,6 +131,8 @@ pub enum Fix {
     /// Jumper bar `n` crossing the partition after position index `at`: **Split jumper bar at**
     /// (`jumper split_at`) or **Remove partition** (`accessory remove [partition]`).
     JumperBarAcrossPartition(DeviceId, u16, u16),
+    /// Place what the strip's rule asks for (`placebyrule`).
+    PlaceByRule(DeviceId),
     /// Jumper bar `n` names missing positions: **Drop missing positions** or **Delete jumper bar**.
     JumperBarOrphan(DeviceId, u16),
     /// **Move table…** starts `mirrormove` for the device.
@@ -362,6 +364,7 @@ impl Check {
             | Kind::SupplyShorted
             | Kind::Reversed
             | Kind::StripNotLinked
+            | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
             | Kind::ImageLost

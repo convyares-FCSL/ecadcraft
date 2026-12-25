@@ -628,6 +628,29 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // A user field of a device named by the project, and a value in one of each type's.
+    {
+        use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+        let doc = f.ledger.document();
+        let user = ecad_model::UserValues::from([(ecad_model::UserFieldNo::One, "3".parse().unwrap())]);
+        let name = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
+        let mut ops = vec![Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(name) }];
+        let before = doc.devices()[&f.c1].clone();
+        ops.push(Op::ModifyDevice { id: f.c1, before: before.clone(), after: ecad_model::Device { user: user.clone(), ..before } });
+        let (id, before) = doc.cables().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyCable { id, before: before.clone(), after: ecad_model::Cable { user: user.clone(), ..before } });
+        let (id, before) = doc.enclosures().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyEnclosure { id, before: before.clone(), after: ecad_model::Enclosure { user: user.clone(), ..before } });
+        let (id, before) = doc.loose_parts().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyLoosePart {
+            id,
+            before: before.clone(),
+            after: ecad_model::objects::loose_part::LoosePart { user: user.clone(), ..before },
+        });
+        let before = doc.pages()[&f.page].clone();
+        ops.push(Op::ModifyPage { id: f.page, before: before.clone(), after: ecad_model::Page { user, ..before } });
+        f.commit("User fields", ops);
+    }
     // A check off in the standard and on in the project, and two rows ignored: one about a device, one a count.
     {
         use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
@@ -1410,6 +1433,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
             ..Default::default()
         }),
+        user: Default::default(),
     };
     let mut enclosure_entry = enclosure.clone();
     if let Some(h) = enclosure_entry.heat.as_mut() {
@@ -1537,15 +1561,15 @@ pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
 }
 
 /// A terminal strip with each kind of typed data set: on its rail seven blocks (one of each function, one marked with its
-/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate that
-/// closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
+/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate the
+/// rule placed that closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
 /// type's offer and part, and both sizes.
 pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     use ecad_model::StripItemId;
     use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
     use ecad_model::objects::devices::{
-        BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip,
-        TerminalTypeRef, TypeCount, TypePart,
+        Accessory, BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering,
+        TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
     };
     let t = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
         library: ecad_model::naming::id::LibraryId(0x11),
@@ -1572,7 +1596,8 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
             s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
         }
     }
-    s.items.push(StripItem::accessory(StripItemId(0x102), GapItem::EndPlate, true));
+    let by_rule = Accessory { item: GapItem::EndPlate, closes: true, by_rule: true };
+    s.items.push(StripItem { id: StripItemId(0x102), kind: StripItemKind::Accessory(by_rule) });
     let bar = |blocks: std::ops::RangeInclusive<u128>, level: u8, clamp: u8| {
         JumperBar::of(blocks.map(|n| BarEnd { item: StripItemId(n), level, clamp }).collect())
     };

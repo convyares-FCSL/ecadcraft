@@ -286,6 +286,8 @@ pub enum App {
     DeviceRow,
     /// Lists ▸ Terminal plan.
     TerminalStripRow,
+    /// Swap which clamps the wires of the terminal clicked land on.
+    SwapTerminal,
     /// Lists ▸ Reports (the cable report).
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
@@ -655,8 +657,29 @@ pub const ACTIONS: &[Action] = &[
         2,
         &["jumper bar", "jumper", "terminal"],
     ),
-    coming_tool("terminal_block.swap", "Swap top and bottom", Icon::Mirror, ToolGroup::TerminalBlock, 3),
-    coming_tool("terminal_block.reorder", "Reorder the strip…", Icon::Move, ToolGroup::TerminalBlock, 4),
+    Action {
+        params: Params::App(App::SwapTerminal),
+        ..tool(
+            "terminal_block.swap",
+            "stripposition",
+            "Swap top and bottom",
+            Icon::Mirror,
+            ToolGroup::TerminalBlock,
+            3,
+            &["swap", "turn over", "terminal", "clamp"],
+        )
+    },
+    // The Terminals table, where a row is dragged to its place.
+    group_app(
+        "terminal_block.reorder",
+        "",
+        App::TerminalStripRow,
+        "Reorder the strip…",
+        Icon::Move,
+        Some((ToolGroup::TerminalBlock, 4)),
+        &["reorder", "strip", "drag"],
+        ok,
+    ),
     group_app(
         "terminal_block.renumber",
         "renumber",
@@ -1250,8 +1273,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
-    // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
-    ("userfield", "None yet: commands and agents set user fields"),
+    // No panel shows device links yet; until the device inspector does, commands and MCP only.
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
@@ -1363,11 +1385,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("importlist", "File ▸ Import a list…, Devices ▸ Devices: Import and Project ▸ PLC ▸ Import I/O list"),
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
+    ("strippaste", "Terminals ▸ Strips: Ctrl+V in the table, and the ribbon's Paste"),
+    ("placebyrule", "Terminals ▸ Strips: the ribbon's Place by rule, and the Checks row's Place them"),
+    ("todevice", "Terminals ▸ Strips: the ribbon's Promote on a fuse terminal, and its menu's Make it a device"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
-    (
-        "stripposition",
-        "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down; a terminal's menu: Start a new sheet of the plan here",
-    ),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),

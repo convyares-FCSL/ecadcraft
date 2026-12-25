@@ -3,7 +3,7 @@
 //! | Source | Keys | Value |
 //! | --- | --- | --- |
 //! | `project` | `title`, `customer`, `drawing_number`, `status`, `company`, any key | The project property |
-//! | `page` | `title`, `number`, `next`, `total`, `function`, `location` | As in the frame |
+//! | `page` | `title`, `number`, `next`, `total`, `function`, `location`, `user_1` to `user_5` | As in the frame; a user field while it has a name |
 //! | `revision` | `rev` (with the pending marker), `date`, `description`, `drawn`, `checked`, `approved`, any revision column field | The newest issued revision |
 //! | `print` | `sheet` | The page's sheet |
 //!
@@ -66,6 +66,25 @@ pub fn read(doc: &Document, layout: &TitleBlockLayout) -> (BTreeMap<String, Stri
     (project, revision)
 }
 
+/// The user fields of `page` that `layout`'s fields read and that have a name, each empty when blank.
+pub fn user(doc: &Document, page: ecad_model::PageId, layout: &TitleBlockLayout) -> BTreeMap<ecad_model::UserFieldNo, String> {
+    let read: BTreeSet<_> = layout.bindings().filter_map(user_no).collect();
+    if read.is_empty() {
+        return BTreeMap::new();
+    }
+    let named = crate::user_fields::named(doc, ecad_model::objects::fields::Object::Page).into_iter().map(|(n, _)| n);
+    let values = doc.pages().get(&page).map(|p| &p.user);
+    named.filter(|n| read.contains(n)).map(|n| (n, values.map(|v| crate::user_fields::text(v, n)).unwrap_or_default())).collect()
+}
+
+/// The page's user field `b` shows.
+pub fn user_no(b: &Binding) -> Option<ecad_model::UserFieldNo> {
+    match b {
+        Binding::Page(f) => f.user_no(),
+        Binding::Project(_) | Binding::Revision(_) | Binding::Print(_) => None,
+    }
+}
+
 /// The value `b` shows on the page `input` describes.
 pub fn value(input: &FrameInput, b: &Binding) -> String {
     match b {
@@ -77,6 +96,9 @@ pub fn value(input: &FrameInput, b: &Binding) -> String {
             PageField::Total => input.total.clone(),
             PageField::Function => input.function.clone(),
             PageField::Location => input.location.clone(),
+            PageField::User1 | PageField::User2 | PageField::User3 | PageField::User4 | PageField::User5 => {
+                f.user_no().and_then(|n| input.user.get(&n)).cloned().unwrap_or_default()
+            }
         },
         Binding::Revision(RevisionColumn::Field(RevField::Rev)) => input.rev.clone(),
         Binding::Revision(c) => input.newest.get(c.word()).cloned().unwrap_or_default(),
@@ -115,6 +137,11 @@ pub fn name(b: &Binding) -> String {
             PageField::Total => "Total pages",
             PageField::Function => "Function",
             PageField::Location => "Location",
+            PageField::User1 => "User field 1",
+            PageField::User2 => "User field 2",
+            PageField::User3 => "User field 3",
+            PageField::User4 => "User field 4",
+            PageField::User5 => "User field 5",
         },
         Binding::Revision(RevisionColumn::Field(f)) => match f {
             RevField::Rev => "Revision",
