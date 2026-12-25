@@ -6,7 +6,10 @@
 //!   back when the wire is taken off.
 //! - A terminal shows one point on several sides; the mark is on all of them and one cross is drawn.
 
-use ecad_model::{ConnectionPoint, ConnectionPointId, Document, Form, Op, PageId, Pt, Subject};
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::connectivity::derive::connection_point_positions;
+use ecad_model::{ConnectionPoint, ConnectionPointId, Document, Form, Op, PageId, Pt, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -100,21 +103,28 @@ const HALF: f64 = 1.0;
 
 /// The crosses on `page`: one on each connection point marked not used that nothing is on, derived on every draw.
 pub fn crosses_on_page(doc: &Document, page: PageId) -> Vec<Part> {
+    let marks = |r: &ecad_model::Representation| match r.subject {
+        Subject::Device(c) => matches!(r.form, Form::Symbol | Form::Drawn) && doc.connection_points_of(c).any(|(_, x)| x.not_used),
+        _ => false,
+    };
+    let reps: BTreeSet<RepresentationId> = doc.representations_on(page).filter(|(_, r)| marks(r)).map(|(id, _)| id).collect();
+    if reps.is_empty() {
+        return Vec::new();
+    }
     let mut out = Vec::new();
-    for (rep, r) in doc.representations_on(page).filter(|(_, r)| matches!(r.form, Form::Symbol | Form::Drawn)) {
-        let Subject::Device(c) = r.subject else { continue };
-        if !doc.connection_points_of(c).any(|(_, x)| x.not_used) {
+    // Each symbol's points are counted from its first index, so a point's lines keep theirs whatever else is marked.
+    let mut next: BTreeMap<RepresentationId, u32> = BTreeMap::new();
+    for (t, rep, at) in connection_point_positions(doc, page).into_iter().filter(|(_, rep, _)| reps.contains(rep)) {
+        let index = next.entry(rep).or_insert(CROSS_INDEX);
+        let first = *index;
+        *index += 2;
+        if !doc.connection_points().get(&t).is_some_and(|x| x.not_used) || !stands_open(doc, t) {
             continue;
         }
-        let marked = |t: &ConnectionPointId| doc.connection_points().get(t).is_some_and(|x| x.not_used) && stands_open(doc, *t);
-        for (index, (_, at)) in
-            (CROSS_INDEX..).step_by(2).zip(crate::devices::merge::shown_connection_points(doc, c, r)).filter(|(_, (t, _))| marked(t))
-        {
-            for (index, up) in [(index, HALF), (index + 1, -HALF)] {
-                let (a, b) = (Pt { x: at.x - HALF, y: at.y - up }, Pt { x: at.x + HALF, y: at.y + up });
-                if a.is_finite() && b.is_finite() {
-                    out.push(Part { rep, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false });
-                }
+        for (index, up) in [(first, HALF), (first + 1, -HALF)] {
+            let (a, b) = (Pt { x: at.x - HALF, y: at.y - up }, Pt { x: at.x + HALF, y: at.y + up });
+            if a.is_finite() && b.is_finite() {
+                out.push(Part { rep, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false });
             }
         }
     }

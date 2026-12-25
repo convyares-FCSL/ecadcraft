@@ -10,9 +10,14 @@ fn open_points(h: &mut H) -> usize {
     ecad_engine::checks::all(&h.doc(), 1e-6).iter().filter(|c| c.kind == Kind::Unconnected).count()
 }
 
+/// The crosses on the page, each of its lines drawn.
 fn crosses(h: &mut H) -> usize {
     let page = h.first_page();
-    crosses_on_page(&h.doc(), page).len() / 2
+    let parts = crosses_on_page(&h.doc(), page);
+    let drawn = h.p(|p| parts.iter().filter_map(|x| p.pages[&page].map.reference(x.rep, x.index)).collect::<Vec<_>>());
+    let shown = drawn.iter().filter(|x| h.s.doc().unwrap().entity(**x).is_some()).count();
+    assert_eq!(shown, parts.len(), "each line of a cross is on the page");
+    parts.len() / 2
 }
 
 fn point(h: &mut H, tag: &str, label: &str) -> ConnectionPointId {
@@ -29,6 +34,13 @@ fn a_point_marked_not_used_is_not_listed_and_has_a_cross_while_nothing_is_on_it(
     let open = open_points(&mut h);
     assert!(open >= 4);
     let v = h.run("pointnotused", json!({"device": "-K01", "point": "A2"})).unwrap();
+    // The cross is on the point where the symbol stands on the page.
+    let (page, a2) = (h.first_page(), point(&mut h, "-K01", "A2"));
+    let at = ecad_model::connectivity::derive::connection_point_position(&h.doc(), page, a2).unwrap();
+    for part in crosses_on_page(&h.doc(), page) {
+        let ecad_electrical::references::devices::table::Shape::Line(a, b) = part.shape else { panic!("a line") };
+        assert!(at.dist(ecad_model::Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)) < 1e-9, "{a:?} {b:?} about {at:?}");
+    }
     assert_eq!((&v["point"], &v["not_used"]), (&json!("-K01:A2"), &json!(true)));
     assert_eq!((open_points(&mut h), crosses(&mut h)), (open - 1, 1));
     // A wire there is a wire as any other, and the mark is back when it goes.
