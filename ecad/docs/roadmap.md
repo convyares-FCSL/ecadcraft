@@ -262,7 +262,6 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-16 ✓ | A strip's tag printed clear of the wires, left of its first terminal | Built | Use |
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
-| TER-40 | Every terminal type's part in one list on the strip, so its main part can be a strip bought ready made | The strip's main part means the feed-through terminal's part | Review |
 | TER-41 W | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
 | TER-22 W | The stored and command names say jumper bar and bridge as the screens do: the command `jumperbar`, the strip part `jumper_bar`, the check `strip-not-joined`, `stripplan`'s `bridge` | Built | Review |
 | TER-23 W | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
@@ -823,7 +822,8 @@ SolidCraft, through the panel exchange file.
 
 Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
-files before the first public release.
+files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
+and pack); a PLC channel that stores which device it is for (its wires say it).
 
 ## Released
 
