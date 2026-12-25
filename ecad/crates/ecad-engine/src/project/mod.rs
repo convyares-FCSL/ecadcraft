@@ -578,6 +578,9 @@ pub(crate) fn project_page_kept(
             let h = prev.fan(*k, index).unwrap_or_else(|| d.new_handle());
             ents.push(part_entity(&draw, part, h));
             map.insert_part(*k, index, h, f.is_fan(), part.core, part.reference);
+            if part.role == ecad_electrical::cables::layout::Role::LengthBeside {
+                map.insert_length(*k, h);
+            }
         }
     }
     // Device tags and terminal labels: derived on every draw, never stored, in the

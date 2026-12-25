@@ -897,7 +897,7 @@ fn clear_of_cores(slash: &ShownSlash, labels: &[Part], block: (f64, f64, f64), u
 
 /// A cable drawn as text shows its length (`LEN = 1m`, from its typed length) once a page, beside the line of its first
 /// core drawn there: on the other side of the wire from the core line, at the middle of its longest segment, reading the
-/// same way. None while it has no length of its own, while the project's Cable length is hidden, or while the cable's
+/// same way, or at the place a person gave it on any of its cores ([`ecad_model::Route::length_at`]). None while it has no length of its own, while the project's Cable length is hidden, or while the cable's
 /// own length text is hidden (`showtext` kind `cable_length` at the cable).
 fn length_beside(
     doc: &Document, cable: CableId, members: &[Member], measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
@@ -909,8 +909,7 @@ fn length_beside(
         return None;
     }
     let m = crate::cables::read(doc, cable, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of)?;
-    let first = members.first()?;
-    let (a, b) = crate::wires::labels::longest_segment(&first.path)?;
+    let (on, a, b, mid) = length_line(doc, members)?;
     let theta = crate::wires::labels::reading_angle(a, b);
     let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
     let value = format!("LEN = {}m", crate::cables::marks::metres(m));
@@ -918,9 +917,43 @@ fn length_beside(
     let w = measure(&value) * h;
     // The core line sits above the wire (its gap); this text's baseline is a gap and a text height below it.
     let off = -(crate::wires::gap(h) + h);
-    let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
     let at = Pt::new(mid.x - d.x * w / 2.0 + n.x * off, mid.y - d.y * w / 2.0 + n.y * off);
-    Some(Part::new(Role::LengthBeside, Shape::Text { at, rotation: theta, value }, Weight::Text).of_core(first.position))
+    Some(Part::new(Role::LengthBeside, Shape::Text { at, rotation: theta, value }, Weight::Text).of_core(on.position))
+}
+
+/// The core line a cable's length stands beside, the segment of it and the point there: where a person placed it, else
+/// the middle of the longest segment of the first core.
+fn length_line<'m>(doc: &Document, members: &'m [Member]) -> Option<(&'m Member, Pt, Pt, Pt)> {
+    let placed = members.iter().find_map(|m| {
+        let route = doc.routes().get(&m.route?)?;
+        route.point_at(route.length_at?).map(|(a, b, p)| (m, a, b, p))
+    });
+    placed.or_else(|| {
+        let first = members.first()?;
+        let (a, b) = crate::wires::labels::longest_segment(&first.path)?;
+        Some((first, a, b, Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)))
+    })
+}
+
+/// Where the length of `cable`, drawn as text, stands along its core lines on `page`, and those lines. None while it
+/// shows no length there.
+pub fn length_place(doc: &Document, page: PageId, cable: CableId, look: &dyn ecad_model::look::Look) -> Option<(Pt, Vec<RouteId>)> {
+    let members = members_of(doc, &PageIndex::new(doc, page), cable);
+    length_beside(doc, cable, &members, &|_| 0.0, look)?;
+    let (_, _, _, at) = length_line(doc, &members)?;
+    Some((at, members.iter().filter_map(|m| m.route).collect()))
+}
+
+/// The cores of `cable` with a line on the page, in core order, each once.
+fn members_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId) -> Vec<Member> {
+    let mut seen = BTreeSet::new();
+    let cores = doc.cables().get(&cable).into_iter().flat_map(|c| &c.cores).filter(|m| seen.insert(key(m.position)));
+    cores
+        .filter_map(|m| {
+            let path = idx.route(m.position).and_then(path_of)?;
+            Some(Member { position: m.position, route: idx.route_id(m.position), core: m.label_str().map(str::to_string), path })
+        })
+        .collect()
 }
 
 /// `cable` on `page`: its fan when `fan` is asked for and can be drawn, else its traditional
@@ -946,17 +979,10 @@ fn cable_unfiltered(
     doc: &Document, idx: &PageIndex<'_>, cable: CableId, fan: bool, tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
 ) -> CableDrawing {
     let tol = if tol.is_finite() && tol >= 0.0 { tol } else { 0.0 };
-    let Some(c) = doc.cables().get(&cable) else { return CableDrawing::default() };
-    let mut seen = BTreeSet::new();
-    let mut members: Vec<Member> = Vec::new();
-    for m in &c.cores {
-        if !seen.insert(key(m.position)) {
-            continue;
-        }
-        if let Some(path) = idx.route(m.position).and_then(path_of) {
-            members.push(Member { position: m.position, route: idx.route_id(m.position), core: m.label_str().map(str::to_string), path });
-        }
+    if !doc.cables().contains_key(&cable) {
+        return CableDrawing::default();
     }
+    let members = members_of(doc, idx, cable);
     let markers = markers_of(doc, idx, cable, look);
     let sides = sides(&members);
     // Ends of each side and their centroids.
@@ -1202,21 +1228,7 @@ pub fn fan_ends(
     if drawing.state != FanState::Drawn {
         return Vec::new();
     }
-    let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
-    let mut seen = BTreeSet::new();
-    let members: Vec<Member> = c
-        .cores
-        .iter()
-        .filter(|m| seen.insert(key(m.position)))
-        .filter_map(|m| {
-            idx.route(m.position).and_then(path_of).map(|path| Member {
-                position: m.position,
-                route: idx.route_id(m.position),
-                core: m.label_str().map(str::to_string),
-                path,
-            })
-        })
-        .collect();
+    let members = members_of(doc, &idx, cable);
     let Some((reference, s)) = sides(&members) else { return Vec::new() };
     let ends: [Vec<Pt>; 2] = [s.iter().map(|x| x.0).collect(), s.iter().map(|x| x.1).collect()];
     let stopped: BTreeSet<usize> = drawing

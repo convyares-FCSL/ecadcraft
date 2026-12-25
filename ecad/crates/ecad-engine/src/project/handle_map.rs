@@ -60,6 +60,8 @@ pub struct HandleMap {
     fan_cables: BTreeSet<CableId>,
     /// The member and the reference end each computed part belongs to, where it has one.
     parts: HashMap<Handle, (Option<WireId>, Option<RepresentationId>)>,
+    /// The length text of each cable drawn as text.
+    lengths: HashMap<Handle, CableId>,
     /// Loose wire ends at a cable end that stops at a reference: no loose-end
     /// square is shown there.
     pub(super) quiet: Vec<Pt>,
@@ -151,6 +153,14 @@ impl HandleMap {
         if core.is_some() || reference.is_some() {
             self.parts.insert(h, (core, reference));
         }
+    }
+    /// `h` is the length text of `cable`, drawn as text.
+    pub fn insert_length(&mut self, cable: CableId, h: Handle) {
+        self.lengths.insert(h, cable);
+    }
+    /// The cable whose length `h` shows beside its core line.
+    pub fn length_of(&self, h: Handle) -> Option<CableId> {
+        self.lengths.get(&h).copied()
     }
     /// Loose wire ends that show no loose-end square.
     pub fn quiet_ends(&self) -> &[Pt] {

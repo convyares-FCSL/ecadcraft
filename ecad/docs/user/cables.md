@@ -121,7 +121,8 @@ no slash, or in traditional view. Each is a library symbol (**Twisted pair** and
 the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
 the wire list stay exactly as they were, and the cores still list under the cable.
 
-- **Draw one:** pick **Twisted pair** or **Cable screen** in the Symbol library (or Ctrl+K ▸ **Cable mark**), then click
+- **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
+  library, or Ctrl+K ▸ **Cable mark**), then click
   between the two cores. **Twist** and **Screen** at the prompt switch between them; the tool stays on until Enter.
 - **Which cores:** the two it sits on. Where the cable's cores are grouped in pairs (a type such as `2x2x0.5`), the pair
   of the nearest core; with no groups, the two nearest. The mark is laid onto them, sized to their spacing.
@@ -189,7 +190,10 @@ the project: it is saved, counts as a change and undoes.
 - **Length:** a cable with a Length of its own (a part's default length is not enough) shows `LEN = 1m` once a page,
   beside its first core's line on the other side of the wire, reading the same way; **Cable length at the slash**
   (`wiring.cable_length`) hides it for the project. One cable's length hides alone, leaving its core lines:
-  `showtext {"kind": "cable_length", "show": "no", "cable": "<cable id>"}` (`null` inherits again). It cannot yet be moved.
+  `showtext {"kind": "cable_length", "show": "no", "cable": "<cable id>"}` (`null` inherits again). Drag it along the
+  cable's cores, or use **Move text**: it goes beside the core nearest to where you drop it, and stays there when the
+  line is drawn again; **Reset** puts it back. Typed, on the open page:
+  `textplace {"kind":"cable_length","cable":"<id>","at":[x,y]}`, or `"reset":true`.
 - Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
   the project; a cable set apart from it keeps its own.
 - Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
@@ -198,7 +202,8 @@ the project: it is saved, counts as a change and undoes.
   **Draw cable with a slash** act on the selected cable, or on the cable of a selected core: a text cable has no
   slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
 - A core whose wire runs over several long legs prints its line on each leg at least `wire.cable_text.leg_min` long
-  (default 60 mm); a wire with no such leg prints it once, on its longest. `textplace {"representation":"<line>",
+  (default 60 mm); a wire with no such leg prints it once, on its longest. For one text on each line however long its
+  legs are, set **Shortest leg with its own cable text** (Settings, **Cables**) to 1000 mm. `textplace {"representation":"<line>",
   "kind":"wire_label","leg":2,"at":[x,y]}` moves the text of leg 2 (legs count from 0, the first segment) to the nearest
   point of that leg; `"reset":true` with `leg` puts that one back, without `leg` all of them. A dragged text keeps its
   leg. The places are stored on the line (`label_at`, a list of millimetres along it).
