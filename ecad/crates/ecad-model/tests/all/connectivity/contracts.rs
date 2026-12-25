@@ -98,6 +98,7 @@ impl P {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             });
@@ -119,6 +120,7 @@ impl P {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);
@@ -246,6 +248,7 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
                 at: ecad_model::Pt::new(0.0, 0.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
@@ -289,6 +292,7 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
                 at: ecad_model::Pt::new(0.0, 0.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],

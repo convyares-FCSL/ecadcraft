@@ -80,7 +80,7 @@ impl Choice {
     }
 }
 
-/// Open rows by severity: (errors, warnings, info).
+/// Open rows by severity: (errors, warnings, notes).
 pub(crate) fn tally<'r>(rows: impl Iterator<Item = &'r Check>) -> [usize; 3] {
     let mut out = [0; 3];
     for c in rows {

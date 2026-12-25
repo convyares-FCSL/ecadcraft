@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_model::objects::parts::{Accessory, Half, PartLine, PartRef, SubName};
+use ecad_model::objects::parts::{Accessory, Half, PartLine, SubName};
 use ecad_model::{DeviceId, Document, ObjectRef, Op, Properties};
 
 use crate::error::CmdError;
@@ -35,17 +35,18 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
             }
         };
         let l = &a.line;
-        put(Field::PartNumber, l.part_number().map(str::to_string));
-        put(Field::Maker, l.maker().map(str::to_string));
+        put(Field::ManufacturerPartNo, l.manufacturer_part_no().map(str::to_string));
+        put(Field::Manufacturer, l.manufacturer().map(str::to_string));
         put(Field::Supplier, l.supplier().map(str::to_string));
-        put(Field::ArticleNumber, l.order_code().map(str::to_string));
+        put(Field::SupplierPartNo, l.supplier_part_no().map(str::to_string));
         put(Field::Description, l.description.as_ref().map(ToString::to_string));
         put(Field::Type, a.part_type.as_ref().map(ToString::to_string));
-        put(Field::Pack, (!l.packs.is_empty()).then(|| l.packs.to_string()));
-        put(Field::Qty, l.quantity.map(|q| q.to_string()));
+        put(Field::PackSize, (!l.pack_size.is_empty()).then(|| l.pack_size.to_string()));
+        put(Field::Qty, l.qty.map(|q| q.to_string()));
         put(Field::Unit, l.unit.map(|u| ecad_model::Word::word(u).to_string()));
         put(Field::OnBom, l.on_bom.map(|t| ecad_model::Word::word(t).to_string()));
         put(Field::StockLength, l.stock_length.map(|q| q.to_string()));
+        put(Field::Contacts, (!l.contacts.is_empty()).then(|| l.contacts.to_string()));
         put(Field::Kit, a.kit.as_ref().map(ToString::to_string));
         // The sub-items in their short form (`1, 5-6`).
         let subs: Vec<String> = a.applies_to.iter().map(ToString::to_string).collect();
@@ -67,23 +68,22 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
     let given = |n: u8, f: Field| props.contains_key(&part_key(n, f));
     ls.into_iter()
         .map(|l| {
-            let half_ref = |company: Option<&str>, number: Option<&str>| -> Result<Option<PartRef>, CmdError> {
-                let r = PartRef { company: text(company)?, part_number: text(number)? };
-                Ok((!r.is_blank()).then_some(r))
-            };
             let line = PartLine {
-                made_by: half_ref(l.maker.as_deref(), l.part_number.as_deref())?,
-                bought_from: half_ref(l.supplier.as_deref(), l.article_number.as_deref())?,
+                manufacturer: text(l.manufacturer.as_deref())?,
+                manufacturer_part_no: text(l.manufacturer_part_no.as_deref())?,
+                supplier: text(l.supplier.as_deref())?,
+                supplier_part_no: text(l.supplier_part_no.as_deref())?,
                 description: text(l.description.as_deref())?,
-                quantity: given(l.n, Field::Qty).then_some(ecad_model::objects::loose_part::Qty(l.qty.0)),
+                qty: given(l.n, Field::Qty).then_some(ecad_model::objects::loose_part::Qty(l.qty.0)),
                 unit: given(l.n, Field::Unit).then_some(if l.metres {
                     ecad_model::objects::loose_part::ItemUnit::Metres
                 } else {
-                    ecad_model::objects::loose_part::ItemUnit::Pcs
+                    ecad_model::objects::loose_part::ItemUnit::Each
                 }),
-                packs: l.packs,
+                pack_size: l.pack_size,
                 on_bom: l.on_bom,
                 stock_length: l.stock_length.map(|q| ecad_model::objects::loose_part::Qty(q.0)),
+                contacts: l.contacts,
             };
             let applies_to = l
                 .subs
@@ -146,7 +146,7 @@ pub(crate) fn keyed<'a>(doc: &'a Document, cs: Option<&[DeviceId]>) -> Keyed<'a>
 /// they are.
 ///
 /// # Errors
-/// A part line that does not read.
+/// A part line that does not read; more contacts together than a device has.
 pub(crate) fn fold(keyed: &Keyed<'_>, ops: Vec<Op>) -> Result<Vec<Op>, CmdError> {
     let real = keyed.doc;
     let mut work: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
@@ -187,6 +187,7 @@ pub(crate) fn fold(keyed: &Keyed<'_>, ops: Vec<Op>) -> Result<Vec<Op>, CmdError>
         let mut after = v;
         after.properties.retain(|k, _| !k.starts_with(PART_PREFIX));
         after.accessories = from_keys(&keys)?;
+        crate::references::devices::parse::parts_fit(&after, &crate::devices::tags::tag_words(real, c))?;
         if after != *d {
             first.push(Op::ModifyDevice { id: c, before: d.clone(), after });
         }

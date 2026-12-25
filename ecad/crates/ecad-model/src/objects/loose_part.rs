@@ -2,10 +2,12 @@
 //!
 //! # Semantics
 //! - A [`LoosePart`] is a part that belongs to no device and is not drawn: trunking, DIN rail,
-//!   cable ties, crimps. It has no tag, no symbol and no connection point. It is listed on the BOM
+//!   cable ties, crimps. It has no symbol and no connection point, and
+//!   a tag only when a person gives it one (`-WD1` on a trunking). It is listed on the BOM
 //!   with its quantity and unit, in its location and function.
 //! - Its identity is its id: every field may be blank while the design is built, the description too. A
 //!   missing description is a Checks row (`item-no-description`, on by default), never a refusal.
+//! - Its tag is a name to find it by, not its identity: two items may have one tag, and numbering never changes it.
 //! - A quantity ([`Qty`]) is kept in thousandths and written as a decimal text (`"3.6"`): more
 //!   than 0, at most 9 999, at most three decimals, read only in the form it is written in. A count of pieces is whole; a length in metres
 //!   need not be.
@@ -25,13 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Device;
 use crate::naming::id::{FunctionId, LocationId};
-
-/// The most characters a loose part's description has.
-pub const MAX_DESCRIPTION: usize = crate::objects::parts::MAX_PART_DESCRIPTION;
-
-/// A loose part's description, when given: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
-/// refused, never cut.
-pub type LooseDescription = crate::naming::text::Text<MAX_DESCRIPTION>;
+use crate::naming::tag::Tag;
+use crate::objects::parts::{PartDescription, PartLine};
 
 /// The largest quantity, in thousandths (9 999): keeps sums far from overflow.
 pub const MAX_QTY_MILLI: u64 = 9_999_000;
@@ -42,17 +39,10 @@ crate::word_enum! {
     pub enum ItemUnit {
         /// Pieces: a whole count.
         #[default]
-        Pcs,
+        Each,
         /// Metres: a length, with up to three decimals.
         #[strum(serialize = "m")]
         Metres,
-    }
-}
-
-impl ItemUnit {
-    /// Whether it counts pieces (the default, left out of records).
-    pub fn is_pcs(&self) -> bool {
-        *self == ItemUnit::Pcs
     }
 }
 
@@ -155,19 +145,21 @@ pub const MAX_PACK: u32 = 10_000;
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::loose_part::{LooseDescription, LoosePart, Qty};
-/// let p = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(2000));
-/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","part":{"quantity":"2","unit":"pcs"}}"#);
-/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","colour":"red"}"#).is_err());
+/// use ecad_model::objects::loose_part::{LoosePart, Qty};
+/// use ecad_model::objects::parts::PartDescription;
+/// let p = LoosePart::new(PartDescription::new("DIN rail").unwrap(), Qty(2000));
+/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"part":{"description":"DIN rail","qty":"2","unit":"each"}}"#);
+/// assert!(serde_json::from_str::<LoosePart>(r#"{"colour":"red"}"#).is_err());
+/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x"}"#).is_err(), "its description is its part's");
 /// assert!(serde_json::from_str::<LoosePart>("{}").is_ok(), "a blank item is stored");
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoosePart {
-    /// What it is, in words (`None`: not given yet, a Checks row).
+    /// Its tag (`-WD1`), when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<LooseDescription>,
-    /// What is bought and how many ([`crate::objects::parts::PartLine`]): maker and part number, supplier and order
+    pub tag: Option<Tag>,
+    /// What it is and what is bought ([`crate::objects::parts::PartLine`]): its description (blank: a Checks row), manufacturer and part number, supplier and order
     /// code, quantity, unit and pack.
     #[serde(default, skip_serializing_if = "crate::objects::parts::PartLine::is_blank")]
     pub part: crate::objects::parts::PartLine,
@@ -177,17 +169,26 @@ pub struct LoosePart {
     /// What it is for (an entry of the project's function list).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<FunctionId>,
+    /// Its values of a loose item's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub user: crate::objects::user::UserValues,
 }
 
 impl LoosePart {
     /// `qty` pieces of `description`, with no part, location or function.
-    pub fn new(description: LooseDescription, qty: Qty) -> LoosePart {
+    pub fn new(description: PartDescription, qty: Qty) -> LoosePart {
         LoosePart {
-            description: Some(description),
-            part: crate::objects::parts::PartLine { quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..Default::default() },
+            tag: None,
+            part: PartLine { description: Some(description), qty: Some(qty), unit: Some(ItemUnit::Each), ..PartLine::default() },
             location: None,
             function: None,
+            user: Default::default(),
         }
+    }
+
+    /// What it is, in words, when given.
+    pub fn description(&self) -> Option<&str> {
+        self.part.description.as_ref().map(|d| d.as_str())
     }
 
     /// How many, for sums (one when blank).
@@ -203,7 +204,8 @@ impl LoosePart {
     /// Why it is not well formed, if it is not: its part's quantity, unit or pack
     /// ([`crate::objects::parts::PartLine::problem`]).
     pub fn problem(&self) -> Option<String> {
-        self.part.problem()
+        let contacts = || (!self.part.contacts.is_empty()).then(|| crate::objects::parts::NO_CONTACTS.to_string());
+        self.part.problem().or_else(contacts)
     }
 }
 
@@ -213,15 +215,15 @@ pub struct BomLine {
     /// What it is, in words.
     pub description: Option<String>,
     /// Its part number.
-    pub part_number: Option<String>,
-    /// Its maker.
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer.
     pub manufacturer: Option<String>,
     /// The supplier's order number.
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Who it is ordered from.
     pub supplier: Option<String>,
     /// The sizes it is sold in.
-    pub packs: crate::objects::bom::PackSizes,
+    pub pack_size: crate::objects::bom::PackSizes,
     /// How many, in `unit`.
     pub qty: Qty,
     /// What `qty` counts.
@@ -242,8 +244,8 @@ pub struct BomLine {
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::loose_part::{Bom, LooseDescription, LoosePart, Qty};
-/// let p = LoosePart::new(LooseDescription::new("Cable ties").unwrap(), Qty(100_000));
+/// use ecad_model::objects::loose_part::{Bom, LoosePart, Qty};
+/// let p = LoosePart::new(ecad_model::objects::parts::PartDescription::new("Cable ties").unwrap(), Qty(100_000));
 /// let lines = p.bom_lines();
 /// assert_eq!((lines.len(), lines[0].qty), (1, Qty(100_000)));
 /// ```
@@ -260,12 +262,12 @@ impl Bom for LoosePart {
     fn bom_lines(&self) -> Vec<BomLine> {
         let own = |v: Option<&str>| v.map(str::to_string);
         vec![BomLine {
-            description: text(&self.description),
-            part_number: own(self.part.part_number()),
-            manufacturer: own(self.part.maker()),
-            article_number: own(self.part.order_code()),
+            description: own(self.description()),
+            manufacturer_part_no: own(self.part.manufacturer_part_no()),
+            manufacturer: own(self.part.manufacturer()),
+            supplier_part_no: own(self.part.supplier_part_no()),
             supplier: own(self.part.supplier()),
-            packs: self.part.packs.clone(),
+            pack_size: self.part.pack_size.clone(),
             qty: self.qty(),
             unit: self.unit(),
             on_bom: self.part.on_bom,
@@ -282,13 +284,13 @@ impl Bom for Device {
         let m = self.main.as_deref();
         vec![BomLine {
             description: m.and_then(|m| m.description.as_ref()).map(|t| t.as_str().to_string()).or_else(|| text(&self.description)),
-            part_number: own(self.part_number()),
+            manufacturer_part_no: own(self.manufacturer_part_no()),
             manufacturer: own(self.manufacturer()),
-            article_number: own(self.article_number()),
+            supplier_part_no: own(self.supplier_part_no()),
             supplier: own(self.supplier()),
-            packs: m.map(|m| m.packs.clone()).unwrap_or_default(),
+            pack_size: m.map(|m| m.pack_size.clone()).unwrap_or_default(),
             qty: m.map_or(Qty::ONE, |m| m.count()),
-            unit: m.map_or(ItemUnit::Pcs, |m| m.counted_in()),
+            unit: m.map_or(ItemUnit::Each, |m| m.counted_in()),
             on_bom: m.and_then(|m| m.on_bom),
             stock_length: m.and_then(|m| m.stock_length),
         }]

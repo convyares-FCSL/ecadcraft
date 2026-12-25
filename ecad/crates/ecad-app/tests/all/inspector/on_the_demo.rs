@@ -106,6 +106,29 @@ fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_sup
     }
 }
 
+/// The Symbol card is about what is selected: a power supply is named and has no contact table; a coil has both.
+#[test]
+fn the_symbol_card_names_a_power_supply_and_offers_it_no_contact_table() {
+    let (_tmp, mut h, _) = demo("dev33");
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [180, 100], "p2": [320, 200]})).unwrap();
+    h.run_steps(3);
+    let p = screen(&h, 250.0, 142.5);
+    click(&mut h, p);
+    h.run_steps(3);
+    let words = h.state().settings.inspector.device.as_ref().map(|d| d.symbol_words.clone()).unwrap_or_default();
+    assert!(words.to_lowercase().contains("power supply") && !words.contains("coil"), "{words}");
+    let doc = doc(&mut h);
+    let table = |tag: &str| {
+        let c = *doc.devices().iter().find(|(_, c)| c.tag.text().is_some_and(|t| *t == tag)).unwrap().0;
+        let r = doc.representations_of(ecad_model::Subject::Device(c)).next().unwrap().0;
+        let view =
+            ecad_electrical::properties::device_section(&doc, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([c]), Some(r));
+        view.rows.iter().any(|r| r.key == ecad_electrical::references::devices::parse::MIRROR_KEY)
+    };
+    assert!(!table("-G01"));
+    assert!(table("-K01"));
+}
+
 /// Publish and Lists ▸ Reports ▸ BOM on the demo: Columns ▸ Rating offers the rating fields a device has a value
 /// for (-G01's voltages, current and power), not every field of every kind (no trip curve: no breaker has one).
 #[test]

@@ -25,9 +25,9 @@ pub fn never_blank(field: FieldId) -> bool {
 }
 
 /// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
-/// `no-rating` rows list each device.
+/// `no-rating` rows list each device, and the user fields, which are never required.
 fn counted(field: FieldId) -> bool {
-    field != FieldId::DeviceRating
+    field != FieldId::DeviceRating && field.user_no().is_none()
 }
 
 /// The channel fields of a PLC card, worded per channel rather than per card.
@@ -42,20 +42,18 @@ fn add(counts: &mut Blank, f: FieldId, blank: bool) {
     }
 }
 
-/// A part line's blank fields among `fields` (maker, part number, supplier, order code, description,
+/// A part line's blank fields among `fields` (manufacturer, part number, supplier, supplier part number, description,
 /// quantity, unit, pack; `None` skips one).
 fn line(counts: &mut Blank, l: &PartLine, f: [Option<FieldId>; 8]) {
-    let made = l.made_by.as_ref();
-    let bought = l.bought_from.as_ref();
     let blanks = [
-        made.is_none_or(|r| r.company.is_none()),
-        made.is_none_or(|r| r.part_number.is_none()),
-        bought.is_none_or(|r| r.company.is_none()),
-        bought.is_none_or(|r| r.part_number.is_none()),
+        l.manufacturer.is_none(),
+        l.manufacturer_part_no.is_none(),
+        l.supplier.is_none(),
+        l.supplier_part_no.is_none(),
         l.description.is_none(),
-        l.quantity.is_none(),
+        l.qty.is_none(),
         l.unit.is_none(),
-        l.packs.is_empty(),
+        l.pack_size.is_empty(),
     ];
     for (field, blank) in f.into_iter().zip(blanks) {
         if let Some(field) = field {
@@ -72,12 +70,11 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
     add(&mut c, FieldId::DeviceFunction, row.function.key.is_none());
     add(&mut c, FieldId::DeviceRating, d.has_no_rating());
-    add(&mut c, FieldId::DeviceTypeText, d.type_text.is_none());
     add(&mut c, FieldId::DeviceDatasheet, d.datasheet.is_empty());
     use FieldId as F;
     let part = [
         Some(F::PartMaker),
-        Some(F::PartNumber),
+        Some(F::ManufacturerPartNo),
         Some(F::PartSupplier),
         Some(F::PartOrderCode),
         Some(F::PartDescription),
@@ -87,15 +84,15 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     ];
     match &d.main {
         Some(m) => line(&mut c, m, part),
-        // A device with no part: no maker and no part number (its other part fields are no line's).
+        // A device with no part: no manufacturer and no part number (its other part fields are no line's).
         None => {
             add(&mut c, F::PartMaker, true);
-            add(&mut c, F::PartNumber, true);
+            add(&mut c, F::ManufacturerPartNo, true);
         }
     }
     let acc = [
         Some(F::PartMaker),
-        Some(F::PartNumber),
+        Some(F::ManufacturerPartNo),
         Some(F::PartSupplier),
         Some(F::PartOrderCode),
         Some(F::AccessoryDescription),
@@ -107,6 +104,12 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
         line(&mut c, &a.line, acc);
     }
     if let Some(k) = d.device_type.as_connector() {
+        // A half with nothing to buy is not asked for the rest; its words and count have defaults.
+        for half in [&k.socket, &k.plug].into_iter().filter(|h| h.is_bought()) {
+            let own =
+                [Some(F::PartMaker), Some(F::ManufacturerPartNo), Some(F::PartSupplier), Some(F::PartOrderCode), None, None, None, Some(F::PartPack)];
+            line(&mut c, half, own);
+        }
         add(&mut c, F::ConnectorSize, k.pins.is_none());
         let own = |p: ecad_model::PartPlace| d.part_locations.contains_key(&p);
         let halves = own(ecad_model::PartPlace::Socket) && own(ecad_model::PartPlace::Plug);
@@ -119,7 +122,7 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
 pub(crate) fn of_item(i: &ecad_model::objects::loose_part::LoosePart) -> Blank {
     use FieldId as F;
     let mut c = Blank::new();
-    add(&mut c, F::ItemDescription, i.description.is_none());
+    add(&mut c, F::ItemTag, i.tag.is_none());
     add(&mut c, F::ItemLocation, i.location.is_none());
     add(&mut c, F::ItemFunction, i.function.is_none());
     line(
@@ -130,7 +133,7 @@ pub(crate) fn of_item(i: &ecad_model::objects::loose_part::LoosePart) -> Blank {
             Some(F::ItemNumber),
             Some(F::ItemSupplier),
             Some(F::ItemOrderCode),
-            None,
+            Some(F::ItemDescription),
             Some(F::ItemQuantity),
             Some(F::ItemUnit),
             Some(F::ItemPack),
@@ -206,36 +209,62 @@ pub(crate) fn of_cable_types(doc: &Document) -> Blank {
         let has = |key: &str| crate::styles::cable::type_text(doc, id, key).is_some();
         use crate::styles::cable as ct;
         for (f, key) in [
-            (F::TypeMaker, "maker"),
-            (F::TypeNumber, "part_number"),
+            (F::TypeMaker, "manufacturer"),
+            (F::TypeNumber, "manufacturer_part_no"),
             (F::TypeSupplier, "supplier"),
-            (F::TypeOrderCode, "article_number"),
+            (F::TypeOrderCode, "supplier_part_no"),
             (F::TypeDescription, "description"),
-            (F::TypeSize, "size"),
             (F::TypeCores, ct::TYPE_CORES),
             (F::TypeShield, ct::TYPE_SHIELD),
             (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
         ] {
             add(&mut c, f, !has(key));
         }
+        // Cores such as `4G1.5` say the size too.
+        let in_cores = || ct::type_text(doc, id, ct::TYPE_CORES).and_then(|t| crate::cables::cores::notation_size(&t)).is_some();
+        add(&mut c, F::TypeSize, !has("size") && !in_cores());
         add(&mut c, F::TypeColours, !has(ct::CORE_COLOURS) && !has(ct::CORE_SCHEME));
     }
     c
 }
 
-/// The blank fields of wire `w`, which shows `number`. A core the project does not number has no number to miss.
-pub(crate) fn of_wire(doc: &Document, draws: &crate::styles::wire::WireDraws, w: ecad_model::WireId, number: Option<&str>) -> Blank {
+/// What the wires of one net take from it: whether the project numbers cores, the potential it carries, and whether that
+/// potential has a name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OfNet {
+    cores: bool,
+    pub(crate) potential: Option<ecad_model::PotentialId>,
+    named: bool,
+}
+
+impl OfNet {
+    pub(crate) fn of(doc: &Document, net: &ecad_model::connectivity::NetData) -> OfNet {
+        use ecad_model::connectivity::wiring;
+        let p = wiring::net_potential(doc, net);
+        OfNet { cores: wiring::Numbering::of(doc).cores, potential: p.id, named: p.name.is_some() }
+    }
+}
+
+/// The blank fields of wire `w` of net `net`, which shows `number`. A core the project does not number has no number to
+/// miss. What the wire says itself (its type, size and colours) is taken from `own` when given: the blanks kept for it,
+/// right while neither the wire nor its net's potential changed.
+pub(crate) fn of_wire(
+    doc: &Document, draws: &crate::styles::wire::WireDraws, w: ecad_model::WireId, number: Option<&str>, net: OfNet, own: Option<&Blank>,
+) -> Blank {
     use FieldId as F;
-    use ecad_model::connectivity::wiring;
-    let mut c = Blank::new();
-    let draw = draws.draw(doc, w);
-    add(&mut c, F::WireNumber, number.is_none() && (wiring::Numbering::of(doc).cores || !wiring::is_core(doc, w)));
-    add(&mut c, F::WireType, draw.category.is_none());
-    add(&mut c, F::WireSize, draw.cross_section.is_none());
-    add(&mut c, F::WireColours, draw.colour.is_none());
-    let conn = doc.connectivity();
-    let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
-    add(&mut c, F::WirePotential, net.is_none_or(|n| wiring::net_potential(doc, n).name.is_none()));
+    let mut c = match own {
+        Some(kept) => kept.iter().filter(|(f, _)| !matches!(f, F::WireNumber | F::WirePotential)).map(|(f, n)| (*f, *n)).collect(),
+        None => {
+            let mut c = Blank::new();
+            let draw = draws.draw(doc, w);
+            add(&mut c, F::WireType, draw.category.is_none());
+            add(&mut c, F::WireSize, draw.cross_section.is_none());
+            add(&mut c, F::WireColours, draw.colour.is_none());
+            c
+        }
+    };
+    add(&mut c, F::WireNumber, number.is_none() && (net.cores || !ecad_model::connectivity::wiring::is_core(doc, w)));
+    add(&mut c, F::WirePotential, !net.named);
     c
 }
 
@@ -333,6 +362,11 @@ impl Blanks {
         if !blank.is_empty() {
             self.of.insert(key, blank);
         }
+    }
+
+    /// What the object kept under `key` leaves blank; empty when nothing.
+    pub(crate) fn kept(&self, key: Key) -> Blank {
+        self.of.get(&key).cloned().unwrap_or_default()
     }
 
     /// How many objects leave `field` blank.

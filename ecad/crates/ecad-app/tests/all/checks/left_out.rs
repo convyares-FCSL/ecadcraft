@@ -38,11 +38,11 @@ fn a_join_is_reported_between_the_potentials_that_are_checked() {
     let mut d = Drawn::new("left-out-join");
     let x = strip(&mut d, &["L1", "L3", "N"]);
     let before = d.rows(Kind::JoinsPotentials);
-    d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
     assert_eq!(d.rows(Kind::JoinsPotentials).len(), before.len() + 1);
     checked(&mut d, "L3", false);
     assert_eq!(d.rows(Kind::JoinsPotentials), before, "L1 to L3, and L3 is left out");
-    d.run("jumper", json!({"strip": x, "positions": "2-3"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "2-3"}));
     let rows = d.rows(Kind::JoinsPotentials);
     let new: Vec<&String> = rows.iter().filter(|r| !before.contains(r)).collect();
     assert_eq!(new.len(), 1, "{rows:?}");

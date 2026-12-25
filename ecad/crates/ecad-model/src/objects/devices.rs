@@ -18,6 +18,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::objects::parts::PartLine;
+
 crate::word_enum! {
     /// The group of a [`DeviceType`], without its data: for lists, filters and messages.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -42,6 +44,8 @@ crate::word_enum! {
 /// it by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldSource {
+    /// What the device is (what a sensor senses): its symbol gives it, a person changes it, and it is no rating.
+    Kind,
     /// The nameplate: shown by default.
     Plate,
     /// How the device is used in this design (a motor's starting, a lamp's flashing): shown by
@@ -141,7 +145,7 @@ impl DeviceGroup {
 
     /// The fields its rating line shows by default: the plate and design fields, in order.
     pub fn default_template(self) -> Vec<&'static str> {
-        self.rating_fields().iter().filter(|f| f.source != FieldSource::Datasheet).map(|f| f.word).collect()
+        self.rating_fields().iter().filter(|f| matches!(f.source, FieldSource::Plate | FieldSource::Design)).map(|f| f.word).collect()
     }
 
     /// Whether a symbol of the group draws its rating line beside it as a text of its own (a
@@ -208,7 +212,7 @@ pub enum DeviceType {
     /// K and S: relays, contactors, SSRs, timers, push buttons, selectors, switch-disconnectors.
     Switching(Switching),
     /// B: proximity, float, limit and interlock switches, temperature sensors.
-    Sensor(Sensor),
+    Sensor(Box<Sensor>),
     /// M: motors.
     Motor(Motor),
     /// E and MB: heaters, valves, solenoids and other consumers.
@@ -257,7 +261,7 @@ impl DeviceType {
             DeviceGroup::PowerSupply => DeviceType::PowerSupply(PowerSupply::default()),
             DeviceGroup::Protection => DeviceType::Protection(Protection::default()),
             DeviceGroup::Switching => DeviceType::Switching(Switching::default()),
-            DeviceGroup::Sensor => DeviceType::Sensor(Sensor::default()),
+            DeviceGroup::Sensor => DeviceType::Sensor(Box::default()),
             DeviceGroup::Motor => DeviceType::Motor(Motor::default()),
             DeviceGroup::Load => DeviceType::Load(Load::default()),
             DeviceGroup::Indicator => DeviceType::Indicator(Indicator::default()),
@@ -289,7 +293,7 @@ impl DeviceType {
     /// Its set rating fields as shown, each with its field word ([`DeviceGroup::rating_fields`]),
     /// in the order [`DeviceType::rating`] writes them.
     pub fn rating_parts(&self) -> Vec<(&'static str, String)> {
-        self.group().rating_fields().iter().filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
+        self.group().rating_fields().iter().filter(|f| f.source != FieldSource::Kind).filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
     }
 
     /// Its rating line by a template: the set fields named by `words`, in that order, joined by
@@ -312,7 +316,7 @@ impl DeviceType {
         match self {
             DeviceType::Protection(p) => DeviceType::Protection(p.unrated()),
             DeviceType::Switching(s) => DeviceType::Switching(s.unrated()),
-            DeviceType::Sensor(s) => DeviceType::Sensor(s.unrated()),
+            DeviceType::Sensor(s) => DeviceType::Sensor(Box::new(s.unrated())),
             DeviceType::Motor(m) => DeviceType::Motor(m.unrated()),
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
@@ -489,8 +493,9 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 pub use ip_code::IpCode;
 
 pub use terminal_strip::{
-    Accessory, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel,
-    StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+    Accessory, AccessoryName, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS,
+    PositionLabel, StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount,
+    TypePart,
 };
 
 /// A connector: its family, pins and the part of each half.
@@ -502,7 +507,7 @@ pub use terminal_strip::{
 ///   symbols'.
 /// - `pin_names` is a typed list of pin names in pin order (each 1 to [`MAX_PIN_NAME`]
 ///   characters, all different ignoring case, at most [`MAX_PINS`]); names not drawn yet are kept.
-/// - `socket` and `plug` are each half's own part (the BOM lists a half with a part number).
+/// - `socket` and `plug` are each half's own part, whole ([`PartLine`]): counted in pieces, so with no stock length.
 /// - `mating` is whether it has mating halves (a socket and a plug): set by its
 ///   starter (a half or pin) or the `connector` command, never worked out from its symbol. A
 ///   one-piece connector (a bulkhead, `rj45`) is Connector-typed with `mating` false.
@@ -515,10 +520,10 @@ pub struct Connector {
     pub pins: Option<PinCount>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pin_names: Vec<PinName>,
-    #[serde(default, skip_serializing_if = "HalfPart::is_empty")]
-    pub socket: HalfPart,
-    #[serde(default, skip_serializing_if = "HalfPart::is_empty")]
-    pub plug: HalfPart,
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub socket: PartLine,
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub plug: PartLine,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mating: bool,
     /// Its rated current per contact, from its datasheet.
@@ -542,12 +547,12 @@ impl Connector {
     }
 
     /// The part of half `plug` (`false`: the socket).
-    pub fn half(&self, plug: bool) -> &HalfPart {
+    pub fn half(&self, plug: bool) -> &PartLine {
         if plug { &self.plug } else { &self.socket }
     }
 
     /// The part of half `plug`, to change.
-    pub fn half_mut(&mut self, plug: bool) -> &mut HalfPart {
+    pub fn half_mut(&mut self, plug: bool) -> &mut PartLine {
         if plug { &mut self.plug } else { &mut self.socket }
     }
 
@@ -557,7 +562,7 @@ impl Connector {
     }
 
     /// The value `setprop`'s `key` names, as text: the pin count, the pin names joined by commas, or a
-    /// half's `description`, `maker` or `part_number`.
+    /// field of a half's part ([`PartLine::text`]).
     pub fn value(&self, key: &str) -> Option<String> {
         if key == "pins" {
             return self.pins.map(|n| n.get().to_string());
@@ -572,13 +577,7 @@ impl Connector {
                 "p" => &self.plug,
                 _ => return None,
             };
-            let t = match field {
-                "description" => h.description.as_ref().map(|t| t.as_str()),
-                "maker" => h.manufacturer.as_ref().map(|t| t.as_str()),
-                "part_number" => h.part_number.as_ref().map(|t| t.as_str()),
-                _ => None,
-            };
-            return t.map(str::to_string);
+            return h.text(field);
         }
         None
     }
@@ -600,6 +599,11 @@ impl Connector {
             || self.cross_section_max.is_some_and(|s| !within(s.0, CONNECTOR_MAX_MM2))
         {
             return Some("a rating value of a connector is out of range".to_string());
+        }
+        for (half, name) in [(&self.socket, "socket"), (&self.plug, "plug")] {
+            if let Some(why) = half.problem_in_pieces() {
+                return Some(format!("a connector's {name}: {why}"));
+            }
         }
         let mut seen = std::collections::BTreeSet::new();
         for n in &self.pin_names {
@@ -718,25 +722,6 @@ impl ConnectorFamily {
     }
 }
 
-/// One half's own part: what the BOM lists for it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct HalfPart {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<Description>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-}
-
-impl HalfPart {
-    /// Whether nothing is set.
-    pub fn is_empty(&self) -> bool {
-        *self == HalfPart::default()
-    }
-}
-
 pub use crate::objects::plc::{PlcModule, PlcRack};
 
 /// A device's rating note: text that does not read as its group's
@@ -751,38 +736,34 @@ pub const RATING_OF_PREFIX: &str = "rating.";
 /// A device's description.
 pub type Description = crate::naming::text::Text<256>;
 
-/// A part's number, maker, article number or type text.
+/// A part's number, manufacturer or supplier part number.
 pub type PartText = crate::naming::text::Text<64>;
 
 /// The `setprop` key of a device's description.
 pub const DESCRIPTION_KEY: &str = "description";
 /// The word of a device's main part number (read with [`crate::Device::get`]; set with `partset`).
-pub const PART_NUMBER_KEY: &str = "part_number";
-/// The `setprop` key of a device's maker (its `manufacturer` field).
-pub const MAKER_KEY: &str = "maker";
-/// The `setprop` key of a device's article number.
-pub const ARTICLE_KEY: &str = "article_number";
+pub const MANUFACTURER_PART_NO_KEY: &str = "manufacturer_part_no";
+/// The `setprop` key of a device's manufacturer (its `manufacturer` field).
+pub const MANUFACTURER_KEY: &str = "manufacturer";
+/// The `setprop` key of a device's supplier part number.
+pub const SUPPLIER_PART_NO_KEY: &str = "supplier_part_no";
 /// The `setprop` key of a device's supplier (who it is ordered from).
 pub const SUPPLIER_KEY: &str = "supplier";
-/// The `setprop` key of a device's type text (a strip's type notation reads it).
-pub(crate) const TYPE_KEY: &str = "type";
 
 /// One of a device's text fields ([`crate::Device`]), named by the `setprop` key that routes to it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TextField {
     Description,
-    TypeText,
 }
 
 impl TextField {
     /// Every text field, in the device's order.
-    pub const ALL: [TextField; 2] = [TextField::Description, TextField::TypeText];
+    pub const ALL: [TextField; 1] = [TextField::Description];
 
     /// The `setprop` key that names it.
     pub fn key(self) -> &'static str {
         match self {
             TextField::Description => DESCRIPTION_KEY,
-            TextField::TypeText => TYPE_KEY,
         }
     }
 
@@ -795,7 +776,6 @@ impl TextField {
     pub fn max_chars(self) -> usize {
         match self {
             TextField::Description => Description::MAX,
-            TextField::TypeText => PartText::MAX,
         }
     }
 
@@ -803,7 +783,6 @@ impl TextField {
     pub fn label(self) -> &'static str {
         match self {
             TextField::Description => "description",
-            TextField::TypeText => "type",
         }
     }
 }

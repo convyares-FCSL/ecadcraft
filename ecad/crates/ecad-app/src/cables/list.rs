@@ -10,10 +10,12 @@
 //! models were worked out again, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
+use crate::reports::report::{user_columns, user_field};
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::CableId;
+use ecad_model::objects::fields::Object;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -32,8 +34,8 @@ pub(crate) const CHECKS: ColumnId = ColumnId(8);
 
 /// The table's columns: the tag, type and length are typed in their cells (each one `cableedit`, as
 /// Properties sets them); the rest is read from the drawing and the plan.
-pub fn columns() -> Vec<Column> {
-    vec![
+pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+    let mut cols = vec![
         Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)),
         Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
         Column::read(CORES.0, en!("cables.editor.cores"), Width::Initial(110.0)),
@@ -42,8 +44,10 @@ pub fn columns() -> Vec<Column> {
         Column::read(TO.0, en!("cables.list.to"), Width::Initial(390.0)),
         Column::read(GLANDS.0, en!("cables.list.glands"), Width::Initial(120.0)),
         Column::read(USED.0, en!("cables.list.cores_used"), Width::Initial(110.0)),
-        Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder),
-    ]
+    ];
+    cols.extend(user_columns(Object::Cable, names, true));
+    cols.push(Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder));
+    cols
 }
 
 /// The cable report as a table source.
@@ -60,6 +64,8 @@ pub struct CablesSource {
     pub info: Vec<RowInfo>,
     /// Each row's cable type, by name (empty: none): the Type column shows and picks it.
     pub type_names: Vec<String>,
+    /// Each row's user fields.
+    pub user: Vec<ecad_model::UserValues>,
     /// What the rows are narrowed to (tag, type or an end holds it), the rows that match, the page of
     /// them shown and how many a page holds.
     pub find: String,
@@ -82,6 +88,7 @@ impl CablesSource {
                 || [CableColumn::Tag, CableColumn::Type, CableColumn::From, CableColumn::To]
                     .iter()
                     .any(|c| self.rows.text(*k, c.header()).to_lowercase().contains(&find))
+                || self.cols.iter().filter_map(|c| self.user.get(*k)?.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&find))
         };
         self.matches = self.rows.keys.iter().copied().filter(hit).collect();
         let per = self.per_page.max(1);
@@ -120,7 +127,7 @@ pub const EMPTY: &str = "No cables yet. The ribbon's Add cable builds one; a sla
 impl Default for CablesSource {
     fn default() -> Self {
         Self {
-            cols: columns(),
+            cols: columns(&Default::default()),
             rows: ReportRows::default(),
             ids: Vec::new(),
             rating: Default::default(),
@@ -132,6 +139,7 @@ impl Default for CablesSource {
             per_page: CABLES_PER_PAGE,
             shown: Vec::new(),
             type_names: Vec::new(),
+            user: Vec::new(),
         }
     }
 }
@@ -190,6 +198,7 @@ impl ReportColumns for CablesSource {
             },
             // The cable type, by name: the one thing the cable's cores, size and colours come from (typed, it picks
             // one of the project's cable types; no free text stands for a type).
+            _ if let Some(n) = user_field(col) => Cell::Input(self.user.get(k).map(|u| ecad_electrical::user_fields::text(u, n)).unwrap_or_default()),
             TYPE => Cell::Input(self.type_names.get(k).cloned().unwrap_or_default()),
             // The tag and length as typed (a value the report marks `?` is none yet).
             CABLE | LENGTH => {
@@ -252,7 +261,9 @@ pub const SIZE: ColumnId = ColumnId(6);
 pub(crate) const FIELD_WIRE: ColumnId = ColumnId(7);
 pub(crate) const UNUSED: ColumnId = ColumnId(8);
 /// The group a core belongs to: its pair or triple in a grouped offer (`4x2x0.25`).
-pub(crate) const GROUP: ColumnId = ColumnId(9);
+pub const GROUP: ColumnId = ColumnId(9);
+/// The Drain tick: the bare conductor touching the cable's screen.
+pub const DRAIN: ColumnId = ColumnId(10);
 /// The Spare tick: a plain toggle in the core table (the column's header names it), the
 /// shared `Cell::Toggle`; its accessible name.
 pub const NOT_USED_TOGGLE: &str = "Toggle";
@@ -271,6 +282,8 @@ pub struct CoresSource {
     /// Per row, the wire beyond the core at its From end and at its To end (a wire that is not the cable's).
     pub beyond: [Vec<String>; 2],
     pub unused: std::collections::BTreeSet<String>,
+    /// The cores ticked as the cable's drain.
+    pub drains: std::collections::BTreeSet<String>,
     /// Each row's state against the cable's offer.
     pub states: Vec<ecad_electrical::cables::cores::CoreState>,
     /// Whether the selected cable is drawn.
@@ -345,12 +358,13 @@ impl Default for CoresSource {
                 Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)),
                 Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(110.0)),
                 Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(90.0)),
-                Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(90.0)),
+                Column::set(GROUP.0, en!("cables.list.pair_or_group"), Width::Initial(110.0)),
                 Column::read(CABINET.0, en!("cables.editor.cabinet_end"), Width::Initial(280.0)),
                 Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(FIELD.0, en!("cables.editor.field_end"), Width::Initial(280.0)),
                 Column::read(FIELD_WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(STATUS.0, en!("cables.list.status"), Width::Initial(150.0)),
+                Column::read(DRAIN.0, en!("cables.list.drain"), Width::Initial(80.0)),
                 Column::read(UNUSED.0, en!("cables.list.spare"), Width::Remainder),
             ],
             rows: ReportRows::default(),
@@ -359,6 +373,7 @@ impl Default for CoresSource {
             per_core: std::collections::BTreeMap::new(),
             beyond: [Vec::new(), Vec::new()],
             unused: Default::default(),
+            drains: Default::default(),
             states: Vec::new(),
             drawn: true,
             page: 0,
@@ -386,7 +401,7 @@ impl ReportColumns for CoresSource {
         match (col, self.state(k)) {
             // The colour's bar, then its code.
             (COLOUR, _) => self.colour(k).map_or_else(dash, |c| Cell::Colour(crate::cables::view::bars(&c), c)),
-            (GROUP, _) => self.core(k).and_then(|c| c.1).map_or_else(dash, |g| Cell::Text(g.to_string())),
+            (GROUP, _) => self.core(k).and_then(|c| c.1).map_or_else(|| Cell::Input(String::new()), |g| Cell::Input(g.to_string())),
             (SIZE, _) => match self.core(k).map(|c| c.0.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| self.size.clone()) {
                 s if s.is_empty() => dash(),
                 s => Cell::Text(tr!("cables.list.size_mm", size = s)),
@@ -409,9 +424,11 @@ impl ReportColumns for CoresSource {
             (STATUS, Some(CoreState::Spare)) => Cell::Badge(tr!("cables.list.not_assigned").into(), Tone::Error),
             (STATUS, _) if self.is_open(k) => Cell::Badge(tr!("cables.list.open_end").into(), Tone::Error),
             (STATUS, Some(CoreState::Used)) => Cell::Badge(crate::text::label("connected").into(), Tone::Ok),
+            (STATUS, Some(CoreState::Drain)) => Cell::Badge(crate::text::label(CoreState::Drain.word()).to_string(), Tone::Ok),
             (STATUS, Some(state)) => Cell::Badge(crate::text::label(state.word()).to_string(), Tone::Warning),
             (STATUS, None) => Cell::Empty,
             (UNUSED, _) => Cell::Toggle(self.is_unused(k)),
+            (DRAIN, _) => Cell::Toggle(self.drains.contains(&self.rows.text(k, CoreColumn::Core.header()))),
             _ => Cell::Empty,
         }
     }
@@ -464,7 +481,7 @@ pub struct CablesView {
     /// The selected cable's editor, a cable to select once the list has it (after Add cable or Show
     /// cores), and the cables not drawn (each with its line).
     pub edit: crate::cables::editor::Editor,
-    pub pending_select: Option<CableId>,
+    pub pending_select: Vec<CableId>,
     pub undrawn: Vec<(CableId, String)>,
     /// The Details pane's tab, Cable (0) or Checks (1), and the
     /// selected cable's Checks rows with their place (`2/E3`), read with its copy.
@@ -501,7 +518,7 @@ impl Default for CablesView {
             details: false,
             colours_of: None,
             edit: Default::default(),
-            pending_select: None,
+            pending_select: Vec::new(),
             undrawn: Vec::new(),
             stack: crate::workspace::panels::Stack::new(3),
             detail_tab: 0,
@@ -520,7 +537,12 @@ impl CablesView {
             self.seen = Some(key);
             self.source.rows.take(o.cable_table());
             let rows = o.cables();
-            self.ids = rows.iter().map(|r| r.cable).collect();
+            let was = std::mem::replace(&mut self.ids, rows.iter().map(|r| r.cable).collect());
+            // The rows are in tag order, so a new tag moves them: the same cables stay picked.
+            if was != self.ids && !self.table.selection.is_empty() {
+                let now: std::collections::BTreeMap<_, _> = self.ids.iter().enumerate().map(|(k, c)| (*c, k)).collect();
+                self.table.selection.remap(|k| was.get(k).and_then(|c| now.get(c)).copied());
+            }
             self.source.ids = self.ids.clone();
             self.gos = rows.iter().map(|r| r.go).collect();
             self.source.info = rows
@@ -532,19 +554,19 @@ impl CablesView {
             self.undrawn.sort_by(|a, b| a.1.cmp(&b.1));
             self.copies += 1;
             self.source.refresh();
-            if let Some(k) = self.pending_select.and_then(|want| self.ids.iter().position(|c| *c == want)) {
+            let want: std::collections::BTreeSet<CableId> = self.pending_select.iter().copied().collect();
+            let found: Vec<usize> = self.ids.iter().enumerate().filter(|(_, c)| want.contains(c)).map(|(k, _)| k).collect();
+            if !found.is_empty() {
                 // A new cable is shown on its page.
                 self.source.find.clear();
                 self.source.refresh();
-                self.source.show_row(k);
+                found.iter().for_each(|k| self.source.show_row(*k));
             }
             self.table.update(&self.source, Changed::All);
-            if let Some(want) = self.pending_select
-                && let Some(k) = self.ids.iter().position(|c| *c == want)
-            {
-                self.pending_select = None;
-                self.table.selection.set([k]);
-                self.table.reveal(&[k]);
+            if !found.is_empty() {
+                self.pending_select.clear();
+                self.table.selection.set(found.iter().copied());
+                self.table.reveal(&found);
             }
             // The first cable is shown until one is picked.
             if self.table.selection.is_empty()
@@ -622,6 +644,13 @@ impl CablesView {
             self.source.type_names = names;
             self.table.update(&self.source, Changed::All);
         }
+        let user: Vec<ecad_model::UserValues> = self.ids.iter().map(|k| doc.cables().get(k).map(|c| c.user.clone()).unwrap_or_default()).collect();
+        let cols = columns(&ecad_electrical::required_fields::renamed(doc));
+        if user != self.source.user || cols != self.source.cols {
+            (self.source.user, self.source.cols) = (user, cols);
+            self.source.refresh();
+            self.table.update(&self.source, Changed::All);
+        }
         self.colours_of = want;
         let c = &mut self.cores;
         c.colours = selected.map(|k| cable::core_colours(doc, k)).unwrap_or_default();
@@ -654,6 +683,10 @@ impl CablesView {
                 // Spare is the stored core's purpose.
                 x.cores.iter().filter(|m| m.is_spare()).filter_map(|m| m.label_str().map(str::to_string)).collect()
             })
+            .unwrap_or_default();
+        c.drains = selected
+            .and_then(|k| doc.cables().get(&k))
+            .map(|x| x.cores.iter().filter(|m| m.is_drain()).filter_map(|m| m.label_str().map(str::to_string)).collect())
             .unwrap_or_default();
         let rows = c.rows.rows.len();
         c.beyond = [CoreColumn::From, CoreColumn::To]
@@ -759,15 +792,26 @@ impl CablesView {
         self.cores_focus.then(|| self.cores.rows.text(k, CoreColumn::Core.header()))
     }
 
-    /// The selected cable's core table. Returns a Spare tick asked for: the core's label and
-    /// whether it is now spare.
-    pub fn show_cores(&mut self, ui: &mut eframe::egui::Ui) -> Option<(String, bool)> {
-        let mut tick = None;
+    /// The selected cable's core table. Returns what was set on a core, as `setprop` takes it: its key (Spare, Drain or
+    /// its pair or group) and the value, none to clear it.
+    pub fn show_cores(&mut self, ui: &mut eframe::egui::Ui) -> Option<(String, Option<String>)> {
+        use ecad_electrical::styles::cable::{drain_key, group_key, unused_key};
+        let mut set = None;
+        let yes = |on: bool| on.then(|| ecad_model::naming::words::flag_word(true).to_string());
         for e in self.core_table.show(ui, &self.cores) {
             match e {
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                TableEvent::Button { key, col: UNUSED, .. } => {
-                    tick = Some((self.cores.rows.text(key, CoreColumn::Core.header()), !self.cores.is_unused(key)))
+                TableEvent::Button { key, col, .. } => {
+                    let core = self.cores.rows.text(key, CoreColumn::Core.header());
+                    set = match col {
+                        UNUSED => Some((unused_key(&core), yes(!self.cores.is_unused(key)))),
+                        DRAIN => Some((drain_key(&core), yes(!self.cores.drains.contains(&core)))),
+                        _ => None,
+                    }
+                }
+                TableEvent::Commit { key, col: GROUP, value } => {
+                    let core = self.cores.rows.text(key, CoreColumn::Core.header());
+                    set = Some((group_key(&core), Some(value.trim().to_string()).filter(|v| !v.is_empty())));
                 }
                 TableEvent::Selected(_) => {
                     self.cores_focus = true;
@@ -776,7 +820,7 @@ impl CablesView {
                 _ => {}
             }
         }
-        tick
+        set
     }
 }
 
@@ -810,6 +854,8 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     let cable = picked.and_then(|k| v.ids.get(k).copied());
     let mut tick = None;
     let mut typed: Option<(CableId, CableField, String)> = None;
+    // A user field typed in the table.
+    let mut own: Option<(CableId, ecad_model::UserFieldNo, String)> = None;
     for (at, panel) in v.stack.order.clone().into_iter().enumerate() {
         let below = v.stack.below(panel);
         let shown = Stack::frame().show(ui, |ui| {
@@ -865,6 +911,10 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
                                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                                 TableEvent::Commit { key, col, value } => {
+                                    if let (Some(n), Some(k)) = (user_field(col), v.ids.get(key).copied()) {
+                                        own = Some((k, n, value));
+                                        continue;
+                                    }
                                     let field = match col {
                                         CABLE => Some(CableField::Tag),
                                         TYPE => Some(CableField::CableType),
@@ -973,13 +1023,14 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
         }
     }
     v.stack.drag_line(ui);
-    // A core is open unless marked Spare; the tick is one `setprop`.
-    if let (Some((label, on)), Some(cable)) = (tick, cable) {
-        let key = ecad_electrical::styles::cable::unused_key(&label);
-        let value = if on { serde_json::json!("yes") } else { serde_json::Value::Null };
+    // A core is open unless marked Spare; each tick, and a core's group, is one `setprop`.
+    if let (Some((key, value)), Some(cable)) = (tick, cable) {
         let _ = t.run_value("setprop", serde_json::json!({"cable": cable.hex(), "key": key, "value": value}));
     }
     // A cell typed in the table: one `cableedit`, as Properties sets that field.
+    if let Some((k, n, value)) = own {
+        t.run_line(&crate::workspace::detail::FieldOn::Cable(k).line(ecad_electrical::user_fields::key(n), &value));
+    }
     if let Some((k, field, value)) = typed {
         let set = ecad_electrical::cables::commands::cables::CablenewParams::one(field, &value);
         t.cable_ask(k, crate::cables::editor::Ask::Edit(field, Box::new(set)));

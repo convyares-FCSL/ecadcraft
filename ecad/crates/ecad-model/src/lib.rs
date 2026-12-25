@@ -71,7 +71,7 @@ pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
     AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ImageId, ItemId,
     LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, RepresentationId,
-    RouteId, StandardId, StripItemId, TxId, UnderlayId, UserFieldId, WireId, hex_id,
+    RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox};
@@ -83,5 +83,5 @@ pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 pub use crate::objects::underlay::{DrawingMap, Underlay};
-pub use crate::objects::user::{DeviceLink, LinkKind, UserFieldDef, UserFieldKind, UserValue};
+pub use crate::objects::user::{DeviceLink, LinkKind, UserFieldNo, UserText, UserValues};
 pub use crate::objects::wire::{End, Wire};

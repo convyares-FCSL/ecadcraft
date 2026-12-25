@@ -225,6 +225,18 @@ impl ProjectHandle {
         self.lock(s)?.open_page(&mut Pages(s), page)
     }
 
+    /// [`ProjectHandle::open_page`] on sheet `sheet` (0-based, clamped to its sheets), for a window that follows the
+    /// reports: `openpage` with a sheet answers with their count, so it brings them up to date first.
+    ///
+    /// # Errors
+    /// As [`ProjectHandle::open_page`].
+    pub fn open_sheet(&self, s: &mut Session, page: PageId, sheet: usize) -> Result<u64, ProjectError> {
+        let mut p = self.lock(s)?;
+        let pg = &mut Pages(s);
+        p.set_sheet(pg, page, sheet, false);
+        p.open_page(pg, page)
+    }
+
     /// A JSON inspection snapshot (live when `at` is `None`).
     ///
     /// # Errors

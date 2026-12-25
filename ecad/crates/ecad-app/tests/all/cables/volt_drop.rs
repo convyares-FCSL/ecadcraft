@@ -11,6 +11,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::Deltas;
+use crate::common::ById;
 use crate::pages::project_panel::doc;
 use crate::wires::rating::{H, show};
 use crate::wires::volt_drop::{all_supplies, close, demo, device, draws, erase, rows, run, wire};
@@ -38,7 +39,7 @@ fn cable_over(h: &mut H, a: &str, b: &str, tag: &str, metres: &str) -> CableId {
     let v = run(h, "cableslash", json!({"from": [at.0 - x, at.1 - y], "to": [at.0 + x, at.1 + y], "tag": tag}));
     let k: CableId = serde_json::from_value(v["cable"].clone()).unwrap();
     assert_eq!(doc(h).cables()[&k].cores.iter().filter(|c| c.wire().is_some()).count(), 1, "one core drawn");
-    set(h, k, "type", "H07RN-F 3G1.5");
+    set(h, k, "cores", "3G1.5");
     set(h, k, "length", metres);
     k
 }
@@ -182,4 +183,56 @@ fn the_rating_section_says_what_a_cables_figure_rests_on() {
     run(&mut h, "setprop", json!({"device": q.hex(), "key": "rating", "value": null}));
     h.run_steps(6);
     assert!(h.query_by_label("Volt drop: \u{2014} load current not known").is_some(), "no figure from some of the loads");
+}
+
+/// A cable whose potentials give no supply: its voltage and system typed in its Rating section give the volt drop, and
+/// cleared there the potentials say it again. Each is one step of undo.
+#[test]
+fn a_cables_voltage_and_system_are_typed_in_its_rating_section() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let k = cable_over(&mut h, "Q02:2", "G01:L", "-W90", "20 m");
+    run(&mut h, "rating", json!({"cable": k.hex(), "load": "2"}));
+    assert_eq!(drop_of(&mut h, k), Err(vec!["supply".into()]));
+    show(&mut h, ListsView::Cables);
+    let row = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([row]);
+    h.run_steps(8);
+    let before = crate::canvas::mouse::head(&mut h);
+    let entry = "ecad.project.detail.rating.typed_voltage";
+    let enter = |h: &mut H, text: &str| {
+        h.get_by_id(entry).focus();
+        h.run_steps(1);
+        let modifiers = eframe::egui::Modifiers::COMMAND;
+        h.event(eframe::egui::Event::Key { key: eframe::egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers });
+        if text.is_empty() {
+            h.key_press(eframe::egui::Key::Delete);
+        } else {
+            h.get_by_id(entry).type_text(text);
+        }
+        h.run_steps(1);
+        h.key_press(eframe::egui::Key::Enter);
+        h.run_steps(6);
+    };
+    enter(&mut h, "230 V");
+    h.get_by_id("ecad.project.detail.rating.system").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_id("ecad.project.detail.rating.system").click();
+    h.run_steps(4);
+    h.get_by_label("Single-phase AC").click();
+    h.run_steps(6);
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 2, "one step each");
+    let v = drop_of(&mut h, k).unwrap();
+    assert_eq!((v["supply"].as_str(), v["supply_from"].as_str()), (Some("230 V 1~"), Some("set here")));
+    if let Some(out) = crate::pages::project_panel::shots() {
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("wires-rating-supply.png"));
+    }
+    enter(&mut h, "");
+    h.get_by_id("ecad.project.detail.rating.system").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_id("ecad.project.detail.rating.system").click();
+    h.run_steps(4);
+    h.get_by_label("From the potentials").click();
+    h.run_steps(6);
+    assert_eq!(drop_of(&mut h, k), Err(vec!["supply".into()]), "the potentials say it again");
 }

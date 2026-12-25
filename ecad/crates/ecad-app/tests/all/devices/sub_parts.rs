@@ -42,8 +42,8 @@ fn a_connector_of_the_demo_sensor_prints_with_its_device_everywhere() {
     // On the drawing: the plug's tag text is its half's, under its device's tag.
     assert!(texts_by(&d, x).iter().any(|t| t.starts_with("-B01 X01")), "{:?}", texts_by(&d, x));
     // In the BOM (once bought), right after its device.
-    run(&mut h, "partset", json!({"device": b.hex(), "made_by": {"part_number": "PROX-M12"}})).unwrap();
-    run(&mut h, "setprop", json!({"device": x.hex(), "key": "half.p.part_number", "value": "M12-PLUG-4"})).unwrap();
+    run(&mut h, "partset", json!({"device": b.hex(), "manufacturer_part_no": "PROX-M12"})).unwrap();
+    run(&mut h, "setprop", json!({"device": x.hex(), "key": "half.p.manufacturer_part_no", "value": "M12-PLUG-4"})).unwrap();
     let tags = bom_tags(&mut h);
     let at = |t: &str| tags.iter().position(|x| x.split(", ").any(|y| y.starts_with(t))).unwrap_or_else(|| panic!("{t} in {tags:?}"));
     assert!(at("-B01 X01") > at("-B01"), "{tags:?}");
@@ -117,12 +117,11 @@ fn a_sub_part_keeps_to_its_rules() {
     let r = run(&mut h, "connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [260, 195]})).unwrap();
     let y = r["device"].as_str().unwrap().to_string();
     says(refused(&mut h, "subpart", json!({"device": y, "of": "-B01", "name": "x01"})), "already has a sub-part x01: -B01 X01");
-    // Not its own device, not under a sub-part, no spaces.
+    // Not its own device, no spaces.
     says(refused(&mut h, "subpart", json!({"device": b.hex(), "of": "-B01", "name": "A"})), "itself");
-    says(refused(&mut h, "subpart", json!({"device": y, "of": x.hex(), "name": "A"})), "itself a sub-part");
     says(refused(&mut h, "subpart", json!({"device": y, "of": "-B01", "name": "X 2"})), "no spaces");
-    // A device with sub-parts is not one itself.
-    says(refused(&mut h, "subpart", json!({"device": b.hex(), "of": "-M01", "name": "B1"})), "sub-parts of its own");
+    // A device does not belong to its own sub-part.
+    says(refused(&mut h, "subpart", json!({"device": b.hex(), "of": x.hex(), "name": "B1"})), "-B01 X01 already belongs to -B01");
     // The inspector's keys: a second plug joins by Part of, named by its own tag, and is renamed there.
     run(&mut h, "setprop", json!({"device": y, "key": "part_of", "value": "-B01"})).unwrap();
     let d = doc(&mut h);
@@ -149,23 +148,20 @@ fn a_card_named_by_its_slot_prints_as_its_station_and_slot() {
     let r = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]})).unwrap();
     let card = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
     let rack_tag = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), rack).unwrap();
-    let own = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), card).unwrap();
-    assert!(!own.starts_with(&rack_tag), "by its own tag first: {own}");
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "slot"})).unwrap();
     let d = doc(&mut h);
     let slot = d.devices()[&card].device_type.clone();
     let ecad_model::DeviceType::PlcModule(m) = slot else { panic!("a card") };
-    let want = format!("{rack_tag} Slot{:02}", m.slot.expect("in a slot"));
+    let want = format!("{rack_tag}S{:02}", m.slot.expect("in a slot"));
     assert_eq!(ecad_electrical::devices::tags::tag_shown_of(&d, card), Some(want.clone()));
-    run(&mut h, "partset", json!({"device": card.hex(), "made_by": {"part_number": "DI-16"}})).unwrap();
+    run(&mut h, "partset", json!({"device": card.hex(), "manufacturer_part_no": "DI-16"})).unwrap();
     assert!(bom_tags(&mut h).iter().any(|t| t.contains(&want)), "listed so");
     // The station renamed: its card follows.
-    run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N01"})).unwrap();
-    assert!(bom_tags(&mut h).iter().any(|t| t.contains("-N01 Slot")), "the BOM follows the station's tag");
+    run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N07"})).unwrap();
+    assert!(bom_tags(&mut h).iter().any(|t| t.contains("-N07S")), "the BOM follows the station's tag");
 }
 
 /// With cards named by their slot, the Devices lists name a card as the drawing does, find it by that name, and follow
-/// what the name is made of: its slot, its rack's tag, and the project's words and separator.
+/// what the name is made of: its slot, its rack's tag, and the project's words.
 #[test]
 fn the_devices_lists_name_a_card_as_the_drawing_does() {
     let (_tmp, mut h, _) = demo("card-in-the-lists");
@@ -187,6 +183,7 @@ fn the_devices_lists_name_a_card_as_the_drawing_does() {
         assert_eq!(s.row(card).unwrap().entry.shown().as_ref(), Some(&drawn), "Draw's list: {step}");
         drawn
     };
+    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "own"})).unwrap();
     let own = listed(&mut h, "its own tag");
     run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "slot"})).unwrap();
     let by_slot = listed(&mut h, "named by its slot");
@@ -195,14 +192,12 @@ fn the_devices_lists_name_a_card_as_the_drawing_does() {
     assert_eq!(keys.iter().position(|c| *c == card), keys.iter().position(|c| *c == rack).map(|i| i + 1), "listed after its node");
     let filter = |h: &H, q: &str| ecad_electrical::devices::device_list::matches(&h.state().panel.devices.source.row(card).unwrap().entry, q);
     assert!(filter(&h, &by_slot) && filter(&h, &own), "found by the name shown and by its own tag");
-    run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N01"})).unwrap();
-    assert!(listed(&mut h, "its rack renamed").starts_with("-N01 "));
-    run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-N01", "slot": 5})).unwrap();
+    run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N07"})).unwrap();
+    assert!(listed(&mut h, "its rack renamed").starts_with("-N07"));
+    run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-N07", "slot": 5})).unwrap();
     assert!(listed(&mut h, "in another slot").contains("05"));
-    run(&mut h, "setdefault", json!({"key": "tags.sub.separator", "value": "/"})).unwrap();
-    assert!(listed(&mut h, "another separator").starts_with("-N01/"));
-    run(&mut h, "setdefault", json!({"key": "plc.card.slot_name", "value": "M{slot}"})).unwrap();
-    assert_eq!(listed(&mut h, "another word for the slot"), "-N01/M5");
+    run(&mut h, "setdefault", json!({"key": "plc.card.slot_name", "value": "/M{slot}"})).unwrap();
+    assert_eq!(listed(&mut h, "another word for the slot"), "-N07/M5");
     run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "own"})).unwrap();
     assert_eq!(listed(&mut h, "by its own tag again"), own);
 }

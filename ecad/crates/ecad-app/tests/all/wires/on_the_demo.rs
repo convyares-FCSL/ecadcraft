@@ -59,7 +59,7 @@ fn carries_l1(h: &mut H, wire: WireId) {
     let k = w.source.ids.iter().position(|c| *c == wire).expect("the Wires table lists it");
     assert_eq!(w.source.rows.text(k, "Potential"), "L1");
     let d = doc(h);
-    let label = ecad_model::connectivity::wiring::label_with(&d, wire, None, None).map(|l| l.text).unwrap_or_default();
+    let label = ecad_model::connectivity::wiring::label_with(&d, wire, None, None, true).map(|l| l.text).unwrap_or_default();
     assert!(label.contains("L1"), "the sheet label shows the potential: {label:?}");
 }
 
@@ -1266,4 +1266,39 @@ fn renumber_in_the_wires_table_takes_the_picked_rows() {
     h.run_steps(4);
     assert_eq!(numbers(&mut h), before, "one undo step");
     assert_eq!(picked_wires(&h), picked);
+}
+
+/// Ctrl+K **Wire number at another place**: the wire clicked shows its number there too, and keeps the one it has.
+#[test]
+fn a_wires_number_is_shown_at_another_place_by_a_click() {
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [310, 50], "p2": [420, 130]}));
+    for (tag, x, y) in [("K90", 325.0, 115.0), ("K91", 405.0, 60.0)] {
+        run(&mut h, "place", json!({"symbol": "coil", "at": [x, y], "tag": tag}));
+    }
+    let drawn = run(&mut h, "wire", json!({"points": [[325.0, 110.0], [325.0, 95.0], [405.0, 95.0], [405.0, 65.0]]}));
+    let wire: WireId = serde_json::from_value(drawn["wire"].clone()).unwrap();
+    run(&mut h, "wirenumber", json!({"wire": wire.hex(), "value": "907"}));
+    let shown = |h: &mut H| {
+        let d = doc(h);
+        let page = d.page_order()[0];
+        ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().filter(|l| l.conductor == wire).map(|l| l.at.x).collect::<Vec<_>>()
+    };
+    run(&mut h, "textplace", json!({"kind": "wire_label", "wire": wire.hex(), "at": [340.0, 95.0]}));
+    h.run_steps(4);
+    let one = shown(&mut h);
+    let action = ecad_app::commands::actions::find("wire.numberagain").unwrap();
+    h.state_mut().run_action(action, None, None).unwrap();
+    let at = screen(&h, 380.0, 95.0);
+    crate::common::pointer_to(&mut h, at);
+    click(&mut h, at);
+    let two = shown(&mut h);
+    assert!(one.len() == 1 && two.len() == 2 && two.contains(&one[0]), "{one:?} and then {two:?}");
+    assert!(two.iter().any(|x| (x - 380.0).abs() < 5.0), "where it was clicked: {two:?}");
+    if let Some(dir) = crate::pages::project_panel::shots() {
+        h.run_steps(3);
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &dir.join("wires-number-again.png"));
+    }
 }

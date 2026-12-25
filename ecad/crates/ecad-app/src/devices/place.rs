@@ -26,9 +26,7 @@ pub(crate) fn takes_symbols(doc: &Document, page: PageId) -> bool {
 pub(crate) fn why_words(why: NoneLeft) -> &'static str {
     match why {
         NoneLeft::Drawn => tr!("devices.place.fully_drawn"),
-        NoneLeft::FewMain => tr!("devices.place.few_main"),
         NoneLeft::NoContactsListed => tr!("devices.place.no_contacts_listed"),
-        NoneLeft::Channels => tr!("devices.place.its_channels"),
         NoneLeft::Strip => tr!("devices.place.a_strip"),
         NoneLeft::Busbar => tr!("devices.place.a_busbar"),
     }
@@ -46,7 +44,6 @@ impl CannotPlace {
     /// For its greyed row.
     pub(crate) fn words(&self) -> String {
         match self {
-            CannotPlace::Contact(NoSymbol::FewMain) => tr!("devices.place.few_main").to_string(),
             CannotPlace::Contact(NoSymbol::Kind) => tr!("devices.place.no_symbol_draws_it").to_string(),
             CannotPlace::Contact(NoSymbol::Taken(l)) => tr!("devices.place.number_taken", n = l.clone()),
             CannotPlace::Page => tr!("devices.place.open_a_schematic_page").to_string(),
@@ -60,6 +57,9 @@ pub(crate) fn words(n: &NextSymbol) -> String {
         What::Starter(_) => crate::text::label(n.name()).to_string(),
         What::Project { name, .. } => name.clone(),
     };
+    if let Some(pin) = &n.pin {
+        return format!("{name} {pin}");
+    }
     // A half's pins as a span: their names are on the page.
     match n.labels.as_slice() {
         [] => name,
@@ -83,6 +83,10 @@ pub(crate) fn row_words(next: &Next) -> Option<String> {
         What::Starter(StarterKey::No) => "NO".to_string(),
         What::Starter(StarterKey::Nc) => "NC".to_string(),
         What::Starter(StarterKey::Co) => "CO".to_string(),
+        // A channel by its number: its symbol's name fills the row.
+        What::Starter(k) if ecad_electrical::plc::points::cell_of(k).is_some() && n.pin.is_some() => {
+            tr!("devices.place.channel_n", n = n.pin.clone().unwrap_or_default())
+        }
         _ => words(&NextSymbol { labels: Vec::new(), ..n.clone() }),
     };
     match next.symbols() {
@@ -107,7 +111,8 @@ impl App {
                     What::Starter(k) => Some(k),
                     What::Project { .. } => None,
                 };
-                self.shell.tools.placing.dragged = self.start_next(d, &n.key(), key).is_ok() && dragged;
+                let what = n.pin.clone().unwrap_or_else(|| n.key());
+                self.shell.tools.placing.dragged = self.start_next(d, &what, key).is_ok() && dragged;
             }
             Next::Symbols(_) | Next::Any => {
                 if self.cad.session.running.is_some() {
@@ -126,7 +131,7 @@ impl App {
         self.shell.tools.placing.dragged = self.start_next(d, pin, Some(symbol)).is_ok() && dragged;
     }
 
-    /// Start Place Symbol with the one symbol `key` of device `d`, or a contact of its list by its numbers (`21/22`): the next point places it and ends the tool.
+    /// Start Place Symbol with the one symbol `key` of device `d`, or a contact, terminal or channel of it by its number (`21/22`): the next point places it and ends the tool.
     ///
     /// # Errors
     /// The command's refusal, echoed too.

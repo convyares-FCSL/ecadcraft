@@ -281,6 +281,33 @@ fn the_csv_button_says_it_copies() {
     assert!(h.state().2.iter().any(|e| matches!(e, TableEvent::Export(csv) if csv.starts_with("Tag,"))), "the shown rows as CSV");
 }
 
+/// A column off until ticked is on neither the table nor its CSV before its tick in the chooser.
+#[test]
+fn a_column_off_until_ticked_shows_once_it_is_ticked() {
+    let mut src = demo();
+    let page = src.cols.iter().position(|c| c.title == "Page").unwrap();
+    src.cols[page] = src.cols[page].clone().off_until_ticked();
+    let mut h = widget(src);
+    let csv = |h: &mut egui_kittest::Harness<'static, _>| {
+        h.get_by_label("Copy as CSV").click();
+        h.run();
+    };
+    csv(&mut h);
+    let last = |events: &[TableEvent<u32>]| {
+        let csv = events.iter().rev().find_map(|e| if let TableEvent::Export(c) = e { Some(c.clone()) } else { None });
+        csv.unwrap().lines().next().unwrap().to_string()
+    };
+    assert_eq!(last(&h.state().2), "Tag,Description,Kind");
+    h.state_mut().0.columns_open = true;
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Page").click();
+    h.run();
+    h.state_mut().0.columns_open = false;
+    h.run();
+    csv(&mut h);
+    assert_eq!(last(&h.state().2), "Tag,Description,Page,Kind");
+}
+
 /// A synthetic source of `n` rows.
 fn big(n: u32) -> Demo {
     let rows: Vec<(u32, String, String, String, String)> = (0..n)

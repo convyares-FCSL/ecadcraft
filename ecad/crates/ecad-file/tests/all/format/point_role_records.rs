@@ -18,6 +18,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: Some(PointRole::Supply),
     };
     f.ledger
@@ -27,7 +28,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
             vec![Op::CreateDevice { id: c, device: Device::default() }, Op::AddConnectionPoint { id: t, connection_point: made.clone() }],
         )
         .unwrap();
-    let after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), ..made.clone() };
+    let after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), not_used: true, ..made.clone() };
     f.ledger.commit(Author::User, "edit", vec![Op::ModifyConnectionPoint { id: t, before: made.clone(), after: after.clone() }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
     for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
@@ -51,6 +52,7 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let op = Op::ModifyConnectionPoint {
@@ -62,7 +64,10 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
     assert_eq!(v["ModifyConnectionPoint"]["after"]["role"], "output", "{v}");
     assert_eq!(v["ModifyConnectionPoint"]["after"]["polarity"], "plus", "{v}");
     let before = &v["ModifyConnectionPoint"]["before"];
-    assert!(before.get("role").is_none() && before.get("polarity").is_none(), "what is not known is left out: {v}");
+    assert!(
+        before.get("role").is_none() && before.get("polarity").is_none() && before.get("not_used").is_none(),
+        "what is not known is left out: {v}"
+    );
     let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v.clone()).unwrap()).unwrap();
     assert_eq!(back, op);
     let mutate = |f: &dyn Fn(&mut serde_json::Value)| {
@@ -74,6 +79,7 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["role"] = serde_json::json!("neutral")),
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["role"] = serde_json::json!(1)),
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["polarity"] = serde_json::json!("+")),
+        mutate(&|x| x["ModifyConnectionPoint"]["after"]["not_used"] = serde_json::json!("yes")),
         mutate(&|x| x["ModifyConnectionPoint"]["after"]["side"] = serde_json::json!("supply")),
         mutate(&|x| x["ModifyConnectionPoint"]["device"] = serde_json::json!(0)),
         mutate(&|x| {
@@ -96,6 +102,7 @@ fn a_modify_connection_point_that_changes_more_than_its_role_and_polarity_is_ref
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     f.ledger

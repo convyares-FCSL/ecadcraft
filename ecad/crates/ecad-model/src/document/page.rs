@@ -47,7 +47,7 @@ crate::word_enum! {
         /// The I/O list.
         #[strum(serialize = "iolist")]
         IoList,
-        /// The cable types used: maker, part number, used length and number of cables per type.
+        /// The cable types used: manufacturer, part number, used length and number of cables per type.
         #[strum(serialize = "cable-types")]
         CableTypes,
         /// Every fuse, a bank's outputs one by one, with what each supplies.

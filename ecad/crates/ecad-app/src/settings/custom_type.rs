@@ -48,22 +48,41 @@ impl Values {
 /// The keys shown for `on`, in order: a cable's cores, shield and part have rows of their own in its panel.
 fn keys(on: On) -> &'static [&'static str] {
     match on.catalogue().catalogue {
-        StyleCatalogue::Cable => {
-            &["size", "core_colours", "outer_diameter", "armoured", "rated_current", "rated_at", "max_temperature", "conductor_class"]
-        }
-        StyleCatalogue::Wire => {
-            &["size", "colours", "insulation", "maker", "part_number", "description", "pack", "rated_current", "rated_at", "max_temperature"]
-        }
+        StyleCatalogue::Cable => &[
+            "size",
+            "core_colours",
+            "outer_diameter",
+            "armoured",
+            "rated_current",
+            "rated_at",
+            "max_temperature",
+            "conductor_class",
+            "rated_voltage",
+            "sheath",
+            "approval",
+        ],
+        StyleCatalogue::Wire => &[
+            "size",
+            "colours",
+            "insulation",
+            "manufacturer",
+            "manufacturer_part_no",
+            "description",
+            "pack_size",
+            "rated_current",
+            "rated_at",
+            "max_temperature",
+        ],
         _ => &[
             "size",
             "diameter_from",
             "diameter_to",
             "for_shielded",
             "for_armoured",
-            "maker",
-            "part_number",
+            "manufacturer",
+            "manufacturer_part_no",
             "supplier",
-            "article_number",
+            "supplier_part_no",
             "description",
         ],
     }

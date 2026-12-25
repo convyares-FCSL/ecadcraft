@@ -1,4 +1,4 @@
-//! MCP contract: `accessory`, `jumper`
+//! MCP contract: `accessory`, `jumperbar`
 //! (make, extend, shorten, split, delete), `strippart` and `strip` on a strip and on the project, and `renumber {kind: "terminal_blocks"}` with
 //! accessory keys and jumper bars, through `execute`, record the agent's transaction and are refused
 //! with writes off; `stripplan`, `bom`, `checks` and the renumber preview work with writes off and
@@ -49,10 +49,11 @@ fn accessory_and_jumper_commands_through_execute() {
     one(&mut c, "accessory", json!({"strip": strip, "at": "3", "on": true, "items": null}), "acc.on.3");
     one(&mut c, "accessory", json!({"strip": strip, "at": "4", "items": ["partition"]}), "acc.after.4");
     one(&mut c, "accessory", json!({"strip": strip, "at": "4", "on": true, "items": ["marker"]}), "acc.on.4");
-    one(&mut c, "strippart", json!({"strip": strip, "item": "partition", "part_number": "TP-1"}), "partition.part_number");
-    for (cmd, params) in
-        [("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"})), ("strip", json!({"project": true, "bar_length": 4}))]
-    {
+    one(&mut c, "strippart", json!({"strip": strip, "item": "partition", "manufacturer_part_no": "TP-1"}), "partition.manufacturer_part_no");
+    for (cmd, params) in [
+        ("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
+        ("strip", json!({"project": true, "bar_length": 4})),
+    ] {
         let n = c.log().len();
         c.exec(cmd, params.clone());
         assert_eq!(c.log().len(), n + 1, "{cmd} {params}");
@@ -63,20 +64,20 @@ fn accessory_and_jumper_commands_through_execute() {
         );
     }
     // Jumpers: from terminals (a range), from positions with skip, then edits.
-    one(&mut c, "jumper", json!({"connection_points": [terms[0], terms[2]]}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"connection_points": [terms[0], terms[2]]}), "jumper_bar.1");
     let (_, ops) = last_by_agent(&mut c);
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyWire { before, after, .. } if before.number != after.number)),
         "wire numbers in the jumper bar's transaction"
     );
-    one(&mut c, "jumper", json!({"strip": strip, "positions": "2, 4", "skip": true}), "jumper_bar.2");
+    one(&mut c, "jumperbar", json!({"strip": strip, "positions": "2, 4", "skip": true}), "jumper_bar.2");
     let l1 = json!({"strip": strip, "n": 1});
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "remove": "4"}), "jumper_bar.1");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "split_at": "2"}), "jumper_bar.3");
-    one(&mut c, "jumper", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), "jumper_bar.3");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "positions": "1-4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "remove": "4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "split_at": "2"}), "jumper_bar.3");
+    one(&mut c, "jumperbar", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), "jumper_bar.3");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "positions": "1-4"}), "jumper_bar.1");
     one(&mut c, "strip", json!({"strip": strip, "bar_length": 2}), "jumper.bar");
     // Renumber moves the keys and rewrites the jumper bars, in its one transaction.
     let n = c.log().len();
@@ -95,7 +96,7 @@ fn accessory_and_jumper_commands_through_execute() {
     assert_eq!(s0["jumper_bars"][0]["positions"], "3-6", "{plan}");
     assert_eq!(s0["jumper_bars"][0]["bars"], 2, "4 positions, bars of 2");
     let bom = c.exec("bom", json!({}));
-    assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["accessory"] == "end_stop" && r["part_number"] == "ES-1"), "{bom}");
+    assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["accessory"] == "end_stop" && r["manufacturer_part_no"] == "ES-1"), "{bom}");
     c.exec("checks", json!({"kinds": ["required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]}));
     assert_eq!(c.log().len(), n, "reads record nothing");
 }
@@ -106,12 +107,12 @@ fn with_writes_off_the_accessory_writes_are_refused_and_the_reads_work() {
     let before = c.log();
     for (cmd, params) in [
         ("accessory", json!({"strip": "1", "at": "start", "items": ["end_stop"]})),
-        ("jumper", json!({"strip": "1", "positions": "1-4"})),
-        ("jumper", json!({"jumper_bar": {"strip": "1", "n": 1}, "delete": true})),
-        ("strippart", json!({"strip": "1", "item": "partition", "part_number": "TP-1"})),
+        ("jumperbar", json!({"strip": "1", "positions": "1-4"})),
+        ("jumperbar", json!({"jumper_bar": {"strip": "1", "n": 1}, "delete": true})),
+        ("strippart", json!({"strip": "1", "item": "partition", "manufacturer_part_no": "TP-1"})),
         ("strip", json!({"strip": "1", "bar_length": 4})),
         ("strip", json!({"project": true, "bar_length": 4})),
-        ("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"})),
+        ("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
         ("renumber", json!({"kind": "terminal_blocks"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

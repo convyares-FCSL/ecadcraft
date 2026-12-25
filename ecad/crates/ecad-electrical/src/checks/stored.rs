@@ -165,7 +165,10 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
                 return out;
             }
             let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Wire(w)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
-            let whose = Fill::from(Sentence::new("Wire {wire}").with("wire", Fill::own(crate::wires::words::wire_words(doc, w))));
+            let whose = match crate::wires::words::number_known(doc, w) {
+                Some(n) => Fill::from(Sentence::new("Wire {wire}").with("wire", Fill::own(n))),
+                None => Fill::own(Fill::Word("A wire with no number")),
+            };
             let row = Row { whose, page, at, object: Object::Wire(w) };
             row.unread(doc, registry, &x.display, Level::Object, At { conductor: Some(w), page, ..At::project() }, &mut out);
             row.potential(doc, x.potential, &mut out);
@@ -196,7 +199,7 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
         }
         Holder::LoosePart(l) => {
             let Some(x) = doc.loose_parts().get(&l) else { return out };
-            let whose = x.description.as_ref().map_or_else(|| Fill::own(Fill::Word("A loose part")), |d| Fill::own(d.to_string()));
+            let whose = x.description().map_or_else(|| Fill::own(Fill::Word("A loose part")), |d| Fill::own(d.to_string()));
             let row = Row { whose, page: None, at: None, object: Object::None };
             row.missing(doc, [(Aspect::Location, x.location.map(|x| x.0)), (Aspect::Function, x.function.map(|x| x.0))], &mut out);
         }

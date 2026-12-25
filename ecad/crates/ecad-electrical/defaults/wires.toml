@@ -6,14 +6,22 @@
 
 [values]
 "wire.join" = "yes"
+"wiring.tee_direction" = "yes"
 "wiring.label_rule" = "net"
 "wiring.label_min_length" = 0.0
 "wiring.label_form" = "above"
+"wiring.label_potential" = "yes"
+"wiring.label_size" = "yes"
+"wiring.label_colour" = "yes"
+"wiring.label_ends" = "no"
 "wiring.number_auto" = "no"
 "wiring.number_cores" = "no"
 "wiring.number_order" = "columns"
+"wiring.number_pattern" = "none"
 "wiring.cable_form" = "slash"
 "wiring.cable_drain_label" = "SLD"
 "wiring.cable_length" = "show"
+"wiring.cable_type" = "yes"
+"wiring.cable_core_size" = "yes"
 "wire.cable_text.leg_min" = 60.0
 "wiring.incoming_supply" = "none"

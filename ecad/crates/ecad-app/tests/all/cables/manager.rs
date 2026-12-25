@@ -222,7 +222,7 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     demo(&mut h, &dir);
-    ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G","type":"H07RN-F 4G1.5","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
+    ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G1.5","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
     let d = doc(&mut h);
     let k = d.cables_tagged("-W05")[0];
     let head = d.cables().len();
@@ -272,7 +272,7 @@ fn mark_spare_keeps_a_typed_cable_and_its_type() {
     demo_in_temp(&mut h, tmp.path());
     ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let ty = ecad_model::registry::styles::rows(&doc(&mut h), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
-    ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}","type":"H07RN-F 4G1.5"}}"#));
+    ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}"}}"#));
     let w09 = doc(&mut h).cables_tagged("-W09")[0];
     let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w09).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
@@ -526,4 +526,28 @@ fn no_cable_type_yet_links_to_where_one_is_made() {
     assert!(h.state().shell.settings_open, "Settings opens");
     assert_eq!(h.state().settings.section, ecad_app::settings::Section::Standards);
     assert!(h.query_by_id("ecad.standards.catalogue.cable").is_some(), "on the cable types");
+}
+
+/// The cable picked stays picked when its new tag, or another cable's deletion, moves the rows.
+#[test]
+fn the_same_cable_stays_picked_when_the_rows_move() {
+    let mut h = harness(Deltas::default());
+    let tmp = tempfile::tempdir().unwrap();
+    demo(&mut h, tmp.path());
+    for tag in ["-W01A", "-W01B", "-W01C"] {
+        ok(&mut h, &format!(r#"cablenew {{"tag":"{tag}","cores":"3G"}}"#));
+    }
+    h.run_steps(4);
+    let [a, b] = ["-W01A", "-W01B"].map(|t| doc(&mut h).cables_tagged(t)[0]);
+    let row = |h: &H| h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == b).unwrap();
+    let at = row(&h);
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([at]);
+    h.run_steps(4);
+    h.state_mut().cad.run("cableremove", serde_json::json!({"cable": a.hex()})).unwrap();
+    h.run_steps(4);
+    assert_ne!(row(&h), at, "the row moved up");
+    assert_eq!(selected_cable(&h), Some(b), "after a deletion above it");
+    h.state_mut().cad.run("cableedit", serde_json::json!({"cable": b.hex(), "set": {"tag": "-W99"}})).unwrap();
+    h.run_steps(4);
+    assert_eq!(selected_cable(&h), Some(b), "after a new tag moved it");
 }

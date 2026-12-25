@@ -449,8 +449,14 @@ impl Agent {
         self.listen_port = Some(port);
     }
 
-    /// Revoke the token file (the app is exiting).
+    /// Revoke the token file (the app is exiting), and answer the calls that never began: they changed nothing.
     pub fn shut_down(&mut self) {
+        let Some(port) = self.listen_port else { return };
+        self.take_arrivals();
+        let unbegun = self.waiting.drain(..).map(|w| w.req).filter(Request::begin);
+        for req in unbegun.chain(self.forwarded.drain(..).map(|f| f.req)) {
+            req.reply(channel::closed(port));
+        }
         if let Some(l) = &self.listener {
             l.revoke();
         }
@@ -849,6 +855,17 @@ impl App {
         }
     }
 
+    /// The window is closing and has written what it could: the calls whose changes are kept get their replies. Another's is
+    /// let go, so its client hears that the window closed and the change may be lost.
+    pub(crate) fn agent_reply_last(&mut self) {
+        let kept = self.project.clone().is_none_or(|p| p.keeping(&mut self.cad.session) == Keeping::Kept);
+        for Unkept { req, reply } in std::mem::take(&mut self.agent.unkept) {
+            if kept {
+                req.reply(reply);
+            }
+        }
+    }
+
     /// The frame invariant: the person is the author and no budget is set.
     fn agent_author_check(&mut self) {
         let Some(p) = self.project.clone() else { return };
@@ -1064,8 +1081,21 @@ impl App {
         Some((req, v))
     }
 
-    /// Ask `CadApp` for a screenshot: it takes one after a frame is shown.
+    /// Ask `CadApp` for a screenshot: it takes one after a frame is shown. A page or a preview drawn from the reports
+    /// shows them as the project is now first: an agent has no next frame to see them follow in.
     fn agent_screenshot(&mut self, req: Request) -> Option<(Request, Value)> {
+        let previewed = self.dialogs.preview.as_ref().filter(|v| v.revision.is_none()).map(|v| v.page);
+        if let Some(p) = self.project.clone() {
+            let _ = p.read(&mut self.cad.session, |p, _| {
+                if previewed.is_some_and(|page| p.page_behind(page)) {
+                    p.reports();
+                }
+            });
+            p.follow_reports(&mut self.cad.session, true);
+        }
+        if let Some(v) = &mut self.dialogs.preview {
+            v.at_once = true;
+        }
         let Some(tx) = &self.agent.cad_tx else { return Some((req, not_run("the window cannot answer this just now"))) };
         let (fwd, pending) = ControlRequest::new("ui.screenshot", json!({}));
         match tx.try_send(fwd) {

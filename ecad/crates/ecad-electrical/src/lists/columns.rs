@@ -22,6 +22,10 @@ pub enum ListKind {
     Devices,
     /// One PLC channel a row, and the device it is for.
     Io,
+    /// One cable a row.
+    Cables,
+    /// One drawn wire a row.
+    Wires,
 }
 
 /// A field a column of a list can be.
@@ -72,6 +76,28 @@ pub enum ListField {
     PlcVariable,
     /// A channel's safe state.
     SafeState,
+    /// A cable's or a wire's type, by its name (`H07RN-F 4G1.5`).
+    Type,
+    /// The cores a cable has (`4G1.5`, `7`).
+    Cores,
+    /// The cross-section of a wire, or of a cable's cores.
+    Size,
+    /// A run length, in metres.
+    Length,
+    /// A cable's screen (`overall`).
+    Shield,
+    /// The location a cable is planned from.
+    FromLocation,
+    /// The location a cable is planned to.
+    ToLocation,
+    /// A wire's number.
+    Number,
+    /// The connection point a wire runs from (`-K1:A1`).
+    From,
+    /// The connection point it runs to.
+    To,
+    /// A wire's colours.
+    Colour,
 }
 
 use ListField as F;
@@ -112,11 +138,33 @@ impl ListField {
         F::Location,
     ];
 
+    /// The fields of a cable: its type before its cores, which it gives where the list does not.
+    const OF_CABLES: [ListField; 13] = [
+        F::Tag,
+        F::Description,
+        F::Type,
+        F::Cores,
+        F::Size,
+        F::Length,
+        F::Shield,
+        F::FromLocation,
+        F::ToLocation,
+        F::Manufacturer,
+        F::ManufacturerPartNo,
+        F::Supplier,
+        F::SupplierPartNo,
+    ];
+
+    /// The fields of a wire.
+    const OF_WIRES: [ListField; 7] = [F::Number, F::From, F::To, F::Type, F::Size, F::Colour, F::Length];
+
     /// The fields a list of `kind` has, in the order they are offered.
     pub fn of(kind: ListKind) -> &'static [ListField] {
         match kind {
             ListKind::Devices => &ListField::OF_DEVICES,
             ListKind::Io => &ListField::OF_IO,
+            ListKind::Cables => &ListField::OF_CABLES,
+            ListKind::Wires => &ListField::OF_WIRES,
         }
     }
 
@@ -145,12 +193,45 @@ impl ListField {
             F::Address => "Address",
             F::PlcVariable => "PLC variable",
             F::SafeState => "Safe state",
+            F::Type => "Type",
+            F::Cores => "Cores",
+            F::Size => "Size",
+            F::Length => "Length",
+            F::Shield => "Shield",
+            F::FromLocation => "From location",
+            F::ToLocation => "To location",
+            F::Number => "Wire number",
+            F::From => "From",
+            F::To => "To",
+            F::Colour => "Colour",
         }
+    }
+
+    /// Whether a device list's heading, as [`plain`] writes it, is this field's.
+    pub(crate) fn is_headed(self, heading: &str) -> bool {
+        let languages = [Language::English, Language::German, Language::French];
+        self.also(ListKind::Devices).contains(&heading) || languages.iter().any(|l| plain(l.say(self.label())) == heading)
     }
 
     /// Other headings in use for it, in English, German and French, as [`plain`] writes them.
     fn also(self, kind: ListKind) -> &'static [&'static str] {
         match (self, kind) {
+            (F::Tag, ListKind::Cables) => &[
+                "tag",
+                "cable",
+                "cabletag",
+                "cableno",
+                "cablenumber",
+                "designation",
+                "kabel",
+                "kabelnummer",
+                "kabelnr",
+                "bmk",
+                "kennzeichen",
+                "câble",
+                "repère",
+                "numérodecâble",
+            ],
             (F::Tag, _) => &[
                 "tag",
                 "tagno",
@@ -191,7 +272,7 @@ impl ListField {
             (F::Symbol, ListKind::Devices) => {
                 &["symbol", "type", "devicetype", "typeofdevice", "typ", "gerätetyp", "geräteart", "schaltzeichen", "symbole", "typedappareil"]
             }
-            (F::Symbol, ListKind::Io) => &["symbol", "devicetype", "gerätetyp", "schaltzeichen", "symbole"],
+            (F::Symbol, _) => &["symbol", "devicetype", "gerätetyp", "schaltzeichen", "symbole"],
             (F::Node, _) => &["node", "plc", "plcnode", "station", "rack", "cpu", "knoten", "sps", "noeud", "nœud", "automate"],
             (F::Slot, _) => {
                 &["slot", "slotno", "slotnumber", "module", "moduleno", "card", "cardno", "steckplatz", "baugruppe", "modul", "emplacementmodule"]
@@ -203,6 +284,22 @@ impl ListField {
             (F::Address, _) => &["address", "ioaddress", "plcaddress", "adresse", "eaadresse", "spsadresse", "adressees"],
             (F::PlcVariable, _) => &["plcvariable", "variable", "variablename", "plctag", "tagname", "symbolname", "spsvariable", "variableapi"],
             (F::SafeState, _) => &["safestate", "failsafe", "failstate", "failsafestate", "sichererzustand", "etatsur", "étatsûr"],
+            (F::Type, ListKind::Wires) => &["type", "wiretype", "typ", "adertyp", "leitungstyp", "typedefil"],
+            (F::Type, _) => &["type", "cabletype", "typ", "kabeltyp", "leitungstyp", "typedecâble"],
+            (F::Cores, _) => &["cores", "coreno", "noofcores", "numberofcores", "corecount", "conductors", "adern", "aderzahl", "conducteurs"],
+            (F::Size, _) => {
+                &["size", "crosssection", "crosssectionalarea", "csa", "mm2", "mm²", "wiresize", "coresize", "gauge", "awg", "querschnitt", "section"]
+            }
+            (F::Length, _) => &["length", "cablelength", "wirelength", "länge", "kabellänge", "longueur"],
+            (F::Shield, _) => &["shield", "screen", "schirm", "blindage"],
+            (F::FromLocation, _) => &["from", "fromlocation", "source", "von", "vonort", "quelle", "de", "origine"],
+            (F::ToLocation, _) => &["to", "tolocation", "destination", "nach", "nachort", "ziel", "vers", "à"],
+            (F::Number, _) => {
+                &["number", "no", "wireno", "wirenumber", "wire", "nummer", "adernummer", "ader", "drahtnummer", "numéro", "numérodefil", "fil"]
+            }
+            (F::From, _) => &["from", "source", "fromterminal", "end1", "von", "quelle", "de", "origine"],
+            (F::To, _) => &["to", "destination", "target", "toterminal", "end2", "nach", "ziel", "vers", "à"],
+            (F::Colour, _) => &["colour", "color", "wirecolour", "wirecolor", "farbe", "aderfarbe", "couleur"],
             (F::Function, _) => &["function", "funktion", "anlage", "fonction"],
             (F::Location, _) => {
                 &["location", "mountinglocation", "installationlocation", "place", "ort", "einbauort", "standort", "emplacement", "lieu"]
@@ -262,7 +359,7 @@ impl ListField {
 }
 
 /// A heading as it is compared: its letters and digits, lower case, without a unit in brackets.
-fn plain(heading: &str) -> String {
+pub(crate) fn plain(heading: &str) -> String {
     let words = heading.split(['(', '[']).next().unwrap_or_default();
     words.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }

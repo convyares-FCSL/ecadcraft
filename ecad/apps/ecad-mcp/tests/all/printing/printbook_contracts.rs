@@ -71,7 +71,7 @@ fn printbook_of_twelve_pages_returns_one_base64_pdf() {
         c.exec("newpage", json!({"title": format!("P{i}")}));
         let d = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
         // Bought, so each coil has its BOM row.
-        c.exec("partset", json!({"device": d["device"], "made_by": {"part_number": format!("CT-{i}")}}));
+        c.exec("partset", json!({"device": d["device"], "manufacturer_part_no": format!("CT-{i}")}));
     }
     let before = c.log().len();
     let v = c.exec("printbook", json!({}));

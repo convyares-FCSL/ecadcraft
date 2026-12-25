@@ -459,7 +459,7 @@ fn a_category_with_a_part_number_puts_wire_on_the_bom() {
     for y in [150.0, 160.0, 170.0] {
         wire(&mut h, y, Some("24V"));
     }
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"part_number": "W-05-BU"}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"manufacturer_part_no": "W-05-BU"}})).unwrap();
     let asked = |h: &mut H| ecad_engine::checks::all(&h.doc(), 0.01).iter().any(|c| c.kind == ecad_electrical::checks::Kind::WireAllowance);
     assert!(!asked(&mut h), "the BOM lists no wire unless it is set up to");
     h.run("bomsetup", json!({"wires": "in"})).unwrap();
@@ -467,7 +467,7 @@ fn a_category_with_a_part_number_puts_wire_on_the_bom() {
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 1.5}})).unwrap();
     let bom = h.cfg(|p| p.reports().wires_and_cables());
     assert_eq!(bom.len(), 1);
-    assert_eq!(bom[0].part_number.as_deref(), Some("W-05-BU"));
+    assert_eq!(bom[0].manufacturer_part_no.as_deref(), Some("W-05-BU"));
     assert_eq!(bom[0].qty_text(), "4.5 m", "3 wires × 1.5 m");
     assert!(bom[0].description.as_deref().is_some_and(|d| d.contains("estimate")));
 }
@@ -715,7 +715,7 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
     ("tag", 2.0, "bold"),
     ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
-    ("part_number", 1.5, "regular"),
+    ("manufacturer_part_no", 1.5, "regular"),
     ("continuation_name", 1.5, "regular"),
     ("reference", 1.5, "regular"),
     // The continuation caption.
@@ -897,7 +897,7 @@ fn registry_choice_entries_and_their_levels() {
             assert!(ecad_drawing_style::REGISTRY.find(&format!("text.{}.{old}", k.word())).is_none(), "text.{}.{old} left the registry", k.word());
         }
     }
-    for k in ["tag", "point_label", "description", "part_number", "continuation_name", "reference", "location", "wire_label"] {
+    for k in ["tag", "point_label", "description", "manufacturer_part_no", "continuation_name", "reference", "location", "wire_label"] {
         assert!(ecad_drawing_style::REGISTRY.find(&format!("text.{k}.show")).is_some(), "the .show entries stay: {k}");
     }
     assert!(ecad_drawing_style::REGISTRY.find("text.font").is_some(), "the project font stays");
@@ -1038,7 +1038,7 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
 }
 
 /// A dangling style reference (a hostile file, or a merge) falls through to the next level and
-/// draws; Checks reports `style-unknown` (Info) for text, location and frame.
+/// draws; Checks reports `style-unknown` (Note) for text, location and frame.
 #[test]
 fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let mut h = H::new(0x50a_0205);
@@ -1063,8 +1063,8 @@ fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let t = tag(&mut h, k);
     assert!(!texts_on(&mut h, page, &t).is_empty(), "the tag still draws");
     let rows = checks_of(&mut h, "style-unknown");
-    assert_eq!(rows.len(), 3, "one Info row per dangling reference: {rows:?}");
-    assert!(rows.iter().all(|r| r.to_string().to_lowercase().contains("info")), "{rows:?}");
+    assert_eq!(rows.len(), 3, "one Note row per dangling reference: {rows:?}");
+    assert!(rows.iter().all(|r| r.to_string().to_lowercase().contains("note")), "{rows:?}");
     assert!(h.doc().check().is_ok(), "a dangling reference is not an invariant breach");
 }
 

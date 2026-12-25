@@ -31,14 +31,14 @@ fn each_checks_control_writes_one_field_rule_and_apply_asks_first() {
     assert!(h.query_by_id(checks::TABLE).is_some());
     // Required: one transaction, the project's rule.
     let before = head(&mut h);
-    click(&mut h, "ecad.settings.checks.required.part.order_code");
+    click(&mut h, "ecad.settings.checks.required.part.supplier_part_no");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert_eq!(rule(&mut h, f).and_then(|r| r.required), Some(true));
     // Shown as: typed, Enter, one transaction.
     h.run_steps(3);
-    h.get_by_id("ecad.settings.checks.name.part.order_code").focus();
+    h.get_by_id("ecad.settings.checks.name.part.supplier_part_no").focus();
     h.run_steps(1);
-    h.get_by_id("ecad.settings.checks.name.part.order_code").type_text("Article No");
+    h.get_by_id("ecad.settings.checks.name.part.supplier_part_no").type_text("Article No");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
@@ -47,7 +47,7 @@ fn each_checks_control_writes_one_field_rule_and_apply_asks_first() {
     // The row now says the project set it, and Reset takes the rule away in one step.
     let row = h.state().settings.checks.snapshot.as_ref().and_then(|s| s.rows.iter().find(|r| r.field == f).cloned()).unwrap();
     assert!(row.project && row.row.shown_as == "Article No", "{row:?}");
-    click(&mut h, "ecad.settings.checks.reset.part.order_code");
+    click(&mut h, "ecad.settings.checks.reset.part.supplier_part_no");
     assert_eq!(head(&mut h), before + 3);
     assert!(rule(&mut h, f).is_none(), "the project's rule is gone");
     // Apply company defaults asks first: the first click writes nothing.
@@ -67,12 +67,12 @@ fn each_checks_control_writes_one_field_rule_and_apply_asks_first() {
 fn read_only_disables_every_checks_control() {
     let mut h = build(new_app(), None);
     h.set_size(eframe::egui::vec2(1920.0, 1080.0));
-    ok(&mut h, "fieldrule {\"field\": \"part.order_code\", \"name\": \"Article No\"}");
+    ok(&mut h, "fieldrule {\"field\": \"part.supplier_part_no\", \"name\": \"Article No\"}");
     ok(&mut h, "revision {\"description\": \"first\", \"drawn\": \"T\"}");
     ok(&mut h, "issuerevision {}");
     ok(&mut h, "openrevision {\"rev\": \"1\"}");
     on_part(&mut h);
-    for id in ["required.part.order_code", "name.part.order_code", "reset.part.order_code"] {
+    for id in ["required.part.supplier_part_no", "name.part.supplier_part_no", "reset.part.supplier_part_no"] {
         let id = format!("ecad.settings.checks.{id}");
         assert!(crate::common::get_by_key(&h, &id).accesskit_node().is_disabled(), "{id} disabled while read only");
     }

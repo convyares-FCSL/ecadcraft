@@ -504,8 +504,7 @@ impl Document {
         Ok(())
     }
 
-    /// I24: every device's user values name a field the project defines
-    /// and are of its kind; every device link joins two different devices that exist, once; the
+    /// I24: every device link joins two different devices that exist, once; every field rule is one its field can have; the
     /// project's diversity groups are well formed.
     fn check_project(&self) -> Result<()> {
         if let Some(p) = self.project.problem() {
@@ -517,32 +516,21 @@ impl Document {
         if let Some(p) = self.settings.strips.problem() {
             return bad(p);
         }
-        for (id, d) in self.devices.iter().filter(|(_, d)| !d.user.is_empty()) {
-            self.check_user_values(*id, d)?;
+        for (f, r) in self.settings.fields.iter().chain(self.standard.iter().flat_map(|s| &s.fields)) {
+            if let Some(p) = crate::objects::fields::rule_problem(*f, r) {
+                return bad(p);
+            }
         }
         self.check_device_links()
     }
 
-    fn check_user_values(&self, id: DeviceId, c: &Device) -> Result<()> {
-        for (f, v) in &c.user {
-            match self.project.user_field(*f) {
-                None => return bad(format!("device {id} has a value of user field {f}, which the project does not define")),
-                Some(def) if !v.fits(&def.kind) => {
-                    return bad(format!("device {id}'s value of user field \"{}\" is not a {} value", def.name.as_str(), def.kind.word()));
-                }
-                Some(_) => {}
-            }
-        }
-        Ok(())
-    }
-
     fn check_device_links(&self) -> Result<()> {
-        let links: Vec<_> = self.device_links.iter().collect();
-        for (i, (id, l)) in links.iter().enumerate() {
+        let mut seen = BTreeSet::new();
+        for (id, l) in &self.device_links {
             if l.a == l.b || !self.devices.contains_key(&l.a) || !self.devices.contains_key(&l.b) {
                 return bad(format!("device link {id} does not join two different devices that exist"));
             }
-            if links.get(..i).unwrap_or_default().iter().any(|(_, k)| k.same_as(l)) {
+            if !seen.insert((l.kind, l.a.min(l.b), l.a.max(l.b))) {
                 return bad(format!("device link {id} repeats another link"));
             }
         }
@@ -848,7 +836,6 @@ impl Document {
         if let Some(k) = c.properties.keys().find(|k| crate::naming::keys::is_reserved_on(crate::naming::keys::Holder::Device, k)) {
             return bad(format!("device {id} holds {k} in its properties; it is a field"));
         }
-        self.check_user_values(id, c)?;
         self.check_device_images(id, c)?;
         // I30.
         if let Some(p) = c.datasheet.problem() {
@@ -859,6 +846,16 @@ impl Document {
         }
         if let Some(p) = c.device_type.problem() {
             return bad(format!("device {id}: {p}"));
+        }
+        // A strip's main part is its feed-through terminals', counted from the strip.
+        if c.device_type.as_strip().is_some()
+            && let Some(why) = c.main.as_deref().and_then(crate::objects::parts::PartLine::problem_in_pieces)
+        {
+            return bad(format!("device {id}: its main part: {why}"));
+        }
+        // The contacts its parts bring are as many as one list holds.
+        if let Err(why) = c.part_contacts() {
+            return bad(format!("device {id}: {why}"));
         }
         // A sub-part is named by its parent: no tag of its own, never its own parent.
         if let Some(p) = &c.part_of {
@@ -1053,7 +1050,8 @@ impl Document {
     fn check_slash(&self, id: RepresentationId, r: &Representation) -> Result<()> {
         let Some(cores) = r.form.slash() else { return Ok(()) };
         let Subject::Cable(k) = r.subject else { return bad(format!("slash {id} is not a cable's")) };
-        match cores.iter().find(|c| self.cables.get(&k).is_none_or(|x| x.core(**c).is_none())) {
+        let has: BTreeSet<_> = self.cables.get(&k).into_iter().flat_map(|c| &c.cores).map(|m| m.id).collect();
+        match cores.iter().find(|c| !has.contains(c)) {
             Some(c) => bad(format!("slash {id} shows core {c}, which its cable does not have")),
             None => Ok(()),
         }

@@ -12,8 +12,8 @@
 //! - A relabelled block that takes the label of an undrawn one replaces it. The accessories after the undrawn one are then
 //!   after the relabelled one, before its own. The jumper bars joining the undrawn one leave it: they would otherwise join
 //!   the relabelled block's net without anybody asking. A bar left with one end goes.
-//! - A block that is not drawn has no fuse rating and no level label of its own; a level erased from a drawn one loses its
-//!   label.
+//! - A block whose drawing goes loses its fuse rating and its level labels, and a level erased from a drawn one its label.
+//!   One not drawn yet keeps what it was given (a copy of a strip), and still has it once it is drawn.
 //! - A new or relabelled block goes to its place in label order; every other item stays where it is.
 //! - The type and function of a drawn block are its symbol's (the lowest connection point's, when symbols of two types
 //!   draw it).
@@ -29,7 +29,7 @@ use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Op, 
 
 use crate::symbols::StarterKey;
 use crate::terminal_strips::accessories::Acc;
-use crate::terminal_strips::strip_model::spare_positions;
+use crate::terminal_strips::strip_model::{listed, spare_positions};
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 use crate::terminal_strips::{Offer, strip_of};
 
@@ -42,8 +42,14 @@ struct Point {
     ty: &'static BlockType,
 }
 
-/// A level an edit erased from a strip: the position label it was on, and its number.
-type Erased = (String, u8);
+/// What an edit takes off a strip's drawing.
+#[derive(Default)]
+struct Erased {
+    /// Each level no point is on any longer: the position label it was on, and its number.
+    levels: BTreeSet<(String, u8)>,
+    /// The position labels a point was taken off, some of them put back under another.
+    labels: BTreeSet<String>,
+}
 
 /// What a terminal block of type `ty` does to its wires.
 fn function_of(ty: &BlockType) -> BlockFunction {
@@ -60,11 +66,12 @@ fn new_block(label: PositionLabel, ty: &BlockType) -> TerminalBlock {
     TerminalBlock { function: function_of(ty), ..TerminalBlock::new(label, tt::type_ref(ty)) }
 }
 
-/// `b` drawn as `ty`: its type and function; a fuse stays rated.
+/// `b` drawn as `ty`: its type and function; a fuse stays rated. A part of its own was the other type's, and goes.
 fn set_type(b: &mut TerminalBlock, ty: &BlockType) {
     let r = tt::type_ref(ty);
     if b.terminal_type != r {
         b.terminal_type = r;
+        b.part = None;
         let function = function_of(ty);
         if !matches!((&b.function, &function), (BlockFunction::Fuse(_), BlockFunction::Fuse(_))) {
             b.function = function;
@@ -146,7 +153,7 @@ fn claims(was: &TerminalStrip, now: &TerminalStrip, groups: &BTreeMap<&str, Vec<
 
 /// Strip `c` as its drawing (`points`) and offer make it: `was` before the edit, `now` as the edit's own ops leave it,
 /// `erased` the levels the edit takes off the drawing.
-fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[Point], erased: &BTreeSet<Erased>) -> TerminalStrip {
+fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[Point], erased: &Erased) -> TerminalStrip {
     let mut groups: BTreeMap<&str, Vec<&Point>> = BTreeMap::new();
     for p in points {
         groups.entry(p.label.as_str()).or_default().push(p);
@@ -159,9 +166,11 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
     let type_at = |label: &str| groups.get(label).and_then(|g| g.first()).map(|p| p.ty);
     let drawn: Vec<(&str, &'static BlockType)> = groups.keys().filter_map(|l| Some((*l, type_at(l)?))).collect();
     let mut spares: BTreeMap<String, &'static BlockType> =
-        Offer::of_entries(&now.offer).map(|o| spare_positions(&o, &drawn).into_iter().map(|(n, t)| (n.to_string(), t)).collect()).unwrap_or_default();
+        Offer::of_entries(&now.offer).map(|o| spare_positions(&o, &drawn, &listed(now)).into_iter().collect()).unwrap_or_default();
     let joined: BTreeSet<StripItemId> = now.jumper_bars.values().flat_map(|j| &j.ends).map(|e| e.item).collect();
     let had: BTreeMap<&str, StripItemId> = was.blocks().map(|(id, b)| (b.label.as_str(), id)).collect();
+    let was_drawn: BTreeSet<StripItemId> =
+        points.iter().filter_map(|p| p.was.as_deref()).chain(erased.labels.iter().map(String::as_str)).filter_map(|l| had.get(l).copied()).collect();
     let mut items: Vec<StripItem> = Vec::with_capacity(now.items.len());
     let mut moved: BTreeSet<StripItemId> = BTreeSet::new();
     // What a block whose points all went to another one held.
@@ -182,7 +191,7 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
         }
         if let StripItemKind::TerminalBlock(b) = &mut i.kind {
             if let Some(label) = holder.get(&id) {
-                b.levels.retain(|n, _| !erased.iter().any(|(l, m)| m == n && had.get(l.as_str()) == Some(&id)));
+                b.levels.retain(|n, _| !erased.levels.iter().any(|(l, m)| m == n && had.get(l.as_str()) == Some(&id)));
                 if b.label.as_str() != *label
                     && let Some(l) = groups.get(label).and_then(|g| g.first()).map(|p| p.label.clone())
                 {
@@ -208,9 +217,11 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
                 } else if !joined.contains(&id) {
                     continue;
                 }
-                b.levels.clear();
-                if let BlockFunction::Fuse(f) = &mut b.function {
-                    *f = Fuse::default();
+                if was_drawn.contains(&id) {
+                    b.levels.clear();
+                    if let BlockFunction::Fuse(f) = &mut b.function {
+                        *f = Fuse::default();
+                    }
                 }
             }
         }
@@ -283,9 +294,9 @@ fn strips_in(doc: &Document, ops: &[Op]) -> BTreeSet<DeviceId> {
     out
 }
 
-/// The labels the connection points `ops` take off strip `c` had first; none for one they add new. With the levels those
-/// that stay off were the last points of.
-fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<ConnectionPointId, Option<String>>, BTreeSet<Erased>) {
+/// The labels the connection points `ops` take off strip `c` had first; none for one they add new. With what those that
+/// stay off take from its drawing.
+fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<ConnectionPointId, Option<String>>, Erased) {
     let mut out = BTreeMap::new();
     let mut erased = BTreeSet::new();
     for op in ops {
@@ -307,6 +318,7 @@ fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<Connectio
             _ => {}
         }
     }
+    let labels = out.values().flatten().cloned().collect();
     if !erased.is_empty() {
         // A level some other point is still on is not erased.
         for (id, x) in doc.connection_points_of(c) {
@@ -316,7 +328,7 @@ fn labels_before(doc: &Document, ops: &[Op], c: DeviceId) -> (BTreeMap<Connectio
             }
         }
     }
-    (out, erased)
+    (out, Erased { levels: erased, labels })
 }
 
 /// Strip `c` before `ops`, on the document after them.
@@ -379,7 +391,7 @@ pub(crate) fn relabelled(doc: &Document, ops: &[Op]) -> Vec<(DeviceId, TerminalS
                     })
                 })
                 .collect();
-            Some((c, was.clone(), reconciled(c, was, was, &points, &BTreeSet::new())))
+            Some((c, was.clone(), reconciled(c, was, was, &points, &Erased::default())))
         })
         .collect()
 }
@@ -412,6 +424,26 @@ pub(crate) fn hold<'a>(strip: &'a mut TerminalStrip, c: DeviceId, label: &Positi
     let b = strip.block_mut(label.as_str())?;
     set_type(b, ty);
     Some(b)
+}
+
+/// `strip` with the terminal block of each label of `spare` on it, as its type: those there, and new ones in their place.
+pub(crate) fn hold_all(strip: &mut TerminalStrip, c: DeviceId, spare: &BTreeMap<String, &'static BlockType>) {
+    let mut to_add = spare.clone();
+    for i in &mut strip.items {
+        if let StripItemKind::TerminalBlock(b) = &mut i.kind
+            && let Some(ty) = to_add.remove(b.label.as_str())
+        {
+            set_type(b, ty);
+        }
+    }
+    let mut new = BTreeSet::new();
+    for (label, ty) in to_add {
+        let Ok(label) = PositionLabel::new(&label) else { continue };
+        let id = undrawn_id(&strip.items, c, label.as_str());
+        strip.items.push(StripItem::block(id, new_block(label, ty)));
+        new.insert(id);
+    }
+    strip.place_by_label(&new);
 }
 
 /// The ends that `p`, as typed, joins on strip `c`: a run's are every block of `strip` from one end to the other. A
@@ -478,7 +510,7 @@ pub(crate) fn after_blocks(s: &TerminalStrip) -> BTreeMap<StripItemId, Vec<Acc>>
             StripItemKind::TerminalBlock(_) => last = Some(i.id),
             StripItemKind::Accessory(a) if !a.closes => {
                 if let Some(id) = last {
-                    out.entry(id).or_default().push(Acc::of_gap(a.item));
+                    out.entry(id).or_default().push(Acc::Gap(a.item.clone()));
                 }
             }
             StripItemKind::Accessory(_) => {}
@@ -497,11 +529,12 @@ pub(crate) fn change_lines(tag: &str, was: &TerminalStrip, now: &TerminalStrip, 
     let after = after_blocks(was);
     for (id, b, to) in &moved {
         if let Some(items) = after.get(id) {
-            let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
+            let words: Vec<String> = items.iter().map(|a| a.words().english()).collect();
             lines.push(format!("{tag}: {} after {} \u{2192} after {to}", words.join(", "), b.label));
         }
     }
     lines.extend(moved.iter().filter(|(_, b, _)| b.marker).map(|(_, b, to)| format!("{tag}: marker on {} \u{2192} on {to}", b.label)));
+    lines.extend(moved.iter().filter(|(_, b, _)| b.part.is_some()).map(|(_, b, to)| format!("{tag}: part of {} \u{2192} {to}", b.label)));
     lines.extend(moved.iter().filter(|(_, b, _)| !b.levels.is_empty()).map(|(_, b, to)| format!("{tag}: level labels of {} \u{2192} {to}", b.label)));
     lines.extend(moved.iter().filter(|(_, b, _)| b.fuse().is_some()).map(|(_, b, to)| format!("{tag}: rating of {} \u{2192} {to}", b.label)));
     for (n, j) in &was.jumper_bars {

@@ -118,8 +118,8 @@ fn the_tree_feed_reaches_the_change_log() {
     h.run("renamepage", serde_json::json!({ "page": page, "title": "Pumps" })).unwrap();
     let v1 = h.p(|p| p.page_list_version());
     assert!(v1 > v0, "a rename moves the list version");
-    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
-    assert_eq!(h.p(|p| p.page_list_version()), v1, "a device note leaves the list");
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "description", "value": "x" })).unwrap();
+    assert_eq!(h.p(|p| p.page_list_version()), v1, "a device's description leaves the list");
 }
 
 /// `DevicesFeed`'s update map: which ops reach the Devices list, through `Views::begin` and
@@ -191,7 +191,7 @@ fn the_devices_feed_reaches_the_change_log() {
     let k1 = b.device("K1");
     let mut h = crate::common::H::from_built(b);
     let n = h.p(|p| p.change_count());
-    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "description", "value": "x" })).unwrap();
     let t = h.p(|p| p.device_changes_since(n)).unwrap();
     assert!(t.devices.contains(&k1), "{t:?}");
     let n = h.p(|p| p.change_count());
@@ -266,7 +266,7 @@ fn the_props_feed_reaches_the_change_log() {
     let k1 = b.device("K1");
     let mut h = crate::common::H::from_built(b);
     let n = h.p(|p| p.change_count());
-    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "description", "value": "x" })).unwrap();
     let t = h.p(|p| p.props_changes_since(n)).unwrap();
     assert!(t.contains(&ObjectRef::Device(k1)), "{t:?}");
 }
@@ -292,7 +292,7 @@ fn the_connectors_view_follows_the_document() {
     let side = ecad_electrical::defaults::connectors::SIDE_SOCKET.key;
     h.run("setdefault", json!({"key": side, "value": "B"})).unwrap();
     h.run("setdefault", json!({"key": ecad_electrical::defaults::connectors::SIDE_PLUG.key, "value": "Q"})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "half.s.maker", "value": "ACME"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "half.s.manufacturer", "value": "ACME"})).unwrap();
     h.run("wire", json!({"points": crate::common::pts(&[(300.0, 300.0), (350.0, 300.0)])})).unwrap();
     // Six undos take B away again (its deletion), two redos bring it and its side name back.
     for _ in 0..6 {

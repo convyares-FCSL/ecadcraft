@@ -1,7 +1,7 @@
 //! A PLC card on the page: its **runs** (cells and the card body of one
 //! card, abutting on one top line, in one rotation) and each run's derived **frame**: its sides
 //! (slanted **break edges** where the card continues), its bottom edge, the **name block** (tag,
-//! caption, maker, part number) and the **type text**. Nothing here is stored.
+//! caption, manufacturer, part number) and the **type text**. Nothing here is stored.
 //!
 //! # Semantics
 //! - Runs are found per page from the page's representations of PLC cells and card bodies, at
@@ -223,16 +223,16 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
         out.push((crate::devices::tags::tag_words(doc, c), TextKind::Tag));
     }
-    // A card named by its slot already says it (`-N01 Slot02`): no caption repeats it.
+    // A card named by its slot already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()
         && let Some((caption, true)) = crate::plc::caption(doc, c)
     {
-        out.push((caption, TextKind::PartNumber));
+        out.push((caption, TextKind::ManufacturerPartNo));
     }
     let prop = |k: &str| doc.devices().get(&c).and_then(|x| x.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    for k in ["maker", "part_number"] {
+    for k in ["manufacturer", "manufacturer_part_no"] {
         if let Some(v) = prop(k) {
-            out.push((v, TextKind::PartNumber));
+            out.push((v, TextKind::ManufacturerPartNo));
         }
     }
     out
@@ -302,7 +302,7 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
     let bottom = run.top + run.dir * depth;
     // Wide enough for the name block and the type text.
     let block_w = lines.iter().map(|(t, k)| m.text_width(doc, *k, t)).fold(0.0, f64::max);
-    let type_w = m.text_width(doc, TextKind::PartNumber, &ttext);
+    let type_w = m.text_width(doc, TextKind::ManufacturerPartNo, &ttext);
     let need = block_w + type_w + 3.0 * INSET_X;
     let (l, mut r) = (run.left, run.right);
     let widened = r - l < need;
@@ -346,10 +346,10 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
             );
             y += h + LINE_GAP;
         }
-        let h = m.text_style(doc, TextKind::PartNumber).height;
+        let h = m.text_style(doc, TextKind::ManufacturerPartNo).height;
         push(
             Shape::Text {
-                kind: TextKind::PartNumber,
+                kind: TextKind::ManufacturerPartNo,
                 at: p(r - INSET_X, bottom + INSET_Y),
                 value: ttext,
                 height: h,
@@ -369,10 +369,10 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
             );
             y -= h + LINE_GAP;
         }
-        let h = m.text_style(doc, TextKind::PartNumber).height;
+        let h = m.text_style(doc, TextKind::ManufacturerPartNo).height;
         push(
             Shape::Text {
-                kind: TextKind::PartNumber,
+                kind: TextKind::ManufacturerPartNo,
                 at: p(r - INSET_X, bottom - INSET_Y),
                 value: ttext,
                 height: h,
@@ -482,11 +482,14 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
                     page: Some(page),
                     at: route.first().copied(),
                     object: crate::checks::Object::Wire(w),
-                    said: crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
-                        .with("wire", Fill::own(crate::cables::slash::wire_name(doc, w).trim_start_matches("wire ").to_string()))
-                        .with("tag", Fill::own(tag.to_string()))
-                        .with("channel", i + first)
-                        .with("other", other),
+                    said: match doc.wires().get(&w).and_then(|x| x.number_text()) {
+                        Some(n) => crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
+                            .with("wire", Fill::own(n.to_string())),
+                        None => crate::checks::Sentence::new("A wire with no number runs through {tag} channel {channel} to {other}"),
+                    }
+                    .with("tag", Fill::own(tag.to_string()))
+                    .with("channel", i + first)
+                    .with("other", other),
                     fix: None,
                 });
             }

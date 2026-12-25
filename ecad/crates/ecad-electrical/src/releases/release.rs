@@ -1,11 +1,11 @@
 //! The pre-release check plan: the
-//! check's groups ([`GROUPS`]) and counts, `checks.csv`, the file stem and folder names, and the
+//! check's groups ([`Group`]) and counts, `checks.csv`, the file stem and folder names, and the
 //! words of the refusals and stops a release gives, and the generated lists of the folder
 //! ([`LISTS`]).
 //!
 //! # Semantics
 //! - A check row shows in one [`Group`]: every error-severity row in **Errors**, the others by
-//!   their kind's JSON name, and a kind not in [`GROUPS`] in **Other** (a view: kinds keep their
+//!   their kind ([`group_of`]), and a kind no group is for in **Other** (a view: kinds keep their
 //!   severities).
 //! - [`nothing_changed`] warns, never refuses, when every step since the last issue only edited
 //!   revision fields.
@@ -19,7 +19,7 @@ use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::naming::numbering::Places;
 use ecad_model::{Document, Op, Transaction};
 
-use crate::checks::{Check, Listed, Sentence, Severity};
+use crate::checks::{Check, Kind, Listed, Sentence, Severity};
 use crate::reports::{Cell, Table};
 
 ecad_model::word_enum! {
@@ -109,22 +109,18 @@ impl Group {
     }
 }
 
-/// Which kinds each group shows (by their JSON names, so the numbering kinds are placed before they
-/// exist). Errors take every error-severity kind; a kind in no row is in [`Group::Other`].
-pub const GROUPS: &[(Group, &[&str])] = &[
-    (Group::OpenEnds, &["open-end", "loose-wire", "no-wire-yet", "drawn-away", "looks-connected", "unconnected"]),
-    (Group::Orphans, &["orphan-reference", "lonely-continuation", "single-point"]),
-    (Group::Provisional, &["provisional-tag", "provisional-wires", "unnumbered"]),
-    (Group::Parts, &["no-part-number"]),
-];
-
-/// The group a row shows in.
+/// The group a row shows in: an error in **Errors** whatever its kind, a kind no group is for in **Other**.
 pub fn group_of(c: &Check) -> Group {
     if c.severity() == Severity::Error {
         return Group::Errors;
     }
-    let name = c.kind.name();
-    GROUPS.iter().find(|(_, kinds)| kinds.contains(&name)).map_or(Group::Other, |(g, _)| *g)
+    match c.kind {
+        Kind::OpenEnd | Kind::LooseWire | Kind::NoWireYet | Kind::DrawnAway | Kind::LooksConnected | Kind::Unconnected => Group::OpenEnds,
+        Kind::OrphanReference | Kind::LonelyContinuation | Kind::SinglePoint => Group::Orphans,
+        Kind::ProvisionalTag | Kind::ProvisionalWires | Kind::Unnumbered => Group::Provisional,
+        Kind::NoPart => Group::Parts,
+        _ => Group::Other,
+    }
 }
 
 /// `rows` by group, in [`Group::ALL`] order, each in book order (as `rows` came).
@@ -136,13 +132,13 @@ pub fn grouped(rows: &[Check]) -> BTreeMap<Group, Vec<&Check>> {
     out
 }
 
-/// Counts by severity in the release check: (errors, warnings, info). A cable not drawn yet and
+/// Counts by severity in the release check: (errors, warnings, notes). A cable not drawn yet and
 /// devices not in their panel yet count as warnings here.
 pub fn counts(rows: &[Check]) -> (usize, usize, usize) {
     rows.iter().fold((0, 0, 0), |(e, w, i), c| match c.release_severity() {
         Severity::Error => (e + 1, w, i),
         Severity::Warning => (e, w + 1, i),
-        Severity::Info => (e, w, i + 1),
+        Severity::Note => (e, w, i + 1),
     })
 }
 
@@ -248,7 +244,7 @@ pub fn stopped(reason: &str) -> String {
 
 /// How many provisional rows the check holds (tags, and the wire-numbers row).
 pub fn provisional_count(rows: &[Check]) -> usize {
-    rows.iter().filter(|c| matches!(c.kind.name(), "provisional-tag" | "provisional-wires")).count()
+    rows.iter().filter(|c| matches!(c.kind, Kind::ProvisionalTag | Kind::ProvisionalWires)).count()
 }
 
 /// `Nothing has changed since Rev A.` when every step after the last issue up to `head` only

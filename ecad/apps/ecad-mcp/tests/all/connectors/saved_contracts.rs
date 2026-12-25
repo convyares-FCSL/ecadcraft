@@ -110,8 +110,8 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
         let writes: Vec<(&str, Value)> = vec![
             ("pinlabel", json!({"device": x1, "pin": "3", "to": "PE"})),
             ("pinlabel", json!({"connection_point": s3, "to": "GND"})),
-            ("setprop", json!({"device": x1, "key": "half.s.part_number", "value": "SKT-4"})),
-            ("setprop", json!({"device": x1, "key": "half.p.part_number", "value": "PLG-4"})),
+            ("setprop", json!({"device": x1, "key": "half.s.manufacturer_part_no", "value": "SKT-4"})),
+            ("setprop", json!({"device": x1, "key": "half.p.manufacturer_part_no", "value": "PLG-4"})),
             ("setprop", json!({"device": x1, "key": "half.p.location", "value": "+CP1"})),
             ("setprop", json!({"device": x2, "key": "pins", "value": "5"})),
             ("setdefault", json!({"key": "connector.side.socket", "level": "project", "value": "F"})),
@@ -141,7 +141,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
             ("connector", json!({"pins": 2, "names": ["A\u{7}", "B"], "layout": "row", "at": [250, 150]}), ""),
             ("pinlabel", json!({"device": x1, "pin": "4", "to": "GND"}), "already has a pin GND"),
             ("pinlabel", json!({"device": x1, "pin": "4", "to": "x".repeat(10_000)}), ""),
-            ("setprop", json!({"device": x1, "key": "half.x.maker", "value": "Acme"}), "has no half \"x\""),
+            ("setprop", json!({"device": x1, "key": "half.x.manufacturer", "value": "Acme"}), "has no half \"x\""),
         ] {
             let m = c.refused("execute", json!({"command": cmd, "params": params}));
             assert!(!m.is_empty() && m.contains(words), "{cmd} {params}: {m}");
@@ -175,7 +175,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
         ("place", json!({"symbol": "pinpair", "device": x2, "at": [300, 150]})),
         ("pinlabel", json!({"device": x1, "pin": "1", "to": "Z"})),
         ("pinlabel", json!({"connection_point": p1, "to": "Z"})),
-        ("setprop", json!({"device": x1, "key": "half.p.maker", "value": "Acme"})),
+        ("setprop", json!({"device": x1, "key": "half.p.manufacturer", "value": "Acme"})),
         ("setdefault", json!({"key": "connector.half.separator", "level": "project", "value": "-"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

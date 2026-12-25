@@ -83,6 +83,7 @@ pub(super) struct Journal<'a> {
 
 impl<'a> Journal<'a> {
     pub(super) fn new(doc: &'a mut Document, ops: &'a [Op], history: Option<Committed<'a>>, health: &'a mut Health) -> Self {
+        doc.conn.hold();
         Self { doc, ops: std::borrow::Cow::Borrowed(ops), applied: 0, history, health, open: true }
     }
 
@@ -190,6 +191,7 @@ impl<'a> Journal<'a> {
     /// Keep the applied ops.
     pub(super) fn commit(mut self) {
         self.open = false;
+        self.doc.conn.release();
     }
 
     /// Revert the applied ops. Returns the failure, if a revert failed (the document has then
@@ -215,6 +217,7 @@ impl<'a> Journal<'a> {
             }
         }
         crate::document::op::settle(self.doc);
+        self.doc.conn.take_back();
         let failed = failed?;
         let repaired = match self.history.map(restore) {
             Some(Some(doc)) => {

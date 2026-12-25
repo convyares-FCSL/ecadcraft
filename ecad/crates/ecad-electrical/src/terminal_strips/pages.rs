@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
+use ecad_model::objects::devices::GapItem;
 use ecad_model::{DeviceId, Document, Op, Page, PageId, PageKind, PageTitle};
 
 use crate::defaults::strip_pages as entries;
@@ -161,12 +162,13 @@ impl Geometry {
     }
 
     /// The width of a gap column.
-    fn gap_width(acc: Acc) -> f64 {
+    fn gap_width(acc: &Acc) -> f64 {
         match acc {
-            Acc::EndStop => 3.0,
-            Acc::EndPlate => 1.5,
-            Acc::Partition => 2.0,
-            Acc::StripLabel | Acc::Marker => 8.0,
+            Acc::Gap(GapItem::EndStop) => 3.0,
+            Acc::Gap(GapItem::EndPlate) => 1.5,
+            Acc::Gap(GapItem::Partition) => 2.0,
+            Acc::Gap(GapItem::TestPlug | GapItem::ShieldClamp | GapItem::Custom(_)) => 5.0,
+            Acc::Gap(GapItem::StripLabel) | Acc::Marker => 8.0,
         }
     }
 
@@ -189,64 +191,68 @@ pub enum Col<'a> {
     /// A plan row (one level of a position): its index in `StripData::rows`.
     Block(usize, &'a BlockRow),
     /// A gap accessory.
-    Gap(Acc),
+    Gap(&'a Acc),
 }
 
-/// The columns of strip `s` in plan order with their widths, and the position blocks: (first
-/// column, end column, width). A block is a position (all its levels) and the gap columns after
+/// A position block of a strip's layout: a position's columns, which stay on one sheet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PositionBlock {
+    /// Its first column, and the one after its last.
+    pub first: usize,
+    pub end: usize,
+    pub width: f64,
+    /// Whether it starts a new sheet.
+    pub new_sheet: bool,
+}
+
+/// The columns of strip `s` in plan order with their widths, and the position blocks. A block is a position (all its levels) and the gap columns after
 /// it; the gap columns before the first position belong to the first block. O(rows).
-pub fn columns<'a>(s: &'a StripData, g: &Geometry) -> (Vec<(Col<'a>, f64)>, Vec<(usize, usize, f64)>) {
+pub fn columns<'a>(s: &'a StripData, g: &Geometry) -> (Vec<(Col<'a>, f64)>, Vec<PositionBlock>) {
     let mut cols: Vec<(Col<'a>, f64)> = Vec::new();
-    let mut blocks: Vec<(usize, usize, f64)> = Vec::new();
-    let mut open: Option<(usize, f64, bool)> = None;
+    let mut blocks: Vec<PositionBlock> = Vec::new();
+    // Whether the last block has its position yet: only the gap columns before the first position stand without one.
+    let mut has_position = false;
     for item in s.plan(true) {
-        let (col, w, starts) = match item {
-            PlanItem::Block(i, r) => (Col::Block(i, r), g.pitch, s.first_of_position(i)),
-            PlanItem::Gap { acc, .. } => (Col::Gap(acc), Geometry::gap_width(acc), false),
+        let (col, w, starts, new_sheet) = match item {
+            PlanItem::Block(i, r) => (Col::Block(i, r), g.pitch, s.first_of_position(i), r.new_sheet),
+            PlanItem::Gap { acc, .. } => (Col::Gap(acc), Geometry::gap_width(acc), false, false),
         };
-        let at = cols.len();
-        match open.as_mut() {
-            Some((_, width, has_block)) if !(starts && *has_block) => {
-                *width += w;
-                *has_block |= matches!(col, Col::Block(..));
-            }
-            _ => {
-                if let Some((first, width, _)) = open.take() {
-                    blocks.push((first, at, width));
-                }
-                open = Some((at, w, matches!(col, Col::Block(..))));
-            }
-        }
+        let first = cols.len();
         cols.push((col, w));
-    }
-    if let Some((first, width, _)) = open {
-        blocks.push((first, cols.len(), width));
+        match blocks.last_mut() {
+            Some(b) if !(starts && has_position) => {
+                b.end = first + 1;
+                b.width += w;
+            }
+            _ => blocks.push(PositionBlock { first, end: first + 1, width: w, new_sheet }),
+        }
+        has_position |= matches!(col, Col::Block(..));
     }
     (cols, blocks)
 }
 
-/// Sheets from block widths: (first block, end block) per sheet. A block is never split; a block
-/// wider than `avail` gets a sheet of its own. At least one sheet. O(blocks).
-pub fn paginate(widths: &[f64], avail: f64) -> Vec<(usize, usize)> {
+/// Sheets from a strip's position blocks: (first block, end block) per sheet. A block is never split; one wider than
+/// `avail` gets a sheet of its own, and one chosen to starts a new one. At least one sheet. O(blocks).
+pub fn paginate(blocks: &[PositionBlock], avail: f64) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let (mut start, mut used) = (0, 0.0);
-    for (i, w) in widths.iter().enumerate() {
-        if i > start && used + w > avail + 1e-9 {
+    for (i, b) in blocks.iter().enumerate() {
+        if i > start && (b.new_sheet || used + b.width > avail + 1e-9) {
             out.push((start, i));
             start = i;
             used = 0.0;
         }
-        used += w;
+        used += b.width;
     }
-    out.push((start, widths.len()));
+    out.push((start, blocks.len()));
     out
 }
 
 /// What is kept per strip.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Kept {
-    /// Position block widths, in plan order.
-    blocks: Vec<f64>,
+    /// Its position blocks, in plan order.
+    blocks: Vec<PositionBlock>,
     /// Sheets at the project's sheet.
     sheets: usize,
 }
@@ -254,7 +260,6 @@ struct Kept {
 impl Kept {
     fn of(s: &StripData, g: &Geometry, avail: f64) -> Kept {
         let (_, blocks) = columns(s, g);
-        let blocks: Vec<f64> = blocks.into_iter().map(|(_, _, w)| w).collect();
         let sheets = paginate(&blocks, avail).len();
         Kept { blocks, sheets }
     }

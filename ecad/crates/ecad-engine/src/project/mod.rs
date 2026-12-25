@@ -404,6 +404,9 @@ pub fn project_page_pending(
     project_page_kept(doc, page, base, prev, fan, tol, &frame, hidden_text, reports, None, colours)
 }
 
+/// The first part number of a T's strokes, after its dot's rings.
+const TEE_STROKE: u8 = 8;
+
 /// [`project_page_framed`] with Show Hidden Text (see [`project_page_pending`]), the report models a panel layout page's
 /// BOM refs and cable entries read, and the PLC model its channels' addresses read (none: worked out here).
 ///
@@ -578,6 +581,9 @@ pub(crate) fn project_page_kept(
             let h = prev.fan(*k, index).unwrap_or_else(|| d.new_handle());
             ents.push(part_entity(&draw, part, h));
             map.insert_part(*k, index, h, f.is_fan(), part.core, part.reference);
+            if part.role == ecad_electrical::cables::layout::Role::LengthBeside {
+                map.insert_length(*k, h);
+            }
         }
     }
     // Device tags and terminal labels: derived on every draw, never stored, in the
@@ -638,6 +644,12 @@ pub(crate) fn project_page_kept(
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
     }
+    // The cross on each connection point marked not used, derived the same way.
+    for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
     // Jumper bar lines: derived on every draw, never stored.
     let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
@@ -677,6 +689,8 @@ pub(crate) fn project_page_kept(
     // T dots: where a route ends on another route, derived on every draw of the
     // page, never stored; in the T route's own colour, layer and weight. A route hidden by a fan
     // view draws none.
+    // The strokes across a T's corners, showing which way its wires run, are drawn as the dot is.
+    let strokes = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page);
     for (r, end, at) in ecad_electrical::wires::routes::tees_on_page(doc, page) {
         let Some((_, item, _)) = ecad_electrical::wires::routes::route_item(doc, r) else { continue };
         if hidden.contains(&item) {
@@ -692,6 +706,13 @@ pub(crate) fn project_page_kept(
             let kind = kind_for_primitive(&ecad_model::Primitive::Circle { center: at, radius });
             ents.push(Entity { handle: h, common: common.clone(), kind });
             map.insert_tee(r, end, ring, h);
+        }
+        for s in strokes.iter().filter(|s| (s.route, s.end) == (r, end)) {
+            let part = TEE_STROKE + s.towards;
+            let h = prev.tee(r, end, part).unwrap_or_else(|| d.new_handle());
+            let kind = kind_for_primitive(&ecad_model::Primitive::Line { a: s.from, b: s.to });
+            ents.push(Entity { handle: h, common: common.clone(), kind });
+            map.insert_tee(r, end, part, h);
         }
     }
     // Location box labels: derived on every draw, never stored.
@@ -717,7 +738,7 @@ pub(crate) fn project_page_kept(
         }
         let mut parts = Vec::new();
         for part in 0..l.parts() {
-            let key = crate::project::HandleMap::label_key(l.leg, part);
+            let key = crate::project::HandleMap::label_key(l.which.number(), part);
             let h = prev.label(l.rep, key).unwrap_or_else(|| d.new_handle());
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, h) {
                 ents.push(e);
@@ -730,6 +751,12 @@ pub(crate) fn project_page_kept(
         {
             above_route.push((*item, parts));
         }
+    }
+    // Potentials' names at open ends: derived on every draw, never stored.
+    for (n, mut e) in crate::wires::draw::end_names(doc, page, map.quiet_ends(), &draw) {
+        e.handle = prev.end_name(n.route, n.end).unwrap_or_else(|| d.new_handle());
+        map.insert_end_name(n.route, n.end, e.handle);
+        ents.push(e);
     }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();
@@ -808,7 +835,7 @@ impl Project {
     /// The report models a page in the window is drawn from: as they were last brought up to date, worked out now when
     /// they never were and a page needs them. What opens or shows a page drawn from them brings them up to date first
     /// ([`Project::follow_reports`]).
-    fn page_models(&self) -> Option<&ReportModels> {
+    pub(crate) fn page_models(&self) -> Option<&ReportModels> {
         self.last_reports().or_else(|| self.derived.page_reports(self.ledger.document()))
     }
 
@@ -819,6 +846,17 @@ impl Project {
         let doc = self.ledger.document();
         let reads_project = kind_of(doc, page).is_some() && !shows_reports(doc, page);
         (models.map(|o| o.build_id), if reads_project { self.change_count() } else { 0 })
+    }
+
+    /// What decides whether a window showing `page` as last drawn shows something else now, beside the page's own changes:
+    /// the report models last brought up to date and, for a page that reads the project itself, its change count.
+    pub fn shown_as_of(&self, page: PageId) -> (Option<u64>, u64) {
+        self.drawn_as_of(page, self.last_reports())
+    }
+
+    /// The build of the report models the page in the window was drawn from.
+    pub fn front_build(&self) -> Option<u64> {
+        self.frame.models.0
     }
 
     /// Whether `page` is drawn from the report models, and these are older than the project.
@@ -1037,6 +1075,9 @@ impl Project {
     /// page shown before gets its view back, one shown for the first time is zoomed to its
     /// extents. A page already active is only brought to the front.
     ///
+    /// A page drawn from the report models shows them as they were last brought up to date, and whoever shows it follows
+    /// them from there ([`Project::follow_reports`]): opening works them out only when they never were.
+    ///
     /// # Errors
     /// Unknown page or projection failure; the page shown before stays shown.
     pub(crate) fn open_page(&mut self, pg: &mut Pages<'_>, page: PageId) -> Result<u64, ProjectError> {
@@ -1046,10 +1087,9 @@ impl Project {
         if let Some(uid) = self.pages.get(&page).and_then(|v| v.uid)
             && pg.activate(uid)
         {
-            self.follow_reports(pg, true);
+            self.follow_reports(pg, false);
             return Ok(uid);
         }
-        self.read_page_reports(page);
         let (d, map) = self.project(page, &base_drawing(), &HandleMap::default())?;
         let empty = d.model.is_empty();
         let title = self.page_title(page);
@@ -1119,9 +1159,12 @@ impl Project {
 
     /// Make sheet `sheet` (0-based, clamped to its sheets) the one `page` shows in the page
     /// window, redrawing the window when it shows `page` and the sheet changed. Display only:
-    /// nothing is recorded, and the view is kept, since every sheet lies at the origin.
-    pub(crate) fn set_sheet(&mut self, pg: &mut Pages<'_>, page: PageId, sheet: usize) {
-        self.read_page_reports(page);
+    /// nothing is recorded, and the view is kept, since every sheet lies at the origin. How many there are goes by the
+    /// report models as they were last brought up to date; with `read` they are first (an answer that counts them).
+    pub(crate) fn set_sheet(&mut self, pg: &mut Pages<'_>, page: PageId, sheet: usize, read: bool) {
+        if read {
+            self.read_page_reports(page);
+        }
         let (shown, n) = self.shown_sheet(page);
         let sheet = sheet.min(n - 1);
         if sheet == shown {
@@ -1140,10 +1183,10 @@ impl Project {
 
     /// The sheet (0-based) of `page` that point `at` of its side-by-side layout lies on (as Print
     /// Book draws it, [`ecad_electrical::pages::generated::sheet_at`]) and the point on that sheet
-    /// as the page window shows it: what a go-to opens. An ordinary page's point is unchanged.
-    pub fn sheet_at(&mut self, page: PageId, at: Pt) -> (usize, Pt) {
-        self.read_page_reports(page);
-        ecad_electrical::pages::generated::sheet_at(self.ledger.document(), page, self.last_reports(), at)
+    /// as the page window shows it: what a go-to opens, by the rows the page opens with ([`Project::open_page`]). An
+    /// ordinary page's point is unchanged.
+    pub fn sheet_at(&self, page: PageId, at: Pt) -> (usize, Pt) {
+        ecad_electrical::pages::generated::sheet_at(self.ledger.document(), page, self.page_models(), at)
     }
 
     fn take_projection_fault(&mut self) -> bool {
@@ -1208,6 +1251,11 @@ impl Project {
     /// views' pipeline (`ecad_electrical::views::RatingView`).
     pub fn rating(&mut self) -> &ecad_electrical::circuits::kept::Kept {
         self.derived.rating(self.ledger.document())
+    }
+
+    /// The volt drop added up from the supply to the far end of a wire or cable, worked out now.
+    pub fn from_supply(&mut self, s: ecad_electrical::circuits::RatedSubject) -> Option<ecad_electrical::circuits::from_supply::Dropped> {
+        self.derived.from_supply(self.ledger.document(), s)
     }
 
     /// The load tree Project ▸ Power shows, built on its first show and kept after that by the views'

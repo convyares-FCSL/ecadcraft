@@ -85,6 +85,8 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::ContinuationFilled
         | K::Co
         | K::Swco
+        | K::Power1
+        | K::Power2
         | K::Power4
         | K::Rcbo2
         | K::Rcd2
@@ -107,6 +109,16 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Valve
         | K::Valve2
         | K::Tc
+        | K::Pressureno
+        | K::Pressurenc
+        | K::Flowno
+        | K::Flownc
+        | K::Photo3
+        | K::Pressuretx
+        | K::Flowtx
+        | K::Leveltx
+        | K::Gastx
+        | K::Rtd3
         | K::Heater
         | K::Socket2
         | K::Socket3

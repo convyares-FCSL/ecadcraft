@@ -38,9 +38,9 @@ fn setprop_of_a_text_field_records_modify_device() {
     let mut c = Client::new(EcadMcp::in_memory("lane072b-text", 73, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
-    c.exec("partset", json!({"device": id, "made_by": {"company": "Siemens", "part_number": "3RT2016"}}));
+    c.exec("partset", json!({"device": id, "manufacturer": "Siemens", "manufacturer_part_no": "3RT2016"}));
     // With its part chosen, each half is edited on its own, the other kept.
-    for (key, value) in [("description", "Main pump"), ("maker", "Siemens AG"), ("part_number", "3RT2016-1")] {
+    for (key, value) in [("description", "Main pump"), ("manufacturer", "Siemens AG"), ("manufacturer_part_no", "3RT2016-1")] {
         let before = c.log().len();
         c.exec("setprop", json!({"device": id, "key": key, "value": value}));
         let log = c.log();
@@ -60,8 +60,8 @@ fn setprop_of_a_text_field_records_modify_device() {
 fn partline_repeats_records_one_modify_device() {
     let mut c = Client::new(EcadMcp::in_memory("part-repeats", 74, Options { write: true, agent: None }).unwrap());
     let id = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["device"].as_str().unwrap().to_string();
-    c.exec("partset", json!({"device": id, "made_by": {"company": "Generic", "part_number": "CT-9A"}}));
-    c.exec("partline", json!({"device": id, "add": {"part_number": "CT-9A", "maker": "Generic"}}));
+    c.exec("partset", json!({"device": id, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"}));
+    c.exec("partline", json!({"device": id, "add": {"manufacturer_part_no": "CT-9A", "manufacturer": "Generic"}}));
     let before = c.log().len();
     c.refused("execute", json!({"command": "partline", "params": {"device": id, "line": 0, "repeats": "merge", "remove": true}}));
     assert_eq!(c.log().len(), before);
@@ -281,27 +281,24 @@ fn setprop_of_a_power_supply_rating_records_modify_device() {
     }
 }
 
-/// `userfield` records one `ModifyProject` and `setprop user.<name>` one `ModifyDevice` with the
-/// typed value, as the agent.
+/// Naming a user field records one `SetFieldRule` and setting a device's value one `ModifyDevice`, as the agent.
 #[test]
-fn user_fields_record_modify_project_and_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-user", 86, Options { write: true, agent: None }).unwrap());
+fn user_fields_record_their_name_and_a_device_s_value() {
+    use ecad_model::objects::fields::FieldId;
+    let mut c = Client::new(EcadMcp::in_memory("user-fields", 86, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
-    c.exec("userfield", json!({"name": "Row", "kind": "number", "unit": "mm"}));
-    c.exec("setprop", json!({"device": id, "key": "user.Row", "value": "3"}));
+    c.exec("fieldrule", json!({"field": "device.user_1", "name": "Panel row"}));
+    c.exec("setprop", json!({"device": id, "key": "user.Panel row", "value": "3"}));
     let log = c.log();
     assert_eq!(log.len(), before + 2);
     let (field, value) = (&log[before], &log[before + 1]);
     assert_eq!(field.author, Author::Agent(AGENT.into()));
     assert_eq!(value.author, Author::Agent(AGENT.into()));
-    let fid = match field.ops.as_slice() {
-        [Op::ModifyProject { after, .. }] => after.user_fields[0].id,
-        other => panic!("{other:?}"),
-    };
+    assert!(matches!(field.ops.as_slice(), [Op::SetFieldRule { field: FieldId::DeviceUser1, .. }]), "{:?}", field.ops);
     match value.ops.as_slice() {
-        [Op::ModifyDevice { after, .. }] => assert_eq!(after.user.get(&fid), Some(&ecad_model::UserValue::Number(3.0))),
+        [Op::ModifyDevice { after, .. }] => assert_eq!(after.user[&ecad_model::UserFieldNo::One].as_str(), "3"),
         other => panic!("{other:?}"),
     }
 }
@@ -327,7 +324,7 @@ fn device_links_record_add_and_remove_device_link() {
 /// The device commands describe their params and reply, and answer as their reply types.
 #[test]
 fn the_device_commands_describe_and_answer_as_their_types() {
-    use ecad_electrical::devices::commands::device_links::{LinkReply, UnlinkReply, UserFieldReply};
+    use ecad_electrical::devices::commands::device_links::{LinkReply, UnlinkReply};
     use ecad_electrical::devices::commands::devices::{DevicedeleteReply, EcaddeleteReply, TagsettingsReply};
     use ecad_electrical::devices::json::{DeviceProps, DevicesReply, SymbolsReply};
     use ecad_engine::devices::commands::{AddConnectionPointReply, ConvertcomponentReply};
@@ -345,7 +342,6 @@ fn the_device_commands_describe_and_answer_as_their_types() {
         "tagsettings",
         "linkdevices",
         "unlinkdevices",
-        "userfield",
         "convertcomponent",
         "addconnectionpoint",
     ] {
@@ -362,10 +358,6 @@ fn the_device_commands_describe_and_answer_as_their_types() {
     assert!(props.device.hex() == a && props.representations.len() == 1 && props.tag_shown.is_some(), "{props:?}");
     let tags: TagsettingsReply = read(c.exec("tagsettings", json!({})));
     assert!(!tags.changed && tags.prefixes.get("coil").map(String::as_str) == Some("-K"), "{tags:?}");
-    let field: UserFieldReply = read(c.exec("userfield", json!({"name": "Row", "kind": "number"})));
-    assert!(matches!(field, UserFieldReply::Added { ref name, .. } if name == "Row"), "{field:?}");
-    let removed: UserFieldReply = read(c.exec("userfield", json!({"name": "Row", "remove": true})));
-    assert_eq!(removed, UserFieldReply::Removed { removed: "Row".into(), cleared: 0 });
     let link: LinkReply = read(c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [a, b]})));
     let unlinked: UnlinkReply = read(c.exec("unlinkdevices", json!({"link": link.link.hex()})));
     assert!(unlinked.unlinked);

@@ -214,6 +214,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         );
@@ -293,6 +294,36 @@ fn a_wire_ends_conflict_offers_main_and_branch() {
         let doc = applied(&t, &run(&a, &t, &s, &scope, &one(&id, c.clone())));
         assert_eq!(doc.wires[&WireId(5)].end(End::B), ConnectionPointId(want), "{c:?}");
     }
+}
+
+#[test]
+fn two_changes_to_a_wires_length_or_protection_say_what_each_was() {
+    let mut a = doc_with(&[(1, "-F01"), (2, "-F02")]);
+    wire(&mut a, 5, 11, 12);
+    let with = |length: &str, device: u128| {
+        let mut d = a.clone();
+        let w = d.wires.get_mut(&WireId(5)).unwrap();
+        w.length = crate::objects::loose_part::Qty::parse(length);
+        w.protected_by = Some(crate::objects::wire::ProtectedBy { device: DeviceId(device), fuse: None });
+        d
+    };
+    let (t, s) = (with("4.5", 1), with("6", 2));
+    let p = run(&a, &t, &s, &scope_all(&[Obj::Wire(WireId(5))]), &BTreeMap::new());
+    let said = |field: &str| {
+        let c = p.conflicts.iter().find(|c| c.id.ends_with(field)).unwrap();
+        (c.target.clone(), c.source.clone())
+    };
+    let (main, branch) = said("length");
+    assert!(main.contains("4.5 m") && branch.contains("6 m"), "{main} {branch}");
+    let (main, branch) = said("protected_by");
+    assert!(main.contains("-F01") && branch.contains("-F02"), "{main} {branch}");
+    // The list of changes says it too: the length alone, and the protection alone.
+    let mut one = a.clone();
+    one.wires.get_mut(&WireId(5)).unwrap().length = crate::objects::loose_part::Qty::parse("6");
+    assert!(change_detail(&a, &one, Obj::Wire(WireId(5))).contains("length (none) → \"6 m\""));
+    let other = with("4.5", 2);
+    let said = change_detail(&t, &other, Obj::Wire(WireId(5)));
+    assert!(said.contains("\"-F01\" → \"-F02\""), "{said}");
 }
 
 #[test]
@@ -387,4 +418,31 @@ fn an_answer_for_a_conflict_not_raised_is_reported_as_ignored() {
     assert_eq!(p.ignored.len(), 1, "{:?}", p.ignored);
     assert!(p.ignored[0].starts_with("-K01"), "{:?}", p.ignored);
     assert!(!p.ops.is_empty(), "the merge itself goes ahead");
+}
+
+/// Two people fill in different user fields of one loose item: both values stay. The same field typed two ways is a
+/// question about that field alone.
+#[test]
+fn user_fields_merge_one_by_one() {
+    use crate::naming::id::LoosePartId;
+    use crate::objects::loose_part::{LoosePart, Qty};
+    use crate::objects::user::UserFieldNo as No;
+    let id = LoosePartId(7);
+    let with = |values: &[(No, &str)]| {
+        let mut d = Document::default();
+        let mut part = LoosePart::new("Sealant".parse().unwrap(), Qty::ONE);
+        part.user = values.iter().map(|(n, v)| (*n, v.parse().unwrap())).collect();
+        d.loose_parts.insert(id, part);
+        d.rebuild_index();
+        d
+    };
+    let mut scope = Scope::default();
+    scope.touched.loose_parts.insert(id);
+    let (a, t) = (with(&[]), with(&[(No::One, "ours")]));
+    let s = with(&[(No::Two, "theirs")]);
+    let merged = applied(&t, &run(&a, &t, &s, &scope, &BTreeMap::new()));
+    assert_eq!(merged.loose_parts[&id].user, with(&[(No::One, "ours"), (No::Two, "theirs")]).loose_parts[&id].user);
+    let s = with(&[(No::One, "theirs")]);
+    let p = run(&a, &t, &s, &scope, &BTreeMap::new());
+    assert!(matches!(p.conflicts.as_slice(), [c] if c.id.ends_with("/user.1")), "{:?}", p.conflicts);
 }

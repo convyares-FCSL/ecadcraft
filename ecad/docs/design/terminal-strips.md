@@ -24,8 +24,8 @@ clips onto the rail, with an id of its own that never changes, and it says what 
 
 | Item | What it holds |
 |---|---|
-| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; its own numbering, when it differs from the strip's; its levels' own labels |
-| **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added) |
+| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; whether a terminal plan starts a new sheet at it; its own part, when it is not bought as its type is; its own numbering, when it differs from the strip's; its levels' own labels |
+| **Accessory** (`Accessory`) | which: end stop, end plate, partition, strip label, test plug, shield clamp, or a name typed for any other part (`GapItem::Custom`); whether it closes the strip (it stays last when terminal blocks are added); whether the strip's rule placed it |
 
 - An accessory is where it is in the list. "After 4" is what a person says for "the next thing on the rail after 4"; it is
   read from the order and stored nowhere. Erasing terminal block 4 leaves the partition on the rail, now after 3.
@@ -37,7 +37,8 @@ clips onto the rail, with an id of its own that never changes, and it says what 
   label.
 
 **Drawn, spare, named.** A terminal block is in the list when it is drawn, when the strip offers it and nothing draws it yet
-(a **spare**), or when a jumper bar joins it. Placing the symbol of a spare position takes the item that is there, with what it holds.
+(a **spare**), or when a jumper bar joins it. The offer says how many of each type there are; a spare's own item says which
+number or name and type it has, so spares of several types stand in any order and with gaps between. A new spare takes the lowest free number. Placing the symbol of a spare position takes the item that is there, with what it holds.
 
 **Connection points stay the strip's**, and each says which terminal block (its label) and which level and clamp (its key)
 it is. The item does not list them again: the same fact in two places would have to be kept equal by every edit, undo and merge.
@@ -58,7 +59,9 @@ shows the level drawn twice. Two new jumper bars with one number are both kept, 
   clamp is a connection point keyed `.n.c` (level n, clamp c). Clamps are numbered 1… in the order of the
   symbol's points, and every built-in level has two: clamp 1 on the top or left of its symbol, clamp 2 on the
   bottom or right. A level that does not break the net joins its clamps inside the block (its definition
-  bridges them). A key that does not start with `.` is level 1, clamp 1. A level drawn with fewer than two
+  bridges them). A symbol may have more: plans and the strip page have two sides, clamp 1's and the rest's, and a conductor from
+  clamp 3 on says its clamp with its wire number, at the terminal (`SideCell::number_said`), so none is left out and none
+  reads as a clamp of the far end. A key that does not start with `.` is level 1, clamp 1. A level drawn with fewer than two
   clamps is a Checks error (`level-one-clamp`): where its conductors land cannot be told apart, so nothing is
   guessed.
 - A feed-through or PE terminal block has four points on its circle, keyed `.edge.n`, `.edge.e`, `.edge.s`,
@@ -68,6 +71,13 @@ shows the level drawn twice. Two new jumper bars with one number are both kept, 
 - A terminal block has **no inside or outside**. The terminal plan, its reports and the drawn strip list each
   conductor under the clamp it lands on, read from its connection point's key; nothing is guessed from
   locations, cables or the direction of a wire. A new-number block gives the new number to the wires on clamp 2.
+- **Swapped**, a terminal block's symbols are turned over where they are, and each connection point keeps its wire and its
+  place on the page and takes the other clamp's key. Why not move the wires to the other points: a wire would then be
+  another wire, and its number, type and cable core would have to be found again.
+- **Made a level** of the terminal block before it, or a terminal block again, and **made a device**, it is the same: its
+  symbol becomes the one of its new type where it is, and its connection points keep their identity, with a new key, label or
+  owner. A pass-through block has four points and a level two, so the sides no wire is on go, or come. Which pairs make a
+  type is a table of the catalogue's types (`levels_apart::JOINED`), and no other pair is allowed.
 
 Why the position label on every level, and not `1.L` as the label: renumbering, accessories, jumper
 bars, spare positions and the BOM all work by position. Keeping the position label shared makes them
@@ -81,8 +91,8 @@ levels without touching any jumper bar (levels are stored as numbers).
 
 ## Terminal block types are catalogue code, not defaults
 
-A terminal block's type is stored on its item: the one its symbols draw, and for a spare position the one the
-strip's offer gives it. The catalogue (`terminal_strips/terminal_blocks.rs`) holds what a part **is**: its
+A terminal block's type is stored on its item: the one its symbols draw, and for a spare position the one it
+was inserted or pasted as, else the one the strip's offer gives it. The catalogue (`terminal_strips/terminal_blocks.rs`) holds what a part **is**: its
 starter, offer code, levels, internal bridges, whether it breaks the net, and where the PE mark goes.
 These are facts about a physical part, so they are code, not registry entries; only names, BOM
 descriptions and the separator are defaults.
@@ -154,10 +164,10 @@ sides, and a wire bridge runs the same way, next inside the bars. Where a bar co
 blocks shown on a page, a short stub runs on, as the reference convention does. Erasing a line deletes
 its jumper bar, saying so.
 
-**Made where you draw.** The Jumper tool (`jumper`) feels like drawing a wire: each pick adds the
+**Made where you draw.** The Jumper tool (`jumperbar`) feels like drawing a wire: each pick adds the
 positions from the previous pick on its level (or only the pick, with Skip); a pick on another level adds only
 that level, never the levels between, and a first pick on an existing bar
-extends it. The same `jumper` command takes typed positions too, so scripts and agents make the same
+extends it. The same `jumperbar` command takes typed positions too, so scripts and agents make the same
 bar. Making bars only from a table was considered and rejected: the designer could not make or
 see a bar where they draw.
 
@@ -167,22 +177,31 @@ then the built-in default.
 
 ## Accessories are placed, never inferred
 
-End stops, end plates, partitions and strip labels are items of the strip; a marker is on its terminal block. Nothing is
-placed by a rule:
+End stops, end plates, partitions, strip labels and any other part on the rail are items of the strip; a marker is on its terminal block. Nothing is
+placed until a person asks:
 the designer decides, and the plan, the BOM and the strip pages read what they placed. Missing part
 data and odd placements are Checks rows; nothing is refused because of a check.
+
+**By rule, when asked.** Four defaults (`terminal_block.rule.*`, company standard, project or strip, each off until ticked)
+say what a strip gets: an end stop at each end, an end plate after each row of one type, a partition between two potentials or
+two types. `placebyrule` places them on the strips named and marks each one (`Accessory.by_rule`), so asking again moves or
+takes off only those; what a person placed stays, and where it is what the rule wants no second one is added. A partition is
+never put where a jumper bar passes. The strip's model counts what it lacks against its rule, which is the check
+`strip-rule-not-followed`; with no rule set there is nothing to lack. Why a mark and not a comparison: a partition a person put
+where the rule once wanted one would otherwise be taken off with the rule's.
 
 ## Strip parts are typed, with one inheritance rule
 
 What a strip buys besides its main part is typed data: `TerminalStrip.parts` (each accessory part, by
-`StripPart`), `terminal_parts` (each terminal type's part, by the type's library entry, `TerminalTypeRef`), and
+`StripPart`; one of a name of its own by that name, so that all of one name are one part), `terminal_parts` (each terminal type's part, by the type's library entry, `TerminalTypeRef`), and
 the sizes `bar_length` and `marker_card`. The project's defaults for every strip are `ProjectSettings.strips`
 (`StripDefaults`). A blank field of a strip's part takes the project's field (`PartLine::over`, the rule written
 once in `objects/parts.rs`), and the Device panel shows the fields that came from the default as inherited. The
 project's supplier, order code and description go with its part number: a strip part with no part number of its own
 takes them, and one with its own part number takes them only when it is the project's (another part number is another
 part).
-Feed-through's part is the strip's main part.
+Feed-through's part is the strip's main part. One terminal may have a part of its own (`TerminalBlock.part`), over its type's by the same
+rule: the BOM counts it as that part and its type as one fewer. It goes when the terminal is drawn as another type.
 
 A terminal type is named by its library entry (the same identity a symbol uses), not by a list of catalogue
 types compiled in: from 0.4.0 the base ships no terminals and they are imported. The commands refuse an entry the

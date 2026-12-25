@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 
 use eframe::egui;
 
-use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, Jumper, JumperBarParam, JumperParams, WordsParam};
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
+use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, JumperBarParam, JumperParams, Jumperbar, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripnew, StripnewParams, Stripposition, StrippositionParams};
+use ecad_electrical::terminal_strips::strip_model::OpenLine;
 use ecad_electrical::terminal_strips::terminal_blocks::jumper_bar_text;
 use ecad_model::DeviceId;
 use ecad_text_macros::tr;
@@ -14,7 +17,12 @@ use ecad_text_macros::tr;
 use super::plan::{BlockKey, POSITION, PlanRow};
 use crate::commands::ribbon::TerminalsRun;
 use crate::reports::panel::{accessory_menu, accessory_menu_at};
+use crate::shell::Workspace;
 use crate::shell::ribbon::Greyed;
+use crate::shell::state::Tab;
+use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams};
+use ecad_electrical::terminal_strips::commands::paste::{Strippaste, StrippasteParams};
+use ecad_electrical::terminal_strips::rule::{Placebyrule, PlacebyruleParams};
 
 /// The plan row picked: a position, or an accessory in a gap.
 enum Picked {
@@ -37,7 +45,7 @@ impl crate::shell::app::App {
         let row = r.connection_points.table.selection.cursor().filter(|k| k.0 == strip).and_then(|k| {
             let picked = match r.connection_points.source.row(k)? {
                 PlanRow::Block { row, .. } => Picked::Position(row.label.clone()),
-                PlanRow::Gap { gap, acc, .. } => Picked::Accessory { gap: gap.clone(), acc: *acc },
+                PlanRow::Gap { gap, acc, .. } => Picked::Accessory { gap: gap.clone(), acc: acc.clone() },
             };
             Some((k, picked))
         });
@@ -75,9 +83,9 @@ impl crate::shell::app::App {
     /// The jumper bar Unlink takes off: the one on exactly the terminals picked, else the only one on all of them.
     fn picked_bar(&self, strip: DeviceId) -> Result<u32, &'static str> {
         let picked = self.picked_blocks(strip);
-        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.contains(&n));
+        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.iter().any(|b| b.n == n));
         let Some(PlanRow::Block { bars, .. }) = picked.first() else { return Err(tr!("terminal_strips.edit.pick_a_terminal_first")) };
-        let common: Vec<u32> = bars.iter().copied().filter(|n| picked.iter().all(|r| on(r, *n))).collect();
+        let common: Vec<u32> = bars.iter().map(|b| b.n).filter(|n| picked.iter().all(|r| on(r, *n))).collect();
         let size = |n: u32| self.dialogs.reports.iter().flat_map(|r| r.connection_points.source.strip_rows(strip)).filter(|(_, r)| on(r, n)).count();
         match common.as_slice() {
             [] => Err(tr!("terminal_strips.edit.no_jumper_bar_here")),
@@ -98,12 +106,17 @@ impl crate::shell::app::App {
         match (run, self.picked_position()) {
             (TerminalsRun::New, _) | (TerminalsRun::Renumber | TerminalsRun::Insert, Some(_)) => Ok(()),
             (_, None) => no(tr!("terminal_strips.edit.no_strip_yet")),
-            (TerminalsRun::Accessory, Some(_)) => Ok(()),
+            (TerminalsRun::Accessory | TerminalsRun::PlaceByRule | TerminalsRun::Paste, Some(_)) => Ok(()),
             (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
             (TerminalsRun::JumperBar, Some(_)) => Ok(()),
             (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
-            (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some((_, Some((_, Picked::Position(_)))))) => Ok(()),
-            (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
+            (
+                TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap | TerminalsRun::Promote | TerminalsRun::Demote,
+                Some((_, Some((_, Picked::Position(_))))),
+            ) => Ok(()),
+            (TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap | TerminalsRun::Promote | TerminalsRun::Demote, Some(_)) => {
+                no(tr!("terminal_strips.edit.pick_a_terminal_first"))
+            }
         }
     }
 
@@ -125,6 +138,14 @@ impl crate::shell::app::App {
             TerminalsRun::Insert => PositionEdit::Insert,
             TerminalsRun::MoveUp => PositionEdit::Up,
             TerminalsRun::MoveDown => PositionEdit::Down,
+            TerminalsRun::Demote => PositionEdit::Demote,
+            TerminalsRun::Promote => return self.promote_picked(strip, picked.map(|(k, _)| k)),
+            TerminalsRun::Swap => return self.edit_picked_positions(PositionEdit::Swap),
+            TerminalsRun::Paste => {
+                self.ribbon.paste = true;
+                return;
+            }
+            TerminalsRun::PlaceByRule => return self.place_by_rule(),
             TerminalsRun::Accessory => {
                 self.ribbon.accessories = true;
                 return;
@@ -142,6 +163,54 @@ impl crate::shell::app::App {
         self.edit_position(strip, picked, edit);
     }
 
+    /// Place what the rule asks for on the strips picked; the ribbon says what, or why not.
+    fn place_by_rule(&mut self) {
+        let strips = self.dialogs.reports.as_ref().map(|r| r.strip_list.picked()).unwrap_or_default();
+        match self.call::<Placebyrule>(PlacebyruleParams { strips }) {
+            Ok(done) => self.ribbon.said = Some(done.message),
+            Err(e) => self.ribbon.said = Some(e.to_string()),
+        }
+    }
+
+    /// Whether Terminals \u{25b8} Strips is shown.
+    pub(crate) fn strips_shown(&self) -> bool {
+        (self.shell.state.workspace, self.shell.state.tab()) == (Workspace::Terminals, Tab::Strips)
+    }
+
+    /// Paste rows of a spreadsheet as terminals of the strip shown; the ribbon says what was taken and what was not.
+    pub(crate) fn paste_terminals(&mut self, text: String) {
+        let Some((strip, _)) = self.picked_position().filter(|_| self.writable()) else { return };
+        self.ribbon.said = Some(match self.call::<Strippaste>(StrippasteParams { strip, text }) {
+            Ok(done) => done.message,
+            Err(e) => e.to_string(),
+        });
+    }
+
+    /// The level at `row` becomes a terminal of its own, and a fuse terminal a device; a refusal shows at the row.
+    fn promote_picked(&mut self, strip: DeviceId, row: Option<BlockKey>) {
+        let source = self.dialogs.reports.as_ref().map(|r| &r.connection_points.source);
+        let Some(PlanRow::Block { row: r, .. }) = source.zip(row).and_then(|(s, k)| s.row(k)) else { return };
+        let (label, level) = (r.label.clone(), r.level);
+        if r.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
+            match self.call::<Todevice>(TodeviceParams { strip, position: label }) {
+                // Its row goes, so the ribbon says where it went.
+                Ok(done) => self.ribbon.said = Some(done.message),
+                Err(e) => self.position_edited(row, Some(e.to_string())),
+            }
+            return;
+        }
+        let at = Some(WordsParam::Text(label));
+        let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None };
+        match self.call::<Stripposition>(params) {
+            Ok(done) => {
+                if let (Some(r), Some(l)) = (self.dialogs.reports.as_mut(), done.position) {
+                    r.connection_points.pick = Some((strip, l));
+                }
+            }
+            Err(e) => self.position_edited(row, Some(e.to_string())),
+        }
+    }
+
     /// Whether the last pick in Terminals is a row of the strip's table (a terminal or an accessory).
     pub(crate) fn terminal_row_picked(&self) -> Option<TerminalRow> {
         match self.picked_position()?.1?.1 {
@@ -150,11 +219,19 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Insert a spare like the picked terminal after it, or delete the picked terminal or accessory.
-    pub(crate) fn edit_picked_position(&mut self, edit: PositionEdit) {
-        if let Some((strip, picked)) = self.picked_position() {
-            self.edit_position(strip, picked, edit);
+    /// Insert a spare like each picked terminal after it, swap the picked terminals, or delete them or the accessory.
+    pub(crate) fn edit_picked_positions(&mut self, edit: PositionEdit) {
+        let Some((strip, picked)) = self.picked_position() else { return };
+        let labels = self.picked_labels(strip);
+        if labels.len() < 2 {
+            return self.edit_position(strip, picked, edit);
         }
+        self.run_position_edit(strip, picked.map(|(k, _)| k), edit, Some(WordsParam::List(labels)));
+    }
+
+    /// The labels of the terminals picked, each once, in rail order.
+    pub(crate) fn picked_labels(&self, strip: DeviceId) -> Vec<String> {
+        self.dialogs.reports.as_ref().map(|r| r.connection_points.picked_labels(strip)).unwrap_or_default()
     }
 
     /// Run `edit` on strip `strip` at the row picked; a refusal shows at the row.
@@ -165,7 +242,7 @@ impl crate::shell::app::App {
                 let done = self.call::<Accessory>(AccessoryParams {
                     strip: Some(strip),
                     at: Some(WordsParam::Text(gap.clone())),
-                    remove: Some(Some(WordsParam::Text(acc.key().to_string()))),
+                    remove: Some(Some(WordsParam::Text(acc.to_string()))),
                     ..AccessoryParams::default()
                 });
                 self.position_edited(picked.map(|(k, _)| k), done.err().map(|e| e.to_string()));
@@ -175,7 +252,12 @@ impl crate::shell::app::App {
             Some((_, Picked::Position(l))) => Some(l.clone()),
             _ => None,
         };
-        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, ty: None }) {
+        self.run_position_edit(strip, picked.map(|(k, _)| k), edit, at.map(WordsParam::Text));
+    }
+
+    /// Run `edit` at `at`; a refusal shows at `row`.
+    fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
+        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, level: None, ty: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
                     self.ribbon.said = Some(done.message);
@@ -184,13 +266,13 @@ impl crate::shell::app::App {
                     r.connection_points.pick = Some((strip, l));
                 }
             }
-            Err(e) => self.position_edited(picked.map(|(k, _)| k), Some(e.to_string())),
+            Err(e) => self.position_edited(row, Some(e.to_string())),
         }
     }
 
-    /// Run `jumper`; a refusal shows at the row picked.
+    /// Run `jumperbar`; a refusal shows at the row picked.
     fn jumper_bar_edited(&mut self, row: Option<BlockKey>, params: JumperParams) {
-        let done = self.call::<Jumper>(params);
+        let done = self.call::<Jumperbar>(params);
         self.position_edited(row, done.err().map(|e| e.to_string()));
     }
 
@@ -216,12 +298,19 @@ impl crate::shell::app::App {
         };
         let here = at.as_deref().map(|l| accessory_menu_at(strip, l, marked(l))).unwrap_or_default();
         let whole = accessory_menu(strip);
+        // One of a name of its own goes after the terminal picked, else at the strip's end.
+        let (custom, place) = match &at {
+            Some(l) => (tr!("reports.panel.after_custom", at = l.clone()), l.clone()),
+            None => (tr!("reports.panel.at_end_custom").to_string(), "end".to_string()),
+        };
+        let name = &mut self.ribbon.accessory_name;
         let mut chosen = None;
         let id = egui::Id::unique("ecad.ribbon.accessories");
         egui::Popup::new(id, ui.ctx().clone(), under, ui.layer_id())
             .kind(egui::PopupKind::Menu)
             .open_bool(&mut self.ribbon.accessories)
             .style(egui::containers::menu::menu_style)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 for (words, params) in &here {
                     if ui.button(words).clicked() {
@@ -236,7 +325,20 @@ impl crate::shell::app::App {
                         chosen = Some(params.clone());
                     }
                 }
+                ui.separator();
+                ui.label(&custom);
+                let r = ecad_widgets::control::TextEntry::new(name, &custom)
+                    .placeholder(tr!("reports.panel.custom_name"))
+                    .author_id("ecad.ribbon.accessories.custom")
+                    .show(ui);
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !name.trim().is_empty() {
+                    let own = format!("custom:{}", std::mem::take(name).trim());
+                    chosen = Some(serde_json::json!({"strip": strip.hex(), "at": place, "add": [own]}));
+                }
             });
+        if crate::shell::keys::escape_pressed(ui.ctx()) {
+            self.ribbon.accessories = false;
+        }
         let Some(params) = chosen else { return };
         self.ribbon.accessories = false;
         match self.run_value("accessory", params) {
@@ -248,6 +350,47 @@ impl crate::shell::app::App {
             }
             Err(e) => self.position_edited(row, Some(e.to_string())),
         }
+    }
+
+    /// Swap the terminal of strip `strip` that `point` is on.
+    ///
+    /// # Errors
+    /// The command's refusal.
+    pub(crate) fn swap_terminal(&mut self, strip: DeviceId, point: ecad_model::ConnectionPointId) -> Result<(), crate::error::AppError> {
+        let refused = |e: String| crate::error::AppError::refused(e);
+        let p = self.project.clone().ok_or_else(|| refused(tr!("shell.ribbon.open_a_project").to_string()))?;
+        let label =
+            p.read(&mut self.cad.session, |p, _| ecad_electrical::terminal_strips::terminal_blocks::position_label(p.ledger.document(), point))?;
+        let at = Some(WordsParam::Text(label));
+        let done = self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, level: None, ty: None });
+        done.map(|_| ()).map_err(|e| refused(e.to_string()))
+    }
+
+    /// Join it on a line drawn from a terminal that ends on nothing. Where its end lies on another line the two are joined
+    /// (`joinwires`); anywhere else its page shows, and Connect waits for the connection point it goes to.
+    pub(crate) fn join_open_end(&mut self, open: OpenLine) {
+        let Some(p) = self.project.clone() else { return };
+        self.goto_place(open.page, open.at);
+        let meets = p.read(&mut self.cad.session, |p, _| {
+            ecad_electrical::wires::placing::route_at(p.ledger.document(), open.page, open.at, ecad_electrical::wires::ON_WIRE, Some(open.route))
+                .is_some()
+        });
+        let at = [open.at.x, open.at.y];
+        let done = match meets {
+            Ok(true) => self.run_value("joinwires", serde_json::json!({ "at": at })).map(|_| ()).map_err(|e| e.to_string()),
+            Ok(false) => {
+                if self.cad.session.running.is_some() {
+                    self.cad.session.cancel();
+                }
+                let start = self.start_command("connect").map_err(|e| e.to_string());
+                start.and_then(|()| self.cad.session.input(Input::Point(Vec2::new(at[0], at[1]))).map_err(|e| e.to_string()))
+            }
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(why) = done {
+            self.refuse(tr!("terminal_strips.plan.join_it"), why, None);
+        }
+        self.after_logic();
     }
 
     /// Show a refused edit under the number of the row it was for.

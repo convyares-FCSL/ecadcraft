@@ -65,6 +65,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     l.commit(
@@ -126,6 +127,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -263,8 +265,8 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
 /// snapshot (with the part in its own `model:loose_part:` chunk) reads back.
 #[test]
 fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
-    use ecad_model::objects::loose_part::LooseDescription as Description;
     use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+    use ecad_model::objects::parts::PartDescription as Description;
     use ecad_model::{LocationId, LoosePartId};
     let dir = TempDir::new("072f-loose");
     let mut l = history();
@@ -272,8 +274,8 @@ fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
     let a: LoosePartId = ids.fresh();
     let rail = LoosePart::new(Description::new("DIN rail").unwrap(), Qty(2000));
     l.commit(Author::User, "loose part", vec![Op::CreateLoosePart { id: a, part: rail.clone() }]).unwrap();
-    let mut cut = LoosePart { location: Some(LocationId(0xc1)), ..rail.clone() };
-    cut.part.quantity = Some(Qty(3600));
+    let mut cut = LoosePart { location: Some(LocationId(0xc1)), tag: "-WD1".parse().ok(), ..rail.clone() };
+    cut.part.qty = Some(Qty(3600));
     cut.part.unit = Some(ItemUnit::Metres);
     l.commit(Author::User, "edit", vec![Op::ModifyLoosePart { id: a, before: rail, after: cut }]).unwrap();
     let path = written(&dir, &l);
@@ -292,10 +294,10 @@ fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
     let text =
         |key: &str| ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}))["ok"]["decoded"].to_string();
     let (edit, made) = (text(&keys[0]), text(&keys[1]));
-    for want in ["ModifyLoosePart", "DIN rail", "quantity", "3.6", "unit", "location", &a.hex()] {
+    for want in ["ModifyLoosePart", "DIN rail", "-WD1", "qty", "3.6", "unit", "location", &a.hex()] {
         assert!(edit.contains(want), "{want} in the edit: {edit}");
     }
-    for want in ["CreateLoosePart", "DIN rail", "quantity", &a.hex()] {
+    for want in ["CreateLoosePart", "DIN rail", "qty", &a.hex()] {
         assert!(made.contains(want), "{want} in the making: {made}");
     }
     // Raw: exactly the stored bytes of each row.

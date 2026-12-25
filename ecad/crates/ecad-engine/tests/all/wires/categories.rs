@@ -111,9 +111,9 @@ fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
         assert_eq!(field_text(r, "line_type"), "continuous", "{id}");
         assert_eq!(field_text(r, "label_rule"), "project", "{id}");
         assert_eq!(num(&field(r, "allowance").0), Some(0.0), "{id}: built-in allowance 0 (question 5)");
-        let pn = field_text(r, "part_number");
+        let pn = field_text(r, "manufacturer_part_no");
         if !pn.is_empty() {
-            part_numbers.push((id, format!("part_number {pn:?}")));
+            part_numbers.push((id, format!("manufacturer_part_no {pn:?}")));
         }
     }
     let e = ecad_drawing_style::REGISTRY.find("wire.category").expect("the choice entry");
@@ -354,23 +354,23 @@ fn bom_wire_rows_and_the_allowance() {
         wire_at(&mut h, y, Some("24V"));
     }
     assert!(bom(&mut h).iter().all(|r| s(&r["unit"]) != "m"), "no part number: no wire row");
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"part_number": "W-05-BU", "allowance": 1.4}})).unwrap();
-    let rows: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["part_number"]) == "W-05-BU").collect();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"manufacturer_part_no": "W-05-BU", "allowance": 1.4}})).unwrap();
+    let rows: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").collect();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(s(&rows[0]["unit"]), "m");
     assert_eq!(num(&rows[0]["qty"]), Some(4.5), "3 × 1.4 = 4.2, rounded up to 4.5: {}", rows[0]);
     assert!(rows[0].to_string().contains("estimate"), "{}", rows[0]);
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 1.5}})).unwrap();
-    let r = bom(&mut h).into_iter().find(|r| s(&r["part_number"]) == "W-05-BU").unwrap();
+    let r = bom(&mut h).into_iter().find(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").unwrap();
     assert_eq!(num(&r["qty"]), Some(4.5));
     // An own colour: its effective row.
     let red = wire_at(&mut h, 80.0, Some("24V"));
     h.run("setprop", json!({"wire": red.hex(), "key": "colours", "value": "RD"})).unwrap();
-    let parts: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["part_number"]) == "W-05-BU").collect();
+    let parts: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").collect();
     assert_eq!(parts.len(), 2, "one row per (part, colour, cross-section): {parts:?}");
     // Allowance 0: no Qty, the count in the note, and the check.
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 0}})).unwrap();
-    let r = bom(&mut h).into_iter().find(|r| s(&r["part_number"]) == "W-05-BU").unwrap();
+    let r = bom(&mut h).into_iter().find(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").unwrap();
     let zero = r.clone();
     let all = checks_all(&mut h).iter().map(Value::to_string).collect::<String>();
     assert!(all.contains("Wire length not set for 24 V DC"), "{all:.800}");
@@ -388,7 +388,7 @@ fn list_wires(h: &mut H) {
 
 /// The metres of part `W-1` the BOM lists.
 fn metres(h: &mut H) -> f64 {
-    bom(h).iter().filter(|r| s(&r["part_number"]) == "W-1").filter_map(|r| num(&r["qty"])).sum()
+    bom(h).iter().filter(|r| s(&r["manufacturer_part_no"]) == "W-1").filter_map(|r| num(&r["qty"])).sum()
 }
 
 /// Two wire types bought under one part number each add their own allowance.
@@ -397,7 +397,7 @@ fn bom_wire_metres_are_each_types_own() {
     let mut h = H::new(0x50b_1503);
     list_wires(&mut h);
     for (id, allowance) in [("dc24", 1), ("dc0", 4)] {
-        let fields = json!({"part_number": "W-1", "allowance": allowance, "colours": "BU", "size": "1"});
+        let fields = json!({"manufacturer_part_no": "W-1", "allowance": allowance, "colours": "BU", "size": "1"});
         h.run("setstyle", json!({"catalogue": "wire", "id": id, "fields": fields})).unwrap();
     }
     wire_at(&mut h, 20.0, Some("24V"));
@@ -410,7 +410,7 @@ fn bom_wire_metres_are_each_types_own() {
 fn a_cables_core_adds_no_wire_to_the_bom() {
     let mut h = H::new(0x50b_1504);
     list_wires(&mut h);
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"part_number": "W-1", "allowance": 1}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"manufacturer_part_no": "W-1", "allowance": 1}})).unwrap();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("24V"));
     assert_eq!(metres(&mut h), 2.0);
@@ -508,7 +508,8 @@ fn category_records_and_choices_round_trip() {
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
     h.trail = vec![h.doc()];
     let a: WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "potential": "24V"})).unwrap(), "wire");
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "part_number": "W-05", "allowance": 2}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "manufacturer_part_no": "W-05", "allowance": 2}}))
+        .unwrap();
     let ac = own_id(
         &h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "48 V AC", "copy_of": "signal", "fields": {"potential": "48V"}}))
             .unwrap(),
@@ -560,7 +561,7 @@ fn typed(h: &mut H, w: WireId, v: &str) -> Op {
 }
 
 /// A `wire.category` naming no category draws without one and Checks says `category-unknown`
-/// (Info) with a go-to the conductor.
+/// (Note) with a go-to the conductor.
 #[test]
 fn an_unknown_category_draws_without_one_and_is_reported() {
     let mut h = H::new(0x50b_1902);
@@ -572,7 +573,7 @@ fn an_unknown_category_draws_without_one_and_is_reported() {
     assert_eq!(route_colour(&mut h, page, w), None);
     let rows = checks_of(&mut h, "category-unknown");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].to_string().contains("Wire category not found") && rows[0].to_string().contains(&w.hex()), "{}", rows[0]);
+    assert!(rows[0].to_string().contains("Wire type not found") && rows[0].to_string().contains(&w.hex()), "{}", rows[0]);
 }
 
 /// Hostile input never panics: category values, field values and a potential of 10,000

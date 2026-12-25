@@ -59,6 +59,10 @@ pub struct PointParam {
     /// Whether it is the + or the - of a DC device: `plus` or `minus`; left out, it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<ecad_model::Polarity>,
+    /// The side of its device it is on, for a power supply or a transformer: `supply` or `output`; left out, the
+    /// point's marking says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<ecad_model::PointRole>,
 }
 
 /// A slot's horizontal alignment.
@@ -83,8 +87,8 @@ pub enum VParam {
 /// A text slot of a symbol.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SlotParam {
-    /// The device text it places: tag, description, rating, `rating.<label>`, part_number, maker,
-    /// article_number, function or location.
+    /// The device text it places: tag, description, rating, `rating.<label>`, manufacturer_part_no, manufacturer,
+    /// supplier_part_no, function or location.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// Where it is.
@@ -133,6 +137,7 @@ impl ContentFields {
             at: p.at.map(|a| a.0),
             wires: p.wires,
             polarity: p.polarity,
+            role: p.role,
         });
         let slots = self.slots.map(|b| b.0).unwrap_or_default().into_iter().map(|s| SlotInput {
             text: s.text,
@@ -157,7 +162,7 @@ impl ContentFields {
             points: points.collect(),
             slots: slots.collect(),
             defaults: self.defaults.unwrap_or_default(),
-            bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()).unwrap_or_default(),
+            bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()),
         })
     }
 }
@@ -184,7 +189,7 @@ pub struct NewParams {
     /// Its defaults: prefix, description, rating, join (device or part), aliases, family, has_polarity (yes or no).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
-    /// Groups of point keys bridged inside the device.
+    /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
     /// The definition it is copied from (a built-in).
@@ -217,7 +222,7 @@ pub struct ImpactParams {
     /// Its defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
-    /// Groups of point keys bridged inside the device.
+    /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
     /// Also the copies of an edited built-in.
@@ -250,7 +255,7 @@ pub struct EditParams {
     /// Its defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
-    /// Groups of point keys bridged inside the device.
+    /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
     /// Which placed copies to update: all (default), selected, none, or new (a new symbol).

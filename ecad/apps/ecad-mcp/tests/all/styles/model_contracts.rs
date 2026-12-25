@@ -329,7 +329,7 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
         one_by_agent_then_undo(
             &mut c,
             "setstyle",
-            json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "part_number": "W-05", "allowance": 1.5}}),
+            json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "manufacturer_part_no": "W-05", "allowance": 1.5}}),
         );
         one_by_agent_then_undo(&mut c, "category", json!({"net": w, "value": "analogue"}));
         let n = c.log().len();

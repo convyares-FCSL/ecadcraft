@@ -121,7 +121,7 @@ fn record_and_definition_hashes_are_pinned() {
     let want = [
         ("coil", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
         ("d1", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
-        ("d2", "644c2ecfb6126ce3e0efef056cc979353acc10e45882e62cf3f4f3badc6e8db0"),
+        ("d2", "0890f358fd6195be9773ae5a2962f05a294826ef6f3e23af1868c9b2886ef65e"),
         // The head covers device, wire, page and project records; wires drawn as routes; cable cores
         // with their position; the representation roles; a connection point's owner and protective
         // earth; ConnectionPoint ops, `connection_points` fields and `jumper_bar` keys; a cable's
@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "94aaeb5a54563b3a1f31e506cd0227269620695d8c5375ecc8ceec2fe6a21bab"),
+        ("head", "ff8182b41999970f4ae83ad59bf04c9fa74801050f9ee7a8a6437052ad4547b6"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -170,8 +170,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "94aaeb5a54563b3a1f31e506cd0227269620695d8c5375ecc8ceec2fe6a21bab",
-    snapshot: "59ff45f94016d0b9002b1ef2056423f2aec90f7308e8cac25fadb36cf04ac9f3",
+    records: "ff8182b41999970f4ae83ad59bf04c9fa74801050f9ee7a8a6437052ad4547b6",
+    snapshot: "2497c299422f1acfbdff316492280f2775b48a803f610fe22b9078ae64caa903",
 };
 
 /// See [`PIN`].

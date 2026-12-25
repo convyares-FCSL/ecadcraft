@@ -15,7 +15,7 @@ fn stored(h: &mut H, n: usize) -> Option<String> {
 }
 
 /// Pick `name` on the list with the stable id `id`.
-fn pick(h: &mut H, id: &str, name: &str) {
+pub(super) fn pick(h: &mut H, id: &str, name: &str) {
     get_by_key(h, id).click();
     h.run_steps(4);
     let hits: Vec<_> = h.query_all_by_label(name).collect();
@@ -27,7 +27,7 @@ fn pick(h: &mut H, id: &str, name: &str) {
 fn an_accessorys_type_is_chosen_in_both_panels_and_a_name_of_ones_own_is_saved() {
     let (_tmp, mut h, _) = demo("part-types");
     let k = k01_in_draw(&mut h);
-    run(&mut h, "partline", json!({"device": k.hex(), "add": [{"part_number": "AB-1NO"}, {"part_number": "BR-24"}]}));
+    run(&mut h, "partline", json!({"device": k.hex(), "add": [{"manufacturer_part_no": "AB-1NO"}, {"manufacturer_part_no": "BR-24"}]}));
     h.run_steps(4);
     // The main part's type is said, not chosen.
     assert!(h.query_all_by_label("Main part").next().is_some());
@@ -69,7 +69,7 @@ fn an_accessorys_type_is_chosen_in_both_panels_and_a_name_of_ones_own_is_saved()
 fn the_boms_part_type_column_is_ticked_on_and_filters() {
     use ecad_app::reports::panel;
     let (_tmp, mut h, _) = demo("part-type-column");
-    run(&mut h, "partline", json!({"device": "-K01", "add": {"part_number": "AB-1NO", "type": "contact_block"}}));
+    run(&mut h, "partline", json!({"device": "-K01", "add": {"manufacturer_part_no": "AB-1NO", "type": "contact_block"}}));
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::Reports);
     h.run_steps(4);
     let shown = |h: &H| h.state().dialogs.reports.as_ref().unwrap().shown_table();

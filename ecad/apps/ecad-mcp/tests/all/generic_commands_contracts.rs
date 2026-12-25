@@ -169,6 +169,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.
     ("cableremove", |c, _| json!({"cable": s(&c.exec("cablenew", json!({"tag": "-W09"})), "cable")})),
+    ("cabletakeoff", |c, f| {
+        c.exec("cableadd", json!({"wires": [f.conductor]}));
+        json!({"wires": [f.conductor]})
+    }),
     ("customtype", |_, f| json!({"cable": f.cable, "fields": {"size": "1.5"}})),
     ("category", |_, f| json!({"wire": f.conductor, "value": "signal"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
@@ -195,14 +199,14 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
 const DEVICES: &[(&str, Params)] = &[
     ("ecadduplicate", |_, f| json!({"device": f.coil})),
     ("article", |c, f| {
-        c.exec("partline", json!({"device": f.coil, "add": {"part_number": "AB-1NO"}}));
-        json!({"part_number": "AB-1NO", "article_number": "A-0110"})
+        c.exec("partline", json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO"}}));
+        json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
     ("bomorder", |c, _| {
-        c.exec("bomitem", json!({"description": "Cable ties", "part_number": "TIE-100"}));
+        c.exec("bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "TIE-100"}));
         let rows = c.exec("bom", json!({}))["rows"].as_array().unwrap().clone();
-        let ties = rows.iter().find(|r| r["part_number"] == "TIE-100").unwrap();
+        let ties = rows.iter().find(|r| r["manufacturer_part_no"] == "TIE-100").unwrap();
         json!({"row": ties["row"], "order": "1 bag"})
     }),
     ("bomsetup", |_, _| json!({"cables": "all"})),
@@ -235,9 +239,10 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"device": f.coil, "at": [75, 45]})
     }),
     ("numbering", |_, _| json!({"provisional": true})),
-    ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
-    ("partset", |_, f| json!({"device": f.coil, "made_by": {"company": "Generic", "part_number": "CT-9A"}})),
+    ("partline", |_, f| json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic"}})),
+    ("partset", |_, f| json!({"device": f.coil, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),
     ("subpart", |c, f| {
         let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");
@@ -277,14 +282,14 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"representation": again["representation"]})
     }),
     ("importlist", |_, _| json!({"text": "Tag,Description\nM71,Feed pump\n"})),
-    ("userfield", |_, _| json!({"name": "Row", "kind": "number", "unit": "mm"})),
+    ("importlist", |_, _| json!({"kind": "cables", "text": "Cable,Cores,Size\nW71,4G,1.5\n"})),
 ];
 
 /// PLC cards and terminal strips.
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
-    ("jumper", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
-    ("strippart", |_, f| json!({"strip": f.strip, "item": "end_stop", "part_number": "ES-1"})),
+    ("jumperbar", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
+    ("strippart", |_, f| json!({"strip": f.strip, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
     ("strip", |_, f| json!({"strip": f.strip, "offer": "12+2PE"})),
     ("plcadd", |_, f| json!({"symbol": "plcdq", "rack": f.rack, "slot": 4})),
     ("plcadd", |_, _| json!({"symbol": "plccpu"})),
@@ -305,6 +310,16 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("toposition", |c, f| {
         let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
         json!({"device": device, "strip": f.strip})
+    }),
+    ("placebyrule", |c, f| {
+        c.exec("setdefault", json!({"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}));
+        json!({"strips": [f.strip]})
+    }),
+    ("strippaste", |_, f| json!({"strip": f.strip, "text": "Terminal\tManufacturer Part No\n1\tT-4\n"})),
+    ("todevice", |c, f| {
+        let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
+        let position = s(&c.exec("toposition", json!({"device": device, "strip": f.strip})), "position");
+        json!({"strip": f.strip, "position": position})
     }),
 ];
 
@@ -396,7 +411,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
         c.exec("setprop", json!({"device": f.coil, "key": "mounting", "value": "rail"}));
         c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [200, 600]}));
-        json!({"from": f.coil, "to": f.coil, "part_number": "BB-1"})
+        json!({"from": f.coil, "to": f.coil, "manufacturer_part_no": "BB-1"})
     }),
     ("deletepanelitem", |c, _| {
         enclosure(c);
@@ -441,9 +456,9 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     }),
     ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
     ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
-    ("fieldrule", |_, _| json!({"field": "part.order_code", "name": "Article No"})),
+    ("fieldrule", |_, _| json!({"field": "part.supplier_part_no", "name": "Article No"})),
     ("applyfielddefaults", |c, _| {
-        c.exec("fieldrule", json!({"field": "part.order_code", "required": "yes"}));
+        c.exec("fieldrule", json!({"field": "part.supplier_part_no", "required": "yes"}));
         json!({})
     }),
     ("renamefolder", |_, f| json!({"folder": f.folder, "name": "Power"})),

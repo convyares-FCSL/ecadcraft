@@ -13,6 +13,7 @@ use ecad_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::edit::Held;
 use crate::commands::input::nullable;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
@@ -21,7 +22,7 @@ use crate::terminal_strips::terminal_blocks as tt;
 // ---------------------------------------------------------------- terminalblocklabel
 
 /// Whether `l` is a position label `terminalblocklabel` accepts.
-fn position_ok(l: &str) -> Result<(), CmdError> {
+pub(super) fn position_ok(l: &str) -> Result<(), CmdError> {
     if l.is_empty() || l.chars().count() > tt::MAX_POSITION_CHARS || l.chars().any(|c| c.is_whitespace() || c.is_control() || c == ',' || c == '-') {
         return Err(CmdError::refused(format!("A position label is 1 to {} characters, without spaces, commas or dashes.", tt::MAX_POSITION_CHARS)));
     }
@@ -116,7 +117,16 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
     }
     let tag = crate::devices::tags::tag_words(doc, c);
     let positions = tt::positions(doc, c);
-    let here = positions.iter().find(|x| x.label == pos).ok_or_else(|| CmdError::refused(format!("{tag} has no position {pos}.")))?;
+    let held = Held::of(doc, c);
+    // A spare is a position with no level drawn.
+    let spare = held.spare.iter().find(|(l, _)| *l == pos).map(|(l, ty)| tt::Position {
+        label: l.clone(),
+        ty,
+        levels: Default::default(),
+        mixed: Vec::new(),
+    });
+    let here = positions.iter().find(|x| x.label == pos).or(spare.as_ref());
+    let here = here.ok_or_else(|| CmdError::refused(format!("{tag} has no position {pos}.")))?;
     if n == 0 || n > here.ty.count().max(1) && !here.levels.contains_key(&n) {
         return Err(CmdError::refused(format!("{tag}:{pos} has {} level{}.", here.ty.count(), if here.ty.count() == 1 { "" } else { "s" })));
     }
@@ -155,17 +165,24 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         && q != &pos
     {
         position_ok(q)?;
-        if positions.iter().any(|x| &x.label == q) {
+        if positions.iter().any(|x| &x.label == q) || spare.is_some() && held.is_spare(q) {
             return Err(CmdError::refused(format!("{tag} already has a position {q}. Pick another label, or swap them with Renumber.")));
         }
-        let ts: Vec<ConnectionPointId> = here.connection_points().collect();
-        let rel = relabel_ops(doc, &ts, &crate::devices::point_label(q)?);
-        let (follow, fl) = crate::terminal_strips::accessories::follow_ops(doc, &rel)?;
-        ops.extend(rel);
-        ops.extend(follow);
-        lines.extend(fl);
-        let levels = here.levels.len();
-        message = format!("{tag}:{pos} is now {tag}:{q} ({levels} level{}).", if levels == 1 { "" } else { "s" });
+        if spare.is_some() {
+            let plan = super::edit::spare_named(doc, c, &held, &pos, q)?;
+            ops.extend(plan.ops);
+            lines.extend(plan.lines);
+            message = plan.message;
+        } else {
+            let ts: Vec<ConnectionPointId> = here.connection_points().collect();
+            let rel = relabel_ops(doc, &ts, &crate::devices::point_label(q)?);
+            let (follow, fl) = crate::terminal_strips::accessories::follow_ops(doc, &rel)?;
+            ops.extend(rel);
+            ops.extend(follow);
+            lines.extend(fl);
+            let levels = here.levels.len();
+            message = format!("{tag}:{pos} is now {tag}:{q} ({levels} level{}).", if levels == 1 { "" } else { "s" });
+        }
     }
     if let Some(t) = &text {
         // After a relabel the level's key is under the new position.
@@ -191,7 +208,8 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
             let level = u8::try_from(n).map_err(|_| CmdError::refused(format!("{tag}:{p_now} has no level {n}.")))?;
             let v = t.as_deref().map(ecad_model::objects::devices::LevelLabel::new).transpose();
             let v = v.map_err(|e| CmdError::refused(format!("A level's label: {e}.")))?;
-            let b = s.block_mut(&pos).ok_or_else(|| CmdError::refused(format!("{tag} has no position {pos}.")))?;
+            let on = if spare.is_some() { &p_now } else { &pos };
+            let b = s.block_mut(on).ok_or_else(|| CmdError::refused(format!("{tag} has no position {pos}.")))?;
             match v {
                 Some(v) => b.levels.insert(level, v),
                 None => b.levels.remove(&level),
@@ -324,6 +342,7 @@ pub(crate) fn plan_toposition(
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         },
     });
@@ -336,6 +355,7 @@ pub(crate) fn plan_toposition(
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         },
     });
@@ -422,18 +442,19 @@ pub(crate) fn plan_toposition(
     lost.extend(ecad_model::TextField::ALL.into_iter().filter(|f| comp.text(*f).is_some()).map(|f| f.key().to_string()));
     // Its main part, by the word of its number.
     if comp.main.is_some() {
-        lost.push(ecad_model::objects::devices::PART_NUMBER_KEY.into());
+        lost.push(ecad_model::objects::devices::MANUFACTURER_PART_NO_KEY.into());
     }
     lost.sort();
-    let strip_part =
-        crate::terminal_strips::parts::resolved(doc, strip, crate::terminal_strips::parts::Slot::Type(ty)).part_number().map(str::to_string);
-    let note = match (comp.part_number().map(str::to_string), &strip_part) {
+    let strip_part = crate::terminal_strips::parts::resolved(doc, strip, &crate::terminal_strips::parts::Slot::Type(ty))
+        .manufacturer_part_no()
+        .map(str::to_string);
+    let note = match (comp.manufacturer_part_no().map(str::to_string), &strip_part) {
         (Some(a), Some(b)) if a != *b => {
             Some(format!("{tag}'s part {a} differs from {stag}'s fuse terminal part {b}; set {stag}'s part if {a} is right."))
         }
         _ => None,
     };
-    ops.extend(crate::devices::commands::device_links::unlink_ops(doc, device));
+    ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &std::collections::BTreeSet::from([device])));
     ops.push(Op::DeleteDevice { id: device, device: comp.clone() });
     Ok(ToPosition { ops, strip, position: pos.clone(), lost, note, label: format!("{tag} \u{2192} {stag}:{pos}") })
 }

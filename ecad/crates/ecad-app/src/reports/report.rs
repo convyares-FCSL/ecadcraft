@@ -1,13 +1,13 @@
 //! A column set over one of the kept report models' tables (`ecad_electrical::reports::Table`):
 //! The Wires and Cables tabs and the Reports tab's list. Each column
-//! names the report header it reads, or is a placeholder for data that is not built yet (the cable
-//! manager's ferrules, lengths and glands), shown as a dash.
+//! names the report header it reads, or is worked out by its view.
 //!
 //! **Update map.** The rows are a copy of the report table, taken again only when the report
 //! models' revision changed (`ReportModels::revision`, kept from each change's ops), exactly as the
 //! Reports window did; every other commit reads nothing. The copy is the
 //! whole table (`Changed::All`): the models do not say which rows a change touched.
 
+use ecad_model::Word;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, ColumnId};
 
@@ -16,13 +16,11 @@ use ecad_widgets::table::{Cell, ColumnId};
 pub enum From {
     /// The report's column with this header.
     Header(&'static str),
-    /// Not built yet: a dash (the cable manager's data).
-    Placeholder,
     /// Worked out by the view (status, page group).
     Derived,
 }
 
-/// A dash, for a value not built yet.
+/// A dash, for a value there is none of.
 pub const DASH: &str = "\u{2014}";
 
 /// The fields the project shows by another name (Settings ▸ Checks), with that name.
@@ -39,6 +37,26 @@ pub fn named_columns(
         }
     }
     cols
+}
+
+/// The first column id of a table's user fields: `USER` is number 1's.
+const USER: u16 = 1000;
+
+/// The column of each user field of `object` that has a name in `names`, off until it is ticked in the table's columns.
+/// `set`: typed in its cells.
+pub(crate) fn user_columns(object: ecad_model::objects::fields::Object, names: &Names, set: bool) -> Vec<ecad_widgets::table::Column> {
+    use ecad_widgets::table::{Column, Width};
+    let column = |(id, n): (u16, &ecad_model::UserFieldNo)| {
+        let name = names.get(&n.field(object)?)?.clone();
+        let c = if set { Column::set(id, name, Width::Initial(120.0)) } else { Column::read(id, name, Width::Initial(120.0)) };
+        Some(c.off_until_ticked())
+    };
+    (USER..).zip(ecad_model::UserFieldNo::ALL).filter_map(column).collect()
+}
+
+/// The user field column `col` shows, if it is one's.
+pub(crate) fn user_field(col: ColumnId) -> Option<ecad_model::UserFieldNo> {
+    ecad_model::UserFieldNo::ALL.get(usize::from(col.0.checked_sub(USER)?)).copied()
 }
 
 /// A label for `field`: the name the project gives it, as typed, else `own` (already in the language shown).
@@ -105,7 +123,6 @@ pub(crate) trait ReportColumns {
 pub(crate) fn cell<S: ReportColumns + ?Sized>(s: &S, k: usize, col: ColumnId) -> Cell {
     match s.from(col) {
         From::Header(h) => s.rows().cell(k, h),
-        From::Placeholder => Cell::read(DASH),
         From::Derived => s.derived(k, col),
     }
 }

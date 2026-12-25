@@ -67,6 +67,7 @@ impl Net {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 };
                 p.connection_points.insert(ConnectionPointId(1 + i as u128), point);

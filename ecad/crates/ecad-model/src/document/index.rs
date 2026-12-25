@@ -72,8 +72,8 @@ pub(crate) struct Index {
     pub(crate) conductor_cables: Multi<WireId, CableId>,
     /// Route → the cables with a core on it (a line with no wire yet).
     pub(crate) route_cables: Multi<RouteId, CableId>,
-    /// A cable reference's named point → the cable whose core lists it.
-    pub(crate) cable_points: Multi<ConnectionPointId, CableId>,
+    /// A cable reference's named point → the cable whose core lists it, and that core's place among its cores.
+    pub(crate) cable_points: Multi<ConnectionPointId, (CableId, usize)>,
     /// Device → its terminals.
     pub(crate) component_connection_points: Multi<crate::ConnectionPointOwner, ConnectionPointId>,
     /// A position of a device (its label) → the level and side points there: keys no symbol lists, whose joins
@@ -81,6 +81,8 @@ pub(crate) struct Index {
     pub(crate) position_points: Multi<(crate::ConnectionPointOwner, Option<crate::document::doc::device::PointLabel>), ConnectionPointId>,
     /// PLC station → the modules naming it.
     pub(crate) station_modules: Multi<DeviceId, DeviceId>,
+    /// PLC CPU → the stations whose coupler names it.
+    pub(crate) cpu_stations: Multi<DeviceId, DeviceId>,
     /// Device → its sub-parts.
     pub(crate) sub_parts: Multi<DeviceId, DeviceId>,
     /// Device → the links naming it.
@@ -270,6 +272,11 @@ impl Index {
         {
             bump(&mut self.station_modules, r, id, delta);
         }
+        if let crate::DeviceType::PlcRack(s) = &c.device_type
+            && let Some(cpu) = s.head.cpu()
+        {
+            bump(&mut self.cpu_stations, cpu, id, delta);
+        }
         if let Some(p) = &c.part_of {
             bump(&mut self.sub_parts, p.device, id, delta);
         }
@@ -329,8 +336,8 @@ impl Index {
     }
 
     pub(crate) fn cable(&mut self, id: CableId, c: &Cable, delta: Delta) {
-        for m in &c.cores {
-            self.cable_member(id, m, delta);
+        for (i, m) in c.cores.iter().enumerate() {
+            self.cable_member(id, i, m, delta);
         }
         if let Some(k) = c.tag_key() {
             bump(&mut self.cable_tags, k, id, delta);
@@ -346,7 +353,7 @@ impl Index {
         self.style_choices(ObjectRef::Cable(id), &c.properties, delta);
     }
 
-    pub(crate) fn cable_member(&mut self, id: CableId, m: &Core, delta: Delta) {
+    fn cable_member(&mut self, id: CableId, at: usize, m: &Core, delta: Delta) {
         if let Some(w) = m.wire() {
             bump(&mut self.conductor_cables, w, id, delta);
         }
@@ -354,7 +361,7 @@ impl Index {
             bump(&mut self.route_cables, r, id, delta);
         }
         for t in &m.through {
-            bump(&mut self.cable_points, *t, id, delta);
+            bump(&mut self.cable_points, *t, (id, at), delta);
         }
     }
 

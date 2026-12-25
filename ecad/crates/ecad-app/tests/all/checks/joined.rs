@@ -1,4 +1,4 @@
-//! Two potentials joined on a terminal strip (docs/user/checks.md, "Two potentials joined on a strip"), drawn on a new
+//! Two potentials joined on a terminal strip (docs/user/checks.md, "Two potentials joined"), drawn on a new
 //! page of the demo: a short circuit is one error at the bar, the bridge or the terminal; a join that may be meant is a
 //! warning; two terminals of one potential, an unnamed net and two 0V are quiet.
 
@@ -63,7 +63,7 @@ fn a_bar_across_two_phases_is_one_error_at_the_bar() {
     let mut d = Drawn::new("joined-phases");
     let x = strip(&mut d, &[Some("L1"), None, Some("L3")]);
     let before = said(&mut d);
-    d.run("jumper", json!({"strip": x, "positions": "1, 3"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "1, 3"}));
     let after = said(&mut d);
     assert_eq!(after.errors.len(), before.errors.len() + 1, "{after:?}");
     assert_eq!((after.warnings.len(), after.notes), (before.warnings.len(), before.notes), "{after:?}");
@@ -88,12 +88,12 @@ fn bars_that_meet_are_one_row_and_two_bars_are_two() {
     let mut d = Drawn::new("joined-bars");
     let x = strip(&mut d, &[Some("L1"), None, Some("L3"), Some("L1"), Some("L3")]);
     let before = said(&mut d).errors.len();
-    d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
     assert_eq!(said(&mut d).errors.len(), before, "a potential on an unnamed net");
-    d.run("jumper", json!({"strip": x, "positions": "2-3"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "2-3"}));
     let rows = said(&mut d).errors;
     assert_eq!(rows.len(), before + 1, "{rows:?}");
-    d.run("jumper", json!({"strip": x, "positions": "4-5"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "4-5"}));
     let rows = said(&mut d).errors;
     assert_eq!(rows.len(), before + 2, "{rows:?}");
 }
@@ -120,7 +120,7 @@ fn a_wire_bridge_and_a_link_between_levels_are_errors_too() {
         d.run("terminalblocks", json!({"strip": x, "type": ty, "level": "2", "from": [125, 230], "to": [135, 230]}));
         if !joined {
             assert_eq!(said(&mut d), before, "two levels are two conductors");
-            d.run("jumper", json!({"strip": x, "positions": "1.1-1.2"}));
+            d.run("jumperbar", json!({"strip": x, "positions": "1.1-1.2"}));
         }
         let after = said(&mut d);
         assert_eq!((after.errors.len(), after.notes), (before.errors.len() + 1, before.notes), "{ty}: {after:?}");
@@ -134,13 +134,13 @@ fn one_potential_or_two_returns_joined_are_no_fault() {
     potentials(&mut d, json!([{"name": "0V-B", "prefix": "0VB-", "kind": "return"}]));
     let x = strip(&mut d, &[Some("24V"), Some("24V"), Some("0V"), Some("0V-B"), Some("PE")]);
     let before = said(&mut d);
-    d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
     assert_eq!(said(&mut d), before, "one potential");
     // Two supplies' 0V, and an earthed one: a note, as they are often meant.
-    d.run("jumper", json!({"strip": x, "positions": "3-4"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "3-4"}));
     let after = said(&mut d);
     assert_eq!((&after.errors, &after.warnings, after.notes), (&before.errors, &before.warnings, before.notes + 1));
-    d.run("jumper", json!({"strip": x, "positions": "4-5"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "4-5"}));
     let after = said(&mut d);
     assert_eq!((&after.errors, &after.warnings, after.notes), (&before.errors, &before.warnings, before.notes + 1));
 }
@@ -158,7 +158,7 @@ fn two_lines_that_may_be_one_supply_are_a_warning() {
         );
         let x = strip(&mut d, &[Some("P1"), Some("P2")]);
         let before = said(&mut d);
-        d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+        d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
         let after = said(&mut d);
         assert_eq!((after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len()), (errors, warnings), "{after:?}");
         assert_eq!(after.notes, before.notes);
@@ -178,7 +178,7 @@ fn two_branches_of_one_line_are_a_warning_and_of_two_phases_an_error() {
     }
     let bar = json!({"strip": x, "positions": "1-2"});
     let before = said(&mut d);
-    d.run("jumper", bar.clone());
+    d.run("jumperbar", bar.clone());
     assert_eq!(said(&mut d).errors.len(), before.errors.len() + 1, "nothing shows they are one supply");
     // The breakers' line sides joined, away from the bar: the row follows.
     d.live(&[[110.0, 260.0], [110.0, 275.0], [140.0, 275.0], [140.0, 260.0]], "24V");
@@ -200,12 +200,37 @@ fn phases_behind_contactors_of_their_own_are_a_warning() {
             d.live(&[[x + 10.0, 245.0], [x + 10.0, 240.0], [x, 240.0]], if i == 0 { "L1" } else { "L3" });
         }
         let before = said(&mut d);
-        d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+        d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
         let after = said(&mut d);
         assert_eq!(
             (after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len()),
             (errors, warnings),
             "{tags:?} {after:?}"
         );
+    }
+}
+
+/// Lines a plain wire joins, with no strip: two phases are an error, two branches of one line a warning, as at a jumper bar.
+#[test]
+fn two_lines_joined_by_a_wire_alone_are_judged_as_at_a_bar() {
+    for (one_feed, errors, warnings) in [(false, 1, 0), (true, 0, 1)] {
+        let mut d = Drawn::new("joined-wire");
+        for (x, i, p) in [(100.0, 1, "L1"), (150.0, 2, "L3")] {
+            line(&mut d, x, Some(p));
+            d.place("mcb1", &format!("Q8{i}"), [x + 10.0, 250.0]);
+            d.live(&[[x + 10.0, 245.0], [x + 10.0, 240.0], [x, 240.0]], p);
+        }
+        if one_feed {
+            d.live(&[[110.0, 260.0], [110.0, 275.0], [160.0, 275.0], [160.0, 260.0]], "L1");
+        }
+        let before = said(&mut d);
+        d.wire(&[[100.0, 220.0], [150.0, 220.0]]);
+        let after = said(&mut d);
+        let more = (after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len());
+        assert_eq!((more, after.notes), ((errors, warnings), before.notes), "{after:?}");
+        let rows = if one_feed { &after.warnings } else { &after.errors };
+        assert!(rows.iter().any(|r| r.contains("L1, L3") && r.contains("wire")), "in the order a person reads: {rows:?}");
+        d.run("u", json!({}));
+        assert_eq!(said(&mut d), before, "the wire gone, the row goes");
     }
 }

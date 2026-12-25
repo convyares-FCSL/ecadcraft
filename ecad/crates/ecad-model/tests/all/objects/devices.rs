@@ -30,6 +30,7 @@ fn def(name: &str, keys: [&str; 2]) -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: keys[1].parse().unwrap(),
@@ -37,6 +38,7 @@ fn def(name: &str, keys: [&str; 2]) -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -94,6 +96,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let ops = vec![
@@ -178,6 +181,7 @@ fn connection_points_must_name_the_components_own_connection_points() {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },

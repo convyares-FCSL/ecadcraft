@@ -431,15 +431,19 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
         },
         Obj::Wire(c) => match docs.iter().find_map(|d| d.wires.get(&c)).and_then(|w| w.number_text().map(str::to_string)) {
             Some(n) => format!("Wire {n}"),
-            None => format!("Wire {}", c.short()),
+            // One with no number by where it runs.
+            None => match docs.iter().find_map(|d| d.wires.get(&c)) {
+                Some(w) => format!("Wire {}", w.ends.map(|t| name_of(docs, Obj::ConnectionPoint(t))).join(" to ")),
+                None => "Wire".to_string(),
+            },
         },
         Obj::Cable(c) => match docs.iter().find_map(|d| d.cables.get(&c)).and_then(|w| w.tag().map(str::to_string)) {
             Some(n) => format!("Cable {n}"),
-            None => format!("Cable {}", c.short()),
+            None => "Cable (no tag)".to_string(),
         },
         Obj::Route(r) => match docs.iter().find_map(|d| d.routes.get(&r)) {
             Some(x) => format!("Line on {}", page_of(x.page).to_lowercase()),
-            None => format!("Line {}", r.short()),
+            None => "Line".to_string(),
         },
         Obj::Aid(x) => match docs.iter().find_map(|d| d.aids.get(&x)) {
             Some(crate::objects::aid::Aid::Continuation { name: Some(n), .. }) => format!("Continuation {n}"),
@@ -447,7 +451,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {
-            Some(p) => p.description.as_ref().map_or_else(|| "Loose part".to_string(), |d| format!("Loose part \"{d}\"")),
+            Some(p) => p.description().map_or_else(|| "Loose part".to_string(), |d| format!("Loose part \"{d}\"")),
             None => format!("Loose part {}", x.short()),
         },
         Obj::Enclosure(x) => format!("Enclosure {}", x.short()),

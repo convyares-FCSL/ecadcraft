@@ -607,8 +607,12 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                         .or_else(|| term.key.as_ref().map(ToString::to_string))
                         .unwrap_or_else(|| t.short());
                     let wires: Vec<String> = attached.get(&t).into_iter().flatten().map(|w| wire_name(d, *w)).collect();
-                    // How many conductors it accepts.
-                    json!({"name": name, "wires": wires, "accepts": term.accepts.get()})
+                    // How many conductors it accepts, and whether it is marked not used.
+                    let mut point = json!({"name": name, "wires": wires, "accepts": term.accepts.get()});
+                    if term.not_used {
+                        point["not_used"] = json!(true);
+                    }
+                    point
                 })
                 .collect();
             let pages: Vec<String> =
@@ -633,10 +637,10 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                 }
                 // Its main part's fields, by the words the BOM uses.
                 for (k, v) in [
-                    ("maker", c.manufacturer()),
-                    ("part_number", c.part_number()),
+                    ("manufacturer", c.manufacturer()),
+                    ("manufacturer_part_no", c.manufacturer_part_no()),
                     ("supplier", c.supplier()),
-                    ("article_number", c.article_number()),
+                    ("supplier_part_no", c.supplier_part_no()),
                 ] {
                     row[k] = json!(v);
                 }
@@ -713,7 +717,12 @@ fn wires(d: &Document) -> Vec<Value> {
 /// that is not there.
 fn protected_name(d: &Document, p: ecad_model::objects::wire::ProtectedBy) -> String {
     let device = if d.devices().contains_key(&p.device) { device_name(d, p.device) } else { format!("{} (not in the project)", p.device.short()) };
-    p.position.map_or_else(|| device.clone(), |n| format!("{device}:{n}"))
+    let Some(fuse) = p.fuse else { return device };
+    let label = d.devices().get(&p.device).and_then(|x| fuse.label(x)).unwrap_or_else(|| match fuse {
+        ecad_model::objects::wire::FuseOf::Output(n) => n.to_string(),
+        ecad_model::objects::wire::FuseOf::Terminal(id) => format!("{} (not on the strip)", id.short()),
+    });
+    format!("{device}:{label}")
 }
 
 /// Where a cable core is, in words: its wire, or the line it waits on with its landed end, or unplaced.

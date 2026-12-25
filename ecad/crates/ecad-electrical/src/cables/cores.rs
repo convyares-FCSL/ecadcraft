@@ -1,7 +1,7 @@
 //! A cable's cores: the core offer, its notation (`7G1.5`), and the used, spare and
 //! over count of its members.
 //!
-//! A cable's **core offer** is its own, else its cable type's, else read from its `type` text (`7G1.5`).
+//! A cable's **core offer** is its own, else its cable type's.
 //! Members are matched to it by label first, then in member order: **used**, **spare** and
 //! **over**.
 
@@ -260,7 +260,7 @@ pub fn parse_core_offer(text: &str) -> Result<CoreOffer, CmdError> {
     Ok(offer)
 }
 
-/// The core offer a cable type's name or a cable's `type` text names (`YSLY-JZ 7G1.5` → `7G1.5`,
+/// The core offer a cable type's name or a typed offer names (`YSLY-JZ 7G1.5` → `7G1.5`,
 /// `4x2x0.25` → 4 pairs of 0.25 mm²), with the size its notation gives.
 pub fn type_offer(kind: &str) -> Option<CoreOffer> {
     let n = type_notation(kind)?;
@@ -274,7 +274,7 @@ pub fn type_offer(kind: &str) -> Option<CoreOffer> {
     })
 }
 
-/// Where a cable's offer comes from; written as its word ([`OfferSource::word`]).
+/// Where a cable's offer comes from: its own cores, or its cable type; written as its word ([`OfferSource::word`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum OfferSource {
@@ -291,18 +291,6 @@ impl OfferSource {
     }
 }
 
-/// A cable's core offer from its type as written ([`ecad_model::Cable::type_cores`]), where it has no offer of
-/// its own or from its cable type.
-pub fn cable_offer(cab: &ecad_model::Cable) -> Option<(CoreOffer, OfferSource)> {
-    Some((cab.type_cores.clone()?, OfferSource::Type))
-}
-
-/// Set cable `cab`'s [`ecad_model::Cable::type_cores`] from its type as written: the offer its notation names, or
-/// none. Run by the commands that write the type; reading never parses it.
-pub fn set_type_cores(cab: &mut ecad_model::Cable) {
-    cab.type_cores = cab.type_text.as_ref().and_then(|t| type_offer(t.as_str()));
-}
-
 /// How one core of a cable stands against its offer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreState {
@@ -312,6 +300,8 @@ pub enum CoreState {
     Spare,
     /// A member beyond the offer.
     Over,
+    /// The cable's drain, beyond the offer as a drain always is.
+    Drain,
 }
 
 impl CoreState {
@@ -321,6 +311,7 @@ impl CoreState {
             CoreState::Used => "used",
             CoreState::Spare => "spare",
             CoreState::Over => "over",
+            CoreState::Drain => "drain",
         }
     }
 }
@@ -342,8 +333,12 @@ pub struct CoreCount {
     pub matched: Vec<Option<String>>,
     /// Offered cores no member uses, in offer order.
     pub spare: Vec<String>,
+    /// The spare cores a wire may take next: those not marked **Spare**, which are left open on purpose.
+    pub free: Vec<String>,
     /// Members beyond the offer (member indexes).
     pub over: Vec<usize>,
+    /// Drain cores, on a line or not (member indexes).
+    pub drains: Vec<usize>,
     /// Members whose stored label an earlier member already has (member indexes).
     pub twice: Vec<usize>,
 }
@@ -353,7 +348,7 @@ impl CoreCount {
     pub fn used(&self) -> usize {
         match &self.offer {
             Some(_) => self.matched.iter().filter(|m| m.is_some()).count(),
-            None => self.matched.len(),
+            None => self.matched.len().saturating_sub(self.drains.len()),
         }
     }
 
@@ -368,9 +363,9 @@ impl CoreCount {
         self.offer.as_ref().map(|_| self.spare.len())
     }
 
-    /// The core a new member takes: the first spare one.
+    /// The core a new member takes: the first free one.
     pub fn next_free(&self) -> Option<String> {
-        self.spare.first().cloned()
+        self.free.first().cloned()
     }
 }
 
@@ -390,8 +385,9 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
             twice.push(i);
         }
     }
+    let drains: Vec<usize> = members.iter().enumerate().filter(|(_, m)| m.is_drain()).map(|(i, _)| i).collect();
     let Some((offer, source, text)) = offer else {
-        return CoreCount { matched: vec![None; members.len()], twice, ..CoreCount::default() };
+        return CoreCount { matched: vec![None; members.len()], twice, drains, ..CoreCount::default() };
     };
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut matched: Vec<Option<String>> = vec![None; members.len()];
@@ -405,7 +401,8 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
         }
     }
     let spare = members.iter().filter(|m| !placed(m)).filter_map(label).collect();
-    CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, over, twice }
+    let free = members.iter().filter(|m| !placed(m) && !m.is_spare()).filter_map(label).collect();
+    CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, free, over, twice, drains }
 }
 
 /// A cable's core count on `doc`.
@@ -415,7 +412,7 @@ pub fn cable_cores(doc: &Document, k: CableId) -> Option<CoreCount> {
 }
 
 /// The label `cablecore` gives a member whose label another member has (the `core-twice` fix):
-/// the first spare core, else (no offer, or none spare) the next number after the highest
+/// the first free core, else (no offer, or none free) the next number after the highest
 /// numeric label.
 pub fn next_free_label(doc: &Document, k: CableId) -> Option<String> {
     let cab = doc.cables().get(&k)?;

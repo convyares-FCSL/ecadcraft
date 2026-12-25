@@ -5,9 +5,10 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY;
 use ecad_model::connectivity::wiring;
 use ecad_model::geometry::colour::ColourWords;
-use ecad_model::{AidId, ConnectionPointId, Op, PageId, WireId};
+use ecad_model::{AidId, ConnectionPointId, ObjectRef, Op, PageId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -346,6 +347,9 @@ pub struct PotentialRowParam {
     /// false: left out of the checks on supplies and joins (short circuits, voltage, volt drop). Absent: checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked: Option<bool>,
+    /// true: its name is drawn past each open end of its lines. Absent: not drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_at_ends: Option<bool>,
     /// What it is in a circuit. Absent: not known, and Power walks it like a line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<wiring::PotentialKind>,
@@ -451,7 +455,10 @@ pub struct PotentialSetting {
     pub follows_incoming: bool,
     /// Whether the checks on supplies and joins count it.
     pub checked: bool,
-    /// What it is in a circuit (none: not known).
+    /// Whether its name is drawn past each open end of its lines.
+    #[serde(default)]
+    pub name_at_ends: bool,
+    /// What it is in a circuit (none: not known, and Power walks it like a line).
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
     pub fed_by: Option<String>,
@@ -465,6 +472,10 @@ pub struct PotentialSetting {
 pub struct WiresettingsReply {
     /// How wires are numbered.
     pub scheme: SchemeWord,
+    /// The project's own wire number (`{potential}.{page}-{n}`), used instead of `scheme`; `setdefault` with the key
+    /// `wiring.number_pattern` sets it, and setting `scheme` clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_pattern: Option<String>,
     /// How colours are written.
     pub colour_style: ColourWords,
     /// Wire label height in mm.
@@ -768,6 +779,7 @@ impl Generic for Wiresettings {
                             supply,
                             follows_incoming: r.follows_incoming.unwrap_or(false),
                             checked: r.checked.unwrap_or(true),
+                            name_at_ends: r.name_at_ends.unwrap_or(false),
                             kind: r.kind,
                             fed_by,
                             description: r.description.unwrap_or_default(),
@@ -791,12 +803,15 @@ impl Generic for Wiresettings {
         if change == WireSettingsChange::default() {
             return Ok(Outcome::answer(rules::settings(cx.doc, cx.registry)));
         }
+        let pattern = cx.doc.display().get(NUMBER_PATTERN_KEY).filter(|_| change.scheme.is_some()).cloned();
         let before = cx.doc.settings().clone();
         let after = rules::wire_settings(&before, crate::wires::incoming::chosen(cx.doc).0, &change)?;
         // A row left out: refused while wires carry it; the wire type naming it is cleared with it.
         let (cleared, _) = super::potentials::removed_rows(cx.doc, &after)?;
         let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
         ops.extend(cleared);
+        // A scheme chosen is the one used: the project's own pattern goes.
+        ops.extend(pattern.map(|p| Op::SetProperty { object: ObjectRef::Project, key: NUMBER_PATTERN_KEY.into(), before: Some(p), after: None }));
         let registry = cx.registry;
         Ok(Outcome::edit_then("Wire settings", ops, move |doc| rules::settings(doc, registry)))
     }

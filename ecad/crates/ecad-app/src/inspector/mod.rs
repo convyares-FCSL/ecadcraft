@@ -43,7 +43,7 @@ pub mod underlay_page;
 pub(crate) mod widgets;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails, PointRow};
-pub use device::{CONNECTIONS_LINK, DRAWN_ROW};
+pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGES, CONTACTS};
@@ -571,8 +571,7 @@ impl ConnectorSet {
     }
 }
 
-/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's
-/// Description, Maker, Part number and Location, and for a pin symbol its Pin and Mate.
+/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's Location (its part is in Parts), and for a pin symbol its Pin and Mate.
 fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Vec<ConnectorRow> {
     use ecad_electrical::connectors as cn;
     use ecad_electrical::symbols::Side;
@@ -580,9 +579,6 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         return Vec::new();
     }
     let d = cn::drawn(doc, c);
-    // A half's part has the fields every part has, by the names the project shows them by.
-    let names = ecad_electrical::required_fields::renamed(doc);
-    let field = |f| crate::reports::report::field_name(&names, f);
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
         heading: None,
@@ -595,52 +591,21 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     let mut cache = ecad_electrical::locations::BoxCache::default();
     for h in cn::half_rows(doc, c, &mut cache) {
         let Some(letter) = h.side.letter() else { continue };
-        let own = |f: &str| cn::half_prop(doc, c, h.side, f).is_some();
-        let row =
-            |field: &'static str, label: std::borrow::Cow<'static, str>, value: Option<String>, origin: &'static str, heading: Option<String>| {
-                ConnectorRow {
-                    key: format!("half.{letter}.{field}"),
-                    heading,
-                    label,
-                    value: value.unwrap_or_else(|| "?".into()),
-                    origin,
-                    set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
-                    goto: Vec::new(),
-                }
-            };
-        let desc_origin = if own("description") {
-            tr!("cables.editor.set_here")
-        } else if doc
-            .display()
-            .keys()
-            .any(|k| ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Connector) && k.ends_with(".description"))
-        {
-            tr!("inspector.device.from_project")
-        } else {
-            tr!("inspector.from_standard")
-        };
         // The half's override, else the connector's stored value.
         let loc_origin = match h.location.source {
             ecad_electrical::locations::Source::Override => tr!("cables.editor.set_here"),
             ecad_electrical::locations::Source::Device => tr!("inspector.from_device"),
             _ => "none",
         };
-        out.push(row("description", tr!("cables.editor.description").into(), h.description.clone(), desc_origin, Some(h.tag.clone())));
-        out.push(row(
-            "maker",
-            field(FieldId::PartMaker).into(),
-            h.maker.clone(),
-            if own("maker") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
-            None,
-        ));
-        out.push(row(
-            "part_number",
-            field(FieldId::PartNumber).into(),
-            h.part_number.clone(),
-            if own("part_number") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
-            None,
-        ));
-        out.push(row("location", tr!("cables.editor.location").into(), h.location.value.clone(), loc_origin, None));
+        out.push(ConnectorRow {
+            key: format!("half.{letter}.location"),
+            heading: Some(h.tag.clone()),
+            label: tr!("cables.editor.location").into(),
+            value: h.location.value.clone().unwrap_or_else(|| "?".into()),
+            origin: loc_origin,
+            set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.location") }),
+            goto: Vec::new(),
+        });
     }
     // A pin symbol: its pin, and where its mate is.
     let Some(r) = doc.representations().get(&rep) else { return out };
@@ -735,7 +700,7 @@ pub struct Inspector {
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     /// How many of its main part the selected device takes, in words (`2`, `2.5 m`); `None` for no device and for a
     /// terminal strip, which is bought by its terminals.
-    main_qty: Option<String>,
+    main_qty: Option<MainQty>,
     /// The selected device's part lines (the main part always among them), the one picked and what is being typed.
     pub part_store: crate::workspace::detail::FieldStore,
     /// "update available" for the selected symbol.
@@ -761,7 +726,7 @@ pub struct Inspector {
 }
 
 /// The kinds of a symbol's own texts.
-const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::PartNumber];
+const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo];
 
 /// A value as the inspector shows it: a show word in words, else as the Standards table.
 fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
@@ -824,7 +789,7 @@ struct Built {
     placements: Vec<RepresentationId>,
     connector: Vec<ConnectorRow>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
-    main_qty: Option<String>,
+    main_qty: Option<MainQty>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
     /// The project's own part types, for a line's list.
     part_types: Vec<String>,
@@ -988,7 +953,9 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
     };
     let parts = if lines.1.len() > 1 { lines.1.clone() } else { Vec::new() };
     let main_qty = match what {
-        What::Symbol(c, _) if ecad_electrical::terminal_strips::strip_of(doc, c).is_none() => lines.1.first().map(|r| r.qty.clone()),
+        What::Symbol(..) => {
+            lines.1.first().map(|r| MainQty { typed: crate::workspace::detail::typed_qty_of(r), unset: r.unset.count().to_string(), strip: r.pieces })
+        }
         _ => None,
     };
     let update = match what {
@@ -1269,6 +1236,14 @@ impl Inspector {
     }
 }
 
+/// How many of its main part the device takes: as typed, what a blank is, and whether it is a strip's.
+#[derive(Debug, Clone, PartialEq)]
+struct MainQty {
+    typed: String,
+    unset: String,
+    strip: bool,
+}
+
 /// The stable id (author id) of the main part's quantity field, and its key in the edits and refusals.
 pub const MAIN_QTY: &str = "ecad.inspector.parts.qty";
 /// The stable id (author id) of the picked part line's fields: `<id>.<n>.<key>` (0 the main part).
@@ -1277,19 +1252,19 @@ pub const PART: &str = "ecad.inspector.part";
 impl Inspector {
     /// How many of its main part device `c` takes, typed here.
     pub(super) fn show_main_qty(&mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, writable: bool, out: &mut Vec<InspectorAction>) {
-        let Some(stored) = self.main_qty.clone() else { return };
+        let Some(MainQty { typed: stored, unset, strip }) = self.main_qty.clone() else { return };
         let label = &crate::reports::report::field_name(&self.part_store.names, FieldId::PartQuantity);
         if !writable {
-            widgets::read(ui, label, &stored, MAIN_QTY);
+            widgets::read(ui, label, if stored.is_empty() { &unset } else { &stored }, MAIN_QTY);
             return;
         }
         let invalid = self.errors.contains_key(MAIN_QTY);
         let buf = self.edits.entry(MAIN_QTY).or_insert_with(|| stored.clone());
         let id = ui.make_persistent_id((MAIN_QTY, c));
-        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, ("", "", label, MAIN_QTY), id, invalid));
+        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, (unset.as_str(), "", label, MAIN_QTY), id, invalid));
         let typed = buf.trim().to_string();
         if r.lost_focus() && !crate::shell::keys::take_escape(ui.ctx()) && typed != stored {
-            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed).map_err(AppError::from)));
+            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed, strip).map_err(AppError::from)));
         } else if !r.has_focus() {
             // Not being typed in: it follows the stored value.
             self.edits.remove(MAIN_QTY);

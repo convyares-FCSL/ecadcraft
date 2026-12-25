@@ -33,11 +33,14 @@
 //!   and the highest sequence used per number prefix ([`Connectivity::next_in`]).
 //! - Net keys ([`NetKey`]) are not stable across a rebuild: compare nets by their members. A
 //!   wire stores its net's stable [`crate::naming::id::NetId`].
+//! - A transaction taken back (a trial, a refused edit) leaves every net under the key it had
+//!   ([`Connectivity::hold`]), so what is kept by net still holds.
 //!
 //! This module reads the document and its indexes; it holds no I/O.
 
 pub mod derive;
 pub mod jumper_bars;
+pub mod number_pattern;
 pub mod supply;
 pub mod wire_order;
 pub mod wiring;
@@ -233,6 +236,8 @@ pub struct Connectivity {
     /// Nets a cut may have split, with the nodes on either side of each cut, to be searched by
     /// [`Connectivity::settle`].
     suspect: BTreeMap<NetKey, Vec<Node>>,
+    /// While a transaction may still be taken back ([`Connectivity::hold`]): the net each node it moved was in before.
+    held: Option<HashMap<Node, Option<NetKey>>>,
 }
 
 impl std::fmt::Debug for Connectivity {
@@ -526,6 +531,53 @@ impl Connectivity {
         }
     }
 
+    /// From here to [`Connectivity::release`] or [`Connectivity::take_back`], note the net each node moves from.
+    pub(crate) fn hold(&mut self) {
+        self.held = Some(HashMap::new());
+    }
+
+    /// The transaction stays: its nets keep the keys it gave them.
+    pub(crate) fn release(&mut self) {
+        self.held = None;
+    }
+
+    /// The transaction's ops were reverted and the nets settled: each net takes back the key it had when they were held.
+    /// The cost follows the nets the transaction moved nodes of.
+    pub(crate) fn take_back(&mut self) {
+        let Some(held) = self.held.take() else { return };
+        let mut renamed: BTreeMap<NetKey, NetKey> = BTreeMap::new();
+        for (node, was) in held {
+            if let (Some(was), Some(now)) = (was, self.node_net.get(&node).copied())
+                && was != now
+            {
+                renamed.insert(now, was);
+            }
+        }
+        // All out before any goes back: the key one gives up may be another's.
+        let mut nets = Vec::new();
+        for (now, was) in renamed {
+            let Some(net) = self.nets.remove(&now) else { continue };
+            let counts: Vec<(String, u32)> = net.numbers.keys().filter_map(|n| Some((n.clone(), self.by_number.get_mut(n)?.remove(&now)?))).collect();
+            nets.push((was, net, counts));
+        }
+        for (was, net, counts) in nets {
+            for (number, count) in counts {
+                self.by_number.entry(number).or_default().insert(was, count);
+            }
+            self.node_net.extend(net.nodes().into_iter().map(|n| (n, was)));
+            self.nets.insert(was, net);
+        }
+    }
+
+    /// Note the net `node` is in before it moves, the first time it does.
+    fn moves(&mut self, node: &Node) {
+        if let Some(held) = &mut self.held
+            && !held.contains_key(node)
+        {
+            held.insert(node.clone(), self.node_net.get(node).copied());
+        }
+    }
+
     fn fresh(&mut self) -> NetKey {
         self.next = self.next.saturating_add(1);
         NetKey(self.next)
@@ -557,6 +609,7 @@ impl Connectivity {
             self.contribute(id, &con, true);
             self.count_seq(&con, true);
         }
+        self.moves(&node);
         self.node_net.insert(node, id);
     }
 
@@ -644,6 +697,7 @@ impl Connectivity {
                 }
             }
         }
+        self.moves(node);
         self.node_net.insert(node.clone(), to);
     }
 
@@ -701,6 +755,7 @@ impl Connectivity {
     fn remove(&mut self, doc: &Document, wire: Option<&Wire>, node: &Node) {
         let Some(id) = self.node_net.get(node).copied() else { return };
         let around: Vec<Node> = neighbors(doc, node).into_iter().filter(|m| m != node && self.node_net.get(m) == Some(&id)).collect();
+        self.moves(node);
         self.node_net.remove(node);
         if let Some(w) = wire {
             let con = Contribution::of(w);

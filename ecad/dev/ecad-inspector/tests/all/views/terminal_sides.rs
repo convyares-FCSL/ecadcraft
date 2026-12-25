@@ -21,6 +21,7 @@ fn a_terminal_side_point_is_shown_raw_and_readable() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     l.commit(
@@ -44,7 +45,7 @@ fn a_terminal_side_point_is_shown_raw_and_readable() {
     assert_eq!(raw["ok"]["truncated"], false);
 }
 
-/// A terminal level's clamp (`.1.2`: level 1, clamp 2) shows its key in the Readable view of the transaction that adds
+/// A terminal level's clamp (`.1.2`: level 1, clamp 2) marked not used shows its key and the mark in the Readable view of the transaction that adds
 /// it, and the Raw view is the stored bytes.
 #[test]
 fn a_clamp_point_is_shown_raw_and_readable() {
@@ -59,6 +60,7 @@ fn a_clamp_point_is_shown_raw_and_readable() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: true,
         role: None,
     };
     l.commit(
@@ -77,6 +79,7 @@ fn a_clamp_point_is_shown_raw_and_readable() {
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
     assert!(text.contains("\"key\":\".1.2\""), "the clamp key in the readable record: {text}");
+    assert!(text.contains("\"not_used\":true"), "the mark in the readable record: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     assert_eq!(raw["ok"]["truncated"], false);

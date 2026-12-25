@@ -143,7 +143,6 @@ const CHECKS: &[&str] = &[
     "required-blank 1 cable has no End location",
     "required-blank 1 cable has no Manufacturer",
     "required-blank 1 cable has no Manufacturer Part No",
-    "required-blank 1 cable type has no Cores offered",
     "required-blank 1 cable type has no Manufacturer",
     "required-blank 1 cable type has no Manufacturer Part No",
     "required-blank 1 device has no Description",
@@ -229,7 +228,7 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
     let (_tmp, mut t) = demo_app("strip-line");
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
-    t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
+    t.cad.run("jumperbar", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let mut circles = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(x02)) {
@@ -368,7 +367,7 @@ fn a_jumper_bar_drawn_in_two_places_shows_two_stubs_and_no_line_between() {
     t.show_page(page).unwrap();
     // A fourth position of -X02, drawn away from its row.
     t.cad.run("place", json!({"symbol": "terminal_block", "at": [150, 120], "device": x02})).unwrap();
-    t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-4"})).unwrap();
+    t.cad.run("jumperbar", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-4"})).unwrap();
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let mut centres: Vec<Pt> = doc
         .representations_of(Subject::Device(x02))

@@ -104,6 +104,7 @@ fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         };
         let (ta, tb) = (ConnectionPointId(w * 2), ConnectionPointId(w * 2 + 1));
@@ -151,7 +152,7 @@ fn power_reads_the_enclosure_and_what_is_placed_in_it() {
     assert!(rows.contains(&(Kind::NotInPanel, "+CP1: 1 device not in panel yet".into())), "{rows:?}");
     // A release gap: info in Checks, a warning in the release check.
     let row = panel::checks::checks(&doc).into_iter().find(|c| c.kind == Kind::NotInPanel).unwrap();
-    assert_eq!((row.severity(), row.release_severity()), (Severity::Info, Severity::Warning));
+    assert_eq!((row.severity(), row.release_severity()), (Severity::Note, Severity::Warning));
     assert_eq!(row.what(), "+CP1: 1 device not in panel yet");
 }
 

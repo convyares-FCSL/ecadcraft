@@ -500,32 +500,32 @@ fn distance_to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
 
 // ---------------------------------------------------------------- words
 
-fn short(hex: &str) -> &str {
-    hex.get(..8).unwrap_or(hex)
-}
-
-/// A wire's name: its number, else `wire <first 8 hex>…`.
+/// A wire's name: its number, else where it runs (`wire -K1:A1 to -X1:3`); never its id.
 pub fn wire_name(doc: &Document, c: WireId) -> String {
     match doc.wires().get(&c).and_then(|x| x.number_text()) {
         Some(t) => t.to_string(),
-        None => format!("wire {}…", short(&c.hex())),
+        None => format!("wire {}", crate::wires::words::wire_ends(doc, c)),
     }
 }
 
-/// A core's place by name: its wire's name, else `line <first 8 hex>…` for a line with no wire yet.
+/// A core's place by name: its wire's name, else its line with no wire yet: `line from -K1:A1`, or the page it is on.
 pub fn position_name(doc: &Document, p: CorePosition) -> String {
     match p {
         CorePosition::Wire(w) => wire_name(doc, w),
-        CorePosition::Route { route, .. } => format!("line {}…", short(&route.hex())),
+        CorePosition::Route { landed: Some(t), .. } => format!("line from {}", crate::wires::words::point_words(doc, t)),
+        CorePosition::Route { route, .. } => match doc.routes().get(&route) {
+            Some(r) => format!("line on {}", crate::references::cables::page_number_words(doc, r.page)),
+            None => "a line".into(),
+        },
         CorePosition::Unplaced => "an unplaced core".into(),
     }
 }
 
-/// A cable's name: its `tag` property, else `cable <first 8 hex>…`.
+/// A cable's name: its tag, else `cable (no tag)`.
 pub(crate) fn cable_name(doc: &Document, k: CableId) -> String {
     match doc.cables().get(&k).and_then(|x| x.tag_shown()) {
         Some(t) => t,
-        None => format!("cable {}…", short(&k.hex())),
+        None => "cable (no tag)".into(),
     }
 }
 
@@ -563,15 +563,15 @@ pub fn too_many() -> String {
     format!("The slash crosses more than {MAX_CABLE_MEMBERS} wires; nothing was created.")
 }
 
-/// A wire after the word "Wire": its number, else `8a3f19c0…` (so it never reads "Wire wire …").
-fn bare_wire_name(doc: &Document, c: WireId) -> String {
+/// A wire after the word "Wire": its number, else where it runs (so it never reads "Wire wire …").
+pub fn bare_wire_name(doc: &Document, c: WireId) -> String {
     match doc.wires().get(&c).and_then(|x| x.number_text()) {
         Some(t) => t.to_string(),
-        None => format!("{}…", short(&c.hex())),
+        None => crate::wires::words::wire_ends(doc, c),
     }
 }
 
-/// A core's place after the word "Wire": as [`bare_wire_name`], or `line 8a3f19c0…`.
+/// A core's place after the word "Wire": as [`bare_wire_name`], or its line.
 fn bare_position_name(doc: &Document, p: CorePosition) -> String {
     match p {
         CorePosition::Wire(w) => bare_wire_name(doc, w),
@@ -582,7 +582,10 @@ fn bare_position_name(doc: &Document, p: CorePosition) -> String {
 /// Refusal: some wires are already in a cable. `tail` ends the message (`Nothing was created.`).
 pub(crate) fn already_in_cable(doc: &Document, blocked: &[(CorePosition, CableId)], tail: &str) -> String {
     match blocked {
-        [(w, k)] => format!("Wire {} is already in {}; a wire can be in only one cable. {tail}", bare_position_name(doc, *w), cable_label(doc, *k)),
+        [(w, k)] => {
+            let word = if w.wire().is_some() { "Wire " } else { "The " };
+            format!("{word}{} is already in {}; a wire can be in only one cable. {tail}", bare_position_name(doc, *w), cable_label(doc, *k))
+        }
         _ => {
             let names: Vec<String> = blocked.iter().map(|(w, _)| bare_position_name(doc, *w)).collect();
             format!("Wires {} are already in a cable; a wire can be in only one cable. {tail}", name_list(&names))
@@ -590,13 +593,7 @@ pub(crate) fn already_in_cable(doc: &Document, blocked: &[(CorePosition, CableId
     }
 }
 
-/// Why wire `w` cannot join a cable: it is in one already. `None` when it is in none.
-pub fn in_a_cable(doc: &Document, w: ecad_model::WireId) -> Option<String> {
-    let k = *doc.cables_of(w).first()?;
-    Some(already_in_cable(doc, &[(CorePosition::Wire(w), k)], "").trim_end().to_string())
-}
-
-/// `cable C1` for a tagged cable, else `cable 8a3f19c0…`.
+/// `cable C1` for a tagged cable, else `cable (no tag)`.
 fn cable_label(doc: &Document, k: CableId) -> String {
     match doc.cables().get(&k).and_then(|x| x.tag_shown()) {
         Some(t) => format!("cable {t}"),
@@ -608,7 +605,7 @@ fn cable_label(doc: &Document, k: CableId) -> String {
 /// touched wires when there are any.
 pub fn created_lines(doc: &Document, cable: CableId, members: &[CorePosition], ignored: usize, touched: usize) -> Vec<String> {
     let names: Vec<String> = members.iter().map(|c| position_name(doc, *c)).collect();
-    let mut out = vec![format!("Cable {} created with {}: {}.", cable.hex(), wires(members.len()), name_list(&names))];
+    let mut out = vec![format!("Cable {} created with {}: {}.", crate::cables::cable_title(doc, cable), wires(members.len()), name_list(&names))];
     match ignored {
         0 => {}
         1 => out.push("1 object that is not a wire was ignored.".into()),

@@ -15,9 +15,9 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     let dir = TempDir::new("072c-plc");
     let mut l = history();
     let mut ids = IdAllocator::seeded(72);
-    let (r, c): (DeviceId, DeviceId) = (ids.fresh(), ids.fresh());
+    let (r, c, cpu): (DeviceId, DeviceId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let station = Device {
-        device_type: DeviceType::PlcRack(PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat }, ..PlcRack::default() }),
+        device_type: DeviceType::PlcRack(PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: Some(cpu) }, ..PlcRack::default() }),
         ..Device::default()
     };
     let mut m = PlcModule::new(PlcType::Mixed, vec![ChannelGroup::new(Signal::AnalogIn(AnalogSignal::Pt100), 4)]);
@@ -34,7 +34,8 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     m.attributes.intrinsically_safe = true;
     m.slot = Some(3);
     let after = Device { device_type: DeviceType::PlcModule(m), ..before.clone() };
-    l.commit(Author::User, "add", vec![Op::CreateDevice { id: r, device: station }, Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
+    l.commit(Author::User, "add", vec![Op::CreateDevice { id: r, device: station.clone() }, Op::CreateDevice { id: c, device: before.clone() }])
+        .unwrap();
     l.commit(Author::User, "slot", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
 
@@ -56,6 +57,7 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
         "plc_rack",
         "coupler",
         "ethercat",
+        &cpu.hex(),
     ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
@@ -71,6 +73,11 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     for want in ["plc_type", "mixed", "groups", "pt100", "digital_out", "relay", "not_used", "range", "celsius", "standard"] {
         assert!(text.contains(want), "{want} in the readable row: {text}");
     }
+    // The node's row, with the node whose CPU it names.
+    let made = rows.iter().rev().nth(1).and_then(|r| r["key"].as_str()).unwrap().to_string();
+    let node = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": made, "form": "readable"}));
+    let text = node["ok"]["decoded"].to_string();
+    assert!(text.contains("\"cpu\"") && text.contains(&cpu.hex()), "{text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     let rd = f.store().unwrap().reader().unwrap();
     let mut bytes = None;

@@ -31,13 +31,13 @@ pub enum Supply {
 /// What a wire type buys, when it has a part number.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WirePart {
-    pub part_number: String,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: String,
+    pub manufacturer: Option<String>,
     pub description: Option<String>,
     /// Metres each of its wires is taken to need when it has no length; 0 when none is set.
     pub allowance: f64,
     /// The lengths its reels are sold in, in metres.
-    pub packs: PackSizes,
+    pub pack_size: PackSizes,
     /// Whether its wires are listed, when the type says.
     pub on_bom: Option<bool>,
 }
@@ -48,11 +48,11 @@ impl WirePart {
         let field = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, k, None);
         let text = |k: &str| field(k).and_then(|r| crate::styles::wire::filled(&r));
         Some(WirePart {
-            part_number: text("part_number")?,
-            maker: text("maker"),
+            manufacturer_part_no: text("manufacturer_part_no")?,
+            manufacturer: text("manufacturer"),
             description: text("description"),
             allowance: field("allowance").map_or(0.0, |r| r.number()),
-            packs: match field("pack").map(|r| r.value) {
+            pack_size: match field("pack_size").map(|r| r.value) {
                 Some(Value::Packs(p)) => p.clone(),
                 _ => PackSizes::default(),
             },
@@ -76,9 +76,9 @@ pub struct CableBuys {
     /// Whether it is listed, when it or its type says.
     pub on_bom: Option<bool>,
     pub supplier: Option<String>,
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Reel lengths in metres, or pieces of a premade cable.
-    pub packs: PackSizes,
+    pub pack_size: PackSizes,
     /// Its typed length.
     pub length: Option<Qty>,
 }
@@ -91,8 +91,8 @@ impl CableBuys {
             supplied: crate::cables::supplied(doc, k).0,
             on_bom: line.on_bom.map(|v| v != OnBom::LeftOut),
             supplier: clean(line.supplier()),
-            article_number: clean(line.order_code()),
-            packs: line.packs,
+            supplier_part_no: clean(line.supplier_part_no()),
+            pack_size: line.pack_size,
             length: cable.length.map(|l| Qty(l.0)),
         }
     }

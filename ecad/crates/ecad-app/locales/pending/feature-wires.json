@@ -68,7 +68,6 @@
     "wires.rating.only_known_loads": "known loads only",
     "settings.potentials.incoming_supply": "Incoming supply",
     "settings.potentials.own": "Own",
-    "settings.potentials.voltage_from": "Voltage from",
     "settings.potentials.not_chosen": "Not chosen",
     "settings.potentials.from_the_standard": "from the standard",
     "settings.potentials.usual_supplies": "Usual supplies",
@@ -113,7 +112,14 @@
     "wires.rating.no_known_load": "no known load",
     "wires.rating.load_not_known_how": "Power finds no load past it whose current is known. That is not 0 A: give its loads their currents, or type its Load.",
     "wires.rating.known_loads_all_of": "known loads only, all of {net}",
-    "wires.rating.all_of_how": "Which way this wire is fed is not known (a ring, two sources, or no source on its net), so it counts all the current of {net}: never less than its own. Type its Load if you know it."
+    "wires.rating.all_of_how": "Which way this wire is fed is not known (a ring, two sources, or no source on its net), so it counts all the current of {net}: never less than its own. Type its Load if you know it.",
+    "styles.wire.ferrule_manufacturer": "Ferrule: Manufacturer",
+    "styles.wire.ferrule_manufacturer_part_no": "Ferrule: Manufacturer Part No",
+    "styles.wire.ferrule_supplier": "Ferrule: Supplier",
+    "styles.wire.ferrule_supplier_part_no": "Ferrule: Supplier Part No",
+    "styles.wire.ferrule_description": "Ferrule: Description",
+    "styles.wire.ferrule_pack_size": "Ferrule: Pack size",
+    "printed.ferrule": "Ferrule"
   },
   "fr": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} conducteur {core}, {wire}, va de {from} ({from_place}) à {to} ({to_place}) ; les autres conducteurs du câble vont de {a} à {b}. Remettez-le en place, ou effacez-le et redessinez-le pour le retirer du câble.",
@@ -179,7 +185,6 @@
     "wires.rating.only_known_loads": "charges connues seules",
     "settings.potentials.incoming_supply": "Alimentation générale",
     "settings.potentials.own": "Propre",
-    "settings.potentials.voltage_from": "Tension de",
     "settings.potentials.not_chosen": "Non choisie",
     "settings.potentials.from_the_standard": "de la norme",
     "settings.potentials.usual_supplies": "Alimentations usuelles",
@@ -224,7 +229,14 @@
     "wires.rating.no_known_load": "aucune en aval",
     "wires.rating.load_not_known_how": "Alimentation ne trouve en aval aucune charge au courant connu. Ce n'est pas 0 A : donnez leur courant à ses charges, ou saisissez sa charge.",
     "wires.rating.known_loads_all_of": "charges connues seulement, tout {net}",
-    "wires.rating.all_of_how": "Le sens d'alimentation de ce fil n'est pas connu (une boucle, deux sources, ou aucune source sur son réseau) : il compte tout le courant de {net}, jamais moins que le sien. Saisissez sa charge si vous la connaissez."
+    "wires.rating.all_of_how": "Le sens d'alimentation de ce fil n'est pas connu (une boucle, deux sources, ou aucune source sur son réseau) : il compte tout le courant de {net}, jamais moins que le sien. Saisissez sa charge si vous la connaissez.",
+    "styles.wire.ferrule_manufacturer": "Embout : fabricant",
+    "styles.wire.ferrule_manufacturer_part_no": "Embout : référence fabricant",
+    "styles.wire.ferrule_supplier": "Embout : fournisseur",
+    "styles.wire.ferrule_supplier_part_no": "Embout : référence fournisseur",
+    "styles.wire.ferrule_description": "Embout : désignation",
+    "styles.wire.ferrule_pack_size": "Embout : conditionnement",
+    "printed.ferrule": "Embout"
   },
   "de": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
@@ -290,7 +302,6 @@
     "wires.rating.only_known_loads": "nur bekannte Lasten",
     "settings.potentials.incoming_supply": "Einspeisung",
     "settings.potentials.own": "Eigene",
-    "settings.potentials.voltage_from": "Spannung von",
     "settings.potentials.not_chosen": "Nicht gewählt",
     "settings.potentials.from_the_standard": "aus dem Standard",
     "settings.potentials.usual_supplies": "Übliche Einspeisungen",
@@ -335,6 +346,13 @@
     "wires.rating.no_known_load": "keine bekannt",
     "wires.rating.load_not_known_how": "Leistung findet dahinter keine Last mit bekanntem Strom. Das ist nicht 0 A: Geben Sie den Lasten ihren Strom, oder geben Sie seine Last ein.",
     "wires.rating.known_loads_all_of": "nur bekannte Lasten, alles von {net}",
-    "wires.rating.all_of_how": "Von welcher Seite dieser Draht gespeist wird, ist nicht bekannt (ein Ring, zwei Quellen oder keine Quelle an seinem Netz). Er zählt darum den ganzen Strom von {net}, nie weniger als seinen eigenen. Geben Sie seine Last ein, wenn Sie sie kennen."
+    "wires.rating.all_of_how": "Von welcher Seite dieser Draht gespeist wird, ist nicht bekannt (ein Ring, zwei Quellen oder keine Quelle an seinem Netz). Er zählt darum den ganzen Strom von {net}, nie weniger als seinen eigenen. Geben Sie seine Last ein, wenn Sie sie kennen.",
+    "styles.wire.ferrule_manufacturer": "Aderendhülse: Hersteller",
+    "styles.wire.ferrule_manufacturer_part_no": "Aderendhülse: Herst.-Teilenr.",
+    "styles.wire.ferrule_supplier": "Aderendhülse: Lieferant",
+    "styles.wire.ferrule_supplier_part_no": "Aderendhülse: Lief.-Teilenr.",
+    "styles.wire.ferrule_description": "Aderendhülse: Beschreibung",
+    "styles.wire.ferrule_pack_size": "Aderendhülse: Packungsgröße",
+    "printed.ferrule": "Aderendhülse"
   }
 }

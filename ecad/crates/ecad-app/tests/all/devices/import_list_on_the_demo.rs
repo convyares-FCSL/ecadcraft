@@ -79,6 +79,13 @@ fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
     assert_eq!(preview(&h).counts.changed, 1);
     assert!(preview(&h).rows[0].changes.iter().any(|c| c.to == "Feed pump"));
 
+    // The row with no tag does not go in, so its box is not ticked and cannot be.
+    let boxed = |h: &H, row: u32| {
+        let n = h.get_by_id(&format!("ecad.importlist.row.{row}"));
+        (n.accesskit_node().toggled() == Some(eframe::egui::accesskit::Toggled::True), n.accesskit_node().is_disabled())
+    };
+    assert_eq!((boxed(&h, 2), boxed(&h, 8)), ((true, false), (false, true)));
+
     h.get_by_id("ecad.importlist.row.5").click();
     h.run_steps(4);
     assert_eq!(preview(&h).rows[3].state, RowState::LeftOut);
@@ -94,6 +101,13 @@ fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
     let new = after.devices().iter().find(|(_, d)| d.tag() == Some("-M41")).map(|(id, _)| *id).unwrap();
     let next = ecad_electrical::devices::next_symbol::next(&after, new);
     assert!(!matches!(next, Next::None(_)), "it waits to be placed, like any device that is not drawn");
+    // Its row names the symbol the list gave it; the row whose symbol was not known names none.
+    let symbol = |h: &H, tag: &str| {
+        use ecad_widgets::table::{TableSource, Words};
+        let c = after.devices().iter().find(|(_, d)| d.tag() == Some(tag)).map(|(id, _)| *id).unwrap();
+        h.state().panel.devices.source.cell(c, ecad_app::devices::list::SYMBOL).text(&Words::default()).into_owned()
+    };
+    assert_eq!((symbol(&h, "-M41").as_str(), symbol(&h, "-M43").as_str()), ("Motor, 3-phase", ""));
     picture(&h, &deltas, "import-after.png");
 
     ok(&mut h, "u");

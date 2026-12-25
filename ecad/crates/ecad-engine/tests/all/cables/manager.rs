@@ -8,7 +8,7 @@
 //!   one transaction; undo and redo are exact.
 //! - Reducing cores below those assigned is refused, naming the cores in use.
 //! - Each end's plan is checked against that same end only; ends differing is normal.
-//! - Not drawn is Info, Warning in the release check.
+//! - Not drawn is Note, Warning in the release check.
 //! - The assign rule (crossing order, core labels, no `core-open` while not drawn, "not
 //!   assigned").
 //! - Typed params and bounded words, hostile and oversized input (JSON forms and the command
@@ -80,14 +80,14 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert!(!cables::is_drawn(&doc, k));
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
+    assert_eq!(rows[0]["severity"], json!("note"));
     assert_eq!(rows[0]["which"], json!("-W01"), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
     assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     // Warning in the release check.
     let c =
         ecad_electrical::checks::cables::cable_checks(&doc, k).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).unwrap();
-    assert_eq!(c.severity(), Severity::Info);
+    assert_eq!(c.severity(), Severity::Note);
     assert_eq!(c.release_severity(), Severity::Warning);
     assert_eq!(ecad_electrical::releases::release::counts(&[c]), (0, 1, 0));
     // The cable's row in the report says not drawn.
@@ -161,18 +161,16 @@ fn cores_in_use_are_never_reduced() {
 }
 
 #[test]
-fn a_cable_type_fills_type_only_when_empty_or_its_own() {
+fn a_cable_is_called_by_its_type_as_the_type_is_now() {
     let mut h = H::new(5905);
     let a = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth A", "fields": {"cores": "4G", "size": "1.5"}})).unwrap();
-    let b = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth B", "fields": {"cores": "7G", "size": "2.5"}})).unwrap();
-    let k = new_cable(&mut h, json!({}));
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].get("type"), Some("4G1.5"));
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": b["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].get("type"), Some("7G2.5"), "came from the old type");
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"type": "Hand typed"}})).unwrap();
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].get("type"), Some("Hand typed"), "a hand-typed type stays");
+    let k = new_cable(&mut h, json!({"cable_type": a["id"]}));
+    assert_eq!(cables::kind_words(&h.doc(), k).as_deref(), Some("4G1.5"));
+    h.run("setstyle", json!({"catalogue": "cable", "id": a["id"], "fields": {"size": "2.5"}})).unwrap();
+    assert_eq!(cables::kind_words(&h.doc(), k).as_deref(), Some("4G2.5"), "no copy of the type is kept to go stale");
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "5G6"}})).unwrap();
+    assert_eq!(cables::kind_words(&h.doc(), k).as_deref(), Some("5G6"), "its own cores say what it is");
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null}})).unwrap();
     // The cable type's cores are the offer.
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| c.0).as_deref(), Some("4G"));
@@ -292,10 +290,11 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
 fn removing_a_core_follows_one_rule() {
     use ecad_electrical::cables::commands::cables::{CoreKept, mark_spare_check, offer_without};
     let mut h = H::new(5912);
-    h.run("setstyle", json!({"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}})).unwrap();
+    h.run("setstyle", json!({"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"cores":"4G","size":"1.5","core_colours":"BN,BK,GY,GNYE"}}))
+        .unwrap();
     let ty = ecad_model::registry::styles::rows(&h.doc(), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
     // Its cores from its type: numbered, the last the earth (the type colours them by place).
-    let typed = new_cable(&mut h, json!({"cable_type": ty, "type": "H07RN-F 4G1.5"}));
+    let typed = new_cable(&mut h, json!({"cable_type": ty}));
     let listed = new_cable(&mut h, json!({"cores": "BN,BK,GY"}));
     let counted_g = new_cable(&mut h, json!({"cores": "4G"}));
     let counted = new_cable(&mut h, json!({"cores": "7"}));
@@ -484,7 +483,7 @@ fn the_picker_lists_cables_not_drawn_first_then_drawn_ones_slashed_here_too() {
     }
 }
 
-/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Info); a
+/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Note); a
 /// cable with no diameter, one not drawn and an end marked as having no gland raise none.
 #[test]
 fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
@@ -502,7 +501,7 @@ fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
     slash(&mut h, Some(k)).unwrap();
     let rows = checks_of(&mut h, "no-gland");
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows.iter().all(|r| r["severity"] == json!("info") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
+    assert!(rows.iter().all(|r| r["severity"] == json!("note") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
     // One end goes into a connector.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": "none"}}})).unwrap();
     assert_eq!(checks_of(&mut h, "no-gland").len(), 1);
@@ -628,41 +627,38 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     let ty = synth_type(
         &mut h,
         "Synth Flex",
-        json!({"cores": "4G", "size": "1.5", "maker": "Synthmaker", "part_number": "SYN-0004", "description": "Synthetic four core", "shield": "overall"}),
+        json!({"cores": "4G", "size": "1.5", "manufacturer": "Synthmaker", "manufacturer_part_no": "SYN-0004", "description": "Synthetic four core", "shield": "overall"}),
     );
     let k = new_cable_json(&mut h, json!({"cable_type": ty, "length": 12.5}));
     let doc = h.doc();
-    let cab = &doc.cables()[&k];
-    assert!(cab.get("type").is_some(), "the type's notation fills `type`: {:?}", cab.type_text);
     assert_eq!(cables::cores_shown(&doc, k).map(|c| (c.0, c.1)), Some(("4G".to_string(), Source::Type)));
-    assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Synthmaker".into(), Source::Type)));
-    assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("SYN-0004".into(), Source::Type)));
+    assert_eq!(cables::part_value(&doc, k, CableField::Manufacturer), Some(("Synthmaker".into(), Source::Type)));
+    assert_eq!(cables::part_value(&doc, k, CableField::ManufacturerPartNo), Some(("SYN-0004".into(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::Description).map(|v| v.1), Some(Source::Type));
     assert_eq!(cables::shield(&doc, k), Some((ecad_model::objects::styles::cable::Shield::Overall, Source::Type)));
     assert_eq!(cables::read(&doc, k, CableField::Length).as_deref(), Some("12.5"));
     // Overridden per cable, in one transaction.
     h.run(
         "cableedit",
-        json!({"cable": k.hex(), "set": {"cores": "7G", "maker": "Othermaker", "part_number": "OTH-7", "shield": "none", "type": "Hand 7G1.5", "length": 30}}),
+        json!({"cable": k.hex(), "set": {"cores": "7G", "manufacturer": "Othermaker", "manufacturer_part_no": "OTH-7", "shield": "none", "length": 30}}),
     )
     .unwrap();
     let (label, _) = last_tx(&mut h);
     assert_eq!(label, "Edit cable");
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| (c.0, c.1)), Some(("7G".to_string(), Source::Here)));
-    assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Othermaker".into(), Source::Here)));
-    assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("OTH-7".into(), Source::Here)));
+    assert_eq!(cables::part_value(&doc, k, CableField::Manufacturer), Some(("Othermaker".into(), Source::Here)));
+    assert_eq!(cables::part_value(&doc, k, CableField::ManufacturerPartNo), Some(("OTH-7".into(), Source::Here)));
     assert_eq!(cables::shield(&doc, k).map(|s| s.1), Some(Source::Here));
-    assert_eq!(doc.cables()[&k].get("type"), Some("Hand 7G1.5"));
     // null clears back to the type's value.
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "maker": null}})).unwrap();
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "manufacturer": null}})).unwrap();
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| c.1), Some(Source::Type));
-    assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Synthmaker".into(), Source::Type)));
+    assert_eq!(cables::part_value(&doc, k, CableField::Manufacturer), Some(("Synthmaker".into(), Source::Type)));
     // Everything at once in cablenew, ends included.
     let k2 = new_cable_json(
         &mut h,
-        json!({"tag": "-W20", "type": "Synth 3G1", "cores": "BN,BK,GNYE", "length": "8 m", "shield": "pairs", "maker": "M", "part_number": "P",
+        json!({"tag": "-W20", "cores": "BN,BK,GNYE", "length": "8 m", "shield": "pairs", "manufacturer": "M", "manufacturer_part_no": "P",
                "description": "D", "from": {"location": "+CAB1", "function": "=PUMP", "gland": "M20"}, "to": {"location": "+FIELD", "function": "=PUMP", "gland": "M25"}}),
     );
     let doc = h.doc();
@@ -709,7 +705,7 @@ fn removing_a_drawn_cable_is_refused_with_its_pages_and_an_undrawn_one_is_remove
         other => panic!("{other:?}"),
     }
     // Not drawn: one transaction, one DeleteCable of exactly the cable; undo and redo exact.
-    let k = new_cable_json(&mut h, json!({"cores": "4G", "length": 5, "to": {"location": "+FIELD", "gland": "M20"}, "maker": "Synthmaker"}));
+    let k = new_cable_json(&mut h, json!({"cores": "4G", "length": 5, "to": {"location": "+FIELD", "gland": "M20"}, "manufacturer": "Synthmaker"}));
     let before = h.doc();
     let kept = before.cables()[&k].clone();
     h.run("cableremove", json!({"cable": k.hex()})).unwrap();
@@ -779,8 +775,8 @@ fn reducing_cores_below_those_assigned_is_refused_naming_them() {
         assert!(e.contains(words), "{cores}: {e}");
         bounded(&e, cores);
     }
-    // Through the type notation when the offer comes from it.
-    let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cores": null, "type": "2G1.5"}}));
+    // Through the cable type when the offer comes from it.
+    let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cores": null, "cable_type": "Flex 2G1.5"}}));
     assert!(e.contains("has wires on cores"), "{e}");
     // Not below: allowed (a spare core removed, a core added).
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "BN,BK,GY"}})).unwrap();
@@ -797,7 +793,7 @@ fn an_offer_with_enough_cores_but_other_labels_is_refused_naming_the_labels() {
     let k = new_cable_json(&mut h, json!({}));
     slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
     h.run("cablecore", json!({"cable": k.hex(), "cores": ["BK1", "BK2"]})).unwrap();
-    for set in [json!({"cores": "2X1.5"}), json!({"cores": "2G1.5"}), json!({"type": "2X1.5"})] {
+    for set in [json!({"cores": "2X1.5"}), json!({"cores": "2G1.5"}), json!({"cable_type": "2X1.5"})] {
         let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": set}));
         assert!(e.contains("has wires on cores BK1 and BK2"), "{set}: {e}");
         assert!(e.contains("does not name BK1 and BK2"), "the labels, not the count: {e}");
@@ -873,12 +869,12 @@ fn not_drawn_is_info_and_a_warning_in_the_release_check() {
     let k = new_cable_json(&mut h, json!({"cable_type": ty}));
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
+    assert_eq!(rows[0]["severity"], json!("note"));
     assert!(checks_of(&mut h, "core-open").is_empty(), "a type giving 4G raises no core-open while not drawn");
     let release = h.cfg(ecad_engine::releases::release::check_rows).open;
     let row: Vec<&ecad_electrical::checks::Check> = release.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).collect();
     assert_eq!(row.len(), 1);
-    assert_eq!(row[0].severity(), Severity::Info);
+    assert_eq!(row[0].severity(), Severity::Note);
     assert_eq!(row[0].release_severity(), Severity::Warning);
     let (_, warnings, _) = ecad_electrical::releases::release::counts(&release);
     assert!(warnings >= 1);
@@ -967,10 +963,10 @@ fn hostile_new() -> Vec<(Value, &'static str)> {
         (json!({"tag": big.clone()}), ""),
         (json!({"tag": "-W\u{0007}1"}), ""),
         (json!({"tag": {"a": 1}}), ""),
-        (json!({"type": big.clone()}), "at most 64"),
-        (json!({"type": "a\nb"}), ""),
-        (json!({"maker": big.clone()}), "at most 64"),
-        (json!({"part_number": "x".repeat(65)}), "at most 64"),
+        (json!({"cable_type": big.clone()}), "No cable type"),
+        (json!({"cable_type": "a\nb"}), ""),
+        (json!({"manufacturer": big.clone()}), "at most 64"),
+        (json!({"manufacturer_part_no": "x".repeat(65)}), "at most 64"),
         (json!({"description": [1, 2]}), ""),
         (json!({"cores": big.clone()}), "Cores"),
         (json!({"cores": "4X1.5"}), "Cores"),
@@ -1095,7 +1091,7 @@ fn the_command_line_refuses_the_same_input_writing_nothing() {
     let lines = [
         "cablenew {\"colour\": 1}".to_string(),
         format!("cablenew {{\"{big}\": 1}}"),
-        format!("cablenew {{\"maker\": \"{big}\"}}"),
+        format!("cablenew {{\"manufacturer\": \"{big}\"}}"),
         "cablenew {\"length\": \"abc\"}".to_string(),
         "cablenew {\"cores\": ".to_string(),
         "cablenew {not json}".to_string(),
@@ -1135,19 +1131,17 @@ fn a_file_with_hostile_cable_values_reads_as_absent_without_a_panic() {
     for (key, v) in [("cores", "4X1.5".to_string()), ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string())] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    // Its type as written is a typed field: text too long for it is refused, never stored.
-    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "type", "value": big.clone()})).is_err());
     // The shield is a typed field, never a property; a word it is not is refused.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "tartan"})).is_err());
     // A part's maker and number, a gland and a planned end are typed: hostile values are refused, never stored.
-    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "maker", "value": big.clone()})).is_err());
-    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "part_number", "value": "a\u{0000}b"})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "manufacturer", "value": big.clone()})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "manufacturer_part_no", "value": "a\u{0000}b"})).is_err());
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "gland.from", "value": "\u{202e}M20"})).is_err());
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "end.to.function", "value": big.clone()})).is_err());
     assert!(!h.doc().cables()[&k].properties.contains_key("shield"));
     let doc = h.doc();
     assert!(cables::read(&doc, k, CableField::Length).is_none());
-    assert!(cables::part_value(&doc, k, CableField::Maker).is_none());
+    assert!(cables::part_value(&doc, k, CableField::Manufacturer).is_none());
     assert!(cables::plan_words(&doc, k, Side::To).is_none());
     // Every hostile value above was refused, so any row left is bounded.
     let rows = checks_of(&mut h, "cable-bad-value");
@@ -1180,7 +1174,11 @@ fn positional_array_params_are_refused() {
 #[test]
 fn format_characters_are_refused_like_control_characters() {
     let mut h = H::new(59_706);
-    for p in [json!({"to": {"function": "\u{202e}=PUMP"}}), json!({"maker": "Synth\u{202e}maker"}), json!({"from": {"location": "+CAB\u{200b}1"}})] {
+    for p in [
+        json!({"to": {"function": "\u{202e}=PUMP"}}),
+        json!({"manufacturer": "Synth\u{202e}manufacturer"}),
+        json!({"from": {"location": "+CAB\u{200b}1"}}),
+    ] {
         let e = refused(&mut h, "cablenew", p.clone());
         bounded(&e, &p.to_string());
     }
@@ -1199,7 +1197,10 @@ fn every_command_is_one_transaction_with_exact_undo_and_redo() {
                 |k: CableId| json!({"cable": k.hex(), "set": {"length": 12, "shield": "overall", "from": {"location": "+CAB1", "function": "=PUMP", "gland": "M20"}}}),
             ),
         ),
-        ("cableedit", Box::new(|k: CableId| json!({"cable": k.hex(), "set": {"tag": "-W09", "maker": "Synthmaker", "cores": "BN,BK,GY,GNYE"}}))),
+        (
+            "cableedit",
+            Box::new(|k: CableId| json!({"cable": k.hex(), "set": {"tag": "-W09", "manufacturer": "Synthmaker", "cores": "BN,BK,GY,GNYE"}})),
+        ),
         ("cableslash", Box::new(|k: CableId| json!({"from": [-5, 25], "to": [25, 25], "cable": k.hex()}))),
         ("cableedit", Box::new(|k: CableId| json!({"cable": k.hex(), "set": {"from": {"location": null}, "length": null}}))),
     ];
@@ -1234,7 +1235,7 @@ fn a_refusal_in_the_middle_of_several_fields_writes_none_of_them() {
     let e = refused(
         &mut h,
         "cableedit",
-        json!({"cable": k.hex(), "set": {"length": 12, "maker": "Good", "from": {"location": "+CAB1", "gland": "M20"}, "shield": "lead"}}),
+        json!({"cable": k.hex(), "set": {"length": 12, "manufacturer": "Good", "from": {"location": "+CAB1", "gland": "M20"}, "shield": "lead"}}),
     );
     assert!(e.starts_with("`set.shield` must be one of"), "{e}");
     // A new planned code adds a list entry: refused later, that entry is not written either.
@@ -1373,7 +1374,7 @@ fn the_picker_lists_not_drawn_first_matches_marked_then_drawn() {
     // Not drawn: -W10 plans nothing, -W11 plans its field end at +CAB1, -W12 its cabinet end.
     let a = new_cable_json(&mut h, json!({"tag": "-W10"}));
     let b = new_cable_json(&mut h, json!({"tag": "-W11", "to": {"location": "+CAB1"}}));
-    let c = new_cable_json(&mut h, json!({"tag": "-W12", "from": {"location": "+CAB1"}, "type": "Synth 4G1"}));
+    let c = new_cable_json(&mut h, json!({"tag": "-W12", "from": {"location": "+CAB1"}, "cable_type": "Synth 4G1"}));
     page_at(&mut h, p1, "+CAB1");
     let items = ecad_electrical::cables::commands::cables::picker(&h.doc(), p1);
     let order: Vec<CableId> = items.iter().map(|i| i.cable).collect();
@@ -1598,4 +1599,24 @@ fn a_cable_whose_cores_land_in_more_than_two_places_is_a_checks_row() {
     let rows = checks_of(&mut h, "cable-end-places");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(text(&rows[0]).contains("+CAB2") && text(&rows[0]).contains("+CAB3"), "the places are named: {rows:?}");
+}
+
+/// Nothing is kept on a device or a cable that no rule reads: a key it does not have is refused, saying where a value
+/// of one's own goes, and a cable's pack sizes are its part's by `setprop` as by `cableedit`.
+#[test]
+fn a_key_a_device_or_cable_does_not_have_is_refused() {
+    let mut h = H::new(59_830);
+    let d = crate::common::id::<ecad_model::DeviceId>(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device").hex();
+    let k = new_cable(&mut h, json!({}));
+    for on in [
+        json!({"device": d, "key": "remark", "value": "x"}),
+        json!({"cable": k.hex(), "key": "remark", "value": "x"}),
+        json!({"cable": k.hex(), "key": "type", "value": "x"}),
+    ] {
+        let e = refused(&mut h, "setprop", on);
+        assert!(e.contains("user field"), "{e}");
+    }
+    h.run("setprop", json!({"cable": k.hex(), "key": "pack_size", "value": "50, 100"})).unwrap();
+    let cab = h.doc().cables()[&k].clone();
+    assert!(cab.properties.is_empty() && cab.part.is_some_and(|p| !p.pack_size.is_empty()));
 }

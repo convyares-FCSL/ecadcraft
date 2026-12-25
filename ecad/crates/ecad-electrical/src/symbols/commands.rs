@@ -59,7 +59,9 @@ pub struct Content {
     pub points: Vec<ConnectionPointDef>,
     pub slots: Vec<TextSlot>,
     pub defaults: ecad_model::SymbolDefaults,
-    pub bridges: Vec<Vec<PointKey>>,
+    /// Its points joined inside; `None` leaves them as the symbol it is a version or a copy of joins them
+    /// ([`joined_inside`]).
+    pub bridges: Option<Vec<Vec<PointKey>>>,
     /// What a device this symbol starts is.
     pub device_type: ecad_model::DeviceType,
 }
@@ -81,7 +83,7 @@ impl Content {
             origin: None,
             graphics: self.graphics.clone(),
             connection_points: self.points.clone(),
-            bridges: self.bridges.clone(),
+            bridges: self.bridges.clone().unwrap_or_default(),
             texts: self.slots.clone(),
             defaults: self.defaults.clone(),
             derived_from: None,
@@ -99,7 +101,7 @@ impl Content {
             points: d.connection_points.clone(),
             slots: d.texts.clone(),
             defaults: d.defaults.clone(),
-            bridges: d.bridges.clone(),
+            bridges: Some(d.bridges.clone()),
             device_type: d.device_type.clone(),
         }
     }
@@ -113,6 +115,7 @@ pub(crate) struct PointInput {
     pub at: Option<Pt>,
     pub wires: Option<u64>,
     pub polarity: Option<ecad_model::Polarity>,
+    pub role: Option<ecad_model::PointRole>,
 }
 
 /// A text slot as given.
@@ -134,7 +137,7 @@ pub(crate) struct ContentInput {
     pub points: Vec<PointInput>,
     pub slots: Vec<SlotInput>,
     pub defaults: BTreeMap<String, String>,
-    pub bridges: Vec<Vec<String>>,
+    pub bridges: Option<Vec<Vec<String>>>,
 }
 
 /// The content `input` gives: texts trimmed, empty defaults dropped, `key` into the defaults.
@@ -158,7 +161,7 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
         let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
         let accepts = p.wires.map(|n| crate::devices::commands::point_wires::wires_taken(&format!("Point {key}"), n)).transpose()?;
-        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default(), polarity: p.polarity });
+        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default(), polarity: p.polarity, role: p.role });
     }
     for s in input.slots {
         let word = s.text.map(|t| t.trim().to_string()).ok_or(CmdError::refused("Each slot needs a `text`."))?;
@@ -178,11 +181,8 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
     if let Some(k) = input.key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
         c.defaults.set(ecad_model::SymbolDefault::Key, k).map_err(|e| CmdError::refused(e.to_string()))?;
     }
-    c.bridges = input
-        .bridges
-        .into_iter()
-        .map(|g| g.into_iter().map(|k| PointKey::parse(k.trim()).map_err(|e| CmdError::refused(format!("{e}.")))).collect())
-        .collect::<Result<_, _>>()?;
+    let group = |g: Vec<String>| g.into_iter().map(|k| PointKey::parse(k.trim()).map_err(|e| CmdError::refused(format!("{e}.")))).collect();
+    c.bridges = input.bridges.map(|b| b.into_iter().map(group).collect::<Result<_, _>>()).transpose()?;
     Ok(c)
 }
 
@@ -334,7 +334,7 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
             push(ProblemItem::Other, format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text));
         }
     }
-    if let Some(k) = c.bridges.iter().flatten().find(|k| !keys.contains(k)) {
+    if let Some(k) = c.bridges.iter().flatten().flatten().find(|k| !keys.contains(k)) {
         push(ProblemItem::Other, format!("A bridge names point {k}, which the symbol does not have."));
     }
     out.dedup();
@@ -376,18 +376,62 @@ fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
     }
 }
 
+/// What `content` that names no bridges joins inside: what the symbol it comes from joins (`from`), of the points it still
+/// has. A terminal's level is one piece of metal, so a point added to a level of terminal `starter` is joined to it too;
+/// where the terminal breaks the net, clamp 2 and those after it are one side.
+fn joined_inside(points: &[ConnectionPointDef], from: &[Vec<PointKey>], starter: Option<&symbols::Starter>) -> Vec<Vec<PointKey>> {
+    let mut out: Vec<Vec<PointKey>> =
+        from.iter().map(|g| g.iter().filter(|k| points.iter().any(|p| p.key == **k)).cloned().collect::<Vec<_>>()).filter(|g| g.len() > 1).collect();
+    let Some((ty, _)) = starter.and_then(|s| crate::terminal_strips::terminal_blocks::of_starter(s.key)) else { return out };
+    let mut sides: BTreeMap<(u32, bool), Vec<PointKey>> = BTreeMap::new();
+    for p in points.iter().filter(|p| p.key.as_def().is_none()) {
+        if let Some((level, clamp)) = ecad_model::connectivity::jumper_bars::level_of_key(Some(&p.key)) {
+            sides.entry((level, ty.breaks && clamp < 2)).or_default().push(p.key.clone());
+        }
+    }
+    for side in sides.into_values().filter(|s| s.len() > 1) {
+        match out.iter_mut().find(|g| g.iter().any(|k| side.contains(k))) {
+            Some(g) => {
+                let more: Vec<PointKey> = side.into_iter().filter(|k| !g.contains(k)).collect();
+                g.extend(more);
+            }
+            None => out.push(side),
+        }
+    }
+    out
+}
+
+/// What a symbol's content is a version or a copy of says of it, where the content does not.
+#[derive(Default)]
+pub(crate) struct Comes {
+    /// The built-in it is drawn from.
+    pub derived_from: Option<Origin>,
+    /// What a device of it is.
+    pub device_type: ecad_model::DeviceType,
+    /// Its points joined inside.
+    pub bridges: Vec<Vec<PointKey>>,
+}
+
+impl Comes {
+    fn of(d: &Definition, derived_from: Option<Origin>) -> Comes {
+        Comes { derived_from, device_type: d.device_type.clone(), bridges: d.bridges.clone() }
+    }
+}
+
 /// The definition of version `seq` of `lineage` with `content`, its origin and content hash set. A drawing says nothing of
-/// what a device of the symbol is, so content that declares no type takes `declared`, that of the symbol it is a version or
-/// a copy of: a CPU drawn again is still a CPU.
+/// what a device of the symbol is, so content that declares no type takes that of the symbol it `comes` from: a CPU drawn
+/// again is still a CPU. In the same way it says nothing of which points are joined inside ([`joined_inside`]).
 ///
 /// # Errors
 /// Its content hash could not be computed (not for checked content).
-pub(crate) fn version_definition(
-    c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>, declared: &ecad_model::DeviceType,
-) -> Result<Definition, CmdError> {
+pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, comes: &Comes) -> Result<Definition, CmdError> {
     let mut d = c.definition()?;
     if d.device_type.is_general() {
-        d.device_type = declared.clone();
+        d.device_type = comes.device_type.clone();
+    }
+    let derived_from = comes.derived_from.clone();
+    if c.bridges.is_none() {
+        d.bridges = joined_inside(&c.points, &comes.bridges, derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin));
     }
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes its starter's type when it is made.
@@ -520,6 +564,13 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                         None => format!("{k} is neither + nor -"),
                     });
                 }
+                if nd.role != td.role && t.is_some() {
+                    changes.push(match nd.role {
+                        Some(ecad_model::PointRole::Supply) => format!("{k} is on the supply side"),
+                        Some(ecad_model::PointRole::Output) => format!("{k} is an output"),
+                        None => format!("{k} has no side"),
+                    });
+                }
                 if nd.label != td.label {
                     let (a, b) = (
                         td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
@@ -623,12 +674,20 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     cps.remove(&t);
                 }
                 Some(nd) => {
-                    // A label or a number of wires set on the device itself stays; which is + and - is the symbol's.
+                    // A label, a number of wires or a side set on the device itself stays; which is + and - is the symbol's.
                     let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
                     let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
                     let polarity = nd.polarity;
-                    if (*label != term.label || accepts != term.accepts || polarity != term.polarity) && rewritten.insert(t) {
-                        let after = ConnectionPoint { label: label.clone(), accepts, polarity, ..term.clone() };
+                    let side = |d: &ConnectionPointDef| {
+                        crate::symbols::starts_on(
+                            Some(&comp.device_type),
+                            d,
+                            &d.label.as_ref().map_or_else(|| d.key.to_string(), ToString::to_string),
+                        )
+                    };
+                    let role = if nd.role != td.role && term.role == side(td) { side(nd) } else { term.role };
+                    if (*label != term.label || accepts != term.accepts || polarity != term.polarity || role != term.role) && rewritten.insert(t) {
+                        let after = ConnectionPoint { label: label.clone(), accepts, polarity, role, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
                         ops.push(Op::AddConnectionPoint { id: t, connection_point: after });
                     }
@@ -644,22 +703,31 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         }
         for nd in new.connection_points.iter().filter(|nd| !old.connection_points.iter().any(|td| td.key == nd.key)) {
             let t: ConnectionPointId = ids.fresh();
-            let key = if r.connection_points.is_empty() {
-                nd.key.clone()
-            } else {
-                nd.label.as_ref().map_or_else(|| nd.key.clone(), |l| PointKey::Def(l.to_string()))
+            // A clamp or a connector side keeps its key, and is on the position its copy's others are on.
+            let beside = nd.key.as_def().is_none().then(|| {
+                r.connection_points
+                    .keys()
+                    .filter_map(|x| doc.connection_points().get(x))
+                    .find(|x| x.key.as_ref().is_some_and(|k| k.as_def().is_none()))
+            });
+            let key = match (&beside, &nd.label) {
+                (None, Some(l)) if !r.connection_points.is_empty() => PointKey::Def(l.to_string()),
+                _ => nd.key.clone(),
             };
+            let label = beside.flatten().map_or_else(|| nd.label.clone(), |x| x.label.clone());
             ops.push(Op::AddConnectionPoint {
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: nd.label.clone(),
+                    label,
                     key: Some(key),
                     accepts: nd.accepts,
                     polarity: nd.polarity,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
-                    role: crate::symbols::seeds_role(
+                    not_used: false,
+                    role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
+                        nd,
                         &nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
                     ),
                 },
@@ -684,7 +752,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
 
 /// Move the ends of the routes on `page` landing on connection point `t` at `from` to `to` (the
 /// routes' other points stay), gathering several moves of one route in `edits`.
-fn follow(doc: &Document, t: ConnectionPointId, page: PageId, from: Pt, to: Pt, edits: &mut crate::wires::routes::RouteEdits<'_>) {
+pub(crate) fn follow(doc: &Document, t: ConnectionPointId, page: PageId, from: Pt, to: Pt, edits: &mut crate::wires::routes::RouteEdits<'_>) {
     for r in doc.routes_at(t).filter(|r| doc.routes().get(r).is_some_and(|x| x.page == page)).collect::<Vec<_>>() {
         let Some(route) = edits.get(r) else { continue };
         let n = route.points.len();
@@ -745,19 +813,19 @@ pub struct SymbolPlan {
 /// The first rule the content breaks, or a `from` that names no definition.
 pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content, from: Option<DefinitionId>) -> Result<SymbolPlan, CmdError> {
     refuse_problems(content, &Rules { doc, lineage: None, grid: true })?;
-    let (derived_from, declared) = match from {
-        None => (None, ecad_model::DeviceType::General),
+    let comes = match from {
+        None => Comes::default(),
         Some(f) => match doc.definitions().get(&f) {
-            Some(d) => (d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS), d.device_type.clone()),
+            Some(d) => Comes::of(d, d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS)),
             None => {
                 let s = symbols::catalogue::STARTERS.iter().find(|s| s.id == f).ok_or(CmdError::refused("No such definition to copy from."))?;
                 let d = s.definition()?;
-                (d.origin.clone(), d.device_type.clone())
+                Comes::of(d, d.origin.clone())
             }
         },
     };
     let (id, lineage): (DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh());
-    let def = version_definition(content, lineage, 1, derived_from, &declared)?;
+    let def = version_definition(content, lineage, 1, &comes)?;
     Ok(SymbolPlan { ops: vec![Op::EmbedDefinition { id, definition: def }], label: format!("New symbol {}", content.name), id, updated: 0, left: 0 })
 }
 
@@ -765,9 +833,8 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
 struct Edit {
     lineage: DefinitionId,
     seq: u64,
-    derived_from: Option<Origin>,
-    /// What a device of the symbol is.
-    device_type: ecad_model::DeviceType,
+    /// What the edited symbol says of the new version.
+    comes: Comes,
     /// The definitions whose copies are rows: every version of the lineage, or the built-in.
     defs: Vec<DefinitionId>,
     builtin: bool,
@@ -782,28 +849,19 @@ fn edit_of(doc: &Document, ids: &mut IdAllocator, edited: DefinitionId, new_line
             Ok(Edit {
                 lineage: v.lineage,
                 seq: newest.seq.saturating_add(1),
-                derived_from: newest.def.derived_from.clone(),
-                device_type: newest.def.device_type.clone(),
+                comes: Comes::of(newest.def, newest.def.derived_from.clone()),
                 defs,
                 builtin: false,
             })
         }
-        Some(v) => Ok(Edit {
-            lineage: ids.fresh(),
-            seq: 1,
-            derived_from: v.def.derived_from.clone(),
-            device_type: v.def.device_type.clone(),
-            defs: Vec::new(),
-            builtin: false,
-        }),
+        Some(v) => Ok(Edit { lineage: ids.fresh(), seq: 1, comes: Comes::of(v.def, v.def.derived_from.clone()), defs: Vec::new(), builtin: false }),
         None => {
             // A built-in (or any other library's) symbol: a project copy that remembers its source.
             let lineage = ids.fresh();
             Ok(Edit {
                 lineage,
                 seq: 1,
-                derived_from: d.origin.clone(),
-                device_type: d.device_type.clone(),
+                comes: Comes::of(d, d.origin.clone()),
                 defs: if new_lineage { Vec::new() } else { vec![edited] },
                 builtin: true,
             })
@@ -833,7 +891,7 @@ pub(crate) struct Impact {
 pub(crate) fn plan_impact(doc: &Document, ids: &IdAllocator, edited: DefinitionId, content: &Content, builtins: bool) -> Result<Impact, CmdError> {
     let mut ids = ids.clone();
     let e = edit_of(doc, &mut ids, edited, false)?;
-    let new = version_definition(content, e.lineage, e.seq, e.derived_from.clone(), &e.device_type)?;
+    let new = version_definition(content, e.lineage, e.seq, &e.comes)?;
     let rows: Vec<Row> = impact(doc, &e.defs, &new).into_iter().filter(|r| !r.builtin || builtins || e.builtin).collect();
     let problems = problems(content, &Rules { doc, lineage: (!e.builtin).then_some(e.lineage), grid: true });
     Ok(Impact { version: e.seq, builtin: e.builtin, rows, problems })
@@ -905,7 +963,7 @@ pub(crate) fn plan_edit(
     let new_lineage = update == Update::New;
     let e = edit_of(doc, ids, edited, new_lineage)?;
     refuse_problems(content, &Rules { doc, lineage: (!new_lineage && !e.builtin).then_some(e.lineage), grid: true })?;
-    let def = version_definition(content, e.lineage, e.seq, e.derived_from.clone(), &e.device_type)?;
+    let def = version_definition(content, e.lineage, e.seq, &e.comes)?;
     if !e.builtin
         && !new_lineage
         && let Some(n) = symbols::project::newest(doc, e.lineage)
@@ -1118,7 +1176,7 @@ pub fn plan_make(
     }
     refuse_problems(&content, &Rules { doc, lineage: None, grid: true })?;
     let (id, lineage): (DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh());
-    let def = version_definition(&content, lineage, 1, None, &ecad_model::DeviceType::General)?;
+    let def = version_definition(&content, lineage, 1, &Comes::default())?;
     let mut ops = vec![Op::EmbedDefinition { id, definition: def.clone() }];
     let mut placed = None;
     if at.replace {
@@ -1193,6 +1251,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             at: Pt::new(at.x - origin.x, at.y - origin.y),
             accepts: term.accepts,
             polarity: term.polarity,
+            role: term.role,
         });
     }
     content.points = points;
@@ -1203,7 +1262,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     content.device_type = comp.device_type.clone();
     refuse_problems(&content, &Rules { doc, lineage: None, grid: false })?;
     let (id, lineage, item, new_rep): (DefinitionId, DefinitionId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
-    let def = version_definition(&content, lineage, 1, None, &ecad_model::DeviceType::General)?;
+    let def = version_definition(&content, lineage, 1, &Comes::default())?;
     let style = rep.items.first().and_then(|i| doc.items().get(i)).map_or(fallback, |i| i.style.clone());
     let part = def.part_role;
     let mut ops = vec![Op::EmbedDefinition { id, definition: def }, Op::UnlinkRepresentation { id: rid, rep: rep.clone() }];
@@ -1320,7 +1379,8 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(device_type, &label),
+                        not_used: false,
+                        role: crate::symbols::starts_on(device_type, td, &label),
                     },
                 });
                 cps.insert(t, td.at);
@@ -1389,8 +1449,10 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(
+                        not_used: false,
+                        role: crate::symbols::starts_on(
                             Some(&device_type),
+                            td,
                             &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
                         ),
                     },

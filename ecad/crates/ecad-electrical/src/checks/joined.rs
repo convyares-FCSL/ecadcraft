@@ -23,6 +23,7 @@ use ecad_model::objects::devices::ProtectionKind;
 use ecad_model::{DeviceType, connectivity};
 
 use super::miswired::{net_of, on_twice, poles};
+use super::nets::names_in_order;
 use super::places::connection_point_place;
 use super::*;
 use crate::circuits::trace::{MAX_TRACE_NETS, Step, step};
@@ -39,7 +40,7 @@ enum By {
 
 /// How serious two potentials on one conductor are.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Verdict {
+pub(super) enum Verdict {
     /// The same, or returns and earths.
     Fine,
     /// A pole of a device is bypassed: that device's row says it.
@@ -230,6 +231,23 @@ fn lines(
     if one_line || own_contacts { Verdict::ToCheck } else { Verdict::Short }
 }
 
+/// What `potentials` on the wires of net `id` are when it is lines that wires alone join: the worst of them, two by two.
+/// `None` with fewer than two lines, or a potential among them that is no line.
+pub(super) fn lines_by_wire(
+    doc: &Document, id: NetKey, net: &NetData, potentials: &BTreeSet<PotentialId>, nets: &mut BTreeSet<NetKey>,
+) -> Option<Verdict> {
+    let w = &doc.settings().wiring;
+    // Each line with the points its wires land on.
+    let mut on: Vec<(&PotentialDef, Vec<ConnectionPointId>)> = Vec::new();
+    for p in potentials {
+        let p = w.by_id(*p).filter(|p| kind(p) == Some(PotentialKind::Line))?;
+        let wires = net.wires.iter().filter_map(|x| doc.wires().get(x)).filter(|x| x.potential == Some(p.id));
+        on.push((p, wires.flat_map(|x| x.ends).collect::<BTreeSet<_>>().into_iter().collect()));
+    }
+    let pairs = on.iter().enumerate().flat_map(|(i, a)| on.iter().skip(i + 1).map(move |b| (a, b)));
+    pairs.map(|(a, b)| lines(doc, id, net, (a.0, &a.1), (b.0, &b.1), nets)).max()
+}
+
 /// Where a line comes from.
 #[derive(Default)]
 struct Upstream {
@@ -295,13 +313,12 @@ fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<Dev
 
 /// The row of what joins `points` of strip `strip`: its terminals by potential, at the first of them.
 fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], parts: &Parts, verdict: Verdict) -> Option<Check> {
-    let w = &doc.settings().wiring;
     // Potential words -> the terminals carrying them, in the strip's order.
     let mut named: Vec<(String, ConnectionPointId, String)> = points
         .iter()
         .filter_map(|t| {
             let on = parts.potentials.get(*parts.of.get(t)?).filter(|p| !p.is_empty())?;
-            let words = on.iter().map(|p| w.potential_name(*p)).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(" + ");
+            let words = names_in_order(doc, on).join(" + ");
             Some((terminal_blocks::connection_point_name(doc, *t), *t, words))
         })
         .collect();

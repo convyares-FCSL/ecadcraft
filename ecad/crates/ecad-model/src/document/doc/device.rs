@@ -17,8 +17,8 @@ use crate::objects::devices::DeviceType;
 /// # Semantics
 /// What the device is lives in [`Device::device_type`], copied from its symbol's
 /// [`Definition::device_type`] when the symbol is placed as a new device; it is never worked out
-/// from the symbol, the tag or a property. The fields not yet typed
-/// are still in [`Device::properties`].
+/// from the symbol, the tag or a property. [`Device::properties`] holds only how
+/// it is shown and its own values of the defaults registry.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Device {
@@ -36,9 +36,6 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[merge(skip)]
     pub accessories: Vec<crate::objects::parts::Accessory>,
-    /// Its type text (`type`): a terminal strip's type notation reads it.
-    #[merge(skip)]
-    pub type_text: Option<crate::objects::devices::PartText>,
     /// Its location (an entry of the project's list) and how it came to be: manual
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
     /// page or a box), or unset. One field: the state holds the entry.
@@ -78,10 +75,10 @@ pub struct Device {
     /// What the device is.
     #[merge(with = crate::merge::fields::device_type)]
     pub device_type: DeviceType,
-    /// Its values of the project's user fields, by field; left out while empty.
+    /// Its values of a device's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::user)]
-    pub user: BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>,
+    pub user: crate::objects::user::UserValues,
     /// Its datasheet values (size, mounting, door cut-out, a strip's pitch); left out while empty. Boxed:
     /// most devices have none, and a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "crate::objects::panel::Datasheet::is_empty")]
@@ -98,6 +95,31 @@ impl Device {
     /// A new device drawn by `definition` (`id`), with the type the symbol declares.
     pub fn of_definition(id: DefinitionId, definition: &Definition, properties: Properties) -> Device {
         Device { properties, definition: Some(id), device_type: definition.device_type.clone(), ..Device::default() }
+    }
+
+    /// The contacts its parts bring together, in part order: its main part's, then each accessory's, as many times as it is
+    /// fitted ([`crate::objects::parts::Accessory::fitted`]). A list typed on the device wins over them.
+    ///
+    /// # Errors
+    /// More than one list holds ([`crate::objects::devices::contacts::MAX_POLES`]).
+    pub fn part_contacts(&self) -> Result<crate::objects::devices::ContactSet, crate::objects::devices::contacts::TooManyContacts> {
+        use crate::objects::devices::ContactSet;
+        use crate::objects::devices::contacts::{MAX_POLES, TooManyContacts};
+        let mut all = Vec::new();
+        let mut poles = 0u64;
+        let main = self.main.as_deref().map(|m| (m, m.pieces()));
+        for (line, times) in main.into_iter().chain(self.accessories.iter().map(|a| (&a.line, a.fitted()))) {
+            let each = u64::try_from(line.contacts.poles()).unwrap_or(u64::MAX);
+            poles = poles.saturating_add(each.saturating_mul(times));
+            if poles > MAX_POLES as u64 {
+                return Err(TooManyContacts(poles));
+            }
+            // Bounded by the check above: a line with no contacts adds none however many there are.
+            if each > 0 {
+                (0..times).for_each(|_| all.extend_from_slice(line.contacts.entries()));
+            }
+        }
+        Ok(ContactSet::new(all))
     }
 
     /// Whether its tag is fixed.
@@ -130,7 +152,7 @@ impl Device {
     /// Whether `other` differs from this device in its text fields only ([`crate::TextField`]):
     /// what a view that reads none of them (rating, connectivity) can skip.
     pub fn only_text_differs(&self, other: &Device) -> bool {
-        let bare = |d: &Device| Device { description: None, main: None, accessories: Vec::new(), type_text: None, ..d.clone() };
+        let bare = |d: &Device| Device { description: None, main: None, accessories: Vec::new(), ..d.clone() };
         bare(self) == bare(other)
     }
 
@@ -184,13 +206,13 @@ impl Device {
     }
 
     /// Its main part's manufacturer part number.
-    pub fn part_number(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.part_number())
+    pub fn manufacturer_part_no(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.manufacturer_part_no())
     }
 
     /// Its main part's manufacturer.
     pub fn manufacturer(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.maker())
+        self.main.as_ref().and_then(|m| m.manufacturer())
     }
 
     /// Who its main part is bought from.
@@ -198,9 +220,9 @@ impl Device {
         self.main.as_ref().and_then(|m| m.supplier())
     }
 
-    /// Its main part's supplier order code (Supplier Part No).
-    pub fn article_number(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.order_code())
+    /// Its main part's supplier part number (Supplier Part No).
+    pub fn supplier_part_no(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.supplier_part_no())
     }
 
     /// The text `setprop`'s key `key` names on this device: its tag, a text field
@@ -210,12 +232,12 @@ impl Device {
             return self.tag();
         }
         // The main part's fields, by the words its columns and exports use.
-        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
-            PART_NUMBER_KEY => return self.part_number(),
-            MAKER_KEY => return self.manufacturer(),
+            MANUFACTURER_PART_NO_KEY => return self.manufacturer_part_no(),
+            MANUFACTURER_KEY => return self.manufacturer(),
             SUPPLIER_KEY => return self.supplier(),
-            ARTICLE_KEY => return self.article_number(),
+            SUPPLIER_PART_NO_KEY => return self.supplier_part_no(),
             _ => {}
         }
         match crate::TextField::of_key(key) {
@@ -229,7 +251,6 @@ impl Device {
         use crate::TextField as F;
         match f {
             F::Description => self.description.as_ref().map(|t| t.as_str()),
-            F::TypeText => self.type_text.as_ref().map(|t| t.as_str()),
         }
     }
 
@@ -239,12 +260,10 @@ impl Device {
     /// The [`crate::naming::text::TextError`] of a value that is too long or holds a hidden character.
     pub fn set_text(&mut self, f: crate::TextField, value: Option<&str>) -> std::result::Result<(), crate::naming::text::TextError> {
         use crate::TextField as F;
-        use crate::objects::devices::{Description, PartText};
+        use crate::objects::devices::Description;
         let value = value.map(str::trim).filter(|v| !v.is_empty());
-        let part = |v: Option<&str>| v.map(PartText::new).transpose();
         match f {
             F::Description => self.description = value.map(Description::new).transpose()?,
-            F::TypeText => self.type_text = part(value)?,
         }
         Ok(())
     }
@@ -440,6 +459,10 @@ pub struct ConnectionPoint {
     /// device by [`crate::Op::ModifyConnectionPoint`]. `None` when it has none or it is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<Polarity>,
+    /// Whether a person marked it not used, so that it is not listed as unconnected. The mark counts only while nothing is
+    /// connected to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_used: bool,
 }
 
 impl ConnectionPoint {
@@ -449,9 +472,9 @@ impl ConnectionPoint {
     }
 
     /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
-    /// (its role and polarity) different.
+    /// (its role, its polarity and whether it is marked not used) different.
     pub fn same_point(&self, other: &ConnectionPoint) -> bool {
-        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, ..p.clone() };
+        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, ..p.clone() };
         rest(self) == rest(other)
     }
 }
@@ -501,4 +524,8 @@ pub struct ConnectionPointDef {
     /// Whether it is the + or the − of a DC device; copied to each [`ConnectionPoint`] made from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<Polarity>,
+    /// Which side of its device it is on, for a device that passes power through: what each [`ConnectionPoint`] made
+    /// from it starts with. `None`: the symbol does not say, and the point's marking does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<PointRole>,
 }

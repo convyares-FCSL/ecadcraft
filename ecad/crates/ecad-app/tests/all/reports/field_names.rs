@@ -58,7 +58,7 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
 fn a_parts_fields_have_the_same_names_wherever_they_show() {
     let (_tmp, mut h, _) = demo("field-names");
     let part = ["Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Pack size"];
-    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "on"}));
+    run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
 
     // Project ▸ Devices: the list's columns, and the picked device's part.
     let k = doc(&mut h).components_tagged("-K01")[0];
@@ -73,14 +73,14 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([0]);
     has(&words(&mut h, "Cables"), "Cables", &["Cable type", "Description", "Manufacturer", "Manufacturer Part No"]);
 
-    // A strip's parts, each row naming its item first.
+    // A strip's parts: the fields of the one picked in its list.
     let x = doc(&mut h).components_tagged("-X01")[0];
     let rep = ecad_electrical::symbols::reps::goto(&doc(&mut h), x, None).unwrap();
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().settings.inspector.folded.set_folded("notes", true, false);
     let w = words(&mut h, "strip");
-    has(&w, "strip", &["Manufacturer Part No", "End plate: Manufacturer", "End plate: Manufacturer Part No"]);
+    has(&w, "strip", &part);
 
     // The printed BOM, both forms, and the CSV.
     for form in ["list", "ruled"] {
@@ -93,7 +93,7 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
     }
 
     // A display name replaces the shown name on the screen, the page and the CSV.
-    run(&mut h, "fieldrule", json!({"field": "part.order_code", "name": "Article No"}));
+    run(&mut h, "fieldrule", json!({"field": "part.supplier_part_no", "name": "Article No"}));
     let (csv, _, page) = printed(&mut h, "ruled");
     assert!([&csv, &page].iter().all(|x| x.iter().any(|n| n == "Article No") && !x.iter().any(|n| n == "Supplier Part No")), "{csv:?} {page:?}");
     h.state_mut().show_project_tab(ListsView::Devices);
@@ -112,10 +112,10 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
     use ecad_electrical::reports::{BomView, Group, Table};
     use ecad_model::{GenKind, Word};
     let (_tmp, mut h, _) = demo("list-headings");
-    for (key, value) in [("bom.column.article", "on"), ("bom.lists.supplier", "on")] {
+    for (key, value) in [("bom.column.supplier_part_no", "on"), ("bom.lists.supplier", "on")] {
         run(&mut h, "setdefault", json!({"key": key, "value": value}));
     }
-    run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
+    run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack_size": 100}));
     let mut heads: Vec<(String, Vec<String>)> = Vec::new();
     for form in ["list", "ruled"] {
         run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": form}));
@@ -165,7 +165,7 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
         ["Function", "Qty", "Unit", "Pack size"].map(|n| r[at(n)].text.clone())
     };
     run(&mut h, "setfunction", json!({"device": k.hex(), "value": "=PUMP"}));
-    run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
+    run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack_size": 100}));
     assert_eq!(release(&mut h, "Pump contactor"), ["=PUMP", "1", "each", ""]);
     assert_eq!(release(&mut h, "Cable ties"), ["", "2", "each", "100"]);
 }

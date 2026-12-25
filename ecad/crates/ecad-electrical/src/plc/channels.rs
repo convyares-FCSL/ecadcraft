@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A channel point is a `ConnectionPoint` of the card: its **label is the pin** (what is printed and
-//!   typed after the tag, `-A02:4`), its **key is `.<i>.<role>`** (the 0-based channel index and
+//!   typed after the tag, `-N01S01:4`), its **key is `.<i>.<role>`** (the 0-based channel index and
 //!   the role). The channel number shown is `i + plc.channel.first`, so changing the first
 //!   number never rewrites a terminal.
 //! - A channel symbol's own points are keyed by role alone (`.in`, [`PointKey::Role`]); joining
@@ -412,6 +412,7 @@ pub fn plan_cell(
                 accepts: Default::default(),
                 polarity: role.polarity(),
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });
@@ -781,7 +782,7 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
     if module && fits { Ok(()) } else { Err(CmdError::refused(format!("{} has no channels.", crate::devices::tags::tag_words(doc, c)))) }
 }
 
-/// `-A02 channel 3`.
+/// `-N01S01 channel 3`.
 pub(crate) fn channel_words(doc: &Document, c: DeviceId, i: u32) -> String {
     format!("{} channel {}", crate::devices::tags::tag_words(doc, c), i + first_number(doc, c))
 }
@@ -832,7 +833,7 @@ fn fmt_mm(v: f64) -> String {
     if (r - r.round()).abs() < 1e-9 { format!("{}", r.round() as i64) } else { format!("{r:.1}") }
 }
 
-/// A wire in a sentence that already says "Wires": its number, without a leading `wire `.
+/// A wire in a sentence that already says "Wires": its name, without a leading `wire `.
 fn wire_words(doc: &Document, c: ecad_model::CorePosition) -> String {
     let n = crate::cables::slash::position_name(doc, c);
     n.strip_prefix("wire ").map(str::to_string).unwrap_or(n)

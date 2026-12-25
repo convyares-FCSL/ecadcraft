@@ -180,7 +180,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
 /// `qty` pieces of a loose part.
 fn loose_part(qty: u64) -> ecad_model::objects::loose_part::LoosePart {
     ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
         ecad_model::objects::loose_part::Qty(qty * 1000),
     )
 }
@@ -204,6 +204,7 @@ pub(crate) fn base() -> Base {
             at: Pt::new(0.0, 2.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         ..Definition::new("d".parse().unwrap())
     };
@@ -218,6 +219,7 @@ pub(crate) fn base() -> Base {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -229,6 +231,7 @@ pub(crate) fn base() -> Base {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let sym = ids.fresh();
@@ -433,6 +436,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -847,6 +851,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -1151,8 +1156,14 @@ impl Gen {
     }
 
     fn definition(&mut self) -> Definition {
-        let mut connection_points =
-            vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default(), polarity: None }];
+        let mut connection_points = vec![ConnectionPointDef {
+            key: "1".parse().unwrap(),
+            label: None,
+            at: Pt::new(0.0, 1.0),
+            accepts: Default::default(),
+            polarity: None,
+            role: None,
+        }];
         if self.rng.chance(20) {
             let key = if self.rng.chance(50) { "1" } else { "2" };
             connection_points.push(ConnectionPointDef {
@@ -1161,6 +1172,7 @@ impl Gen {
                 at: Pt::new(0.0, -1.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             });
         }
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };
@@ -1246,6 +1258,7 @@ impl Gen {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 }
@@ -1260,6 +1273,7 @@ impl Gen {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     }),
                 },
@@ -1272,6 +1286,7 @@ impl Gen {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 },

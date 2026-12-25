@@ -34,7 +34,7 @@ pub enum TextKind {
     /// A device's description under its tag.
     Description,
     /// A device's part number under its tag.
-    PartNumber,
+    ManufacturerPartNo,
     /// A continuation's name.
     ContinuationName,
     /// Cross-reference texts.
@@ -89,7 +89,7 @@ impl TextKind {
         TextKind::Tag,
         TextKind::PointLabel,
         TextKind::Description,
-        TextKind::PartNumber,
+        TextKind::ManufacturerPartNo,
         TextKind::ContinuationName,
         TextKind::Reference,
         TextKind::ContinuationCaption,
@@ -136,7 +136,7 @@ impl TextKind {
             TextKind::Tag => "tag",
             TextKind::PointLabel => "connection point labels",
             TextKind::Description => "description",
-            TextKind::PartNumber => "manufacturer part number",
+            TextKind::ManufacturerPartNo => "manufacturer part number",
             TextKind::ContinuationName => "continuation name",
             TextKind::Reference => "references",
             TextKind::ContinuationCaption => "continuation captions",
@@ -154,7 +154,7 @@ impl TextKind {
     pub fn shown_name(self) -> String {
         match self {
             TextKind::PointLabel => "Pin labels".to_string(),
-            TextKind::PartNumber => crate::objects::fields::FieldId::PartNumber.label().to_string(),
+            TextKind::ManufacturerPartNo => crate::objects::fields::FieldId::ManufacturerPartNo.label().to_string(),
             k => {
                 let mut c = k.words().chars();
                 c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()

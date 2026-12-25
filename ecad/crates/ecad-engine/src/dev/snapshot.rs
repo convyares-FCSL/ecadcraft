@@ -108,7 +108,7 @@ fn index(doc: &Document) -> Vec<Value> {
             "loose_part",
             format!("{:032x}", id.0),
             id.short(),
-            format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string(),
+            format!("loose part {}", p.description().unwrap_or_default()).trim_end().to_string(),
         );
     }
     for (id, e) in doc.enclosures() {
@@ -254,6 +254,7 @@ mod tests {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         };
         let number = |n: &str| {

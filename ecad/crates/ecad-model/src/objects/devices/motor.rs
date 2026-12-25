@@ -16,7 +16,8 @@
 //!   (`7.5 kW, 400 V, 15.2 A, 50 Hz, 1450 rpm, cos φ 0.85, eff 91 %, IE3, Δ, S1, class F, IP55,
 //!   star-delta`), which is what the drawing and every command's answer show.
 //! - The rated voltage is never taken from the circuit: a supply on the motor's potentials only
-//!   suggests it (`ecad-electrical`), and a check compares the two.
+//!   suggests it (`ecad-electrical`), and a check compares the two. A figure worked out from the others is shown, never
+//!   put in a field here.
 //!
 //! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! calculations from the rating (full-load and starting current, protection and cable sizing).

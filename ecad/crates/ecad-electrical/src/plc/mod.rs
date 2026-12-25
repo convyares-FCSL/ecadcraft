@@ -47,24 +47,25 @@ pub enum PlcFix {
     NextFreeSlot,
     /// `rack-missing`: **Put in rack…**, **Take out of rack**.
     RackMissing,
-    /// `slot-range`: **Raise the rack's slots**, **Move to slot n**.
-    SlotRange,
+    /// `slot-range`: **Raise the rack's slots**, where that reaches the slot (`raise`), and **Move to slot n**, where one is
+    /// free (`free`).
+    SlotRange { raise: bool, free: bool },
     /// `unracked`: **Show** the cards in no rack, each with **Put in rack…**.
     Unracked,
     /// `channel-twice`: **Move to channel n** (the channel's index).
     ChannelTwice(u32),
     /// `channel-over`: **Raise to n channels** (the highest drawn index).
     ChannelOver(u32),
-    /// `address-overlap`: **Move after** (pin at this byte), **Unpin**.
-    Overlap(u32),
+    /// `address-overlap`: **Move after** (pin its inputs or outputs at this byte), **Unpin**.
+    Overlap { output: bool, free: u32 },
     /// `address-overflow`: **Unpin**.
     Unpin,
     /// `address-twice`: **Clear the typed address** (the channel's index).
     ClearTyped(u32),
     /// `no-address`: **Show** the racks with style `none`.
     NoAddress,
-    /// `plc-tag-twice`, `plc-tag-chars`: **Rename** (the channel's
-    /// index; the UI focuses its Tag cell).
+    /// `plc-tag-twice`, `plc-tag-chars`: **Rename** (the channel's index). No command: the name is the person's, typed in
+    /// the channel's PLC variable cell, which the button opens.
     Rename(u32),
 }
 
@@ -75,7 +76,7 @@ pub fn card_type_of(doc: &Document, c: DeviceId) -> Option<CardType> {
 
 /// Every racked card's block, read in one pass (for counting what a change moves).
 pub(crate) fn all_blocks(doc: &Document) -> BTreeMap<DeviceId, address::Block> {
-    let racks: BTreeSet<DeviceId> = doc
+    let cpus: BTreeSet<DeviceId> = doc
         .devices()
         .values()
         .filter_map(|x| match &x.device_type {
@@ -83,8 +84,9 @@ pub(crate) fn all_blocks(doc: &Document) -> BTreeMap<DeviceId, address::Block> {
             _ => None,
         })
         .filter(|r| edit::station_of(doc, *r).is_some())
+        .map(|r| rack::cpu_of(doc, r))
         .collect();
-    racks.into_iter().flat_map(|r| address::snapshot(doc, r)).collect()
+    cpus.into_iter().flat_map(|c| address::blocks(doc, c)).collect()
 }
 
 /// The cards whose automatic addresses a move of `card` may shift, before it (a snapshot to compare
@@ -262,6 +264,8 @@ impl SlotCount {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RackData {
     pub id: DeviceId,
+    /// The node whose CPU its channels belong to: the one it names, else itself.
+    pub cpu: DeviceId,
     pub tag: String,
     pub ty: CardType,
     /// Its first slot and how many slots.
@@ -271,8 +275,8 @@ pub struct RackData {
     pub page: Option<PageId>,
     /// Its own description, and its part's number and manufacturer.
     pub description: Option<String>,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     /// Where it is, its network and its address there.
     pub location: Option<String>,
     pub network: Option<String>,
@@ -305,8 +309,8 @@ pub struct CardData {
     /// Whether it has channels at all, whatever its type ([`rack::has_channels`]).
     pub has_channels: bool,
     pub page: Option<PageId>,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     /// Its channels with points, text or a typed address, by index.
     pub chans: BTreeMap<u32, ChannelData>,
     /// Its first channel number (`plc.channel.first`).
@@ -423,6 +427,8 @@ pub fn pages_touched(doc: &Document, kept: Option<&kept::Plc>, c: DeviceId, key:
         };
         cards.into_iter().flat_map(|card| doc.representations_of(Subject::Device(card)).map(|(_, x)| x.page).collect::<Vec<_>>()).collect()
     };
+    // Every node of a CPU: its slots' addresses follow those of the nodes before it.
+    let pages_of = |r: DeviceId| -> Vec<PageId> { rack::nodes_of(doc, rack::cpu_of(doc, r)).into_iter().flat_map(pages_of).collect() };
     if edit::station_of(doc, c).is_some() {
         return pages_of(c);
     }
@@ -475,27 +481,39 @@ pub(crate) fn pages_modified(
     if place(before).is_some() && place(before) == place(after) {
         return Vec::new();
     }
-    let mut racks: BTreeSet<DeviceId> = BTreeSet::new();
-    racks.extend(rack_of(before));
-    racks.extend(rack_of(after));
+    let cpu_of = |d: &ecad_model::Device| match &d.device_type {
+        ecad_model::DeviceType::PlcRack(s) => s.head.cpu(),
+        _ => None,
+    };
+    // Every node of the CPU each belongs to, before and after: their slots' addresses follow one another.
+    let racks: BTreeSet<DeviceId> = [rack_of(before), rack_of(after), cpu_of(before), cpu_of(after)]
+        .into_iter()
+        .flatten()
+        .flat_map(|r| rack::nodes_of(doc, rack::cpu_of(doc, r)).into_iter().chain([r]))
+        .collect();
     racks.into_iter().flat_map(pages_of).collect()
 }
 
 /// Card `c`'s name when the project names cards by their slot (`plc.card.tag` is `slot`) and it is in a
-/// rack's slot: the rack's tag, the sub-part separator and the slot name (`-N01 Slot02`). `None` otherwise: the
+/// rack's slot: the rack's tag with the slot name after it (`-N01S02`). `None` otherwise: the
 /// card is then named by its own tag.
 pub fn slot_tag(doc: &Document, c: DeviceId) -> Option<String> {
+    let (rack::RackRef::Rack(r), Some(slot)) = (rack::rack_ref(doc, c), rack::slot_of(doc, c)) else { return None };
+    slot_tag_at(doc, r, slot)
+}
+
+/// [`slot_tag`] of a card in slot `slot` of rack `r`, there or about to be.
+pub fn slot_tag_at(doc: &Document, r: DeviceId, slot: u32) -> Option<String> {
     let p = ecad_model::registry::Scope::project();
     if ecad_model::registry::resolve(doc, &crate::defaults::plc::CARD_TAG, p).choice() != Some(crate::defaults::plc::CardTag::Slot) {
         return None;
     }
-    let (rack::RackRef::Rack(r), Some(slot)) = (rack::rack_ref(doc, c), rack::slot_of(doc, c)) else { return None };
     let rack_tag = doc.devices().get(&r).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
     let name = ecad_model::registry::resolve(doc, &crate::defaults::plc::SLOT_NAME, p)
         .text()
         .replace("{slot:02}", &format!("{slot:02}"))
         .replace("{slot}", &slot.to_string());
-    Some(format!("{rack_tag}{}{name}", crate::defaults::print::sub_separator(doc)))
+    Some(format!("{rack_tag}{name}"))
 }
 
 /// Card `c`'s caption and whether it is shown: the registry pattern with the
@@ -581,6 +599,11 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
     if ty.is_rack() {
         let (first, n) = rack::slot_range(doc, c);
         let own = edit::station_of(doc, c);
+        if ty == CardType::Im {
+            let mut choices: Vec<String> = rack::cpus(doc).into_iter().take(64).map(|r| crate::devices::tags::tag_words(doc, r)).collect();
+            choices.push("None".into());
+            rows.push(row(rack::CPU_KEY, "CPU", cpu_words(doc, c), false, choices));
+        }
         rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own.is_none_or(|s| s.slots.is_none()), Vec::new()));
         rows.push(row(
             crate::defaults::plc::SLOT_FIRST.key,
@@ -605,11 +628,20 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
     }
 }
 
-/// The objects Properties ▸ Card reads besides the card: its rack (its tag is shown).
+/// The CPU node `c` names, by its node's tag, or `None`.
+pub fn cpu_words(doc: &Document, c: DeviceId) -> String {
+    match rack::cpu_ref(doc, c) {
+        RackRef::Rack(r) => crate::devices::tags::tag_words(doc, r),
+        RackRef::Missing(_) => "(missing node)".into(),
+        RackRef::None => "None".into(),
+    }
+}
+
+/// The objects Properties ▸ Card reads besides the card: its rack, or a rack's CPU (its tag is shown).
 pub fn props_deps(doc: &Document, c: DeviceId) -> Option<ObjectRef> {
     match rack::rack_ref(doc, c) {
         RackRef::Rack(r) | RackRef::Missing(r) => Some(ObjectRef::Device(r)),
-        _ => None,
+        RackRef::None => edit::station_of(doc, c).and_then(|s| s.head.cpu()).map(ObjectRef::Device),
     }
 }
 

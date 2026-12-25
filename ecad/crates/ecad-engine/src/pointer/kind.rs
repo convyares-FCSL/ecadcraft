@@ -51,6 +51,10 @@ pub struct Target {
     /// A device's representation clicked is a drawing (from Convert
     /// to Device), so its wheel offers Make symbol where a symbol's offers Edit symbol.
     pub drawn: bool,
+    /// The number of the jumper bar whose line was clicked; `component` is its strip.
+    pub jumper_bar: Option<u32>,
+    /// The continuation whose arrow, or an arrow's reference, was clicked.
+    pub arrow: Option<ecad_model::AidId>,
 }
 
 impl Target {
@@ -73,6 +77,8 @@ impl Target {
             others: 0,
             pointed: false,
             drawn: false,
+            arrow: None,
+            jumper_bar: None,
         }
     }
 }
@@ -161,8 +167,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => {
             doc.representations().get(&r).and_then(|x| x.items.first()).and_then(|i| map.item(*i)).unwrap_or(h)
         }
-        // A T's dot stands for the line that ends there.
-        Some(Mapped::Tee(r)) => ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i)).unwrap_or(h),
+        // A T's dot, and the name at an open end, stand for the line that ends there.
+        Some(Mapped::Tee(r) | Mapped::EndName(r)) => {
+            ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i)).unwrap_or(h)
+        }
         _ => h,
     };
     // A panel label stands for what it labels.
@@ -187,7 +195,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.name = "drawing".into();
             t.handles = vec![h];
         }
-        Some(Mapped::Frame(_) | Mapped::Tee(_)) => {}
+        Some(Mapped::Frame(_) | Mapped::Tee(_) | Mapped::EndName(_)) => {}
         // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
         // is named as Checks names it. A face has no wheel.
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep))) => {
@@ -243,8 +251,17 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.name = format!("label of {}", ecad_electrical::wires::words::wire_called(doc, w));
             t.handles = vec![h];
         }
-        Some(Mapped::JumperBar(strip, _)) => return connection_point(p, page, t, strip, None),
-        Some(Mapped::SymbolLink(c, _)) => return device(p, page, t, c, None),
+        Some(Mapped::JumperBar(strip, n)) => {
+            t.jumper_bar = Some(n);
+            return connection_point(p, page, t, strip, None);
+        }
+        Some(Mapped::SymbolLink(c, group)) => {
+            let mut t = device(p, page, t, c, None);
+            t.kind = ObjectKind::SymbolLink;
+            t.representation = doc.devices().get(&c).and_then(|d| d.symbol_links.get(usize::try_from(group).ok()?)?.symbols.first().copied());
+            t.name = format!("link of {}", t.name);
+            return t;
+        }
         Some(Mapped::Marker(rep, term)) => match ecad_electrical::terminal_strips::strip_of_connection_point(doc, term) {
             Some(strip) => return connection_point(p, page, t, strip, Some(term)),
             None => {
@@ -256,7 +273,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Item(i)) => match doc.representation_of_item(i) {
             Some((rid, r)) if ecad_electrical::references::cables::is_reference(r) => return reference(doc, map, page, t, rid),
             Some((rid, r)) => match r.subject {
-                Subject::Device(c) if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() => return connection_point(p, page, t, c, None),
+                Subject::Device(c) if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() => {
+                    t.representation = Some(rid);
+                    return connection_point(p, page, t, c, None);
+                }
                 Subject::Device(c) => return device(p, page, t, c, Some(rid)),
                 Subject::Wire(w) => {
                     t.kind = ObjectKind::Wire;
@@ -278,6 +298,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                 Subject::Aid(a) => {
                     t.kind = ObjectKind::Aid;
                     t.representation = Some(rid);
+                    t.arrow = ecad_electrical::continuations::continuation(doc, a).map(|_| a);
                     t.name = match ecad_electrical::locations::boxes_on(doc, page).into_iter().find(|b| b.aid == a) {
                         Some(b) => format!("location box {}", ecad_electrical::locations::label_of(&b).0),
                         None => format!("continuation {}", ecad_electrical::continuations::display_name(doc, a)),
@@ -354,7 +375,8 @@ fn reference(doc: &Document, map: &crate::project::HandleMap, page: PageId, mut 
         match rep.subject {
             Subject::Cable(k) => t.cable = Some(k),
             Subject::Device(c) => t.component = Some(c),
-            Subject::Wire(_) | Subject::Route(_) | Subject::Aid(_) => {}
+            Subject::Aid(a) => t.arrow = ecad_electrical::continuations::continuation(doc, a).map(|_| a),
+            Subject::Wire(_) | Subject::Route(_) => {}
         }
         if rep.page == page {
             t.handles = rep.items.iter().filter_map(|i| map.item(*i)).collect();

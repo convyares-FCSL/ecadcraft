@@ -31,13 +31,13 @@ fn an_unrelated_commit_does_not_redraw_the_active_page() {
     let there = place(&mut h, "coil", [100.0, 200.0]);
     h.activate(p1);
 
-    let (n, named) = counted(&mut h, "partset", json!({"device": there.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
+    let (n, named) = counted(&mut h, "partset", json!({"device": there.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"}));
     let named = named.expect("pages known");
     assert!(named.contains(&p2) && !named.contains(&p1), "{named:?}");
     assert_eq!(n, 0, "an edit on page 2 re-projected page 1 {n} time(s)");
     h.check();
 
-    let (n, named) = counted(&mut h, "partset", json!({"device": here.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
+    let (n, named) = counted(&mut h, "partset", json!({"device": here.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"}));
     assert!(named.expect("pages known").contains(&p1));
     assert_eq!(n, 1, "an edit on page 1 re-projects it once");
     h.check();

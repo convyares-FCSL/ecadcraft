@@ -61,14 +61,32 @@ ring still reads just the lamp. A net fed by two sources takes the larger. If yo
 
 When there is more than one way to a load, such as two contacts in parallel, which of them carries it depends on which
 are closed. Each way then reads all of the load, and so does each wire on it: with -K91 beside -K92 and -K93 in front
-of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the lamp once. ECAD takes it that current
-does not leave a net by one contact and come back to it by another: the leads of a start button beside its sealing
-contact read the coil, not a share of what the wire between their feed points carries.
+of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the lamp once.
+
+A start button and its sealing contact fed from two terminals of one feed are, when both are closed, a second way beside the
+wire between those terminals. Part of what that wire carries on to other loads then comes by the contacts. How much depends
+on the resistances of the wires and the contacts, which ECAD does not know. So **Load** reads what the contacts' own loads
+draw, and a row under it, **In parallel**, says the most it can be: `up to 5 A` for a 4 A lamp past the contacts and a 1 A lamp
+on the second terminal. Size the wires of that way for it. It reads `4 A or more` when a load in it has no current. The volt
+drop is worked out from **Load**: both ways join the same two places, so the contacts' way drops no more than the wire beside
+it. `ratings` gives it as `beside`.
 
 A load fed through two or three poles of one device in series, the usual way to break DC or to load all the poles of a
 motor breaker with one phase, counts once in each wire on the way: from the source to the first pole, from pole to
 pole, and on to the load. A load tapped off between two poles counts up to there. It is the same for a breaker, a
 contactor, an isolator and an overload relay. The way back through another pole reads no load, as any return does.
+
+**Above the first breaker** the wires and cables carry what the breakers, fuses and power supplies below them run, line by
+line. The supply is taken to come in where the drawing ends: at a terminal, a plug or a device with one wire on it that is no
+load. A feed looped to breakers that run 4, 2 and 1 A carries 7 A to the first, 3 A to the second and 1 A to the last. Where the
+drawing ends at several such places, or at none, which one the supply comes in at is not known, and each wire between them counts
+all the current of its net. It reads `at least` when part of what is fed is not told: a potential of the same name is drawn in
+two places with no arrow between them, or the feed goes on through a device whose inside ECAD does not know (a meter wired in
+series) to other breakers.
+
+A lead to one pole of a breaker carries what that pole feeds. With poles 1 and 3 of -Q01 fed from one terminal, a lamp of 4 A
+past the first and one of 1 A past the second, the lead to 1 reads 4 A, the lead to 3 reads 1 A and the wire before the
+terminal 5 A.
 
 When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
 Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
@@ -115,11 +133,11 @@ pass never reads the same as a fail.
 ECAD traces from the subject's net (each core's net, for a cable) through the connectivity until it
 reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, motor circuit breaker, a fuse of a fuse
 bank, or a fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
-pin pairs, `13`–`14`, `L1`–`T1`), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
+pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
 any other device stops it. A motor circuit breaker's In is the top of its setting range. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set
-**Protected by** by hand then (`-Q01`, or `-F01:3` for one fuse of a bank). A typed **Protected by**
-always wins.
+**Protected by** by hand then (`-Q01`, `-F01:3` for one fuse of a bank, or `-X01:F2` for one fuse terminal of a strip).
+A typed **Protected by** always wins. It stays with the terminal when that is numbered again or moved to another strip.
 
 A protective device's rating is typed fields read from what you type: `B16` on an MCB reads as **curve
 B, 16 A**. Ambiguous text is asked about, never guessed (a bare `16` on an MCB asks for the curve).
@@ -128,7 +146,7 @@ More about device ratings: [Devices](devices.md).
 
 ## Volt drop
 
-Worked out for each cable and each panel wire on its own, not added up along the circuit.
+Worked out for each cable and each panel wire on its own, and added up along the circuit ("From the supply" below).
 
 Nothing is assumed: the figure needs a length, a size the table has a resistance for, the load's current and the
 supply. It is checked against the limit (5 % unless the project or the cable says otherwise). The resistance is the
@@ -152,7 +170,7 @@ and the cables for each missing value:
 | no rating table, no resistance in the rating table | choose a table with a resistance for the size |
 | above 16 mm²: not worked out | the reactance counts too above that size |
 | no potential, no supply typed for the potential, no line-to-neutral voltage typed, no voltage between two lines typed | pick the project's **Incoming supply**, or complete the potential, in **Wiring ▸ Potentials** |
-| single- or three-phase not known | the loads past it say it, by what they are connected to (below). Loads of both kinds, or none found, give no figure. For a cable, type its voltage and system |
+| single- or three-phase not known | the loads past it say it, by what they are connected to (below). Loads of both kinds, or none found, give no figure, but for a cable on split phase. For a cable, type its voltage and system |
 | no supply voltage | the cable has a system typed and no voltage: type both |
 | cores on different supplies | split the cable, or type its voltage and system |
 
@@ -163,6 +181,10 @@ and the cables for each missing value:
 - Otherwise a cable is worked out at the rating of its protective device, which is more than its loads draw, so the
   figure reads high. It says so under it: **Worked out at** `4 A`, `-Q03 rating`. Give the loads their currents for the real figure.
 - Otherwise, and always for a wire, there is no figure and `load current not known`.
+
+**Over the limit.** The row in Checks names the next size that would be within it, with its figure: `(4 mm² would drop
+3.1 %)`. Only sizes up to 16 mm² are worked out, so when none of those is within it the row says so, and offers none:
+work the larger ones out with their reactance.
 
 **The supply** is what the potentials give, from the supplies typed in the potentials table ([Wires](wires.md)).
 Every voltage is one you typed: none is fixed in ECAD, and none is worked out from another. With `400/230 V 3~`
@@ -192,6 +214,17 @@ The Rating section names it: **Worst line** `L2`, `10 A, neutral 7.94 A`. A load
 device's rating, does not say which line it is in: when single-phase loads are fed it is counted with as much again in
 the neutral, and reads high. `at least` leaves the neutral out, as another load can make its current smaller.
 
+**A panel wire** is worked out by its own line in the same way when the wires of the other lines run beside it, from the same
+device to the same device, and one of them feeds a single-phase load: with 4, 10 and 1 A on three wires from -X1 to -Q1, the one on
+`L1` drops (4 + 7.94) A × R × L / 1000 of 230 V. The Rating section shows **Its line** `L1`. When the wires do not run together, a
+wire that feeds loads of one kind goes by that kind, as in the table, and one that feeds both kinds has no figure.
+
+**A cable on the two lines of split phase** (`120/240 V 1~`) goes by its worst line in the same way. The two lines are 180°
+apart, so the neutral carries the difference of their currents. With 10 A from `L1` and 4 A from `L2` to the neutral and 6 A
+between the lines, `L1` carries 16 A, `L2` 10 A and the neutral 10 − 4 = 6 A: `L1` is the worst, (16 + 6) A × R × L / 1000 of
+120 V. The two lines together drop (16 + 10) A × R × L / 1000 of 240 V. With the same in both lines nothing comes back, and
+each drops its own current of 120 V.
+
 What this assumes: every load has the same power factor, the neutral is of the lines' size and length, and there are no
 harmonics. Adding the neutral's current in full makes an uneven load read a little high. Third harmonics (LED drivers,
 power supplies, drives) add up in the neutral and are not counted, so with many of them the figure can read low.
@@ -203,19 +236,43 @@ counted as long as the cable and of its size, so type the length with that in mi
 
 On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
 two lines has no figure and says `no voltage between two lines typed`. A cable that feeds loads of both kinds, some to the
-neutral and some between the lines, has no figure: type its voltage and system. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
+neutral and some between the lines, is worked out line by line, as above, and so is a panel wire beside the other line's. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
-A **voltage** and a **system** typed on a cable (`rating`) win; type both. One alone counts only when the cores'
-potentials agree with it.
+A **Voltage** and a **System** (single-phase AC, three-phase AC or DC) typed in a cable's Rating section win; type both.
+One alone counts only when the cores' potentials agree with it. Clear the voltage and pick **From the potentials** to go
+back to what the potentials give.
 
 The Rating section's **Supply** row shows the supply used and where it came from: `set here` or `from L1–L3`.
+
+### From the supply
+
+Under **Volt drop**, the row **From the supply** adds the figures of the wires and cables on the way, from the incoming supply
+to the far end of the one selected, its own counted. For the wire or cable at a load it is the volt drop at the load. With
+0.2 % in the incoming cable, 0.5 % in the cable past the first breaker and 1.0 % in the one to the lamp, the lamp's reads 1.7 %. An
+agent gets it as `from_supply` in `ratings`, and for each load of one source in `power` with `source`.
+
+- It starts again at 0 after a power supply or a transformer, which gives a voltage of its own.
+- Percents are added, each of the voltage its own figure is of. A three-phase cable counts by its worst line, so a load on
+  another line reads a little high.
+- Where contacts give several ways, any of them can be the closed one: the worst way counts.
+- A cable passed a second time (out to a button and back in the same cable) adds half its two-wire figure, which already is
+  there and back; a three-phase one adds all of it.
+- Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
+  terminals or cable.
+- A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.
+
+It reads `at least 1.2 %`, and says beside it what is not counted, when a cable or a wire on the way has no volt drop (no
+length, size or current), when a figure rests on the known loads only, and when part of the way is not known: the supply can
+come in at several places, or a circuit is reached by its potential's name only. It also says what is in it, so you see whether
+a cable is missing or only panel wiring: `at least 3.4 %`, `2 cables counted, 5 panel wires have no length` has every cable on the
+way, and `-W90 not counted` has not. Panel wires drop little, but they are never taken as nothing without saying so.
 
 ## The Rating section
 
 **Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
 selected wire or cable: **Basis**, the rated or table value, the temperature and bundling or grouping
 factors (an unset factor shows `not set: × 1.00 assumed`), **Carries** with the protective device and a
-tick or a warning, **Supply**, **Volt drop** and **Load**; for cables **Method**, for wires **Length**. Each value you type there is one
+tick or a warning, **Supply**, **Volt drop** and **Load**; for cables **Method**, **Voltage** and **System**, for wires **Length**. Each value you type there is one
 step of undo. A Checks row's **Show rating** fix selects the subject.
 
 ## Rating tables
@@ -249,7 +306,7 @@ A motor's rated voltage and frequency are checked against the supply of the pote
 differs from its supply** when the voltage is further off than the **Motor voltage tolerance** (5 %: a
 motor is built to run within about ±5 % of its rated voltage), the frequency differs, or the phases do
 not fit. An empty **Rated voltage** on a supplied net offers **Use 400 V**; nothing is filled in until
-you click it.
+you click it. The [motor's other figures](devices.md#a-motors-figures) are worked out at that voltage all the same.
 
 ## Command window
 
@@ -265,11 +322,12 @@ setstyle {"catalogue": "wire", "id": "l", "fields": {"rated_current": "27", "rat
 ```
 
 `rating` also takes `manual`, `protected_by`, `voltage`, `system`, `cable_type` and `many` (up to 500
-subjects at once); each call is one transaction and `null` clears a value. `ratings` only reads.
+subjects at once); each call is one transaction and `null` clears a value. It answers with the wires
+and cables it set; `ratings`, which only reads, works out what they are rated at.
 `ratingtable` with `import` or `export` works at the command window only; an agent passes `csv`.
 
 ## Limits
 
 - No fault-protection check (earth fault loop impedance, adiabatic k²S²).
-- Volt drop is per cable and per wire, not summed from the incoming supply.
+- The volt drop from the supply starts where the drawing does: what drops before it, in the installation, is not known.
 - The `rating` command has no prompt sequence at the command window; its JSON form works.

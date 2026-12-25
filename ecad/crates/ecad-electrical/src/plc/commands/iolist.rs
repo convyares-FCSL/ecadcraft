@@ -63,9 +63,9 @@ pub struct IoCard {
     /// Its slot.
     pub slot: Option<u32>,
     /// Its part number.
-    pub part_number: Option<String>,
-    /// Its maker.
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer.
+    pub manufacturer: Option<String>,
     /// How many channels it has.
     pub channels: u32,
     /// Channels used.
@@ -284,8 +284,8 @@ impl Generic for Iolist {
                 kind: card.type_code(),
                 rack: all.first().and_then(|x| x.rack.clone()),
                 slot: card.slot,
-                part_number: card.part_number.clone(),
-                maker: card.maker.clone(),
+                manufacturer_part_no: card.manufacturer_part_no.clone(),
+                manufacturer: card.manufacturer.clone(),
                 channels: card.channels,
                 used,
                 reserved,

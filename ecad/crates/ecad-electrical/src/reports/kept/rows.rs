@@ -85,27 +85,27 @@ impl ReportModels {
         self.devices.len()
     }
 
-    /// A strip's BOM rows: one row per terminal type, Qty
-    /// in positions (a three-level terminal is one part), in catalogue order.
+    /// A strip's BOM rows: one row per terminal type, Qty in positions (a three-level terminal is one part) times what each
+    /// takes, in catalogue order; then one per part some terminals have of their own.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
         let tags = if s.tagged { vec![s.tag.clone()] } else { Vec::new() };
-        for t in &s.types {
+        for t in s.bought() {
             let Some(section) = t.on_bom().then(|| section_of(t.on_bom.unwrap_or(OnBom::Listed))).flatten() else { continue };
             out.push(BomRow {
                 location: location.clone(),
                 section,
-                packs: t.packs.clone(),
-                qty: Qty::count(t.qty()),
+                pack_size: t.pack_size.clone(),
+                qty: times(t.each, t.bought()),
                 tags: tags.clone(),
                 devices: vec![s.component],
                 roles: BTreeSet::from([Role::Main]),
                 description: Some(t.description.clone()),
                 worked: t.worked.clone(),
                 described: t.described,
-                maker: t.maker.clone(),
-                part_number: t.part_number.clone(),
-                article: t.article_number.clone().map(Agreed::All),
+                manufacturer: t.manufacturer.clone(),
+                manufacturer_part_no: t.manufacturer_part_no.clone(),
+                article: t.supplier_part_no.clone().map(Agreed::All),
                 supplier: t.supplier.clone().map(Agreed::All),
                 ..BomRow::default()
             });
@@ -116,19 +116,19 @@ impl ReportModels {
             out.push(BomRow {
                 location: location.clone(),
                 section,
-                packs: a.packs.clone(),
-                qty: Qty::count(a.qty),
+                pack_size: a.pack_size.clone(),
+                qty: times(a.each, a.qty),
                 tags: tags.clone(),
                 devices: vec![s.component],
                 roles: BTreeSet::from([Role::Accessory(None)]),
                 description: Some(a.description.clone()),
                 worked: a.worked.clone(),
                 described: a.described,
-                maker: a.maker.clone(),
-                part_number: a.part_number.clone(),
-                article: a.article_number.clone().map(Agreed::All),
-                supplier: a.supplier.clone().map(Agreed::All),
-                accessory: Some(a.accessory),
+                manufacturer: a.manufacturer.clone(),
+                manufacturer_part_no: a.manufacturer_part_no.clone(),
+                article: a.supplier_part_no.clone(),
+                supplier: a.supplier.clone(),
+                accessory: Some(a.accessory.clone()),
                 ..BomRow::default()
             });
         }
@@ -151,7 +151,7 @@ impl ReportModels {
                 devices.push(c);
             }
         }
-        let article = agreed(&es, |e| e.article_number.as_deref(), FieldId::PartOrderCode.label());
+        let article = agreed(&es, |e| e.supplier_part_no.as_deref(), FieldId::PartOrderCode.label());
         let supplier = agreed(&es, |e| e.supplier.as_deref(), FieldId::PartSupplier.label());
         let ratings = rating_cells(&es);
         let mut row = BomRow {
@@ -165,12 +165,12 @@ impl ReportModels {
             description: first.description.clone(),
             worked: first.worked.clone(),
             described: first.described,
-            maker: first.maker.clone(),
-            part_number: first.part_number.clone(),
+            manufacturer: first.manufacturer.clone(),
+            manufacturer_part_no: first.manufacturer_part_no.clone(),
             article,
             supplier,
-            packs: es.iter().fold(PackSizes::default(), |mut all, e| {
-                all.add(&e.packs);
+            pack_size: es.iter().fold(PackSizes::default(), |mut all, e| {
+                all.add(&e.pack_size);
                 all
             }),
             ratings,
@@ -182,8 +182,8 @@ impl ReportModels {
         };
         if es.len() > 1 {
             let words = |e: &&Entry| Words {
-                maker: e.maker.clone(),
-                part_number: e.part_number.clone(),
+                manufacturer: e.manufacturer.clone(),
+                manufacturer_part_no: e.manufacturer_part_no.clone(),
                 description: e.description.clone(),
                 worked: e.worked.clone(),
                 described: e.described,
@@ -234,11 +234,11 @@ impl ReportModels {
                     description: e.description.clone(),
                     worked: e.worked.clone(),
                     described: e.described,
-                    maker: e.maker.clone(),
-                    part_number: e.part_number.clone(),
-                    article: e.article_number.clone().map(Agreed::All),
+                    manufacturer: e.manufacturer.clone(),
+                    manufacturer_part_no: e.manufacturer_part_no.clone(),
+                    article: e.supplier_part_no.clone().map(Agreed::All),
                     supplier: e.supplier.clone().map(Agreed::All),
-                    packs: e.packs.clone(),
+                    pack_size: e.pack_size.clone(),
                     entries: vec![(Owner::Device(c), e.line)],
                     roles: e.role.iter().cloned().collect(),
                     line: Some(e.line),
@@ -312,7 +312,9 @@ impl ReportModels {
     /// The row of `set`, listed in `group`, with how many of its entries each location has.
     fn entry_piece<K>(&self, group: K, set: &BTreeSet<EntrySort>) -> Piece<K> {
         let mut at: BTreeMap<LocKey, usize> = BTreeMap::new();
-        for e in set.iter().filter_map(|(_, _, c, n)| self.entries.get(&(*c, *n))) {
+        // The ferrules on the wires are at no location, and none is missing.
+        let placed = set.iter().filter(|e| !matches!(e.2, Owner::Ferrules(_)));
+        for e in placed.filter_map(|(_, _, c, n)| self.entries.get(&(*c, *n))) {
             *at.entry(e.loc_key()).or_default() += 1;
         }
         Piece { group, at, row: self.entry_row(set, None) }
@@ -361,11 +363,11 @@ impl ReportModels {
         }
         // One row per drawn half, grouped like devices, each followed by its part lines (`part.<n>.half`).
         self.half_groupings.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        for r in group_halves(self.connectors.values().flatten().map(|r| self.gathered_row(r.clone()))) {
+        for (r, halves) in group_halves(self.connectors.values().flatten().map(|r| self.gathered_row(r.clone()))) {
             let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
             let sort = (false, first, Owner::Device(r.devices.first().copied().unwrap_or(DeviceId(0))), 0);
             let mut rows = vec![r.clone()];
-            for (c, tag) in r.devices.iter().zip(&r.tags) {
+            for (c, tag) in &halves {
                 rows.extend(self.line_rows_of_half(*c, tag, &r.location));
             }
             v.push((r.loc_key(), sort, rows));
@@ -417,7 +419,7 @@ impl ReportModels {
         self.entries.range((o, 0)..=(o, u8::MAX)).map(|(_, e)| e)
     }
 
-    /// The article numbers of part key of entry `(c, line)`, most common first.
+    /// The supplier part numbers of part key of entry `(c, line)`, most common first.
     pub fn article_values(&self, c: Owner, line: u8) -> Vec<(String, usize)> {
         let Some(pk) = self.entries.get(&(c, line)).map(Entry::part_key) else { return Vec::new() };
         let mut v: Vec<(String, usize)> = self.articles.get(&pk).map(|m| m.iter().map(|(a, n)| (a.clone(), *n)).collect()).unwrap_or_default();
@@ -492,17 +494,20 @@ impl ReportModels {
     pub(super) fn number(&self, doc: &Document, rows: &mut [BomRow]) {
         let page = self.page_rows(doc, &crate::reports::bom::PageView::of(doc));
         let mut by_entry: BTreeMap<(Owner, u8), usize> = BTreeMap::new();
-        let mut by_part: BTreeMap<Option<&str>, Vec<(usize, &BomRow)>> = BTreeMap::new();
+        let mut by_part: BTreeMap<String, Vec<(usize, &BomRow)>> = BTreeMap::new();
         for (item, (_, r)) in (1..).zip(&page) {
             by_entry.extend(r.entries.iter().map(|e| (*e, item)));
-            by_part.entry(r.part_number.as_deref()).or_default().push((item, r));
+            by_part.entry(same_text(r.manufacturer_part_no.as_deref())).or_default().push((item, r));
         }
         for r in rows {
             let same = |o: &BomRow| {
                 let shared = if r.devices.is_empty() { o.devices.is_empty() } else { r.devices.iter().any(|d| o.devices.contains(d)) };
-                o.maker == r.maker && o.accessory == r.accessory && o.line == r.line && shared
+                same_text(o.manufacturer.as_deref()) == same_text(r.manufacturer.as_deref())
+                    && o.accessory == r.accessory
+                    && o.line == r.line
+                    && shared
             };
-            let alike = by_part.get(&r.part_number.as_deref()).into_iter().flatten().filter(|(_, o)| same(o)).map(|(i, _)| *i);
+            let alike = by_part.get(&same_text(r.manufacturer_part_no.as_deref())).into_iter().flatten().filter(|(_, o)| same(o)).map(|(i, _)| *i);
             let items: BTreeSet<usize> = r.entries.iter().filter_map(|e| by_entry.get(e).copied()).chain(alike).collect();
             r.items = items.into_iter().collect();
         }
@@ -547,7 +552,7 @@ impl ReportModels {
                         let key = match e.2 {
                             Owner::Device(c) => key_of(c),
                             Owner::Loose(id) if by == PageGroup::Function => self.item_functions.get(&id).cloned(),
-                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
                         };
                         parts.entry(key).or_default().insert(e.clone());
                     }
@@ -612,43 +617,16 @@ fn rating_cells<'e>(es: &[&'e Entry]) -> Vec<(&'static str, Agreed)> {
         .collect()
 }
 
-/// The most entries [`agreed`] names under one value before `…`.
-const NAMED: usize = 4;
-
 /// The value `of` gives every entry of `es`, or, when two differ (an entry with none counts),
 /// `what` and each value with the entries that have it, in first-seen order. `None` when no
 /// entry has a value.
 fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label: &str) -> Option<Agreed> {
-    let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
-    for e in es {
-        let v = of(e);
-        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.device_words() };
-        match groups.iter_mut().find(|(x, _)| *x == v) {
-            Some((_, w)) => {
-                if !w.contains(&who) {
-                    w.push(who);
-                }
-            }
-            None => groups.push((v, vec![who])),
-        }
-    }
-    match groups.as_slice() {
-        [] | [(None, _)] => None,
-        [(Some(v), _)] => Some(Agreed::All((*v).to_string())),
-        _ => {
-            let parts: Vec<String> = groups
-                .iter()
-                .map(|(v, who)| {
-                    let mut names: Vec<&str> = who.iter().take(NAMED).map(String::as_str).collect();
-                    if who.len() > NAMED {
-                        names.push("…");
-                    }
-                    format!("{} ({})", v.unwrap_or("none"), names.join(", "))
-                })
-                .collect();
-            Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
-        }
-    }
+    let who = |e: &Entry| match (e.is_item(), e.owner) {
+        (false, _) => e.device_words(),
+        (true, Owner::Loose(_)) if !e.spans.is_empty() => e.spans.join(", "),
+        (true, _) => e.description.clone().unwrap_or_else(|| "an item".into()),
+    };
+    Agreed::of(es.iter().map(|e| (of(e), who(e))), label)
 }
 
 /// `7, 9`, and three or more in a row as `7–10`.
@@ -666,4 +644,9 @@ pub(super) fn runs(n: &[usize]) -> String {
         _ => format!("{a}\u{2013}{b}"),
     };
     out.into_iter().map(words).collect::<Vec<_>>().join(", ")
+}
+
+/// `n` things that take `each` of a part (at most 9 999 each, of at most a strip's positions: never near an overflow).
+fn times(each: Qty, n: usize) -> Qty {
+    each.checked_mul(n).unwrap_or(each)
 }

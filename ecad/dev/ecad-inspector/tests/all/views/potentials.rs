@@ -21,6 +21,7 @@ fn a_potentials_choices_and_what_a_release_left_out_are_shown_raw_and_readable()
     let split = Supply::Ac1 { line_to_neutral: Volts(120.0), line_to_line: Some(Volts(240.0)), frequency: Some(Hertz(60.0)) };
     let p = after.wiring.potentials.first_mut().unwrap();
     (p.supply, p.follows_incoming, p.checked) = (Some(split), true, false);
+    p.name_at_ends = true;
     p.description = ecad_model::connectivity::wiring::PotentialText::new("55-0-55, centre tapped").ok();
     let info = l.document().project().clone();
     let mut released = info.clone();
@@ -42,6 +43,7 @@ fn a_potentials_choices_and_what_a_release_left_out_are_shown_raw_and_readable()
     for want in [
         "\"checked\":false",
         "\"follows_incoming\":true",
+        "\"name_at_ends\":true",
         "\"line_to_line\":240",
         "\"line_to_neutral\":120",
         not_checked.as_str(),

@@ -34,7 +34,7 @@ pub struct Checks {
     provisional: bool,
     /// Bumped on every change, for views that copy the rows.
     pub revision: u64,
-    /// Rows by severity (errors, warnings, info), kept by [`Checks::set`] (the badge reads
+    /// Rows by severity (errors, warnings, notes), kept by [`Checks::set`] (the badge reads
     /// them; nothing recounts the rows).
     counts: [usize; 3],
     /// What the project turned off and ignored: [`Checks::rows`] and the counts leave those rows out.
@@ -44,6 +44,8 @@ pub struct Checks {
     pub changed: u64,
     /// How many times the rows of an object or a value were read again since the list was built.
     read_again: u64,
+    /// How many wires had their own fields (type, size, colours) read for the required-field counts since the list was built.
+    pub(super) wires_read: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
@@ -317,12 +319,17 @@ impl Checks {
         self.changed += 1;
     }
 
+    /// How many wires had their own fields read for the required-field counts, since the list was built.
+    pub fn wires_read(&self) -> u64 {
+        self.wires_read
+    }
+
     /// How many times the rows of an object or a value were read, since the list was built.
     pub fn read_again(&self) -> u64 {
         self.read_again
     }
 
-    /// The open rows by severity: (errors, warnings, info). O(1): kept by every change.
+    /// The open rows by severity: (errors, warnings, notes). O(1): kept by every change.
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.counts[0], self.counts[1], self.counts[2])
     }
@@ -381,6 +388,24 @@ impl Checks {
         sort(doc, self.rows().cloned().collect())
     }
 
+    /// What is read through `nets`, the nets a change reached: whatever lies on one is named by it, and is open or not by
+    /// what else lies on it, so its rows may change when nothing landed on it itself.
+    /// - Added to `scope`: a line with a free end, a line or a wire with a row; also those of the nets of the wires in
+    ///   `scope`, whose cable may name them.
+    /// - Returned: a connection point with a row; with none, only on a net with no wire can it have come to stand open.
+    fn read_through(&self, doc: &Document, nets: &BTreeSet<NetKey>, scope: &mut Scope) -> BTreeSet<ConnectionPointId> {
+        let conn = doc.connectivity();
+        let named: BTreeSet<NetKey> = nets.iter().copied().chain(scope.wires.iter().filter_map(|w| conn.net_of_conductor(*w))).collect();
+        let has_row = |k: Key| self.by_key.contains_key(&k);
+        for net in named.iter().filter_map(|id| conn.net(*id)) {
+            let open = |r: &RouteId| doc.routes().get(r).is_some_and(|x| x.ends.contains(&RouteEnd::Free));
+            scope.routes.extend(net.routes.iter().filter(|r| open(r) || has_row(Key::Route(**r))));
+            scope.wires.extend(net.wires.iter().filter(|w| has_row(Key::Wire(**w))));
+        }
+        let open = |net: &&NetData, t: &ConnectionPointId| net.wires.is_empty() || has_row(Key::ConnectionPoint(*t));
+        nets.iter().filter_map(|id| conn.net(*id)).flat_map(|net| net.connection_points.iter().copied().filter(move |t| open(&net, t))).collect()
+    }
+
     /// Re-check the subjects in `scope` on `doc`, the state after the commit. `scope` holds what
     /// each of the commit's effects names on the state before and on the state after
     /// ([`Scope::note`]; `crate::views::ChecksView` notes them). The rating rows follow `rating`,
@@ -397,8 +422,14 @@ impl Checks {
             let marked = self.take_mark();
             let pages = marked.as_ref().map_or_else(|| self.by_key.get(&Key::ReportPages), |m| m.rows.get(&Key::ReportPages)).cloned();
             let built = Checks::build_with(doc, tol, m, registry, kept, power.tree(), plc);
-            *self =
-                Checks { revision: self.revision + 1, changed: self.changed + 1, read_again: self.read_again + built.read_again, marked, ..built };
+            *self = Checks {
+                revision: self.revision + 1,
+                changed: self.changed + 1,
+                read_again: self.read_again + built.read_again,
+                wires_read: self.wires_read + built.wires_read,
+                marked,
+                ..built
+            };
             self.set_lost_images(doc, &lost);
             self.set_pages(pages.unwrap_or_default());
             return;
@@ -410,6 +441,22 @@ impl Checks {
             naming.extend(self.by_key.iter().filter(|(_, rows)| rows.iter().any(|c| c.said.holds(&scope.renamed))).map(|(k, _)| *k));
             naming.iter().for_each(|k| scope.reread(*k));
         }
+        let conn = doc.connectivity();
+        // Nets: those named, before and after, and those sharing their numbers.
+        let mut nets: BTreeSet<NetKey> = scope.nodes.iter().filter_map(|n| conn.net_of(n)).collect();
+        nets.extend(scope.old_nets.iter().filter(|id| conn.net(**id).is_some()));
+        let mut numbers = std::mem::take(&mut scope.numbers);
+        for net in nets.iter().filter_map(|id| conn.net(*id)) {
+            numbers.extend(net.numbers.keys().cloned());
+        }
+        // An unnumbered potential's shared number (`PE`) is never a shared-number error, so the
+        // other nets carrying it have nothing to re-check (otherwise every PE edit would re-check
+        // every PE net in the project).
+        let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(n));
+        for n in numbers.iter().filter(|n| !exempt(n)) {
+            nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
+        }
+        let read_through = self.read_through(doc, &nets, &mut scope);
         // Geometry first: the grid must hold the new routes before any route is re-checked.
         let mut routes = scope.routes.clone();
         for r in &scope.routes {
@@ -418,27 +465,6 @@ impl Checks {
             let new = self.grid.cells(*r);
             let near: BTreeSet<Cell> = old.union(&new).copied().collect();
             routes.extend(self.grid.loose_near(&near));
-        }
-        let conn = doc.connectivity();
-        // Nets: those named, and those sharing their numbers.
-        let mut nets: BTreeSet<NetKey> = BTreeSet::new();
-        let mut numbers = std::mem::take(&mut scope.numbers);
-        for n in &scope.nodes {
-            if let Some(id) = conn.net_of(n) {
-                nets.insert(id);
-            }
-        }
-        for id in &nets {
-            if let Some(net) = conn.net(*id) {
-                numbers.extend(net.numbers.keys().cloned());
-            }
-        }
-        // An unnumbered potential's shared number (`PE`) is never a shared-number error, so the
-        // other nets carrying it have nothing to re-check (otherwise every PE edit would re-check
-        // every PE net in the project).
-        let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(n));
-        for n in numbers.iter().filter(|n| !exempt(n)) {
-            nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
         }
         // Nets that no longer exist lose their rows; those that do are checked again.
         for id in scope.old_nets.iter().chain(nets.iter()) {
@@ -478,6 +504,7 @@ impl Checks {
                     .map(|(id, _)| id),
             );
         }
+        points.extend(read_through);
         for t in &points {
             self.set(Key::ConnectionPoint(*t), connection_point_checks(doc, *t));
         }

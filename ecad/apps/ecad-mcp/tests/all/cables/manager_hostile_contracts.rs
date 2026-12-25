@@ -47,7 +47,7 @@ fn hostile_and_oversized_parameters_are_refused_in_bounded_words_recording_nothi
         ("cablenew", json!({"colour": 1})),
         ("cablenew", long_key.clone()),
         ("cablenew", json!({"tag": big.clone()})),
-        ("cablenew", json!({"maker": big.clone()})),
+        ("cablenew", json!({"manufacturer": big.clone()})),
         ("cablenew", json!({"cores": big.clone()})),
         ("cablenew", json!({"length": "1e400"})),
         ("cablenew", json!({"length": -3})),
@@ -93,7 +93,7 @@ fn a_request_over_the_size_limit_is_refused_before_it_reaches_the_command() {
     let n = c.log().len();
     let big = "x".repeat(MAX_REQUEST_BYTES + 16);
     let line = json!({"jsonrpc": "2.0", "id": 99, "method": "tools/call",
-        "params": {"name": "execute", "arguments": {"command": "cablenew", "params": {"maker": big}}}})
+        "params": {"name": "execute", "arguments": {"command": "cablenew", "params": {"manufacturer": big}}}})
     .to_string();
     let reply = c.s.handle_line(&line).unwrap_or_default();
     assert!(reply.len() < 2000, "the reply is bounded: {} bytes", reply.len());
@@ -108,10 +108,10 @@ fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
     for x in [0, 10, 20] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
-    let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth Round", "fields": {"cores": "4G", "size": "1.5", "maker": "Synthmaker", "outer_diameter": "11"}}));
+    let ty = c.exec("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth Round", "fields": {"cores": "4G", "size": "1.5", "manufacturer": "Synthmaker", "outer_diameter": "11"}}));
     let a = c.exec(
         "cablenew",
-        json!({"cable_type": ty["id"], "length": 12, "shield": "overall", "part_number": "SYN-R4",
+        json!({"cable_type": ty["id"], "length": 12, "shield": "overall", "manufacturer_part_no": "SYN-R4",
                "from": {"location": "+CAB1", "function": "=PUMP", "gland": "M25"}, "to": {"location": "+FIELD", "function": "=PUMP"}}),
     )["cable"]
         .as_str()
@@ -119,7 +119,7 @@ fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
         .to_string();
     let b = c.exec("cablenew", json!({"tag": "-W05", "cores": "BN,BK"}))["cable"].as_str().unwrap().to_string();
     let spare = c.exec("cablenew", json!({}))["cable"].as_str().unwrap().to_string();
-    c.exec("cableedit", json!({"cable": a, "set": {"maker": "Othermaker", "to": {"gland": "M16"}}}));
+    c.exec("cableedit", json!({"cable": a, "set": {"manufacturer": "Othermaker", "to": {"gland": "M16"}}}));
     c.exec("cableslash", json!({"from": [-5, 25], "to": [25, 25], "cable": a}));
     c.exec("cableremove", json!({"cable": spare}));
     c.exec("u", json!({}));

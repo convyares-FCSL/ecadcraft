@@ -207,7 +207,7 @@ fn a_bom_ref_is_the_item_the_bom_page_prints() {
     let first = printed(&mut h, "-K01");
     assert_eq!(shown(&mut h), first);
     // A part on a device the BOM lists before it moves its row down.
-    run(&mut h, "partset", json!({"device": "-F11", "made_by": {"company": "Generic", "part_number": "OL-2.5A"}}));
+    run(&mut h, "partset", json!({"device": "-F11", "manufacturer": "Generic", "manufacturer_part_no": "OL-2.5A"}));
     let next = printed(&mut h, "-K01");
     assert_ne!(first, next);
     assert_eq!(shown(&mut h), next);

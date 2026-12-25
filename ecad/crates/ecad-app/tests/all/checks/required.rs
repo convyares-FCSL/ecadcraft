@@ -39,7 +39,7 @@ fn a_required_field_left_blank_is_one_row_named_as_the_project_shows_it() {
     assert!(!kept.iter().any(|w| w.contains("Supplier Part No")), "{kept:?}");
 
     // Required and renamed in the project: one row, in the project's word.
-    let r = run(&mut h, "fieldrule", json!({"field": "part.order_code", "required": "yes", "name": "Article No"}));
+    let r = run(&mut h, "fieldrule", json!({"field": "part.supplier_part_no", "required": "yes", "name": "Article No"}));
     assert_eq!((r["required"].clone(), r["required_from"].clone(), r["shown_as"].clone()), (json!(true), json!("project"), json!("Article No")));
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
@@ -49,7 +49,7 @@ fn a_required_field_left_blank_is_one_row_named_as_the_project_shows_it() {
     // Typing the field on one part line lowers the count by one.
     let n = |w: &str| w.split_whitespace().next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
     let before = n(row[0]);
-    run(&mut h, "partset", json!({"device": "-K01", "bought_from": {"company": "Example Supplies", "part_number": "ES-1"}}));
+    run(&mut h, "partset", json!({"device": "-K01", "supplier": "Example Supplies", "supplier_part_no": "ES-1"}));
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
     let after = kept.iter().find(|w| w.ends_with("no Article No")).map_or(0, |w| n(w));
@@ -57,7 +57,7 @@ fn a_required_field_left_blank_is_one_row_named_as_the_project_shows_it() {
 
     // The company's values again: the project's rule is gone, and so is the row.
     let r = run(&mut h, "applyfielddefaults", json!({}));
-    assert_eq!(r["cleared"], json!(["part.order_code"]));
+    assert_eq!(r["cleared"], json!(["part.supplier_part_no"]));
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
     assert!(!kept.iter().any(|w| w.contains("Article No")), "{kept:?}");
@@ -104,13 +104,13 @@ fn a_renamed_field_heads_the_bom_its_csv_and_its_page_until_reset() {
         heads.iter().any(|x| x == "Manufacturer") && csv.contains("Manufacturer") && page.iter().any(|x| x == "Manufacturer"),
         "{heads:?} {csv} {page:?}"
     );
-    run(&mut h, "fieldrule", json!({"field": "part.maker", "name": "Brand"}));
+    run(&mut h, "fieldrule", json!({"field": "part.manufacturer", "name": "Brand"}));
     let (heads, csv, page) = bom_headings(&mut h);
     for (what, has) in [("table", heads.iter().any(|x| x == "Brand")), ("csv", csv.contains("Brand")), ("page", page.iter().any(|x| x == "Brand"))] {
         assert!(has, "the {what} is headed by the project's name: {heads:?} {csv} {page:?}");
     }
     assert!(!heads.iter().any(|x| x == "Manufacturer") && !csv.split(',').any(|x| x == "Manufacturer"), "the own heading is gone: {heads:?} {csv}");
-    run(&mut h, "fieldrule", json!({"field": "part.maker", "reset": true}));
+    run(&mut h, "fieldrule", json!({"field": "part.manufacturer", "reset": true}));
     let (heads, _, page) = bom_headings(&mut h);
     assert!(heads.iter().any(|x| x == "Manufacturer") && page.iter().any(|x| x == "Manufacturer"), "reset: its own heading again");
 }

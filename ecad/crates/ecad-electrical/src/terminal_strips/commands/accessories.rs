@@ -1,13 +1,13 @@
 //! The rules of the commands: `accessory` (end stops,
-//! end plates, partitions, strip labels and markers at places of a strip) and `jumper` (make a jumper bar,
+//! end plates, partitions, strip labels and markers at places of a strip) and `jumperbar` (make a jumper bar,
 //! or edit one). Both change the strip's typed data in one `ModifyDevice`. Each function reads the document and
 //! returns the ops to commit and what to report; the commands are generic ([`crate::commands::run`]), one definition
-//! each ([`Accessory`], [`Jumper`]).
+//! each ([`Accessory`], [`Jumperbar`]).
 
 use std::collections::BTreeSet;
 
 use ecad_model::connectivity::jumper_bars::{self, Positions};
-use ecad_model::objects::devices::TerminalStrip;
+use ecad_model::objects::devices::{GapItem, TerminalStrip};
 use ecad_model::{ConnectionPointId, DeviceId, Document, IdAllocator, Noun, Op};
 
 use schemars::JsonSchema;
@@ -22,7 +22,7 @@ use crate::views::Views;
 
 /// Most places one `accessory` call writes.
 pub(crate) const MAX_AT: usize = 999;
-/// Most terminals one `jumper` call picks.
+/// Most terminals one `jumperbar` call picks.
 pub(crate) const MAX_PICKS: usize = 999;
 /// The refusal when a strip has no free jumper bar number.
 const JUMPER_BARS_FULL: &str = "This strip has 999 jumper bars; delete one first.";
@@ -110,9 +110,12 @@ fn item_list(given: Option<&Option<Words>>, on: bool) -> Result<Option<Vec<Acc>>
     }
 }
 
-fn plural(a: Acc, n: usize) -> String {
-    let w = a.words();
-    let w = if n == 1 { w.to_string() } else { format!("{w}s") };
+fn plural(a: &Acc, n: usize) -> String {
+    if let Acc::Gap(GapItem::Custom(name)) = a {
+        return if n == 1 { name.to_string() } else { format!("{n} \u{d7} {name}") };
+    }
+    let w = a.words().english();
+    let w = if n == 1 { w } else { format!("{w}s") };
     let mut ch = w.chars();
     match ch.next() {
         Some(f) => f.to_uppercase().chain(ch).collect(),
@@ -203,7 +206,7 @@ pub(crate) fn plan_accessory(doc: &Document, ids: &mut IdAllocator, input: Acces
             None => spot.items(&strip, &order),
         };
         if let Some(a) = &add {
-            list.extend(a.iter().copied());
+            list.extend(a.iter().cloned());
         }
         if let Some(r) = &remove {
             for x in r {
@@ -239,8 +242,8 @@ pub(crate) fn plan_accessory(doc: &Document, ids: &mut IdAllocator, input: Acces
     };
     let what = match (&items, &add, &remove) {
         (Some(v), _, _) if v.is_empty() => "Cleared".to_string(),
-        (_, Some(v), _) | (Some(v), _, _) if !v.is_empty() => v.iter().map(|a| plural(*a, spots.len())).collect::<Vec<_>>().join(", "),
-        (_, _, Some(v)) if !v.is_empty() => format!("Removed {}", v.iter().map(|a| a.words()).collect::<Vec<_>>().join(", ")),
+        (_, Some(v), _) | (Some(v), _, _) if !v.is_empty() => v.iter().map(|a| plural(a, spots.len())).collect::<Vec<_>>().join(", "),
+        (_, _, Some(v)) if !v.is_empty() => format!("Removed {}", v.iter().map(|a| a.words().english()).collect::<Vec<_>>().join(", ")),
         _ => "Accessories".to_string(),
     };
     let message = format!("{what} {where_}.");
@@ -251,7 +254,7 @@ pub(crate) fn plan_accessory(doc: &Document, ids: &mut IdAllocator, input: Acces
     Ok(AccessoryPlan { strip: c, places, ops, label, message })
 }
 
-// ---------------------------------------------------------------- jumper
+// ---------------------------------------------------------------- jumperbar
 
 /// The positions a jumper bar names in plan order, with the labels it names that the strip lacks.
 fn jumper_bar_labels(p: &Positions, order: &[String]) -> Vec<String> {
@@ -342,14 +345,14 @@ fn range_between(order: &[String], a: &str, b: &str) -> Vec<String> {
     }
 }
 
-/// The jumper bar a `jumper` edit names.
+/// The jumper bar a `jumperbar` edit names.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct JumperBarRef {
     pub strip: Option<DeviceId>,
     pub n: Option<u64>,
 }
 
-/// What `jumper` is asked to do: make a jumper bar (`jumper_bar` absent), or edit one.
+/// What `jumperbar` is asked to do: make a jumper bar (`jumper_bar` absent), or edit one.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct JumperInput {
     /// The jumper bar to edit.
@@ -376,7 +379,7 @@ pub(crate) struct JumperInput {
     pub shown: Option<bool>,
 }
 
-/// A planned `jumper` call.
+/// A planned `jumperbar` call.
 #[derive(Debug, Clone)]
 pub struct JumperPlan {
     pub strip: DeviceId,
@@ -396,7 +399,7 @@ fn stored(doc: &Document, c: DeviceId, text: &str) -> Result<Positions, CmdError
     Ok(jumper_bars::parse(&named)?)
 }
 
-/// Plan `jumper`: make a jumper bar, or edit one; one `ModifyDevice` of the strip.
+/// Plan `jumperbar`: make a jumper bar, or edit one; one `ModifyDevice` of the strip.
 ///
 /// # Errors
 /// No such strip or terminal, positions that do not read, a jumper bar the rules refuse.
@@ -705,8 +708,8 @@ pub struct AccessoryParams {
     /// Markers on positions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<bool>,
-    /// The items to put there (replace; null: none): end_stop, end_plate, partition, strip_label;
-    /// with `on`: marker.
+    /// The items to put there (replace; null: none): end_stop, end_plate, partition, strip_label,
+    /// test_plug, shield_clamp, or custom: and a name; with `on`: marker.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub items: Option<Option<WordsParam>>,
     /// Items to add.
@@ -750,7 +753,7 @@ impl Request for Accessory {
     type Reply = AccessoryReply;
 }
 
-/// The jumper bar a `jumper` edit names.
+/// The jumper bar a `jumperbar` edit names.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JumperBarParam {
@@ -814,7 +817,7 @@ pub struct SplitOff {
     pub positions: String,
 }
 
-/// `jumper`'s answer.
+/// `jumperbar`'s answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct JumperReply {
     /// The strip.
@@ -837,10 +840,10 @@ pub struct JumperReply {
 }
 impl Reply for JumperReply {}
 
-/// `jumper`: make or edit a jumper bar.
-pub enum Jumper {}
-impl Request for Jumper {
-    const ID: &'static str = "jumper";
+/// `jumperbar`: make or edit a jumper bar.
+pub enum Jumperbar {}
+impl Request for Jumperbar {
+    const ID: &'static str = "jumperbar";
     type Params = JumperParams;
     type Reply = JumperReply;
 }
@@ -876,7 +879,7 @@ impl Generic for Accessory {
     }
 }
 
-impl Generic for Jumper {
+impl Generic for Jumperbar {
     const TITLE: &'static str = "Jumper bar";
 
     fn run(p: JumperParams, cx: &mut Cx<'_>) -> Result<Outcome<JumperReply>, CmdError> {

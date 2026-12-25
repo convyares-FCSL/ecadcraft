@@ -46,15 +46,15 @@ fn jumper_bars_meeting_in_a_level_no_page_draws_join_through_it() {
     let p = json!({"from": [110, 150], "to": [130, 150], "strip": strip, "type": "x3", "level": "2", "position": "2"});
     let b = point(&h.state_mut().cad.run("terminalblocks", p).unwrap());
     // 1.1 to 2.1 on level 1, then 2.1 to 2.2: two bars that meet in the undrawn 2.1.
-    let run = h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
-    h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "2.1-2.2"})).unwrap();
+    let run = h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": "1-2"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": "2.1-2.2"})).unwrap();
     h.run_steps(2);
     assert!(joined(&mut h, a, b), "1.1 and 2.2 are one net through the undrawn 2.1");
     // Taking the first bar away parts them again.
-    h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": strip, "n": run["jumper_bar"]}, "delete": true})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": run["jumper_bar"]}, "delete": true})).unwrap();
     h.run_steps(2);
     assert!(!joined(&mut h, a, b), "without the level-1 bar, 2.2 is not joined to 1.1");
-    h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": "1-2"})).unwrap();
     // The joined nets hold after a save and reopen.
     h.state_mut().save_as(&path).unwrap();
     h.state_mut().close_project();
@@ -138,9 +138,9 @@ fn a_jumper_bar_between_decks_joins_only_the_levels_it_names() {
     // Per deck, one bar from each + terminal to the next (bars that meet at a terminal), then one between the decks
     // of position 2.
     for (a, b) in [(0, 2), (2, 4), (1, 3), (3, 5)] {
-        h.state_mut().cad.run("jumper", json!({"connection_points": [plus[a], plus[b]]})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"connection_points": [plus[a], plus[b]]})).unwrap();
     }
-    h.state_mut().cad.run("jumper", json!({"connection_points": [plus[0], plus[1]], "skip": true})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"connection_points": [plus[0], plus[1]], "skip": true})).unwrap();
     h.run_steps(2);
     assert!(joined(&mut h, plus[0], plus[5]), "the + levels of both decks are one net");
     for t in [s1, minus1, s2, minus2] {
@@ -150,9 +150,9 @@ fn a_jumper_bar_between_decks_joins_only_the_levels_it_names() {
     one_line_through(&mut h, &plus);
     // The same row as one bar picked along it.
     for n in 1..=5 {
-        h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": strip, "n": n}, "delete": true})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": n}, "delete": true})).unwrap();
     }
-    h.state_mut().cad.run("jumper", json!({"connection_points": plus})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"connection_points": plus})).unwrap();
     h.run_steps(2);
     assert!(joined(&mut h, plus[0], plus[5]));
     for t in [s1, minus1, s2, minus2] {
@@ -170,7 +170,7 @@ fn a_level_named_minus_can_be_typed_in_a_jumper_bar() {
     let mut h = opened(&path);
     let (strip, plus, others) = sensor_rows(&mut h);
     let [s1, minus1, _s2, minus2] = others[..] else { panic!("{others:?}") };
-    let r = h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "2.1-, 2.2-"}));
+    let r = h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": "2.1-, 2.2-"}));
     assert!(r.is_ok(), "{r:?}");
     h.run_steps(2);
     assert!(joined(&mut h, minus1, minus2), "the - levels of both decks are one net");

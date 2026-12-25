@@ -175,8 +175,6 @@ impl Core {
 
 /// The style-choice index key of a cable's cable type ([`Cable::cable_type`]); never a property.
 pub const CABLE_TYPE_KEY: &str = "cable_type";
-/// A cable's type as the person wrote it, its field [`Cable::type_text`].
-pub const TYPE_KEY: &str = "type";
 
 crate::word_enum! {
     /// How a cable is drawn on its pages: a slash across its cores with its tag and type beside it, or as text, each
@@ -216,9 +214,9 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<crate::objects::styles::cable::Shield>,
     /// The cable's own rating inputs; each overrides the project's.
-    #[serde(default, skip_serializing_if = "crate::objects::wire::CircuitInputs::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::objects::wire::CableInputs::is_empty")]
     #[merge(label = "rating inputs")]
-    pub rating: crate::objects::wire::CircuitInputs,
+    pub rating: crate::objects::wire::CableInputs,
     /// The design current typed for the cable (`load`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load: Option<crate::geometry::units::Amps>,
@@ -241,21 +239,15 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
     pub length: Option<crate::objects::loose_part::Qty>,
+    /// Its values of a cable's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
+    pub user: crate::objects::user::UserValues,
     /// What each end is planned to be: its gland and the location and function it is at; left out while none is set.
     /// (Boxed: it keeps every op small.)
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
     #[merge(show = cable_ends_shown)]
     pub ends: Box<CableEnds>,
-    /// Its type as the person wrote it (`YSLY-JZ 7G1.5`), one line: shown on the cable list and beside its slash,
-    /// never read for meaning.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub type_text: Option<CableTypeText>,
-    /// The cores and cross-section [`Cable::type_text`]'s notation names (`7G1.5`), read once by the command
-    /// that wrote the text; `None` when it names none. The last source of its offer: after its own
-    /// [`Cable::offer`] and its cable type's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(label = "cores from the type")]
-    pub type_cores: Option<crate::objects::styles::cable::CoreOffer>,
     /// How it is drawn ([`CableForm`]); `None` follows the project's `wiring.cable_form`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "drawn as")]
@@ -309,11 +301,6 @@ impl EndGland {
     }
 }
 
-/// Most characters of a cable's type as written.
-pub const MAX_TYPE_TEXT: usize = 64;
-/// A cable's type as written, one line.
-pub type CableTypeText = crate::naming::text::Text<MAX_TYPE_TEXT>;
-
 /// What one end of a cable is planned to be.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -323,6 +310,9 @@ pub struct EndPlan {
     /// The cable's shield is connected inside, past the gland: a gland for a cable without a shield is then right.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shield_inside: bool,
+    /// Which of the cable's shields are earthed at this end; `None` while nobody said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield_earthed: Option<crate::objects::styles::cable::Shield>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<crate::naming::id::LocationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -387,7 +377,17 @@ fn end_key(key: &str) -> Option<(&str, &str)> {
     }
     let rest = key.strip_prefix("end.")?;
     let (side, field) = rest.split_once('.')?;
-    matches!(field, "location" | "function" | "shield_inside").then_some((side, field))
+    matches!(field, "location" | "function" | "shield_inside" | "shield_earthed").then_some((side, field))
+}
+
+thread_local! {
+    static SEARCHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many cores this thread has looked at to find one ([`Cable::place_of`]): what a test counts to see that an edit of
+/// many cores does not search the cable once for each.
+pub fn cores_searched() -> u64 {
+    SEARCHED.with(std::cell::Cell::get)
 }
 
 impl Cable {
@@ -404,7 +404,16 @@ impl Cable {
 
     /// Core `id`.
     pub fn core(&self, id: CoreId) -> Option<&Core> {
-        self.cores.iter().find(|m| m.id == id)
+        self.cores.get(self.place_of(|m| m.id == id)?)
+    }
+
+    /// The place of the first core that is `wanted`, looking at one after another. For one core: an edit of many keeps a
+    /// map, or asks the document's index ([`Document::cable_point`]).
+    pub fn place_of(&self, wanted: impl Fn(&Core) -> bool) -> Option<usize> {
+        let place = self.cores.iter().position(wanted);
+        let looked_at = place.map_or(self.cores.len(), |i| i + 1);
+        SEARCHED.with(|n| n.set(n.get() + looked_at as u64));
+        place
     }
 
     /// Its tag as text.
@@ -440,16 +449,15 @@ impl Cable {
     /// The text `setprop`'s key `key` names on this cable: its tag, its description, else the
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
-        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
             // Its part's fields, by the words the lists use.
-            MAKER_KEY => self.part.as_ref().and_then(|p| p.maker()),
-            PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
+            MANUFACTURER_KEY => self.part.as_ref().and_then(|p| p.manufacturer()),
+            MANUFACTURER_PART_NO_KEY => self.part.as_ref().and_then(|p| p.manufacturer_part_no()),
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
-            ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
-            TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
+            SUPPLIER_PART_NO_KEY => self.part.as_ref().and_then(|p| p.supplier_part_no()),
             // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
             _ => self.properties.get(key).map(String::as_str),
@@ -463,6 +471,7 @@ impl Cable {
             Some((s, "function")) => self.ends.end(s).and_then(|e| e.function).map(|id| id.hex()),
             Some((s, "gland")) => self.ends.end(s).and_then(|e| e.gland.text()),
             Some((s, "shield_inside")) => self.ends.end(s).filter(|e| e.shield_inside).map(|_| crate::naming::words::flag_word(true).to_string()),
+            Some((s, "shield_earthed")) => self.ends.end(s).and_then(|e| e.shield_earthed).map(|x| crate::Word::word(x).to_string()),
             _ => self.get(key).map(str::to_string),
         }
     }
@@ -484,9 +493,6 @@ impl Cable {
             crate::objects::devices::DESCRIPTION_KEY => {
                 self.description = trimmed.map(crate::objects::devices::Description::new).transpose()?;
             }
-            TYPE_KEY => {
-                self.type_text = trimmed.map(CableTypeText::new).transpose()?;
-            }
             k if end_key(k).is_some() => {
                 let Some((side, field)) = end_key(k) else { return Ok(()) };
                 let id = |t: &str| u128::from_str_radix(t, 16).ok();
@@ -494,6 +500,7 @@ impl Cable {
                 match field {
                     "gland" => e.gland = trimmed.and_then(EndGland::parse).unwrap_or_default(),
                     "shield_inside" => e.shield_inside = trimmed.and_then(crate::naming::words::flag).unwrap_or(false),
+                    "shield_earthed" => e.shield_earthed = trimmed.and_then(crate::Word::parse),
                     "location" => e.location = trimmed.and_then(id).map(crate::naming::id::LocationId),
                     _ => e.function = trimmed.and_then(id).map(crate::naming::id::FunctionId),
                 }
@@ -534,6 +541,9 @@ pub fn join_cables(doc: &Document, from: CableId, into: CableId) -> std::result:
             None => joined.add_core(mem.clone()),
         };
         now.insert(mem.id, id);
+    }
+    for (n, v) in &a.user {
+        joined.user.entry(*n).or_insert_with(|| v.clone());
     }
     let mut empty = a.clone();
     empty.cores.clear();

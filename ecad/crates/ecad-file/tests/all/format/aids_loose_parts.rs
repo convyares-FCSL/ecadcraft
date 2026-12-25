@@ -32,8 +32,8 @@ fn aids_come_back_from_the_snapshot_and_the_log() {
 #[test]
 fn loose_parts_come_back_from_the_snapshot_and_the_log() {
     use ecad_model::objects::devices::PartText;
-    use ecad_model::objects::loose_part::LooseDescription as Description;
     use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+    use ecad_model::objects::parts::PartDescription as Description;
     let dir = TempDir::new("072f-loose");
     let mut f = fixture();
     let (a, b, gone): (LoosePartId, LoosePartId, LoosePartId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
@@ -42,11 +42,10 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
         function: Some(FunctionId(0xf1)),
         ..LoosePart::new(Description::new("DIN rail").unwrap(), Qty(1500))
     };
-    rail.part.made_by = Some(ecad_model::objects::parts::PartRef {
-        company: Some(PartText::new("Phoenix").unwrap()),
-        part_number: Some(PartText::new("NS 35/7,5").unwrap()),
-    });
-    rail.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some(PartText::new("0801733").unwrap()) });
+    rail.part.manufacturer = Some(PartText::new("Phoenix").unwrap());
+    rail.part.manufacturer_part_no = Some(PartText::new("NS 35/7,5").unwrap());
+    rail.part.supplier = None;
+    rail.part.supplier_part_no = Some(PartText::new("0801733").unwrap());
     rail.part.unit = Some(ItemUnit::Metres);
     let ties = LoosePart::new(Description::new("Cable ties").unwrap(), Qty(100_000));
     let before = f.ledger.document().loose_parts().len();
@@ -62,7 +61,7 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
         )
         .unwrap();
     let mut longer = rail.clone();
-    longer.part.quantity = Some(Qty(2250));
+    longer.part.qty = Some(Qty(2250));
     f.ledger
         .commit(Author::User, "edit", vec![Op::ModifyLoosePart { id: a, before: rail, after: longer }, Op::DeleteLoosePart { id: gone, part: ties }])
         .unwrap();

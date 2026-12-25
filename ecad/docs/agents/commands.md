@@ -65,7 +65,7 @@ channel), `half` (a connector half or pin), `project_symbol` or `definition`. Ev
 or joins a device also answers what the placement proposed, under `function` and `location`: each
 with `set` (the devices that took the value) and `conflicts` (each with `device`, `tag`, `from`,
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
-`userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
+`renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
 ## Locations and functions
 
@@ -111,18 +111,18 @@ headers, so the keys and the cells always line up.
 
 - **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
   `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
-- **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `maker`, `part_number`, `size`, `colour`,
+- **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
   when no length is typed and the type has no allowance).
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
   known), `over`, `from_devices`, `to_devices`, `slashes` (each slash in book order: `representation`, `page`, `at`
   such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
-  `maker`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+  `manufacturer`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
-  (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
-  `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack` the sizes it is sold in, and `row`
+  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no` (when shown), then one
+  `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack_size` the sizes it is sold in, and `row`
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
   stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed

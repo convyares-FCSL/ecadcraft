@@ -47,11 +47,14 @@
 pub mod budget;
 pub mod circuit;
 pub mod commands;
+pub mod from_supply;
 mod graph;
 pub mod heat_command;
+mod incoming;
 pub mod kept;
 pub mod load;
 pub mod load_tree;
+pub(crate) mod motor_figures;
 pub mod power_checks;
 pub mod power_command;
 pub mod power_view;
@@ -66,15 +69,15 @@ pub(crate) mod wire_loads;
 mod worst_line;
 
 use circuit::{
-    BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code, sheet,
-    subjects, wire_is_rated,
+    BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code,
+    net_rates_wires, sheet, subjects, wire_is_rated,
 };
 use protection::{Device, device_of};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::styles::wire::{ConductorClass, Material};
 
-use ecad_model::objects::wire::CircuitInputs;
+use ecad_model::objects::wire::{CableInputs, WireInputs};
 use ecad_model::{CableId, DeviceId, Document, NetKey, ObjectRef, Op, StyleRef, WireId, Word};
 
 use crate::checks::{Fill, Sentence};
@@ -181,11 +184,6 @@ impl RatedSubject {
         }
     }
 
-    /// Its own rating inputs and load: a wire's or a cable's fields.
-    pub fn inputs(self, doc: &Document) -> (CircuitInputs, Option<f64>) {
-        self.circuit(doc).map_or_else(Default::default, |c| (*c.inputs(), c.load()))
-    }
-
     /// Its words in a row: the wire number (or `wire`), the cable tag.
     pub fn words(self, doc: &Document) -> String {
         self.fill(doc).as_text().unwrap_or_default().to_string()
@@ -211,6 +209,23 @@ impl RatedSubject {
     }
 }
 
+/// The rating inputs of a wire or of a cable.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Inputs {
+    Wire(WireInputs),
+    Cable(CableInputs),
+}
+
+impl Inputs {
+    /// The basis and the Iz typed by hand, which both have.
+    fn basis(&self) -> (Option<ecad_model::objects::wire::Basis>, Option<f64>) {
+        match self {
+            Inputs::Wire(w) => (w.basis, w.manual.map(|a| a.0)),
+            Inputs::Cable(c) => (c.basis, c.manual.map(|a| a.0)),
+        }
+    }
+}
+
 /// What the rating check reads from a panel wire or a field cable: its typed
 /// rating inputs and load, and the few words still kept as properties.
 ///
@@ -219,30 +234,24 @@ impl RatedSubject {
 /// a wire and a cable are rated by the same code.
 pub trait Circuit {
     /// Its own rating inputs; each overrides the project's.
-    fn inputs(&self) -> &CircuitInputs;
+    fn inputs(&self) -> Inputs;
     /// Its typed design current Ib, in A.
     fn load(&self) -> Option<f64>;
     /// Its length in metres.
     fn length(&self) -> Option<f64>;
-    /// The cross-section its type's notation names, in mm² (a cable's [`ecad_model::Cable::type_cores`]), used for a
-    /// size when it has no cable type; a wire's size is its own.
-    fn notation_size(&self) -> Option<f64>;
     /// The device it names as its protection, over the trace's.
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy>;
 }
 
 impl Circuit for ecad_model::objects::wire::Wire {
-    fn inputs(&self) -> &CircuitInputs {
-        &self.rating
+    fn inputs(&self) -> Inputs {
+        Inputs::Wire(self.rating)
     }
     fn load(&self) -> Option<f64> {
         self.load.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
-    }
-    fn notation_size(&self) -> Option<f64> {
-        None
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
@@ -250,17 +259,14 @@ impl Circuit for ecad_model::objects::wire::Wire {
 }
 
 impl Circuit for ecad_model::Cable {
-    fn inputs(&self) -> &CircuitInputs {
-        &self.rating
+    fn inputs(&self) -> Inputs {
+        Inputs::Cable(self.rating)
     }
     fn load(&self) -> Option<f64> {
         self.load.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
-    }
-    fn notation_size(&self) -> Option<f64> {
-        self.type_cores.as_ref().and_then(ecad_model::objects::styles::cable::CoreOffer::size).and_then(ecad_model::objects::wire::WireSize::mm2)
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
@@ -326,6 +332,11 @@ pub enum Issue {
     Assumed,
     /// A cable with no load and no device.
     NoCurrent,
+    /// A cable made for less than the voltage it is on.
+    VoltageLow {
+        rated: ecad_model::objects::styles::cable::CableVoltage,
+        over: supply::Fed,
+    },
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
     SupplyMixed(Vec<(String, ecad_model::connectivity::supply::Supply)>),
     /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral

@@ -58,6 +58,12 @@ impl Ledger {
         &self.doc
     }
 
+    /// The current document for work off the thread: this state of it, whatever is changed after. Nothing is copied
+    /// here; the first edit while it is still held copies the document.
+    pub fn shared(&self) -> Arc<Document> {
+        self.doc.clone()
+    }
+
     /// The transactions held in memory, oldest first: the whole log when [`Ledger::base`] is 0,
     /// otherwise only those after the base (`log()[i].seq == base() + i + 1`).
     pub fn log(&self) -> &[Transaction] {

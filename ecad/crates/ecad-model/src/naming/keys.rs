@@ -212,15 +212,13 @@ impl Family {
 /// A device's description.
 pub const DESCRIPTION: PropKey = PropKey(crate::objects::devices::DESCRIPTION_KEY);
 /// A device's part number.
-pub const PART_NUMBER: PropKey = PropKey(crate::objects::devices::PART_NUMBER_KEY);
-/// A device's maker.
-pub const MAKER: PropKey = PropKey(crate::objects::devices::MAKER_KEY);
-/// A device's article number.
-pub(crate) const ARTICLE_NUMBER: PropKey = PropKey(crate::objects::devices::ARTICLE_KEY);
+pub const MANUFACTURER_PART_NO: PropKey = PropKey(crate::objects::devices::MANUFACTURER_PART_NO_KEY);
+/// A device's manufacturer.
+pub const MANUFACTURER: PropKey = PropKey(crate::objects::devices::MANUFACTURER_KEY);
+/// A device's supplier part number.
+pub(crate) const SUPPLIER_PART_NO: PropKey = PropKey(crate::objects::devices::SUPPLIER_PART_NO_KEY);
 /// A device's supplier.
 pub(crate) const SUPPLIER: PropKey = PropKey(crate::objects::devices::SUPPLIER_KEY);
-/// A device's type text.
-pub(crate) const TYPE_TEXT: PropKey = PropKey(crate::objects::devices::TYPE_KEY);
 /// A device's or cable's tag.
 pub const TAG: PropKey = PropKey(crate::naming::tag::TAG_KEY);
 /// Whether the project gives provisional tags (yes/no).
@@ -273,7 +271,8 @@ pub const RESERVED: &[PropKey] = &[
     PropKey("plc.rack"),
     PropKey("plc.slot"),
     PropKey("plc.channels"),
-    PropKey("plc.addr.start"),
+    PropKey("plc.addr.start.input"),
+    PropKey("plc.addr.start.output"),
     PropKey("plc.addr.size"),
     PropKey("plc.kind"),
 ];
@@ -320,12 +319,12 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("gland.to")),
     (Holder::Cable, PropKey("end.from.shield_inside")),
     (Holder::Cable, PropKey("end.to.shield_inside")),
+    (Holder::Cable, PropKey("end.from.shield_earthed")),
+    (Holder::Cable, PropKey("end.to.shield_earthed")),
     (Holder::Cable, PropKey("end.from.location")),
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),
     (Holder::Cable, PropKey("end.to.function")),
-    // A cable's type as written is `Cable.type_text` (its notation's cores `Cable.type_cores`).
-    (Holder::Cable, PropKey(crate::document::doc::cable::TYPE_KEY)),
     // A terminal strip's offer is `TerminalStrip.offer`.
     (Holder::Device, PropKey("terminal_blocks")),
 ];
@@ -358,10 +357,10 @@ pub const RESERVED_PREFIXES: &[(Holder, &str)] = &[
     (Holder::Device, "marker."),
     (Holder::Device, "strip_label."),
     (Holder::Device, "jumper."),
-    (Holder::Device, "part_number.terminal_block"),
-    (Holder::Device, "maker.terminal_block"),
+    (Holder::Device, "manufacturer_part_no.terminal_block"),
+    (Holder::Device, "manufacturer.terminal_block"),
     (Holder::Device, "description.terminal_block"),
-    (Holder::Device, "article_number.terminal_block"),
+    (Holder::Device, "supplier_part_no.terminal_block"),
     (Holder::Project, "strip_"),
 ];
 
@@ -400,7 +399,7 @@ pub const RATING: PropKey = PropKey(crate::objects::devices::RATING_KEY);
 /// them in their bags (a cable's `tag`): a device's bag holding one is a read error,
 /// and `SetProperty` refuses them on a device.
 pub const DEVICE_FIELDS: &[PropKey] =
-    &[TAG, DESCRIPTION, PART_NUMBER, MAKER, ARTICLE_NUMBER, SUPPLIER, TYPE_TEXT, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
+    &[TAG, DESCRIPTION, MANUFACTURER_PART_NO, MANUFACTURER, SUPPLIER_PART_NO, SUPPLIER, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
 
 /// The area `key` belongs to.
 ///

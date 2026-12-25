@@ -92,7 +92,7 @@ fn state_ink(s: RowState) -> ecad_model::palette::Color {
     }
 }
 
-/// Where row `r`'s channel is: `-A01 / 2 / 5` for a node, a slot and a channel.
+/// Where row `r`'s channel is: `-N01 / 2 / 5` for a node, a slot and a channel.
 fn place_words(r: &ListRow) -> String {
     let Some(p) = &r.place else { return "\u{2013}".into() };
     let number = |n: Option<u32>| n.map_or_else(|| "\u{2013}".to_string(), |n| n.to_string());
@@ -185,9 +185,9 @@ impl ImportDialog {
         let mut changed = false;
         ui.spacing_mut().item_spacing.y = space::XS;
         prim::property_row(ui, tr!("lists.import.one_row_is"), |ui| {
-            const KINDS: [ListKind; 2] = [ListKind::Devices, ListKind::Io];
+            const KINDS: [ListKind; 4] = [ListKind::Devices, ListKind::Io, ListKind::Cables, ListKind::Wires];
             let mut k = KINDS.iter().position(|x| *x == self.kind).unwrap_or(0);
-            let words = [tr!("lists.import.a_device"), tr!("lists.import.a_channel")];
+            let words = [tr!("lists.import.a_device"), tr!("lists.import.a_channel"), tr!("lists.import.a_cable"), tr!("lists.import.a_wire")];
             let r = Segmented::new(&mut k, &words).name("ecad.importlist.kind").show(ui);
             if r.clicked.is_some()
                 && let Some(kind) = KINDS.get(k).filter(|x| **x != self.kind)
@@ -210,6 +210,8 @@ impl ImportDialog {
             let hint = match self.kind {
                 ListKind::Devices => tr!("lists.import.hint_devices"),
                 ListKind::Io => tr!("lists.import.hint_io"),
+                ListKind::Cables => tr!("lists.import.hint_cables"),
+                ListKind::Wires => tr!("lists.import.hint_wires"),
             };
             prim::note(ui, hint, Tone::Neutral);
         }
@@ -316,11 +318,13 @@ impl ImportDialog {
             ecad_widgets::paging::list(ui, egui::Id::unique("ecad.importlist.rows"), rows.len(), size::ROW_TABLE, None, |ui, i| {
                 if let Some(r) = rows.get(i) {
                     ui.horizontal(|ui| {
-                        let mut on = !self.leave_out.contains(&r.row);
+                        // A row that could not be read does not go in, ticked or not.
+                        let read = r.state != RowState::Unread;
+                        let mut on = read && !self.leave_out.contains(&r.row);
                         let tick = ui
                             .allocate_ui_with_layout(egui::vec2(TICK_W, size::ROW_TABLE), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_width(TICK_W);
-                                Checkbox::new(&mut on, &r.row.to_string()).show(ui)
+                                ui.add_enabled_ui(read, |ui| Checkbox::new(&mut on, &r.row.to_string()).show(ui)).inner
                             })
                             .inner;
                         prim::author_id(&tick, &format!("ecad.importlist.row.{}", r.row));
@@ -386,6 +390,8 @@ impl crate::shell::app::App {
                     self.show_project_tab(match kind {
                         ListKind::Devices => crate::shell::ListsView::Devices,
                         ListKind::Io => crate::shell::ListsView::Plc,
+                        ListKind::Cables => crate::shell::ListsView::Cables,
+                        ListKind::Wires => crate::shell::ListsView::Wires,
                     });
                 }
                 Err(e) => {

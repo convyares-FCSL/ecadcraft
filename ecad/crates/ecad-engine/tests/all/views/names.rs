@@ -70,7 +70,8 @@ fn a_row_names_things_as_they_are_called_now() {
     let core = n.run("wire", json!({"points": [[50, 0], [150, 0]]}))["wire"].clone();
     let cable = n.run("cableslash", json!({"from": [100, -5], "to": [100, 5], "tag": "-W01"}))["cable"].clone();
     n.run("setstyle", json!({"catalogue": "wire", "id": "l2", "fields": {"rated_current": "10", "rated_at": "30", "max_temperature": "70"}}));
-    let style = n.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Blue wire", "fields": {"part_number": "WIRE-1"}}))["id"].clone();
+    let style =
+        n.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Blue wire", "fields": {"manufacturer_part_no": "WIRE-1"}}))["id"].clone();
     n.run("category", json!({"wire": core, "value": "Blue wire"}));
     // A core on a line landed at one end.
     n.run("place", json!({"symbol": "terminal_block", "at": [450, 0], "tag": "-X05"}));
@@ -91,10 +92,16 @@ fn a_row_names_things_as_they_are_called_now() {
     n.run("subpart", json!({"device": sub, "of": k, "name": "S12"}));
     n.run("wire", json!({"points": [[400, 95], [400, 60]]}));
     n.run("cableslash", json!({"from": [395, 75], "to": [405, 75], "tag": "-W03"}));
+    // And a part inside that sub-part.
+    let inner = n.place("mcb1", [600.0, 100.0], "-Q08");
+    n.run("subpart", json!({"device": inner, "of": sub, "name": "T1"}));
+    n.run("wire", json!({"points": [[600, 95], [600, 60]]}));
+    n.run("cableslash", json!({"from": [595, 75], "to": [605, 75], "tag": "-W04"}));
     assert_eq!(n.odd(), Vec::<String>::new());
     let says = n.h.cfg(|p| p.checks().rows().map(|c| c.said.english()).collect::<Vec<_>>());
     assert!(says.iter().any(|s| s == "-W02 core 1 is landed at -X05:1 only."), "{says:#?}");
     assert!(says.iter().any(|s| s == "-W03 core 1 is landed at -K01 S12:2 only."), "{says:#?}");
+    assert!(says.iter().any(|s| s == "-W04 core 1 is landed at -K01 S12 T1:2 only."), "{says:#?}");
 
     for (aspect, code, to) in
         [("location", "+A2", "+Z2"), ("location", "+A1", "+Z1"), ("location", "+Z1+B1", "+Q"), ("function", "=F2", "=G2"), ("function", "=F1", "=G1")]

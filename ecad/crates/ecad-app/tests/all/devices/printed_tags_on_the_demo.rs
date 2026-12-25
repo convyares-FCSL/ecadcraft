@@ -26,18 +26,17 @@ fn found(id: &str, name: &str, r: &Result<Value, String>) {
 #[test]
 fn a_slot_card_and_a_sub_part_are_found_by_their_printed_tags() {
     let (_tmp, mut h, _) = demo("printed-tags");
-    // A station -N01 with a card in a slot, the project naming cards by their slot.
+    // A station -N01 with a card in a slot, named by its slot.
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
     let rack = r["device"].as_str().unwrap().to_string();
     let r = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]})).unwrap();
     let card = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
     run(&mut h, "setprop", json!({"device": rack, "key": "tag", "value": "-N01"})).unwrap();
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "slot"})).unwrap();
     let racks = run(&mut h, "plcracks", json!({})).unwrap();
     let printed = racks.to_string();
     let name = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), card).unwrap();
-    assert!(name.starts_with("-N01 ") && printed.contains(&name), "plcracks lists the card as {name}: {printed}");
+    assert!(name.starts_with("-N01") && printed.contains(&name), "plcracks lists the card as {name}: {printed}");
     let bare = name.trim_start_matches('-').to_string();
 
     // The panel: the bench's row, by the name as plcracks prints it and as typed bare.
@@ -195,16 +194,19 @@ fn a_connector_half_named_by_its_tag_is_that_half_alone() {
         "the plug follows the connector again"
     );
 
-    run(&mut h, "setprop", json!({"device": plug, "key": "maker", "value": "Example Ltd"})).unwrap();
+    run(&mut h, "setprop", json!({"device": plug, "key": "manufacturer", "value": "Example Ltd"})).unwrap();
     run(&mut h, "setprop", json!({"devices": [plug], "key": "description", "value": "Field plug"})).unwrap();
-    run(&mut h, "partset", json!({"device": plug, "made_by": {"part_number": "EX-2P"}})).unwrap();
-    for (field, value) in [("maker", "Example Ltd"), ("description", "Field plug"), ("part_number", "EX-2P")] {
+    run(&mut h, "partset", json!({"device": plug, "manufacturer_part_no": "EX-2P"})).unwrap();
+    run(&mut h, "setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})).unwrap();
+    for (field, value) in
+        [("manufacturer", "Example Ltd"), ("description", "Field plug"), ("manufacturer_part_no", "EX-2P"), ("supplier", "Example Supplies")]
+    {
         assert_eq!(part(&mut h, Side::Plug, field), Some(value.into()), "{field}");
         assert_eq!(part(&mut h, Side::Socket, field), None, "{field}");
     }
     assert!(doc(&mut h).devices()[&c].main.is_none() && doc(&mut h).devices()[&c].description.is_none(), "the connector has no part of its own");
 
-    run(&mut h, "partline", json!({"device": plug, "add": {"part_number": "HOOD-1"}})).unwrap();
+    run(&mut h, "partline", json!({"device": plug, "add": {"manufacturer_part_no": "HOOD-1"}})).unwrap();
     let line = doc(&mut h).devices()[&c].accessories[0].clone();
     assert_eq!(line.half, Some(ecad_model::objects::parts::Half::Plug), "the part line is the plug's");
 
@@ -217,10 +219,9 @@ fn a_connector_half_named_by_its_tag_is_that_half_alone() {
     // What a half does not have is refused, and so is a half other than the one named; nothing changes.
     let before = doc(&mut h).devices().clone();
     for (id, p) in [
-        ("partset", json!({"device": plug, "bought_from": {"company": "Example Supplies"}})),
-        ("setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})),
+        ("partset", json!({"device": plug, "qty": "2", "unit": "m"})),
         ("setlocation", json!({"device": plug, "type": "socket", "value": "+CP1"})),
-        ("setprop", json!({"device": plug, "key": "half.s.maker", "value": "Example Ltd"})),
+        ("setprop", json!({"device": plug, "key": "half.s.manufacturer", "value": "Example Ltd"})),
     ] {
         let e = run(&mut h, id, p.clone()).unwrap_err();
         assert!(e.contains(&tag), "{id} {p}: {e}");

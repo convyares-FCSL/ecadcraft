@@ -22,7 +22,7 @@ fn a_heater_drawn_with_its_sensor_apart_is_one_device_with_one_bom_line() {
     let e = place(&mut h, json!({"symbol": "heater", "at": [100, 200]}));
     let c: DeviceId = id(&e, "device");
     let main: RepresentationId = id(&e, "representation");
-    h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": "HT-1"}})).unwrap();
+    h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": "HT-1"})).unwrap();
     let s = place(&mut h, json!({"symbol": "tc", "at": [300, 200], "device": c.hex()}));
     assert_eq!((s["additional"].as_bool(), s["joined"].as_bool()), (Some(true), Some(true)));
     let extra: RepresentationId = id(&s, "representation");

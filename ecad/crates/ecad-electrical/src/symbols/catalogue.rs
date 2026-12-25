@@ -22,6 +22,10 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
     Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles, either_way: false }
 }
 
+/// One normally-open power pole.
+const POWER1: &[(PoleKind, bool)] = &[(PoleKind::No, true)];
+/// Two normally-open power poles.
+const POWER2: &[(PoleKind, bool)] = &[(PoleKind::No, true); 2];
 /// Three normally-open power poles: a contactor's main contacts.
 const POWER3: &[(PoleKind, bool)] = &[(PoleKind::No, true); 3];
 /// Four normally-open power poles.
@@ -154,6 +158,8 @@ pub const STARTERS: &[Starter] = &[
     st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
         .of(SymbolFamily::Contacts),
     st(K::Swco, "Switch, change-over", &["change-over", "switch", "toggle"], Kind::ChangeOver, cp(2)).of(SymbolFamily::Contacts),
+    st(K::Power1, "Power contact, 1-pole", &["main contacts", "contactor", "1-pole"], PART, cp(19)).with_poles(POWER1).of(SymbolFamily::Contacts),
+    st(K::Power2, "Power contacts, 2-pole", &["main contacts", "contactor", "2-pole"], PART, cp(20)).with_poles(POWER2).of(SymbolFamily::Contacts),
     st(K::Power4, "Power contacts, 4-pole", &["main contacts", "contactor", "4-pole"], PART, cp(3)).with_poles(POWER4).of(SymbolFamily::Contacts),
     st(K::Rcbo2, "RCBO, 1P+N", &["rcbo", "residual current", "breaker", "protection"], HEAD, cp(4)).of(SymbolFamily::Protection),
     st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(SymbolFamily::Protection),
@@ -188,6 +194,16 @@ pub const STARTERS: &[Starter] = &[
     st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolFamily::Actuators).either_way(),
     st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolFamily::Actuators).either_way(),
     st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(SymbolFamily::Sensors),
+    st(K::Pressureno, "Pressure switch, NO", &["pressure", "pressostat", "sensor"], Kind::Contact { make: true }, sa(12)).of(SymbolFamily::Sensors),
+    st(K::Pressurenc, "Pressure switch, NC", &["pressure", "pressostat", "sensor"], Kind::Contact { make: false }, sa(13)).of(SymbolFamily::Sensors),
+    st(K::Flowno, "Flow switch, NO", &["flow", "sensor"], Kind::Contact { make: true }, sa(14)).of(SymbolFamily::Sensors),
+    st(K::Flownc, "Flow switch, NC", &["flow", "sensor"], Kind::Contact { make: false }, sa(15)).of(SymbolFamily::Sensors),
+    st(K::Photo3, "Photoelectric sensor, 3-wire PNP", &["photoelectric", "light", "optical", "sensor"], HEAD, sa(16)).of(SymbolFamily::Sensors),
+    st(K::Pressuretx, "Pressure transmitter, 2-wire", &["pressure", "transducer", "4-20 mA", "sensor"], HEAD, sa(17)).of(SymbolFamily::Sensors),
+    st(K::Flowtx, "Flow transmitter, 2-wire", &["flow", "meter", "4-20 mA", "sensor"], HEAD, sa(18)).of(SymbolFamily::Sensors),
+    st(K::Leveltx, "Level transmitter, 2-wire", &["level", "4-20 mA", "sensor"], HEAD, sa(19)).of(SymbolFamily::Sensors),
+    st(K::Gastx, "Gas detector, 3-wire", &["gas", "leak", "hydrogen", "sensor"], HEAD, sa(20)).of(SymbolFamily::Sensors),
+    st(K::Rtd3, "Resistance thermometer, 3-wire", &["rtd", "pt100", "temperature", "sensor"], HEAD, sa(21)).of(SymbolFamily::Sensors),
     st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(SymbolFamily::Actuators),
     // ---- Connector bodies; halves only, mating is M1 1.11.
     // The mating halves are connector halves, version 2.
@@ -374,6 +390,9 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
             return Some(k);
         }
         return Some(Kind::Fixed { exclusive: join_of(d) != Join::Part });
+    }
+    if crate::cables::cable_marks::is_wide_screen(d) {
+        return Some(Kind::CableMark);
     }
     let s = of_definition(d)?;
     Some(match s.kind {

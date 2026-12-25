@@ -15,8 +15,8 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId, slash: Option<Repre
         HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
         HoverLine::quiet(format!("id {}", k.hex())),
     ];
-    if let Some(v) = cable.and_then(|x| x.type_text.as_ref()) {
-        lines.push(format!("{}: {}", ecad_model::objects::fields::FieldId::CableType.label(), super::words::shorten(v.as_str(), 64)).into());
+    if let Some(v) = crate::cables::kind_words(doc, k) {
+        lines.push(format!("{}: {}", ecad_model::objects::fields::FieldId::CableType.label(), super::words::shorten(&v, 64)).into());
     }
     let references: Vec<String> = doc
         .representations()

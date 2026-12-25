@@ -33,6 +33,7 @@ fn device(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
 /// example, shows it, and clears again; one of another type is refused with the field's label.
 #[test]
 fn every_rating_field_is_a_row_set_through_its_type() {
+    use ecad_model::objects::devices::{FieldSource, fields::FieldType};
     let mut h = H::new(0x00d4_0401);
     let mut seen = BTreeSet::new();
     for (n, symbol) in [
@@ -81,8 +82,17 @@ fn every_rating_field_is_a_row_set_through_its_type() {
                 h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap_or_else(|e| panic!("{symbol} {key} {value}: {e}"));
                 assert_eq!(h.doc().devices()[&c].device_type, before, "{symbol} {key} {value}");
             }
-            let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": "zz"})).unwrap_err();
-            assert!(e.starts_with(&format!("{} takes ", f.label)), "{symbol} {key}: {e}");
+            // What is in no list is a person's own, where the field takes one.
+            if !matches!(f.ty, FieldType::Sensing | FieldType::Signal) {
+                let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": "zz"})).unwrap_err();
+                assert!(e.starts_with(&format!("{} takes ", f.label)), "{symbol} {key}: {e}");
+            }
+            if f.source == FieldSource::Kind {
+                // What the device is is changed, never cleared.
+                h.run("setprop", json!({"device": c.hex(), "key": key, "value": ""})).unwrap_err();
+                h.run("u", json!({})).unwrap();
+                continue;
+            }
             h.run("setprop", json!({"device": c.hex(), "key": key, "value": ""})).unwrap();
             assert_eq!((f.get)(&h.doc().devices()[&c].device_type), None, "{symbol} {key} clears");
         }

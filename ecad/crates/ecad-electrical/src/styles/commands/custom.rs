@@ -175,11 +175,11 @@ const CABLE_OWN: [(CableField, &str); 9] = [
     (CableField::Cores, cable::TYPE_CORES),
     (CableField::Shield, cable::TYPE_SHIELD),
     (CableField::Supplied, cable::TYPE_SUPPLIED),
-    (CableField::Maker, "maker"),
-    (CableField::PartNumber, "part_number"),
+    (CableField::Manufacturer, "manufacturer"),
+    (CableField::ManufacturerPartNo, "manufacturer_part_no"),
     (CableField::Supplier, "supplier"),
-    (CableField::ArticleNumber, "article_number"),
-    (CableField::Pack, "pack"),
+    (CableField::SupplierPartNo, "supplier_part_no"),
+    (CableField::PackSize, "pack_size"),
     (CableField::OnBom, "on_bom"),
 ];
 

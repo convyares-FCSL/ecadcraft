@@ -44,6 +44,8 @@ pub enum ShellRun {
     Checks,
     /// Fit the page.
     Fit,
+    /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
+    Show(ecad_engine::pointer::shown::What),
     /// Open or close the companion half beside the page (Reports in Draw).
     Split,
     /// A page after the one shown.
@@ -307,10 +309,20 @@ pub enum TerminalsRun {
     Insert,
     MoveUp,
     MoveDown,
+    /// The picked terminals' wires change clamps, top to bottom.
+    Swap,
+    /// The picked level becomes a terminal of its own, and a fuse terminal a device.
+    Promote,
+    /// The picked terminal becomes a level of the one before it.
+    Demote,
     /// Join the picked terminals with a jumper bar.
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
     RemoveJumperBar,
+    /// Paste terminals, a row each, from the clipboard.
+    Paste,
+    /// Place the end stops, end plates and partitions the picked strips' rule asks for.
+    PlaceByRule,
     /// Open the accessory menu for the picked terminal and its strip.
     Accessory,
 }
@@ -420,13 +432,10 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 }
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
-pub const WHY_POTENTIAL: &str = "Draw a potential: set it from a wire's wheel instead.";
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
-pub const WHY_NOT_USED: &str = "Marking a connection point not used comes later.";
 pub const WHY_DUPLICATE_PAGE: &str = "Duplicating a page comes later.";
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
-pub const WHY_SHOW: &str = "Showing this on the page comes later.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
 pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
@@ -481,7 +490,7 @@ const SCHEMATIC: &[Group] = &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
             b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
             b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
-            off("Potential", Icon::Line, WHY_POTENTIAL),
+            b("Potential", Icon::Line, None, Run::Action("wire.potentialline")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],
@@ -498,7 +507,12 @@ const SCHEMATIC: &[Group] = &[
         &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
     MODIFY,
-    g("Number", 1, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)), off("Not used", Icon::Close, WHY_NOT_USED)], &[]),
+    g(
+        "Number",
+        1,
+        &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)), b("Not used", Icon::Close, None, Run::Action("point.notused"))],
+        &[],
+    ),
 ];
 
 /// Draw ▸ Single-line: drawn like a schematic page until single-line comes.
@@ -662,7 +676,11 @@ const CHECK: &[Group] = &[
     g(
         "Show",
         2,
-        &[off("Potential", Icon::Line, WHY_SHOW), off("Open ends", Icon::Eye, WHY_SHOW), off("Representations", Icon::Connect, WHY_SHOW)],
+        &[
+            b("Potential", Icon::Line, None, Run::Shell(ShellRun::Show(ecad_engine::pointer::shown::What::Potential))),
+            b("Open ends", Icon::Eye, None, Run::Shell(ShellRun::Show(ecad_engine::pointer::shown::What::OpenEnds))),
+            b("Representations", Icon::Connect, None, Run::Shell(ShellRun::Show(ecad_engine::pointer::shown::What::Symbols))),
+        ],
         &[],
     ),
     g(
@@ -804,9 +822,6 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     }
 }
 
-/// Why Promote and Demote are greyed.
-const WHY_TERMINALS: &str = "Making a terminal a level of its neighbour, and back, comes later.";
-
 /// Terminals ▸ Strips: a new strip, the row picked (a strip or a terminal of it), its links and accessories, then the
 /// tables' own.
 const TERMINALS: &[Group] = &[
@@ -824,12 +839,14 @@ const TERMINALS: &[Group] = &[
         4,
         &[
             b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
+            b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste))),
             DUPLICATE_ROW,
             DELETE_ROW,
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
             b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
-            off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
-            off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
+            b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
+            b("Promote", Icon::ChevronsLeft, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
+            b("Demote", Icon::ChevronsRight, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
         ],
         &[],
     ),
@@ -840,6 +857,7 @@ const TERMINALS: &[Group] = &[
             b("Jumper bar", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::JumperBar))),
             b("Remove jumper bar", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
             b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
+            b("Place by rule", Icon::Checks, None, Run::Shell(ShellRun::Terminals(TerminalsRun::PlaceByRule))),
         ],
         &[],
     ),
@@ -873,7 +891,15 @@ const WIRES: &[Group] = &[
     ROWS,
     g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
     g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    g(
+        "Data",
+        2,
+        &[
+            b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))),
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
     REPORT_GROUP,
     GO_TO,
     EDITORS,
@@ -896,7 +922,15 @@ const CABLES: &[Group] = &[
     ),
     g("Detail", 3, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    g(
+        "Data",
+        1,
+        &[
+            b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))),
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
     REPORT_GROUP,
     GO_TO,
     EDITORS,
@@ -978,6 +1012,17 @@ const PLC: &[Group] = &[
             b("Add slot", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddSlot))),
             b("Make its page", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::MakePage))),
             b("Go to its page", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::GoPage))),
+        ],
+        &[],
+    ),
+    // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
+    g(
+        "Rows",
+        5,
+        &[
+            DUPLICATE_ROW,
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Row(RowRun::Delete))),
+            b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
         ],
         &[],
     ),

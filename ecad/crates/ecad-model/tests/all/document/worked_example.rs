@@ -78,6 +78,7 @@ fn worked_example_replays_and_undoes() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         })
@@ -98,6 +99,7 @@ fn worked_example_replays_and_undoes() {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         },
     }));

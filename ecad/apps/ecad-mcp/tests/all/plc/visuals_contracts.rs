@@ -50,8 +50,8 @@ fn plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
     assert!(ai_row["range"]["inputs"].is_string(), "{ai_row}");
     assert_eq!(ai_row["checks"], 0);
 
-    refused_with_writes_off("plcpage", json!({"card": "-A03"}));
-    refused_with_writes_off("plcchannels", json!({"card": "-A02", "from": [0, 0], "to": [10, 0]}));
+    refused_with_writes_off("plcpage", json!({"card": "-N01S02"}));
+    refused_with_writes_off("plcchannels", json!({"card": "-N01S01", "from": [0, 0], "to": [10, 0]}));
 }
 
 #[test]

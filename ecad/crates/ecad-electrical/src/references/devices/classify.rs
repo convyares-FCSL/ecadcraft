@@ -97,6 +97,21 @@ impl Device {
     }
 }
 
+/// Whether device `c`'s main symbol is a coil: a relay, contactor or timer worked by one.
+pub fn has_coil(doc: &Document, c: DeviceId) -> bool {
+    use ecad_model::objects::devices::Operator;
+    matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Switching(s)) if matches!(s.operator, Operator::Coil(_)))
+}
+
+/// Whether device `c` can have a contact table beside its main symbol: a switching device, or any other with contacts
+/// drawn or offered (a breaker's auxiliary contact, a power supply's DC OK).
+pub fn takes_contact_table(doc: &Document, dev: &Device) -> bool {
+    dev.head.is_some()
+        && (!dev.children.is_empty()
+            || matches!(doc.devices().get(&dev.component).map(|d| &d.device_type), Some(ecad_model::DeviceType::Switching(_)))
+            || super::parse::offer_of(doc, dev.component).is_some())
+}
+
 /// The anchor of a representation: a symbol's insertion point, else the
 /// middle of its connection points.
 pub fn anchor(doc: &Document, r: &Representation) -> Option<Pt> {

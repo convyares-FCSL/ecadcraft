@@ -36,6 +36,7 @@
 //! This module reads the document and plans ops; it commits nothing itself.
 
 pub mod commands;
+pub mod end_names;
 pub mod hover;
 pub mod incoming;
 pub mod joining;
@@ -46,6 +47,7 @@ pub mod labels;
 pub mod placing;
 pub mod router;
 pub mod routes;
+pub mod tee_marks;
 pub mod words;
 use self::{joining::*, label_rule::*, placing::*, routes::*};
 use crate::CmdError;
@@ -90,6 +92,9 @@ pub const LABEL_DERIVED: &str = "The wire label is derived; change the number wi
 
 /// Why a T's dot alone cannot be edited.
 pub const TEE_DERIVED: &str = "A T's dot is drawn from its lines; move or erase the line instead.";
+
+/// Why a potential's name at an open end alone cannot be edited.
+pub const END_NAME_DERIVED: &str = "The name at an open end is drawn from the potential; turn Name at open ends off in the Potentials table.";
 
 /// The radii (mm) of a T's dot: concentric circles, so it reads as filled at any lineweight
 /// setting (the old junction glyph's look).

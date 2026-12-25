@@ -27,7 +27,8 @@ the device:
   [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
   line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
 - **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
-- **Notes and attributes** (folded): the device's other values, such as its user fields;
+- **User fields**: the [fields of your own](#user-fields) that have a name (none has one: no section);
+- **Notes and attributes** (folded): the device's other values;
 - **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
   Symbol level's list;
 - **Symbols**: every symbol of the device and its place (`2-A-5`); click a row to go there. Under it, the
@@ -35,7 +36,8 @@ the device:
 - the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
 - and a **Row** button that opens the device's row in **Project ▸ Devices**.
 
-**Symbol** shows this one drawing of it:
+**Symbol** shows this one drawing of it. Its header names the symbol and its points: `coil A1–A2`, `contact 13–14`,
+or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
@@ -47,7 +49,8 @@ the device:
 - **Connections**: each connection point of this symbol, its wire and what else is on that wire;
 - **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
   transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md));
-- the **Contact table** under a coil (Below, Right, Hidden; [references.md](references.md));
+- the **Contact table** of a coil, or of another device with contacts drawn or offered (Below, Right, Hidden;
+  [references.md](references.md));
 - **Line and colour** (folded), from the symbol;
 - the checks about this symbol's connection points.
 
@@ -95,28 +98,39 @@ top left):
 
 ## User fields
 
-A project can define its own **user fields**: each has a name (unique, ignoring case) and a kind:
-text, a number with an optional unit, yes/no, or a choice from a fixed list. A device stores a value
-per field. A value is read as the field's kind, so `twelve` in a number field or a word that is not
-one of the choices is refused. An empty value clears it.
+Each type of object has five **user fields** for what your company or project needs to say that ECAD has no field for: a
+panel row, an asset number, who checked it. Devices, cables, enclosures, loose BOM items and pages have them.
 
-There is no panel for defining user fields yet; use the command line (or an agent):
+- **Names** are set in **Settings ▸ User fields**: five boxes for each type of object, for this project or, at
+  **Change at**, for the company's standard. The project's own name wins; a box left blank in the project takes the
+  company's, shown faint. Under each box is how many objects are filled in there.
+- A field shows once it has a name. It is then in the object's panel, under **User fields**: a device's, cable's,
+  enclosure's and loose item's own panel, and the Page level of Properties for a page.
+- A value is any one line of text. Leave it blank if there is nothing to say: ECAD never asks for it.
+- **Renaming a field** renames it everywhere and keeps every value. **Clearing its name** hides it and keeps the values:
+  name it again and they are back.
+- **In the lists**: Devices, Cables and Panels each have a column for every named field of their type, off until you tick
+  it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. The filter finds a value, ticked or not, and
+  **Copy as CSV** has the columns ticked. The BOM and the cable report have theirs under **Columns**
+  ([Reports](reports.md)); a [title block](pages.md) can show a page's.
+- Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so.
 
-- `userfield {"name":"Row","kind":"number","unit":"mm"}` adds a field;
-  `userfield {"name":"Side","kind":"choice","options":["Left","Right"]}` a choice field;
-  `userfield {"name":"Row","remove":true}` removes it and clears its values. The answer says in
-  `how` which: `added` (with the field's ID) or `removed` (with how many devices' values it
-  cleared).
-- `setprop {"device":"<id>","key":"user.Row","value":"12.5 mm"}` sets a device's value.
+Typed: `fieldrule {"field":"device.user_1","name":"Panel row"}` names a device's first field (`"level":"standard"` for the
+company's name, `""` for none), with `cable`, `enclosure`, `item` and `page` for the other types. `fieldrules
+{"object":"device"}` lists them, with how many objects have a value in each. A value is set by the field's number or its
+name: `setprop {"device":"<id>","key":"user.Panel row","value":"3"}` (or `"cable":"<id>"`), and `"user":{"1":"3"}` in
+`pageprops`, `enclosure` and `bomitem`.
 
 ## Device links
 
-Two devices can be **linked**: a mechanical interlock (a reversing pair) or an auxiliary block. A
-link belongs to the project, not to either device; deleting a device removes its links in the same
-step, and undo brings them back. Linking a device to itself, or the same link twice, is refused.
+Two devices that belong together can be **linked**: a breaker and the motor it protects, a drive and its brake resistor.
+Both show it in the Device panel under **Linked devices**, and a click on the other device goes to it. Type a tag in **Link
+to** to make a link; the cross on a row takes it off, on both devices. A link is a note for whoever reads the drawing: no
+check or report reads it. Deleting a device removes its links in the same step, and undo brings them back. Linking a device
+to itself, or the same link twice, is refused.
 
-Typed: `linkdevices {"kind":"mechanical_interlock","devices":["<id>","<id>"]}` (answers the link's
-ID), `unlinkdevices {"link":"<id>"}` removes it.
+Typed: `linkdevices {"devices":["-Q01","-M01"]}` (answers the link's ID); `kind` can also be `mechanical_interlock` (a
+reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it.
 
 ## Typed forms
 
@@ -133,14 +147,12 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 
-A device's tag, description, manufacturer part number, manufacturer, supplier part number and type text are fields of the
-device: a part number, manufacturer or type text is at most 64 characters, a description
+A device's tag, description, manufacturer part number, manufacturer and supplier part number are fields of the
+device: a part number or manufacturer is at most 64 characters, a description
 at most 256, and a part's own description (on the BOM, a strip part, a cable type or a loose item)
 at most 255.
 
 ## Limits
 
-- No panel yet for user fields or device links: they are commands.
 - **From catalogue** under Parts, and **Variant** and **Lock** under Placement are shown but do nothing yet.
 - A contact not drawn yet shows as "not used yet", with no button to place it.
-- Nothing reads a device link yet.

@@ -36,6 +36,7 @@ fn ledger() -> Ledger {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -48,6 +49,7 @@ fn ledger() -> Ledger {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -60,6 +62,7 @@ fn ledger() -> Ledger {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -69,6 +72,20 @@ fn ledger() -> Ledger {
     )
     .unwrap();
     l
+}
+
+#[test]
+fn a_shared_document_is_not_copied_until_an_edit_and_stays_as_it_was() {
+    let mut l = ledger();
+    let (held, was) = (l.shared(), json(l.document()));
+    assert!(std::ptr::eq(&raw const *held, l.document()), "handed over, not copied");
+    l.commit(Author::User, "edit", three_ops()).unwrap();
+    assert_eq!(json(&held), was, "what was handed over does not follow the edit");
+    assert_ne!(json(l.document()), was);
+    drop(held);
+    let before: *const Document = l.document();
+    l.undo(Author::User).unwrap();
+    assert!(std::ptr::eq(before, l.document()), "nobody holds it: an edit copies nothing");
 }
 
 /// A valid three-op transaction touching indexes.
@@ -171,6 +188,7 @@ fn a_failed_revert_on_a_damaged_file_opens_at_the_last_good_transaction() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -217,6 +235,35 @@ fn with_applied_shows_the_changed_document_and_reverts_it() {
     assert_eq!(d.with_applied(&three_ops(), |d| d.pages.len()).unwrap(), 2);
     assert_eq!(json(&d), doc);
     d.check_index().unwrap();
+}
+
+/// What is kept by net outlives an edit looked at and taken back, and one refused: the nets have the keys they had.
+#[test]
+fn an_edit_taken_back_leaves_every_net_its_key() {
+    use crate::connectivity::Node;
+    let mut l = ledger();
+    let nodes = || [4, 5, 10].map(|t| Node::ConnectionPoint(ConnectionPointId(t))).into_iter().chain([Node::Wire(WireId(6))]);
+    let keys = |l: &Ledger| nodes().map(|n| l.document().connectivity().net_of(&n)).collect::<Vec<_>>();
+    let was = keys(&l);
+    // The wire goes, and one from its end to the point apart comes: its net is cut and another joined.
+    let wire = l.document().wires()[&WireId(6)].clone();
+    let other = Wire::new(NetId(20), ConductorId(21), ConnectionPointId(4), ConnectionPointId(5));
+    let ops = vec![Op::DeleteWire { id: WireId(6), wire }, Op::CreateWire { id: WireId(22), wire: other }];
+    l.with_applied(&ops[1..], |d| d.wires().len()).unwrap();
+    assert_eq!(keys(&l), was, "joined and taken back");
+    let mut cores = l.document().cables()[&CableId(7)].clone();
+    cores.cores.clear();
+    let before = l.document().cables()[&CableId(7)].clone();
+    let free = Op::ModifyCable { id: CableId(7), before, after: cores };
+    let mut cut = vec![free];
+    cut.extend(ops);
+    l.with_applied(&cut, |d| d.wires().len()).unwrap();
+    assert_eq!(keys(&l), was, "cut, joined and taken back");
+    // Refused at its last op.
+    cut.push(Op::DeleteWire { id: WireId(99), wire: Wire::new(NetId(1), ConductorId(1), ConnectionPointId(4), ConnectionPointId(5)) });
+    l.commit(Author::User, "Refused", cut).unwrap_err();
+    assert_eq!(keys(&l), was, "refused");
+    l.document().check_index().unwrap();
 }
 
 #[test]
@@ -295,7 +342,7 @@ fn with_applied_runs_the_full_check_in_verify_mode() {
     // A terminal written straight into the map: the full check passes, the index check does
     // not, and the scoped check of `three_ops` never looks at it. Only verify mode notices.
     let mut l = ledger();
-    l.doc.connection_points.insert(
+    Arc::make_mut(&mut l.doc).connection_points.insert(
         ConnectionPointId(50),
         ConnectionPoint {
             owner: DeviceId(3).into(),
@@ -304,6 +351,7 @@ fn with_applied_runs_the_full_check_in_verify_mode() {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         },
     );
@@ -351,7 +399,7 @@ fn nets_found_wrong_are_built_again_and_said() {
     Op::DeleteWire { id: WireId(6), wire }.apply(&mut other).unwrap();
     Op::CreateWire { id: WireId(6), wire: moved }.apply(&mut other).unwrap();
     for (wrong, times) in [(other.conn, 1), (Default::default(), 2)] {
-        l.doc.conn = wrong;
+        Arc::make_mut(&mut l.doc).conn = wrong;
         assert!(l.document().check_index().is_err());
         l.renew_nets("a merge");
         l.document().check_index().unwrap();
@@ -365,7 +413,7 @@ fn nets_found_wrong_are_built_again_and_said() {
 fn only_a_step_that_can_change_a_net_has_the_nets_compared() {
     let mut l = ledger();
     let device = l.document().devices()[&DeviceId(3)].clone();
-    let described = Device { type_text: Some("text".parse().unwrap()), ..device.clone() };
+    let described = Device { description: Some("text".parse().unwrap()), ..device.clone() };
     l.commit(Author::User, "describe", vec![Op::ModifyDevice { id: DeviceId(3), before: device, after: described }]).unwrap();
     l.renew_nets("a merge");
     l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(77), layer: Layer { name: "L".parse().unwrap() } }]).unwrap();

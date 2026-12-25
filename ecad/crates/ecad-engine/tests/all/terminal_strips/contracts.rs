@@ -62,7 +62,7 @@ fn fixture(seed: u64) -> T {
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
-    h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": cable.hex(), "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     let wires = [wires[0], wires[1], wires[2], wires[3]];
     T { h, page, k1, wires, cable, m1 }
 }
@@ -169,9 +169,9 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let bridge: WireId = id(&b, "wire");
     let plan = strip_plan(&mut t.h);
     let rows = plan["strips"][0]["rows"].as_array().unwrap();
-    assert_eq!(rows[2]["bridge_group"], json!(1), "{plan}");
-    assert_eq!(rows[3]["bridge_group"], json!(1));
-    assert_eq!(rows[0]["bridge_group"], Value::Null);
+    assert_eq!(rows[2]["bridge"], json!(1), "{plan}");
+    assert_eq!(rows[3]["bridge"], json!(1));
+    assert_eq!(rows[0]["bridge"], Value::Null);
     let wl = t.h.run("wirelist", json!({})).unwrap();
     let row = wl["rows"].as_array().unwrap().iter().find(|r| r["wire"] == json!(bridge.hex())).unwrap().clone();
     assert_eq!(row["cable"], "Bridge -X01", "{row}");
@@ -203,7 +203,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(doc.cables()[&t.cable].cores.iter().find(|m| m.wire() == Some(w5)).unwrap().label_str(), Some("5"));
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     assert_eq!(cores["offer"], "7G1.5", "the type notation's size is part of the offer");
-    assert_eq!(cores["source"], "type");
+    assert_eq!(cores["source"], "cores");
     assert_eq!(cores["cores"].as_array().unwrap().len(), 7);
     assert_eq!(cores["cores"][6]["state"], "spare");
     // Three more: an eighth member gives too-many-cores; nothing is refused.
@@ -216,7 +216,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let checks = t.h.run("checks", json!({"kinds": ["too-many-cores"]})).unwrap();
     let rows = checks["checks"].as_array().unwrap();
     assert_eq!(rows.len(), 1, "{checks}");
-    assert_eq!(rows[0]["which"], "-W01: 8 cores used, cable offers 7 (YSLY-JZ 7G1.5)");
+    assert_eq!(rows[0]["which"], "-W01: 8 cores used, cable offers 7 (7G1.5)");
     same_as_built(&mut t.h);
     // The plan: clamp 1 to -K0x, clamp 2 the -W01 cores to -M01/-S01.
     let plan = strip_plan(&mut t.h);
@@ -290,8 +290,8 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     t.h.run("strip", json!({"strip": x1.hex(), "offer": "12 + 2pe"})).unwrap();
     assert_eq!(crate::common::strip_value(&t.h.doc(), x1, "offer").as_deref(), Some("12+2PE"));
     // Both types bought (a type with no part has no row); the PE type has a maker and no part number.
-    t.h.run("strippart", json!({"strip": x1.hex(), "item": "feed-through", "part_number": "UT 2.5"})).unwrap();
-    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "maker": "Acme"})).unwrap();
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "feed-through", "manufacturer_part_no": "UT 2.5"})).unwrap();
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "manufacturer": "Acme"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
     same_as_built(&mut t.h);
     let bom = t.h.run("bom", json!({})).unwrap();
@@ -301,7 +301,7 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     assert_eq!(x_rows[0]["qty"], 12);
     assert_eq!(x_rows[1]["qty"], 2);
     assert_eq!(x_rows[1]["description"], "PE terminal");
-    assert!(x_rows[1]["flags"].as_array().unwrap().contains(&json!("part_number")), "{bom}");
+    assert!(x_rows[1]["flags"].as_array().unwrap().contains(&json!("manufacturer_part_no")), "{bom}");
     let plan = strip_plan(&mut t.h);
     let s = &plan["strips"][0];
     assert_eq!(s["offered"], "12+2PE");
@@ -355,7 +355,7 @@ fn core_rows_of_the_checks_list() {
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let no_cores = |c: &&ecad_electrical::checks::Check| c.kind == Kind::RequiredBlank && c.which().ends_with("no Cores");
     assert!(!rows.iter().any(|c| no_cores(&c)), "-W01 has a type");
-    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "type", "value": null})).unwrap();
+    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let n: Vec<_> = rows.iter().filter(no_cores).collect();
     assert_eq!(n.len(), 1);
@@ -598,12 +598,12 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     assert_eq!(c["strips"][0]["rows"].as_array().unwrap().len(), 2);
     assert!(c.get("next").is_none(), "{c}");
     let row0 = &a["strips"][0]["rows"][0];
-    assert!(row0.get("bridge_group").is_none(), "{row0}");
+    assert!(row0.get("bridge").is_none(), "{row0}");
     assert!(row0["clamps"][0][0].get("cable").is_none(), "a wire in no cable has no cable key");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     let spare = cores["cores"].as_array().unwrap().iter().find(|c| c["state"] == "spare").unwrap().clone();
     assert!(spare.get("from").is_none() && spare.get("wire").is_none(), "{spare}");
-    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "type", "value": null})).unwrap();
+    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})).unwrap();
     let cl = t.h.run("cablelist", json!({})).unwrap();
     assert!(cl["rows"][0].get("spare").is_none(), "unknown offer: no spare key: {cl}");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
@@ -650,7 +650,7 @@ fn fixture_strips(seed: u64) -> TStrips {
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
-    h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": cable.hex(), "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     TStrips { h, page, k2, wires: [wires[0], wires[1], wires[2], wires[3]], cable }
 }
 
@@ -693,7 +693,7 @@ fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {
     (d.devices(), d.connection_points(), d.wires(), d.cables(), d.pages(), d.page_order(), d.representations(), d.items())
 }
 
-/// Every strip property (`connection_points`, `cores`, `part_number.terminal_block_pe`, `maker.terminal_block_pe`, page
+/// Every strip property (`connection_points`, `cores`, `manufacturer_part_no.terminal_block_pe`, `manufacturer.terminal_block_pe`, page
 /// `generated: terminals|cables` and `strip`), a bridge, a PE terminal and renumbered labels survive
 /// save, close and reopen at a Windows-style path; every read is the same; replay equals live.
 #[test]
@@ -704,8 +704,8 @@ fn save_reopen_and_replay_keep_every_new_property() {
     t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     t.h.run("strip", json!({"strip": x1.hex(), "offer": "12+2PE"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
-    t.h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Acme", "part_number": "FT-2.5"}})).unwrap();
-    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "part_number": "PE-2.5", "maker": "Acme PE"})).unwrap();
+    t.h.run("partset", json!({"device": x1.hex(), "manufacturer": "Acme", "manufacturer_part_no": "FT-2.5"})).unwrap();
+    t.h.run("strippart", json!({"strip": x1.hex(), "item": "PE", "manufacturer_part_no": "PE-2.5", "manufacturer": "Acme PE"})).unwrap();
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "BN,BK,GY,BU,GNYE"})).unwrap();
     t.h.run("renumber", json!({"kind": "terminal_blocks", "start": 3})).unwrap();
     let plan_page: PageId = id(&t.h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");
@@ -717,9 +717,12 @@ fn save_reopen_and_replay_keep_every_new_property() {
     // Sanity on what is being kept.
     let plan = &before_reads["stripplan"]["strips"][0];
     assert_eq!(plan["offered"], "12+2PE", "{plan}");
-    assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge_group"].is_number()), "{plan}");
+    assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge"].is_number()), "{plan}");
     let pe_row = before_reads["bom"]["rows"].as_array().unwrap().iter().find(|r| r["tags"] == "-X01" && r["qty"] == 2).cloned();
-    assert!(pe_row.as_ref().is_some_and(|r| r.to_string().contains("PE-2.5")), "PE BOM row carries part_number.terminal_block_pe: {pe_row:?}");
+    assert!(
+        pe_row.as_ref().is_some_and(|r| r.to_string().contains("PE-2.5")),
+        "PE BOM row carries manufacturer_part_no.terminal_block_pe: {pe_row:?}"
+    );
     assert_eq!(before_reads["cablecores"]["source"], "cores");
 
     t.h.cfg(|p| p.storage.persistence = Persistence::File);
@@ -765,8 +768,8 @@ fn undo_and_redo_of_every_strip_write_are_exact() {
         ("terminalblocks", json!({"strip": x1.hex(), "from": [140, 170], "to": [260, 170]})),
         ("terminalblocks", json!({"strip": x1.hex(), "pe": true, "from": [90, 190], "to": [160, 190]})),
         ("strip", json!({"strip": x1.hex(), "offer": "8+2PE"})),
-        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_pe", "part_number": "PE-1"})),
-        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_pe", "maker": "Acme"})),
+        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_pe", "manufacturer_part_no": "PE-1"})),
+        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_pe", "manufacturer": "Acme"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "5X"})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 7})),
         ("newpage", json!({"generated": "terminal_blocks"})),
@@ -940,7 +943,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     let x2_before = x2_plan(&mut t.h);
 
     // Unrelated: a part number of a coil that no strip touches.
-    t.h.s.execute("partset", &json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
+    t.h.s.execute("partset", &json!({"device": far.hex(), "manufacturer": "Maker", "manufacturer_part_no": "K-99"})).unwrap();
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "the edit itself works no page out");
     let drawn = |h: &mut H| h.pv(|p, pages| pages.doc(p.pages[&plan_page].uid.unwrap()).unwrap().doc.model.clone());
     let before = drawn(&mut t.h);
@@ -975,7 +978,7 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.activate(page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "control: no edit, no rebuild");
-    t.h.s.execute("partset", &json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
+    t.h.s.execute("partset", &json!({"device": far.hex(), "manufacturer": "Maker", "manufacturer_part_no": "K-99"})).unwrap();
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "the edit itself works no page out");
     let drawn = |h: &mut H| h.pv(|p, pages| pages.doc(p.pages[&page].uid.unwrap()).unwrap().doc.model.clone());
     let before = drawn(&mut t.h);
@@ -1005,7 +1008,7 @@ fn an_old_project_opens_unchanged_and_shows_its_strips() {
     let path = dir.join("old 018.ecad").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let d = h.doc();
-    for key in ["cores", "terminal_blocks", "part_number.terminal_block_pe", "maker.terminal_block_pe", "strip", "generated"] {
+    for key in ["cores", "terminal_blocks", "manufacturer_part_no.terminal_block_pe", "manufacturer.terminal_block_pe", "strip", "generated"] {
         assert!(d.devices().values().all(|c| !c.properties.contains_key(key)), "an 018-style project stores no {key}");
         assert!(d.pages().values().all(|p| !p.display.contains_key(key)), "an 018-style project stores no page {key}");
     }

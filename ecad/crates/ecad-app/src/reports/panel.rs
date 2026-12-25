@@ -9,6 +9,7 @@
 //! last rows stay until then. No refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
+use ecad_electrical::circuits::RatedSubject;
 use ecad_text_macros::tr;
 
 /// The line writing a project default of the BOM (`None` when it cannot be written, never expected).
@@ -16,9 +17,26 @@ fn project_default(key: &str, value: &str) -> Option<Out> {
     use ecad_electrical::styles::commands::defaults::{Setdefault, Target, call};
     ecad_engine::commands::line::<Setdefault>(&call(key, ecad_model::registry::Level::Project, Target::Project, Some(value))).ok().map(Out::Run)
 }
+/// A tick for each of `fields`, by its name: the report has a column for those in `ticked`, which `key` stores.
+fn user_columns(ui: &mut egui::Ui, fields: &[(FieldId, String)], ticked: &[String], key: &str, out: &mut Option<Out>) {
+    // A column is ticked for its name, whichever type's field of that name it was ticked for.
+    let on = |name: &str| ticked.iter().any(|t| t.to_lowercase() == name.to_lowercase());
+    for (field, name) in fields {
+        let mut now = on(name);
+        let r = Checkbox::new(&mut now, name).show(ui);
+        prim::author_id(&r, &format!("{COLUMN_USER}.{}", field.word()));
+        if r.changed() {
+            let words: Vec<&str> = fields.iter().filter(|(f, n)| if f == field { now } else { on(n) }).map(|(f, _)| f.word()).collect();
+            *out = project_default(key, &if words.is_empty() { "none".to_string() } else { words.join(", ") });
+            ui.close();
+        }
+    }
+}
+
 use ecad_electrical::commands::input::Said;
 use ecad_electrical::defaults::print::PrintColour;
 use ecad_engine::reports::commands::{PrintbookParams, ScopeParam};
+use ecad_model::objects::fields::{FieldId, Object};
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, SearchField, Tone};
 use ecad_widgets::tokens::{size, space};
@@ -91,6 +109,8 @@ pub enum Out {
     Run(String),
     /// Show this page, centred on this point (a Terminals row's place).
     GotoAt(ecad_model::PageId, ecad_model::Pt),
+    /// Join the open end of a line drawn from a terminal (a Terminals row's).
+    JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
     Close,
 }
 
@@ -180,6 +200,8 @@ pub struct Reports {
     /// add-item button are greyed when not), each BOM row's item when it lists one item only, and
     /// the BOM as CSV (Qty a number, a Unit column), row for row with the shown table.
     pub view: BomView,
+    /// The user fields the cable report shows.
+    cable_user: Vec<FieldId>,
     /// The fields the project shows by another name (Settings ▸ Checks).
     pub(crate) names: crate::reports::report::Names,
     pub writable: bool,
@@ -203,6 +225,8 @@ pub const COLUMN_PART_TYPE: &str = "ecad.reports.columns.part_type";
 pub const COLUMN_NESTED: &str = "ecad.reports.columns.nested";
 /// The Columns menu's Rating submenu; each of its checkboxes is `ecad.reports.columns.rating.<word>`.
 pub const COLUMN_RATING: &str = "ecad.reports.columns.rating";
+/// A user field's checkbox in a Columns menu: `ecad.reports.columns.user.<field>`.
+pub const COLUMN_USER: &str = "ecad.reports.columns.user";
 pub const ADD_ITEM: &str = "ecad.reports.additem";
 pub const SETUP: &str = "ecad.reports.setup";
 /// The status words for an item row (it is on no page).
@@ -223,6 +247,11 @@ impl Reports {
         self.seen.as_ref().map(|(o, ..)| o.1)
     }
 
+    /// Which report models the lists were last brought up to date with.
+    pub(crate) fn models_counted(&self) -> Option<u64> {
+        self.counted.map(|(_, build, _)| build)
+    }
+
     /// Bring what follows the edits by itself up to date: the rating results, Power, the picked cable's colours and checks.
     pub(crate) fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
         // The rating results the Wires and Cables tabs show (kept by their own view).
@@ -233,6 +262,14 @@ impl Reports {
             }
             if self.cables_shown {
                 self.cables.sync_rating(serial, kept);
+            }
+            if self.wires_shown {
+                let s = self.wires.selected().and_then(|k| self.wires.source.ids.get(k).copied()).map(RatedSubject::Wire);
+                self.wires.source.rating.sync_from_supply(serial, p, s);
+            }
+            if self.cables_shown {
+                let s = self.cables.selected().and_then(|k| self.cables.ids.get(k).copied()).map(RatedSubject::Cable);
+                self.cables.source.rating.sync_from_supply(serial, p, s);
             }
         }
         if self.power_shown {
@@ -261,7 +298,7 @@ impl Reports {
             self.strip_list.sync(serial, doc, o);
         }
         if self.wires_shown {
-            self.wires.sync(serial, o);
+            self.wires.sync(serial, o, self.writable);
         }
         if self.cables_shown {
             self.cables.sync(serial, o);
@@ -290,6 +327,7 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.cable_user = o.cable_user_columns().to_vec();
         self.places = crate::reports::bom_setup::location_levels(doc);
         self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
@@ -382,6 +420,11 @@ impl Reports {
         Table { names: t.names.clone(), headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
     }
 
+    /// The names `fields` are shown by.
+    fn names_of(&self, fields: &[FieldId]) -> Vec<String> {
+        fields.iter().filter_map(|f| self.names.get(f).cloned()).collect()
+    }
+
     /// The BOM tab's Columns menu and + Item.
     pub(crate) fn bom_tools(&mut self, ui: &mut egui::Ui, out: &mut Option<Out>, item: bool) {
         let writable = self.writable;
@@ -393,7 +436,7 @@ impl Reports {
                 prim::author_id(&r, COLUMN_ARTICLE);
                 if r.changed() {
                     let v = ecad_model::naming::words::flag_word(article);
-                    *out = project_default("bom.column.article", v);
+                    *out = project_default("bom.column.supplier_part_no", v);
                     ui.close();
                 }
                 let mut part_type = self.view.part_type;
@@ -428,6 +471,12 @@ impl Reports {
                     ui.label(egui::RichText::new(tr!("reports.panel.other_ratings")).small().weak());
                 });
                 prim::author_id(&rating.response, COLUMN_RATING);
+                // A user field of the devices, items, enclosures or cables the BOM lists, once for each name.
+                let mut names = std::collections::BTreeSet::new();
+                let lists = |f: &FieldId| f.user_no().is_some() && f.object() != Object::Page;
+                let fields: Vec<_> =
+                    self.names.iter().filter(|(f, n)| lists(f) && names.insert(n.to_lowercase())).map(|(f, n)| (*f, n.clone())).collect();
+                user_columns(ui, &fields, &self.names_of(&self.view.user), "bom.column.user", out);
                 if self.group == Group::Location {
                     let mut nested = self.view.nested;
                     let r = Checkbox::new(&mut nested, tr!("reports.panel.lines_under_devices")).show(ui);
@@ -564,6 +613,19 @@ impl Reports {
                             self.hide_not_drawn = !on;
                         }
                     }
+                    let fields: Vec<_> = self
+                        .names
+                        .iter()
+                        .filter(|(f, _)| f.user_no().is_some() && f.object() == Object::Cable)
+                        .map(|(f, n)| (*f, n.clone()))
+                        .collect();
+                    if self.tab == Tab::Cables && self.cores_of.is_none() && !fields.is_empty() {
+                        let ticked = self.names_of(&self.cable_user);
+                        let menu = ui.add_enabled_ui(self.writable, |ui| {
+                            ui.menu_button(tr!("reports.panel.columns"), |ui| user_columns(ui, &fields, &ticked, "bom.column.cable_user", &mut out))
+                        });
+                        prim::author_id(&menu.inner.response, COLUMNS);
+                    }
                     if self.tab == Tab::Cables && self.cores_of.is_some() {
                         let back = ui.add(Button::new(tr!("reports.panel.all_cables")).small());
                         prim::author_id(&back, "ecad.reports.cables.back");
@@ -640,6 +702,7 @@ impl Reports {
                         out = Some(match a {
                             crate::workspace::ListAction::Run(line) => Out::Run(line),
                             crate::workspace::ListAction::GoTo(pg, at) => Out::GotoAt(pg, at),
+                            crate::workspace::ListAction::JoinEnd(open) => Out::JoinEnd(open),
                             _ => continue,
                         });
                     }
@@ -997,6 +1060,8 @@ pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &str, marked: bool)
         (tr!("reports.panel.after_end_plate", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
         (tr!("reports.panel.after_end_stop", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
         (tr!("reports.panel.after_strip_label", at = at.to_string()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        (tr!("reports.panel.after_test_plug", at = at.to_string()), json!({"strip": s, "at": at, "add": ["test_plug"]})),
+        (tr!("reports.panel.after_shield_clamp", at = at.to_string()), json!({"strip": s, "at": at, "add": ["shield_clamp"]})),
         marker,
     ]
 }

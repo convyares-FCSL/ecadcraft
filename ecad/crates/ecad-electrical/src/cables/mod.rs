@@ -12,6 +12,7 @@ pub mod glands;
 pub mod hover;
 pub mod layout;
 pub mod marks;
+pub mod shields;
 pub mod slash;
 pub mod words;
 use ecad_model::objects::fields::FieldId;
@@ -79,19 +80,20 @@ impl Side {
 pub enum CableField {
     Tag,
     CableType,
-    Type,
     Cores,
     Length,
     Gland(Side),
     ShieldInside(Side),
+    /// Which of its shields are earthed at that end.
+    ShieldEarthed(Side),
     Shield,
-    Maker,
-    PartNumber,
+    Manufacturer,
+    ManufacturerPartNo,
     Supplier,
-    ArticleNumber,
+    SupplierPartNo,
     Description,
     /// The sizes it is sold in: metres on a reel, or pieces of a premade cable.
-    Pack,
+    PackSize,
     /// How it is supplied: cut from a reel, or premade.
     Supplied,
     /// Whether the BOM lists it.
@@ -102,18 +104,17 @@ pub enum CableField {
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 22] = [
+    pub const ALL: [CableField; 23] = [
         CableField::Tag,
         CableField::CableType,
-        CableField::Type,
         CableField::Cores,
         CableField::Shield,
-        CableField::Maker,
-        CableField::PartNumber,
+        CableField::Manufacturer,
+        CableField::ManufacturerPartNo,
         CableField::Supplier,
-        CableField::ArticleNumber,
+        CableField::SupplierPartNo,
         CableField::Description,
-        CableField::Pack,
+        CableField::PackSize,
         CableField::Supplied,
         CableField::OnBom,
         CableField::Length,
@@ -121,10 +122,12 @@ impl CableField {
         CableField::EndLocation(Side::From),
         CableField::Gland(Side::From),
         CableField::ShieldInside(Side::From),
+        CableField::ShieldEarthed(Side::From),
         CableField::EndFunction(Side::To),
         CableField::EndLocation(Side::To),
         CableField::Gland(Side::To),
         CableField::ShieldInside(Side::To),
+        CableField::ShieldEarthed(Side::To),
     ];
 
     /// The stored property key.
@@ -132,20 +135,21 @@ impl CableField {
         match self {
             CableField::Tag => ecad_model::naming::tag::TAG_KEY,
             CableField::CableType => cable::CABLE_TYPE,
-            CableField::Type => "type",
             CableField::Cores => crate::cables::cores::CORES_KEY,
             CableField::Length => "length",
             CableField::Gland(Side::From) => "gland.from",
             CableField::Gland(Side::To) => "gland.to",
             CableField::ShieldInside(Side::From) => "end.from.shield_inside",
+            CableField::ShieldEarthed(Side::From) => "end.from.shield_earthed",
             CableField::ShieldInside(Side::To) => "end.to.shield_inside",
+            CableField::ShieldEarthed(Side::To) => "end.to.shield_earthed",
             CableField::Shield => "shield",
-            CableField::Maker => "maker",
+            CableField::Manufacturer => "manufacturer",
             CableField::Supplier => "supplier",
-            CableField::ArticleNumber => ecad_model::objects::devices::ARTICLE_KEY,
-            CableField::PartNumber => "part_number",
+            CableField::SupplierPartNo => ecad_model::objects::devices::SUPPLIER_PART_NO_KEY,
+            CableField::ManufacturerPartNo => "manufacturer_part_no",
             CableField::Description => "description",
-            CableField::Pack => "pack",
+            CableField::PackSize => "pack_size",
             CableField::Supplied => "supplied",
             CableField::OnBom => "on_bom",
             CableField::EndLocation(Side::From) => "end.from.location",
@@ -165,20 +169,20 @@ impl CableField {
         match self {
             CableField::Tag => "Tag".into(),
             CableField::CableType => FieldId::CableType.label().into(),
-            CableField::Type => FieldId::CableType.label().into(),
             CableField::Cores => "Cores".into(),
             CableField::Length => "Length".into(),
             CableField::Shield => "Shield".into(),
-            CableField::Maker => FieldId::CableMaker.label().into(),
+            CableField::Manufacturer => FieldId::CableMaker.label().into(),
             CableField::Supplier => FieldId::CableSupplier.label().into(),
-            CableField::ArticleNumber => FieldId::CableOrderCode.label().into(),
-            CableField::PartNumber => FieldId::CableNumber.label().into(),
+            CableField::SupplierPartNo => FieldId::CableOrderCode.label().into(),
+            CableField::ManufacturerPartNo => FieldId::CableNumber.label().into(),
             CableField::Description => "Description".into(),
-            CableField::Pack => FieldId::PartPack.label().into(),
+            CableField::PackSize => FieldId::PartPack.label().into(),
             CableField::Supplied => "Supplied".into(),
             CableField::OnBom => ecad_model::objects::parts::INCLUDE.into(),
             CableField::Gland(s) => format!("Gland, {}", s.words()),
             CableField::ShieldInside(s) => format!("Shield connected inside, {}", s.words()),
+            CableField::ShieldEarthed(s) => format!("Shield earthed, {}", s.words()),
             CableField::EndLocation(s) => format!("Planned location, {}", s.words()),
             CableField::EndFunction(s) => format!("Planned function, {}", s.words()),
         }
@@ -193,20 +197,20 @@ impl CableField {
         match self {
             CableField::Tag => Fill::Word("tag"),
             CableField::CableType => Fill::Word("cable type"),
-            CableField::Type => Fill::Word("cable type"),
             CableField::Cores => Fill::Word("cores"),
             CableField::Length => Fill::Word("length"),
             CableField::Shield => Fill::Word("shield"),
-            CableField::Maker => named(FieldId::CableMaker),
+            CableField::Manufacturer => named(FieldId::CableMaker),
             CableField::Supplier => named(FieldId::CableSupplier),
-            CableField::ArticleNumber => named(FieldId::CableOrderCode),
-            CableField::PartNumber => named(FieldId::CableNumber),
+            CableField::SupplierPartNo => named(FieldId::CableOrderCode),
+            CableField::ManufacturerPartNo => named(FieldId::CableNumber),
             CableField::Description => Fill::Word("description"),
-            CableField::Pack => named(FieldId::PartPack),
+            CableField::PackSize => named(FieldId::PartPack),
             CableField::Supplied => Fill::Word("Supplied"),
             CableField::OnBom => Sentence::new(ecad_model::objects::parts::INCLUDE).into(),
             CableField::Gland(s) => Sentence::new("gland, {side}").with("side", side(s)).into(),
             CableField::ShieldInside(s) => Sentence::new("shield connected inside, {side}").with("side", side(s)).into(),
+            CableField::ShieldEarthed(s) => Sentence::new("shield earthed, {side}").with("side", side(s)).into(),
             CableField::EndLocation(s) => Sentence::new("planned location, {side}").with("side", side(s)).into(),
             CableField::EndFunction(s) => Sentence::new("planned function, {side}").with("side", side(s)).into(),
         }
@@ -216,12 +220,11 @@ impl CableField {
 use ecad_model::objects::styles::cable::Shield;
 
 /// Where a shown value comes from: the hint `set here`, `from type`,
-/// `from notation`, `chosen by rule`.
+/// `chosen by rule`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Here,
     Type,
-    Notation,
     Rule,
 }
 
@@ -230,7 +233,6 @@ impl Source {
         match self {
             Source::Here => "set here",
             Source::Type => "from type",
-            Source::Notation => "from notation",
             Source::Rule => "chosen by rule",
         }
     }
@@ -252,7 +254,7 @@ pub(crate) const MIN_LENGTH: f64 = 0.1;
 
 pub(crate) const MAX_LENGTH: f64 = 10_000.0;
 
-/// Longest free text stored (`type`, maker, part number, description).
+/// Longest text stored (manufacturer, part number, description).
 pub const MAX_TEXT: usize = 64;
 
 /// A length read from text: metres, within bounds.
@@ -277,14 +279,14 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     if field == CableField::Supplied {
         return c.supplied.map(|s| ecad_model::naming::words::Word::word(s).to_string());
     }
-    if let CableField::Pack | CableField::OnBom = field {
+    if let CableField::PackSize | CableField::OnBom = field {
         let line = c.part.as_deref()?;
         return bom_text(line, field);
     }
     if field == CableField::Cores {
         return c.offer.as_ref().map(ToString::to_string);
     }
-    if let CableField::Gland(_) | CableField::ShieldInside(_) = field {
+    if let CableField::Gland(_) | CableField::ShieldInside(_) | CableField::ShieldEarthed(_) = field {
         return c.value(field.key());
     }
     if field == CableField::CableType {
@@ -305,7 +307,7 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
 fn bom_text(line: &PartLine, field: CableField) -> Option<String> {
     use ecad_model::objects::parts::OnBom;
     match field {
-        CableField::Pack => (!line.packs.is_empty()).then(|| line.packs.to_string()),
+        CableField::PackSize => (!line.pack_size.is_empty()).then(|| line.pack_size.to_string()),
         _ => line.on_bom.map(|b| ecad_model::naming::words::flag_word(b != OnBom::LeftOut).to_string()),
     }
 }
@@ -330,15 +332,12 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
     match field {
         CableField::Length => length_of(v).is_some(),
         // Typed fields: what they hold is a value.
-        CableField::Gland(_) | CableField::ShieldInside(_) => true,
-        CableField::Pack | CableField::Supplied | CableField::OnBom => true,
+        CableField::Gland(_) | CableField::ShieldInside(_) | CableField::ShieldEarthed(_) => true,
+        CableField::PackSize | CableField::Supplied | CableField::OnBom => true,
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
-        CableField::Maker
-        | CableField::PartNumber
-        | CableField::Supplier
-        | CableField::ArticleNumber
-        | CableField::Description
-        | CableField::Type => text_ok(v, MAX_TEXT),
+        CableField::Manufacturer | CableField::ManufacturerPartNo | CableField::Supplier | CableField::SupplierPartNo | CableField::Description => {
+            text_ok(v, MAX_TEXT)
+        }
         CableField::Cores => crate::cables::cores::parse_core_offer(v).is_ok(),
         CableField::EndLocation(_) => designations::code_of(doc, Aspect::Location, v.trim()).is_some(),
         CableField::EndFunction(_) => designations::code_of(doc, Aspect::Function, v.trim()).is_some(),
@@ -354,10 +353,10 @@ pub(crate) fn bad_values(doc: &Document, k: CableId) -> Vec<(CableField, String)
     let Some(c) = doc.cables().get(&k) else { return Vec::new() };
     let checked = [
         CableField::Length,
-        CableField::Maker,
-        CableField::PartNumber,
+        CableField::Manufacturer,
+        CableField::ManufacturerPartNo,
         CableField::Supplier,
-        CableField::ArticleNumber,
+        CableField::SupplierPartNo,
         CableField::Description,
         CableField::EndLocation(Side::From),
         CableField::EndLocation(Side::To),
@@ -439,6 +438,11 @@ fn outer_diameter(doc: &Document, k: CableId) -> Option<f64> {
     cable::type_text(doc, &type_of(doc, k)?, cable::TYPE_OUTER_DIAMETER).and_then(|d| cable::outer_diameter(&d))
 }
 
+/// The voltage cable `k`'s type is made for.
+pub(crate) fn rated_voltage(doc: &Document, k: CableId) -> Option<ecad_model::objects::styles::cable::CableVoltage> {
+    cable::type_text(doc, &type_of(doc, k)?, cable::TYPE_RATED_VOLTAGE).and_then(|t| ecad_model::objects::styles::cable::CableVoltage::parse(&t))
+}
+
 /// Whether cable `k` is armoured, from its cable type.
 fn armoured(doc: &Document, k: CableId) -> bool {
     let flag = |id| cable::type_text(doc, &id, cable::TYPE_ARMOURED).and_then(|t| ecad_model::naming::words::flag(&t));
@@ -473,18 +477,18 @@ pub fn part_of(doc: &Document, cab: &ecad_model::Cable) -> (PartLine, Vec<PartFi
 /// The part field a cable field shows, when it is one.
 fn part_field(field: CableField) -> Option<PartField> {
     Some(match field {
-        CableField::Maker => PartField::Maker,
-        CableField::PartNumber => PartField::PartNumber,
+        CableField::Manufacturer => PartField::Manufacturer,
+        CableField::ManufacturerPartNo => PartField::ManufacturerPartNo,
         CableField::Description => PartField::Description,
         CableField::Supplier => PartField::Supplier,
-        CableField::ArticleNumber => PartField::OrderCode,
-        CableField::Pack => PartField::Pack,
+        CableField::SupplierPartNo => PartField::SupplierPartNo,
+        CableField::PackSize => PartField::PackSize,
         CableField::OnBom => PartField::OnBom,
         _ => return None,
     })
 }
 
-/// Cable `k`'s maker, part number, supplier, article number or description, as [`part_of`] reads it: its own
+/// Cable `k`'s manufacturer, part number, supplier, supplier part number or description, as [`part_of`] reads it: its own
 /// (`Here`), else inherited from its cable type (`Type`).
 pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(String, Source)> {
     let Some(f) = part_field(field) else {
@@ -492,14 +496,14 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
     };
     let (line, inherited) = part_of(doc, doc.cables().get(&k)?);
     let from = if inherited.contains(&f) { Source::Type } else { Source::Here };
-    if let PartField::Pack | PartField::OnBom = f {
+    if let PartField::PackSize | PartField::OnBom = f {
         return bom_text(&line, field).map(|v| (v, from));
     }
     let v = match f {
-        PartField::Maker => line.maker(),
-        PartField::PartNumber => line.part_number(),
+        PartField::Manufacturer => line.manufacturer(),
+        PartField::ManufacturerPartNo => line.manufacturer_part_no(),
         PartField::Supplier => line.supplier(),
-        PartField::OrderCode => line.order_code(),
+        PartField::SupplierPartNo => line.supplier_part_no(),
         _ => line.description.as_ref().map(|t| t.as_str()),
     }?;
     Some((v.to_string(), from))
@@ -508,19 +512,17 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
 /// Cable `k`'s supplier and its number there (Supplier Part No): its own, else its cable type's; empty when unknown.
 pub fn supplier_of(doc: &Document, k: CableId) -> (String, String) {
     let v = |f: CableField| part_value(doc, k, f).map(|(v, _)| v).unwrap_or_default();
-    (v(CableField::Supplier), v(CableField::ArticleNumber))
+    (v(CableField::Supplier), v(CableField::SupplierPartNo))
 }
 
 /// Cable `k`'s core offer as written (`4G`, `BN,BK,GY`) and where it comes from.
 pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
     let (_, src, text) = cable::offer(doc, k)?;
-    let own = doc.cables().get(&k)?.offer.is_some();
     Some((
         text,
         match src {
-            crate::cables::cores::OfferSource::Cores if own => Source::Here,
-            crate::cables::cores::OfferSource::Cores => Source::Type,
-            crate::cables::cores::OfferSource::Type => Source::Notation,
+            crate::cables::cores::OfferSource::Cores => Source::Here,
+            crate::cables::cores::OfferSource::Type => Source::Type,
         },
     ))
 }
@@ -682,7 +684,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             page: None,
             at: None,
             object: Object::Cable(k),
-            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no screen.")
+            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no shield.")
                 .with("name", Fill::own(name.clone()))
                 .with("cores", drains.join(", ")),
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
@@ -760,48 +762,26 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     out
 }
 
-/// The notation a cable type gives `type` (`H07RN-F 4G1.5`): its name when it carries a core
-/// notation, else its cores and cross-section (`4G1.5`).
-pub(crate) fn type_notation(doc: &Document, id: &StyleRef) -> Option<String> {
-    let name = ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, id);
-    if crate::cables::cores::type_offer(&name).is_some() {
-        return Some(name);
+/// What cable `k` is, in a few words, beside its slash and where one is picked: its cable type's name when that
+/// carries a core notation (`H07RN-F 4G1.5`), else its core offer with the cross-section (`4G1.5`), else the type's
+/// name; `None` for a cable that has none of them.
+pub fn kind_words(doc: &Document, k: CableId) -> Option<String> {
+    let cat = &crate::styles::cable::CATALOGUE;
+    let ty = type_of(doc, k);
+    let name = ty.as_ref().filter(|id| !ecad_model::registry::styles::is_custom(doc, cat, id));
+    let name = name.map(|id| ecad_model::registry::styles::name(doc, cat, id));
+    if name.as_deref().is_some_and(|n| crate::cables::cores::type_offer(n).is_some()) {
+        return name;
     }
-    let cores = cable::type_offer(doc, id)?;
-    if cores.size().is_some() {
-        return Some(cores.to_string());
-    }
-    let size = cable::type_text(doc, id, "size").unwrap_or_default();
+    let Some((cores, from)) = doc.cables().get(&k).and_then(|c| cable::offer_value(doc, c)) else { return name };
+    let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none());
+    let size = size.and_then(|id| cable::type_text(doc, &id, "size")).unwrap_or_default();
     Some(format!("{cores}{size}"))
 }
 
-/// The cable a person typed: a tag (case-insensitive, exact), else a full ID or a leading hex
-/// prefix of at least 8 digits naming one cable.
-///
-/// # Errors
-/// No cable by that name, or a prefix naming more than one.
-pub fn cable_typed(doc: &Document, typed: &str) -> Result<CableId, crate::CmdError> {
-    let t = typed.trim();
-    let tagged: Vec<CableId> = doc.cables().iter().filter(|(_, c)| c.tag().is_some_and(|x| x.eq_ignore_ascii_case(t))).map(|(k, _)| *k).collect();
-    let found = if tagged.is_empty() && t.len() >= 8 && t.chars().all(|c| c.is_ascii_hexdigit()) {
-        let lower = t.to_ascii_lowercase();
-        doc.cables().keys().copied().filter(|k| k.hex().starts_with(&lower)).collect()
-    } else {
-        tagged
-    };
-    match found.as_slice() {
-        [] => Err(crate::CmdError::refused(format!("No cable named \"{t}\"."))),
-        [k] => Ok(*k),
-        many => Err(crate::CmdError::refused(format!("\"{t}\" names {} cables; type more of it.", many.len()))),
-    }
-}
-
-/// A cable after the word "Cable" in messages: its tag, else `8a3f19c0…`.
+/// A cable after the word "Cable" in messages: its tag, else `(no tag)`.
 pub fn cable_title(doc: &Document, cable: CableId) -> String {
-    match doc.cables().get(&cable).and_then(|c| c.tag_shown()) {
-        Some(t) => t,
-        None => format!("{}…", cable.hex().get(..8).unwrap_or_default()),
-    }
+    doc.cables().get(&cable).and_then(|c| c.tag_shown()).unwrap_or_else(|| "(no tag)".into())
 }
 
 /// The colour of core `core`, the `i`th of cable `k`: its own, else the one its label or its cable type says.
@@ -829,7 +809,9 @@ pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<St
     if !mark.is_empty() {
         parts.push(mark);
     }
-    parts.extend(crate::styles::cable::core_size(doc, cab, core).map(|s| s.to_string()));
+    if crate::defaults::wires::core_size_shown(doc) {
+        parts.extend(crate::styles::cable::core_size(doc, cab, core).map(|s| s.to_string()));
+    }
     Some(parts.join(" / "))
 }
 

@@ -81,8 +81,8 @@ fn noted(h: &mut H, kind: &str) -> Vec<String> {
 fn on_bom(h: &mut H) -> Vec<(String, String)> {
     let v = run(h, "bom", json!({"limit": 500}));
     let rows = v["rows"].as_array().unwrap_or_else(|| panic!("{v}"));
-    let of_gland = |r: &&Value| r["part_number"].as_str().is_some_and(|p| p.starts_with("GW-"));
-    rows.iter().filter(of_gland).map(|r| (r["part_number"].as_str().unwrap_or_default().into(), r["qty"].to_string())).collect()
+    let of_gland = |r: &&Value| r["manufacturer_part_no"].as_str().is_some_and(|p| p.starts_with("GW-"));
+    rows.iter().filter(of_gland).map(|r| (r["manufacturer_part_no"].as_str().unwrap_or_default().into(), r["qty"].to_string())).collect()
 }
 
 fn both(g: &str) -> [Option<String>; 2] {
@@ -133,10 +133,14 @@ fn a_gland_type_with_a_part_is_chosen_before_one_without() {
     let (_tmp, mut h, _) = demo("gland-own");
     stock(&mut h);
     cable_type(&mut h, json!({"outer_diameter": "11"}));
-    gland_type(&mut h, "Works M25", json!({"size": "M25", "diameter_from": 9, "diameter_to": 17, "maker": "Gland Works", "part_number": "GW-25"}));
+    gland_type(
+        &mut h,
+        "Works M25",
+        json!({"size": "M25", "diameter_from": 9, "diameter_to": 17, "manufacturer": "Gland Works", "manufacturer_part_no": "GW-25"}),
+    );
     assert_eq!(listed(&mut h), both("M25"));
     // A standard size the project has given a part and its diameters is one it uses.
-    let fields = json!({"diameter_from": 10, "diameter_to": 14, "maker": "Gland Works", "part_number": "GW-PG16"});
+    let fields = json!({"diameter_from": 10, "diameter_to": 14, "manufacturer": "Gland Works", "manufacturer_part_no": "GW-PG16"});
     run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "PG16", "fields": fields}));
     assert_eq!(listed(&mut h), both("PG16"));
 }
@@ -218,7 +222,7 @@ fn a_gland_with_a_part_is_on_the_bom_for_each_end_that_has_one() {
     assert!(on_bom(&mut h).is_empty(), "a standard size has no part");
     assert_eq!(noted(&mut h, "no-part").iter().filter(|r| r.contains("M20")).count(), 2, "each end's gland is listed as having no part");
 
-    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"maker": "Gland Works", "part_number": "GW-20"}}));
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"manufacturer": "Gland Works", "manufacturer_part_no": "GW-20"}}));
     listed(&mut h);
     // One in each location its cable ends in.
     assert_eq!(on_bom(&mut h), [("GW-20".to_string(), "1".to_string()), ("GW-20".to_string(), "1".to_string())]);
@@ -272,7 +276,7 @@ fn an_ends_gland_is_picked_and_its_shield_ticked_in_properties() {
     gland_type(
         &mut h,
         "Brass M20",
-        json!({"size": "M20", "diameter_from": "7", "diameter_to": "12.5", "maker": "Gland Works", "part_number": "GW-20", "supplier": "Cable Shop", "article_number": "CS-20", "description": "Cable gland M20, brass"}),
+        json!({"size": "M20", "diameter_from": "7", "diameter_to": "12.5", "manufacturer": "Gland Works", "manufacturer_part_no": "GW-20", "supplier": "Cable Shop", "supplier_part_no": "CS-20", "description": "Cable gland M20, brass"}),
     );
     h.state_mut().open_standards_at(StyleCatalogue::Gland);
     h.run_steps(6);
@@ -367,22 +371,23 @@ fn glands_are_one_row_per_part_and_those_without_one_are_named_at_the_end() {
             assert_eq!(o.unbought(&d).len(), o.unbought_count(), "the count is what is named");
             let named = o.unbought(&d).into_iter().filter(|(_, what)| what.english().contains("gland")).count();
             let rows: Vec<_> =
-                o.bom(ecad_electrical::reports::Group::Part).into_iter().filter(|r| r.part_number.as_deref() == Some("GW-20")).collect();
+                o.bom(ecad_electrical::reports::Group::Part).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some("GW-20")).collect();
             (named, rows.iter().map(|r| r.qty_text()).collect::<Vec<_>>())
         })
         .unwrap()
     };
     assert_eq!(read(&mut h), (ends, vec![]));
-    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"maker": "Gland Works", "part_number": "GW-20"}}));
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"manufacturer": "Gland Works", "manufacturer_part_no": "GW-20"}}));
     assert_eq!(read(&mut h), (0, vec![ends.to_string()]));
     // With a maker and no number yet, they still add up.
-    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"part_number": null}}));
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"manufacturer_part_no": null}}));
     let v = run(&mut h, "bom", json!({"group": "part", "limit": 500}));
-    let rows: Vec<&Value> = v["rows"].as_array().unwrap().iter().filter(|r| r["maker"] == "Gland Works").collect();
+    let rows: Vec<&Value> = v["rows"].as_array().unwrap().iter().filter(|r| r["manufacturer"] == "Gland Works").collect();
     assert_eq!(rows.iter().map(|r| r["qty"].to_string()).collect::<Vec<_>>(), [ends.to_string()]);
 }
 
-/// Under Cables' Detail drawing, -W01's gland sizes and its open ends' words stay apart, however long either is.
+/// Under Cables' Detail drawing, -W01's gland sizes and its open core's words stay apart, however long either is, and the
+/// core is said to be open once at each end, by its row.
 #[test]
 fn a_gland_size_never_touches_the_open_end_beside_it() {
     let (_tmp, mut h, _) = demo("gland-words");
@@ -392,7 +397,7 @@ fn a_gland_size_never_touches_the_open_end_beside_it() {
     let r = h.state_mut().dialogs.reports.as_mut().unwrap();
     let i = r.cables.ids.iter().position(|c| *c == k).unwrap();
     r.cables.table.selection.set([i]);
-    for (language, open) in [("en", "open end"), ("fr", "extrémité libre"), ("de", "offenes Ende")] {
+    for (language, open, again) in [("en", "open", "open end"), ("fr", "ouverte", "extrémité libre"), ("de", "offen", "offenes Ende")] {
         h.state_mut().language_command(&format!("ui.language {language}"));
         for g in ["M20", "M63x1.5", "PG 13.5 long nut"] {
             if g != "M20" && language == "en" {
@@ -400,8 +405,9 @@ fn a_gland_size_never_touches_the_open_end_beside_it() {
             }
             run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": g}, "to": {"gland": g}}}));
             h.run_steps(4);
-            let ends = painted(&h, &[open]);
+            let ends: Vec<_> = painted(&h, &[open]).into_iter().filter(|(t, _)| t == open).collect();
             assert!(ends.len() >= 2, "{language}: the open ends of the PE core: {ends:?}");
+            assert!(painted(&h, &[again]).is_empty(), "{language}: said again");
             // The drawing's gland words, not the table's cell: on the open ends' level.
             let glands: Vec<_> = painted(&h, &[g]).into_iter().filter(|(_, r)| (r.top() - ends[0].1.top()).abs() < 40.0).collect();
             assert_eq!(glands.len(), 2, "{language} {g}: {glands:?} beside {ends:?}");

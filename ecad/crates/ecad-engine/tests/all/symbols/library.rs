@@ -463,7 +463,7 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
 }
 
 /// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
-/// terminal blocks, by stage (64 keys).
+/// terminal blocks, by stage (66 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
     const S2: u128 = 0x200;
@@ -475,6 +475,8 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         // Stage 1.
         sym("co", "K", "change-over", &co, Some((5.0, 10.0)), &[], S1),
         sym("swco", "S", "change-over", &co, Some((13.0, 10.0)), &[], S1),
+        sym("power1", "K", "1-pole", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((2.0, 10.0)), &[], S1),
+        sym("power2", "K", "2-pole", &[("1", 0.0, 5.0), ("2", 0.0, -5.0), ("3", 5.0, 5.0), ("4", 5.0, -5.0)], Some((7.0, 10.0)), &[], S1),
         sym(
             "power4",
             "K",
@@ -548,6 +550,16 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("valve", "MB", "valve", &[("A1", 0.0, 5.0), ("A2", 0.0, -5.0)], Some((8.5, 10.0)), &[], S2),
         sym("valve2", "MB", "valve", &[("A1", -5.0, 5.0), ("A2", -5.0, -5.0), ("B1", 5.0, 5.0), ("B2", 5.0, -5.0)], Some((16.0, 10.0)), &[], S2),
         sym("tc", "B", "thermocouple", &[("+", -5.0, 5.0), ("-", 5.0, 5.0)], Some((10.5, 7.75)), &[], S2),
+        sym("pressureno", "B", "pressure", &NO, Some((6.5, 10.0)), &[], S2),
+        sym("pressurenc", "B", "pressure", &NC, Some((8.5, 10.0)), &[], S2),
+        sym("flowno", "B", "flow", &NO, Some((6.5, 10.0)), &[], S2),
+        sym("flownc", "B", "flow", &NC, Some((8.5, 10.0)), &[], S2),
+        sym("photo3", "B", "photoelectric", &[("1", -5.0, 5.0), ("3", -5.0, -5.0), ("4", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("pressuretx", "B", "pressure", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("flowtx", "B", "flow", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("leveltx", "B", "level", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("gastx", "B", "gas", &[("+", -5.0, 5.0), ("-", -5.0, -5.0), ("S", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("rtd3", "B", "resistance", &[("1", -5.0, 5.0), ("2", 0.0, 5.0), ("3", 5.0, 5.0)], Some((10.165, 6.75)), &[], S2),
         sym("heater", "E", "heater", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((2.5, 10.0)), &[], S2),
     ]);
     // Stage 3a: pin i at x = 5(i−1); sockets at y 5, plugs at y −5, bulkheads at y 0.
@@ -573,7 +585,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     }
     // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
-    v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
+    v.push(sym("plccpu", "N", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",
@@ -730,7 +742,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 64, "the test table");
+    assert_eq!(cat.len(), 76, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
@@ -813,7 +825,9 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(plc.contains(&e.key), "plc finds {}", e.key);
     }
     let sensors = search_keys(&mut h, "sensors");
-    for k in ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc"] {
+    for k in
+        ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc", "pressureno", "flowtx", "photo3", "gastx", "rtd3"]
+    {
         assert!(sensors.contains(k), "sensors finds {k}: {sensors:?}");
     }
     let act = search_keys(&mut h, "actuators");
@@ -821,7 +835,7 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(act.contains(k), "actuators finds {k}: {act:?}");
     }
     let contacts = search_keys(&mut h, "contacts");
-    for k in ["co", "swco", "power4", "ssrout"] {
+    for k in ["co", "swco", "power1", "power2", "power4", "ssrout"] {
         assert!(contacts.contains(k), "contacts finds {k}: {contacts:?}");
     }
     for (alias, k) in [("change-over", "co"), ("spdt", "co"), ("rccb", "rcd2"), ("profinet", "rj45"), ("io-link", "plciol"), ("sub-d", "dsub9s")] {
@@ -1191,7 +1205,7 @@ fn bom_one_row_per_device() {
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    // The BOM's columns, its CSV's `function`, `unit`, `pack`, `consumable` and lengths and the rows' `row` and `entries` among them.
+    // The BOM's columns, its CSV's `function`, `unit`, `pack_size`, `consumable` and lengths and the rows' `row` and `entries` among them.
     let allowed = [
         "item",
         "flags",
@@ -1201,11 +1215,11 @@ fn bom_one_row_per_device() {
         "qty",
         "order",
         "unit",
-        "pack",
+        "pack_size",
         "tags",
         "description",
-        "maker",
-        "part_number",
+        "manufacturer",
+        "manufacturer_part_no",
         "devices",
         "accessory",
         "strip",
@@ -1463,13 +1477,16 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
 fn buy_all(h: &mut H) {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
         if !ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
-            h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+            h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": format!("PN-{}", c.hex())})).unwrap();
         } else {
             use ecad_electrical::{connectors::half_goto, symbols::Side};
             let drawn = [("s", Side::Socket), ("p", Side::Plug)].into_iter().filter(|(_, side)| half_goto(&h.doc(), c, *side).is_some());
             for half in drawn.map(|(k, _)| k).collect::<Vec<_>>() {
-                h.run("setprop", json!({"device": c.hex(), "key": format!("half.{half}.part_number"), "value": format!("PN-{half}-{}", c.hex())}))
-                    .unwrap();
+                h.run(
+                    "setprop",
+                    json!({"device": c.hex(), "key": format!("half.{half}.manufacturer_part_no"), "value": format!("PN-{half}-{}", c.hex())}),
+                )
+                .unwrap();
             }
         }
     }

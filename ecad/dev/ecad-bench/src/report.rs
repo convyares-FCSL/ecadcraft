@@ -35,6 +35,7 @@ pub struct Row {
     pub plc: Option<crate::plc::MeasuredPlc>,
     /// One command as an agent and a person give it, on that file.
     pub calls: Option<crate::calls::MeasuredCalls>,
+    pub by_hand: Option<crate::window::ByHand>,
 }
 
 /// Which project a row measured: the SHA-256 of its file's bytes before anything opened it, and its size.
@@ -450,24 +451,31 @@ PLC on {} {} ({} racks, {} cards): plcbuild {:.2} ms (target < 30), slotmove {:.
         ));
     }
     for r in rows {
-        let Some(c) = &r.calls else { continue };
-        out.push_str(&format!("\nOne command on {} {} (no frame over {} ms):\n", r.tier, r.variant, crate::calls::FRAME_MS));
-        for (name, m) in [("wire", c.wire), ("undo", c.undo), ("refused", c.refused)] {
+        if let Some(c) = &r.calls {
+            out.push_str(&format!("\nAn agent's whole call on {} {}, through ecad-mcp:\n", r.tier, r.variant));
+            for (name, t) in c.named() {
+                out.push_str(&format!("  {name:<8} {:>8.1} ms, worst {:>8.1} ms\n", t.median, t.worst));
+            }
+        }
+        if let Some(h) = &r.by_hand {
+            let p = h.parts;
             out.push_str(&format!(
-                "  {name:<8} edit {:>6.1} ms, agent {:>8.1} ms ({:.1} added), through the window {:>8.1} ms, longest frame {:>8.1} ms\n",
-                m.edit_ms,
-                m.agent_ms,
-                m.added_ms(),
-                m.window_ms,
-                m.frame_ms
+                "\nA wire by hand on {} {}: longest frame {:.1} ms, worst {:.1} ms (no frame over {} ms)\n  its own frame: edit {:.1}, views {:.1}, \
+                 journal {:.1}, page {:.1}, the window {:.1}; the frame after: {:.1}, {:.1} of it checks\n",
+                r.tier,
+                r.variant,
+                h.frame.median,
+                h.frame.worst,
+                crate::window::FRAME_MS,
+                p.edit_ms,
+                p.views_ms,
+                p.journal_ms,
+                p.page_ms,
+                p.window_ms,
+                p.next_ms,
+                p.checks_ms
             ));
         }
-        out.push_str(&format!("  the first of a session {:.1} ms; a wire the person draws: longest frame {:.1} ms\n", c.first_ms, c.person_frame_ms));
-        let p = c.person;
-        out.push_str(&format!(
-            "  its own frame: edit {:.1}, views {:.1}, journal {:.1}, page {:.1}, the window {:.1}; the frame after: {:.1}, {:.1} of it checks\n",
-            p.edit_ms, p.views_ms, p.journal_ms, p.page_ms, p.window_ms, p.next_ms, p.checks_ms
-        ));
     }
     if let Some(p) = print {
         out.push_str(&format!(
@@ -697,11 +705,13 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
                     "plcexport_ms": t.plcexport_ms, "drives_ms": t.drives_ms})
             });
             row["calls"] = r.calls.as_ref().map_or(Value::Null, |c| {
-                let call = |m: crate::calls::Call| json!({"edit_ms": m.edit_ms, "added_ms": m.added_ms(), "agent_ms": m.agent_ms, "window_ms": m.window_ms, "frame_ms": m.frame_ms});
-                json!({"first_ms": c.first_ms, "wire": call(c.wire), "undo": call(c.undo), "refused": call(c.refused),
-                    "person_frame_ms": c.person_frame_ms,
-                    "person": {"edit_ms": c.person.edit_ms, "views_ms": c.person.views_ms, "journal_ms": c.person.journal_ms, "page_ms": c.person.page_ms,
-                        "window_ms": c.person.window_ms, "next_ms": c.person.next_ms, "checks_ms": c.person.checks_ms}})
+                c.named().into_iter().flat_map(|(name, t)| [(format!("{name}_ms"), json!(t.median)), (format!("{name}_worst_ms"), json!(t.worst))]).collect()
+            });
+            row["by_hand"] = r.by_hand.as_ref().map_or(Value::Null, |h| {
+                let p = h.parts;
+                json!({"frame_ms": h.frame.median, "frame_worst_ms": h.frame.worst,
+                    "parts": {"edit_ms": p.edit_ms, "views_ms": p.views_ms, "journal_ms": p.journal_ms, "page_ms": p.page_ms,
+                        "window_ms": p.window_ms, "next_ms": p.next_ms, "checks_ms": p.checks_ms}})
             });
             // The BOM columns, set apart for the macro's recursion limit.
             row["bom"] = r.reports.as_ref().map_or(Value::Null, |o| {

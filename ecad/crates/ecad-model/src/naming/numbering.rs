@@ -423,6 +423,19 @@ impl<'a> Places<'a> {
         Some((page, at, o))
     }
 
+    /// The first place in drawing order where a line lands on an end of one of `wires`. For two groups of wires with
+    /// nothing else between them: an id differs from run to run, the drawing does not.
+    pub(crate) fn first_landing(&mut self, wires: &BTreeSet<WireId>) -> Order {
+        let doc = self.doc;
+        let ends = wires.iter().filter_map(|w| doc.wires.get(w)).flat_map(|w| w.ends);
+        let lands = ends.flat_map(|t| doc.routes_at(t).map(move |r| (t, r))).filter_map(|(t, r)| {
+            let r = doc.routes.get(&r)?;
+            let at = if r.ends[0].point() == Some(t) { r.points.first() } else { r.points.last() }?;
+            Some((r.page, *at))
+        });
+        lands.map(|(page, at)| self.order(page, at)).min().unwrap_or_else(Order::unplaced)
+    }
+
     /// Whether `page` lies in `folder` or one of its subfolders (bounded depth).
     fn pages_of_folder(&self, folder: FolderId) -> BTreeSet<PageId> {
         let mut out = BTreeSet::new();

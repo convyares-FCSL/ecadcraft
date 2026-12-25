@@ -5,11 +5,13 @@
 # field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
 
 [values]
-"bom.column.article" = "no"
+"bom.column.supplier_part_no" = "no"
 "bom.column.part_type" = "no"
 "bom.column.rating" = "none"
+"bom.column.user" = "none"
+"bom.column.cable_user" = "none"
 "bom.lines" = "flat"
-"bom.item.unit" = "pcs"
+"bom.item.unit" = "each"
 "bom.saw_cut" = 0.0
 "bom.cables" = "premade"
 "bom.wires" = "out"
@@ -17,7 +19,7 @@
 "bom.page.form" = "list"
 "bom.page.group" = "location"
 "bom.page.tags" = "each"
-"bom.page.columns" = "item, tag, description, maker, part_number, supplier, article, qty, order, unit"
-"bom.cables.columns" = "tag, type, description, maker, part_number, cores, used, spare, from, to, length"
-"bom.cable_types.columns" = "type, description, maker, part_number, used_length, cables"
+"bom.page.columns" = "item, tag, description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, qty, order, unit"
+"bom.cables.columns" = "tag, type, description, manufacturer, manufacturer_part_no, cores, used, spare, from, to, length"
+"bom.cable_types.columns" = "type, description, manufacturer, manufacturer_part_no, used_length, cables"
 "bom.lists.supplier" = "no"

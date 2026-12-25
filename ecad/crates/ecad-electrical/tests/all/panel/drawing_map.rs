@@ -21,7 +21,7 @@ fn good() -> Value {
         "devices": [
             { "id": format!("cmp-{:032x}", 0x51),
               "exported": { "placement": { "face": "plate", "at": [62.5, 600], "rail": format!("pni-{:032x}", 0x40) }, "size": [45, 90, 75],
-                            "manufacturer": "ACME", "part_number": null },
+                            "manufacturer": "ACME", "manufacturer_part_no": null },
               "in_3d": { "placement": { "face": "door", "at": [102.5, 600] } } }
         ]
     })
@@ -40,7 +40,7 @@ fn a_good_map_reads_and_writes_back_the_same() {
     assert_eq!(map.first_view_of(ecad_model::DeviceId(0x51)).map(|(i, _)| i), Some(0));
     let (was, now) = (&map.devices[0].exported, map.devices[0].in_3d.as_ref().unwrap());
     assert_eq!(was.place.as_ref().unwrap().rail, Some(ecad_model::PanelItemId(0x40)));
-    assert!(was.part_number.is_none() && now.size.is_none(), "a null and a missing value are both not known");
+    assert!(was.manufacturer_part_no.is_none() && now.size.is_none(), "a null and a missing value are both not known");
     let text = drawing_map::text(&map).unwrap();
     assert_eq!(drawing_map::read(text.as_bytes()).unwrap(), map);
 }

@@ -534,7 +534,8 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
         t.text.rep == rep
             && match (kind, t.text.of) {
                 (TextKind::Tag, TextOf::Tag) => true,
-                (TextKind::Tag, TextOf::Description | TextOf::PartNumber) => def.texts.is_empty(),
+                (TextKind::Tag, TextOf::Description | TextOf::ManufacturerPartNo) => def.texts.is_empty(),
+                (TextKind::Description, TextOf::Rating) => true,
                 (TextKind::PointLabel, TextOf::ConnectionPoint(p)) => point(&p).as_ref() == key,
                 _ => false,
             }

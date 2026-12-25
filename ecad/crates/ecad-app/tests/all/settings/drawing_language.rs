@@ -9,6 +9,7 @@ use ecad_electrical::language::Prints;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_engine::HandleMap;
+use ecad_model::objects::devices::GapItem;
 use ecad_model::{Document, GenKind, PageId, Word};
 use serde_json::{Value, json};
 
@@ -48,13 +49,13 @@ fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = demo(deltas.clone());
     nodes(&mut h);
     run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
-    run(&mut h, "bomitem", json!({"description": "Zip fixings", "qty": 2, "pack": 100}));
+    run(&mut h, "bomitem", json!({"description": "Zip fixings", "qty": 2, "pack_size": 100}));
     run(&mut h, "revision", json!({"description": "Pump starter added", "drawn": "CVA"}));
     let strip = doc(&mut h).components_tagged("-X01")[0].hex();
-    let every: Vec<&str> = Acc::ALL.iter().filter(|a| a.gap().is_some()).map(|a| a.key()).collect();
+    let every: Vec<&str> = GapItem::BUILT_IN.iter().map(|(_, word)| *word).collect();
     run(&mut h, "accessory", json!({"strip": strip, "at": "1", "add": every}));
-    run(&mut h, "accessory", json!({"strip": strip, "at": "1", "on": true, "add": [Acc::Marker.key()]}));
-    run(&mut h, "jumper", json!({"strip": strip, "positions": "1-2"}));
+    run(&mut h, "accessory", json!({"strip": strip, "at": "1", "on": true, "add": [Acc::Marker.to_string()]}));
+    run(&mut h, "jumperbar", json!({"strip": strip, "positions": "1-2"}));
     for kind in GenKind::WORDS {
         if !doc(&mut h).pages().values().any(|p| p.kind.generated_kind().is_some_and(|k| k.word() == *kind)) {
             run(&mut h, "newpage", json!({"generated": kind}));

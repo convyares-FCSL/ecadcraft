@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::pages::frame::Part;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, PageId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, PageId, PointKey};
 use serde_json::{Value, json};
 
 use crate::common::place;
@@ -50,7 +50,7 @@ fn fixture(seed: u64) -> G {
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
-    h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": cable.hex(), "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     let v = h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     h.run("setlocation", json!({"device": x1.hex(), "value": "+CP1"})).unwrap();
@@ -64,7 +64,7 @@ fn fixture(seed: u64) -> G {
     let fuse_label = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     let s = x1.hex();
     h.run("strip", json!({"strip": s, "offer": "12+2PE+3LNPE+2FUSE"})).unwrap();
-    h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
+    h.run("jumperbar", json!({"strip": s, "positions": "1-4"})).unwrap();
     h.run("setprop", json!({"device": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
     h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]})).unwrap();
@@ -132,8 +132,7 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     for r in &s.rows {
         assert!(texts(&p).iter().any(|(t, _)| t == &r.shown || t.starts_with(&format!("{} ", r.shown))), "label {} missing", r.shown);
     }
-    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01", "Pump", "+FIELD", "jumper bars \u{25b8}", "bridges \u{25b8}"]
-    {
+    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "7G1.5", "-M01", "Pump", "+FIELD", "jumper bars \u{25b8}", "bridges \u{25b8}"] {
         assert!(has(&p, want), "{want} not drawn: {:?}", texts(&p));
     }
     // Wire numbers on both clamps, and core labels on -W01's cores.
@@ -174,7 +173,7 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
     let s = g.x1.hex();
     g.h.run("strip", json!({"strip": s, "offer": "45"})).unwrap();
-    g.h.run("jumper", json!({"strip": s, "positions": "30-45"})).unwrap();
+    g.h.run("jumperbar", json!({"strip": s, "positions": "30-45"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let doc = g.h.doc();
@@ -189,10 +188,9 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let strip = o.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
     let (cols, blocks) = ecad_electrical::terminal_strips::pages::columns(strip, &geometry);
-    let widths: Vec<f64> = blocks.iter().map(|b| b.2).collect();
-    let sheets = ecad_electrical::terminal_strips::pages::paginate(&widths, geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page)));
+    let sheets = ecad_electrical::terminal_strips::pages::paginate(&blocks, geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page)));
     assert_eq!(sheets.len(), 2);
-    assert_eq!(blocks.iter().map(|b| b.1 - b.0).sum::<usize>(), cols.len(), "blocks cover every column");
+    assert_eq!(blocks.iter().map(|b| b.end - b.first).sum::<usize>(), cols.len(), "blocks cover every column");
     // jumper_bar.2 (30-45) crosses the break: a stub past the first column of sheet 2 and past the last
     // of sheet 1. Each stub is a 4 mm line ending at a column centre.
     let stubs = p
@@ -204,6 +202,41 @@ fn a_long_strip_runs_onto_a_second_sheet() {
         .filter(|(a, b)| (a.y - b.y).abs() < 1e-9 && ((b.x - a.x).abs() - 4.0).abs() < 1e-6)
         .count();
     assert!(stubs >= 2, "continuation stubs on both sheets ({stubs})");
+    g.h.checks_as_built("strip page");
+}
+
+/// A terminal chosen to start a sheet does so in the table and in the picture, keeps doing so under its new number, and
+/// stops when asked.
+#[test]
+fn a_terminal_chosen_to_starts_a_new_sheet_of_the_plan() {
+    let mut g = fixture(0x46_10);
+    let s = g.x1.hex();
+    let drawn = strip_page(&mut g);
+    let table: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks", "strip": s})).unwrap(), "page");
+    let sheets = |g: &mut G| {
+        let (o, doc) = (reports(&mut g.h), g.h.doc());
+        let n = [drawn, table].map(|p| ecad_electrical::pages::generated::sheets_of(&doc, p, Some(&o)));
+        // As many are drawn as the book counts: the table names the strip again at the top of each further one.
+        let again = texts(&parts(&mut g.h, table)).iter().filter(|(t, _)| t.contains("-X01") && t.contains("(cont.)")).count();
+        assert_eq!(again + 1, n[1]);
+        n
+    };
+    let was = sheets(&mut g);
+    let edit = |g: &mut G, edit: &str, at: &str| g.h.run("stripposition", json!({"strip": s, "edit": edit, "at": at})).map(|_| ());
+    edit(&mut g, "new_sheet", "3").unwrap();
+    assert_eq!(sheets(&mut g), was.map(|n| n + 1));
+    assert!(edit(&mut g, "new_sheet", "1").is_err(), "the first starts its sheet anyway");
+    edit(&mut g, "insert", "1").unwrap();
+    let doc = g.h.doc();
+    let marked: Vec<String> = ecad_electrical::terminal_strips::strip_of(&doc, g.x1)
+        .unwrap()
+        .blocks()
+        .filter(|(_, b)| b.new_sheet)
+        .map(|(_, b)| b.label.to_string())
+        .collect();
+    assert_eq!(marked, ["4"], "with its terminal");
+    edit(&mut g, "same_sheet", "4").unwrap();
+    assert_eq!(sheets(&mut g), was);
     g.h.checks_as_built("strip page");
 }
 
@@ -235,7 +268,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     g.h.activate(page);
     let drawn = |h: &mut H| h.pv(|p, pages| pages.doc(p.pages[&page].uid.unwrap()).unwrap().doc.model.clone());
     let before = drawn(&mut g.h);
-    let (n, _) = counted(&mut g.h, "partset", json!({"device": m2.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
+    let (n, _) = counted(&mut g.h, "partset", json!({"device": m2.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"}));
     assert!(n <= 2, "looked at once, the strip page was projected {n} times");
     assert!(drawn(&mut g.h) == before, "an edit no strip shows changes nothing on the strip page");
     // A strip change: -X01:3's wire gets a number.
@@ -246,7 +279,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     assert!(named.expect("pages known").contains(&page));
     g.h.checks_as_built("strip page");
     // The cable's type: only -X01 is marked, the box shows the new type.
-    let (n, _) = counted(&mut g.h, "setprop", json!({"cable": g.cable.hex(), "key": "type", "value": "5G1.5"}));
+    let (n, _) = counted(&mut g.h, "setprop", json!({"cable": g.cable.hex(), "key": "cores", "value": "5G1.5"}));
     assert!((1..=2).contains(&n), "the strip page redraws for its cable's type: {n}");
     assert!(has(&parts(&mut g.h, page), "5G1.5"));
     // The far device's description.
@@ -340,10 +373,12 @@ fn empty_and_hostile_states_draw_without_crashing() {
 /// Paging never splits a block and puts a block wider than the sheet on a sheet of its own.
 #[test]
 fn paginate_keeps_blocks_whole() {
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[], 100.0), vec![(0, 0)]);
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[40.0, 40.0, 40.0], 100.0), vec![(0, 2), (2, 3)]);
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[150.0, 10.0], 100.0), vec![(0, 1), (1, 2)]);
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[f64::NAN, 10.0], 100.0).len(), 1);
+    use ecad_electrical::terminal_strips::pages::{PositionBlock, paginate};
+    let of = |widths: &[f64]| widths.iter().map(|w| PositionBlock { first: 0, end: 1, width: *w, new_sheet: false }).collect::<Vec<_>>();
+    assert_eq!(paginate(&[], 100.0), vec![(0, 0)]);
+    assert_eq!(paginate(&of(&[40.0, 40.0, 40.0]), 100.0), vec![(0, 2), (2, 3)]);
+    assert_eq!(paginate(&of(&[150.0, 10.0]), 100.0), vec![(0, 1), (1, 2)]);
+    assert_eq!(paginate(&of(&[f64::NAN, 10.0]), 100.0).len(), 1);
 }
 
 /// A style switch changes a page's sheet count on the document alone;
@@ -367,4 +402,55 @@ fn a_style_switch_moves_the_total_on_the_shown_page() {
     assert_eq!(n, 1, "the shown page's frame (Total) is redrawn");
     g.h.check();
     let _ = plain;
+}
+
+/// A terminal symbol of one's own with a third clamp, made through the symbol builder: the clamp is joined to the others
+/// inside, is on the copy's position, and a wire on it is in every plan, on clamp 2's side. The clamp is said with the wire,
+/// at the terminal, not with the far end, and the terminal keeps its potential's name.
+#[test]
+fn a_wire_on_a_third_clamp_says_its_clamp_at_the_terminal() {
+    let mut h = H::new(0x46_12);
+    place(&mut h, "coil", (100.0, 255.0));
+    place(&mut h, "coil", (100.0, 145.0));
+    place(&mut h, "coil", (150.0, 100.0));
+    let w = h.wire_pp(&[(100.0, 250.0), (100.0, 150.0)]).unwrap();
+    h.run("potential", json!({"wire": w["wire"], "value": "L1"})).unwrap();
+    let v = h.run("terminalblocks", json!({"from": [90, 200], "to": [110, 200]})).unwrap();
+    let x1: DeviceId = id(&v, "strip");
+    let doc = h.doc();
+    let def = doc.devices()[&x1].definition.unwrap();
+    // The built-in's four sides on the point grid, and a third clamp.
+    let points = json!([
+        {"key": ".edge.n", "label": "1", "at": [0, 5]}, {"key": ".edge.e", "label": "1", "at": [5, 0]},
+        {"key": ".edge.s", "label": "1", "at": [0, -5]}, {"key": ".edge.w", "label": "1", "at": [-5, 0]},
+        {"key": ".1.3", "at": [5, -5]},
+    ]);
+    let content = json!({
+        "definition": def.hex(), "name": "Three-clamp terminal", "key": "threeclamp", "points": points,
+        "graphics": [{"kind": "circle", "center": [0, 0], "radius": 5}], "slots": [{"text": "tag", "at": [-6, 0]}],
+        "defaults": {"prefix": "X"}, "update": "all", "builtins": true,
+    });
+    h.run("symboledit", content).unwrap();
+    let doc = h.doc();
+    let third = doc.connection_points_of(x1).find(|(_, t)| t.key == PointKey::parse(".1.3").ok()).map(|(t, _)| t).expect("clamp 3");
+    assert_eq!(doc.connection_points()[&third].label.as_deref(), Some("1"), "on the copy's position");
+    h.wire_pp(&[(105.0, 195.0), (150.0, 195.0), (150.0, 105.0)]).unwrap();
+    let doc = h.doc();
+    let first = doc.connection_points_of(x1).find(|(_, t)| t.key == PointKey::parse(".edge.n").ok()).map(|(t, _)| t).unwrap();
+    let net = |t| doc.connectivity().net_of_connection_point(t).unwrap();
+    assert_eq!(net(third), net(first), "one piece of metal inside");
+    let o = reports(&mut h);
+    let row = o.strips.get(x1).unwrap().rows[0].clone();
+    assert_eq!(row.potentials[1].as_deref(), Some("L1"), "{row:#?}");
+    let said = |cells: &[String]| cells.iter().any(|c| c.starts_with("clamp 3")) && cells.iter().any(|c| c == "-K03:A1");
+    for t in [o.terminal_block_table(Some(x1)).0, o.terminal_block_plan_csv()] {
+        assert!(t.rows.iter().any(|r| said(&r.iter().map(|c| c.text.clone()).collect::<Vec<_>>())), "{t:#?}");
+    }
+    let plan: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");
+    for style in ["graphic", "table"] {
+        h.run("setdefault", json!({"key": "terminal_block.plan.style", "level": "project", "value": style})).unwrap();
+        let on: Vec<String> = texts(&parts(&mut h, plan)).into_iter().map(|t| t.0).collect();
+        assert!(said(&on), "{style}: {on:?}");
+        assert!(style == "table" || on.iter().any(|t| t == "L1"), "{on:?}");
+    }
 }

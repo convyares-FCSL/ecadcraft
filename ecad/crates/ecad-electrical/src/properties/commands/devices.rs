@@ -25,11 +25,7 @@ pub(crate) static RULES: &[PropRule] = &[
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::devices::polarity::HAS_POLARITY_KEY,
         build: Build::Record(crate::devices::polarity::value),
     },
-    PropRule {
-        what: "user fields",
-        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k.starts_with(crate::devices::commands::device_links::USER_PREFIX),
-        build: Build::Record(crate::devices::commands::device_links::user_value),
-    },
+    PropRule { what: "user fields", claims: |_, _, k| k.starts_with(crate::user_fields::PREFIX), build: Build::Record(crate::user_fields::setprop) },
     PropRule {
         what: "device text fields",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && TextField::of_key(k).is_some(),
@@ -216,7 +212,7 @@ pub(crate) fn with_text(d: &Device, f: TextField, value: Option<&str>) -> Result
     d.with_text(f, value).map_err(|e| text_refusal(f, e))
 }
 
-/// A device's description, part number, maker, article number or type text: one `ModifyDevice`.
+/// A device's description, part number, manufacturer or supplier part number: one `ModifyDevice`.
 ///
 /// # Errors
 /// [`text_refusal`].

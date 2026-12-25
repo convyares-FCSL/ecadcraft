@@ -486,6 +486,70 @@ fn renaming_a_continuation_leaves_the_core_on_its_lines() {
     assert_eq!(f.h.doc().cables()[&f.cable].cores[0].wire(), Some(f.wires[0]), "undo puts the core back on its wire");
 }
 
+/// A wire's number is shown again where it is asked for: on another run of its line, or on another line of its net. The
+/// number already on the page stays where it is, and one shown again is taken away by itself.
+#[test]
+fn a_wires_number_is_shown_at_more_than_one_place() {
+    let mut h = H::numbered(0x3219);
+    let page = h.first_page();
+    h.points_at(&[(0.0, 0.0), (80.0, 60.0), (0.0, -40.0)]);
+    let first: WireId = id(&wire(&mut h, &[(0.0, 0.0), (80.0, 0.0), (80.0, 60.0)], json!({})), "wire");
+    let second: WireId = id(&wire(&mut h, &[(0.0, 0.0), (0.0, -40.0)], json!({})), "wire");
+    let one = labels(&mut h, page);
+    assert_eq!(one.len(), 1, "the net's number once: {one:?}");
+    let place = |w: &WireId, at: [f64; 2]| json!({"kind": "wire_label", "wire": w.hex(), "at": at, "another": true});
+    h.run("textplace", place(&first, [80.0, 45.0])).unwrap();
+    let two = labels(&mut h, page);
+    assert_eq!(two.len(), 2, "{two:?}");
+    assert!(two.iter().any(|l| l.at.dist(one[0].at) < 1.0), "the first stays: {two:?}");
+    assert!(two.iter().any(|l| (l.at.y - 45.0).abs() < 1.0 && (l.at.x - 80.0).abs() < 5.0), "{two:?}");
+    h.run("textplace", place(&second, [0.0, -30.0])).unwrap();
+    let three = labels(&mut h, page);
+    assert_eq!(three.len(), 3, "{three:?}");
+    assert!(three.iter().all(|l| l.text == one[0].text), "one number: {three:?}");
+    // The upright run's one is taken away; the others stay.
+    let v = h.run("textplace", json!({"kind": "wire_label", "wire": first.hex(), "place": 1, "reset": true})).unwrap();
+    assert_eq!(v["changed"], json!(true));
+    let left = labels(&mut h, page);
+    assert!(left.len() == 2 && !left.iter().any(|l| l.at.x > 70.0), "{left:?}");
+}
+
+/// Move Text takes a wire label too: pick it, click its new place; with Reset, one of several is taken away.
+#[test]
+fn move_text_moves_and_takes_away_a_wires_number() {
+    let mut h = H::numbered(0x321B);
+    let page = h.first_page();
+    h.points_at(&[(0.0, 0.0), (120.0, 0.0)]);
+    let w: WireId = id(&wire(&mut h, &[(0.0, 0.0), (120.0, 0.0)], json!({})), "wire");
+    h.run("textplace", json!({"kind": "wire_label", "wire": w.hex(), "at": [20, 0]})).unwrap();
+    h.run("textplace", json!({"kind": "wire_label", "wire": w.hex(), "at": [60, 0], "another": true})).unwrap();
+    let click = |h: &mut H, x: f64, y: f64| h.s.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(x, y)));
+    let last = |h: &mut H| labels(h, page).into_iter().map(|l| l.at).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    let at = last(&mut h);
+    h.s.start("textplace").unwrap();
+    click(&mut h, at.x, at.y).unwrap();
+    click(&mut h, 100.0, 0.0).unwrap();
+    let at = last(&mut h);
+    assert!(labels(&mut h, page).len() == 2 && (at.x - 100.0).abs() < 5.0, "{at:?}");
+    h.s.start("textplace").unwrap();
+    h.s.input(ecad_canvas::Input::Keyword("Reset".into())).unwrap();
+    click(&mut h, at.x, at.y).unwrap();
+    assert!(labels(&mut h, page).len() == 1 && last(&mut h).x < 40.0, "the first is left");
+}
+
+/// Where a number cannot be shown the command says why, and stores nothing.
+#[test]
+fn a_number_that_cannot_be_shown_is_refused_with_the_reason() {
+    let mut h = H::numbered(0x321A);
+    h.points_at(&[(0.0, 0.0), (80.0, 0.0)]);
+    let w: WireId = id(&wire(&mut h, &[(0.0, 0.0), (80.0, 0.0)], json!({})), "wire");
+    h.run("showtext", json!({"kind": "wire_label", "wire": w.hex(), "show": "no"})).unwrap();
+    let head = h.head();
+    let e = h.run("textplace", json!({"kind": "wire_label", "wire": w.hex(), "at": [20, 0]})).unwrap_err();
+    assert!(e.contains("hidden") && e.contains("Nothing was changed"), "{e}");
+    assert_eq!(h.head(), head);
+}
+
 /// Wire labels are drawn in the wire-label text style (a bold weight gives the bold text style),
 /// and their placement box is as wide as that font draws them.
 #[test]
@@ -658,4 +722,38 @@ fn the_views_take_a_continuation_rename_to_its_cables() {
     assert_eq!(kept.as_ref().map(|r| r.cores), Some(2), "F5: two cores are wires, the third is on its lines: {kept:?}");
     assert_eq!(kept, fresh);
     kept_equals_rebuild(&mut f.h, "the rename");
+}
+
+/// A net cut into two halves of as many wires leaves its number on the half first in drawing order, whatever ids the run
+/// gave the wires.
+#[test]
+fn the_same_half_keeps_the_number_of_a_net_cut_in_two() {
+    let left_keeps = |seed: u64| {
+        let mut h = H::numbered(seed);
+        h.first_page();
+        for x in [100.0, 200.0, 150.0] {
+            h.wire_pp(&[(x, 100.0), (x + 50.0, 100.0)]).unwrap();
+        }
+        let wires_at = |h: &mut H| -> Vec<Option<String>> {
+            let doc = h.doc();
+            let mut at: Vec<(f64, WireId)> =
+                doc.wires().keys().map(|w| (ecad_model::connectivity::derive::wire_start(&doc, *w).unwrap().1.x, *w)).collect();
+            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            at.into_iter().map(|(_, w)| ecad_model::connectivity::wiring::wire_number(&doc, w)).collect()
+        };
+        let whole = wires_at(&mut h);
+        let page = h.p(|p| p.active_page()).unwrap();
+        let doc = h.doc();
+        let middle = doc.representations_on(page).find(|(_, r)| match r.subject {
+            ecad_model::Subject::Route(id) => doc.routes()[&id].points.iter().all(|p| (150.0..=200.0).contains(&p.x)),
+            _ => false,
+        });
+        let handle = h.handle_of(page, middle.unwrap().1.items[0]);
+        h.run("erase", json!({"handles": [handle.hex()]})).unwrap();
+        let halves = wires_at(&mut h);
+        assert_eq!(halves.len(), 2);
+        assert_ne!(halves[0], halves[1]);
+        halves[0] == whole[0]
+    };
+    assert!((1..=8).all(|seed| left_keeps(0x21_00 + seed)));
 }

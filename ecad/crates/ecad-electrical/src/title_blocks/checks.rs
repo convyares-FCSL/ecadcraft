@@ -1,8 +1,8 @@
 //! The title block rows of the Checks list.
 //!
-//! - `title-value-cut` (Info): a bound value is cut in the title block on at least one page; one
+//! - `title-value-cut` (Note): a bound value is cut in the title block on at least one page; one
 //!   row per frame and field, counting the pages. Go to: the first page; Fix: **Edit block**.
-//! - `title-binding-unknown` (Info): a frame has fields this build cannot fill (an unknown source
+//! - `title-binding-unknown` (Note): a frame has fields this build cannot fill (an unknown source
 //!   or key), or items past the bounds of a title block, or a title block on a
 //!   record that is not a frame. One row per record.
 //! - `frame-sheet-differs` (Warning): a page's own `sheet` differs from its frame's; the frame
@@ -34,6 +34,7 @@ pub const MAX_PAGES: usize = 10_000;
 pub fn touches(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
+        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => field.user_no().is_some(),
         Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
         Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_), .. } => true,
@@ -187,6 +188,7 @@ fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId) -> F
     };
     inp.function = shown(crate::locations::designations::Aspect::Function);
     inp.location = shown(crate::locations::designations::Aspect::Location);
+    inp.user = crate::title_blocks::bind::user(doc, page, &inp.block.layout);
     inp
 }
 

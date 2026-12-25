@@ -443,6 +443,7 @@ impl H {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 });
@@ -590,6 +591,7 @@ pub(crate) fn wired_lines(
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             });
@@ -643,6 +645,7 @@ pub(crate) fn loose_lines(
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });
@@ -730,7 +733,7 @@ pub(crate) fn same_terminal(doc: &Document, a: ConnectionPointId, b: ConnectionP
 
 /// A device's values as the `setprop` keys name them: its property bag, with a PLC module's and
 /// station's typed fields under their keys (`plc.rack` as the station's ID, `plc.slot`,
-/// `plc.addr.start`, `plc.addr.size`, `plc.ch.<i>.text|address|tag|safe`).
+/// `plc.addr.start.input|output`, `plc.addr.size`, `plc.ch.<i>.text|address|tag|safe`).
 pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMap<String, String> {
     let Some(d) = doc.devices().get(&c) else { return Default::default() };
     let mut out = d.properties.clone();
@@ -742,7 +745,8 @@ pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMa
         };
         put("plc.rack".into(), m.rack.map(|r| r.hex()));
         put("plc.slot".into(), m.slot.map(|s| s.to_string()));
-        put("plc.addr.start".into(), m.address.start.map(|s| s.to_string()));
+        put("plc.addr.start.input".into(), m.address.start.input.map(|s| s.to_string()));
+        put("plc.addr.start.output".into(), m.address.start.output.map(|s| s.to_string()));
         put("plc.addr.size".into(), m.address.size.map(|s| s.to_string()));
         put("plc.channel.first".into(), m.first_channel.map(|s| ecad_model::Word::word(s).to_string()));
         put("plc.pins".into(), m.pins.map(|s| ecad_model::Word::word(s).to_string()));
@@ -800,7 +804,8 @@ pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>)
     match k {
         "plc.rack" => m.rack = value.map(|t| DeviceId::parse(t).unwrap()),
         "plc.slot" => m.slot = num(value).map(|n| u16::try_from(n).unwrap()),
-        "plc.addr.start" => m.address.start = num(value),
+        "plc.addr.start.input" => m.address.start.input = num(value),
+        "plc.addr.start.output" => m.address.start.output = num(value),
         "plc.addr.size" => m.address.size = num(value),
         "plc.channels" => m.groups[0].count = u16::try_from(num(value).unwrap_or(0)).unwrap(),
         _ => {
@@ -834,7 +839,8 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
     let d = doc.devices().get(&c)?;
     let Some(s) = d.device_type.as_strip() else { return d.value(key) };
     use ecad_electrical::terminal_strips::accessories::{Spot, positions};
-    let at = |spot: Spot| Some(spot.items(s, &positions(doc, c)).iter().map(|a| a.key()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
+    let at =
+        |spot: Spot| Some(spot.items(s, &positions(doc, c)).iter().map(|a| a.to_string()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
     if key == "offer" {
         return ecad_electrical::terminal_strips::offer_of(doc, c).map(|o| o.text());
     }
@@ -844,9 +850,9 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
         let part = j.part.as_ref();
         return match field {
             None => Some(s.positions_of(j).text()),
-            Some("part_number") => part?.part_number().map(str::to_string),
-            Some("maker") => part?.maker().map(str::to_string),
-            Some("order_code") => part?.order_code().map(str::to_string),
+            Some("manufacturer_part_no") => part?.manufacturer_part_no().map(str::to_string),
+            Some("manufacturer") => part?.manufacturer().map(str::to_string),
+            Some("supplier_part_no") => part?.supplier_part_no().map(str::to_string),
             Some(_) => None,
         };
     }

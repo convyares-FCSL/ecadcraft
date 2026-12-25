@@ -58,6 +58,7 @@ impl CadApp {
     /// Copy, Cut and Paste that the library ran as its own commands because nothing had them: the page takes them.
     fn keep_fired_edits(&mut self, ctx: &egui::Context, fired: &[Fired]) {
         let before = self.fired_edits.len();
+        self.fired_paste = fired.iter().find_map(|f| f.pasted.as_ref()?.text.as_deref().map(str::to_string));
         for f in fired.iter().filter(|f| f.source == FireSource::Key && f.phase == FirePhase::Press && !f.mods.shift) {
             let id = f.command.id.as_str();
             let command = [(EditCommands::Copy, "copyclip"), (EditCommands::Cut, "cutclip"), (EditCommands::Paste, "pasteclip")];
@@ -66,6 +67,20 @@ impl CadApp {
         if self.fired_edits.len() > before {
             ctx.request_repaint_of(ViewportId::ROOT);
         }
+    }
+
+    /// Take the text pasted this frame, so the page does not paste too: for a host's own list, while it is shown.
+    pub fn take_pasted_text(&mut self, ctx: &egui::Context) -> Option<String> {
+        // With an egui widget focused the paste stays among egui's events, else the library has it.
+        let event = ctx.input_mut(|i| {
+            let at = i.events.iter().position(|e| matches!(e, egui::Event::Paste(_)))?;
+            if let egui::Event::Paste(text) = i.events.remove(at) { Some(text) } else { None }
+        });
+        let fired = self.fired_paste.take();
+        if fired.is_some() {
+            self.fired_edits.retain(|c| *c != "pasteclip");
+        }
+        event.or(fired)
     }
 
     /// Ctrl and `+` or `-` make the interface larger or smaller, Ctrl+0 its own size again, also from a text field.

@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::parts::PART_TYPE_KEY;
-use ecad_model::objects::parts::{PartLine, PartRef};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::styles::{self as ms, MAX_STYLES_PER_CATALOGUE, StyleBody, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 use ecad_model::{Document, ObjectRef, Op, PageId, Subject, Word};
 
@@ -243,14 +243,17 @@ pub fn with_fields(
 }
 
 /// The keys of a style's part ([`PartLine`]), in the words the lists use.
-pub(crate) const PART_KEYS: [&str; 5] = ["maker", "part_number", "supplier", "article_number", "description"];
+pub(crate) const PART_KEYS: [&str; 5] = ["manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "description"];
+
+/// Pack sizes: `5, 10`.
+pub(crate) const PACK: Kind = Kind::Parsed { max_chars: 120, parse: |s| ecad_model::objects::bom::PackSizes::parse(s).is_some() };
 
 /// The pack sizes a wire or cable type is sold in, in metres (one of `cable`'s premade cables: in pieces).
 pub(crate) const fn pack_field() -> Field {
     Field {
-        key: "pack",
+        key: "pack_size",
         label: FieldId::PartPack.label(),
-        kind: Kind::Parsed { max_chars: 120, parse: |s| ecad_model::objects::bom::PackSizes::parse(s).is_some() },
+        kind: PACK,
         slot: ecad_model::registry::data::Slot::new(&crate::defaults::data::DATA),
         over: None,
     }
@@ -295,10 +298,10 @@ pub(crate) fn listed(tick: bool) -> ecad_model::objects::parts::OnBom {
 /// The text part field `key` of `part` holds.
 pub(crate) fn part_text<'a>(part: &'a PartLine, key: &str) -> Option<&'a str> {
     match key {
-        "maker" => part.maker(),
-        "part_number" => part.part_number(),
+        "manufacturer" => part.manufacturer(),
+        "manufacturer_part_no" => part.manufacturer_part_no(),
         "supplier" => part.supplier(),
-        "article_number" => part.order_code(),
+        "supplier_part_no" => part.supplier_part_no(),
         "description" => part.description.as_ref().map(|v| v.as_str()),
         _ => None,
     }
@@ -315,19 +318,12 @@ pub(crate) fn set_part_text(part: &mut Option<PartLine>, key: &str, value: Optio
     }
     let v = value.map(str::trim).filter(|v| !v.is_empty());
     let mut line = part.take().unwrap_or_default();
-    let blank = || PartRef { company: None, part_number: None };
     match key {
         "description" => line.description = text_of(key, v)?,
-        "maker" | "part_number" => {
-            let mut r = line.made_by.take().unwrap_or_else(blank);
-            *(if key == "maker" { &mut r.company } else { &mut r.part_number }) = text_of(key, v)?;
-            line.made_by = (!r.is_blank()).then_some(r);
-        }
-        _ => {
-            let mut r = line.bought_from.take().unwrap_or_else(blank);
-            *(if key == "supplier" { &mut r.company } else { &mut r.part_number }) = text_of(key, v)?;
-            line.bought_from = (!r.is_blank()).then_some(r);
-        }
+        "manufacturer" => line.manufacturer = text_of(key, v)?,
+        "manufacturer_part_no" => line.manufacturer_part_no = text_of(key, v)?,
+        "supplier" => line.supplier = text_of(key, v)?,
+        _ => line.supplier_part_no = text_of(key, v)?,
     }
     *part = (!line.is_blank()).then_some(line);
     Ok(())
@@ -336,15 +332,13 @@ pub(crate) fn set_part_text(part: &mut Option<PartLine>, key: &str, value: Optio
 /// A style's part, each field as `text` gives it for its key.
 pub(crate) fn part_line(text: impl Fn(&str) -> Option<String>) -> PartLine {
     let part = |key: &str| text(key).and_then(|v| v.parse().ok());
-    let side = |company: &str, number: &str| {
-        let r = PartRef { company: part(company), part_number: part(number) };
-        (!r.is_blank()).then_some(r)
-    };
     PartLine {
-        made_by: side("maker", "part_number"),
-        bought_from: side("supplier", "article_number"),
+        manufacturer: part("manufacturer"),
+        manufacturer_part_no: part("manufacturer_part_no"),
+        supplier: part("supplier"),
+        supplier_part_no: part("supplier_part_no"),
         description: text("description").and_then(|v| v.parse().ok()),
-        packs: text("pack").and_then(|v| ecad_model::objects::bom::PackSizes::parse(&v)).unwrap_or_default(),
+        pack_size: text("pack_size").and_then(|v| ecad_model::objects::bom::PackSizes::parse(&v)).unwrap_or_default(),
         on_bom: text("on_bom").and_then(|v| ecad_model::naming::words::flag(&v)).map(listed),
         ..PartLine::default()
     }

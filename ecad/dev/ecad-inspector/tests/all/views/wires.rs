@@ -33,6 +33,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     l.commit(
@@ -176,6 +177,7 @@ fn core_positions_are_shown_raw_and_readable() {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -239,6 +241,7 @@ fn accepts_is_shown_raw_readable_and_on_the_device_row() {
         accepts: ecad_model::Accepts::new(12).unwrap(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     l.commit(
@@ -385,6 +388,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     // A continuation is a drawing aid.
@@ -494,7 +498,7 @@ fn a_routes_potential_is_shown_raw_and_readable() {
     }
 }
 
-/// A route's `label_at` (where its wire labels sit along it, one per leg moved) is in the Readable view of the `AddRoute` that records it
+/// A route's `label_at` (where its wire labels sit along it, one per leg moved) and `length_at` (its cable's length) are in the Readable view of the `AddRoute` that records it
 /// and of the `ModifyRoute` that resets it, and the Raw view is the stored bytes.
 #[test]
 fn a_routes_label_place_is_shown_raw_and_readable() {
@@ -504,9 +508,13 @@ fn a_routes_label_place_is_shown_raw_and_readable() {
     let page: PageId = *l.document().page_order().first().unwrap();
     let mut ids = IdAllocator::seeded(92);
     let r: RouteId = ids.fresh();
-    let line = Route { label_at: vec![12.5, 31.0], ..Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free; 2]) };
+    let line = Route {
+        label_at: vec![12.5, 31.0],
+        length_at: Some(7.25),
+        ..Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free; 2])
+    };
     l.commit(Author::User, "draw", vec![Op::AddRoute { id: r, route: line.clone() }]).unwrap();
-    let reset = Route { label_at: Vec::new(), ..line.clone() };
+    let reset = Route { label_at: Vec::new(), length_at: None, ..line.clone() };
     l.commit(Author::User, "reset", vec![Op::ModifyRoute { id: r, before: line, after: reset }]).unwrap();
     let path = written(&dir, &l);
     let f = FileSource::from_path(&path);
@@ -522,7 +530,7 @@ fn a_routes_label_place_is_shown_raw_and_readable() {
         let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
         assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row of {key}");
     }
-    for want in ["AddRoute", "ModifyRoute", "label_at", "12.5", "31"] {
+    for want in ["AddRoute", "ModifyRoute", "label_at", "12.5", "31", "length_at", "7.25"] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
 }

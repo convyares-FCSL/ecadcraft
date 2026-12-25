@@ -26,6 +26,11 @@ pub const MAX_LABEL_CHARS: usize = 16;
 /// Most millimetres a moved table is from its coil, in each direction.
 pub const MAX_OFFSET_MM: f64 = 2_000.0;
 
+/// A device's parts bring more contacts together than one list holds ([`MAX_POLES`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("its parts have {0} contacts together; a device has at most {MAX_POLES}")]
+pub struct TooManyContacts(pub u64);
+
 /// One label of an explicit pole (`13`, `L1`).
 pub type ContactLabel = crate::naming::text::Text<MAX_LABEL_CHARS>;
 
@@ -137,6 +142,20 @@ impl ContactSet {
     /// Whether it offers nothing.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// The set with its counts of one kind of contact added up, each where the first of its kind stood: `1NO+1NC+1NO` as
+    /// `2NO+1NC`. For reading only: poles take their numbers from the order written.
+    pub fn added_up(&self) -> ContactSet {
+        let mut all: Vec<ContactEntry> = Vec::new();
+        for e in &self.0 {
+            let same = |o: &&mut ContactEntry| (o.kind, o.power) == (e.kind, e.power) && matches!(o.poles, ContactPoles::Count(_));
+            match (&e.poles, all.iter_mut().find(same)) {
+                (ContactPoles::Count(n), Some(ContactEntry { poles: ContactPoles::Count(sum), .. })) => *sum = sum.saturating_add(n.get()),
+                _ => all.push(e.clone()),
+            }
+        }
+        ContactSet(all)
     }
 
     /// How many poles it offers.

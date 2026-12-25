@@ -642,6 +642,9 @@ impl App {
         // The page view's frame runs every frame (input, capture, its dialogs and protective prompts);
         // when no page is shown its drawing is laid out hidden under the hosted view.
         let rect = page_rect.unwrap_or(slots.main);
+        // Asked before the page takes the click: a double-click on a reference follows it, on any other text edits it.
+        let followed = self.double_clicked_reference(&ctx);
+        self.cad.leave_double_click = followed.is_some();
         in_rect(ui, rect, "ecad.shell.page", |ui| {
             if page_rect.is_none() {
                 ui.set_invisible();
@@ -649,6 +652,9 @@ impl App {
             self.take_typed_offer(&ctx);
             self.cad.ui_embedded(ui);
         });
+        if let Some(shows) = followed {
+            self.follow_reference(shows);
+        }
         self.drop_dragged(&ctx, page_rect);
         crate::canvas::paint(self, ui, page_rect);
         crate::agent::last_write::paint(self, ui, page_rect);

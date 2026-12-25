@@ -83,7 +83,7 @@ fn an_enclosure_holds_the_devices_under_its_location_down_to_the_next_enclosure(
 /// `n` terminals of part TB-1 at `location`, in packs of 10.
 fn terminals(h: &mut H, location: &str, n: u32) {
     h.run("designationadd", json!({"aspect": "location", "code": location})).ok();
-    let part = json!({"description": "Terminal", "maker": "Generic", "part_number": "TB-1", "qty": n, "pack": "10", "location": location});
+    let part = json!({"description": "Terminal", "manufacturer": "Generic", "manufacturer_part_no": "TB-1", "qty": n, "pack_size": "10", "location": location});
     h.run("bomitem", part).unwrap();
 }
 
@@ -93,7 +93,7 @@ fn roll_up(h: &mut H, level: Value) {
 
 /// The rows of part `pn`, as `(location, Qty, Order qty)`.
 fn rows(h: &mut H, pn: &str) -> Vec<(String, String, String)> {
-    let of = bom(h, Group::Location).into_iter().filter(|r| r.part_number.as_deref() == Some(pn));
+    let of = bom(h, Group::Location).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn));
     of.map(|r| (r.location.clone().unwrap_or_default(), r.qty_text(), r.order_printed().english())).collect()
 }
 
@@ -102,7 +102,7 @@ fn listed(of: &[(&str, &str, &str)]) -> Vec<(String, String, String)> {
 }
 
 fn order(h: &mut H, pn: &str, order: Value) {
-    let row = bom(h, Group::Location).into_iter().find(|r| r.part_number.as_deref() == Some(pn)).and_then(|r| r.id).unwrap();
+    let row = bom(h, Group::Location).into_iter().find(|r| r.manufacturer_part_no.as_deref() == Some(pn)).and_then(|r| r.id).unwrap();
     h.run("bomorder", json!({"row": serde_json::to_value(row).unwrap(), "order": order})).unwrap();
 }
 
@@ -158,7 +158,7 @@ fn a_devices_reference_is_the_item_of_the_row_it_is_gathered_on() {
     let parts = [("+R1+CP1", "A-1"), ("+R1+CP2", "B-2"), ("+R1+CP2", "A-1"), ("+R2+CP3", "A-1")];
     let ds: Vec<DeviceId> = parts.iter().zip([50.0, 100.0, 150.0, 200.0]).map(|((at, _), x)| device(&mut h, x, at, 1)).collect();
     for (d, (_, pn)) in ds.iter().zip(parts) {
-        h.run("setprop", json!({"device": d.hex(), "key": "part_number", "value": pn})).unwrap();
+        h.run("setprop", json!({"device": d.hex(), "key": "manufacturer_part_no", "value": pn})).unwrap();
     }
     let refs = |h: &mut H| {
         bom(h, Group::Location);

@@ -49,6 +49,8 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("continuation_filled", 0x0000_ecad_0018_5ea1_0000_0000_0001_0016),
     ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
     ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
+    ("power1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0113),
+    ("power2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0114),
     ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
     ("rcbo2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0104),
     ("rcd2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0105),
@@ -75,6 +77,16 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("valve", 0x0000_ecad_0018_5ea1_0000_0000_0001_0208),
     ("valve2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0209),
     ("tc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020a),
+    ("pressureno", 0x0000_ecad_0018_5ea1_0000_0000_0001_020c),
+    ("pressurenc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020d),
+    ("flowno", 0x0000_ecad_0018_5ea1_0000_0000_0001_020e),
+    ("flownc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020f),
+    ("photo3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0210),
+    ("pressuretx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0211),
+    ("flowtx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0212),
+    ("leveltx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0213),
+    ("gastx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0214),
+    ("rtd3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0215),
     ("heater", 0x0000_ecad_0018_5ea1_0000_0000_0001_020b),
     ("socket2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0301),
     ("socket3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0302),
@@ -204,9 +216,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
+    // 20 + 21 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
+    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -225,6 +237,8 @@ fn every_starter_is_valid_and_on_the_grid() {
 const NEW: &[(&str, f64, f64, &str)] = &[
     ("co", 5.0, 10.0, "11/12/14"),
     ("swco", 13.0, 10.0, "11/12/14"),
+    ("power1", 2.0, 10.0, "1/2"),
+    ("power2", 7.0, 10.0, "1/2/3/4"),
     ("power4", 17.0, 10.0, "1/2/3/4/5/6/7/8"),
     ("rcbo2", 11.5, 20.0, "1/2/N1/N2"),
     ("rcd2", 11.5, 20.0, "1/2/N1/N2"),
@@ -251,6 +265,16 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("valve", 8.5, 10.0, "A1/A2"),
     ("valve2", 16.0, 10.0, "A1/A2/B1/B2"),
     ("tc", 10.5, 7.75, "+/-"),
+    ("pressureno", 6.5, 10.0, "13/14"),
+    ("pressurenc", 8.5, 10.0, "11/12"),
+    ("flowno", 6.5, 10.0, "13/14"),
+    ("flownc", 8.5, 10.0, "11/12"),
+    ("photo3", 20.0, 10.0, "1/3/4"),
+    ("pressuretx", 20.0, 10.0, "+/-"),
+    ("flowtx", 20.0, 10.0, "+/-"),
+    ("leveltx", 20.0, 10.0, "+/-"),
+    ("gastx", 20.0, 10.0, "+/-/S"),
+    ("rtd3", 10.165, 6.75, "1/2/3"),
     ("heater", 2.5, 10.0, "1/2"),
     ("socket2", 12.0, 7.5, "1/2"),
     ("socket3", 17.0, 7.5, "1/2/3"),
@@ -446,7 +470,7 @@ fn search_table() {
             "chao", "chrtd", "chtc", "chiol"
         ]
     );
-    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);
+    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);
     assert_eq!(
         keys("fuse"),
         ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]

@@ -50,6 +50,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::history::specs());
     v.extend(crate::history::merging::specs());
     v.extend(crate::references::commands::devices::specs());
+    v.extend(crate::pointer::shown::specs());
     v.extend(crate::reports::commands::specs());
     v.extend(crate::export::commands::specs());
     v.extend(crate::terminal_strips::commands::specs());
@@ -99,6 +100,9 @@ const GENERIC: &[Entry] = &[
     Entry::of::<designation::Designationremove>(),
     Entry::of::<level::Terminalblocklabel>(),
     Entry::of::<level::Toposition>(),
+    Entry::of::<ecad_electrical::terminal_strips::commands::levels_apart::Todevice>(),
+    Entry::of::<ecad_electrical::terminal_strips::rule::Placebyrule>(),
+    Entry::of::<ecad_electrical::terminal_strips::commands::paste::Strippaste>(),
     Entry::of::<strip_edit::Stripnew>(),
     Entry::of::<strip_edit::Stripposition>(),
     Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
@@ -106,7 +110,6 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device_link::Unlink>().undoable(),
     Entry::of::<ecad_electrical::devices::commands::symbol_links::Linksymbols>().interactive(crate::devices::link_interact::linksymbols).undoable(),
     Entry::of::<ecad_electrical::devices::commands::symbol_links::Unlinksymbols>().undoable(),
-    Entry::of::<device_link::UserField>().undoable(),
     Entry::of::<location::Setlocation>(),
     Entry::of::<location::Setfunction>(),
     Entry::of::<location::Conflicts>(),
@@ -114,6 +117,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<cable::Cablenew>(),
     Entry::of::<cable::Cableedit>(),
     Entry::of::<cable::Cableremove>(),
+    Entry::of::<ecad_electrical::cables::commands::take_off::Cabletakeoff>(),
     Entry::of::<style::Styles>(),
     Entry::of::<style::Standard>(),
     Entry::of::<style::Setstyle>(),
@@ -165,7 +169,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
     Entry::of::<ecad_electrical::lists::commands::Importlist>(),
     Entry::of::<accessory::Accessory>().interactive(crate::terminal_strips::interact::accessories::accessory),
-    Entry::of::<accessory::Jumper>().interactive(crate::terminal_strips::interact::accessories::jumper),
+    Entry::of::<accessory::Jumperbar>().interactive(crate::terminal_strips::interact::accessories::jumper),
     Entry::of::<ecad_electrical::terminal_strips::commands::strip::Strippart>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::strip::Strip>(),
     Entry::of::<rating::Rating>(),
@@ -198,6 +202,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Tagsettings>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
+    Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
     Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),
@@ -241,6 +246,9 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
+            .noundo(),
+        CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
+            .interactive(crate::wires::interact::potentialline)
             .noundo(),
         CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
             .interactive(crate::cables::interact::slash::cableslash)
@@ -419,6 +427,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::styles::commands::TYPED,
             crate::symbols::commands::TYPED,
             crate::references::commands::devices::TYPED,
+            crate::pointer::shown::TYPED,
             crate::terminal_strips::commands::TYPED,
             crate::plc::commands::TYPED,
             crate::title_blocks::commands::TYPED,

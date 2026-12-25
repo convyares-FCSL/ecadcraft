@@ -87,6 +87,7 @@ fn every_op_ledger() -> Ledger {
             at: Pt::new(0.0, 2.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         ..Definition::new("d".parse().unwrap())
     };
@@ -101,6 +102,7 @@ fn every_op_ledger() -> Ledger {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -113,6 +115,7 @@ fn every_op_ledger() -> Ledger {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
@@ -193,7 +196,7 @@ fn every_op_ledger() -> Ledger {
     let loose: ecad_model::LoosePartId = ids.fresh();
     let rail = |n: u64| {
         ecad_model::objects::loose_part::LoosePart::new(
-            ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+            ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
             ecad_model::objects::loose_part::Qty(n * 1000),
         )
     };
@@ -209,13 +212,13 @@ fn every_op_ledger() -> Ledger {
     // Two location entries, an enclosure at the first and a rail on its plate.
     use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3};
     let (cp1, cp2): (ecad_model::LocationId, ecad_model::LocationId) = (ids.fresh(), ids.fresh());
-    let order_on = |part_number: &str, order| Op::SetBomOrder {
+    let order_on = |manufacturer_part_no: &str, order| Op::SetBomOrder {
         row: Box::new(ecad_model::objects::bom::BomRowId {
             section: ecad_model::objects::bom::Section::Parts,
             group: ecad_model::objects::bom::BomGroup::Location(Some(cp1)),
             part: ecad_model::objects::bom::RowPart::Number {
-                maker: Some("acme".parse().unwrap()),
-                part_number: part_number.parse().unwrap(),
+                manufacturer: Some("acme".parse().unwrap()),
+                manufacturer_part_no: manufacturer_part_no.parse().unwrap(),
                 description: None,
                 counts: ecad_model::objects::bom::RowCounts::Pieces,
             },
@@ -345,6 +348,7 @@ EOF
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -352,7 +356,7 @@ EOF
         Op::ModifyConnectionPoint {
             id: term,
             before: point_v.clone(),
-            after: ConnectionPoint { role: Some(ecad_model::PointRole::Supply), ..point_v.clone() },
+            after: ConnectionPoint { role: Some(ecad_model::PointRole::Supply), not_used: true, ..point_v.clone() },
         },
         Op::LinkRepresentation { id: ids.fresh(), rep: rep_wire_v.clone() },
         Op::ModifyRepresentation { id: rep_wire, before: rep_wire_v.clone(), after: rep_after },
@@ -536,9 +540,9 @@ fn every_op_kind_renders_raw_and_readable() {
                 // The order as data, with the row it is on.
                 Some("SetBomOrder") => {
                     let order = if o["after"].is_null() { &o["before"] } else { &o["after"] };
-                    match o["row"]["part"]["number"]["part_number"].as_str() {
+                    match o["row"]["part"]["number"]["manufacturer_part_no"].as_str() {
                         Some("tb-1") => order["packs_of"] == 5,
-                        Some("tb-2") => order["typed"]["amount"]["quantity"] == "14" && order["typed"]["typed_for"] == "8",
+                        Some("tb-2") => order["typed"]["amount"]["qty"] == "14" && order["typed"]["typed_for"] == "8",
                         _ => false,
                     }
                 }
@@ -551,7 +555,7 @@ fn every_op_kind_renders_raw_and_readable() {
             // Readable names the field, the level, and what the rule sets.
             field_rule_seen = true;
             assert!(
-                rule["field"] == "part.order_code"
+                rule["field"] == "part.supplier_part_no"
                     && rule["at"] == "project"
                     && rule["after"]["required"] == true
                     && rule["after"]["name"] == "Article No",

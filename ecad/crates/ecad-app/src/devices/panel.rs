@@ -204,8 +204,10 @@ fn size_text(doc: &ecad_model::Document, d: DeviceId) -> Option<String> {
 /// The clash box's ways for a taken tag.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Clash {
-    /// The holder is a device, so Swap and Make it the same device are offered.
+    /// The holder is a device, so Swap is offered.
     pub same_kind: bool,
+    /// The two can be one device, so Make it the same device is offered.
+    pub can_merge: bool,
     /// The next free tag, for **Use -K08**.
     pub next: Option<String>,
 }
@@ -215,7 +217,7 @@ pub struct Clash {
 pub struct DevicesPanel {
     /// The texts typed in Properties' own fields (part lines, a node's network).
     pub store: crate::workspace::detail::FieldStore,
-    /// The editor is showing a group (a terminal strip): no maker or part number.
+    /// The editor is showing a group (a terminal strip): no manufacturer or part number.
     pub(crate) group: bool,
     /// The search text (the table's search field).
     pub filter: String,
@@ -262,8 +264,8 @@ fn field_of(key: &str) -> Option<ecad_model::objects::fields::FieldId> {
     use ecad_model::objects::fields::FieldId as F;
     match key {
         "description" => Some(F::DeviceDescription),
-        "maker" => Some(F::PartMaker),
-        "part_number" => Some(F::PartNumber),
+        "manufacturer" => Some(F::PartMaker),
+        "manufacturer_part_no" => Some(F::ManufacturerPartNo),
         "location" => Some(F::DeviceLocation),
         "function" => Some(F::DeviceFunction),
         _ => None,
@@ -786,7 +788,7 @@ impl DevicesPanel {
         let (text, accent) = (ecad_widgets::color(ecad_widgets::SHELL.text), ecad_widgets::color(ecad_widgets::SHELL.accent));
         ui.add(egui::Label::new(RichText::new(&msg).small().color(ui.visuals().warn_fg_color)).wrap());
         if let Some((target, tag)) = offer {
-            let (same_kind, next) = self.clash.as_ref().map_or((false, None), |k| (k.same_kind, k.next.clone()));
+            let Clash { same_kind, can_merge, next } = self.clash.clone().unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
                 if same_kind {
                     let swap = egui::Button::new(RichText::new(crate::text::label(SWAP)).small().color(text)).fill(accent);
@@ -796,6 +798,8 @@ impl DevicesPanel {
                         self.error = None;
                         out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("swap") });
                     }
+                }
+                if can_merge {
                     let merge = ui.small_button(crate::text::label(MERGE));
                     ecad_widgets::prim::author_id(&merge, "ecad.tagclash.merge");
                     if merge.on_hover_text(tr!("devices.panel.make_this_device_part_of_the")).clicked() {
@@ -847,7 +851,7 @@ impl DevicesPanel {
     /// The selected device's properties (Project ▸ Devices shows them in the right
     /// panel); nothing when no device is selected.
     /// [`Self::show_editor`] for a group (a terminal strip): its tag, description, location and
-    /// function; no maker or part number (its terminals carry those).
+    /// function; no manufacturer or part number (its terminals carry those).
     pub fn show_group_editor(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Action> {
         self.group = true;
         let out = self.show_editor(ui, writable);
@@ -953,7 +957,7 @@ impl DevicesPanel {
             ui.add(egui::Label::new(RichText::new(&msg).small().color(ui.visuals().warn_fg_color)).wrap());
             // Swap first, then the same device, then the next free tag.
             if let Some((target, tag)) = offer {
-                let (same_kind, next) = self.clash.as_ref().map_or((false, None), |k| (k.same_kind, k.next.clone()));
+                let Clash { same_kind, can_merge, next } = self.clash.clone().unwrap_or_default();
                 ui.horizontal(|ui| {
                     if same_kind {
                         let swap = egui::Button::new(RichText::new(crate::text::label(SWAP)).small().color(text)).fill(accent);
@@ -963,6 +967,8 @@ impl DevicesPanel {
                             self.error = None;
                             out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("swap") });
                         }
+                    }
+                    if can_merge {
                         let merge = ui.small_button(crate::text::label(MERGE));
                         ecad_widgets::prim::author_id(&merge, "ecad.tagclash.merge");
                         if merge.on_hover_text(tr!("devices.panel.make_this_device_part_of_the")).clicked() {
@@ -1003,7 +1009,7 @@ impl DevicesPanel {
         // Where a blank value comes from: the location box the device is drawn in.
         let derived_location = self.source.row(c).map(|r| r.location.clone()).filter(|l| !l.trim().is_empty());
         for (i, (key, name)) in PROPERTIES.iter().enumerate() {
-            if self.group && matches!(*key, "maker" | "part_number") {
+            if self.group && matches!(*key, "manufacturer" | "manufacturer_part_no") {
                 continue;
             }
             let stored = e.properties.get(i).cloned().flatten().unwrap_or_default();
@@ -1054,7 +1060,7 @@ impl DevicesPanel {
     pub fn refused(&mut self, c: DeviceId, key: &str, value: &str, refusal: crate::AppError) {
         let taken = refusal.tag_taken().filter(|_| key == "tag");
         let offer = taken.map(|_| (c, value.to_string()));
-        self.clash = taken.map(|t| Clash { same_kind: t.same_kind(), next: t.next.clone() });
+        self.clash = taken.map(|t| Clash { same_kind: t.same_kind(), can_merge: t.can_merge, next: t.next.clone() });
         // The command's ways forward name its JSON parameter; here the buttons are the ways, so
         // only the first sentence is shown.
         let message = taken.map_or_else(|| refusal.to_string(), ecad_electrical::TagTaken::first_sentence);

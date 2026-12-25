@@ -92,7 +92,7 @@ fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     let t = texts(&mut h, page);
     let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
     assert_eq!(heads.len(), 3, "{heads:?}");
-    assert!(heads[0].starts_with("Slot 1 \u{b7} -A02 \u{b7} DI 16 \u{b7} "), "{heads:?}");
+    assert!(heads[0].starts_with("Slot 1 \u{b7} -N01S01 \u{b7} DI 16 \u{b7} "), "{heads:?}");
     assert!(heads[0].ends_with("8 used, 0 reserved, 8 spare"), "{heads:?}");
     // None of these channels has an output address beside its own, a range or a word on its safety: no table has
     // those columns.
@@ -138,7 +138,7 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
     assert_eq!(tiles[0].range, "32 slots, 3 used");
     assert_eq!(
         (tiles[1].head.as_str(), tiles[1].tag.as_str(), tiles[1].what.as_str()),
-        ("Slot 1", "-A02", "DI 16"),
+        ("Slot 1", "-N01S01", "DI 16"),
         "the body name placing wrote is not the user's description"
     );
     assert_eq!(tiles[1].range, "I0.0\u{2013}I1.7");
@@ -150,7 +150,7 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
     assert!(!tiles[1].pages.is_empty(), "drawn");
     assert_eq!((totals.words().english().as_str(), totals.total()), ("8 used, 1 reserved, 27 spare", 36));
     assert_eq!(chips.len(), 1);
-    assert_eq!(chips[0].words(), "-A01 CPU");
+    assert_eq!(chips[0].words(), "-N01 CPU");
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn plcracks_returns_the_tile_data_and_records_nothing() {
     let v = h.run("plcracks", json!({})).unwrap();
     assert_eq!(h.head(), head);
     let di = &v["racks"][0]["cards"][0];
-    assert_eq!(di["tag"], "-A02");
+    assert_eq!(di["tag"], "-N01S01");
     assert_eq!(di["range"], json!({"inputs": "I0.0\u{2013}I1.7", "outputs": null}));
     assert_eq!(di["checks"], 0);
     assert_eq!(di["pages"].as_array().map(Vec::len), Some(1));
@@ -192,7 +192,7 @@ fn make_its_page_draws_every_channel_and_undo_removes_it() {
     let head = h.head();
     let v = h.run("plcpage", json!({"card": ai.hex()})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
-    assert_eq!(v["title"], "-A03 AI 4");
+    assert_eq!(v["title"], "-N01S02 AI 4");
     assert_eq!(v["channels"], json!([0, 1, 2, 3]));
     assert_eq!(v["body"], false, "the body is drawn already");
     assert!(v["message"].as_str().unwrap().starts_with("Made page "), "{v}");
@@ -203,7 +203,7 @@ fn make_its_page_draws_every_channel_and_undo_removes_it() {
     assert_eq!(d.representations_on(page).count(), 4);
     // Every channel drawn: refused, and it says where.
     let e = h.run("plcpage", json!({"card": ai.hex()})).unwrap_err();
-    assert!(e.starts_with("All 4 channels of -A03 are drawn ("), "{e}");
+    assert!(e.starts_with("All 4 channels of -N01S02 are drawn ("), "{e}");
     h.cmdline("u");
     assert_eq!(h.doc().page_order().len(), pages);
     let tile_pages = h.cfg(|p| p.reports().plc.cards.get(&ai).map(|c| c.chans.len()));
@@ -254,7 +254,7 @@ fn the_page_title_pattern_is_bounded() {
     }
     h.run("setdefault", json!({"key": "plc.page.title", "value": "{rack} slot {slot:02} {type}"})).unwrap();
     let v = h.run("plcpage", json!({"card": ai.hex()})).unwrap();
-    assert_eq!(v["title"], "-A01 slot 02 AI");
+    assert_eq!(v["title"], "-N01 slot 02 AI");
 }
 
 // ---------------------------------------------------------------- the rack sheet
@@ -266,8 +266,8 @@ fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
     assert_eq!(h.doc().pages().get(&page).map(|p| p.title.to_string()).as_deref(), Some("PLC nodes"));
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
-    assert!(t.iter().any(|x| x == "-A01 \u{b7} CPU \u{b7} 32 slots, 3 used"), "{t:?}");
-    for w in ["Head", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-A02", "-A03", "-A04"] {
+    assert!(t.iter().any(|x| x == "-N01 \u{b7} CPU \u{b7} 32 slots, 3 used"), "{t:?}");
+    for w in ["Head", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-N01S01", "-N01S02", "-N01S03"] {
         assert!(t.iter().any(|x| x == w), "{w} in {t:?}");
     }
     assert!(t.iter().any(|x| x.starts_with('\u{2192}')), "a place: {t:?}");
@@ -323,6 +323,7 @@ fn slanted(l: &(ecad_model::Pt, ecad_model::Pt)) -> bool {
 #[test]
 fn a_d_e_one_frame_per_run_with_break_edges_where_the_card_goes_on() {
     let F { mut h, di, .. } = fixture(5120);
+    h.run("setdefault", json!({"key": "plc.card.tag", "level": "project", "value": "own"})).unwrap();
     let page = h.first_page();
     let runs = ecad_electrical::plc::draw::runs_on_page(&h.doc(), page);
     let di_runs: Vec<_> = runs.iter().filter(|r| r.card == di).collect();
@@ -332,7 +333,7 @@ fn a_d_e_one_frame_per_run_with_break_edges_where_the_card_goes_on() {
     assert!((cells.right - cells.left - 160.0).abs() < 1e-6, "eight 20 mm cells abut");
     let (lines, texts) = frame(&mut h, page);
     assert!(lines.iter().filter(|l| slanted(l)).count() >= 1, "channels 8–15 and the body go on: a break edge");
-    assert!(texts.iter().any(|t| t == "-A02") && texts.iter().any(|t| t == "-A01 slot 1"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "-A01") && texts.iter().any(|t| t == "-N01 slot 1"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "DI 16"), "{texts:?}");
     // The rest drawn after the run, the body moved to its end: one run, straight sides.
     h.run("plcchannels", json!({"card": di.hex(), "rest": true})).unwrap();
@@ -385,7 +386,7 @@ fn a_card_at_180_keeps_its_name_block_upright_above() {
     let tag = parts
         .iter()
         .find_map(|p| match &p.shape {
-            ecad_electrical::references::devices::table::Shape::Text { value, at, valign, .. } if value == "-A04" => Some((*at, *valign)),
+            ecad_electrical::references::devices::table::Shape::Text { value, at, valign, .. } if value == "-N01S03" => Some((*at, *valign)),
             _ => None,
         })
         .expect("the tag in the name block");
@@ -396,21 +397,22 @@ fn a_card_at_180_keeps_its_name_block_upright_above() {
 #[test]
 fn text_styles_and_name_block_lines() {
     let F { mut h, di, .. } = fixture(5123);
+    h.run("setdefault", json!({"key": "plc.card.tag", "level": "project", "value": "own"})).unwrap();
     let d = h.doc();
     let ts = |k| ecad_drawing_style::text::text_style(&d, k).height;
     assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (1.5, 1.5));
     let page = h.first_page();
-    h.run("partset", json!({"device": di.hex(), "made_by": {"company": "Maker A", "part_number": "DI-16"}})).unwrap();
+    h.run("partset", json!({"device": di.hex(), "manufacturer": "Maker A", "manufacturer_part_no": "DI-16"})).unwrap();
     let (_, t) = frame(&mut h, page);
-    for w in ["-A02", "-A01 slot 1", "Maker A", "DI-16"] {
+    for w in ["-A01", "-N01 slot 1", "Maker A", "DI-16"] {
         assert!(t.iter().any(|x| x == w), "{w}: {t:?}");
     }
     h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": di.hex(), "value": "off"})).unwrap();
     let (_, t) = frame(&mut h, page);
-    assert!(!t.iter().any(|x| x == "-A01 slot 1"), "{t:?}");
+    assert!(!t.iter().any(|x| x == "-N01 slot 1"), "{t:?}");
     h.run("setdefault", json!({"key": "plc.frame.show", "level": "object", "device": di.hex(), "value": "off"})).unwrap();
     let (_, t) = frame(&mut h, page);
-    assert!(!t.iter().any(|x| x == "-A02"), "no frame: {t:?}");
+    assert!(!t.iter().any(|x| x == "-N01S01"), "no frame: {t:?}");
 }
 
 // ---------------------------------------------------------------- card bodies, name blocks and places
@@ -430,7 +432,7 @@ fn review_1_a_body_with_no_frame_keeps_its_tag() {
         .filter(|t| t.text.of == ecad_electrical::devices::texts::TextOf::Tag)
         .map(|t| t.text.value)
         .collect();
-    assert!(tags.iter().any(|t| t == "-A02"), "{tags:?}");
+    assert!(tags.iter().any(|t| t == "-N01S01"), "{tags:?}");
 }
 
 /// A click on the name block is the card's device; editing a frame part alone is refused in the
@@ -442,7 +444,7 @@ fn review_2_the_frame_stands_for_the_card() {
     let d = h.doc();
     let part = ecad_engine::plc::draw::card::parts_on_page(&d, page)
         .into_iter()
-        .find(|p| matches!(&p.shape, ecad_electrical::references::devices::table::Shape::Text { value, .. } if value == "-A02"))
+        .find(|p| matches!(&p.shape, ecad_electrical::references::devices::table::Shape::Text { value, .. } if value == "-N01S01"))
         .expect("the name block's tag");
     let handle = h.p(|p| p.pages.get(&page).and_then(|v| v.map.reference(part.rep, part.index))).expect("mapped");
     let u = h.s.state().unwrap().uid;

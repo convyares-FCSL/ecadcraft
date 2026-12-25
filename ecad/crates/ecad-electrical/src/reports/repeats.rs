@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::loose_part::ItemUnit;
-use ecad_model::objects::parts::{Half, PartLine, PartRef};
+use ecad_model::objects::parts::{Half, PartLine};
 use ecad_model::{Device, DeviceId, Document};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{Fill, Sentence};
 use crate::error::CmdError;
 use crate::reports::bom::{MAX_QTY_MILLI, Qty};
+use crate::reports::same_text;
 use crate::symbols::Side;
 
 /// What becomes of the lines that repeat a part.
@@ -53,8 +54,9 @@ impl Repeat {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Differ {
     Supplier(Vec<String>),
-    OrderCode(Vec<String>),
+    SupplierPartNo(Vec<String>),
     Description(Vec<String>),
+    Contacts(Vec<String>),
 }
 
 impl Differ {
@@ -62,22 +64,19 @@ impl Differ {
     pub(crate) fn said(&self, tag: &str, pn: &str, n: usize) -> Sentence {
         let (s, values) = match self {
             Differ::Supplier(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different suppliers ({values})"), v),
-            Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
+            Differ::SupplierPartNo(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
+            Differ::Contacts(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different contacts ({values})"), v),
         };
         s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
     }
-}
-
-fn low(v: Option<&str>) -> String {
-    v.unwrap_or("").trim().to_lowercase()
 }
 
 /// The one value `values` give, blanks left out and case ignored, or all of them when they differ.
 fn agreed<'a>(values: impl Iterator<Item = Option<&'a str>>) -> Result<(), Vec<String>> {
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
     for v in values.flatten().filter(|v| !v.trim().is_empty()) {
-        seen.entry(low(Some(v))).or_insert_with(|| v.trim().to_string());
+        seen.entry(same_text(Some(v))).or_insert_with(|| v.trim().to_string());
     }
     if seen.len() > 1 { Err(seen.into_values().collect()) } else { Ok(()) }
 }
@@ -85,19 +84,21 @@ fn agreed<'a>(values: impl Iterator<Item = Option<&'a str>>) -> Result<(), Vec<S
 /// `lines` as one line: the first with its blanks filled from the others.
 fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
     agreed(lines.iter().map(|l| l.supplier())).map_err(Differ::Supplier)?;
-    agreed(lines.iter().map(|l| l.order_code())).map_err(Differ::OrderCode)?;
+    agreed(lines.iter().map(|l| l.supplier_part_no())).map_err(Differ::SupplierPartNo)?;
     agreed(lines.iter().map(|l| l.description.as_ref().map(|t| t.as_str()))).map_err(Differ::Description)?;
+    let contacts: Vec<Option<String>> = lines.iter().map(|l| l.text("contacts")).collect();
+    agreed(contacts.iter().map(Option::as_deref)).map_err(Differ::Contacts)?;
     let mut kept = lines.first().map(|l| (*l).clone()).unwrap_or_default();
-    let mut bought = kept.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });
     for l in lines {
-        let other = l.bought_from.as_ref();
-        bought.company = bought.company.or_else(|| other.and_then(|r| r.company.clone()));
-        bought.part_number = bought.part_number.or_else(|| other.and_then(|r| r.part_number.clone()));
+        kept.supplier = kept.supplier.or_else(|| l.supplier.clone());
+        kept.supplier_part_no = kept.supplier_part_no.or_else(|| l.supplier_part_no.clone());
         kept.description = kept.description.or_else(|| l.description.clone());
         kept.on_bom = kept.on_bom.or(l.on_bom);
-        kept.packs.add(&l.packs);
+        if kept.contacts.is_empty() {
+            kept.contacts.clone_from(&l.contacts);
+        }
+        kept.pack_size.add(&l.pack_size);
     }
-    kept.bought_from = (!bought.is_blank()).then_some(bought);
     Ok(kept)
 }
 
@@ -120,10 +121,10 @@ pub(crate) fn repeats(d: &Device, halves: &[Side], main: bool) -> Vec<Repeat> {
         (n, &a.line, half(a.half), a.kit.as_ref().map(|k| k.as_str()), named)
     });
     for (n, line, place, kit, named) in first.into_iter().chain(rest) {
-        if line.part_number().is_none() || line.counted_in() == ItemUnit::Metres {
+        if line.manufacturer_part_no().is_none() || line.counted_in() == ItemUnit::Metres {
             continue;
         }
-        groups.entry((low(line.maker()), low(line.part_number()), place, kit, named)).or_default().push((n, line));
+        groups.entry((same_text(line.manufacturer()), same_text(line.manufacturer_part_no()), place, kit, named)).or_default().push((n, line));
     }
     let mut out: Vec<Repeat> = groups
         .into_values()
@@ -155,12 +156,12 @@ pub(crate) fn planned(doc: &Document, c: DeviceId, line: u8, what: Repeats) -> R
     })?;
     let first = r.lines.first().copied().unwrap_or(line);
     let mut kept = r.kept.map_err(|x| {
-        let pn = line_of(d, first).and_then(PartLine::part_number).unwrap_or_default();
+        let pn = line_of(d, first).and_then(PartLine::manufacturer_part_no).unwrap_or_default();
         CmdError::refused(format!("{}. Make them agree first.", x.said(&tag, pn, r.lines.len()).english()))
     })?;
     if what == Repeats::Merge {
         let sum = r.sum.ok_or_else(|| CmdError::refused("Together they are more than 9999, the most one line holds."))?;
-        kept.quantity = Some(ecad_model::objects::loose_part::Qty(sum.0));
+        kept.qty = Some(ecad_model::objects::loose_part::Qty(sum.0));
     }
     let mut after = d.clone();
     match usize::from(first).checked_sub(1) {

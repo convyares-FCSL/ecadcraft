@@ -599,8 +599,8 @@
     "en": "Go to Rating defaults",
     "status": "draft"
   },
-  "checks.list.info": {
-    "en": "Info",
+  "checks.list.note": {
+    "en": "Note",
     "status": "draft"
   },
   "checks.list.message": {
@@ -1169,10 +1169,6 @@
   },
   "cmd.unlinkdevices": {
     "en": "Unlink Devices",
-    "status": "draft"
-  },
-  "cmd.userfield": {
-    "en": "User Field",
     "status": "draft"
   },
   "cmd.wirelist": {
@@ -3024,7 +3020,7 @@
     "status": "draft"
   },
   "devices.detail.maker_main_part": {
-    "en": "{maker} · main part",
+    "en": "{manufacturer} · main part",
     "status": "draft"
   },
   "devices.detail.n_line": {
@@ -5625,10 +5621,6 @@
   },
   "plc.list.all_cards": {
     "en": "All slots",
-    "status": "draft"
-  },
-  "plc.list.all_racks": {
-    "en": "All nodes",
     "status": "draft"
   },
   "plc.list.card": {

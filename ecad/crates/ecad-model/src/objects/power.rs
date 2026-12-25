@@ -1,7 +1,7 @@
 //! What Power stores: the project's diversity groups, a device's typed power values (part of its
 //! datasheet values) and an enclosure's heat conditions.
 //!
-//! Every number here is typed by the user from a datasheet or a maker's data; nothing is built in.
+//! Every number here is typed by the user from a datasheet or a manufacturer's data; nothing is built in.
 //! The load tree, the sums and the heat budget are derived from these and the drawing, never stored.
 //!
 //! This module excludes the calculations (`ecad-electrical`'s `circuits` and `panel` folders) and

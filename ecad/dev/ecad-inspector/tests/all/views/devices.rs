@@ -60,20 +60,26 @@ fn a_device_s_text_fields_and_main_part_are_shown_raw_and_readable() {
     let mut after = before.with_text(TextField::Description, Some("Main pump")).unwrap();
     // Its main part: made by one company, bought from another.
     after.main = Some(Box::new(ecad_model::objects::parts::PartLine {
-        bought_from: Some(ecad_model::objects::parts::PartRef {
-            company: Some("Example Supplies".parse().unwrap()),
-            part_number: Some("A-0400".parse().unwrap()),
-        }),
-        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-            company: Some("Siemens".parse().unwrap()),
-            part_number: Some("3RT2016".parse().unwrap()),
-        })
+        supplier: Some("Example Supplies".parse().unwrap()),
+        supplier_part_no: Some("A-0400".parse().unwrap()),
+        ..ecad_model::objects::parts::PartLine::one(Some("Siemens".parse().unwrap()), Some("3RT2016".parse().unwrap()))
     }));
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "describe", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "description", "Main pump", "made_by", "part_number", "3RT2016", "company", "Siemens", "bought_from", "A-0400"] {
+    for want in [
+        "ModifyDevice",
+        "description",
+        "Main pump",
+        "manufacturer",
+        "manufacturer_part_no",
+        "3RT2016",
+        "Siemens",
+        "supplier",
+        "supplier_part_no",
+        "A-0400",
+    ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -81,7 +87,7 @@ fn a_device_s_text_fields_and_main_part_are_shown_raw_and_readable() {
     let s = Some(&f as &dyn Source);
     let rows = ask(s, serde_json::json!({"op": "devices", "detail": true}));
     let text = rows["ok"].to_string();
-    assert!(text.contains("\"description\":\"Main pump\"") && text.contains("\"maker\":\"Siemens\""), "{text}");
+    assert!(text.contains("\"description\":\"Main pump\"") && text.contains("\"manufacturer\":\"Siemens\""), "{text}");
 }
 
 /// A device's location and function, with their `fixed` flags,
@@ -127,7 +133,8 @@ fn a_device_s_location_and_function_are_shown() {
 /// A connector's family, pins and half parts show in the readable log.
 #[test]
 fn a_connector_s_data_is_shown() {
-    use ecad_model::objects::devices::{Connector, ConnectorFamily, PartText, PinCount};
+    use ecad_model::objects::devices::{Connector, ConnectorFamily, PinCount};
+    use ecad_model::objects::parts::PartLine;
     let dir = TempDir::new("072b-conn");
     let mut l = history();
     let mut ids = IdAllocator::seeded(75);
@@ -135,13 +142,14 @@ fn a_connector_s_data_is_shown() {
     let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::M12))), ..Device::default() };
     let mut x = Connector::of_family(ConnectorFamily::M12);
     x.pins = PinCount::new(5);
-    x.socket.manufacturer = Some(PartText::new("Acme").unwrap());
+    x.socket =
+        PartLine { supplier: "Shop".parse().ok(), supplier_part_no: "S-9-X".parse().ok(), ..PartLine::one("Acme".parse().ok(), "S-9".parse().ok()) };
     let after = Device { device_type: DeviceType::Connector(Box::new(x)), ..before.clone() };
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "pins", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme"] {
+    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme", "Shop", "S-9-X"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
 }
@@ -228,10 +236,22 @@ fn a_switching_rating_is_shown_raw_and_readable() {
 fn a_sensor_rating_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
     use ecad_model::objects::devices::{Output, Sensing, Sensor};
-    let before = Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Pnp)), ..Device::default() };
-    let b = Sensor { supply: Some(RatedVoltage { volts: Volts(24.0), current: Current::Dc }), ..Sensor::empty(Sensing::Proximity, Output::Pnp) };
-    let after = Device { device_type: DeviceType::Sensor(b), ..before.clone() };
-    shown_raw_and_readable("072b-sensor", 78, before, after, &["sensor", "sensing", "proximity", "pnp", "supply", "dc"], "supply");
+    let before = Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Pnp))), ..Device::default() };
+    let b = Sensor {
+        supply: Some(RatedVoltage { volts: Volts(24.0), current: Current::Dc }),
+        signal: Some(ecad_model::objects::plc::Signal::IoLink),
+        range: ecad_model::objects::signal_range::SignalRange::parse("0..10 bar").ok(),
+        ..Sensor::empty(Sensing::Proximity, Output::Pnp)
+    };
+    let after = Device { device_type: DeviceType::Sensor(Box::new(b)), ..before.clone() };
+    shown_raw_and_readable(
+        "072b-sensor",
+        78,
+        before,
+        after,
+        &["sensor", "sensing", "proximity", "pnp", "supply", "dc", "signal", "io_link", "range", "bar"],
+        "supply",
+    );
 }
 
 /// A strip whose rail has a terminal block at each of `labels`.
@@ -409,25 +429,21 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     );
 }
 
-/// The project's field list (`ModifyProject`) and a
-/// device's value (`ModifyDevice`) show in the readable log and the Readable row view, and the
-/// Raw view is the stored bytes.
+/// A user field's name (`SetFieldRule`) and a device's value of it (`ModifyDevice`) show in the readable log and the
+/// Readable row view, and the Raw view is the stored bytes.
 #[test]
-fn user_fields_and_a_device_s_value_are_shown_raw_and_readable() {
-    use ecad_model::naming::text::Text;
-    use ecad_model::{Project, UserFieldDef, UserFieldId, UserFieldKind, UserValue};
+fn a_user_field_s_name_and_a_device_s_value_are_shown_raw_and_readable() {
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
     let mut ids = IdAllocator::seeded(86);
-    let (c, f): (DeviceId, UserFieldId) = (ids.fresh(), ids.fresh());
-    let def = UserFieldDef { id: f, name: Text::new("Panel row").unwrap(), kind: UserFieldKind::Number { unit: Some(Text::new("mm").unwrap()) } };
-    let project = Project { user_fields: vec![def], ..Project::default() };
-    let add_field = Op::ModifyProject { before: Project::default(), after: project.clone() };
+    let c: DeviceId = ids.fresh();
+    let after = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
+    let named = Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(after) };
     let device = vec![Op::CreateDevice { id: c, device: Device::default() }];
-    shown("072b-user-field", device, vec![add_field], "ModifyProject", &["user_fields", "Panel row", "number", "mm"], "Panel row");
+    shown("user-field-name", device.clone(), vec![named], "SetFieldRule", &["device.user_1", "Panel row"], "Panel row");
     let before = Device::default();
     let mut after = before.clone();
-    after.user.insert(f, UserValue::Number(12.5));
-    let setup = [Op::of_project(&Project::default(), &project), vec![Op::CreateDevice { id: c, device: before.clone() }]].concat();
-    shown("072b-user-value", setup, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "12.5"], "12.5");
+    after.user.insert(ecad_model::UserFieldNo::One, "row 12".parse().unwrap());
+    shown("user-field-value", device, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "row 12"], "row 12");
 }
 
 /// `AddDeviceLink` and `RemoveDeviceLink` show

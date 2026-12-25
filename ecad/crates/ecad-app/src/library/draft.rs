@@ -125,9 +125,9 @@ pub(crate) const SLOT_TEXTS: [(&str, &str, &str); 8] = [
     ("tag", "Tag", "-K01"),
     ("description", "Description", "Description"),
     ("rating", "Rating", "10 A"),
-    ("part_number", FieldId::PartNumber.label(), FieldId::PartNumber.label()),
-    ("maker", FieldId::PartMaker.label(), FieldId::PartMaker.label()),
-    ("article_number", FieldId::PartOrderCode.label(), FieldId::PartOrderCode.label()),
+    ("manufacturer_part_no", FieldId::ManufacturerPartNo.label(), FieldId::ManufacturerPartNo.label()),
+    ("manufacturer", FieldId::PartMaker.label(), FieldId::PartMaker.label()),
+    ("supplier_part_no", FieldId::PartOrderCode.label(), FieldId::PartOrderCode.label()),
     ("function", "Function", "Function"),
     ("location", "Location", "+L1"),
 ];
@@ -289,7 +289,7 @@ impl Draft {
         }
         let key = self.next_point_key();
         self.step();
-        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None });
+        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None, role: None });
         Ok(self.shape.points.len() - 1)
     }
 
@@ -335,6 +335,16 @@ impl Draft {
             self.step();
             if let Some(p) = self.shape.points.get_mut(i) {
                 p.polarity = polarity;
+            }
+        }
+    }
+
+    /// Set the side of its device point `i` is on.
+    pub fn set_role(&mut self, i: usize, role: Option<ecad_model::PointRole>) {
+        if self.shape.points.get(i).is_some_and(|p| p.role != role) {
+            self.step();
+            if let Some(p) = self.shape.points.get_mut(i) {
+                p.role = role;
             }
         }
     }
@@ -582,7 +592,7 @@ impl Draft {
             points: self.shape.points.clone(),
             slots: self.shape.slots.clone(),
             defaults: self.typed_defaults(),
-            bridges: Vec::new(),
+            bridges: None,
             device_type: ecad_model::DeviceType::General,
         }
     }
@@ -604,7 +614,9 @@ impl Draft {
             .shape
             .points
             .iter()
-            .map(|p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get(), "polarity": p.polarity}))
+            .map(
+                |p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get(), "polarity": p.polarity, "role": p.role}),
+            )
             .collect();
         let slots: Vec<Value> = self
             .shape

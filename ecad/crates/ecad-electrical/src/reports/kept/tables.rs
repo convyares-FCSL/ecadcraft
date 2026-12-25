@@ -50,6 +50,27 @@ impl ReportModels {
         all.into_iter().collect::<Vec<_>>().join(", ")
     }
 
+    /// What the devices, items, enclosures and cables BOM row `r` counts say in the user field `f` names, whichever type
+    /// of object has a field of that name: each value once, `Row 1, Row 3`.
+    pub(super) fn user_of(&self, r: &BomRow, f: FieldId) -> String {
+        use ecad_model::objects::fields::Object;
+        let Some(name) = self.field_names.get(&f).map(|n| n.to_lowercase()) else { return String::new() };
+        let same = |f: &FieldId| self.field_names.get(f).is_some_and(|n| n.to_lowercase() == name);
+        let mut all: BTreeSet<&str> = BTreeSet::new();
+        let owners = r.entries.iter().filter_map(|(owner, _)| match owner {
+            Owner::Loose(id) => Some((Object::Item, self.item_user.get(id)?)),
+            Owner::Enclosure(e) => Some((Object::PanelPart, self.enclosure_user.get(e)?)),
+            Owner::Gland(k, _) => Some((Object::Cable, &self.cables.get(k)?.user)),
+            Owner::Device(_) | Owner::PanelItem(_) | Owner::Ferrules(_) => None,
+        });
+        let devices = r.devices.iter().filter_map(|c| Some((Object::Device, &self.devices.get(c)?.user)));
+        let cables = r.cables.iter().filter_map(|k| Some((Object::Cable, &self.cables.get(k)?.user)));
+        for (object, values) in owners.chain(devices).chain(cables) {
+            all.extend(values.iter().filter(|(n, _)| n.field(object).as_ref().is_some_and(same)).map(|(_, v)| v.as_str()));
+        }
+        all.into_iter().collect::<Vec<_>>().join(", ")
+    }
+
     /// Who a row's `?` hover names: the first tag, `Line 2 of -K03` for a nested line, or the item.
     pub(super) fn row_who(&self, r: &BomRow) -> String {
         if let (Some(n), Some(c)) = (r.line, r.devices.first()) {
@@ -90,10 +111,11 @@ impl ReportModels {
 
     /// The columns of the cable report, in order: the nine every report has, then `Manufacturer` and `Length`
     /// when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
-    /// when any has them, and `Drawn` when one is not drawn.
+    /// when any has them, `Drawn` when one is not drawn, and the user fields ticked for it.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);
-        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows)).collect()
+        let ticked = |c: &CableColumn| c.user_field().is_none_or(|f| self.cable_user.contains(&f));
+        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && ticked(c)).collect()
     }
 
     /// The cables the report lists: with or without the cables not drawn yet.
@@ -158,7 +180,7 @@ impl ReportModels {
                         row.push(Cell::ok(acc.mark()));
                         row.extend(std::iter::repeat_n(Cell::default(), 5));
                         row.push(Cell::opt(&s.acc.gap_part(acc, pe_before).cloned(), || {
-                            format!("This accessory has no {}.", FieldId::PartNumber.label())
+                            format!("This accessory has no {}.", FieldId::ManufacturerPartNo.label())
                         }));
                         t.rows.push(row);
                         go.push(None);
@@ -179,13 +201,19 @@ impl ReportModels {
                     continue;
                 }
                 let lines = r.lines();
+                let (above, below) = (r.side(1), r.side(2));
                 for i in 0..lines {
-                    let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
+                    let (c1, c2) = (above.get(i).copied(), below.get(i).copied());
                     let side = |c: Option<&crate::terminal_strips::strip_model::SideCell>,
                                 f: fn(&crate::terminal_strips::strip_model::SideCell) -> Option<String>,
                                 why: &str| match c {
                         None => Cell::default(),
                         Some(c) => Cell::opt(&f(c), || why.to_string()),
+                    };
+                    let number = |c: Option<&crate::terminal_strips::strip_model::SideCell>| match c.map(|c| c.number_said()) {
+                        None => Cell::default(),
+                        Some(Some(said)) => said_cell(said),
+                        Some(None) => Cell::unknown("The wire has no number.".into()),
                     };
                     let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                     // A side's cable and core, where the cable lands.
@@ -202,10 +230,10 @@ impl ReportModels {
                         side(c1, |c| c.target.clone(), "A loose far end."),
                         cable(c1),
                         core(c1),
-                        side(c1, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
+                        number(c1),
                         Cell::ok(if pe_mark { format!("{label} PE") } else { label }),
                         if i == 0 { Cell::said(s.joins_cell(ri)) } else { Cell::default() },
-                        side(c2, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
+                        number(c2),
                         cable(c2),
                         core(c2),
                         side(c2, |c| c.target.clone(), "A loose far end."),
@@ -246,7 +274,7 @@ impl ReportModels {
                 "Accessory",
                 "Accessory at",
                 FieldId::PartMaker.label(),
-                FieldId::PartNumber.label(),
+                FieldId::ManufacturerPartNo.label(),
                 "Marker",
                 "Jumper bars",
             ],
@@ -262,7 +290,7 @@ impl ReportModels {
                             vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
                         row.extend([Cell::default(), Cell::default(), Cell::word("accessory")]);
                         row.extend(std::iter::repeat_n(Cell::default(), 10));
-                        row.extend([Cell::word("accessory"), Cell::word(acc.words()), Cell::ok(gap)]);
+                        row.extend([Cell::word("accessory"), Cell::said(acc.words()), Cell::ok(gap)]);
                         let pe = gap_pe(s, gap);
                         row.push(opt(s.acc.gap_maker(acc, pe)));
                         row.push(Cell::ok(s.acc.gap_part(acc, pe).cloned().unwrap_or_else(|| "?".into())));
@@ -285,9 +313,18 @@ impl ReportModels {
                     .collect();
                 let bridges: Vec<String> =
                     r.bridge_clamps().map(|(g, clamps)| clamps.map_or(g.to_string(), |c| format!("{g} (clamp {c})"))).collect();
+                // What it is bought as: its own part, else its type's.
+                let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
+                let (manufacturer, manufacturer_part_no) = part.map(|p| (p.manufacturer(), p.manufacturer_part_no())).unwrap_or_default();
+                let (manufacturer, manufacturer_part_no) = (manufacturer.unwrap_or_default(), manufacturer_part_no.unwrap_or_default());
                 let lines = r.lines();
+                let (above, below) = (r.side(1), r.side(2));
                 for i in 0..lines {
-                    let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
+                    let (c1, c2) = (above.get(i).copied(), below.get(i).copied());
+                    // A wire with no number is an empty cell here.
+                    let number = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                        c.and_then(|c| c.number_said()).map_or_else(Cell::default, said_cell)
+                    };
                     let label = if i == 0 { r.shown.clone() } else { format!("{}\u{2032}", r.shown) };
                     let cable = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
                         Cell::ok(c.and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default())
@@ -302,9 +339,9 @@ impl ReportModels {
                         opt(c1.and_then(|c| c.target.as_ref())),
                         cable(c1),
                         opt(c1.and_then(|c| c.core.as_ref())),
-                        opt(c1.and_then(|c| c.wire.as_ref())),
+                        number(c1),
                         Cell::ok(if i == 0 { bridges.join("; ") } else { String::new() }),
-                        opt(c2.and_then(|c| c.wire.as_ref())),
+                        number(c2),
                         cable(c2),
                         opt(c2.and_then(|c| c.core.as_ref())),
                         opt(c2.and_then(|c| c.target.as_ref())),
@@ -312,8 +349,8 @@ impl ReportModels {
                         Cell::word("terminal"),
                         Cell::default(),
                         Cell::default(),
-                        Cell::default(),
-                        Cell::default(),
+                        Cell::ok(manufacturer.to_string()),
+                        Cell::ok(manufacturer_part_no.to_string()),
                         Cell::word(marker),
                         Cell::ok(jumper_bars.join("; ")),
                     ]);
@@ -397,54 +434,34 @@ impl ReportModels {
     /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::cables::cores::CoreState),
     /// in row order.
     pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::cables::cores::CoreState>) {
-        use crate::cables::cores::CoreState;
         let mut t = Table { names: Vec::new(), headers: CoreColumn::headers(), rows: Vec::new() };
         let mut states = Vec::new();
         let Some(r) = self.cables.get(&k) else { return (t, states) };
         let style = self.style;
-        let member = |i: usize, label: Option<String>, state: CoreState| {
-            let w = r.members.get(i).and_then(|w| self.wires.get(w));
-            let (from, to) = self.chain_ends(r, i, style);
-            vec![
-                Cell::opt(&label, || "The core has no label.".into()),
-                Cell::ok(w.and_then(|w| w.wire_number.clone()).unwrap_or_default()),
-                Cell::ok(from.unwrap_or_default()),
-                Cell::ok(to.unwrap_or_default()),
-                Cell::word(state.word()),
-            ]
-        };
-        match &r.count.offer {
-            Some(offer) => {
-                for label in offer {
-                    match r.count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
-                        Some(i) => {
-                            t.rows.push(member(i, Some(label.clone()), CoreState::Used));
-                            states.push(CoreState::Used);
-                        }
-                        None => {
-                            t.rows.push(vec![
-                                Cell::ok(label.clone()),
-                                Cell::default(),
-                                Cell::word(CoreState::Spare.word()),
-                                Cell::default(),
-                                Cell::word(CoreState::Spare.word()),
-                            ]);
-                            states.push(CoreState::Spare);
-                        }
-                    }
+        for (member, label, state) in r.core_list() {
+            t.rows.push(match member {
+                Some(i) => {
+                    let w = r.members.get(i).and_then(|w| self.wires.get(w));
+                    let (from, to) = self.chain_ends(r, i, style);
+                    vec![
+                        Cell::opt(&label, || "The core has no label.".into()),
+                        Cell::ok(w.and_then(|w| w.wire_number.clone()).unwrap_or_default()),
+                        Cell::ok(from.unwrap_or_default()),
+                        Cell::ok(to.unwrap_or_default()),
+                        Cell::word(state.word()),
+                    ]
                 }
-                for i in &r.count.over {
-                    t.rows.push(member(*i, r.member_cores.get(*i).cloned().flatten(), CoreState::Over));
-                    states.push(CoreState::Over);
+                None => {
+                    vec![Cell::ok(label.unwrap_or_default()), Cell::default(), Cell::word(state.word()), Cell::default(), Cell::word(state.word())]
                 }
-            }
-            None => {
-                for i in 0..r.members.len() {
-                    t.rows.push(member(i, r.member_cores.get(i).cloned().flatten(), CoreState::Used));
-                    states.push(CoreState::Used);
-                }
-            }
+            });
+            states.push(state);
         }
         (t, states)
     }
+}
+
+/// `said` as a cell: a name as it is, words for the reader's language.
+fn said_cell(said: Sentence) -> Cell {
+    if said.is_subject() { Cell::ok(said.english()) } else { Cell::said(said) }
 }

@@ -263,7 +263,7 @@ fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
     c.exec("rating", json!({"wire": w, "protected_by": tag}));
     let (author, after) = last_modified(&mut c);
     assert_eq!(author, Author::Agent(AGENT.into()));
-    assert_eq!(after.protected_by, Some(ecad_model::objects::wire::ProtectedBy { device: q_id, position: None }));
+    assert_eq!(after.protected_by, Some(ecad_model::objects::wire::ProtectedBy { device: q_id, fuse: None }));
     assert!(!after.display.contains_key("protected_by"), "no free-text copy: {:?}", after.display);
 
     let before = c.log().len();

@@ -151,13 +151,19 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
 }
 
 /// A value Core words in English, in the language shown: the project's sheet (`Project (A3, 8×6)`) and a value
-/// the page takes from the project (`+CP1 (project)`). Any other value is shown as it is.
+/// the page takes from the project (`+CP1 (project)`), a motor's figure worked out from the others. Any other value is shown as it is.
 pub(crate) fn shown_value(v: &str) -> String {
     if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
         return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
     }
-    match v.strip_suffix(" (project)") {
-        Some(code) => tr!("inspector.fields.from_project", value = code.to_string()),
+    if let Some(code) = v.strip_suffix(" (project)") {
+        return tr!("inspector.fields.from_project", value = code.to_string());
+    }
+    if let Some(figure) = v.strip_suffix(ecad_electrical::properties::WORKED_OUT) {
+        return tr!("inspector.fields.worked_out", value = figure.to_string());
+    }
+    match v.strip_suffix(ecad_electrical::properties::SUPPLIED) {
+        Some(volts) => tr!("inspector.fields.its_supply", value = volts.to_string()),
         None => v.to_string(),
     }
 }
@@ -184,7 +190,7 @@ fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, r
     let (Some(tg), Some(t)) = (target, e.tag_taken()) else { return };
     let typed = t.tag.clone();
     let next = t.next.clone();
-    let same_kind = t.same_kind();
+    let (same_kind, can_merge) = (t.same_kind(), t.can_merge);
     let noun = if matches!(tg, Target::Cable(_)) { "cable" } else { "device" };
     ui.horizontal_wrapped(|ui| {
         ui.add_space(w::LABEL_W);
@@ -194,6 +200,8 @@ fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, r
             if swap.clicked() {
                 sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
             }
+        }
+        if can_merge {
             let merge = w::button(ui, &tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string()), false, None);
             ecad_widgets::prim::author_id(&merge, "ecad.tagclash.merge");
             if merge.clicked() {

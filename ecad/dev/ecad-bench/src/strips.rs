@@ -23,7 +23,7 @@
 //!   on 50 strips, markers on every position of 50 others, and 2 links (`1-4` and the skip link
 //!   `7, 9, 11`) on every strip. **accset**: a partition after 4 (`accessory`); **accmany**:
 //!   markers on 20 positions in one call; **accproj**: the project's end plate part number changed (`strippart`) (every
-//!   strip inherits it); **linkset**: a 10-position link made with `jumper` (the numbering pass in
+//!   strip inherits it); **linkset**: a 10-position link made with `jumperbar` (the numbering pass in
 //!   its transaction, the page redrawn); **linkpage**: the link lines of page 1 worked out. Each
 //!   committed and updated, then undone.
 //!
@@ -187,13 +187,16 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 let halves: Vec<(RouteId, ConnectionPointId)> = f.placed.iter().take(TERMINAL_BLOCKS / 2).map(|x| (x.3, x.0)).collect();
                 for two in halves.chunks(2) {
                     let k: CableId = p.ids.fresh();
-                    let mut cable = ecad_model::Cable::default();
-                    cable.type_text = Some(ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").map_err(|e| e.to_string())?);
-                    ecad_electrical::cables::cores::set_type_cores(&mut cable);
                     serial += 1;
-                    cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
-                    cable.cores =
-                        two.iter().map(|(route, landed)| Core::at(CorePosition::Route { route: *route, landed: Some(*landed) }, None)).collect();
+                    let cable = ecad_model::Cable {
+                        offer: Some(ecad_electrical::cables::cores::parse_core_offer("7G1.5").map_err(|e| e.to_string())?),
+                        tag: ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default()),
+                        cores: two
+                            .iter()
+                            .map(|(route, landed)| Core::at(CorePosition::Route { route: *route, landed: Some(*landed) }, None))
+                            .collect(),
+                        ..Default::default()
+                    };
                     ops.push(Op::CreateCable { id: k, cable });
                 }
                 p.ledger.commit_extended(Author::User, "bench strip", ops, None, passes).map_err(|e| e.to_string())?;
@@ -202,15 +205,14 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
             let mut ops = Vec::new();
             let doc = p.ledger.document();
             use ecad_electrical::terminal_strips::accessories::{Acc, Spot};
-            use ecad_model::naming::words::Word;
-            use ecad_model::objects::devices::StripPart;
+            use ecad_model::objects::devices::{GapItem, StripPart};
             let positions: Vec<String> = (1..=TERMINAL_BLOCKS).map(|n| n.to_string()).collect();
             let before = doc.settings().clone();
             let mut after = before.clone();
-            for item in <StripPart as Word>::ALL {
-                after.strips.parts.entry(*item).or_insert_with(|| {
-                    let number = format!("{}-1", item.word().to_ascii_uppercase());
-                    ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: number.parse().ok() })
+            for (item, word) in StripPart::BUILT_IN {
+                after.strips.parts.entry(item).or_insert_with(|| {
+                    let number = format!("{}-1", word.to_ascii_uppercase());
+                    ecad_model::objects::parts::PartLine::one(None, number.parse().ok())
                 });
             }
             after.strips.marker_card = Some(10);
@@ -222,11 +224,11 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 let Some(s) = d.device_type.as_strip() else { continue };
                 let mut s = s.clone();
                 let mut put = |spot: Spot, items: &[Acc]| spot.put(&mut s, &positions, items, &mut p.ids).map_err(|e| e.to_string());
-                put(Spot::Start, &[Acc::EndStop])?;
-                put(Spot::End, &[Acc::EndPlate, Acc::EndStop])?;
+                put(Spot::Start, &[Acc::Gap(GapItem::EndStop)])?;
+                put(Spot::End, &[Acc::Gap(GapItem::EndPlate), Acc::Gap(GapItem::EndStop)])?;
                 if i < 50 {
                     for n in (5..=TERMINAL_BLOCKS).step_by(5) {
-                        put(Spot::After(n.to_string()), &[Acc::Partition])?;
+                        put(Spot::After(n.to_string()), &[Acc::Gap(GapItem::Partition)])?;
                     }
                 } else if i < 100 {
                     for n in 1..=TERMINAL_BLOCKS {
@@ -390,11 +392,11 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         };
         out.accset_ms = timed(&mut s, "accessory", json!({"strip": strip.hex(), "at": "3", "add": ["partition"]}))?;
         out.accmany_ms = timed(&mut s, "accessory", json!({"strip": strip.hex(), "at": "all", "on": true, "items": ["marker"]}))?;
-        out.linkset_ms = timed(&mut s, "jumper", json!({"strip": strip.hex(), "positions": "11-20"}))?;
+        out.linkset_ms = timed(&mut s, "jumperbar", json!({"strip": strip.hex(), "positions": "11-20"}))?;
         let mut proj = Vec::new();
         for i in 0..runs {
             let t = Instant::now();
-            run(&mut s, "strippart", json!({"project": true, "item": "end_plate", "part_number": format!("EP-{}", i + 2)}))?;
+            run(&mut s, "strippart", json!({"project": true, "item": "end_plate", "manufacturer_part_no": format!("EP-{}", i + 2)}))?;
             proj.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }
@@ -442,8 +444,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             "terminalblocks",
             json!({"strip": lv.hex(), "type": "LNPE", "level": "N", "from": [X0 - 5.0, 60.0], "to": [X0 + PITCH * TERMINAL_BLOCKS as f64, 60.0]}),
         )?;
-        run(&mut s, "jumper", json!({"strip": lv.hex(), "positions": "1-10"}))?;
-        run(&mut s, "jumper", json!({"strip": lv.hex(), "positions": "1.2-10.2"}))?;
+        run(&mut s, "jumperbar", json!({"strip": lv.hex(), "positions": "1-10"}))?;
+        run(&mut s, "jumperbar", json!({"strip": lv.hex(), "positions": "1.2-10.2"}))?;
         let mut lt = Vec::new();
         for i in 0..runs {
             let t = Instant::now();
@@ -572,7 +574,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let mut v = Vec::new();
             for i in 0..runs {
                 let t = Instant::now();
-                run(&mut s, "setprop", json!({"cable": k.hex(), "key": "type", "value": format!("{}G1.5", 3 + i % 5)}))?;
+                run(&mut s, "setprop", json!({"cable": k.hex(), "key": "cores", "value": format!("{}G1.5", 3 + i % 5)}))?;
                 v.push(ms(t));
                 run(&mut s, "undo", json!({}))?;
             }

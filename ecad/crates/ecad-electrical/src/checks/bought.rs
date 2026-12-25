@@ -324,13 +324,14 @@ pub(super) fn device_rows(doc: &Document, c: DeviceId, d: &DeviceRead) -> Vec<Ch
     }
     for t in &d.twice {
         let Some((line, e)) = t.lines.first().and_then(|l| Some((*l, d.entries.iter().find(|e| e.line == *l)?))) else { continue };
-        let said = t.said(&e.device_words(), e.part_number.as_deref().unwrap_or_default());
+        let said = t.said(&e.device_words(), e.manufacturer_part_no.as_deref().unwrap_or_default());
         out.push(row(Kind::PartTwice, said, t.kept.is_ok().then_some(Fix::PartTwice(c, line, t.sum))));
     }
     if let Some(whole) = d.entries.iter().find(|e| e.line == 0).filter(|_| d.whole_and_halves) {
-        let part = |number: &Option<String>, maker: &Option<String>| number.clone().or_else(|| maker.clone());
-        let halves: Vec<String> = d.halves.iter().flatten().filter_map(|r| part(&r.part_number, &r.maker)).collect();
-        let bought = part(&whole.part_number, &whole.maker).or_else(|| whole.supplier.clone()).or_else(|| whole.article_number.clone());
+        let part = |number: &Option<String>, manufacturer: &Option<String>| number.clone().or_else(|| manufacturer.clone());
+        let halves: Vec<String> = d.halves.iter().flatten().filter_map(|r| part(&r.manufacturer_part_no, &r.manufacturer)).collect();
+        let bought =
+            part(&whole.manufacturer_part_no, &whole.manufacturer).or_else(|| whole.supplier.clone()).or_else(|| whole.supplier_part_no.clone());
         let said = Sentence::new("{tag} has a part for the whole connector ({whole}) and for its halves ({halves}): it may be bought twice")
             .with("tag", Fill::own(whole.device_words()))
             .with("whole", bought.unwrap_or_default())
@@ -348,7 +349,7 @@ pub(super) fn device_rows(doc: &Document, c: DeviceId, d: &DeviceRead) -> Vec<Ch
 /// What entry `e` says when its cut is longer than the length it is sold in.
 fn cut_said(e: &Entry) -> Option<Sentence> {
     let stock = e.stock.filter(|s| cuts::too_long(e.qty, *s))?;
-    let what = e.description.clone().or_else(|| e.part_number.clone()).unwrap_or_else(|| "?".into());
+    let what = e.description.clone().or_else(|| e.manufacturer_part_no.clone()).unwrap_or_else(|| "?".into());
     // A device's part is named with its tag, anything else with where it goes.
     let of = if e.is_item() { e.location.clone() } else { Some(e.device_words()) };
     let said = match of {
@@ -379,6 +380,7 @@ fn object_of(o: Owner) -> Object {
         Owner::PanelItem(i) => Object::PanelItem(i),
         Owner::Enclosure(e) => Object::Enclosure(e),
         Owner::Gland(k, _) => Object::Cable(k),
+        Owner::Ferrules(w) => Object::Wire(w),
         Owner::Loose(_) => Object::None,
     }
 }
@@ -408,8 +410,8 @@ impl Articles {
         let mut of = Vec::new();
         for e in entries {
             let (key, sort) = (e.part_key(), e.sort());
-            let article = e.article_number.clone().filter(|_| e.part_number.is_some());
-            self.parts.entry(key.clone()).or_default().insert(sort.clone(), (article, e.part_number.clone()));
+            let article = e.supplier_part_no.clone().filter(|_| e.manufacturer_part_no.is_some());
+            self.parts.entry(key.clone()).or_default().insert(sort.clone(), (article, e.manufacturer_part_no.clone()));
             touched.insert(key.clone());
             of.push((key, sort));
         }
@@ -483,7 +485,7 @@ pub(super) struct Scope {
     pub(super) definitions: bool,
     /// Which fields are required, and what they are called.
     pub(super) rules: bool,
-    /// The nodes and slots ([`crate::plc::kept::touches`]).
+    /// The nodes and slots ([`crate::plc::kept::touched`]).
     pub(super) plc: bool,
 }
 
@@ -506,15 +508,13 @@ impl Scope {
     /// Add what `effect` reaches, looked up in `doc` (the state before it, then the state after).
     pub(super) fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use crate::locations::designations::{Aspect, changed_entries, default_key, device_keys};
-        self.plc = self.plc || crate::plc::kept::touches(doc, effect);
         match effect {
             Effect::Device { id, before, after } => {
                 self.devices.insert(*id);
-                // A sub-part and a card in a slot print their device's tag, and a sub-part with no location of its own is
-                // where its device is.
-                let (b, a) = (before.map(|d| (&d.tag, d.location)), after.map(|d| (&d.tag, d.location)));
-                if b != a {
-                    self.devices.extend(doc.sub_parts_of(*id));
+                // A sub-part and a card in a slot print their device's tag, and a sub-part with no function or location of
+                // its own has its device's.
+                if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
+                    self.devices.extend(doc.all_sub_parts_of(*id));
                     if crate::plc::card_type_of(doc, *id).is_some_and(crate::plc::rack::CardType::is_rack) {
                         self.all_devices = true;
                     }
@@ -693,6 +693,9 @@ pub(super) struct State {
     unrated: BTreeMap<DeviceId, usize>,
     /// The built-in symbols older than the library's.
     stale: usize,
+    /// The potential of its net each wire's type was read at: its type, size and colours are read again when the wire
+    /// changes or this does.
+    read_at: BTreeMap<WireId, Option<ecad_model::PotentialId>>,
 }
 
 /// Keep `v` under `k`, or nothing where it says nothing.
@@ -854,7 +857,7 @@ impl super::kept::Checks {
             state.blanks.set(Key::Styles, blanks::of_cable_types(doc));
         }
         if state.blanks.wants(&[O::Wire]) {
-            read_wires(doc, &mut state.blanks, &s, nets);
+            self.wires_read += read_wires(doc, &mut state, &s, nets);
         }
         for p in &s.boxes {
             self.set(Key::Boxes(*p), if doc.pages().contains_key(p) { box_rows(doc, *p) } else { Vec::new() });
@@ -892,12 +895,15 @@ impl super::kept::Checks {
     }
 }
 
-/// The blank fields of the wires in `s` and of every wire on `nets`: a wire's number and potential are its net's, whose
-/// numbers are worked out once for all its wires.
-fn read_wires(doc: &Document, out: &mut Blanks, s: &Scope, nets: &BTreeSet<NetKey>) {
+/// The blank fields of the wires in `s` and of every wire on `nets`: a wire's number and potential are its net's, worked
+/// out once for all its wires. What a wire says itself is read for those in `s` and, on `nets`, where the net carries
+/// another potential than when it was last read: a wire of no type of its own takes the potential's. How many were read.
+fn read_wires(doc: &Document, state: &mut State, s: &Scope, nets: &BTreeSet<NetKey>) -> u64 {
+    let State { blanks: out, read_at, .. } = state;
     let conn = doc.connectivity();
     for w in s.wires.iter().filter(|w| !doc.wires().contains_key(w)) {
         out.set(Key::Wire(*w), Blank::new());
+        read_at.remove(w);
     }
     let nets: BTreeSet<NetKey> = if s.all_wires {
         conn.nets().map(|(id, _)| id).collect()
@@ -905,13 +911,22 @@ fn read_wires(doc: &Document, out: &mut Blanks, s: &Scope, nets: &BTreeSet<NetKe
         nets.iter().copied().chain(s.wires.iter().filter_map(|w| conn.net_of_conductor(*w))).collect()
     };
     if nets.is_empty() {
-        return;
+        return 0;
     }
     let draws = crate::styles::wire::WireDraws::new(doc);
+    let mut read = 0;
     for net in nets.iter().filter_map(|id| conn.net(*id)) {
         let numbers: BTreeMap<WireId, String> = ecad_model::connectivity::wiring::shown_on(doc, net).into_iter().collect();
+        let of = blanks::OfNet::of(doc, net);
         for w in &net.wires {
-            out.set(Key::Wire(*w), blanks::of_wire(doc, &draws, *w, numbers.get(w).map(String::as_str)));
+            let same = !s.all_wires && !s.wires.contains(w) && read_at.get(w) == Some(&of.potential);
+            let own = same.then(|| out.kept(Key::Wire(*w)));
+            if own.is_none() {
+                read += 1;
+                read_at.insert(*w, of.potential);
+            }
+            out.set(Key::Wire(*w), blanks::of_wire(doc, &draws, *w, numbers.get(w).map(String::as_str), of, own.as_ref()));
         }
     }
+    read
 }

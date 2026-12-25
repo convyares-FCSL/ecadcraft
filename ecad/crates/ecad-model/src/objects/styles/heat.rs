@@ -1,5 +1,5 @@
 //! Heat transfer: the `heattransfer` catalogue's typed record. An entry is what one square metre of an
-//! enclosure's surface loses per kelvin, typed by the user from the enclosure maker's data. There are
+//! enclosure's surface loses per kelvin, typed by the user from the enclosure manufacturer's data. There are
 //! no built-in entries. How an enclosure uses one is `ecad-electrical`'s (`panel::heat`).
 
 use serde::{Deserialize, Serialize};

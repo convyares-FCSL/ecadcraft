@@ -6,7 +6,7 @@
 //!
 //! UI only: every view is an existing one (the tables, the PLC list, the reports). What is not built yet is a
 //! placeholder that says so: Import (no importer), the cable
-//! drawing, ferrules, lengths and glands (the cable manager), and the report generator's settings.
+//! drawing, lengths and glands (the cable manager), and the report generator's settings.
 //!
 //! **Update map.** Each tab's view keeps its own (named in its module); the head's counts are
 //! taken with Reports' tab counts, only when the report models' revision changed. The workspace
@@ -312,7 +312,15 @@ impl App {
             ListsView::Plc => {}
             ListsView::Wires => {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
-                let go = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
+                let (go, typed) = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
+                if let Some(crate::wires::list::TypedLength { row, wire, value }) = typed {
+                    use ecad_electrical::properties::commands::{Setprop, SetpropParams};
+                    let value = Some(value.trim().to_string()).filter(|v| !v.is_empty());
+                    let refused = self.call::<Setprop>(SetpropParams::wire(wire, "length", value)).err();
+                    if let (Some(e), Some(r)) = (refused, self.dialogs.reports.as_mut()) {
+                        r.wires.table.refuse(row, crate::wires::list::LENGTH, e.to_string());
+                    }
+                }
                 if let Some((pg, at)) = go {
                     self.goto_place(pg, at);
                 }
@@ -632,6 +640,7 @@ impl App {
                     }
                 }
                 crate::workspace::ListAction::GoTo(page, at) => self.goto_place(page, at),
+                crate::workspace::ListAction::JoinEnd(open) => self.join_open_end(open),
                 other => self.plc_action(other),
             }
         }

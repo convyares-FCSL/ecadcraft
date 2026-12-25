@@ -50,6 +50,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
@@ -57,6 +58,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -91,6 +93,7 @@ impl Fixture {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -103,6 +106,7 @@ impl Fixture {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -212,6 +216,7 @@ pub(crate) fn fixture() -> Fixture {
     let (c2, t2) = f.place(d1, Pt::new(150.0, 0.0), 0.0);
     let mut newer_def = coil(4.0);
     newer_def.defaults.family = Some(ecad_model::SymbolFamily::Contacts);
+    newer_def.connection_points[1].role = Some(PointRole::Output);
     let newer = from_library(newer_def, DefinitionId(0x77), 9);
     f.commit("Embed newer", vec![Op::EmbedDefinition { id: d2, definition: newer }]);
     let (c3, t3) = f.place(d2, Pt::new(200.0, 0.0), std::f64::consts::PI);
@@ -226,10 +231,14 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "WIRE",
         vec![
-            // Its wire label placed 20 mm along it.
+            // Its wire label placed 20 mm along it, its cable's length 30 mm along it.
             Op::AddRoute {
                 id: route,
-                route: Route { label_at: vec![20.0], ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+                route: Route {
+                    label_at: vec![20.0],
+                    length_at: Some(30.0),
+                    ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])])
+                },
             },
             Op::AddItem {
                 id: item,
@@ -288,9 +297,7 @@ pub(crate) fn fixture() -> Fixture {
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
-                    // Its type as written, and the cores its notation names (read once by the command).
-                    type_text: ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").ok(),
-                    type_cores: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
+                    offer: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
                         n: 7,
                         earth: ecad_model::objects::styles::cable::Earth::With,
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),
@@ -299,6 +306,7 @@ pub(crate) fn fixture() -> Fixture {
                         from: ecad_model::document::doc::cable::EndPlan {
                             gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
                             shield_inside: true,
+                            shield_earthed: Some(ecad_model::objects::styles::cable::Shield::Overall),
                             ..Default::default()
                         },
                         to: ecad_model::document::doc::cable::EndPlan {
@@ -353,11 +361,13 @@ pub(crate) fn fixture() -> Fixture {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         }],
     );
-    // A symbol's text places: an anchored tag, a hidden label at a point and a hidden rating at an anchor.
+    // A symbol's text places: an anchored tag, a hidden label at a point, a hidden rating at an anchor and a reference
+    // above.
     let (rid, before) = f
         .ledger
         .document()
@@ -368,6 +378,7 @@ pub(crate) fn fixture() -> Fixture {
     let mut after = before.clone();
     after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: ecad_model::TextTurn::Quarter });
     after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false, ..TextPlace::default() });
+    after.texts.reference = Some(TextPlace { place: Some(Place::Anchor(Compass8::N)), ..TextPlace::default() });
     after.texts.labels.insert(
         PointKey::def("A1"),
         TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false, ..TextPlace::default() },
@@ -386,18 +397,20 @@ pub(crate) fn fixture() -> Fixture {
     let supplied: DeviceId = f.ids.fresh();
     let item: ecad_model::LoosePartId = f.ids.fresh();
     let mut packed = ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("Cable ties").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("Cable ties").unwrap(),
         ecad_model::objects::loose_part::Qty(2000),
     );
-    packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
-    packed.part.packs = ecad_model::objects::bom::PackSizes::parse("1, 100").unwrap();
+    packed.part.supplier = Some("Example Supplies".parse().unwrap());
+    packed.part.supplier_part_no = None;
+    packed.part.pack_size = ecad_model::objects::bom::PackSizes::parse("1, 100").unwrap();
     packed.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
     // A rail cut from pieces of 2 m.
     let cut: ecad_model::LoosePartId = f.ids.fresh();
     let mut rail = ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
         ecad_model::objects::loose_part::Qty(1200),
     );
+    rail.tag = "-WD1".parse().ok();
     rail.part.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
     rail.part.stock_length = Some(ecad_model::objects::loose_part::Qty(2000));
     f.commit(
@@ -413,14 +426,14 @@ pub(crate) fn fixture() -> Fixture {
                         typed_part("BR-2", ecad_model::objects::parts::PartType::Listed(ecad_model::objects::styles::StyleRef::Own(0x9a47))),
                     ],
                     main: Some(Box::new(ecad_model::objects::parts::PartLine {
-                        bought_from: Some(ecad_model::objects::parts::PartRef {
-                            company: Some("Example Supplies".parse().unwrap()),
-                            part_number: Some("ES-1".parse().unwrap()),
-                        }),
-                        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                            company: Some("Maker".parse().unwrap()),
-                            part_number: Some("CT-9A".parse().unwrap()),
-                        })
+                        contacts: ecad_model::objects::devices::ContactSet::new(vec![ecad_model::objects::devices::ContactEntry {
+                            poles: ecad_model::objects::devices::ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()),
+                            kind: ecad_model::objects::devices::PoleKind::No,
+                            power: true,
+                        }]),
+                        supplier: Some("Example Supplies".parse().unwrap()),
+                        supplier_part_no: Some("ES-1".parse().unwrap()),
+                        ..ecad_model::objects::parts::PartLine::one(Some("Maker".parse().unwrap()), Some("CT-9A".parse().unwrap()))
                     })),
                     ..Device::default()
                 },
@@ -435,8 +448,14 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::styles::StyleBody::Wire(ecad_model::objects::styles::wire::WireType {
             label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
             // On the BOM, and sold in reels.
-            packs: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
+            pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
+            ferrule: Some(ecad_model::objects::parts::PartLine {
+                manufacturer: Some("Crimp Works".parse().unwrap()),
+                manufacturer_part_no: Some("FE-05".parse().unwrap()),
+                pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
+                ..Default::default()
+            }),
             ..Default::default()
         }),
     );
@@ -461,15 +480,16 @@ pub(crate) fn fixture() -> Fixture {
                     ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
                         // Bought from a supplier, its maker not given yet.
                         part: Some(ecad_model::objects::parts::PartLine {
-                            bought_from: Some(ecad_model::objects::parts::PartRef {
-                                company: Some("Cable Shop".parse().unwrap()),
-                                part_number: Some("CS-1".parse().unwrap()),
-                            }),
+                            supplier: Some("Cable Shop".parse().unwrap()),
+                            supplier_part_no: Some("CS-1".parse().unwrap()),
                             // Not on the BOM: the installer brings it.
                             on_bom: Some(ecad_model::objects::parts::OnBom::LeftOut),
                             ..Default::default()
                         }),
                         armoured: Some(true),
+                        rated_voltage: ecad_model::objects::styles::cable::CableVoltage::parse("0.6/1 kV"),
+                        sheath: Some("PVC".parse().unwrap()),
+                        approval: Some("VDE".parse().unwrap()),
                         supplied: Some(ecad_model::objects::styles::cable::Supplied::Reel),
                         ..Default::default()
                     }),
@@ -490,10 +510,8 @@ pub(crate) fn fixture() -> Fixture {
                         for_shielded: Some(true),
                         for_armoured: Some(false),
                         part: Some(ecad_model::objects::parts::PartLine {
-                            made_by: Some(ecad_model::objects::parts::PartRef {
-                                company: Some("Gland Works".parse().unwrap()),
-                                part_number: Some("GW-20".parse().unwrap()),
-                            }),
+                            manufacturer: Some("Gland Works".parse().unwrap()),
+                            manufacturer_part_no: Some("GW-20".parse().unwrap()),
                             ..Default::default()
                         }),
                     }),
@@ -597,6 +615,7 @@ pub(crate) fn fixture() -> Fixture {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });
@@ -622,6 +641,29 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // A user field of a device named by the project, and a value in one of each type's.
+    {
+        use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+        let doc = f.ledger.document();
+        let user = ecad_model::UserValues::from([(ecad_model::UserFieldNo::One, "3".parse().unwrap())]);
+        let name = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
+        let mut ops = vec![Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(name) }];
+        let before = doc.devices()[&f.c1].clone();
+        ops.push(Op::ModifyDevice { id: f.c1, before: before.clone(), after: ecad_model::Device { user: user.clone(), ..before } });
+        let (id, before) = doc.cables().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyCable { id, before: before.clone(), after: ecad_model::Cable { user: user.clone(), ..before } });
+        let (id, before) = doc.enclosures().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyEnclosure { id, before: before.clone(), after: ecad_model::Enclosure { user: user.clone(), ..before } });
+        let (id, before) = doc.loose_parts().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyLoosePart {
+            id,
+            before: before.clone(),
+            after: ecad_model::objects::loose_part::LoosePart { user: user.clone(), ..before },
+        });
+        let before = doc.pages()[&f.page].clone();
+        ops.push(Op::ModifyPage { id: f.page, before: before.clone(), after: ecad_model::Page { user, ..before } });
+        f.commit("User fields", ops);
+    }
     // A check off in the standard and on in the project, and two rows ignored: one about a device, one a count.
     {
         use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
@@ -645,18 +687,23 @@ pub(crate) fn fixture() -> Fixture {
     {
         use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
         let at = f.ledger.document().project().locations.first().map(|l| l.id);
-        let number =
-            |pn: &str, counts| RowPart::Number { maker: Some("acme".parse().unwrap()), part_number: pn.parse().unwrap(), description: None, counts };
+        let number = |pn: &str, counts| RowPart::Number {
+            manufacturer: Some("acme".parse().unwrap()),
+            manufacturer_part_no: pn.parse().unwrap(),
+            description: None,
+            counts,
+        };
         let kept =
             |section, group, part, order| Op::SetBomOrder { row: Box::new(BomRowId { section, group, part }), before: None, after: Some(order) };
         let typed = |text: &str, metres, typed_for| OrderQty::Typed(TypedOrder { amount: OrderAmount::parse(text, metres).unwrap(), typed_for });
-        let packs = OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap());
-        let wire = RowPart::Wire { maker: None, part_number: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
+        let pack_size = OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap());
+        let wire =
+            RowPart::Wire { manufacturer: None, manufacturer_part_no: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
         let own = RowPart::Of { owner: RowOwner::Device(c1), description: None };
         f.commit(
             "BOM orders",
             vec![
-                kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), packs),
+                kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), pack_size),
                 kept(Section::Parts, BomGroup::Project, own, typed("2", false, Total::new(1000))),
                 kept(Section::WiresAndCables, BomGroup::Project, wire, typed("1 x 25 m reel", true, None)),
             ],
@@ -736,6 +783,7 @@ pub(crate) fn fixture() -> Fixture {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             });
@@ -754,10 +802,8 @@ pub(crate) fn fixture() -> Fixture {
                 _ => None,
             })
             .unwrap();
-        let part = ecad_model::objects::parts::PartLine {
-            made_by: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("BB-1".parse().unwrap()) }),
-            ..Default::default()
-        };
+        let part =
+            ecad_model::objects::parts::PartLine { manufacturer: None, manufacturer_part_no: Some("BB-1".parse().unwrap()), ..Default::default() };
         let item = PanelItem {
             enclosure,
             face: ecad_model::objects::panel::Face::Plate,
@@ -798,6 +844,8 @@ pub(crate) fn fixture() -> Fixture {
     // The language its pages print in, not the default.
     let german = Op::SetProperty { object: ObjectRef::Project, key: "print.language".into(), before: None, after: Some("german".into()) };
     f.commit("Drawing language", vec![german]);
+    let ops = ratings(f.ledger.document());
+    f.commit("Rating", ops);
     let at = f.ledger.head();
     f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;
@@ -841,14 +889,15 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     };
     let fuse =
         || Fuse { rated_current: Some(Amps(10.0)), class: Some(FuseClass::Gg), size: None, breaking: Some(KiloAmps(50.0)), rated_voltage: None };
-    let rack: DeviceId = f.ids.fresh();
+    let (rack, cpu): (DeviceId, DeviceId) = (f.ids.fresh(), f.ids.fresh());
     let types = vec![
+        (cpu, DeviceType::PlcRack(PlcRack::default())),
         (
             rack,
             DeviceType::PlcRack(PlcRack {
                 network: Some(Text::new("plant").unwrap()),
                 address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: RackHead::Coupler { protocol: Protocol::Profinet },
+                head: RackHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
                 address_style: Some(AddressStyle::ByteBit),
                 supply: None,
                 backplane_budget: None,
@@ -866,7 +915,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 plc_type: PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
                 groups: Vec::new(),
                 attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
-                address: AddressPin { start: Some(4), size: Some(8) },
+                address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
@@ -1029,15 +1078,18 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::Sensor(Sensor {
+            DeviceType::Sensor(Box::new(Sensor {
                 sensing: Sensing::Proximity,
                 output: Output::Pnp,
+                signal: Some(ecad_model::objects::plc::Signal::AnalogIn(ecad_model::objects::plc::AnalogSignal::Current4To20)),
+                range: ecad_model::objects::signal_range::SignalRange::parse("0..10 bar").ok(),
+                safety: Some(ecad_model::objects::plc::ChannelSafety::Safety),
                 supply: v(24.0, Current::Dc),
                 contacts: contacts(),
                 output_current: None,
                 no_load_current: None,
                 ip_rating: None,
-            }),
+            })),
         ),
         (
             f.ids.fresh(),
@@ -1084,15 +1136,19 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 family: ConnectorFamily::Dsub,
                 pins: Some(std::num::NonZeroU8::new(9).unwrap()),
                 pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
-                socket: HalfPart {
-                    description: Some(Description::new("socket").unwrap()),
-                    manufacturer: Some(PartText::new("maker").unwrap()),
-                    part_number: Some(PartText::new("S-9").unwrap()),
+                socket: ecad_model::objects::parts::PartLine {
+                    supplier: Some("Shop".parse().unwrap()),
+                    supplier_part_no: Some("S-9-X".parse().unwrap()),
+                    description: Some("socket".parse().unwrap()),
+                    pack_size: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(Some("manufacturer".parse().unwrap()), Some("S-9".parse().unwrap()))
                 },
-                plug: HalfPart {
-                    description: Some(Description::new("plug").unwrap()),
-                    manufacturer: Some(PartText::new("maker").unwrap()),
-                    part_number: Some(PartText::new("P-9").unwrap()),
+                plug: ecad_model::objects::parts::PartLine {
+                    supplier: Some("Shop".parse().unwrap()),
+                    supplier_part_no: Some("P-9-X".parse().unwrap()),
+                    description: Some("plug".parse().unwrap()),
+                    pack_size: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(Some("manufacturer".parse().unwrap()), Some("P-9".parse().unwrap()))
                 },
                 mating: true,
                 rated_current: None,
@@ -1128,6 +1184,7 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
     use ecad_model::geometry::units::{Hertz, Volts};
     let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
     for p in &mut w.potentials {
+        p.name_at_ends = p.name.as_str() == "24V";
         p.supply = match p.name.as_str() {
             "L1" => Some(Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: Some(Hertz(50.0)) }),
             "24V" => Some(Supply::Dc { nominal: Volts(24.0) }),
@@ -1190,13 +1247,13 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
                 place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [62.5, 600.0], rail: Some(rail) }),
                 size: Some([45.0, 90.0, 75.0]),
                 manufacturer: Some("ACME".parse().unwrap()),
-                part_number: Some("PSU-5A".parse().unwrap()),
+                manufacturer_part_no: Some("PSU-5A".parse().unwrap()),
             },
             in_3d: Some(MapState {
                 place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [102.5, 600.0], rail: None }),
                 size: Some([45.0, 90.0, 75.0]),
                 manufacturer: None,
-                part_number: Some("PSU-5A".parse().unwrap()),
+                manufacturer_part_no: Some("PSU-5A".parse().unwrap()),
             }),
         }],
     };
@@ -1272,11 +1329,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     // A detail page of the rail: a view of the plate cropped round it.
     let detail: PageId = f.ids.fresh();
     let part = || ecad_model::objects::parts::PartLine {
-        made_by: Some(ecad_model::objects::parts::PartRef {
-            company: Some("Maker".parse().unwrap()),
-            part_number: Some("NSYS3D8625".parse().unwrap()),
-        }),
-        bought_from: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }),
+        manufacturer: Some("Maker".parse().unwrap()),
+        manufacturer_part_no: Some("NSYS3D8625".parse().unwrap()),
+        supplier: None,
+        supplier_part_no: Some("A-1".parse().unwrap()),
         ..Default::default()
     };
     let doc = f.ledger.document();
@@ -1313,14 +1369,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
-    // One of its points marked as an output: a connection point's role and polarity and the op that sets them.
+    // One of its points marked as an output and not used: a connection point's role, polarity and mark and the op that sets them.
     let (role_point, point_before) = doc
         .connection_points()
         .iter()
         .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
         .map(|(t, x)| (*t, x.clone()))
         .expect("a device's point");
-    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point_before.clone() };
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), not_used: true, ..point_before.clone() };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings
@@ -1390,6 +1446,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
             ..Default::default()
         }),
+        user: Default::default(),
     };
     let mut enclosure_entry = enclosure.clone();
     if let Some(h) = enclosure_entry.heat.as_mut() {
@@ -1506,6 +1563,41 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     ops
 }
 
+/// A wire with every rating input of its own, protected by a strip's fuse terminal, and a cable with its own, protected by
+/// a fuse of a bank.
+fn ratings(doc: &Document) -> Vec<Op> {
+    use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};
+    use ecad_model::objects::devices::ProtectionKind;
+    use ecad_model::objects::wire::{Basis, Bundling, CableInputs, FuseOf, InstallMethod, ProtectedBy, SupplySystem, WireInputs};
+    let the = |is: &dyn Fn(&DeviceType) -> bool| *doc.devices().iter().find(|(_, d)| is(&d.device_type)).unwrap().0;
+    let strip = the(&|t| t.as_strip().is_some_and(|s| s.block("3").is_some()));
+    let bank = the(&|t| matches!(t, DeviceType::Protection(p) if p.kind() == ProtectionKind::FuseBank));
+    let (wire, before) = doc.wires().first_key_value().unwrap();
+    let after = Wire {
+        rating: WireInputs { basis: Some(Basis::Manual), manual: Some(Amps(16.0)), bundling: Some(Bundling::Circuits(3)) },
+        protected_by: Some(ProtectedBy { device: strip, fuse: Some(FuseOf::Terminal(ecad_model::StripItemId(3))) }),
+        ..before.clone()
+    };
+    let mut ops = vec![Op::ModifyWire { id: *wire, before: before.clone(), after }];
+    let (cable, before) = doc.cables().first_key_value().unwrap();
+    let after = Cable {
+        rating: CableInputs {
+            basis: Some(Basis::Table),
+            manual: Some(Amps(20.0)),
+            method: Some(InstallMethod::E),
+            ambient: Some(Celsius(35.0)),
+            grouped: Some(3),
+            voltage: Some(Volts(400.0)),
+            system: Some(SupplySystem::Ac3),
+            vd_limit: Some(Percent(4.0)),
+        },
+        protected_by: Some(ProtectedBy { device: bank, fuse: Some(FuseOf::Output(3.try_into().unwrap())) }),
+        ..before.clone()
+    };
+    ops.extend(Op::modify_cable(*cable, before, after));
+    ops
+}
+
 /// An accessory of part number `n`, which is a `part_type`.
 fn typed_part(n: &str, part_type: ecad_model::objects::parts::PartType) -> ecad_model::objects::parts::Accessory {
     ecad_model::objects::parts::Accessory { part_type: Some(part_type), ..ecad_model::objects::parts::Accessory::of(strip_part(n)) }
@@ -1513,19 +1605,19 @@ fn typed_part(n: &str, part_type: ecad_model::objects::parts::PartType) -> ecad_
 
 /// A part line with only a part number.
 pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
-    ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: Some(n.parse().unwrap()) })
+    ecad_model::objects::parts::PartLine::one(None, Some(n.parse().unwrap()))
 }
 
 /// A terminal strip with each kind of typed data set: on its rail seven blocks (one of each function, one marked with its
-/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate that
-/// closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
+/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate the
+/// rule placed that closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
 /// type's offer and part, and both sizes.
 pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     use ecad_model::StripItemId;
     use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
     use ecad_model::objects::devices::{
-        BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip,
-        TerminalTypeRef, TypeCount, TypePart,
+        Accessory, BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering,
+        TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
     };
     let t = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
         library: ecad_model::naming::id::LibraryId(0x11),
@@ -1540,6 +1632,8 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
                 b.numbering = Some(TerminalNumbering::NewNumber);
                 b.levels.insert(1, LevelLabel::new("2L").unwrap());
             }
+            3 => b.new_sheet = true,
+            4 => b.part = Some(Box::new(strip_part("WDU-4"))),
             5 => b.function = BlockFunction::ProtectiveEarth,
             6 => b.function = BlockFunction::Disconnect,
             7 => b.function = BlockFunction::Fuse(Fuse::default()),
@@ -1548,15 +1642,18 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
         s.items.push(StripItem::block(StripItemId(n), b));
         if n == 4 {
             s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
+            s.items.push(StripItem::accessory(StripItemId(0x103), GapItem::parse("custom:Cable foot").unwrap(), false));
         }
     }
-    s.items.push(StripItem::accessory(StripItemId(0x102), GapItem::EndPlate, true));
+    let by_rule = Accessory { item: GapItem::EndPlate, closes: true, by_rule: true };
+    s.items.push(StripItem { id: StripItemId(0x102), kind: StripItemKind::Accessory(by_rule) });
     let bar = |blocks: std::ops::RangeInclusive<u128>, level: u8, clamp: u8| {
         JumperBar::of(blocks.map(|n| BarEnd { item: StripItemId(n), level, clamp }).collect())
     };
     s.jumper_bars.insert(1, JumperBar { part: Some(strip_part("JB-1")), ..bar(1..=4, 1, 1) });
     s.jumper_bars.insert(2, JumperBar { shown: false, ..bar(6..=7, 2, 2) });
     s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
+    s.parts.insert(StripPart::parse("custom:Cable foot").unwrap(), strip_part("CF-1"));
     s.offer = vec![TypeCount { terminal_type: t, count: 12 }];
     s.terminal_parts = vec![TypePart { terminal_type: t, part: strip_part("PE-4") }];
     s.bar_length = Some(10);

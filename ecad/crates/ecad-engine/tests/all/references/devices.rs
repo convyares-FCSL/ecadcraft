@@ -376,12 +376,12 @@ fn hover_properties_and_go_to() {
 /// Edits of a drawn reference are refused with words; a window move of a coil with its table
 /// leaves the table out and moves the coil.
 #[test]
-fn drawn_references_cannot_be_edited_alone() {
+fn drawn_references_cannot_be_erased_alone() {
     let mut x = fixture();
     x.h.activate(x.p105);
     let h_text = x.h.p(|p| p.pages[&x.p105].map.reference(x.no, 0).unwrap());
     assert_eq!(x.h.mapped(x.p105, h_text), Some(Mapped::DeviceReference(x.no)));
-    let e = x.h.run("move", json!({"handles": [h_text.hex()], "delta": [5, 0]})).unwrap_err();
+    let e = x.h.run("erase", json!({"handles": [h_text.hex()]})).unwrap_err();
     assert!(e.contains(ecad_electrical::references::devices::read::TEXT_DERIVED), "{e}");
     x.h.activate(x.p100);
     let bar = x.h.p(|p| p.pages[&x.p100].map.reference(x.coil, 0).unwrap());
@@ -1081,13 +1081,13 @@ fn parts_follow_their_owner_and_are_refused_alone() {
         assert_eq!(x.h.head(), before + 1);
     }
     index_is_a_rebuild(&mut x.h, "mirror copy");
-    // A contact's text alone is refused; with its contact it moves with it.
+    // Erasing a contact's text alone is refused; with its contact it moves with it.
     let p105 = x.pages[1];
     let no = children(&mut x.h, x.k1).into_iter().find(|r| x.h.doc().representations()[r].page == p105).unwrap();
     let (_, no_h) = item_handles(&mut x.h, no);
     let text = device_reference_handles(&mut x.h, p105, no);
     assert_eq!(text.len(), 1);
-    let e = x.h.run("move", json!({"handles": text, "delta": [5, 0]})).unwrap_err();
+    let e = x.h.run("erase", json!({"handles": text})).unwrap_err();
     assert!(e.contains(ecad_electrical::references::devices::read::TEXT_DERIVED), "{e}");
     let at0 = parts(&mut x.h)[&p105].iter().find(|p| p.rep == no).map(|p| p.shape.clone());
     let mut sel = no_h;

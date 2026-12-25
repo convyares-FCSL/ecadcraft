@@ -1,6 +1,18 @@
 //! Merging devices and erasing their symbols.
 
+mod parts;
+mod strips;
+
 use super::*;
+use ecad_model::objects::parts::Half;
+
+/// A planned merge.
+#[derive(Debug)]
+pub struct Merged {
+    pub ops: Vec<Op>,
+    /// What became of the parts of the device merged away, in sentences; empty when it had none.
+    pub parts: String,
+}
 
 /// The terminals a representation shows, each with where it sits: in the definition's local frame
 /// for a symbol, on the page for a drawn representation; in definition order for a symbol.
@@ -33,23 +45,60 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
     }
 }
 
+/// Whether two devices can be one: both are terminal strips, or neither is.
+pub(crate) fn of_one_kind(doc: &Document, a: DeviceId, b: DeviceId) -> bool {
+    let strip = |c| crate::terminal_strips::strip_of(doc, c).is_some();
+    strip(a) == strip(b)
+}
+
+/// Why a terminal strip and a device that is none are not made one, and what to do instead.
+fn strip_and_other(doc: &Document, from: DeviceId, into: DeviceId) -> String {
+    let (strip, other) = if crate::terminal_strips::strip_of(doc, from).is_some() { (from, into) } else { (into, from) };
+    let fuse = crate::terminal_strips::fuse_terminal_block_of(doc, other).is_some();
+    let (strip, other) = (tag_words(doc, strip), tag_words(doc, other));
+    if fuse {
+        return format!("{other} is a fuse terminal of its own: Make strip position (`toposition`) makes it a terminal of {strip}.");
+    }
+    format!(
+        "{strip} is a terminal strip and {other} is not, so they cannot be one device: the connection points of {other} are no terminals. \
+         Give each its own tag; to show that they belong together, link them under Linked devices in the Device panel."
+    )
+}
+
 /// Plan merging device `from` into device `into`: every
 /// representation and terminal of `from` moves to `into` (contacts, terminals and PLC channels
 /// are renumbered as when joining), wires stay attached, and `from` is deleted. `into` keeps its
-/// tag and properties.
+/// tag and properties, and has the parts of both ([`parts`]). Two connectors become one that mates: each pin keeps its half
+/// and its name, and the halves of `from` keep their part and their place ([`connector_halves`]). Two terminal strips become
+/// one with the terminals of both ([`strips`]). A strip and any other device do not merge: a coil's A1 and A2 are no terminals
+/// of a strip, which would buy a terminal block for each, and a strip's terminals have no place on a coil.
 ///
 /// # Errors
-/// A label or exclusive symbol `into` already has.
-pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Vec<Op>, CmdError> {
+/// A strip and a device that is none. A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
+/// device holds, or more positions or jumper bars than a strip has.
+pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Merged, CmdError> {
     if from == into {
         return Err(CmdError::refused("A device cannot be merged with itself."));
     }
     let from_c = doc.devices().get(&from).ok_or(CmdError::NotFound(Noun::Device))?.clone();
-    if !doc.devices().contains_key(&into) {
-        return Err(CmdError::NotFound(Noun::Device));
+    let into_c = doc.devices().get(&into).ok_or(CmdError::NotFound(Noun::Device))?;
+    if doc.belongs_to(into).contains(&from) {
+        return Err(CmdError::refused(format!(
+            "{} belongs to {}: merge it into {} instead.",
+            tag_words(doc, into),
+            tag_words(doc, from),
+            tag_words(doc, from)
+        )));
+    }
+    if !of_one_kind(doc, from, into) {
+        return Err(CmdError::refused(strip_and_other(doc, from, into)));
     }
     let mut assigned: BTreeSet<String> = BTreeSet::new();
     let mut new_connection_point: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
+    let is_connector = |c: DeviceId| crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
+    let connectors = is_connector(from) && is_connector(into);
+    // Two strips: every point of a terminal goes with the terminal's new label.
+    let strips = strips::join(doc, from, into);
     let mut ops_add = Vec::new();
     let mut ops_reps = Vec::new();
     let mut exclusive_taken = crate::symbols::reps::head(doc, into).is_some();
@@ -73,6 +122,12 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             }
             Err(CmdError::refused(format!("{who} already has connection point {label}.")))
         };
+    // A connector's pin or a strip's terminal as it moves: its name, and its label when it prints one.
+    let pin_name = |old: ConnectionPointId, name: String| -> Result<(String, Option<ecad_model::PointLabel>), CmdError> {
+        let labelled = doc.connection_points().get(&old).is_some_and(|x| x.label.is_some());
+        let shown = labelled.then(|| crate::devices::point_label(&name)).transpose()?;
+        Ok((name, shown))
+    };
     let add = |old: ConnectionPointId,
                (name, label): (String, Option<ecad_model::PointLabel>),
                ops: &mut Vec<Op>,
@@ -80,20 +135,52 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                map: &mut BTreeMap<ConnectionPointId, ConnectionPointId>|
      -> ConnectionPointId {
         let nt: ConnectionPointId = ids.fresh();
+        // A connector's pin is its half's, and a terminal's point is on its level and clamp.
+        let kept = |k: &PointKey| connectors || (strips.is_some() && !matches!(k, PointKey::Def(_)));
+        let half = doc.connection_points().get(&old).and_then(|p| p.key.clone()).filter(kept);
         ops.push(Op::AddConnectionPoint {
             id: nt,
             connection_point: ConnectionPoint {
                 owner: into.into(),
                 label,
-                key: Some(PointKey::Def(name)),
+                key: Some(half.unwrap_or(PointKey::Def(name))),
                 accepts: doc.connection_points().get(&old).map(|p| p.accepts).unwrap_or_default(),
                 polarity: doc.connection_points().get(&old).and_then(|p| p.polarity),
                 protective_earth: doc.connection_points().get(&old).is_some_and(|p| p.protective_earth),
+                not_used: doc.connection_points().get(&old).is_some_and(|p| p.not_used),
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },
         });
         map.insert(old, nt);
         nt
+    };
+    // A connector's pin that `into` has too, on the same half: that pin is it, unless both are drawn.
+    if connectors {
+        for (t, _) in doc.connection_points_of(from) {
+            let name = label_of(doc, t);
+            let side = crate::connectors::side_of(doc, t);
+            let is_shown = |t: ConnectionPointId| doc.representations_showing(t).next().is_some();
+            let same = |x: &ConnectionPointId| side.is_some() && crate::connectors::side_of(doc, *x) == side && label_of(doc, *x) == name;
+            let there: Vec<ConnectionPointId> = doc.connection_points_of(into).map(|(x, _)| x).filter(same).collect();
+            if let Some(side) = side
+                && is_shown(t)
+                && there.iter().any(|x| is_shown(*x))
+            {
+                return Err(CmdError::refused(format!(
+                    "{who} and {} both draw pin {name} of the {} half. Two connectors merge when each draws a half, or pins, the other does not.",
+                    tag_words(doc, from),
+                    if side == crate::symbols::Side::Plug { "plug" } else { "socket" }
+                )));
+            }
+            if let Some(x) = there.first() {
+                new_connection_point.insert(t, *x);
+            }
+        }
+    }
+    // The name of a point of `from` as it moves, before a device it joins gives it another.
+    let moved = |t: ConnectionPointId| {
+        let name = label_of(doc, t);
+        strips.as_ref().map_or_else(|| name.clone(), |s| s.label(&name))
     };
     let reps: Vec<(RepresentationId, Representation)> = doc.representations_of(Subject::Device(from)).map(|(id, r)| (id, r.clone())).collect();
     let from_words = tag_words(doc, from);
@@ -112,7 +199,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         }
         let starter = rep_starter(doc, r);
         let labels: Vec<String> = match starter {
-            Some(s) if !matches!(s.kind, Kind::Fixed { .. }) => {
+            _ if strips.is_some() => shown.iter().map(|(t, _)| moved(*t)).collect(),
+            Some(s) if !connectors && !matches!(s.kind, Kind::Fixed { .. }) => {
                 let l = join_labels(doc, into, s, &assigned)?;
                 if l.len() != shown.len() {
                     // A symbol showing fewer terminals than its definition: keep its own labels.
@@ -133,11 +221,16 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         };
         let mut cps = BTreeMap::new();
         for ((old, at), label) in shown.iter().zip(labels) {
-            let named = name_for(*old, label, &assigned)?;
-            assigned.insert(named.0.clone());
             let nt = match new_connection_point.get(old) {
-                Some(nt) => *nt,
-                None => add(*old, named, &mut ops_add, ids, &mut new_connection_point),
+                Some(nt) if connectors => *nt,
+                Some(nt) if strips.is_some() => *nt,
+                None if connectors || strips.is_some() => add(*old, pin_name(*old, label)?, &mut ops_add, ids, &mut new_connection_point),
+                known => {
+                    let known = known.copied();
+                    let named = name_for(*old, label, &assigned)?;
+                    assigned.insert(named.0.clone());
+                    known.unwrap_or_else(|| add(*old, named, &mut ops_add, ids, &mut new_connection_point))
+                }
             };
             cps.insert(nt, *at);
         }
@@ -154,11 +247,33 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         if new_connection_point.contains_key(&t) {
             continue;
         }
-        let named = name_for(t, label_of(doc, t), &assigned)?;
+        let label = moved(t);
+        let named = if connectors || strips.is_some() { pin_name(t, label)? } else { name_for(t, label, &assigned)? };
         assigned.insert(named.0.clone());
         add(t, named, &mut ops_add, ids, &mut new_connection_point);
     }
-    let mut ops = ops_add;
+    let mut after = into_c.clone();
+    let one_half = |c: DeviceId| {
+        let drawn = crate::connectors::drawn_sides(doc, c);
+        let half = drawn.first().map(|s| if *s == crate::symbols::Side::Plug { Half::Plug } else { Half::Socket });
+        half.filter(|_| drawn.len() == 1)
+    };
+    if connectors {
+        connector_halves(doc, from, into, &mut after);
+    }
+    let halves = connectors.then(|| [one_half(into), one_half(from)]);
+    let mut said = match &strips {
+        Some(s) => s.take(doc, &mut after, &from_words, &who)?,
+        None => Vec::new(),
+    };
+    let theirs = strips.as_ref().map_or_else(|| from_c.clone(), |s| s.renamed(&from_c));
+    said.extend(parts::take(&mut after, &parts::Sides { theirs: &theirs, from: from_words, who, halves })?);
+    said.extend(crate::user_fields::take(doc, &mut after.user, &from_c.user));
+    let mut ops: Vec<Op> = Vec::new();
+    if after != *into_c {
+        ops.push(Op::ModifyDevice { id: into, before: into_c.clone(), after });
+    }
+    ops.extend(ops_add);
     let (unlinks, links): (Vec<Op>, Vec<Op>) = ops_reps.into_iter().unzip();
     ops.extend(unlinks);
     ops.extend(links);
@@ -166,11 +281,10 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     for (t, term) in doc.connection_points_of(from) {
         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
     }
-    let into_props = doc.devices().get(&into).map(|c| &c.properties);
     for (old, new) in renamed {
         for (key, value) in crate::devices::text_place::symbol_text_keys(&from_c.properties, old) {
             let moved = crate::devices::text_place::rename_symbol_key(&key, old, new);
-            let before = into_props.and_then(|p| p.get(&moved)).cloned();
+            let before = into_c.properties.get(&moved).cloned();
             if before.as_ref() != Some(&value) {
                 ops.push(Op::SetProperty { object: ecad_model::ObjectRef::Device(into), key: moved, before, after: Some(value) });
             }
@@ -191,7 +305,37 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         }
     }
     ops.push(Op::DeleteDevice { id: from, device: from_c });
-    Ok(ops)
+    Ok(Merged { ops, parts: said.join(" ") })
+}
+
+/// Gives connector `after` (`into` as it was) what the halves `from` draws bring: each half's own part and, when it is
+/// elsewhere, its place, where `into` has none for that half; and the pins, their names and the ratings `into` leaves blank.
+fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut Device) {
+    use crate::symbols::Side;
+    let Some(theirs) = doc.devices().get(&from) else { return };
+    let (Some(their_type), Some(ours)) = (theirs.device_type.as_connector(), after.device_type.as_connector()) else { return };
+    let mut own = ours.clone();
+    own.pins = own.pins.or(their_type.pins);
+    if own.pin_names.is_empty() {
+        own.pin_names.clone_from(&their_type.pin_names);
+    }
+    own.rated_current = own.rated_current.or(their_type.rated_current);
+    own.rated_voltage = own.rated_voltage.or(their_type.rated_voltage);
+    own.ip_rating = own.ip_rating.or(their_type.ip_rating);
+    own.cross_section_max = own.cross_section_max.or(their_type.cross_section_max);
+    let place = crate::locations::location_id(doc, into);
+    let drawn = crate::connectors::drawn_sides(doc, from);
+    for (side, part) in [(Side::Socket, ecad_model::PartPlace::Socket), (Side::Plug, ecad_model::PartPlace::Plug)] {
+        let plug = side == Side::Plug;
+        if own.half(plug).is_blank() {
+            *own.half_mut(plug) = their_type.half(plug).clone();
+        }
+        let theirs_at = theirs.part_locations.get(&part).copied().or_else(|| crate::locations::location_id(doc, from));
+        if let Some(at) = theirs_at.filter(|at| drawn.contains(&side) && Some(*at) != place) {
+            after.part_locations.entry(part).or_insert(at);
+        }
+    }
+    after.device_type = ecad_model::objects::devices::DeviceType::Connector(own.into());
 }
 
 /// Most `<name>2`, `<name>3`… tried for an unlabelled point a merge renames.
@@ -258,7 +402,9 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
                 .collect()
         };
         // A device going with its last symbol takes its sub-parts: all their routes end free in one pass.
-        let subs: Vec<DeviceId> = if remaining.is_empty() { doc.sub_parts_of(c).filter(|s| !erasing.contains(s)).collect() } else { Vec::new() };
+        // One below a sub-part this edit erases itself goes with that one.
+        let with_it = |s: &DeviceId| !erasing.contains(s) && doc.belongs_to(*s).into_iter().find(|p| erasing.contains(p)) == Some(c);
+        let subs: Vec<DeviceId> = if remaining.is_empty() { doc.all_sub_parts_of(c).into_iter().filter(with_it).collect() } else { Vec::new() };
         let sub_points: Vec<ConnectionPointId> = subs.iter().flat_map(|s| doc.connection_points_of(*s).map(|(t, _)| t)).collect();
         ops.extend(crate::wires::routes::free_points_ops(doc, drop.iter().copied().chain(sub_points)));
         for t in &drop {
@@ -268,10 +414,10 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
         }
         if remaining.is_empty() {
             // A rack's cards leave it in the same transaction.
-            let (released, n) =
-                if crate::plc::edit::station_of(doc, c).is_some() { crate::plc::rack::release_cards(doc, c) } else { (Vec::new(), 0) };
+            let one = BTreeSet::from([c]);
+            let (released, n) = crate::plc::rack::release_cards(doc, c, &one);
             ops.extend(released);
-            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, c));
+            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &one));
             ops.push(Op::DeleteDevice { id: c, device: component.clone() });
             if n > 0 {
                 notes.push(format!("Deleted {who}; {}", crate::plc::rack::released_words(n)));
@@ -288,7 +434,7 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             } else {
                 notes.push(format!("Deleted {who} with its last symbol; U brings it back."));
             }
-            notes.extend(crate::circuits::trace::cleared_words(doc, c).map(|w| format!("{who}: {w}")));
+            notes.extend(crate::circuits::trace::cleared_words(doc, &one).map(|w| format!("{who}: {w}")));
         } else {
             // A level's own label and a fuse position's rating go with
             // the last terminal of their level or position, never left to come back later.

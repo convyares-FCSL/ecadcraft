@@ -1,5 +1,5 @@
 //! MCP contract: `connection_points` with a
-//! type and level, `place` of a level starter, `terminalblocklabel`, `toposition`, `jumper` with levels,
+//! type and level, `place` of a level starter, `terminalblocklabel`, `toposition`, `jumperbar` with levels,
 //! a level's own label, `setprop` of `rating.*`, `strip` offers with type codes, and `strippart` of a terminal type on a
 //! strip and on the project, through `execute` record the agent's transaction and are
 //! refused with writes off; `stripplan`, `bom`, `checks` and `defaults {group: "Terminals"}` work
@@ -30,7 +30,7 @@ fn set(ops: &[Op], key: &str) -> Option<String> {
         Op::SetProperty { object: ObjectRef::Device(_) | ObjectRef::Project, key: k, after, .. } if k == key => after.clone(),
         // A fuse position's rating is the strip's typed field.
         Op::ModifyDevice { before, after, .. } if before.value(key) != after.value(key) => after.value(key),
-        // The strip's typed data (`block_label.<p>.<n>`, `jumper_bar.<n>`, `offer`, `part_number.<type>`).
+        // The strip's typed data (`block_label.<p>.<n>`, `jumper_bar.<n>`, `offer`, `manufacturer_part_no.<type>`).
         Op::ModifyDevice { before, after, .. } => match (before.device_type.as_strip(), after.device_type.as_strip()) {
             (Some(b), Some(a)) if crate::common::strip_text(b, key) != crate::common::strip_text(a, key) => crate::common::strip_text(a, key),
             _ => None,
@@ -87,16 +87,16 @@ fn multi_level_terminal_block_commands_through_execute() {
         .find(|r| r["label"] == "3.N")
         .map(|r| hex(r, "connection_point"))
         .unwrap();
-    c.exec("jumper", json!({"connection_points": [n2, n3]}));
+    c.exec("jumperbar", json!({"connection_points": [n2, n3]}));
     assert_eq!(set(&last_by_agent(&mut c).1, "jumper_bar.1").as_deref(), Some("2.2-3.2"));
-    c.exec("jumper", json!({"strip": strip, "positions": "2.1-2.2"}));
+    c.exec("jumperbar", json!({"strip": strip, "positions": "2.1-2.2"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "jumper_bar.2").as_deref(), Some("2.1-2.2"));
     // Offers by type, part per type, a project default.
     c.exec("strip", json!({"strip": strip, "offer": "2+4LNPE"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "offer").as_deref(), Some("2+4LNPE"));
-    c.exec("strippart", json!({"strip": strip, "item": "LNPE", "part_number": "LNPE-4"}));
-    assert_eq!(set(&last_by_agent(&mut c).1, "part_number.terminal_block_lnpe").as_deref(), Some("LNPE-4"));
-    c.exec("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-X"}));
+    c.exec("strippart", json!({"strip": strip, "item": "LNPE", "manufacturer_part_no": "LNPE-4"}));
+    assert_eq!(set(&last_by_agent(&mut c).1, "manufacturer_part_no.terminal_block_lnpe").as_deref(), Some("LNPE-4"));
+    c.exec("strippart", json!({"project": true, "item": "LNPE", "manufacturer_part_no": "LNPE-X"}));
     assert!(crate::common::changes_strip_defaults(&last_by_agent(&mut c).1));
     // A fuse position on a wire, its rating, and a fuse device turned into a position.
     let w = c.wire_pp(json!({"points": [[300, 0], [300, 80]]}));
@@ -119,7 +119,7 @@ fn multi_level_terminal_block_commands_through_execute() {
     assert!(s["rows"].as_array().unwrap().iter().any(|r| r["label"] == "10.L" || r["label"] == "1L"), "{s}");
     assert!(plan["fields"].as_array().unwrap().iter().any(|f| f["key"] == "position" && f["editable"] == true));
     let bom = c.exec("bom", json!({}));
-    assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["part_number"] == "LNPE-4"), "{bom}");
+    assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["manufacturer_part_no"] == "LNPE-4"), "{bom}");
     c.exec("checks", json!({"kinds": ["level-twice", "position-mixed", "level-missing", "fuse-device", "no-fuse-rating"]}));
     let d = c.exec("defaults", json!({"group": "Terminals"}));
     assert!(d.to_string().contains("terminal_block.level.separator"), "{d}");
@@ -135,12 +135,12 @@ fn with_writes_off_the_level_writes_are_refused_and_the_reads_work() {
         ("place", json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0]})),
         ("terminalblocklabel", json!({"connection_point": "1", "text": "1L"})),
         ("toposition", json!({"device": "1"})),
-        ("jumper", json!({"connection_points": ["1", "2"]})),
+        ("jumperbar", json!({"connection_points": ["1", "2"]})),
         ("terminalblocklabel", json!({"strip": "1", "at": "1", "text": "x"})),
         ("setprop", json!({"device": "1", "key": "rating.1", "value": "2A"})),
-        ("strippart", json!({"strip": "1", "item": "LNPE", "part_number": "P"})),
+        ("strippart", json!({"strip": "1", "item": "LNPE", "manufacturer_part_no": "P"})),
         ("strip", json!({"strip": "1", "offer": "12+4x3"})),
-        ("strippart", json!({"project": true, "item": "LNPE", "part_number": "P"})),
+        ("strippart", json!({"project": true, "item": "LNPE", "manufacturer_part_no": "P"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");

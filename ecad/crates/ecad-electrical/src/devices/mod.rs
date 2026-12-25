@@ -216,8 +216,8 @@ pub const MAX_LISTED: usize = 500;
 pub const PROPERTIES: [(&str, &str); 6] = [
     ("tag", "Tag"),
     ("description", "Description"),
-    ("maker", FieldId::PartMaker.label()),
-    ("part_number", FieldId::PartNumber.label()),
+    ("manufacturer", FieldId::PartMaker.label()),
+    ("manufacturer_part_no", FieldId::ManufacturerPartNo.label()),
     ("location", "Location"),
     ("function", "Function"),
 ];

@@ -214,6 +214,7 @@ impl App {
                             at: ecad_model::Pt::new(at.x - o.x, at.y - o.y),
                             accepts: tm.accepts,
                             polarity: tm.polarity,
+                            role: tm.role,
                         })
                     })
                     .collect();

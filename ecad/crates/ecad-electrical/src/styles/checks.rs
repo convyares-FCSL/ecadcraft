@@ -1,9 +1,9 @@
 //! The style rows of the Checks list.
 //!
-//! - `style-unknown` (Info): an object's (or the project's, or the standard's) style choice names
+//! - `style-unknown` (Note): an object's (or the project's, or the standard's) style choice names
 //!   no style of its catalogue; the object is drawn with the next level's style. A cable's
 //!   `cable_type` naming no cable type is one too, and so is an accessory's listed part type.
-//! - `style-limits` (Info): style records past the bounds, which are ignored.
+//! - `style-limits` (Note): style records past the bounds, which are ignored.
 //! - `defaults-damaged` (Warning): a built-in default failed to load.
 //!
 //! # Update map
@@ -171,7 +171,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             page: None,
             at: None,
             object: Object::None,
-            said: Sentence::new("Two wire categories are the default for {potential} ({names}); the first is used")
+            said: Sentence::new("Two wire types are the default for {potential} ({names}); the first is used")
                 .with("potential", Fill::names(doc.settings().wiring.potential(pot).map(|p| About::Potential(p.id)), shown))
                 .with("names", Fill::own(names.join(", ")))
                 .also(ids.iter().map(StyleRef::text).collect::<Vec<_>>().join(", ")),

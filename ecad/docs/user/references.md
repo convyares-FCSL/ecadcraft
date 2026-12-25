@@ -38,6 +38,22 @@ projectprops {"sheet": "A3 letters numbers", "reference_style": "page-column-row
 A frame drawn for a sheet of its own (its **Frame** setting in the title block editor) gives that sheet's grid
 instead of the project's, so give it the same labels (`A3 letters numbers`).
 
+## Move a reference
+
+The place under a contact and the reference at a continuation arrow move on their own: drag the text, or right-click it for **Move
+text** and **Position**. It keeps its place beside the symbol when the symbol moves, and **Reset** (in Move text) puts it back.
+Typed: `textplace {"representation": "<contact>", "kind": "reference", "anchor": "e"}`, with `at`, `shown` or `reset` as for a tag;
+an arrow's takes `rotation` too.
+
+## Follow a reference
+
+**Double-click** a reference to go where it points: a contact's place goes to its coil, a row of a contact table to that
+contact, a continuation arrow (or its text) to the arrow it goes on at, a cable reference to the cable's other end. Double-click
+where you land to come back. **Go to target** on the reference's wheel and `refgoto` do the same, and nothing is recorded.
+
+**Rest the pointer** on a reference and its hover text has a picture under it of the other page, with a ring round the place. There is
+no picture when the place is on the page you are on.
+
 ## Contacts and coils
 
 A contact shows where its device's head is (its coil, actuator or breaker): the place sits under the
@@ -64,6 +80,11 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
   Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
   ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
+- **Contacts from the part.** Each part under **Parts (BOM)** has **Contacts** too: what one of it has, written the same way. The
+  device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
+  Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
+  for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back. By command:
+  `partset {"device": "-K01", "contacts": "3P+1NO"}` and `partline {"device": "-K01", "add": {"manufacturer_part_no": "AB-11", "contacts": "1NO+1NC"}}`.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
@@ -160,10 +181,15 @@ reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cab
    page, and a slash across them.
 3. Attach each short wire to its connection point with **Connect**. There is no automatic routing.
 
+A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves:
+place another with **Add reference** where it goes on, and **Continue cable** on the next page. Each reference shows only
+the page its own wires go on to, so a wire is followed page by page. Where two references on a page both wait, a loose wire
+goes with the nearer one.
+
 Each end now shows the other end's place. To jump between them, select a reference and choose **Go to
 reference** on the cable's wheel. **Preview reference** on a reference's wheel shows the other page
 read-only. Hovering a reference lists both ends and, for each wire, the connection point it reaches.
-Erasing one end turns the other into an orphan (`?`) and Checks lists **Cable reference with no other
+Erasing one end turns the one it joined into an orphan (`?`) and Checks lists **Cable reference with no other
 end**; undo brings it back.
 
 Command window:
@@ -175,7 +201,8 @@ cablegoto {"reference": "<id>"}
 cablereferences {}
 ```
 
-`cablecontinue` takes `"members": [...]` to continue only some wires. `cablereferences` lists every
+`cablecontinue` takes `"members": [...]` to continue only some wires. `"from": "<reference id>"` names the
+reference it goes on from, when the cable has several waiting. `cablereferences` lists every
 reference with its text, its partner and whether it is an orphan; it only reads.
 
 More about cables themselves: [Cables](cables.md).
@@ -197,8 +224,8 @@ A continuation arrow joins its net to every arrow with the same name, on any pag
   and direction, close together, share one bracket with the caption under it. The caption joins
   nothing. Set it in the inspector or with **Caption Continuations** (`contcaption`): select the arrows,
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
-- Deleting the reference text is refused:
-  `The continuation reference is derived; move or rename the continuation instead.`
+- The reference text goes with its arrow, so deleting it is refused; hide it with `textplace {"representation": "<arrow>",
+  "shown": false}` or move it ([below](#move-a-reference)).
 
 Settings ▸ Standards ▸ **Continuations** holds how many places show before `+n` (3), the gaps, and the
 most space between arrows under one caption (20 mm). The caption's text style is **continuation
@@ -215,11 +242,9 @@ refgoto {"source": "<representation id>"}
 
 ## Limits
 
-- A cable has at most two references (one continuation). A third is refused; a chain over more pages
-  is not possible yet.
+- A cable has at most 64 references.
 - A cable cannot be continued on a page it is already drawn on.
 - A wire attached at both ends is not continued; the reply names it. To show the cable on such wires
   of another page, slash them with its tag.
 - The two sides of a change-over contact cannot be drawn as two contacts in two places: draw one side, or the whole.
-- A contact's place sits at a fixed spot under it; only the whole table of a head can be moved.
-- The hover text of a cable reference is text, not a picture of the other page.
+- A row of a contact table does not move on its own; the whole table does. A cable's reference moves with its flag.

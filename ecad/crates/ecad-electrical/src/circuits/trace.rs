@@ -8,7 +8,8 @@
 //!   ([`load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
 //!   pass-through device is crossed from pin to paired pin: strip positions (the other terminals
 //!   of the same level), connector pins (the same pin on the other half), contacts by IEC 60947 pin
-//!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), and RCDs, overload relays and hand-worked switches (a main
+//!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), a change-over between its common and either way out (11 and 12, 11
+//!   and 14) but never from one way out to the other, and RCDs, overload relays and hand-worked switches (a main
 //!   isolator) by pole. Any other device stops.
 //! - Bounded: at most [`MAX_TRACE_NETS`] nets per subject; each net once (cycles end).
 //! - Devices found at the same depth are all returned; the caller uses the largest In.
@@ -16,12 +17,13 @@
 //! A strip's fuse position protects only what reaches its out point (`.no`); its in point
 //! (the supply side) and a one-point drawing stop the trace there.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
 use crate::circuits::RatedSubject;
 use ecad_model::objects::devices::ProtectionKind;
+use ecad_model::objects::wire::FuseOf;
 
 /// Most nets one subject's trace visits.
 pub(crate) const MAX_TRACE_NETS: usize = 64;
@@ -107,6 +109,25 @@ pub fn pair(label: &str) -> Option<String> {
     }
 }
 
+/// The points of device `c` that the contact or pole at the point labelled `label` leads to: its pair's ([`pair`]), and of a
+/// change-over (`11`, `12` and `14`, with no `13` there) the common for either way out and both ways out for the common.
+pub(crate) fn contact_points(doc: &Document, c: DeviceId, label: &str) -> Vec<ConnectionPointId> {
+    let labelled = |l: &str| doc.connection_points_of(c).filter(|(_, x)| x.label.as_deref() == Some(l)).map(|(id, _)| id).collect::<Vec<_>>();
+    let mut to = pair(label).map(|other| labelled(&other)).unwrap_or_default();
+    let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(_)));
+    if let Ok(n) = label.trim().parse::<u32>()
+        && !protects
+        && n < 100
+    {
+        match n % 10 {
+            1 | 5 if labelled(&(n + 2).to_string()).is_empty() => to.extend(labelled(&(n + 3).to_string())),
+            4 | 8 if to.is_empty() => to.extend(labelled(&(n - 3).to_string())),
+            _ => {}
+        }
+    }
+    to
+}
+
 /// Whether device `c` is crossed by pin pairs (its stored parts and its type,
 /// never its starters): a device with a contact (contacts, change-overs, power contacts), a
 /// solid-state relay with its output, an RCD, an overload relay and a switch worked by hand (a switch-disconnector).
@@ -168,10 +189,8 @@ pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
         }
         return Step::Stop;
     }
-    if crossed(doc, c)
-        && let Some(other) = pair(&label)
-    {
-        return Step::Cross(doc.connection_points_of(c).filter(|(_, x)| x.label.as_deref() == Some(other.as_str())).map(|(id, _)| id).collect());
+    if crossed(doc, c) && pair(&label).is_some() {
+        return Step::Cross(contact_points(doc, c, &label));
     }
     Step::Stop
 }
@@ -181,6 +200,8 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
     let conn = doc.connectivity();
     let mut found = Found::default();
     let mut level: Vec<NetKey> = Vec::new();
+    // Not from one way out of a change-over to the other: only one of them is closed.
+    let mut came_by: BTreeSet<ConnectionPointId> = BTreeSet::new();
     for n in start {
         if found.path.insert(n) {
             level.push(n);
@@ -191,8 +212,8 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
         let mut here: Vec<(DeviceId, Option<String>)> = Vec::new();
         for n in &level {
             let Some(net) = conn.net(*n) else { continue };
-            for t in &net.connection_points {
-                match step(doc, *t) {
+            for t in net.connection_points.iter().filter(|t| !came_by.contains(t)).copied().collect::<Vec<_>>() {
+                match step(doc, t) {
                     Step::Found(c, fuse) => {
                         if !here.contains(&(c, fuse.clone())) {
                             here.push((c, fuse));
@@ -208,6 +229,7 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
                                     continue;
                                 }
                                 found.path.insert(m);
+                                came_by.insert(x);
                                 next.push(m);
                             }
                         }
@@ -229,30 +251,50 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
     found
 }
 
-/// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
-/// core finds.
-pub(crate) fn trace_subject(doc: &Document, s: RatedSubject) -> Found {
-    let conn = doc.connectivity();
-    match s {
-        RatedSubject::Wire(c) => trace_nets(doc, conn.net_of_conductor(c)),
-        RatedSubject::Cable(k) => {
-            let mut all = Found::default();
-            let Some(cable) = doc.cables().get(&k) else { return all };
-            for w in cable.cores.iter().filter_map(|m| m.wire()) {
-                let f = trace_nets(doc, conn.net_of_conductor(w));
-                all.bounded |= f.bounded;
-                all.path.extend(f.path);
-                for d in f.devices {
-                    if !all.devices.contains(&d) {
-                        all.devices.push(d);
+/// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
+/// wires of a net all have the same one. Beside them, the nets each net's supply is read through.
+#[derive(Debug, Default)]
+pub(crate) struct Traces(BTreeMap<NetKey, Found>, BTreeMap<NetKey, BTreeSet<NetKey>>);
+
+impl Traces {
+    /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
+    /// core finds.
+    pub(crate) fn of(&mut self, doc: &Document, s: RatedSubject) -> Found {
+        let conn = doc.connectivity();
+        match s {
+            RatedSubject::Wire(c) => conn.net_of_conductor(c).map(|n| self.net(doc, n).clone()).unwrap_or_default(),
+            RatedSubject::Cable(k) => {
+                let mut all = Found::default();
+                let Some(cable) = doc.cables().get(&k) else { return all };
+                for n in cable.cores.iter().filter_map(|m| conn.net_of_conductor(m.wire()?)) {
+                    let f = self.net(doc, n);
+                    all.bounded |= f.bounded;
+                    all.path.extend(&f.path);
+                    for d in &f.devices {
+                        if !all.devices.contains(d) {
+                            all.devices.push(d.clone());
+                        }
                     }
                 }
+                if !all.devices.is_empty() {
+                    all.bounded = false;
+                }
+                // Its supply is read beyond its protective device.
+                for n in super::supply::nets_of(doc, s) {
+                    all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
+                }
+                all
             }
-            if !all.devices.is_empty() {
-                all.bounded = false;
-            }
-            all
         }
+    }
+
+    fn net(&mut self, doc: &Document, n: NetKey) -> &Found {
+        self.0.entry(n).or_insert_with(|| trace_nets(doc, [n]))
+    }
+
+    /// How many nets were traced from.
+    pub(crate) fn walked(&self) -> usize {
+        self.0.len()
     }
 }
 
@@ -266,7 +308,7 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     };
     let c = crate::devices::tags::device_named(doc, &tag).ok()?;
     if let Some(f) = &fuse {
-        let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse)
+        let has = matches!(FuseOf::named(doc.devices().get(&c)?, f), Some(FuseOf::Terminal(_)))
             || doc.connection_points_of(c).any(|(_, x)| x.label.as_deref() == Some(f.as_str()))
                 && doc.devices().get(&c).is_some_and(
                     |d| matches!(&d.device_type, ecad_model::DeviceType::Protection(p) if p.kind() == ecad_model::objects::devices::ProtectionKind::FuseBank),
@@ -278,27 +320,30 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     Some((c, fuse))
 }
 
-/// The device `text` names (`-Q01`, `-F01:3`) as stored: the device and its numbered position.
-/// `None` when it names nothing or the position is not a number 1 to 255.
+/// The device `text` names (`-Q01`, `-F01:3`, `-X01:F2`) as stored: the device and which of its fuses. None when it names
+/// nothing.
 pub fn protected_by(doc: &Document, text: &str) -> Option<ecad_model::objects::wire::ProtectedBy> {
     let (device, fuse) = named(doc, text)?;
-    let position = match fuse {
+    let fuse = match fuse {
         None => None,
-        Some(f) => Some(f.trim().parse::<u8>().ok().filter(|n| *n > 0)?),
+        Some(f) => Some(FuseOf::named(doc.devices().get(&device)?, &f)?),
     };
-    Some(ecad_model::objects::wire::ProtectedBy { device, position })
+    Some(ecad_model::objects::wire::ProtectedBy { device, fuse })
 }
 
-/// How many wires and cables name device `c` as their protection: the ones deleting it clears.
-pub(crate) fn protected_count(doc: &Document, c: DeviceId) -> (usize, usize) {
-    let names = |p: Option<ecad_model::objects::wire::ProtectedBy>| p.is_some_and(|p| p.device == c);
+/// How many wires and cables name one of the devices `cs` as their protection: the ones deleting them clears.
+pub(crate) fn protected_count(doc: &Document, cs: &std::collections::BTreeSet<DeviceId>) -> (usize, usize) {
+    let names = |p: Option<ecad_model::objects::wire::ProtectedBy>| p.is_some_and(|p| cs.contains(&p.device));
     (doc.wires().values().filter(|w| names(w.protected_by)).count(), doc.cables().values().filter(|k| names(k.protected_by)).count())
 }
 
-/// What deleting device `c` says of the `protected_by`s it clears (`protected_by cleared on 2
+/// What deleting the devices `cs` says of the `protected_by`s it clears (`protected_by cleared on 2
 /// wires and 1 cable`); `None` when none name it.
-pub(crate) fn cleared_words(doc: &Document, c: DeviceId) -> Option<String> {
-    let (w, k) = protected_count(doc, c);
+pub(crate) fn cleared_words(doc: &Document, cs: &std::collections::BTreeSet<DeviceId>) -> Option<String> {
+    if cs.is_empty() {
+        return None;
+    }
+    let (w, k) = protected_count(doc, cs);
     let n = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
     let parts: Vec<String> = [(w, "wire"), (k, "cable")].into_iter().filter(|(c, _)| *c > 0).map(|(c, one)| n(c, one)).collect();
     (!parts.is_empty()).then(|| format!("protected_by cleared on {}", parts.join(" and ")))

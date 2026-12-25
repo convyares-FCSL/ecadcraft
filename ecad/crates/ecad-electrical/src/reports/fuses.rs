@@ -45,9 +45,9 @@ pub struct FuseRow {
     /// Its rating, as typed (`4 A, T, 5x20`).
     pub rating: String,
     /// Who makes it, and their number for it.
-    pub maker: String,
-    pub part_number: String,
-    /// Who it is ordered from, and its number there (the article number).
+    pub manufacturer: String,
+    pub manufacturer_part_no: String,
+    /// Who it is ordered from, and its number there (the supplier part number).
     pub supplier: String,
     pub supplier_part: String,
     pub location: String,
@@ -73,12 +73,12 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
     fuses.sort();
     for (tag, c) in fuses {
         let Some(d) = doc.devices().get(&c) else { continue };
-        let part_number = d.get("part_number").unwrap_or_default().to_string();
-        let maker = d.get("maker").unwrap_or_default().to_string();
+        let manufacturer_part_no = d.get("manufacturer_part_no").unwrap_or_default().to_string();
+        let manufacturer = d.get("manufacturer").unwrap_or_default().to_string();
         let kind =
             d.main.as_ref().and_then(|m| m.description.as_ref()).map_or_else(|| crate::devices::tags::description(doc, c), ToString::to_string);
         let supplier = d.supplier().unwrap_or_default().to_string();
-        let supplier_part = d.get(ecad_model::objects::devices::ARTICLE_KEY).unwrap_or_default().to_string();
+        let supplier_part = d.get(ecad_model::objects::devices::SUPPLIER_PART_NO_KEY).unwrap_or_default().to_string();
         let location = crate::locations::resolve(doc, c).value.map(|code| with_description(doc, code)).unwrap_or_default();
         let inserts = crate::reports::bom::lines(&crate::reports::accessories::as_keys(&d.accessories)).0;
         let mut fed = |output: Option<String>| -> String {
@@ -107,10 +107,10 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                         supplies,
                         kind: said(insert.and_then(|l| l.description.as_ref())),
                         rating,
-                        maker: said(insert.and_then(|l| l.maker.as_ref())),
-                        part_number: said(insert.and_then(|l| l.part_number.as_ref())),
+                        manufacturer: said(insert.and_then(|l| l.manufacturer.as_ref())),
+                        manufacturer_part_no: said(insert.and_then(|l| l.manufacturer_part_no.as_ref())),
                         supplier: said(insert.and_then(|l| l.supplier.as_ref())),
-                        supplier_part: said(insert.and_then(|l| l.article_number.as_ref())),
+                        supplier_part: said(insert.and_then(|l| l.supplier_part_no.as_ref())),
                         location: location.clone(),
                     });
                 }
@@ -128,8 +128,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                     supplies,
                     kind,
                     rating: f.rating.to_string(),
-                    maker,
-                    part_number,
+                    manufacturer,
+                    manufacturer_part_no,
                     supplier,
                     supplier_part,
                     location,

@@ -1,6 +1,6 @@
 //! The document: every map of objects, its indexes and its checks.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::document::index::{Index, referrers};
 
@@ -871,6 +871,35 @@ impl Document {
         referrers(&self.index.sub_parts, &parent)
     }
 
+    /// Every sub-part below device `c`, its own first, then theirs; `c` is never one of them.
+    pub fn all_sub_parts_of(&self, c: DeviceId) -> Vec<DeviceId> {
+        let mut seen = BTreeSet::from([c]);
+        let mut out: Vec<DeviceId> = Vec::new();
+        let mut at = Some(c);
+        let mut next = 0;
+        while let Some(d) = at {
+            out.extend(self.sub_parts_of(d).filter(|s| seen.insert(*s)));
+            at = out.get(next).copied();
+            next += 1;
+        }
+        out
+    }
+
+    /// The devices sub-part `c` belongs to, nearest first, the device of its own last. It ends early where one no longer
+    /// exists, or where two belong to each other (left by a merge): its last is then a sub-part, or there is none.
+    pub fn belongs_to(&self, c: DeviceId) -> Vec<DeviceId> {
+        let mut out = Vec::new();
+        let mut at = c;
+        while let Some(p) = self.devices.get(&at).and_then(|d| d.part_of.as_ref()).map(|p| p.device) {
+            if p == c || out.contains(&p) || !self.devices.contains_key(&p) {
+                break;
+            }
+            out.push(p);
+            at = p;
+        }
+        out
+    }
+
     /// The links naming device `d`, in ID order, through the index.
     pub fn links_of(&self, d: DeviceId) -> impl Iterator<Item = (crate::naming::id::LinkId, &crate::objects::user::DeviceLink)> {
         referrers(&self.index.device_links, &d).filter_map(|id| self.device_links.get(&id).map(|l| (id, l)))
@@ -978,9 +1007,7 @@ impl Document {
 
     /// The cable and core index whose named point `t` is (a point of a cable reference), through the index.
     pub fn cable_point(&self, t: ConnectionPointId) -> Option<(CableId, usize)> {
-        let cable = referrers(&self.index.cable_points, &t).next()?;
-        let index = self.cables.get(&cable)?.cores.iter().position(|c| c.through.contains(&t))?;
-        Some((cable, index))
+        referrers(&self.index.cable_points, &t).next()
     }
 
     /// Whether `t` is a connection point: a component's terminal or a cable reference's point.

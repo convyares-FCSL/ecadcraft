@@ -88,7 +88,7 @@ change it. An empty slot stays empty.
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Fix number | Add to cable | Show net | – | Delete | Set potential | Join | Wire settings |
+| Wire | Fix number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Join | Wire settings |
 | Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
 | Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
 | Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |
@@ -132,6 +132,10 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 
 A copied device takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol
 copied by itself is a device of its own.
+
+A copy can be pasted onto another page of the project: open the page, then Ctrl+V. Symbols, the wires between them, texts and
+images all come. A device with no location or function of its own takes that page's, as one placed there does; one that has
+another keeps it, and the command line asks whether to move it.
 
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
 `move` in the command window and give a base point and a second point. A wire attached to a moved

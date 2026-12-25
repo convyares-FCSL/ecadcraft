@@ -1,7 +1,7 @@
 //! Wire types: the `wire` catalogue.
 //!
 //! A wire type gives a wire its colours and size (in the label, the reports and the BOM), its
-//! insulation, its drawn line (colour, type, weight), its label rule and its BOM part. A type names
+//! insulation, its drawn line (colour, type, weight), its label rule, its BOM part and its ferrule. A type names
 //! the potential it is the default for (stored in one direction only).
 //!
 //! Its records are typed ([`WireType`]); the built-in types and the defaults are our own data,
@@ -21,7 +21,8 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Metres, Mm};
-use ecad_model::objects::styles::wire::{ConductorRating, Insulation, LineColour, WireType};
+use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::styles::wire::{ConductorRating, FERRULE, Insulation, LineColour, WireType};
 use ecad_model::objects::styles::wire::{LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, StyleRef, WireId, Word};
@@ -55,8 +56,26 @@ fn is_colours(s: &str) -> bool {
 const TEXT24: Kind = Kind::Parsed { max_chars: 24, parse: any_text };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
+/// Field `i` of the ferrule ([`FERRULE`]).
+const fn ferrule_field(i: usize, label: &'static str, kind: Kind) -> Field {
+    Field { key: FERRULE[i].0, label, kind, slot: Slot::new(&crate::defaults::data::DATA), over: None }
+}
+
+/// The part field that field `key` of a wire type is of its ferrule.
+fn of_ferrule(key: &str) -> Option<&'static str> {
+    FERRULE.iter().find(|(k, _)| *k == key).map(|(_, part)| *part)
+}
+
+/// The ferrule wire type `id` names; blank when it names none.
+pub(crate) fn ferrule(doc: &Document, id: &StyleRef) -> PartLine {
+    super::part_line(|part| {
+        let (key, _) = FERRULE.iter().find(|(_, p)| *p == part)?;
+        filled(&ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None)?)
+    })
+}
+
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 20] = [
+pub static FIELDS: [Field; 26] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -114,8 +133,14 @@ pub static FIELDS: [Field; 20] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
-    Field { key: "part_number", label: FieldId::PartNumber.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "maker", label: FieldId::PartMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field {
+        key: "manufacturer_part_no",
+        label: FieldId::ManufacturerPartNo.label(),
+        kind: TEXT64,
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field { key: "manufacturer", label: FieldId::PartMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "allowance",
@@ -126,6 +151,13 @@ pub static FIELDS: [Field; 20] = [
     },
     super::pack_field(),
     super::on_bom_field(),
+    // The ferrule at each end of its wires.
+    ferrule_field(0, "Ferrule: Manufacturer", TEXT64),
+    ferrule_field(1, "Ferrule: Manufacturer Part No", TEXT64),
+    ferrule_field(2, "Ferrule: Supplier", TEXT64),
+    ferrule_field(3, "Ferrule: Supplier Part No", TEXT64),
+    ferrule_field(4, "Ferrule: Description", TEXT64),
+    ferrule_field(5, "Ferrule: Pack size", super::PACK),
     // The datasheet rating, shared by the type's wires.
     crate::circuits::fields::RATED_CURRENT,
     crate::circuits::fields::RATED_AT,
@@ -306,18 +338,21 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "line_weight" => w.line_weight.map(|v| Value::Length(v.0)),
         "label_rule" => w.label_rule.map(|v| Value::Choice(v.word())),
         "label_form" => w.label_form.map(|v| Value::Choice(v.word())),
-        "part_number" => text(w.part_number.as_ref().map(|t| t.as_str())),
-        "maker" => text(w.maker.as_ref().map(|t| t.as_str())),
+        "manufacturer_part_no" => text(w.manufacturer_part_no.as_ref().map(|t| t.as_str())),
+        "manufacturer" => text(w.manufacturer.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
         "allowance" => w.allowance.map(|v| Value::Number(v.0)),
-        "pack" => (!w.packs.is_empty()).then_some(Value::Packs(&w.packs)),
+        "pack_size" => (!w.pack_size.is_empty()).then_some(Value::Packs(&w.pack_size)),
         "on_bom" => w.on_bom.map(Value::Flag),
         "rated_current" => r.rated_current.map(|v| Value::Number(v.0)),
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
         "max_temperature" => r.max_temperature.map(|v| Value::Number(v.0)),
         "material" => r.material.map(|v| Value::Choice(v.word())),
         "conductor_class" => r.conductor_class.map(|v| Value::Choice(v.word())),
-        _ => None,
+        _ => match (w.ferrule.as_ref()?, of_ferrule(key)?) {
+            (f, "pack_size") => (!f.pack_size.is_empty()).then_some(Value::Packs(&f.pack_size)),
+            (f, part) => text(super::part_text(f, part)),
+        },
     }
 }
 
@@ -348,8 +383,8 @@ fn no_field(key: &str) -> CmdError {
 /// An unknown field, or text the field does not take, in words.
 pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdError> {
     match key {
-        "pack" => {
-            w.packs = super::packs_of(value)?;
+        "pack_size" => {
+            w.pack_size = super::packs_of(value)?;
             return Ok(());
         }
         "on_bom" => {
@@ -357,6 +392,14 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             return Ok(());
         }
         _ => {}
+    }
+    if let Some(part) = of_ferrule(key) {
+        if part != "pack_size" {
+            return super::set_part_text(&mut w.ferrule, part, value);
+        }
+        let line = PartLine { pack_size: super::packs_of(value)?, ..w.ferrule.take().unwrap_or_default() };
+        w.ferrule = (!line.is_blank()).then_some(line);
+        return Ok(());
     }
     let Some(t) = value else {
         let r: &mut ConductorRating = &mut w.rating;
@@ -370,8 +413,8 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "line_weight" => w.line_weight = None,
             "label_rule" => w.label_rule = None,
             "label_form" => w.label_form = None,
-            "part_number" => w.part_number = None,
-            "maker" => w.maker = None,
+            "manufacturer_part_no" => w.manufacturer_part_no = None,
+            "manufacturer" => w.manufacturer = None,
             "description" => w.description = None,
             "allowance" => w.allowance = None,
             "rated_current" => r.rated_current = None,
@@ -398,8 +441,8 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "line_weight" => w.line_weight = Some(Mm(number(key, t)?)),
         "label_rule" => w.label_rule = Some(word(key, t)?),
         "label_form" => w.label_form = Some(word(key, t)?),
-        "part_number" => w.part_number = Some(text(t)?),
-        "maker" => w.maker = Some(text(t)?),
+        "manufacturer_part_no" => w.manufacturer_part_no = Some(text(t)?),
+        "manufacturer" => w.manufacturer = Some(text(t)?),
         "description" => w.description = Some(text(t)?),
         "allowance" => w.allowance = Some(Metres(number(key, t)?)),
         "rated_current" => {
@@ -472,7 +515,7 @@ fn text_of(r: &Resolved<'_>) -> Option<String> {
     (!t.trim().is_empty() && !t.eq_ignore_ascii_case(NONE)).then_some(t)
 }
 
-/// A text field with no sentinel (potential, part number, maker, description): `None` when empty.
+/// A text field with no sentinel (potential, part number, manufacturer, description): `None` when empty.
 pub fn filled(r: &Resolved<'_>) -> Option<String> {
     let t = r.text();
     (!t.trim().is_empty()).then_some(t)
@@ -485,6 +528,8 @@ pub struct WireDraws {
     by_potential: BTreeMap<ecad_model::PotentialId, StyleRef>,
     /// Potentials named by two or more categories, with all of them (Checks).
     pub twice: BTreeMap<String, Vec<StyleRef>>,
+    /// What the project's wire labels show.
+    pub label_shows: crate::defaults::wires::LabelShows,
 }
 
 impl WireDraws {
@@ -509,7 +554,7 @@ impl WireDraws {
                 twice.insert(p, ids);
             }
         }
-        WireDraws { by_potential, twice }
+        WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc) }
     }
 
     /// Every category that is a potential's default.
@@ -524,13 +569,18 @@ impl WireDraws {
 
     /// The category of conductor `c` and where it came from.
     pub fn category(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, CategoryFrom) {
-        let e = &crate::defaults::styles::WIRE_CATEGORY;
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.clone());
         if let Some(id) = own.filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
             return (Some(id), CategoryFrom::Own);
         }
         let conn = doc.connectivity();
-        if let Some(net) = conn.net_of_conductor(c).and_then(|id| conn.net(id)) {
+        self.category_on(doc, conn.net_of_conductor(c).and_then(|id| conn.net(id)))
+    }
+
+    /// The category a wire of `net` with none of its own has, and where it came from.
+    pub(crate) fn category_on(&self, doc: &Document, net: Option<&ecad_model::connectivity::NetData>) -> (Option<StyleRef>, CategoryFrom) {
+        let e = &crate::defaults::styles::WIRE_CATEGORY;
+        if let Some(net) = net {
             let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
             if let (Some(p), Some(pid)) = (pot.name, pot.id)
                 && let Some(id) = self.for_potential(pid)
@@ -634,12 +684,18 @@ mod tests {
             ("line_weight", "0.35"),
             ("label_rule", "each"),
             ("label_form", "inline"),
-            ("part_number", "H07V-K 2.5"),
-            ("maker", "Maker"),
+            ("manufacturer_part_no", "H07V-K 2.5"),
+            ("manufacturer", "Maker"),
             ("description", "Flexible wire"),
             ("allowance", "0.2"),
-            ("pack", "25, 100"),
+            ("pack_size", "25, 100"),
             ("on_bom", "yes"),
+            ("ferrule_manufacturer", "Crimp Works"),
+            ("ferrule_manufacturer_part_no", "FE-2.5"),
+            ("ferrule_supplier", "Shop"),
+            ("ferrule_supplier_part_no", "S-25"),
+            ("ferrule_description", "Ferrule, blue"),
+            ("ferrule_pack_size", "100, 500"),
             ("rated_current", "24"),
             ("rated_at", "30"),
             ("max_temperature", "70"),

@@ -171,7 +171,7 @@ Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 `{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
 `{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
 `{"representation":"<id>","rotation":90}` turns the tag to read upwards (`0` turns it back);
-`{"representation":"<id>","kind":"rating","shown":false}` hides a fuse terminal's rating (only a fuse terminal has one);
+`{"representation":"<id>","kind":"rating","shown":false}` hides a rating (a fuse terminal's, or the rating line of a motor or an indicator, each moved on its own like a tag);
 `"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types
@@ -183,6 +183,11 @@ colour: `wire` for the insulation colour, `ink`, or a colour code; line type `co
 **label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
 description, **allowance** in metres per wire with no length typed, **pack size** as the reels it is sold in, and **Include in
 BOM**, which wins over the BOM's setup; see [reports.md](reports.md#how-it-is-bought)).
+
+A wire type may name one **ferrule**: its manufacturer, manufacturer part number, supplier, supplier part number, description
+and pack size, in the same list of fields (**Ferrule: Manufacturer Part No** and so on). The BOM then buys one for each end of
+every wire of the type; see [Consumables](reports.md#consumables). Leave it blank and there is no ferrule: nothing asks for one.
+Typed: `setstyle {"catalogue":"wire","name":"24 V DC","fields":{"ferrule_manufacturer_part_no":"FE-05","ferrule_pack_size":100}}`.
 
 Built-in types:
 

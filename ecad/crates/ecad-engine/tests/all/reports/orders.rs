@@ -14,20 +14,20 @@ use serde_json::{Value, json};
 /// `n` terminals of part TB-1 at `location`, sold singly and in packs of 5 and 10.
 fn terminals(h: &mut H, location: &str, n: u32) -> String {
     h.run("designationadd", json!({"aspect": "location", "code": location})).ok();
-    let part = json!({"description": "Terminal", "maker": "Generic", "part_number": "TB-1", "qty": n, "pack": "1, 5, 10", "location": location});
+    let part = json!({"description": "Terminal", "manufacturer": "Generic", "manufacturer_part_no": "TB-1", "qty": n, "pack_size": "1, 5, 10", "location": location});
     h.run("bomitem", part).unwrap()["item"].as_str().unwrap().to_string()
 }
 
 /// The rows of part `pn`, as `(location, Qty, Order qty)`; by part, the location is left empty.
 fn rows(h: &mut H, g: Group, pn: &str) -> Vec<(String, String, String)> {
-    let of = bom(h, g).into_iter().filter(|r| r.part_number.as_deref() == Some(pn));
+    let of = bom(h, g).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn));
     let whose = |r: &BomRow| r.location.clone().filter(|_| g == Group::Location).unwrap_or_default();
     of.map(|r| (whose(&r), r.qty_text(), r.order_printed().english())).collect()
 }
 
 /// The row of part `pn` as a command names it.
 fn row_id(h: &mut H, g: Group, pn: &str) -> Value {
-    let row = bom(h, g).into_iter().find(|r| r.part_number.as_deref() == Some(pn)).expect("the part's row");
+    let row = bom(h, g).into_iter().find(|r| r.manufacturer_part_no.as_deref() == Some(pn)).expect("the part's row");
     serde_json::to_value(row.id.expect("a row with a number is known")).unwrap()
 }
 
@@ -48,12 +48,12 @@ fn three(a: &str, b: &str, c: &str) -> (String, String, String) {
 
 /// Row TB-1's Order qty by location, and the lines its cell offers.
 fn offered(h: &mut H) -> (String, Vec<String>) {
-    let row = bom(h, Group::Location).into_iter().find(|r| r.part_number.as_deref() == Some("TB-1")).expect("the part's row");
+    let row = bom(h, Group::Location).into_iter().find(|r| r.manufacturer_part_no.as_deref() == Some("TB-1")).expect("the part's row");
     (row.order_printed().english(), row.order_choices().into_iter().map(|(_, words)| words).collect())
 }
 
-fn sold_in(h: &mut H, item: &str, pack: Value) {
-    h.run("bomitem", json!({"item": item, "set": {"pack": pack}})).unwrap();
+fn sold_in(h: &mut H, item: &str, pack_size: Value) {
+    h.run("bomitem", json!({"item": item, "set": {"pack_size": pack_size}})).unwrap();
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn a_row_is_ordered_in_whole_packs_of_the_smallest_size_it_comes_in() {
 #[test]
 fn a_length_is_ordered_in_whole_reels() {
     let mut h = H::new(0x25_08);
-    let part = json!({"description": "Wire", "part_number": "TB-1", "qty": "130.5", "unit": "m", "pack": "25, 100"});
+    let part = json!({"description": "Wire", "manufacturer_part_no": "TB-1", "qty": "130.5", "unit": "m", "pack_size": "25, 100"});
     let item = h.run("bomitem", part).unwrap()["item"].as_str().unwrap().to_string();
     assert_eq!(offered(&mut h), ("6 \u{d7} 25 m".into(), vec!["6 \u{d7} 25 m".into(), "2 \u{d7} 100 m".into()]));
     let row = row_id(&mut h, Group::Location, "TB-1");
@@ -163,7 +163,7 @@ fn typed_orders_survive_saving_and_a_merge() {
     let d = TempDir::new("bom-orders");
     let (mut h, path) = saved(&d, 0x25);
     terminals(&mut h, "+CP1", 8);
-    raw(&mut h, "bomitem", json!({"description": "Label tape", "part_number": "TAPE-9", "location": "+CP1"})).unwrap();
+    raw(&mut h, "bomitem", json!({"description": "Label tape", "manufacturer_part_no": "TAPE-9", "location": "+CP1"})).unwrap();
     let (tb, tape) = (row_id(&mut h, Group::Location, "TB-1"), row_id(&mut h, Group::Location, "TAPE-9"));
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
     raw(&mut h, "bomorder", json!({"row": tb, "order": "packs of 10"})).unwrap();
@@ -211,11 +211,12 @@ fn tags(h: &mut H) -> Vec<String> {
 /// Two cables of type LIYY, -W01 12 m long and -W02 of no known length, and three wires of a type that is bought, the first
 /// 2.5 m long.
 fn wired(h: &mut H) -> (Vec<CableId>, Vec<WireId>) {
-    let fields = json!({"part_number": "LIYY-2", "maker": "Generic", "description": "Control cable"});
+    let fields = json!({"manufacturer_part_no": "LIYY-2", "manufacturer": "Generic", "description": "Control cable"});
     h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "LIYY", "fields": fields})).unwrap();
     let cables = [("-W01", json!(12)), ("-W02", Value::Null)]
         .map(|(tag, length)| id(&h.run("cablenew", json!({"tag": tag, "cable_type": "LIYY", "length": length})).unwrap(), "cable"));
-    h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Panel wire", "fields": {"part_number": "H05-1", "allowance": 1.5}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Panel wire", "fields": {"manufacturer_part_no": "H05-1", "allowance": 1.5}}))
+        .unwrap();
     let wires: Vec<WireId> = (0..3)
         .map(|i| {
             let y = 20.0 + 10.0 * f64::from(i);
@@ -315,8 +316,8 @@ fn a_device_left_out_of_the_bom_is_asked_for_nothing() {
     assert_eq!(no_part(&mut h), 1);
     h.run("partset", json!({"device": d, "on_bom": "left_out"})).unwrap();
     assert_eq!(no_part(&mut h), 0);
-    h.run("partset", json!({"device": d, "made_by": {"company": "Generic", "part_number": "CT-9"}})).unwrap();
-    assert!(bom(&mut h, Group::Part).iter().all(|r| r.part_number.as_deref() != Some("CT-9")));
+    h.run("partset", json!({"device": d, "manufacturer": "Generic", "manufacturer_part_no": "CT-9"})).unwrap();
+    assert!(bom(&mut h, Group::Part).iter().all(|r| r.manufacturer_part_no.as_deref() != Some("CT-9")));
     h.run("partset", json!({"device": d, "on_bom": null})).unwrap();
-    assert!(bom(&mut h, Group::Part).iter().any(|r| r.part_number.as_deref() == Some("CT-9")));
+    assert!(bom(&mut h, Group::Part).iter().any(|r| r.manufacturer_part_no.as_deref() == Some("CT-9")));
 }

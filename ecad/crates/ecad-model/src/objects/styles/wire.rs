@@ -1,7 +1,7 @@
 //! Wire types: the `wire` catalogue's typed record.
 //!
 //! A wire type is a library entry a wire refers to: the potential it is the default for, its size,
-//! colours and insulation, its BOM part, its allowance, its datasheet rating and its drawn line.
+//! colours and insulation, its BOM part, its ferrule, its allowance, its datasheet rating and its drawn line.
 //! Every field is optional: an absent field inherits from the next layer (the standard, the
 //! built-in type, the catalogue's defaults).
 //!
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::colour::ConductorColour;
 use crate::geometry::units::{Amps, Celsius, Metres, Mm};
 use crate::naming::text::Text;
+use crate::objects::parts::PartLine;
 use crate::objects::wire::{Colours, WireSize};
 
 crate::word_enum! {
@@ -154,7 +155,7 @@ impl<'de> Deserialize<'de> for LineColour {
     }
 }
 
-/// The longest part number, maker or description.
+/// The longest part number, manufacturer or description.
 pub(crate) const MAX_PART_TEXT: usize = 64;
 
 /// A conductor's datasheet rating: shared by wire types and cable
@@ -184,6 +185,24 @@ impl ConductorRating {
     }
 }
 
+/// A field of a wire type's ferrule: its key on the type, and the key of the part field it is.
+macro_rules! ferrule {
+    ($key:literal) => {
+        (concat!("ferrule_", $key), $key)
+    };
+}
+
+/// The fields of a wire type's ferrule, in order: each one's key on the type (`ferrule_manufacturer_part_no`), and the key of its
+/// [`PartLine`] field.
+pub const FERRULE: [(&str, &str); 6] = [
+    ferrule!("manufacturer"),
+    ferrule!("manufacturer_part_no"),
+    ferrule!("supplier"),
+    ferrule!("supplier_part_no"),
+    ferrule!("description"),
+    ferrule!("pack_size"),
+];
+
 /// A wire type: what a standard, a project or the built-in data says about one
 /// wire type. `None` inherits.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -210,9 +229,9 @@ pub struct WireType {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_form: Option<RouteLabelForm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<Text<MAX_PART_TEXT>>,
+    pub manufacturer_part_no: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<Text<MAX_PART_TEXT>>,
+    pub manufacturer: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<Text<MAX_PART_TEXT>>,
     /// Extra length per wire for the cut list.
@@ -220,10 +239,13 @@ pub struct WireType {
     pub allowance: Option<Metres>,
     /// The lengths its reels are sold in, in metres.
     #[serde(default, skip_serializing_if = "crate::objects::bom::PackSizes::is_empty")]
-    pub packs: crate::objects::bom::PackSizes,
+    pub pack_size: crate::objects::bom::PackSizes,
     /// Whether the BOM lists its wires; blank: as the BOM's setup says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<bool>,
+    /// The ferrule its wires are ended with, one at each end that lands on a point: a consumable. Left out: none is bought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ferrule: Option<PartLine>,
     #[serde(default, skip_serializing_if = "ConductorRating::is_empty")]
     pub rating: ConductorRating,
 }
@@ -247,12 +269,15 @@ impl WireType {
         put("line_type", self.line_type.map(|v| crate::naming::words::Word::word(v).to_string()));
         put("line_weight", self.line_weight.map(|v| v.0.to_string()));
         put("label_rule", self.label_rule.map(|v| crate::naming::words::Word::word(v).to_string()));
-        put("part_number", self.part_number.as_ref().map(ToString::to_string));
-        put("maker", self.maker.as_ref().map(ToString::to_string));
+        put("manufacturer_part_no", self.manufacturer_part_no.as_ref().map(ToString::to_string));
+        put("manufacturer", self.manufacturer.as_ref().map(ToString::to_string));
         put("description", self.description.as_ref().map(ToString::to_string));
         put("allowance", self.allowance.map(|v| v.0.to_string()));
-        put("pack", (!self.packs.is_empty()).then(|| self.packs.to_string()));
+        put("pack_size", (!self.pack_size.is_empty()).then(|| self.pack_size.to_string()));
         put("on_bom", self.on_bom.map(|v| crate::naming::words::flag_word(v).to_string()));
+        for (key, part) in FERRULE {
+            put(key, self.ferrule.as_ref().and_then(|f| f.text(part)));
+        }
         put("rated_current", r.rated_current.map(|v| v.0.to_string()));
         put("rated_at", r.rated_at.map(|v| v.0.to_string()));
         put("max_temperature", r.max_temperature.map(|v| v.0.to_string()));

@@ -128,7 +128,7 @@ fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
     parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
-/// `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 · Manufacturer Acme`: what is not set is
+/// `Node -N01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 · Manufacturer Acme`: what is not set is
 /// left out.
 pub fn node_heading(lang: Language, node: Option<&crate::plc::RackData>) -> String {
     let Some(n) = node else { return lang.say("In no node").to_string() };
@@ -139,18 +139,18 @@ pub fn node_heading(lang: Language, node: Option<&crate::plc::RackData>) -> Stri
         said("Location", &n.location),
         said("Network", &n.network),
         said("Address", &n.address),
-        said("Manufacturer", &n.maker),
+        said("Manufacturer", &n.manufacturer),
     ])
 }
 
-/// `Slot 2 · -A03 · DQ 16 · Acme · <part number> · 9 used, 1 reserved, 6 spare`.
+/// `Slot 2 · -N01S02 · DQ 16 · Acme · <part number> · 9 used, 1 reserved, 6 spare`.
 pub fn slot_heading(lang: Language, plc: &Plc, card: &CardData) -> String {
     joined([
         plc.node_of(card).map(|_| card.slot.map_or_else(|| lang.say("No slot").to_string(), |s| lang.said(&overview::slot_words(s)))),
         Some(card.tag.clone()),
         Some(card.summary_in(lang)),
-        card.maker.clone(),
-        card.part_number.clone(),
+        card.manufacturer.clone(),
+        card.manufacturer_part_no.clone(),
         Some(lang.said(&card.counts().words())),
     ])
 }
@@ -219,10 +219,10 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
     rack_pack(plc, r - l, t - b).1.len().max(1)
 }
 
-/// `-A01 · CPU · <part number> · 32 slots, 6 used`.
+/// `-N01 · CPU · <part number> · 32 slots, 6 used`.
 pub fn rack_heading(lang: Language, plc: &Plc, rack: &crate::plc::RackData) -> String {
     let mut parts = vec![rack.tag.clone(), lang.say(rack.ty.shown()).to_string()];
-    if let Some(p) = &rack.part_number {
+    if let Some(p) = &rack.manufacturer_part_no {
         parts.push(p.clone());
     }
     parts.push(lang.said(&plc.slot_count(rack).words()));

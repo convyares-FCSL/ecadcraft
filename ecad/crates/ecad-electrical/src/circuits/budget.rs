@@ -5,7 +5,7 @@
 //!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
 //!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `U` the voltage between two
 //!   lines for a load connected to two; `P / (√3 × U_LL)` for a three-phase load; power factor 1; never a motor's,
-//!   whose power is mechanical); a coil's or SSR input's control power over its voltage; a PLC node's power over its supply; a slot's backplane
+//!   whose power is mechanical: its current is worked out by [`super::motor_figures`]); a coil's or SSR input's control power over its voltage; a PLC node's power over its supply; a slot's backplane
 //!   current (on its node's backplane, and nothing else there); its datasheet supply current; else 0 A, counted as no data.
 //! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
 //!   how loaded its output is; with none, its output power over its efficiency and input voltage.
@@ -74,7 +74,9 @@ pub enum CurrentFrom {
     SupplyCurrent,
     /// A downstream source's draw: the sum of its own loads.
     Branch,
-    /// A motor with power and no rated current.
+    /// A motor's, worked out from the power at its shaft (`watts`), its voltage, power factor and efficiency.
+    Motor { watts: f64, volts: f64 },
+    /// A motor with power, no rated current, and not all it is worked out from.
     MotorNoCurrent,
     /// No current, power or supply current.
     NoData,
@@ -91,6 +93,7 @@ impl CurrentFrom {
             CurrentFrom::SupplyInput { share } => format!("input at {} % load", (share * 100.0).round()),
             CurrentFrom::SupplyCurrent => "supply current".into(),
             CurrentFrom::Branch => "its loads".into(),
+            CurrentFrom::Motor { watts, volts } => format!("from {} W at the shaft and {} V", trim(*watts), trim(*volts)),
             CurrentFrom::MotorNoCurrent => "no rated current".into(),
             CurrentFrom::NoData => "no data".into(),
         }
@@ -98,7 +101,10 @@ impl CurrentFrom {
 
     /// Whether it is worked out from other values, not typed as a current.
     pub fn is_worked_out(&self) -> bool {
-        matches!(self, CurrentFrom::Power { .. } | CurrentFrom::Coil { .. } | CurrentFrom::SupplyInput { .. } | CurrentFrom::Branch)
+        matches!(
+            self,
+            CurrentFrom::Power { .. } | CurrentFrom::Motor { .. } | CurrentFrom::Coil { .. } | CurrentFrom::SupplyInput { .. } | CurrentFrom::Branch
+        )
     }
 
     /// Whether it gave no number.
@@ -301,7 +307,7 @@ pub(crate) fn running_alone(doc: &Document, c: DeviceId, out: Option<f64>) -> (f
 /// Why nothing says what a device draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotKnown {
-    /// A motor with its power and no rated current: its power is what the shaft gives.
+    /// A motor with its power, no rated current, and not all it is worked out from.
     MotorCurrent,
     /// Its power is typed, and neither it nor the potential it is on gives a voltage.
     Voltage,
@@ -371,7 +377,12 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
             l.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(|| l.rated_power.and_then(|w| power(w.0, three)))
         }
         DeviceType::Motor(m) => {
-            m.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(|| m.rated_power.map(|_| (0.0, CurrentFrom::MotorNoCurrent)))
+            let worked = || {
+                let f = super::motor_figures::of(doc, c)?.motor;
+                Some((f.rated_current?.0, CurrentFrom::Motor { watts: f.rated_power?.0, volts: f.rated_voltage?.0 }))
+            };
+            let missing = || m.rated_power.map(|_| (0.0, CurrentFrom::MotorNoCurrent));
+            m.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(worked).or_else(missing)
         }
         DeviceType::Indicator(i) => i.rated_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)).or_else(|| i.power.and_then(|w| power(w.0, false))),
         DeviceType::Sensor(s) => s.no_load_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)),
@@ -566,6 +577,29 @@ pub(super) fn peak(running: f64, steps: impl Iterator<Item = f64>, opts: Options
     if opts.all_start { running + steps.filter(|s| *s > 0.0).sum::<f64>() } else { running + steps.fold(0.0, f64::max) }
 }
 
+/// What each load of `walk` draws, in the order of the walk.
+pub(super) fn loads_on(doc: &Document, walk: &super::load_tree::Walk) -> Vec<LoadCurrent> {
+    let load = |(c, nets): (&DeviceId, &BTreeSet<NetKey>)| {
+        let (amps, from) = running_of(doc, *c, supplied_net(doc, nets));
+        let usable = doc.devices().get(c).map(|d| d.datasheet.power.usable()).unwrap_or_default();
+        let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
+        let group = usable.diversity_group.as_ref().map(|g| g.to_string());
+        LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() }
+    };
+    walk.loads.iter().map(load).collect()
+}
+
+/// What source `k` under `walk`, of sums `sb`, draws of it.
+pub(super) fn draw_of(doc: &Document, walk: &super::load_tree::Walk, k: &SourceKey, sb: &SourceBudget) -> BranchDraw {
+    if sb.ty.passes_through() {
+        return BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Branch };
+    }
+    let net = walk.branch_nets.get(k).and_then(|nets| nets.first().copied());
+    let (amps, from) = supply_input(doc, k.device, sb.running, net);
+    let scale = if sb.running > 0.0 { amps / sb.running } else { 0.0 };
+    BranchDraw { key: k.clone(), amps, peak: (sb.peak * scale).max(amps), from }
+}
+
 fn sum<'a>(
     doc: &'a Document, tree: &'a LoadTree, key: &'a SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
     busy: &mut BTreeSet<SourceKey>, flows: &mut Flows<'a>,
@@ -574,15 +608,7 @@ fn sum<'a>(
         return;
     }
     let Some((ty, walk)) = tree.sources.get(key) else { return };
-    let mut loads = Vec::new();
-    for (c, nets) in &walk.loads {
-        let (amps, from) = running_of(doc, *c, supplied_net(doc, nets));
-        let d = doc.devices().get(c);
-        let usable = d.map(|d| d.datasheet.power.usable()).unwrap_or_default();
-        let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
-        let group = usable.diversity_group.as_ref().map(|g| g.to_string());
-        loads.push(LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() });
-    }
+    let loads = loads_on(doc, walk);
     let mut branches = Vec::new();
     let mut left_out = false;
     for k in &walk.branches {
@@ -594,15 +620,7 @@ fn sum<'a>(
             }
             continue;
         };
-        let draw = if sb.ty.passes_through() {
-            BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Branch }
-        } else {
-            let net = walk.branch_nets.get(k).and_then(|nets| nets.first().copied());
-            let (amps, from) = supply_input(doc, k.device, sb.running, net);
-            let scale = if sb.running > 0.0 { amps / sb.running } else { 0.0 };
-            BranchDraw { key: k.clone(), amps, peak: (sb.peak * scale).max(amps), from }
-        };
-        branches.push(draw);
+        branches.push(draw_of(doc, walk, k, sb));
     }
     let (_, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
     let rated = rated_of(doc, key, *ty);

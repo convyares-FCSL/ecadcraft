@@ -60,21 +60,21 @@ impl Fingerprint {
     }
 }
 
-/// A part: number, maker and article number, each `null` when not set.
+/// A part: number, manufacturer and supplier part number, each `null` when not set.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     pub manufacturer: Option<String>,
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
 }
 
 impl Part {
     fn of(p: &ecad_model::objects::parts::PartLine) -> Part {
         Part {
-            part_number: p.part_number().map(str::to_string),
-            manufacturer: p.maker().map(str::to_string),
-            article_number: p.order_code().map(str::to_string),
+            manufacturer_part_no: p.manufacturer_part_no().map(str::to_string),
+            manufacturer: p.manufacturer().map(str::to_string),
+            supplier_part_no: p.supplier_part_no().map(str::to_string),
         }
     }
 }
@@ -171,7 +171,6 @@ pub struct ExchangeDevice {
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    pub type_text: Option<String>,
     /// Width, height, depth from its datasheet; `null` when it has none.
     pub size: Option<[f64; 3]>,
     pub mounting: Option<Mounting>,
@@ -306,11 +305,10 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
         tag: crate::devices::tags::tag_shown_of(doc, id),
         description: text_of(&d.description),
         part: Part {
-            part_number: d.part_number().map(str::to_string),
+            manufacturer_part_no: d.manufacturer_part_no().map(str::to_string),
             manufacturer: d.manufacturer().map(str::to_string),
-            article_number: d.article_number().map(str::to_string),
+            supplier_part_no: d.supplier_part_no().map(str::to_string),
         },
-        type_text: text_of(&d.type_text),
         // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
         size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
         mounting: sheet.mounting,
@@ -424,7 +422,7 @@ fn sorted(v: Value) -> Value {
 }
 
 /// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's name, the
-/// enclosure's description and each device's `description` and `type_text` left out (a drawing does not show them).
+/// enclosure's description and each device's `description` left out (a drawing does not show them).
 ///
 /// # Errors
 /// A number JSON cannot write (never for a file [`export`] made).
@@ -441,7 +439,6 @@ pub fn fingerprint(x: &PanelExchange) -> Result<Fingerprint, CmdError> {
         if let Some(Value::Array(ds)) = m.get_mut("devices") {
             for d in ds.iter_mut().filter_map(Value::as_object_mut) {
                 d.remove("description");
-                d.remove("type_text");
             }
         }
     }

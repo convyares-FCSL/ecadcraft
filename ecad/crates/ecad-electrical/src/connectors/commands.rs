@@ -93,7 +93,7 @@ pub enum NamesInput {
     Word(String),
 }
 
-/// The pin names a call asks for (absent: the registry's `connector.maker.names`).
+/// The pin names a call asks for (absent: the registry's `connector.manufacturer.names`).
 ///
 /// # Errors
 /// The registry asks for a list, or the names do not read.
@@ -143,7 +143,7 @@ impl Words for ConnectorFamily {
     }
 }
 
-/// The halves a call asks for (absent: the registry's `connector.maker.halves`).
+/// The halves a call asks for (absent: the registry's `connector.manufacturer.halves`).
 ///
 /// # Errors
 /// A registry value that is not socket, plug or both.
@@ -160,7 +160,7 @@ pub fn halves(doc: &Document, halves: Option<ConnectorSide>) -> Result<Side, Cmd
     })
 }
 
-/// The family a call asks for (absent: the registry's `connector.maker.family`).
+/// The family a call asks for (absent: the registry's `connector.manufacturer.family`).
 pub fn family(doc: &Document, family: Option<ConnectorFamily>) -> ConnectorFamily {
     family.unwrap_or_else(|| {
         ConnectorFamily::of_typed(ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_FAMILY, Scope::project()).word())
@@ -183,7 +183,7 @@ pub fn pins(pins: Option<u64>) -> Result<Option<usize>, CmdError> {
     }
 }
 
-/// Whether a call asks for the pins layout (absent: the registry's `connector.maker.layout`).
+/// Whether a call asks for the pins layout (absent: the registry's `connector.manufacturer.layout`).
 ///
 /// # Errors
 /// A registry value that is not row or pins.
@@ -227,7 +227,7 @@ pub struct Made {
 }
 
 /// What `connector` is asked to place; absent words take the registry's
-/// `connector.maker.*` answers.
+/// `connector.manufacturer.*` answers.
 #[derive(Debug, Clone, Default)]
 pub struct ConnectorInput {
     /// The page (absent: the active one).
@@ -487,6 +487,13 @@ pub fn along_wire(doc: &Document, on: &crate::wires::placing::OnRoute) -> Radian
     }
 }
 
+/// The rotation a pin symbol asked for at `degrees` takes on a route segment: along it, turned end for end from a half
+/// turn up. A quarter turn off the wire never leaves the pin across it.
+pub fn turned_along_wire(doc: &Document, on: &crate::wires::placing::OnRoute, degrees: Degrees) -> Radians {
+    let turn = if degrees.0.rem_euclid(360.0) >= 180.0 { std::f64::consts::PI } else { 0.0 };
+    Radians(along_wire(doc, on).0 + turn)
+}
+
 /// What a pins placement places.
 struct Pins<'a> {
     device: Option<DeviceId>,
@@ -625,7 +632,7 @@ fn place_pins(
         let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
         let land =
             cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
-                Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_name(doc, w))),
+                Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::bare_wire_name(doc, w))),
                 None => e,
             })?;
         splits.push((land.route, land.new));

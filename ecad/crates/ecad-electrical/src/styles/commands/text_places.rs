@@ -14,6 +14,7 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::devices::texts::{PageText, TextOf};
 use crate::error::CmdError;
+use crate::wires::labels::Which;
 
 /// Refusals.
 pub const BAD_POINT: &str = "A text position must be a finite point.";
@@ -24,8 +25,10 @@ pub(crate) const NO_KEY: &str = "That connection point has no key in its symbol,
 pub(crate) const ANCHOR_OR_AT: &str = "Give an anchor or a point (at), not both.";
 pub(crate) const JUSTIFY_WITH_AT: &str = "justify goes with at.";
 pub(crate) const RESET_ALONE: &str = "reset puts the text back at its default place: give no anchor or at with it.";
-pub(crate) const NO_RATING: &str = "That symbol shows no rating: only a fuse terminal does.";
+pub(crate) const NO_RATING: &str = "That symbol shows no rating: a fuse terminal, a motor and an indicator do.";
 pub(crate) const RATING_UPRIGHT: &str = "A rating reads upright: give it an anchor, a point (at), shown or reset.";
+pub(crate) const NO_REFERENCE: &str = "That symbol shows no reference: a contact of a device whose coil is drawn does, and a continuation arrow.";
+pub(crate) const REFERENCE_UPRIGHT: &str = "A contact's reference reads upright: give it an anchor, a point (at), shown or reset.";
 pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), a rotation, shown or reset.";
 
 pub(crate) const BOX_LABEL_PLACE: &str = "A location box's label takes an anchor inside the box, a rotation, or reset: not at, justify or shown.";
@@ -33,7 +36,8 @@ pub(crate) const NOT_A_BOX: &str = "box_label needs a location box's representat
 
 ecad_model::word_enum! {
     /// Which text a call places: a symbol's tag (with its description and part number lines), one of its connection
-    /// point labels, its rating (a fuse terminal's position rating), or a location box's label.
+    /// point labels, its rating (a fuse terminal's position rating, a motor's or an indicator's line), the reference under a
+    /// contact or at a continuation arrow, or a location box's label; or the length of a cable drawn as text.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
     pub enum PlacedText {
         #[default]
@@ -41,7 +45,9 @@ ecad_model::word_enum! {
         PointLabel,
         WireLabel,
         Rating,
+        Reference,
         BoxLabel,
+        CableLength,
     }
 }
 
@@ -69,9 +75,10 @@ pub(crate) fn target(
         _ => return Err(CmdError::refused(crate::styles::commands::text::NOT_A_SYMBOL)),
     };
     match kind {
-        PlacedText::WireLabel => Err(CmdError::refused(NOT_A_SYMBOL_TEXT)),
+        PlacedText::WireLabel | PlacedText::CableLength => Err(CmdError::refused(NOT_A_SYMBOL_TEXT)),
         PlacedText::Tag => Ok(Target { component: c, of: TextOf::Tag, key: None }),
         PlacedText::BoxLabel => Err(CmdError::refused(NOT_A_BOX)),
+        PlacedText::Reference => Err(CmdError::refused(NO_REFERENCE)),
         PlacedText::Rating => {
             if crate::devices::texts::rating_place(doc, r).place.is_none() {
                 return Err(CmdError::refused(NO_RATING));
@@ -183,23 +190,20 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
         TextOf::Rating => format!("rating of {}", crate::devices::tags::tag_words(doc, t.component)),
         _ => format!("tag {}", crate::devices::tags::tag_words(doc, t.component)),
     };
-    let verb = match (asked.place, asked.shown) {
-        (Some(None), _) => "Reset",
-        (Some(Some(_)), _) => "Place",
-        (None, Some(false)) => "Hide",
-        (None, Some(true)) => "Show",
-        (None, None) => "Turn",
-    };
+    let verb = verb(asked);
     let op = (new != *r).then(|| Op::ModifyRepresentation { id: rep, before: r.clone(), after: new });
     Ok(PlacePlan { op, label: format!("{verb} {}", what.trim_end()) })
 }
 
-/// Places a symbol's tag, one of its connection point labels or its rating (a fuse terminal's), hides or shows it, or puts it
+/// Places a symbol's tag, one of its connection point labels or its rating (a fuse terminal's, a motor's), the
+/// reference under a contact (`kind: reference`, `100/C2`), hides or shows it, or puts it
 /// back at its default
 /// place. The place is stored on the symbol in its own frame, so it turns and mirrors with the symbol; the text
 /// itself reads upright, or upwards with `rotation: 90` (a tag turns with its description and part number lines), never
 /// upside down. With `kind: box_label` and a location box's representation it places the box's label instead: `anchor`
-/// is the side or corner of the box it sits inside (default top left), stored on the box.
+/// is the side or corner of the box it sits inside (default top left), stored on the box. With `kind: cable_length` and a
+/// `cable` drawn as text it places the cable's length on the open page: `at` puts it beside the core line nearest that
+/// point, `reset` back beside the first core.
 ///
 /// Give `anchor` (beside the symbol, or beside the point for a label, on that side), or `at` (a page point, with
 /// `justify`), or `reset: true` (the default place); `shown` and `rotation` may come with any of them or alone; `reset`
@@ -219,12 +223,23 @@ pub struct TextplaceParams {
     /// For wire_label: the line (route) whose wire's label it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<ecad_model::RouteId>,
+    /// For cable_length: the cable, drawn as text on the open page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<ecad_model::CableId>,
     /// For wire_label: which leg of the line (0 is the first segment) the label is on. A text cable prints on each long leg, and
     /// each is placed or reset by its own number; without it the line has one label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leg: Option<usize>,
-    /// Which text: the tag (default), a connection point's label, the rating (a fuse terminal's), or a location box's
-    /// label.
+    /// For wire_label: which of the places its number is shown at on that line, counted from 0 along it, when there are
+    /// several; without it `at` moves the nearest, and `reset` clears them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<usize>,
+    /// For wire_label, with `at`: show the number there too, and leave it where it is shown now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub another: Option<bool>,
+    /// Which text: the tag (default), a connection point's label, the rating (a fuse terminal's, a motor's or an
+    /// indicator's), the reference under a contact or at a continuation arrow, a location box's label, a wire's label or
+    /// a cable's length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<PlacedText>,
     /// The connection point whose label it is (point_label).
@@ -258,7 +273,10 @@ impl TextplaceParams {
             representation: Some(rep),
             wire: None,
             route: None,
+            cable: None,
             leg: None,
+            place: None,
+            another: None,
             kind: Some(kind),
             connection_point,
             anchor: None,
@@ -311,6 +329,15 @@ impl Generic for Textplace {
         if p.kind == Some(PlacedText::WireLabel) {
             return place_wire_label(&p, cx);
         }
+        if p.kind == Some(PlacedText::CableLength) {
+            return place_cable_length(&p, cx);
+        }
+        if p.cable.is_some() {
+            return Err(CmdError::refused("cable is for cable_length only."));
+        }
+        if p.another.is_some() || p.place.is_some() {
+            return Err(CmdError::refused("another and place are for wire_label only."));
+        }
         let rep = p.representation.ok_or(CmdError::refused(NEEDS_REPRESENTATION))?;
         let kind = p.kind.unwrap_or_default();
         let connection_point = p.connection_point;
@@ -323,8 +350,8 @@ impl Generic for Textplace {
             }
             return box_label(doc, rep, asked);
         }
-        if kind == PlacedText::Tag && is_arrow(doc, rep) {
-            return place_arrow_reference(doc, rep, asked);
+        if kind == PlacedText::Reference || kind == PlacedText::Tag && is_arrow(doc, rep) {
+            return place_reference(doc, rep, kind, asked, look);
         }
         let t = target(doc, rep, kind, connection_point)?;
         let current = drawn(doc, rep, &t, look).map(|x| Justify::of(x.text.halign, x.text.valign));
@@ -359,55 +386,105 @@ fn is_arrow(doc: &Document, rep: RepresentationId) -> bool {
         .is_some_and(|r| r.form == Form::Symbol && matches!(r.subject, Subject::Aid(a) if crate::continuations::continuation(doc, a).is_some()))
 }
 
-/// `textplace {kind: tag}` on a continuation arrow: the place of its other-end reference text, stored on the arrow like
-/// a device's tag place (an anchor around the arrow's body, or a page point), its turn and whether it is shown; `reset`
-/// gives the automatic place back (past the free end). The group caption is not placed this way: it follows its run.
-fn place_arrow_reference(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outcome<TextplaceReply>, CmdError> {
+/// Where the reference text of `rep` has a place stored: on a continuation arrow, where a device's tag has its own; on a
+/// contact, its `reference`.
+fn reference_stored(doc: &Document, rep: RepresentationId) -> Option<TextPlace> {
+    let r = doc.representations().get(&rep)?;
+    if is_arrow(doc, rep) { r.texts.tag } else { r.texts.reference }
+}
+
+/// What placing the reference text of `rep` records: a continuation arrow's, past its free end until it is placed; or the
+/// text under a contact that says where its coil is, which reads upright.
+///
+/// # Errors
+/// A symbol that shows no reference, a contact's reference turned, or a point with no place in the symbol's frame.
+fn plan_reference(doc: &Document, rep: RepresentationId, asked: Asked, look: &dyn Look) -> Result<PlacePlan, CmdError> {
     let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(ecad_model::Noun::Representation))?;
-    let (_, pl) = crate::devices::tags::rep_definition(doc, r).ok_or(CmdError::refused("That arrow cannot be drawn."))?;
-    let before = r.texts.tag.unwrap_or_default();
+    let arrow = is_arrow(doc, rep);
+    let now = crate::references::devices::table::own_reference(doc, rep, look);
+    let stored = reference_stored(doc, rep);
+    if !arrow && now.is_none() && stored.is_none() {
+        return Err(CmdError::refused(NO_REFERENCE));
+    }
+    if !arrow && asked.rotation.is_some_and(|r| !r.is_upright()) {
+        return Err(CmdError::refused(REFERENCE_UPRIGHT));
+    }
+    let (_, pl) = crate::devices::tags::rep_definition(doc, r).ok_or(CmdError::refused("That symbol cannot be drawn."))?;
+    let before = stored.unwrap_or_default();
     let place = match asked.place {
         None => before.place,
         Some(None) => None,
         Some(Some(AskedPlace::Anchor(c))) => Some(Place::Anchor(c)),
         Some(Some(AskedPlace::At(to, justify))) => {
             let at = crate::devices::text_place::to_local(&pl, to).ok_or(CmdError::refused(BAD_POINT))?;
-            Some(Place::At { at, justify: justify.unwrap_or(Justify::LeftMiddle) })
+            let as_now = || now.as_ref().and_then(crate::references::devices::table::justified).map(|(_, j, _)| j);
+            let justify = justify.or_else(|| as_now().filter(|_| !arrow)).unwrap_or(Justify::LeftMiddle);
+            Some(Place::At { at, justify })
         }
     };
     let after = TextPlace { place, shown: asked.shown.unwrap_or(before.shown), rotation: asked.rotation.unwrap_or(before.rotation) };
     let mut new = r.clone();
-    new.texts.set_tag(Some(after));
+    if arrow {
+        new.texts.set_tag(Some(after));
+    } else {
+        new.texts.set_reference(Some(after));
+    }
     let op = (new != *r).then(|| Op::ModifyRepresentation { id: rep, before: r.clone(), after: new });
-    let changed = op.is_some();
-    let verb = match (asked.place, asked.shown) {
+    Ok(PlacePlan { op, label: format!("{} {}", verb(asked), if arrow { "arrow reference" } else { "contact reference" }) })
+}
+
+/// What a call does, for its Undo label.
+fn verb(asked: Asked) -> &'static str {
+    match (asked.place, asked.shown) {
         (Some(None), _) => "Reset",
         (Some(Some(_)), _) => "Place",
         (None, Some(false)) => "Hide",
         (None, Some(true)) => "Show",
         (None, None) => "Turn",
-    };
-    Ok(Outcome::edit_then(format!("{verb} arrow reference"), op.into_iter().collect(), move |doc| {
-        let stored = doc.representations().get(&rep).and_then(|r| r.texts.tag);
-        let shown_at = crate::continuations::arrow(doc, rep).and_then(|a| {
-            let pl = crate::continuations::reference_place(&a)?;
-            Some(Point(pl))
-        });
+    }
+}
+
+/// `textplace` for the reference text of an arrow or a contact: an anchor around the symbol, or a page point; whether it
+/// is shown; `reset` gives the automatic place back. An arrow's group caption is not placed this way: it follows its run.
+fn place_reference(
+    doc: &Document, rep: RepresentationId, kind: PlacedText, asked: Asked, look: &'static dyn Look,
+) -> Result<Outcome<TextplaceReply>, CmdError> {
+    let plan = plan_reference(doc, rep, asked, look)?;
+    let changed = plan.op.is_some();
+    Ok(Outcome::edit_then(plan.label, plan.op.into_iter().collect(), move |doc| {
+        let stored = reference_stored(doc, rep);
+        let now = crate::references::devices::table::own_reference(doc, rep, look);
+        let drawn = now.as_ref().and_then(crate::references::devices::table::justified);
         TextplaceReply {
             representation: rep,
-            kind: PlacedText::Tag,
+            kind,
             anchor: stored.and_then(|s| match s.place {
                 Some(Place::Anchor(c)) => Some(c),
                 _ => None,
             }),
-            at: shown_at,
-            justify: None,
+            at: drawn.map(|(at, _, _)| Point(at)),
+            justify: drawn.map(|(_, j, _)| j.code()),
             shown: stored.is_none_or(|s| s.shown),
             stored: stored.is_some_and(|s| s.place.is_some()),
-            rotation: stored.map(|s| s.rotation).unwrap_or_default(),
+            rotation: drawn.map(|(_, _, t)| t).unwrap_or_default(),
             changed,
         }
     }))
+}
+
+/// What dragging the reference text of `rep` by `by` (page millimetres) records; it stays where it is dropped and reads the
+/// way it did. `None` when nothing changes.
+///
+/// # Errors
+/// As `textplace`.
+pub fn reference_dragged(doc: &Document, rep: RepresentationId, by: ecad_model::Pt, look: &dyn Look) -> Result<Option<(Op, String)>, CmdError> {
+    let (at, justify, turn) = crate::references::devices::table::own_reference(doc, rep, look)
+        .as_ref()
+        .and_then(crate::references::devices::table::justified)
+        .ok_or(CmdError::refused(NO_REFERENCE))?;
+    let place = AskedPlace::At(ecad_model::Pt::new(at.x + by.x, at.y + by.y), Some(justify));
+    let plan = plan_reference(doc, rep, Asked { place: Some(Some(place)), shown: None, rotation: Some(turn) }, look)?;
+    Ok(plan.op.map(|op| (op, plan.label)))
 }
 
 /// `textplace {kind: box_label}`: the label of location box `rep` placed inside the box at an anchor, turned, or put
@@ -489,6 +566,7 @@ fn placed_text(of: TextOf) -> (PlacedText, Option<ConnectionPointId>) {
     match of {
         TextOf::ConnectionPoint(t) => (PlacedText::PointLabel, Some(t)),
         TextOf::Rating => (PlacedText::Rating, None),
+        TextOf::Reference => (PlacedText::Reference, None),
         _ => (PlacedText::Tag, None),
     }
 }
@@ -531,6 +609,21 @@ fn first_side(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(Conn
 
 /// The refusal of a wire label asked for anything but `at` or `reset`.
 pub(crate) const WIRE_LABEL_ONLY_AT: &str = "A wire label is placed along its wire with at (a page point; it goes to the nearest place on the wire) or put back with reset; anchor, justify, shown and rotation are for a symbol's texts.";
+/// The refusal of a `place` the line's number is not shown at.
+pub(crate) const NO_SUCH_PLACE: &str = "The number is not shown at that many places on the line (places count from 0, along it).";
+/// The refusal of `leg` and `place` together.
+pub(crate) const LEG_OR_PLACE: &str = "Give leg (a cable drawn as text) or place (a number shown at several places), not both.";
+/// The refusal of `another` without a point of its own.
+pub(crate) const ANOTHER_AT: &str = "another shows the number at one more place: give it with at alone.";
+/// The refusal of `another` on a cable drawn as text.
+pub(crate) const CABLE_TEXT_ONCE: &str = "A cable drawn as text shows its core line on each long run of the line already. Nothing was changed.";
+/// Most places one line shows its number at.
+pub const MAX_PLACES: usize = 20;
+
+/// A destination dragged.
+pub const END_STAYS: &str = "Where a wire goes is shown at the end of the wire, and stays there.";
+/// Two places nearer than this are one.
+const SAME_PLACE_MM: f64 = 1.0;
 /// The refusal of a representation that is not a wire's line.
 pub(crate) const NOT_A_LINE: &str = "A wire label belongs to a wire's line: give the representation of the line.";
 
@@ -559,7 +652,9 @@ fn resolve_line(doc: &Document, p: &TextplaceParams) -> Result<RepresentationId,
             if !doc.wires().contains_key(&w) {
                 return Err(CmdError::NotFound(ecad_model::Noun::Wire));
             }
-            let lines: Vec<RepresentationId> = crate::wires::routes::routes_of_wire(doc, w).into_iter().flat_map(lines_of).collect();
+            // Its own lines: another wire on one of its connection points has a line there too.
+            let own = |r: &ecad_model::RouteId| crate::wires::routes::wire_of_route(doc, *r) == Some(w);
+            let lines: Vec<RepresentationId> = crate::wires::routes::routes_of_wire(doc, w).into_iter().filter(own).flat_map(lines_of).collect();
             match lines.as_slice() {
                 [one] => Ok(*one),
                 [] => Err(CmdError::refused("That wire is drawn as no line, so it has no label to place.")),
@@ -577,7 +672,8 @@ fn resolve_line(doc: &Document, p: &TextplaceParams) -> Result<RepresentationId,
 /// (stored as millimetres along the line), or back to the automatic place with `reset`.
 ///
 /// # Errors
-/// The representation is not a line, `anchor`, `justify` or `shown` given, or nothing asked.
+/// The representation is not a line, `anchor`, `justify` or `shown` given, nothing asked, or the label cannot be shown
+/// there (its wire's label is hidden, or it has none).
 fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<TextplaceReply>, CmdError> {
     let doc = cx.doc;
     let rep = resolve_line(doc, p)?;
@@ -589,7 +685,28 @@ fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<Text
         return Err(CmdError::refused(if reset { RESET_ALONE } else { NOTHING_TO_DO }));
     }
     let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
-    let op = wire_label_op(doc, rep, p.leg, p.at.map(|a| a.0))?;
+    let which = match (p.leg, p.place) {
+        (None, None) => Which::Only,
+        (Some(l), None) => Which::Leg(l),
+        (None, Some(n)) => Which::Place(n),
+        (Some(_), Some(_)) => return Err(CmdError::refused(LEG_OR_PLACE)),
+    };
+    let another = p.another == Some(true);
+    if another && (which != Which::Only || reset) {
+        return Err(CmdError::refused(ANOTHER_AT));
+    }
+    // Where it lands on its line, so a place it cannot be shown at is refused, not stored.
+    let to = p.at.and_then(|a| {
+        let route = doc.routes().get(&r)?;
+        p.leg.map_or_else(|| route.along(a.0).map(|x| x.0), |l| route.along_leg(l, a.0))
+    });
+    if let Some(why) = to.and_then(|s| crate::wires::labels::not_shown_at(doc, r, s, cx.look)) {
+        return Err(CmdError::refused(format!("{why}. Nothing was changed.")));
+    }
+    let op = match (another, to) {
+        (true, Some(to)) => another_place_op(doc, rep, r, to, cx.look)?,
+        _ => wire_label_op(doc, rep, which, p.at.map(|a| a.0))?,
+    };
     let changed = op.is_some();
     let label = if reset { "Reset wire label place" } else { "Place wire label" };
     let leg = p.leg;
@@ -597,7 +714,10 @@ fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<Text
         let route = doc.routes().get(&r);
         let s = route.and_then(|x| match leg {
             Some(l) => x.label_on_leg(l),
-            None => x.label_at.first().copied(),
+            None => {
+                let places = x.label_places();
+                to.map_or(places.first().copied(), |to| places.into_iter().min_by(|a, b| (a - to).abs().total_cmp(&(b - to).abs())))
+            }
         });
         TextplaceReply {
             representation: rep,
@@ -613,24 +733,151 @@ fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<Text
     }))
 }
 
-/// The op placing the wire label of line `rep` at the place on the line nearest page point `at` (`None`: back to the
-/// automatic place); `None` when it is already so.
+/// The op showing the number of line `rep` (route `r`) at `to` millimetres along it too. The places it has stay; where the
+/// program put the line's one label, that place is stored with it, so it stays as well. `None` when it is shown there
+/// already.
 ///
 /// # Errors
-/// The representation is not a line, or the point is not a finite place.
-pub fn wire_label_op(doc: &Document, rep: RepresentationId, leg: Option<usize>, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
+/// The line's text is a text cable's, on each long leg by itself, or it has [`MAX_PLACES`] places.
+fn another_place_op(
+    doc: &Document, rep: RepresentationId, r: ecad_model::RouteId, to: f64, look: &dyn ecad_model::look::Look,
+) -> Result<Option<Op>, CmdError> {
+    let route = doc.routes().get(&r).ok_or(CmdError::refused(NOT_A_LINE))?;
+    if crate::wires::labels::shows_cable_text(doc, r, look) {
+        return Err(CmdError::refused(CABLE_TEXT_ONCE));
+    }
+    let mut places = route.label_places();
+    if places.is_empty() {
+        let draws = crate::styles::wire::WireDraws::new(doc);
+        let shown = crate::wires::labels::labels_measured(doc, route.page, &std::collections::BTreeSet::new(), look, &draws);
+        places.extend(shown.iter().find(|l| l.rep == rep && !matches!(l.which, Which::End(_))).and_then(|l| route.along(l.at)).map(|(s, _)| s));
+    }
+    if places.iter().all(|s| (s - to).abs() > SAME_PLACE_MM) {
+        places.push(to);
+    }
+    if places.len() > MAX_PLACES {
+        return Err(CmdError::refused(format!("A line shows its number at {MAX_PLACES} places at most. Nothing was changed.")));
+    }
+    places.sort_by(f64::total_cmp);
+    let after = ecad_model::Route { label_at: places, ..route.clone() };
+    Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
+}
+
+/// `textplace` for a cable's length: beside the core line nearest page point `at` on the open page, or back beside the
+/// first core with `reset`.
+///
+/// # Errors
+/// No page open or no such cable, anything but `at` or `reset` asked, or no length shown there.
+fn place_cable_length(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<TextplaceReply>, CmdError> {
+    let (doc, look) = (cx.doc, cx.look);
+    let page = cx.page.ok_or(CmdError::refused("Open a page first."))?;
+    let cable = p.cable.ok_or(CmdError::refused("cable_length needs the cable."))?;
+    let reset = p.reset == Some(true);
+    let named = p.representation.is_some() || p.wire.is_some() || p.route.is_some() || p.leg.is_some() || p.place.is_some();
+    if named || p.anchor.is_some() || p.justify.is_some() || p.shown.is_some() || p.rotation.is_some() || p.another.is_some() {
+        return Err(CmdError::refused("A cable's length takes at or reset; showtext hides it."));
+    }
+    if reset == p.at.is_some() {
+        return Err(CmdError::refused(if reset { RESET_ALONE } else { NOTHING_TO_DO }));
+    }
+    let ops = cable_length_ops(doc, page, cable, p.at.map(|a| a.0), look)?;
+    let (changed, label) = (!ops.is_empty(), if reset { "Reset cable length place" } else { MOVE_CABLE_LENGTH });
+    let line = crate::cables::layout::length_place(doc, page, cable, look)
+        .and_then(|(_, lines)| doc.representations_of(Subject::Route(*lines.first()?)).next())
+        .map(|(id, _)| id)
+        .ok_or(CmdError::refused(NOT_A_LINE))?;
+    Ok(Outcome::edit_then(label.to_string(), ops, move |doc| {
+        let now = crate::cables::layout::length_place(doc, page, cable, look);
+        let stored = |r: &ecad_model::RouteId| doc.routes().get(r).is_some_and(|x| x.length_at.is_some());
+        TextplaceReply {
+            representation: line,
+            kind: PlacedText::CableLength,
+            anchor: None,
+            justify: None,
+            shown: now.is_some(),
+            stored: now.as_ref().is_some_and(|(_, lines)| lines.iter().any(stored)),
+            at: now.map(|(p, _)| Point(p)),
+            rotation: ecad_model::TextTurn::Upright,
+            changed,
+        }
+    }))
+}
+
+/// The History label of a cable's length moved along its cores.
+pub const MOVE_CABLE_LENGTH: &str = "Move cable length";
+
+/// The ops that put the length of `cable`, drawn as text on `page`, beside its core line nearest `at` (none: back to the
+/// automatic place). Nothing when it is there already.
+///
+/// # Errors
+/// The cable shows no length on that page, or the point is not a finite place.
+pub fn cable_length_ops(
+    doc: &Document, page: ecad_model::PageId, cable: ecad_model::CableId, at: Option<ecad_model::Pt>, look: &dyn Look,
+) -> Result<Vec<Op>, CmdError> {
+    let (_, lines) = crate::cables::layout::length_place(doc, page, cable, look)
+        .ok_or(CmdError::refused("That cable shows no length on this page: it is drawn as text and has a length typed when it does."))?;
+    let on = match at {
+        None => None,
+        Some(p) if !p.is_finite() => return Err(CmdError::refused(BAD_POINT)),
+        Some(p) => lines
+            .iter()
+            .filter_map(|r| {
+                let route = doc.routes().get(r)?;
+                let (s, _) = route.along(p)?;
+                Some((route.point_at(s)?.2.dist(p), *r, s))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, r, s)| (r, s)),
+    };
+    let mut ops = Vec::new();
+    for id in lines.into_iter().collect::<std::collections::BTreeSet<_>>() {
+        let Some(route) = doc.routes().get(&id) else { continue };
+        let length_at = on.filter(|(r, _)| *r == id).map(|(_, s)| s);
+        if route.length_at != length_at {
+            ops.push(Op::ModifyRoute { id, before: route.clone(), after: ecad_model::Route { length_at, ..route.clone() } });
+        }
+    }
+    Ok(ops)
+}
+
+/// The op placing wire label `which` of line `rep` at the place on the line nearest page point `at` (`None`: back to the
+/// automatic place; of several, that one goes); `None` when it is already so.
+///
+/// # Errors
+/// The representation is not a line, the point is not a finite place, or the line has no such leg or place.
+pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
     let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
     let route = doc.routes().get(&r).ok_or(CmdError::refused(NOT_A_LINE))?;
-    let label_at = match (leg, at) {
-        (None, Some(p)) => vec![route.along(p).ok_or(CmdError::refused(BAD_POINT))?.0],
-        (Some(l), Some(p)) => {
-            let s = route.along_leg(l, p).ok_or(CmdError::refused(NO_SUCH_LEG))?;
-            let mut v: Vec<f64> = route.label_at.iter().copied().filter(|x| route.leg_of(*x) != Some(l)).collect();
-            v.push(s);
+    let along = |p: ecad_model::Pt| route.along(p).map(|x| x.0).ok_or(CmdError::refused(BAD_POINT));
+    let others = |l: usize| route.label_at.iter().copied().filter(move |x| route.leg_of(*x) != Some(l)).collect::<Vec<f64>>();
+    let label_at = match (which, at) {
+        (Which::Only, None) => Vec::new(),
+        (Which::Only, Some(p)) => {
+            // Of several, the nearest goes there.
+            let (to, mut places) = (along(p)?, route.label_places());
+            match places.iter_mut().min_by(|a, b| (**a - to).abs().total_cmp(&(**b - to).abs())) {
+                Some(near) => *near = to,
+                None => places.push(to),
+            }
+            places
+        }
+        (Which::Leg(l), Some(p)) => {
+            let mut v = others(l);
+            v.push(route.along_leg(l, p).ok_or(CmdError::refused(NO_SUCH_LEG))?);
             v
         }
-        (Some(l), None) => route.label_at.iter().copied().filter(|x| route.leg_of(*x) != Some(l)).collect(),
-        (None, None) => Vec::new(),
+        (Which::Leg(l), None) => others(l),
+        (Which::End(_), _) => return Err(CmdError::refused(END_STAYS)),
+        (Which::Place(n), at) => {
+            let mut places = route.label_places();
+            let place = places.get_mut(n).ok_or(CmdError::refused(NO_SUCH_PLACE))?;
+            match at {
+                Some(p) => *place = along(p)?,
+                None => _ = places.remove(n),
+            }
+            places.sort_by(f64::total_cmp);
+            places
+        }
     };
     let after = ecad_model::Route { label_at, ..route.clone() };
     Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))

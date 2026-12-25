@@ -56,7 +56,7 @@ fn build(c: &mut Client) -> (String, String) {
     for i in 0..100 {
         let d = c.exec("place", json!({"symbol": "coil", "at": [20 + (i % 12) * 30, 70 + (i / 12) * 22]}));
         // Bought, so each coil has its BOM row.
-        c.exec("partset", json!({"device": d["device"], "made_by": {"part_number": format!("CT-{i}")}}));
+        c.exec("partset", json!({"device": d["device"], "manufacturer_part_no": format!("CT-{i}")}));
     }
     let bom = hex(&c.exec("newpage", json!({"generated": "bom-location", "number": "400"})), "page");
     (k1, bom)

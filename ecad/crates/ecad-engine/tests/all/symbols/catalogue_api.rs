@@ -54,7 +54,7 @@ fn families() {
     for k in old {
         assert!(matches!(s(k).family, SymbolFamily::Basic), "{k}");
     }
-    for k in ["co", "swco", "power4", "ssrin", "ssrout"] {
+    for k in ["co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"] {
         assert!(matches!(s(k).family, SymbolFamily::Contacts), "{k}");
     }
     for k in [
@@ -74,7 +74,26 @@ fn families() {
     ] {
         assert!(matches!(s(k).family, SymbolFamily::Protection), "{k}");
     }
-    for k in ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc"] {
+    for k in [
+        "prox3",
+        "floatno",
+        "floatnc",
+        "rollerno",
+        "rollernc",
+        "interlocknc",
+        "interlockno",
+        "tc",
+        "pressureno",
+        "pressurenc",
+        "flowno",
+        "flownc",
+        "photo3",
+        "pressuretx",
+        "flowtx",
+        "leveltx",
+        "gastx",
+        "rtd3",
+    ] {
         assert!(matches!(s(k).family, SymbolFamily::Sensors), "{k}");
     }
     for k in ["valve", "valve2", "heater"] {
@@ -94,13 +113,13 @@ fn kinds() {
     for k in ["co", "swco"] {
         assert_eq!(s(k).kind, Kind::ChangeOver, "{k}");
     }
-    for k in ["power4", "ssrout"] {
+    for k in ["power1", "power2", "power4", "ssrout"] {
         assert_eq!(s(k).kind, Kind::Fixed { exclusive: false }, "{k}");
     }
-    for k in ["floatno", "rollerno", "interlockno"] {
+    for k in ["floatno", "rollerno", "interlockno", "pressureno", "flowno"] {
         assert_eq!(s(k).kind, Kind::Contact { make: true }, "{k}");
     }
-    for k in ["floatnc", "rollernc", "interlocknc"] {
+    for k in ["floatnc", "rollernc", "interlocknc", "pressurenc", "flownc"] {
         assert_eq!(s(k).kind, Kind::Contact { make: false }, "{k}");
     }
     for e in catalogue() {
@@ -109,7 +128,8 @@ fn kinds() {
             assert!(e.key.contains("socket") || e.key.contains("plug") || e.key.starts_with("dsub") || e.key.starts_with("m12"), "{}", e.key);
             continue;
         }
-        if !["co", "swco", "power4", "ssrout", "floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc"].contains(&e.key.as_str()) {
+        let contacts = ["floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc", "pressureno", "pressurenc", "flowno", "flownc"];
+        if !["co", "swco", "power1", "power2", "power4", "ssrout"].iter().chain(&contacts).any(|k| *k == e.key) {
             assert_eq!(s(&e.key).kind, Kind::Fixed { exclusive: true }, "{}", e.key);
         }
     }

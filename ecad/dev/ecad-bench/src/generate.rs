@@ -165,6 +165,7 @@ fn coil() -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
@@ -172,6 +173,7 @@ fn coil() -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Coil (bench)"))
@@ -422,6 +424,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 });

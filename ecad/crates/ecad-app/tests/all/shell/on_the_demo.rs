@@ -320,6 +320,7 @@ fn a_level_with_one_clamp_is_a_checks_error() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     {

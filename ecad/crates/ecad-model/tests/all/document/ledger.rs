@@ -60,6 +60,7 @@ fn every_op_inverts_to_the_previous_state() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -72,6 +73,7 @@ fn every_op_inverts_to_the_previous_state() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -174,6 +176,7 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, terminal_block2);
@@ -316,13 +319,14 @@ fn definitions_with_non_finite_geometry_or_repeated_keys_are_refused() {
         origin: None,
         graphics: vec![Primitive::Line { a: Pt::new(0.0, 0.0), b: at }],
         connection_points: vec![
-            ecad_model::ConnectionPointDef { key: "A1".parse().unwrap(), label: None, at, accepts: Default::default(), polarity: None },
+            ecad_model::ConnectionPointDef { key: "A1".parse().unwrap(), label: None, at, accepts: Default::default(), polarity: None, role: None },
             ecad_model::ConnectionPointDef {
                 key: key2.parse().unwrap(),
                 label: None,
                 at: Pt::new(0.0, 1.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..ecad_model::Definition::new("d".parse().unwrap())

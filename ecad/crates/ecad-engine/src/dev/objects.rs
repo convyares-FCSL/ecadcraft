@@ -341,8 +341,8 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::JumperBar(..) => {}
         // A symbol link's dash stands for its device.
         Mapped::SymbolLink(..) => {}
-        // A T's dot stands for the route that ends there.
-        Mapped::Tee(_) => {}
+        // A T's dot, and the name at an open end, stand for the route that ends there.
+        Mapped::Tee(_) | Mapped::EndName(_) => {}
         // A footprint's outline or label stands for its footprint; a face or panel item for nothing with items.
         Mapped::Panel(of) => r.representation = of.footprint(),
         // An image stands for its place on the page.
@@ -353,7 +353,7 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::Label(c) => Some(Subject::Wire(c)),
         Mapped::JumperBar(c, _) => Some(Subject::Device(c)),
         Mapped::SymbolLink(c, _) => Some(Subject::Device(c)),
-        Mapped::Tee(r) => Some(Subject::Route(r)),
+        Mapped::Tee(r) | Mapped::EndName(r) => Some(Subject::Route(r)),
         _ => r.representation.and_then(|id| doc.representations().get(&id)).map(|rep| rep.subject),
     };
     r.connection_points = match r.subject {
@@ -621,7 +621,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::LoosePart(i) => doc
             .loose_parts()
             .get(&i)
-            .map_or_else(String::new, |p| format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string()),
+            .map_or_else(String::new, |p| format!("loose part {}", p.description().unwrap_or_default()).trim_end().to_string()),
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
         ObjectId::Underlay(i) => doc.underlays().get(&i).map_or_else(String::new, |u| underlay_label(doc, u)),

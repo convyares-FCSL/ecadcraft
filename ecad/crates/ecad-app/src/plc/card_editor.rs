@@ -8,7 +8,7 @@
 //! number are `TextEntry`s, and values read from the drawing (a type it can't change) are plain `read_text`. No colour or size of its own.
 //!
 //! Every edit is one command, as typed at the command line: `plccardtype`, `setprop` (`tag`,
-//! `description`, `function`, `location`, `maker`, `part_number`), `plcslot`, `plcaddress`,
+//! `description`, `function`, `location`, `manufacturer`, `manufacturer_part_no`), `plcslot`, `plcaddress`,
 //! `plcchannels {rest}`, `partline {add}`. A refusal shows under its field.
 //!
 //! **Update map.** The card's values are read from the project when the panel draws (one card, a
@@ -68,7 +68,7 @@ pub struct Info {
     pub undrawn: bool,
     /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
     pub backplane: String,
-    /// `16 outputs, relay · -A01, slot 2`.
+    /// `16 outputs, relay · -N01, slot 2`.
     pub subtitle: String,
     pub description: String,
     pub function: (String, &'static str),
@@ -76,9 +76,8 @@ pub struct Info {
     pub rack: Option<String>,
     pub racks: Vec<String>,
     pub slot: String,
-    /// The block's first address and whether it is pinned.
-    pub start: String,
-    pub pinned: bool,
+    /// The first byte of its inputs and of its outputs, and whether it is pinned there; `None` when it has none.
+    pub starts: [Option<(String, bool)>; 2],
     /// Who states it to be safety-rated, if anyone.
     pub safety: SafetyRated,
     /// The address styles it can have, its node's first, and which it has; none when it is in no node.
@@ -90,8 +89,8 @@ pub struct Info {
     pub page: Option<(PageId, String, String)>,
     /// The channels drawn of those used or reserved, and how many those are.
     pub drawn: (usize, usize),
-    pub maker: String,
-    pub part_number: String,
+    pub manufacturer: String,
+    pub manufacturer_part_no: String,
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
 }
 
@@ -167,12 +166,21 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         };
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| !x.state().is_free()).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
-        let start = plc.automatic(c, 0, card.signal(0).is_some_and(ecad_electrical::plc::address::shows_output)).unwrap_or_default();
+        let starts = {
+            let b = plc.blocks.get(&c).copied().unwrap_or_default();
+            let of = |has: bool, block: Option<(u32, u32)>, pin: Option<u32>| {
+                has.then(|| (block.map(|x| x.0).or(pin).map(|n| n.to_string()).unwrap_or_default(), pin.is_some()))
+            };
+            [
+                of(card.places.iter().any(|p| p.0.is_some()), b.input, b.pinned.input),
+                of(card.places.iter().any(|p| p.1.is_some()), b.output, b.pinned.output),
+            ]
+        };
         let kind = crate::text::said(&card.kind);
         let module = ecad_electrical::plc::edit::module_of(doc, c);
         let kinds =
             ecad_electrical::plc::signals::kind_counts(module.into_iter().flat_map(|m| (0..m.channel_count()).filter_map(|i| m.signal_of(i))));
-        let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), kind.clone());
+        let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("manufacturer"), own("manufacturer_part_no"), kind.clone());
         Some(Info {
             card: Some(c),
             tag: card.tag.clone(),
@@ -202,9 +210,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             rack,
             racks: plc.racks_by_tag().iter().map(|r| r.tag.clone()).take(64).collect(),
             slot: card.slot.map(|s| s.to_string()).unwrap_or_default(),
-            start,
+            starts,
             safety: card.safety,
-            pinned: plc.blocks.get(&c).is_some_and(|b| b.pinned),
             style_change: pending_style
                 .filter(|_| !styles.is_empty())
                 .map(|i| ecad_electrical::plc::commands::address::preview(doc, &style_params(c, i))),
@@ -214,8 +221,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
                 (pg, ecad_electrical::references::cables::page_number(doc, pg), doc.pages().get(&pg).map(|x| x.title.to_string()).unwrap_or_default())
             }),
             drawn: (drawn, used.len()),
-            maker: own("maker").unwrap_or_default(),
-            part_number: own("part_number").unwrap_or_default(),
+            manufacturer: own("manufacturer").unwrap_or_default(),
+            manufacturer_part_no: own("manufacturer_part_no").unwrap_or_default(),
             parts,
         })
     })
@@ -224,29 +231,41 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
 }
 
 /// The Parts rows as shows them: the card's main part (named for what the card is, its
-/// maker and part number, `main part`), then each accessory line, every quantity as `×1`. Empty
-/// only when the card has no part at all (no maker, no part number, no lines).
+/// manufacturer and part number, `main part`), then each accessory line, every quantity as `×1`. Empty
+/// only when the card has no part at all (no manufacturer, no part number, no lines).
 pub fn part_rows(
-    set: Vec<ecad_electrical::reports::bom::PartSetRow>, maker: Option<String>, part_number: Option<String>, what: String,
+    set: Vec<ecad_electrical::reports::bom::PartSetRow>, manufacturer: Option<String>, manufacturer_part_no: Option<String>, what: String,
 ) -> Vec<ecad_electrical::reports::bom::PartSetRow> {
-    if set.is_empty() && maker.is_none() && part_number.is_none() {
+    if set.is_empty() && manufacturer.is_none() && manufacturer_part_no.is_none() {
         return Vec::new();
     }
     let main = ecad_electrical::reports::bom::PartSetRow {
         n: 0,
         part_type: None,
+        of: ecad_electrical::reports::bom::PartOf::Line,
+        unset: Default::default(),
+        pieces: false,
         qty: "1".into(),
+        qty_typed: true,
         each: None,
-        maker,
-        part_number,
+        manufacturer,
+        manufacturer_part_no,
         description: Some(what),
-        article_number: None,
+        described: None,
+        supplier_part_no: None,
         supplier: None,
-        pack: None,
+        pack_size: None,
         on_bom: ecad_model::objects::parts::OnBom::Listed,
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,
         stock_length: None,
+        contacts: None,
+        takes_contacts: false,
         metres: false,
+        can_be_main: false,
+        kit: None,
+        half: None,
+        serves: None,
+        can_serve: false,
         note: Some(crate::text::label(MAIN_PART).into()),
     };
     std::iter::once(main)
@@ -265,15 +284,21 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         |k: &str| format!("setprop {}", json!({"device": c.hex(), "key": k, "value": if v.is_empty() { serde_json::Value::Null } else { json!(v) }}));
     Some(match key {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
-        "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
+        "description" | "function" | "location" | "manufacturer" | "manufacturer_part_no" => setprop(key),
         "channels" => setprop("plc.channels"),
         "backplane" => setprop("rating.backplane_current"),
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
-        "start" => {
+        "input_start" | "output_start" => {
             let start = Some((!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())));
-            line::<Plcaddress>(&PlcaddressParams { card: Some(c.hex()), start, ..PlcaddressParams::default() }).ok()?
+            let mut p = PlcaddressParams { card: Some(c.hex()), ..PlcaddressParams::default() };
+            if key == "input_start" {
+                p.input_start = start;
+            } else {
+                p.output_start = start;
+            }
+            line::<Plcaddress>(&p).ok()?
         }
         _ => return None,
     })
@@ -345,6 +370,9 @@ fn error_line(ui: &mut egui::Ui, st: &State, key: &str) {
     }
 }
 
+/// The fields of the first byte of a slot's inputs and of its outputs.
+const STARTS: [&str; 2] = ["input_start", "output_start"];
+
 /// Bring the editor's fields in step with slot `info` before it is drawn (another slot starts afresh).
 pub(crate) fn begin(st: &mut State, info: &Info) {
     if st.card != info.card {
@@ -357,9 +385,11 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
         ("channels", channels.as_str()),
         ("backplane", info.backplane.as_str()),
         ("slot", info.slot.as_str()),
-        ("start", info.start.as_str()),
     ] {
         st.sync(k, v);
+    }
+    for (k, start) in STARTS.into_iter().zip(&info.starts) {
+        st.sync(k, start.as_ref().map_or("", |(v, _)| v.as_str()));
     }
 }
 
@@ -487,17 +517,12 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         }
     });
     field(ui, st, lines, c, writable, "slot", tr!("plc.slot"), "", "");
-    field(
-        ui,
-        st,
-        lines,
-        c,
-        writable,
-        "start",
-        tr!("devices.renumber_dialog.start"),
-        "",
-        crate::text::label(if info.pinned { "pinned" } else { "automatic" }),
-    );
+    let labels = [tr!("plc.addresses.first_input_byte"), tr!("plc.addresses.first_output_byte")];
+    for ((key, label), start) in STARTS.into_iter().zip(labels).zip(&info.starts) {
+        if let Some((_, pinned)) = start {
+            field(ui, st, lines, c, writable, key, label, "", crate::text::label(if *pinned { "pinned" } else { "automatic" }));
+        }
+    }
     address_style(ui, info, st, writable, lines, c);
     field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", "");
 }

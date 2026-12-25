@@ -13,6 +13,7 @@
 //! they change, the devices whose current differs are read again, that column only. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
+use crate::reports::report::user_field;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
@@ -36,8 +37,8 @@ pub const PART: ColumnId = ColumnId(6);
 pub const STATE: ColumnId = ColumnId(7);
 /// How many part lines the device's part set has.
 pub const PARTS: ColumnId = ColumnId(8);
-/// The main part's maker.
-pub const MAKER: ColumnId = ColumnId(9);
+/// The main part's manufacturer.
+pub const MANUFACTURER: ColumnId = ColumnId(9);
 /// Whether the BOM lists the device's main part.
 pub const INCLUDE: ColumnId = ColumnId(10);
 
@@ -71,7 +72,7 @@ pub fn property(col: ColumnId) -> Option<&'static str> {
     match col {
         TAG => Some("tag"),
         DESCRIPTION => Some("description"),
-        _ => None,
+        _ => user_field(col).map(ecad_electrical::user_fields::key),
     }
 }
 
@@ -93,8 +94,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(MAKER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, FieldId::PartNumber.label(), Width::Initial(150.0)).groupable(),
+        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
+        Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
@@ -105,7 +106,12 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
         Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
     ];
-    crate::reports::report::named_columns(cols, &FIELDS, names)
+    let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
+    // Before the last, which takes the room left.
+    let last = cols.pop();
+    cols.extend(crate::reports::report::user_columns(ecad_model::objects::fields::Object::Device, names, true));
+    cols.extend(last);
+    cols
 }
 
 /// The columns that show a field a project may rename.
@@ -113,8 +119,8 @@ const FIELDS: [(ColumnId, FieldId); 5] = [
     (DESCRIPTION, FieldId::DeviceDescription),
     (FUNCTION, FieldId::DeviceFunction),
     (LOCATION, FieldId::DeviceLocation),
-    (MAKER, FieldId::PartMaker),
-    (PART, FieldId::PartNumber),
+    (MANUFACTURER, FieldId::PartMaker),
+    (PART, FieldId::ManufacturerPartNo),
 ];
 
 /// What the Main part column says of a device with no part.
@@ -125,6 +131,7 @@ pub const NOT_YET: &str = "not yet";
 /// One device's row: its list entry and its location as shown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRow {
+    pub user: ecad_model::UserValues,
     pub entry: DeviceEntry,
     /// `+CP1`, `+CP1 (from box on 105)`, `?`.
     pub location: String,
@@ -208,6 +215,7 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
         loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
+        user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
         rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
         panel,
     }
@@ -242,6 +250,7 @@ fn drawn_tip(d: &Drawn) -> Option<String> {
             CurrentFrom::Power { watts, volts } | CurrentFrom::Coil { watts, volts } => {
                 tr!("devices.list.worked_out_from_power", watts = n(*watts), volts = n(*volts))
             }
+            CurrentFrom::Motor { watts, volts } => tr!("devices.list.worked_out_from_shaft", watts = n(*watts), volts = n(*volts)),
             CurrentFrom::SupplyInput { share } => tr!("devices.list.worked_out_from_input", percent = n((share * 100.0).round())),
             CurrentFrom::Backplane => tr!("devices.list.from_the_backplane").into(),
             CurrentFrom::Typed | CurrentFrom::SupplyCurrent | CurrentFrom::Branch | CurrentFrom::MotorNoCurrent | CurrentFrom::NoData => return None,
@@ -331,8 +340,11 @@ impl TableSource for DevicesSource {
                 None => Cell::Input(String::new()),
             },
             DESCRIPTION => Cell::Input(prop(1)),
+            _ if let Some(n) = user_field(col) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
+            // On no page yet: the symbol it will be drawn with, when it has one.
+            SYMBOL if e.symbols.is_empty() => Cell::read(e.given_symbol.clone().unwrap_or_default()),
             SYMBOL => {
                 let mut names: Vec<&str> = Vec::new();
                 for s in &e.symbols {
@@ -349,8 +361,8 @@ impl TableSource for DevicesSource {
             TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
-            // The main part's maker and order code; a device with no part says so quietly.
-            MAKER => Cell::read(prop(2)),
+            // The main part's manufacturer and supplier part number; a device with no part says so quietly.
+            MANUFACTURER => Cell::read(prop(2)),
             INCLUDE => Cell::Check(r.on_bom),
             PART => {
                 let part = prop(3);
@@ -421,8 +433,13 @@ impl TableSource for DevicesSource {
         }
         let q = query.trim();
         let close = |t: &str| t.to_lowercase().replace(' ', "");
+        // A user field nobody sees finds nothing.
+        let user =
+            |r: &DeviceRow| self.cols.iter().filter_map(|c| r.user.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&q.to_lowercase()));
         let rated = |r: &DeviceRow| close(&rated_text(&r.rated)).contains(&close(q));
-        Some(self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query) || r.is_in(q) || rated(r)))
+        Some(
+            self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query) || r.is_in(q) || rated(r) || user(r)),
+        )
     }
 }
 

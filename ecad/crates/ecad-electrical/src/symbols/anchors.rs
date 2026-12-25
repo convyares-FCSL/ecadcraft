@@ -10,7 +10,7 @@ pub enum TextRole {
     Rating,
     /// The rating of a fuse bank's fuse, by its label (`rating.<n>`).
     RatingOf(String),
-    /// A card body's caption (`-A01 slot 2`), under the body.
+    /// A card body's caption (`-N01 slot 2`), under the body.
     Caption,
     /// A channel cell's channel number, address and description.
     ChannelNo,
@@ -157,6 +157,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::ContinuationFilled
         | K::Co
         | K::Swco
+        | K::Power1
+        | K::Power2
         | K::Power4
         | K::Ssrin
         | K::Ssrout
@@ -176,6 +178,16 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Valve
         | K::Valve2
         | K::Tc
+        | K::Pressureno
+        | K::Pressurenc
+        | K::Flowno
+        | K::Flownc
+        | K::Photo3
+        | K::Pressuretx
+        | K::Flowtx
+        | K::Leveltx
+        | K::Gastx
+        | K::Rtd3
         | K::Heater
         | K::TerminalBlock2L1
         | K::TerminalBlock2L2

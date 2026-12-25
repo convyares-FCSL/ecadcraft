@@ -18,7 +18,7 @@ use ecad_electrical::pages::erase::{erase_routes, merge_route_edits, set_route};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use ecad_canvas::doc::{Drawing, Entity, Handle};
+use ecad_canvas::doc::{Drawing, Entity, Handle, NamedList};
 use ecad_canvas::ext::{Provenance, Source};
 use ecad_model::connectivity::derive::{connection_point_position, connection_point_positions};
 use ecad_model::objects::panel_labels::LabelKey;
@@ -78,18 +78,27 @@ pub(crate) struct Translation {
     pub label: Option<&'static str>,
     /// Lines to echo after the commit (for example why a wire end was not connected).
     pub notes: Vec<String>,
+    /// The device symbols pasted from another page: their devices are proposed this page's function and location.
+    pub arrived: Vec<(DeviceId, RepresentationId)>,
+}
+
+/// Whether a named list changed; after a paste, more than by what was added at its end.
+fn list_changed<T: PartialEq>(last: &NamedList<T>, now: &NamedList<T>, pasted: bool) -> bool {
+    if pasted { !last.iter().eq(now.iter().take(last.len())) } else { last != now }
 }
 
 /// Parts of the drawing outside model-space entities that ECAD pages do not record yet. A change
-/// to any of them is refused.
-fn table_changes(last: &Drawing, now: &Drawing) -> Vec<&'static str> {
+/// to any of them is refused. A paste (`pasted`) brings what its shapes use and this page has not: a symbol's block, a text
+/// style, a line type. That is no change; the page's own are still compared.
+fn table_changes(last: &Drawing, now: &Drawing, pasted: bool) -> Vec<&'static str> {
     let mut out = Vec::new();
     let user_groups = |d: &Drawing| d.groups.iter().filter(|g| !g.name.starts_with(ECAD_PREFIX)).cloned().collect::<Vec<_>>();
+    let blocks = if pasted { last.blocks.iter().any(|(name, b)| now.blocks.get(name) != Some(b)) } else { last.blocks != now.blocks };
     let checks: [(&'static str, bool); 5] = [
-        ("layers", last.layers != now.layers),
-        ("linetypes", last.linetypes != now.linetypes),
-        ("text styles", last.text_styles != now.text_styles),
-        ("block definitions", last.blocks != now.blocks),
+        ("layers", list_changed(&last.layers, &now.layers, pasted)),
+        ("linetypes", list_changed(&last.linetypes, &now.linetypes, pasted)),
+        ("text styles", list_changed(&last.text_styles, &now.text_styles, pasted)),
+        ("block definitions", blocks),
         ("groups", user_groups(last) != user_groups(now)),
     ];
     for (name, changed) in checks {
@@ -272,8 +281,23 @@ fn dragged_text(
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
+/// The one reference text an edit moved on its own, and by how much: the place under a contact, or a continuation arrow's.
+fn dragged_reference(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, Pt)> {
+    let [h] = changed else { return None };
+    let (rep, _) = cx.map.reference_text_of(cx.ledger.document(), *h)?;
+    let at = |m: &HashMap<Handle, &Arc<Entity>>| match &m.get(h)?.kind {
+        ecad_canvas::doc::EntityKind::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        _ => None,
+    };
+    let (a, b) = (at(before)?, at(after)?);
+    let by = Pt::new(b.x - a.x, b.y - a.y);
+    (by.is_finite() && (by.x != 0.0 || by.y != 0.0)).then_some((rep, by))
+}
+
 /// A wire label dragged on its own: every changed handle is a part of one label, all moved by the same distance. The
-/// line's representation and that distance.
+/// line's representation, the label's number on it and that distance.
 fn dragged_wire_label(
     cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
 ) -> Option<(RepresentationId, Option<usize>, Pt)> {
@@ -285,16 +309,24 @@ fn dragged_wire_label(
     };
     let mut found: Option<(RepresentationId, Option<usize>, Pt)> = None;
     for h in changed {
-        let (rid, leg) = cx.map.label_rep(*h)?;
+        let (rid, number) = cx.map.label_rep(*h)?;
         let (a, b) = (at(before, h)?, at(after, h)?);
         let by = Pt::new(b.x - a.x, b.y - a.y);
         match found {
-            None => found = Some((rid, leg, by)),
-            Some((r0, l0, b0)) if r0 == rid && l0 == leg && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            None => found = Some((rid, number, by)),
+            Some((r0, n0, b0)) if r0 == rid && n0 == number && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
             Some(_) => return None,
         }
     }
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+}
+
+/// How far text `h` was moved, turned or resized by nothing else.
+fn moved_by(h: Handle, before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>) -> Option<Pt> {
+    use ecad_canvas::doc::EntityKind as K;
+    let (K::Text(a), K::Text(b)) = (&before.get(&h)?.kind, &after.get(&h)?.kind) else { return None };
+    let by = Pt::new(b.insert.x - a.insert.x, b.insert.y - a.insert.y);
+    (by.is_finite() && a.rotation == b.rotation && a.height == b.height && a.value == b.value).then_some(by)
 }
 
 /// A head's contact table dragged as one object: every changed handle is a part of the same head's table, all moved by
@@ -331,7 +363,8 @@ fn dragged_table(
 }
 
 pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
-    let changed_tables = table_changes(cx.last, cx.now);
+    let pasted = cx.provenance.iter().any(|p| matches!(p.source, Source::Clipboard { .. }));
+    let changed_tables = table_changes(cx.last, cx.now, pasted);
     if !changed_tables.is_empty() {
         return Err(ProjectError::refused(format!("changes to {} are not recorded on ECAD pages yet", changed_tables.join(", "))));
     }
@@ -364,7 +397,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // Device cross-references too.
     let drawn = |map: &HandleMap, h: Handle| {
         matches!(map.get(h), Some(Mapped::Fan(k)) if !map.is_fan(k))
-            || matches!(map.get(h), Some(Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)))
+            || matches!(map.get(h), Some(Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)))
     };
     // Device tag texts and terminal labels are left out the same way when changed or
     // copied with other objects; erasing one erases its symbol (below).
@@ -410,19 +443,35 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
     }
+    // So does a reference under a contact or at an arrow, where it is dropped.
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some((rid, by)) = dragged_reference(cx, &changed_handles, &before, &after)
+    {
+        let doc = cx.ledger.document();
+        let found = ecad_electrical::styles::commands::text_places::reference_dragged(doc, rid, by, &crate::styles::draw::LOOK)
+            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        if let Some((op, label)) = found {
+            t.ops.push(op);
+            t.summary = label;
+            t.label = Some(MOVE_TEXT);
+        }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
     // A wire label dragged on its own: it goes to the nearest place on its wire (`textplace`), stays on it, and keeps
     // that place while the wire is drawn again.
     if removed.is_empty()
         && added_handles.is_empty()
-        && let Some((rid, leg, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
+        && let Some((rid, number, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
     {
         let doc = cx.ledger.document();
         let label = crate::wires::draw::labels_on_page(doc, cx.page)
             .into_iter()
-            .find(|l| l.rep == rid && l.leg == leg)
+            .find(|l| l.rep == rid && l.which.number() == number)
             .ok_or(ProjectError::refused("That wire label is not drawn."))?;
         let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
-        if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, leg, Some(to))
+        if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, label.which, Some(to))
             .map_err(|e| ProjectError::refused(e.to_string()))?
         {
             t.ops.push(op);
@@ -430,6 +479,23 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             t.label = Some(MOVE_WIRE_LABEL);
         }
         t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
+    // A cable's length dragged on its own: it goes beside the nearest place on its cores (`textplace`).
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let [h] = changed_handles.as_slice()
+        && let Some(cable) = cx.map.length_of(*h)
+        && let Some(by) = moved_by(*h, &before, &after)
+    {
+        use ecad_electrical::styles::commands::text_places::{MOVE_CABLE_LENGTH, cable_length_ops};
+        let (doc, look) = (cx.ledger.document(), &crate::styles::draw::LOOK);
+        let now = ecad_electrical::cables::layout::length_place(doc, cx.page, cable, look);
+        let to = now.map(|(at, _)| Pt::new(at.x + by.x, at.y + by.y));
+        t.ops = cable_length_ops(doc, cx.page, cable, to, look).map_err(|e| ProjectError::refused(e.to_string()))?;
+        t.summary = MOVE_CABLE_LENGTH.to_string();
+        t.label = Some(MOVE_CABLE_LENGTH);
+        t.amended.insert(*h);
         return Ok(t);
     }
     // A contact table dragged as one object: it keeps that place (`mirrormove` at its new top).
@@ -488,6 +554,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if skipped.iter().all(|h| tee(cx.map, *h) || copied_source(h, &tee)) {
             return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED));
         }
+        let end_name = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::EndName(_)));
+        if skipped.iter().all(|h| end_name(cx.map, *h) || copied_source(h, &end_name)) {
+            return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED));
+        }
         return Err(ProjectError::refused(if tags_only {
             ecad_electrical::devices::TAG_DERIVED
         } else if labels_only {
@@ -528,9 +598,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 counts[2] += 1;
             }
             // Left out (above); drawn again from the document.
-            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
+            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
             Some(Mapped::Panel(PanelObject::Label(k))) => {
                 erased_labels.insert(k);
             }
@@ -641,9 +712,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                     counts[1] += 1;
                 }
             }
-            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
+            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
             Some(Mapped::Panel(PanelObject::Label(k))) => dragged_labels.entry(k).or_default().push(*h),
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
@@ -951,6 +1023,8 @@ fn copy_batch(
     // Resolve sources against the live document or the clipboard snapshot.
     let mut src_doc: Option<CopyFrom<'_>> = None;
     let mut src_map: Option<&HandleMap> = None;
+    // The page the objects were copied from: this one, unless they were pasted from another.
+    let mut src_page = cx.page;
     let mut by_source: HashMap<Handle, Handle> = HashMap::new();
     for (new, src) in batch {
         let (doc, map, h) = match src {
@@ -958,9 +1032,7 @@ fn copy_batch(
             Source::Clipboard { serial, handle } => {
                 let snap =
                     cx.clips.get(serial).ok_or(ProjectError::refused("the clipboard was filled before this project recorded it; copy again"))?;
-                if snap.page != cx.page {
-                    return Err(ProjectError::refused("pasting onto another page is not supported yet; paste on the page you copied from"));
-                }
+                src_page = snap.page;
                 (CopyFrom::Clip(&snap.source), &snap.map, *handle)
             }
         };
@@ -969,6 +1041,7 @@ fn copy_batch(
             Some(Mapped::RefText(_)) => return Err(ProjectError::refused(ecad_electrical::references::cables::TEXT_DERIVED)),
             Some(Mapped::Frame(_)) => return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
             _ => {}
         }
         src_doc = Some(doc);
@@ -981,7 +1054,7 @@ fn copy_batch(
 
     // Whole component representations: independent copies. Each source device's copy, and its symbols with theirs.
     let mut devices: BTreeMap<DeviceId, (DeviceId, Vec<(RepresentationId, RepresentationId)>)> = BTreeMap::new();
-    for (rid, r) in sdoc.representations_on(cx.page) {
+    for (rid, r) in sdoc.representations_on(src_page) {
         let Subject::Device(src_comp) = r.subject else { continue };
         let item_handles: Vec<Handle> = r.items.iter().filter_map(|i| smap.item(*i)).collect();
         let marker_handles: Vec<(ConnectionPointId, Handle)> =
@@ -1054,6 +1127,9 @@ fn copy_batch(
         if let Some((_, symbols)) = devices.get_mut(&src_comp) {
             symbols.push((*rid, new_rep));
         }
+        if src_page != cx.page {
+            t.arrived.push((new_comp, new_rep));
+        }
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
             rep: Representation {
@@ -1081,7 +1157,7 @@ fn copy_batch(
     }
 
     // Whole routes: new routes; ends follow copied connection points, else are resolved later.
-    for (_, r) in sdoc.representations_on(cx.page) {
+    for (_, r) in sdoc.representations_on(src_page) {
         let Subject::Route(src_r) = r.subject else { continue };
         let handles: Vec<Handle> = r.items.iter().filter_map(|i| smap.item(*i)).collect();
         if handles.is_empty() || handles.len() != r.items.len() || !handles.iter().all(|h| by_source.contains_key(h)) {
@@ -1152,7 +1228,7 @@ fn copy_batch(
             let from = from.ok_or(ProjectError::refused("That image is no longer in the project."))?;
             let placed = crate::images::draw::edited(doc, from, e).map_err(|e| ProjectError::refused(e.to_string()))?;
             let id: PlacedImageId = cx.ids.fresh();
-            t.ops.push(Op::CreatePlacedImage { id, placed: Box::new(placed) });
+            t.ops.push(Op::CreatePlacedImage { id, placed: Box::new(PlacedImage { page: cx.page, ..placed }) });
             t.new_images.push((id, *new));
             t.amended.insert(*new);
             counts[0] += 1;

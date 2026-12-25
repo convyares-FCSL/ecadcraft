@@ -5,20 +5,20 @@ use ecad_electrical::plc::address::*;
 #[test]
 fn automatic_addresses_follow_each_address_style() {
     let word = |at| Place::Bytes { at, size: 2 };
-    let b = Block { input: Some((2, 2)), output: None, pinned: false, overflow: false };
+    let b = Block { input: Some((2, 2)), ..Block::default() };
     assert_eq!(automatic(Style::ByteBit, &b, 3, Place::Bit(11), 11, false).as_deref(), Some("I3.3"));
     assert_eq!(automatic(Style::Iec, &b, 3, Place::Bit(11), 11, false).as_deref(), Some("%IX3.3"));
     assert_eq!(automatic(Style::Slot, &b, 3, Place::Bit(4), 4, false).as_deref(), Some("I:3/04"));
     assert_eq!(automatic(Style::None, &b, 3, Place::Bit(4), 4, false), None);
     assert_eq!(automatic(Style::ByteBit, &b, 3, Place::Bit(16), 16, false), None, "past the block");
-    let a = Block { input: Some((4, 8)), output: None, pinned: false, overflow: false };
+    let a = Block { input: Some((4, 8)), ..Block::default() };
     assert_eq!(automatic(Style::ByteBit, &a, 4, word(4), 2, false).as_deref(), Some("IW8"));
     assert_eq!(automatic(Style::Iec, &a, 4, word(6), 3, false).as_deref(), Some("%IW10"));
-    let q = Block { input: None, output: Some((8, 2)), pinned: false, overflow: false };
+    let q = Block { output: Some((8, 2)), ..Block::default() };
     assert_eq!(automatic(Style::Slot, &q, 6, Place::Bit(1), 1, true).as_deref(), Some("O:6/01"));
     assert_eq!(block_words(Style::ByteBit, false, (2, 2)), "I2–I3");
     // Hostile arithmetic: no panic, no address.
-    let edge = Block { input: Some((MAX_BYTE, 1)), output: None, pinned: true, overflow: false };
+    let edge = Block { input: Some((MAX_BYTE, 1)), ..Block::default() };
     assert_eq!(automatic(Style::ByteBit, &edge, 1, word(18), 9, false), None);
 }
 

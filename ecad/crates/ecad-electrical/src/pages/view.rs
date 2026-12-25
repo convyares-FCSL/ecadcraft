@@ -15,6 +15,8 @@
 //!   through the document's index). A continuation made or removed: nothing (its own symbol
 //!   ops and the reference index name its pages). A name or kind written on a device that is
 //!   not a continuation: every page.
+//! - A device's tag or a connection point changed while wire ends show where they go
+//!   (`wiring.label_ends`): also the pages of the wires that end there.
 //! - An enclosure or a panel item added, removed or changed: its enclosure's panel layout page.
 //! - A new device, connection point, wire or definition: nothing (it is drawn through the objects
 //!   that show it). A connection point removed or relabelled: its device's symbols' pages.
@@ -112,6 +114,23 @@ pub fn points_pages(doc: &Document, points: &[ecad_model::ConnectionPointId]) ->
     points.iter().flat_map(|t| doc.routes_at(*t)).filter_map(|r| doc.routes().get(&r).map(|x| x.page)).collect()
 }
 
+/// The pages where a wire's other end names one of connection points `points` (`wiring.label_ends`).
+fn far_end_pages(doc: &Document, points: impl IntoIterator<Item = ecad_model::ConnectionPointId>, out: &mut PageSet) {
+    if !crate::defaults::wires::label_shows(doc).ends {
+        return;
+    }
+    for (w, _) in points.into_iter().flat_map(|t| doc.ends_at(t)) {
+        extend(out, doc.wires().get(&w).map(|w| points_pages(doc, &w.ends)).unwrap_or_default());
+    }
+}
+
+/// [`far_end_pages`] of every point of device `c` and of its sub-parts, which print its tag.
+fn far_ends_of(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
+    for d in std::iter::once(c).chain(doc.all_sub_parts_of(c)) {
+        far_end_pages(doc, doc.connection_points_of(d).map(|(t, _)| t), out);
+    }
+}
+
 /// Whether definition `id` is shown by nothing after `effects` (its last copies
 /// moved off it or removed in the same transaction); `doc` is the document before them.
 fn unused_after(doc: &Document, id: DefinitionId, effects: &Effects<'_>) -> bool {
@@ -187,9 +206,18 @@ fn designation_pages(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         for (c, x) in doc.devices() {
             if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {
                 extend(out, subject_pages(doc, Subject::Device(*c)));
+                sub_part_pages(doc, *c, out);
             }
         }
         extend(out, doc.pages().keys().copied().filter(|p| inherited_key(doc, *p, a).is_some_and(|k| changed.contains(&k))));
+    }
+}
+
+/// The pages of every sub-part below device `c`: each prints its device's tag, after its device's function and location
+/// where the page has others.
+fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
+    for s in doc.all_sub_parts_of(c) {
+        extend(out, subject_pages(doc, Subject::Device(s)));
     }
 }
 
@@ -239,7 +267,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         // A connection point relabelled (removed and added) is drawn by its device's
         // symbols only. A new one is drawn through its device.
         Effect::ConnectionPoint { id, before: None, after: Some(_) } if !doc.connection_points().contains_key(id) => {}
-        Effect::ConnectionPoint { before, after, .. } => {
+        Effect::ConnectionPoint { id, before, after } => {
+            far_end_pages(doc, [*id], out);
             for t in before.iter().chain(after.iter()) {
                 extend(out, subject_pages(doc, t.owner.subject()));
             }
@@ -279,11 +308,11 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::Device { id: c, before: Some(b), after: Some(a) } => {
             extend(out, subject_pages(doc, Subject::Device(*c)));
             if b.tag != a.tag {
+                far_ends_of(doc, *c, out);
                 extend(out, crate::plc::pages_touched(doc, None, *c, ecad_model::naming::tag::TAG_KEY, a.tag()));
-                // A sub-part prints its parent's tag.
-                for s in doc.sub_parts_of(*c) {
-                    extend(out, subject_pages(doc, Subject::Device(s)));
-                }
+            }
+            if crate::locations::sub_parts_read(b) != crate::locations::sub_parts_read(a) {
+                sub_part_pages(doc, *c, out);
             }
             if crate::plc::is_plc(b) || crate::plc::is_plc(a) {
                 extend(out, crate::plc::pages_modified(doc, None, *c, b, a));
@@ -326,6 +355,10 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 Some(ps) => extend(out, ps),
                 None => *out = PageSet::All,
             }
+        }
+        // A title block may show a page's user field: every page has one.
+        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
+            *out = PageSet::All;
         }
         Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         Effect::Page { .. }
@@ -395,8 +428,13 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
             Phase::Before => {
                 scope.seen += 1;
                 if !scope.is_all() {
+                    // The effect's own pages are gathered apart, so that the views of their enclosures are looked up for
+                    // these alone and not for every page gathered so far.
+                    let so_far = std::mem::replace(&mut scope.pages, PageSet::Only(BTreeSet::new()));
                     before(cx.doc, self.registry, cx.effects, effect, scope);
                     every_view(cx.doc, &mut scope.pages);
+                    let own = std::mem::replace(&mut scope.pages, so_far);
+                    scope.pages.union(own);
                 } else if let Effect::Item { before, after, .. } = effect {
                     scope.named.extend(before.iter().chain(after.iter()).map(|i| i.page));
                 } else if let Effect::Rep { before, after, .. } = effect {

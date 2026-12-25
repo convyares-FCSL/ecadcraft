@@ -12,7 +12,7 @@
 "text.tag.show.plc" = "first"
 "text.point_label.show" = "yes"
 "text.description.show" = "no"
-"text.part_number.show" = "no"
+"text.manufacturer_part_no.show" = "no"
 "text.continuation_name.show" = "no"
 "text.reference.show" = "yes"
 "text.continuation_caption.show" = "yes"
@@ -42,7 +42,7 @@ weight = "regular"
 height = 2.0
 weight = "regular"
 
-[styles.text.part_number]
+[styles.text.manufacturer_part_no]
 height = 1.5
 weight = "regular"
 

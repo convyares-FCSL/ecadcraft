@@ -10,7 +10,8 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::geometry::units::Mm;
+use crate::geometry::units::{Mm, Volts};
+use crate::naming::text::Text;
 use crate::objects::styles::wire::ConductorRating;
 use crate::objects::wire::{Colours, WireSize};
 
@@ -226,6 +227,94 @@ impl fmt::Display for CoreOffer {
     }
 }
 
+/// The highest voltage a cable may be rated for, in volts.
+const MAX_CABLE_VOLTS: f64 = 1_000_000.0;
+
+/// The voltage a cable is made for: `300/500 V`, a conductor to earth and between conductors, or one voltage (`600 V`),
+/// which is the one between conductors.
+///
+/// # Invariants
+/// Each voltage is more than 0 and at most 1 MV, and the one to earth is not above the one between conductors.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, try_from = "RawVoltage")]
+pub struct CableVoltage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to_earth: Option<Volts>,
+    between: Volts,
+}
+
+/// A stored rated voltage that breaks [`CableVoltage`]'s rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a cable's rated voltage is more than 0 V, to earth not above between conductors")]
+pub struct NotACableVoltage;
+
+/// A stored [`CableVoltage`], before its rule is checked.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawVoltage {
+    #[serde(default)]
+    to_earth: Option<Volts>,
+    between: Volts,
+}
+
+impl TryFrom<RawVoltage> for CableVoltage {
+    type Error = NotACableVoltage;
+
+    fn try_from(r: RawVoltage) -> Result<Self, NotACableVoltage> {
+        CableVoltage::new(r.to_earth, r.between).ok_or(NotACableVoltage)
+    }
+}
+
+impl CableVoltage {
+    /// The rated voltage of these two; `None` when it breaks the rule.
+    pub fn new(to_earth: Option<Volts>, between: Volts) -> Option<CableVoltage> {
+        let ok = |v: Volts| v.0.is_finite() && v.0 > 0.0 && v.0 <= MAX_CABLE_VOLTS;
+        (ok(between) && to_earth.is_none_or(|e| ok(e) && e.0 <= between.0)).then_some(CableVoltage { to_earth, between })
+    }
+
+    /// As people and datasheets write it: `300/500 V`, `450/750`, `0.6/1 kV`, `0,6/1 kV`, `600 V`.
+    pub fn parse(text: &str) -> Option<CableVoltage> {
+        let t = text.trim();
+        let bare = t.strip_suffix(['V', 'v']).unwrap_or(t);
+        let (body, times) = bare.strip_suffix(['k', 'K']).filter(|_| bare.len() < t.len()).map_or((bare, 1.0), |b| (b, 1000.0));
+        // Thousandths of a volt, so that `0.6 kV` is 600 V and not nearly so.
+        let volts = |s: &str| crate::objects::devices::reading::decimal(s).map(|v| Volts((v * times * 1000.0).round() / 1000.0));
+        match body.split_once('/') {
+            Some((earth, between)) => CableVoltage::new(Some(volts(earth)?), volts(between)?),
+            None => CableVoltage::new(None, volts(body)?),
+        }
+    }
+
+    /// The highest voltage of a conductor to earth, when it says one.
+    pub fn to_earth(self) -> Option<Volts> {
+        self.to_earth
+    }
+
+    /// The highest voltage between two conductors.
+    pub fn between(self) -> Volts {
+        self.between
+    }
+
+    /// Whether it is made for a circuit with `between` two conductors and `to_earth` from one to earth (`None`: not known).
+    pub fn covers(self, between: Volts, to_earth: Option<Volts>) -> bool {
+        between.0 <= self.between.0 && self.to_earth.zip(to_earth).is_none_or(|(rated, has)| has.0 <= rated.0)
+    }
+}
+
+/// `300/500 V`, `600 V`.
+impl fmt::Display for CableVoltage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let n = |v: Volts| crate::geometry::units::number_text(v.0, "");
+        if let Some(e) = self.to_earth {
+            write!(f, "{}/", n(e))?;
+        }
+        write!(f, "{} V", n(self.between))
+    }
+}
+
+/// Most characters of a cable type's sheath and of its approvals.
+pub const MAX_WORDS: usize = 64;
+
 /// A cable type: what a standard or a project says about one. `None` inherits.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -241,7 +330,7 @@ pub struct CableType {
     /// The scheme the cores' colours come from, by core count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core_scheme: Option<CoreScheme>,
-    /// What a cable of this type is bought as: maker and part number, supplier and order code, description.
+    /// What a cable of this type is bought as: manufacturer and part number, supplier and supplier part number, description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<crate::objects::parts::PartLine>,
     /// The core offer a cable of this type gets when it has none of its own (`4G`).
@@ -254,6 +343,15 @@ pub struct CableType {
     pub armoured: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outer_diameter: Option<Mm>,
+    /// The voltage it is made for (`300/500 V`), checked against the supply of a cable's cores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_voltage: Option<CableVoltage>,
+    /// What its sheath is made of, as its datasheet says (`PVC`, `PUR`, `LSZH`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheath: Option<Text<MAX_WORDS>>,
+    /// The approvals it has, as its datasheet says (`VDE, UL/CSA`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<Text<MAX_WORDS>>,
     /// How it is supplied; blank: cut from a reel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplied: Option<Supplied>,
@@ -279,18 +377,21 @@ impl CableType {
         put("core_colours", self.core_colours.as_ref().map(ToString::to_string));
         put("core_scheme", self.core_scheme.map(|v| word(&|| crate::naming::words::Word::word(v))));
         let part = self.part.as_ref();
-        put("part_number", part.and_then(|p| p.part_number()).map(str::to_string));
-        put("maker", part.and_then(|p| p.maker()).map(str::to_string));
+        put("manufacturer_part_no", part.and_then(|p| p.manufacturer_part_no()).map(str::to_string));
+        put("manufacturer", part.and_then(|p| p.manufacturer()).map(str::to_string));
         put("description", part.and_then(|p| p.description.as_ref()).map(ToString::to_string));
         put("supplier", part.and_then(|p| p.supplier()).map(str::to_string));
-        put("article_number", part.and_then(|p| p.order_code()).map(str::to_string));
-        put("pack", part.filter(|p| !p.packs.is_empty()).map(|p| p.packs.to_string()));
+        put("supplier_part_no", part.and_then(|p| p.supplier_part_no()).map(str::to_string));
+        put("pack_size", part.filter(|p| !p.pack_size.is_empty()).map(|p| p.pack_size.to_string()));
         put("on_bom", part.and_then(|p| p.on_bom).map(|v| crate::naming::words::flag_word(v != crate::objects::parts::OnBom::LeftOut).to_string()));
         put("supplied", self.supplied.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("cores", self.cores.as_ref().map(ToString::to_string));
         put("shield", self.shield.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("armoured", self.armoured.map(|v| word(&|| crate::naming::words::flag_word(v))));
         put("outer_diameter", self.outer_diameter.map(|v| v.0.to_string()));
+        put("rated_voltage", self.rated_voltage.map(|v| v.to_string()));
+        put("sheath", self.sheath.as_ref().map(ToString::to_string));
+        put("approval", self.approval.as_ref().map(ToString::to_string));
         out
     }
 }

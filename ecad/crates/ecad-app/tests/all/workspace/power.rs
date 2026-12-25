@@ -284,8 +284,8 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
         .query_all(egui_kittest::kittest::By::new().role(eframe::egui::accesskit::Role::ColumnHeader))
         .filter_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).label())
         .collect();
-    let voltage = ecad_app::text::scope("de", || ecad_app::text::label("Voltage").to_string());
-    assert!(voltage != "Voltage" && drawn.contains(&voltage), "the potentials' headings drawn in German: {drawn:?}");
+    let supply = ecad_app::text::scope("de", || ecad_app::text::label("Supply").to_string());
+    assert!(supply != "Supply" && drawn.contains(&supply), "the potentials' headings drawn in German: {drawn:?}");
     h.state_mut().close_settings();
     show(&mut h, ListsView::Power);
     h.run_steps(4);

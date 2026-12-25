@@ -148,7 +148,7 @@ fn the_section_lists_what_was_moved_resized_and_given_another_part_on_the_demo()
     run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 20], "length": 400}));
     for d in &ids {
         run(&mut h, "setprop", json!({"device": d, "key": "size", "value": "18x90x70"}));
-        run(&mut h, "setprop", json!({"device": d, "key": "part_number", "value": "PSU-5A"}));
+        run(&mut h, "setprop", json!({"device": d, "key": "manufacturer_part_no", "value": "PSU-5A"}));
     }
     // The drawing as the 3D program gives it back, nothing changed there.
     let x = run(&mut h, "panelexport", json!({"location": "+CP1"}));
@@ -163,7 +163,7 @@ fn the_section_lists_what_was_moved_resized_and_given_another_part_on_the_demo()
         outlines.push(json!({"id": d["id"], "tag": d["tag"], "outline": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}));
         let p = &d["placement"];
         built.push(json!({"id": d["id"], "exported": {
-            "placement": {"face": p["face"], "at": p["at"], "rail": p["rail"]}, "size": d["size"], "part_number": d["part"]["part_number"]}}));
+            "placement": {"face": p["face"], "at": p["at"], "rail": p["rail"]}, "size": d["size"], "manufacturer_part_no": d["part"]["manufacturer_part_no"]}}));
     }
     dxf += "0\nENDSEC\n0\nEOF\n";
     let map = json!({
@@ -175,7 +175,7 @@ fn the_section_lists_what_was_moved_resized_and_given_another_part_on_the_demo()
     let drawn = run(&mut h, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()}))["page"].clone();
     run(&mut h, "panelmove", json!({"device": ids[0], "by": [0, 20.0 - y]}));
     run(&mut h, "setprop", json!({"device": ids[1], "key": "size", "value": "36x90x70"}));
-    run(&mut h, "setprop", json!({"device": ids[2], "key": "part_number", "value": "PSU-10A"}));
+    run(&mut h, "setprop", json!({"device": ids[2], "key": "manufacturer_part_no", "value": "PSU-10A"}));
 
     h.state_mut().show_page(serde_json::from_value(drawn).unwrap()).unwrap();
     h.state_mut().choose_workspace(ecad_app::shell::Workspace::Panels);

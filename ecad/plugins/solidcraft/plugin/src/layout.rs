@@ -74,7 +74,7 @@ pub struct Piece {
     pub name: String,
     pub role: Role,
     pub blocks: Vec<Block>,
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
 }
 
 /// The whole panel, in the order the components are made.
@@ -148,7 +148,7 @@ pub fn centre_on(face: Face, b: &Block, plate: [f64; 2], door: [f64; 2]) -> [f64
 /// The panel of `x`, as boxes.
 pub fn plan(x: &Exchange) -> Plan {
     let f = Frame::of(x);
-    let mut pieces = vec![enclosure(&f, x.enclosure.part.part_number.clone()), plate(&f)];
+    let mut pieces = vec![enclosure(&f, x.enclosure.part.manufacturer_part_no.clone()), plate(&f)];
     if x.enclosure.door.is_some() {
         pieces.push(door(&f));
     }
@@ -159,7 +159,7 @@ pub fn plan(x: &Exchange) -> Plan {
                 Face::Plate => "Rails and trunking",
                 Face::Door => "Door rails and trunking",
             };
-            pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks, part_number: None });
+            pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks, manufacturer_part_no: None });
         }
     }
     let (outside_lo, outside_hi) = f.outside();
@@ -190,7 +190,7 @@ pub fn plan(x: &Exchange) -> Plan {
             name: d.name().to_string(),
             role: Role::Device { id: d.id.clone(), face, placeholder },
             blocks: vec![block],
-            part_number: d.part.part_number.clone(),
+            manufacturer_part_no: d.part.manufacturer_part_no.clone(),
         });
     }
     Plan { pieces }
@@ -227,7 +227,7 @@ fn run_block(f: &Frame, r: &Run, i: usize) -> Block {
     Block::new(name, [lo[0], base, lo[1]], [hi[0], base + out * height, hi[1]])
 }
 
-fn enclosure(f: &Frame, part_number: Option<String>) -> Piece {
+fn enclosure(f: &Frame, manufacturer_part_no: Option<String>) -> Piece {
     let (lo, hi) = f.outside();
     let back = PLATE_MM + WALL_MM;
     let front = f.front_y;
@@ -238,16 +238,16 @@ fn enclosure(f: &Frame, part_number: Option<String>) -> Piece {
         Block::new("Enclosure bottom", [lo[0] + WALL_MM, front, lo[1]], [hi[0] - WALL_MM, PLATE_MM, lo[1] + WALL_MM]),
         Block::new("Enclosure top", [lo[0] + WALL_MM, front, hi[1] - WALL_MM], [hi[0] - WALL_MM, PLATE_MM, hi[1]]),
     ];
-    Piece { name: "Enclosure".into(), role: Role::Enclosure, blocks, part_number }
+    Piece { name: "Enclosure".into(), role: Role::Enclosure, blocks, manufacturer_part_no }
 }
 
 fn plate(f: &Frame) -> Piece {
     let b = Block::new("Mounting plate", [0.0, 0.0, 0.0], [f.plate[0], PLATE_MM, f.plate[1]]);
-    Piece { name: "Mounting plate".into(), role: Role::Plate, blocks: vec![b], part_number: None }
+    Piece { name: "Mounting plate".into(), role: Role::Plate, blocks: vec![b], manufacturer_part_no: None }
 }
 
 fn door(f: &Frame) -> Piece {
     let lo = f.world_xz(Face::Door, [0.0, 0.0]);
     let b = Block::new("Door", [lo[0], f.front_y, lo[1]], [lo[0] + f.door[0], f.front_y + DOOR_MM, lo[1] + f.door[1]]);
-    Piece { name: "Door".into(), role: Role::Door, blocks: vec![b], part_number: None }
+    Piece { name: "Door".into(), role: Role::Door, blocks: vec![b], manufacturer_part_no: None }
 }

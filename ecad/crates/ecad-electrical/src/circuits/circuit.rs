@@ -207,6 +207,18 @@ impl RestsOn {
     }
 }
 
+/// The largest cross-section (mm²) a volt drop is worked out for: above it the reactance counts too.
+const WORKED_OUT_TO: f64 = 16.0;
+
+/// What a larger core would do for a volt drop over its limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Larger {
+    /// The next size of the class that would be within the limit (mm²), and what it would drop (%).
+    Within { size: f64, percent: f64 },
+    /// No size a volt drop is worked out for would be; the rating table has larger ones, whose drop is not known.
+    NotWorkedOut,
+}
+
 /// A wire's or cable's volt drop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VoltDrop {
@@ -219,13 +231,16 @@ pub struct VoltDrop {
     pub rests_on: RestsOn,
     pub limit: f64,
     pub limit_from: &'static str,
-    /// The next size of the class that would be within the limit, with its drop; none for the known loads only.
-    pub larger: Option<(f64, f64)>,
+    /// What a larger core would do, when it is over the limit; none for the known loads only, or when the rating table has
+    /// no larger size.
+    pub larger: Option<Larger>,
     /// The line it is the drop of, the worst of a three-phase cable's (`L2`; `L1–L2` for a load between two); none for
     /// any other, and when it is not known which.
     pub line: Option<String>,
     /// The current counted in a three-phase cable's neutral (A), when there is some.
     pub neutral: Option<f64>,
+    /// It counts the way back over the same length (any but three-phase).
+    pub there_and_back: bool,
     /// The supply it is worked out on: `400 V 3~`, `24 V DC`; `400/230 V 3~` where one line's drop is against the second.
     pub supply: String,
     /// Where the supply's voltage came from.
@@ -260,8 +275,13 @@ pub struct Rating {
     /// The net all of whose current the load counts, as which way the wire is fed is not known ([`Load::all_of`]): `L1-03`, or
     /// nothing for a net with no name.
     pub all_of: Option<String>,
+    /// The most it can carry with the contacts beside it closed too ([`NetLoads::beside`](super::load::NetLoads::beside)); none
+    /// when a load is typed.
+    pub beside: Option<super::load::Beside>,
     /// Its length (m).
     pub metres: Option<f64>,
+    /// A cable's voltage (V) and system typed on it; either alone counts only with potentials that agree.
+    pub typed_supply: (Option<f64>, Option<ecad_model::objects::wire::SupplySystem>),
     /// The volt drop of this wire or cable alone, or everything that is missing for it.
     pub voltdrop: Result<VoltDrop, Vec<NoDrop>>,
     /// Whether Checks speaks of its volt drop: not when a line it is on is left out of the checks.
@@ -311,6 +331,11 @@ impl Rating {
         })
     }
 
+    /// Whether a volt drop is its own to have: not a return's or an earth's.
+    pub fn has_drop(&self) -> bool {
+        !matches!(&self.voltdrop, Err(why) if why.iter().any(|w| !w.is_missing()))
+    }
+
     /// Whether Iz is below In.
     pub fn fails(&self) -> bool {
         self.issues.iter().any(|i| matches!(i, Issue::Under { .. } | Issue::TooHot { .. }))
@@ -343,6 +368,8 @@ pub struct Context {
     pub table: Option<std::sync::Arc<ratingtable::Table>>,
     /// A subject's typed load, else the current through its net from the load tree.
     loads: Loads,
+    /// Which devices protect the wires of each net asked for.
+    pub(crate) traces: trace::Traces,
 }
 
 impl Context {
@@ -361,6 +388,13 @@ impl Context {
 
     pub fn new(doc: &Document) -> Self {
         let mut c = Context::new_inner(doc);
+        c.table = ratingtable::chosen_table(doc).map(std::sync::Arc::new);
+        c
+    }
+
+    /// As [`Context::new`], with no current from Power until [`Context::set_power`].
+    pub(super) fn new_without_power(doc: &Document) -> Self {
+        let mut c = Context::with_boxes(doc, &box_temps(doc));
         c.table = ratingtable::chosen_table(doc).map(std::sync::Arc::new);
         c
     }
@@ -389,7 +423,14 @@ impl Context {
                 }
             }
         }
-        Context { draws: wire::WireDraws::new(doc), temps, boxes: crate::locations::BoxCache::default(), table: None, loads: Loads::default() }
+        Context {
+            draws: wire::WireDraws::new(doc),
+            temps,
+            boxes: crate::locations::BoxCache::default(),
+            table: None,
+            loads: Loads::default(),
+            traces: trace::Traces::default(),
+        }
     }
 }
 
@@ -504,6 +545,12 @@ fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
     sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
 }
 
+/// Whether the type the wires of `net` take when they have none of their own gives them a rated current.
+pub(super) fn net_rates_wires(doc: &Document, ctx: &Context, net: &ecad_model::connectivity::NetData) -> bool {
+    let (cat, _) = ctx.draws.category_on(doc, Some(net));
+    sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
+}
+
 /// Whether cable `k` is a rated subject.
 pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool {
     let Some(x) = doc.cables().get(&k) else { return false };
@@ -516,9 +563,10 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
         return !ecad_model::registry::styles::is_custom(doc, cat, &id)
             || sheet(doc, cat, Some(&id)).rated.is_some()
             || cable::type_text(doc, &id, "size").is_some()
-            || x.notation_size().is_some();
+            || cable::type_text(doc, &id, cable::TYPE_RATED_VOLTAGE).is_some()
+            || cable::notation_size(doc, x).is_some();
     }
-    ctx.table.is_some() && x.notation_size().is_some()
+    ctx.table.is_some() && cable::notation_size(doc, x).is_some()
 }
 
 /// The panel temperature of a wire: the hottest of its ends' locations, else
@@ -563,8 +611,11 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let mut factors = Vec::new();
     let is_cable = matches!(s, RatedSubject::Cable(_));
     // Basis.
-    let inp = circuit.map(|c| *c.inputs()).unwrap_or_default();
-    let own_basis = inp.basis;
+    let inputs = circuit.map(|c| c.inputs());
+    let (own_basis, by_hand) = inputs.map(|i| i.basis()).unwrap_or_default();
+    let own_bundling = if let Some(Inputs::Wire(w)) = inputs { w.bundling } else { None };
+    // What only a cable has: nothing set for a wire.
+    let inp = if let Some(Inputs::Cable(c)) = inputs { c } else { CableInputs::default() };
     let default_basis = Basis::parse(project_word(doc, if is_cable { &defaults::rating::CABLE_BASIS } else { &defaults::rating::WIRE_BASIS }))
         .unwrap_or(if is_cable { Basis::Table } else { Basis::Datasheet });
     let basis = own_basis.unwrap_or(default_basis);
@@ -582,7 +633,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                 .as_ref()
                 .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, id, "size", None))
                 .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()));
-            let size = from_type.or_else(|| circuit.and_then(|c| c.notation_size()));
+            let size = from_type.or_else(|| cable::notation_size(doc, doc.cables().get(&k)?));
             (sh, size, ty.is_none())
         }
     };
@@ -625,7 +676,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let bundling = if is_cable {
         inp.grouped.map(|n| (ecad_model::objects::wire::Bundling::Circuits(n), FactorSource::SetHere))
     } else {
-        match inp.bundling {
+        match own_bundling {
             Some(b) => Some((b, FactorSource::SetHere)),
             None => {
                 let r = ecad_model::registry::resolve(doc, &defaults::rating::BUNDLING, Scope::project());
@@ -635,6 +686,12 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     };
     let method: &'static str =
         if is_cable { inp.method.map(|m| m.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::METHOD)) } else { "B1" };
+    if let RatedSubject::Cable(k) = s
+        && let Some(rated) = crate::cables::rated_voltage(doc, k)
+        && let Some(over) = super::supply::above(doc, k, rated, inp.voltage)
+    {
+        issues.push(Issue::VoltageLow { rated, over });
+    }
     let cores = super::supply::of_nets(doc, super::supply::nets_of(doc, s));
     if is_cable && !cores.mixed.is_empty() {
         // The potentials left out of the checks are not told apart from the rest.
@@ -684,7 +741,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         }
     };
     let iz = match basis {
-        Basis::Manual => match inp.manual.map(|a| a.0) {
+        Basis::Manual => match by_hand {
             Some(x) => Some(x),
             None => {
                 issues.push(Issue::NoData);
@@ -857,7 +914,9 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         device,
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
+        beside: ctx.loads.power.0.beside(doc, s).filter(|_| load.is_none_or(|l| l.from == LoadFrom::Power)),
         metres: circuit.and_then(|c| c.length()),
+        typed_supply: (inp.voltage.map(|v| v.0), inp.system),
         voltdrop,
         drop_checked,
         custom,
@@ -900,7 +959,7 @@ fn currents(s: RatedSubject, load: Option<Load>, device: Option<&Device>, issues
 /// issue of its own; the rest are counted ([`super::kept::Kept`]'s tally).
 #[allow(clippy::too_many_arguments)]
 fn volt_drop_of(
-    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CircuitInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
+    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
     sh: &Sheet, size: Option<f64>, (load, device): (Option<Load>, Option<&Device>), issues: &mut Vec<Issue>,
 ) -> Result<VoltDrop, Vec<NoDrop>> {
     let power = &ctx.loads.power.0;
@@ -908,12 +967,17 @@ fn volt_drop_of(
         return Err(vec![why]);
     }
     let currents = currents(s, load, device, issues);
-    // Each current with its way out and back. A cable on three lines goes by its worst one, but for a voltage and system
-    // typed on it, which say how it is fed.
+    // Each current with its way out and back. A cable on several lines goes by its worst one, but for a voltage and system
+    // typed on it, which say how it is fed; a panel wire that runs with the other lines by its own.
     let nets = super::supply::nets_of(doc, s);
     let lines = match &supply {
-        Ok((_, system, SupplyFrom::Potentials(_))) if *system == "ac3" && matches!(s, RatedSubject::Cable(_)) => {
-            super::supply::three_phase_of(doc, &nets).and_then(|on| super::worst_line::Lines::of(doc, s, power, on))
+        Ok((_, system, SupplyFrom::Potentials(_))) if matches!(s, RatedSubject::Cable(_)) || power.together(s).is_some() => {
+            super::supply::one_supply_of(doc, &nets)
+                .filter(|on| {
+                    use ecad_model::connectivity::supply::Supply;
+                    matches!((on, *system), (Supply::Ac3 { .. }, "ac3") | (Supply::Ac1 { .. }, "ac1"))
+                })
+                .and_then(|on| super::worst_line::Lines::of(doc, s, power, on))
         }
         _ => None,
     };
@@ -930,7 +994,7 @@ fn volt_drop_of(
             Some(l) if ways.iter().any(|(w, _)| w.neutral.is_some()) => l.supply_words(),
             _ => super::supply::supply_words(volts, system),
         };
-        Ok((ways, words, from))
+        Ok((ways, words, from, lines.is_none() && system != "ac3"))
     });
     let is_cable = matches!(s, RatedSubject::Cable(_));
     let mut no: Vec<NoDrop> = Vec::new();
@@ -955,7 +1019,7 @@ fn volt_drop_of(
         lacks(NoDrop::Table, None);
     }
     let r20 = match (size, table) {
-        (Some(size), Some(_)) if size > 16.0 => {
+        (Some(size), Some(_)) if size > WORKED_OUT_TO => {
             let said = Sentence::new("{who}: volt drop needs reactance above 16 mm\u{b2}; not computed");
             lacks(NoDrop::Reactance, Some(Issue::NoResistance(said)));
             None
@@ -978,7 +1042,7 @@ fn volt_drop_of(
         let own = (*why == NoDrop::NeutralVoltage).then_some(cores.given.as_ref()).flatten();
         lacks(*why, own.map(|g| Issue::SupplyNoVoltage(g.names.clone(), cores.supply.map(|s| s.to_string()))));
     }
-    let (Some(metres), Some(size), Some(t), Some(r20), Ok((ways, supply, supply_from))) = (metres, size, table, r20, ways) else {
+    let (Some(metres), Some(size), Some(t), Some(r20), Ok((ways, supply, supply_from, there_and_back))) = (metres, size, table, r20, ways) else {
         return Err(no);
     };
     let (limit, limit_from) = match inp.vd_limit.map(|p| p.0) {
@@ -998,8 +1062,13 @@ fn volt_drop_of(
     }
     let larger = (over && rests_on != RestsOn::KnownLoads)
         .then(|| {
-            let sizes = t.data.resistance_sizes(sh.class).into_iter().filter(|x| *x > size + 1e-9);
-            sizes.filter_map(|x| Some((x, drop_at(t.data.resistance(sh.class, x)?, &way)?.1))).find(|(_, p)| *p <= limit)
+            let (known, beyond): (Vec<f64>, Vec<f64>) =
+                t.data.resistance_sizes(sh.class).into_iter().filter(|x| *x > size + 1e-9).partition(|x| *x <= WORKED_OUT_TO);
+            let within = known
+                .into_iter()
+                .filter_map(|x| Some(Larger::Within { size: x, percent: drop_at(t.data.resistance(sh.class, x)?, &way)?.1 }))
+                .find(|l| matches!(l, Larger::Within { percent, .. } if *percent <= limit));
+            within.or_else(|| (!beyond.is_empty()).then_some(Larger::NotWorkedOut))
         })
         .flatten();
     Ok(VoltDrop {
@@ -1013,6 +1082,7 @@ fn volt_drop_of(
         larger,
         line: way.line,
         neutral: way.neutral,
+        there_and_back,
         supply,
         supply_from,
     })
@@ -1035,6 +1105,6 @@ pub fn subjects(doc: &Document, ctx: &Context) -> Vec<RatedSubject> {
 /// One subject's rating, traced now (the `ratings` command, the panels).
 pub fn rating_of(doc: &Document, s: RatedSubject) -> Rating {
     let mut ctx = Context::new(doc);
-    let found = trace::trace_subject(doc, s);
+    let found = ctx.traces.of(doc, s);
     evaluate(doc, &mut ctx, s, &found)
 }

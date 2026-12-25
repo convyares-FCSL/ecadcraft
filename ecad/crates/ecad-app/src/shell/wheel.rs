@@ -26,6 +26,9 @@ use serde_json::{Value, json};
 
 use crate::shell::{LeftTab, ListsView, Workspace};
 
+/// What the wheel of a wire in a cable has where one in none has **Add to cable**.
+const TAKE_OFF: &str = "wire.takeoffcable";
+
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -33,10 +36,24 @@ pub struct Open {
     pub target: Target,
     pub slots: [Option<&'static Action>; 8],
     pub specs: [Option<SlotSpec>; 8],
-    /// Each slot's list values (what a row of its short list passes).
-    pub values: [Vec<Value>; 8],
+    /// Each slot's list.
+    pub lists: [Listed; 8],
     /// How many times the project was read to open it (once; the update map).
     pub reads: u64,
+}
+
+/// The two built-in heads of a continuation arrow.
+const OPEN_HEAD: &str = "Open head";
+const SOLID_HEAD: &str = "Solid head";
+
+/// A slot's short list: its rows and what they pass.
+#[derive(Debug, Clone, Default)]
+pub struct Listed {
+    rows: Vec<Row>,
+    /// What each row passes.
+    pub values: Vec<Value>,
+    /// What each of a row's own rows passes ([`Row::more`]).
+    more: Vec<Vec<Value>>,
 }
 
 /// A refusal: what was refused, why, and where (for **Show it**).
@@ -118,25 +135,33 @@ impl crate::shell::app::App {
 
     /// Open the wheel at screen point `at` for `target` (`held`: a right press opened it).
     pub fn open_wheel(&mut self, at: egui::Pos2, target: Target, held: bool) {
-        let slots = actions::wheel_for(&target);
+        let mut slots = actions::wheel_for(&target);
+        // A wire in a cable has the way off it where one in none has **Add to cable**.
+        let in_cable = self.in_a_cable(&target);
+        let to_cable = |a: &&'static Action| a.command == "cableadd";
+        if in_cable.is_some()
+            && let Some(slot) = slots.iter_mut().find(|s| s.as_ref().is_some_and(to_cable))
+        {
+            *slot = actions::find(TAKE_OFF);
+        }
         let writable = self.writable();
         let cx = Context { target: Some(&target), writable };
         let mut specs: [Option<SlotSpec>; 8] = Default::default();
-        let mut values: [Vec<Value>; 8] = Default::default();
+        let mut lists: [Listed; 8] = Default::default();
         for (i, a) in slots.iter().enumerate() {
             let Some(a) = a else { continue };
             let mut spec = SlotSpec::new(crate::text::label(a.label), a.icon);
             if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
                 spec.greyed = Some(why);
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
-            } else if let Some(why) = self.in_a_cable(a, &target) {
-                spec.greyed = Some(why);
+            } else if a.id == TAKE_OFF {
+                spec.greyed = in_cable.clone().flatten();
             } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
-                let (rows, vals) = self.choices(c, &target);
+                let list = self.choices(c, &target);
                 spec.quick = matches!(a.params, Params::IdOrChoose(..));
-                spec.list = (!rows.is_empty()).then_some(rows);
-                if let Some(v) = values.get_mut(i) {
-                    *v = vals;
+                spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
+                if let Some(l) = lists.get_mut(i) {
+                    *l = list;
                 }
             }
             if let Some(s) = specs.get_mut(i) {
@@ -158,7 +183,7 @@ impl crate::shell::app::App {
             }
             None => at,
         };
-        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, values, reads: 1 });
+        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, reads: 1 });
     }
 
     /// The page row's wheel (the Pages tab's right-click).
@@ -174,19 +199,32 @@ impl crate::shell::app::App {
         self.open_wheel(at, t, false);
     }
 
-    /// Why **Add to cable** cannot take the wire of `target`: it is in a cable already.
-    fn in_a_cable(&mut self, a: &Action, target: &Target) -> Option<String> {
-        let w = target.conductor.filter(|_| a.command == "cableadd")?;
+    /// The wire of `target` is in a cable; and why it can't come off it, if it can't.
+    fn in_a_cable(&mut self, target: &Target) -> Option<Option<String>> {
+        let w = target.conductor?;
         let p = self.project.clone()?;
-        p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::slash::in_a_cable(p.ledger.document(), w)).ok().flatten()
+        let state = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            (!doc.cables_of(w).is_empty()).then(|| ecad_electrical::cables::commands::take_off::kept_by(doc, w))
+        });
+        state.ok().flatten()
     }
 
     /// The project's cables as rows (tag, type, spare cores), those planned at this page's location first; one with
-    /// no spare core is greyed.
-    fn cable_rows(&mut self, target: &Target) -> (Vec<Row>, Vec<Value>) {
+    /// no core to take is greyed.
+    /// Each opens its spare cores.
+    fn cable_rows(&mut self, target: &Target) -> Listed {
         let (Some(p), Some(page)) = (self.project.clone(), target.page.or(self.panel.active)) else { return Default::default() };
         let items =
             p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::commands::cables::picker(p.ledger.document(), page)).unwrap_or_default();
+        // Each core as `core 3  BN`; a core named by its colour once.
+        let core = |(label, colour): &(String, Option<String>)| {
+            let name = tr!("shell.wheel.core", core = label.clone());
+            match colour.as_ref().filter(|c| !c.eq_ignore_ascii_case(label)) {
+                Some(c) => format!("{name}  {c}"),
+                None => name,
+            }
+        };
         let row = |i: &ecad_electrical::cables::commands::cables::PickItem| {
             let cable = i.kind.as_ref().map_or_else(|| i.tag.clone(), |k| format!("{}  {k}", i.tag));
             let spare = match i.spare {
@@ -195,15 +233,24 @@ impl crate::shell::app::App {
             };
             Row {
                 label: tr!("shell.wheel.cable_and_spare", cable = cable, spare = spare),
-                greyed: (i.spare == Some(0)).then(|| tr!("shell.wheel.no_spare_core", tag = i.tag.clone())),
+                greyed: match i.spare {
+                    Some(0) => Some(tr!("shell.wheel.no_spare_core", tag = i.tag.clone())),
+                    Some(_) if i.cores.is_empty() => Some(tr!("shell.wheel.only_marked_spare", tag = i.tag.clone())),
+                    _ => None,
+                },
+                more: i.cores.iter().map(core).collect(),
             }
         };
-        (items.iter().map(row).collect(), items.iter().map(|i| Value::String(i.cable.hex())).collect())
+        Listed {
+            rows: items.iter().map(row).collect(),
+            values: items.iter().map(|i| json!({"cable": i.cable.hex()})).collect(),
+            more: items.iter().map(|i| i.cores.iter().map(|(c, _)| json!({"cable": i.cable.hex(), "cores": [c]})).collect()).collect(),
+        }
     }
 
     /// The list of a slot on `target`: its rows and the values they pass.
-    fn choices(&mut self, c: Choices, target: &Target) -> (Vec<Row>, Vec<Value>) {
-        let (names, vals): (Vec<String>, Vec<Value>) = match c {
+    fn choices(&mut self, c: Choices, target: &Target) -> Listed {
+        let (names, values): (Vec<String>, Vec<Value>) = match c {
             Choices::Cables => return self.cable_rows(target),
             Choices::Potentials => {
                 let mut names: Vec<String> = self
@@ -222,6 +269,18 @@ impl crate::shell::app::App {
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
                 (names, vals)
             }
+            Choices::ArrowHeads => {
+                let p = self.project.clone();
+                let own = p.and_then(|p| {
+                    p.read(&mut self.cad.session, |p, _| ecad_electrical::continuations::project_arrow_symbols(p.ledger.document())).ok()
+                });
+                let built_in = [
+                    (crate::text::label(OPEN_HEAD).to_string(), "continuation_open".to_string()),
+                    (crate::text::label(SOLID_HEAD).to_string(), "continuation_filled".to_string()),
+                ];
+                let all = built_in.into_iter().chain(own.unwrap_or_default()).take(ecad_widgets::wheel::MAX_LIST);
+                all.map(|(name, key)| (name, Value::String(key))).unzip()
+            }
             Choices::CableViews => {
                 let views = [ViewParam::Traditional, ViewParam::Fan, ViewParam::Text];
                 let names = views.iter().map(|v| view_label(*v)).collect();
@@ -229,7 +288,7 @@ impl crate::shell::app::App {
                 (names, vals)
             }
         };
-        (names.into_iter().map(Row::from).collect(), vals)
+        Listed { rows: names.into_iter().map(Row::from).collect(), values, more: Vec::new() }
     }
 
     /// Esc closes an open wheel before any panel, the shell's keys or the command line reads
@@ -243,7 +302,7 @@ impl crate::shell::app::App {
     fn show_wheel(&mut self, ctx: &egui::Context) {
         let Some(open) = self.shell.tools.wheel.as_mut() else { return };
         let ev = ecad_widgets::wheel::show(ctx, &mut open.widget, &open.target.name, &open.specs);
-        let (slots, target, values) = (open.slots, open.target.clone(), open.values.clone());
+        let (slots, target, lists) = (open.slots, open.target.clone(), open.lists.clone());
         let run = |t: &mut crate::shell::app::App, a: Option<&'static Action>, choice: Option<Value>| {
             t.shell.tools.wheel = None;
             if let Some(a) = a
@@ -257,7 +316,11 @@ impl crate::shell::app::App {
             Event::Cancel => self.shell.tools.wheel = None,
             Event::Run(i) => run(self, slots.get(i).copied().flatten(), None),
             Event::Choose(i, j) => {
-                let v = values.get(i).and_then(|v| v.get(j)).cloned();
+                let v = lists.get(i).and_then(|l| l.values.get(j)).cloned();
+                run(self, slots.get(i).copied().flatten(), v);
+            }
+            Event::ChooseMore(i, j, k) => {
+                let v = lists.get(i).and_then(|l| l.more.get(j)?.get(k)).cloned();
                 run(self, slots.get(i).copied().flatten(), v);
             }
             Event::Next(i) => {
@@ -374,8 +437,8 @@ impl crate::shell::app::App {
             Params::IdOrChoose(of, _) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let mut params = id_params(of, t).ok_or_else(need).map_err(AppError::refused)?;
-                if let (Some(v), Some(o)) = (choice, params.as_object_mut()) {
-                    o.insert("cable".into(), v);
+                if let (Some(Value::Object(v)), Some(o)) = (choice, params.as_object_mut()) {
+                    o.extend(v);
                 }
                 (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::from)
             }
@@ -399,7 +462,12 @@ impl crate::shell::app::App {
                     .map_err(AppError::refused)?;
                 let p = self.project.clone().ok_or_else(need).map_err(AppError::refused)?;
                 let text = p
-                    .read(&mut self.cad.session, |p, _| p.active_page().and_then(|pg| p.pages.get(&pg)).and_then(|v| v.map.tag_text_of(h)))
+                    .read(&mut self.cad.session, |p, _| {
+                        let map = &p.active_page().and_then(|pg| p.pages.get(&pg))?.map;
+                        // A reference's target names its symbol, not its text.
+                        let reference = t.representation.filter(|_| t.kind == ObjectKind::Reference);
+                        reference.map(|r| (r, ecad_electrical::devices::texts::TextOf::Reference)).or_else(|| map.tag_text_of(h))
+                    })
                     .ok()
                     .flatten()
                     .ok_or_else(need)
@@ -411,6 +479,12 @@ impl crate::shell::app::App {
                 self.call::<ecad_electrical::styles::commands::text_places::Textplace>(params)
                     .map(|_| ())
                     .map_err(|e| AppError::refused(e.to_string()))
+            }
+            Params::Choose(Choices::ArrowHeads) => {
+                let arrow = target.and_then(|t| t.arrow).ok_or_else(need).map_err(AppError::refused)?;
+                let head = choice.ok_or_else(need).map_err(AppError::refused)?;
+                let params = json!({"aids": [arrow.hex()], "key": ecad_electrical::continuations::SYMBOL_KEY, "value": head});
+                self.cad.run(a.command, params).map(|_| ()).map_err(AppError::from)
             }
             Params::Choose(Choices::CableViews | Choices::Cables) | Params::CableView(_) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
@@ -511,6 +585,13 @@ impl crate::shell::app::App {
                     .flatten()
                 });
                 self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
+            }
+            App::SwapTerminal => {
+                let found = target
+                    .zip(self.project.clone())
+                    .and_then(|(t, p)| p.read(&mut self.cad.session, |p, _| terminal_clicked(p.ledger.document(), t)).ok().flatten());
+                let (strip, point) = found.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
+                self.swap_terminal(strip, point)?;
             }
             App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
@@ -681,6 +762,7 @@ fn id_params(of: IdOf, t: &Target) -> Option<Value> {
         IdOf::Representation => json!({"representation": t.representation?.hex()}),
         IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
+        IdOf::HideJumperBar => json!({"jumper_bar": {"strip": t.component?.hex(), "n": t.jumper_bar?}, "shown": false}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {
             (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
             (_, Some(w), _) => json!({"wire": w.hex()}),
@@ -722,4 +804,16 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
         None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
     }
+}
+
+/// The strip and connection point of the terminal clicked: the point itself, any point its symbol shows, or the one the
+/// clicked end of a wire is on.
+fn terminal_clicked(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::DeviceId, ecad_model::ConnectionPointId)> {
+    let on_symbol = || doc.representations().get(&t.representation?)?.connection_points.keys().next().copied();
+    let on_end = || match doc.routes().get(&t.route?)?.ends[usize::from(t.end? == ecad_model::End::B)] {
+        ecad_model::RouteEnd::Point(p) => Some(p),
+        _ => None,
+    };
+    let point = t.connection_point.or_else(on_symbol).or_else(on_end)?;
+    Some((ecad_electrical::terminal_strips::strip_of_connection_point(doc, point)?, point))
 }

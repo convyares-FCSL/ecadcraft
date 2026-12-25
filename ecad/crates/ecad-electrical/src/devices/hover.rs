@@ -36,7 +36,10 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
         None => format!("Device (no tag)   {}", description(doc, c)),
     };
     let name = |f| crate::required_fields::heading(doc, f, f.label());
-    let mut lines = vec![head, format!("{}: {}   {}: {}", name(FieldId::PartMaker), get("maker"), name(FieldId::PartNumber), get("part_number"))];
+    let mut lines = vec![
+        head,
+        format!("{}: {}   {}: {}", name(FieldId::PartMaker), get("manufacturer"), name(FieldId::ManufacturerPartNo), get("manufacturer_part_no")),
+    ];
     // A connector half says where its mate is.
     if let Some(side) = doc.representations().get(&here).and_then(|r| crate::connectors::rep_side(doc, r)) {
         let sides: &[crate::symbols::Side] = match side {
@@ -106,7 +109,7 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
             .map(|(t, _)| {
                 let label = label_of(doc, *t);
                 match doc.ends_at(*t).first() {
-                    Some((w, _)) => format!("{label} -> {}", crate::cables::slash::wire_name(doc, *w)),
+                    Some((w, _)) => format!("{label} -> {}", crate::wires::words::wire_from(doc, *w, *t)),
                     None => {
                         open = true;
                         format!("{label} (not connected)")
@@ -150,9 +153,7 @@ pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
 /// A connection point's lens: its name, its component, its ID and the wire ends on it.
 pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<HoverLine> {
     let term = doc.connection_points().get(&t);
-    let of = term
-        .map(|x| x.device().and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| x.owner.subject_hex()))
-        .unwrap_or_default();
+    let of = term.and_then(|x| x.device()).map_or_else(|| "(no tag)".to_string(), |c| crate::devices::tags::tag_words(doc, c));
     let mut lines: Vec<HoverLine> = vec![
         // A connector pin by its half (`-X10.S:3`).
         format!(
@@ -170,10 +171,7 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Hover
         lines.push("Wires: none".into());
     } else {
         lines.push("Wires:".into());
-        lines.extend(
-            ends.into_iter()
-                .map(|(w, end)| format!("  wire {}\u{2026} end {end:?}", crate::terminal_strips::terminal_blocks::short(&w.hex())).into()),
-        );
+        lines.extend(ends.into_iter().map(|(w, _)| format!("  {}", crate::wires::words::wire_from(doc, w, t)).into()));
     }
     lines
 }

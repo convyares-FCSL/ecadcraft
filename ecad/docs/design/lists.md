@@ -1,8 +1,9 @@
-# Importing a device list or an I/O list
+# Importing a list
 
-An instrument list, a motor list or an I/O list often exists as a spreadsheet before the drawing does. This says what each
-row, column and cell of one becomes. How to do it is in [Devices](../user/devices.md#import-a-device-list) and
-[PLC](../user/plc.md#import-an-io-list).
+An instrument list, a motor list, an I/O list, a cable list or a wire list often exists as a spreadsheet before the drawing does. This says what each
+row, column and cell of one becomes. How to do it is in [Devices](../user/devices.md#import-a-device-list),
+[PLC](../user/plc.md#import-an-io-list), [Cables](../user/cables.md#import-a-cable-list) and
+[Wires](../user/wires.md#import-a-wire-list).
 
 ## What a row is
 
@@ -10,6 +11,8 @@ row, column and cell of one becomes. How to do it is in [Devices](../user/device
 | --- | --- | --- |
 | **Device list** | One device | Its Tag |
 | **I/O list** | One PLC channel, and the device in its Tag column when it names one | Its Node, Slot and Channel; or its Address, when the row names no slot |
+| **Cable list** | One cable | Its Tag |
+| **Wire list** | One drawn wire | Its From and To; or its Wire number, when the row has not both |
 
 - **A row changes only what it says.** A blank cell changes nothing, and nothing is deleted because a row is missing.
 - **A row is new, changes something, is the same, or is not read.** A row that is not read says why.
@@ -36,6 +39,9 @@ row, column and cell of one becomes. How to do it is in [Devices](../user/device
 
 ## What is made
 
+- **A new cable is an undrawn cable,** and is drawn from the Cables list. Its Type is the cable type of that name, else a new
+  one, as when it is typed.
+- **A wire is never made.** It joins two connection points, and a list does not say where they are drawn.
 - **A new device is an undrawn device.** It waits under **Not on a page yet** and is placed from there as any other is.
 - **Its symbol is set only when its Symbol column names one of ours exactly**, by its name in any language or its key.
   Otherwise it is left blank and chosen when the device is placed. A device that has a symbol keeps it.
@@ -53,8 +59,8 @@ row, column and cell of one becomes. How to do it is in [Devices](../user/device
 
 ## What has no place
 
-A column with no field in ECAD goes nowhere, and is named. A device's own fields would be the place for it: a column is
-matched to one variant of `ListField`, so an own field is one more variant.
+A column with no field in ECAD goes nowhere, and is named. A device's [user field](object-model.md#user-fields) would
+be the place for it: a column is matched to one variant of `ListField`, so a user field is one more variant.
 
 ## Limits
 

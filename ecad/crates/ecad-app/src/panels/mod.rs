@@ -18,7 +18,7 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, Ta
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, pos2, vec2};
 
-use crate::reports::report::DASH;
+use crate::reports::report::{DASH, Names, user_columns, user_field};
 use crate::shell::app::App;
 use crate::workspace::panels::Stack;
 
@@ -69,6 +69,7 @@ pub(crate) struct Row {
     pub(crate) heat: Option<(f64, bool)>,
     pub(crate) page: Option<(PageId, String)>,
     pub(crate) from_3d: Option<(PageId, String)>,
+    user: ecad_model::UserValues,
 }
 
 #[derive(Debug, Default)]
@@ -76,6 +77,29 @@ pub(crate) struct Enclosures {
     cols: Vec<Column>,
     pub(crate) rows: Vec<Row>,
     keys: Vec<usize>,
+}
+
+/// The columns of the enclosures, with the user fields that have a name before the last, which takes the room left.
+fn columns(names: &Names) -> Vec<Column> {
+    let read = |id: ColumnId, title: &'static str, w: f32| Column::read(id.0, title, Width::Initial(w));
+    let mut cols = vec![
+        read(LOCATION, ecad_text_macros::en!("cables.editor.location"), 110.0),
+        read(NAME, ecad_text_macros::en!("cables.editor.description"), 200.0),
+        read(SIZE, ecad_text_macros::en!("inspector.panel_page.enclosure"), 170.0),
+        read(PLACED, ecad_text_macros::en!("power.list.placed"), 80.0),
+        read(TO_PLACE, ecad_text_macros::en!("devices.list.to_place"), 90.0),
+        read(RAILS, ecad_text_macros::en!("panels.rails"), 70.0),
+        read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
+        read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
+        read(TRUNKING_FILL, ecad_text_macros::en!("panels.fullest_run"), 150.0),
+        read(HEAT, ecad_text_macros::en!("power.list.heat"), 150.0),
+        read(PAGE, ecad_text_macros::en!("devices.structure.layout_page"), 110.0),
+        Column::read(FROM_3D.0, ecad_text_macros::en!("inspector.underlay_page.drawing_from_3d"), Width::Remainder),
+    ];
+    let last = cols.pop();
+    cols.extend(user_columns(ecad_model::objects::fields::Object::PanelPart, names, false));
+    cols.extend(last);
+    cols
 }
 
 fn dash() -> Cell {
@@ -115,6 +139,7 @@ impl TableSource for Enclosures {
                 heat => meter(heat.map(|(value, _)| value)),
             },
             PAGE => r.page.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
+            _ if let Some(n) = user_field(col) => Cell::Text(ecad_electrical::user_fields::text(&r.user, n)),
             FROM_3D => r.from_3d.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
             _ => Cell::Empty,
         }
@@ -221,23 +246,7 @@ impl Default for PanelsView {
         contents_table.empty = ecad_text_macros::tr!("panels.nothing_in_this_enclosure_yet");
         let read = |id: ColumnId, title: &'static str, w: f32| Column::read(id.0, title, Width::Initial(w));
         Self {
-            enclosures: Enclosures {
-                cols: vec![
-                    read(LOCATION, ecad_text_macros::en!("cables.editor.location"), 110.0),
-                    read(NAME, ecad_text_macros::en!("cables.editor.description"), 200.0),
-                    read(SIZE, ecad_text_macros::en!("inspector.panel_page.enclosure"), 170.0),
-                    read(PLACED, ecad_text_macros::en!("power.list.placed"), 80.0),
-                    read(TO_PLACE, ecad_text_macros::en!("devices.list.to_place"), 90.0),
-                    read(RAILS, ecad_text_macros::en!("panels.rails"), 70.0),
-                    read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
-                    read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
-                    read(TRUNKING_FILL, ecad_text_macros::en!("panels.fullest_run"), 150.0),
-                    read(HEAT, ecad_text_macros::en!("power.list.heat"), 150.0),
-                    read(PAGE, ecad_text_macros::en!("devices.structure.layout_page"), 110.0),
-                    Column::read(FROM_3D.0, ecad_text_macros::en!("inspector.underlay_page.drawing_from_3d"), Width::Remainder),
-                ],
-                ..Enclosures::default()
-            },
+            enclosures: Enclosures { cols: columns(&Names::new()), ..Enclosures::default() },
             table,
             contents: Contents {
                 cols: vec![
@@ -300,6 +309,7 @@ impl PanelsView {
                 let Some(e) = id.and_then(|id| panel::enclosure_at(doc, id)) else { return row };
                 let Some(enc) = doc.enclosures().get(&e) else { return row };
                 row.enclosure = Some(e);
+                row.user = enc.user.clone();
                 row.size = format!("{} \u{d7} {} \u{d7} {}", num(enc.size.width.0), num(enc.size.height.0), num(enc.size.depth.0));
                 row.placed = panel::placed(doc, e).len();
                 row.to_place = panel::to_place(doc, e).len();
@@ -327,6 +337,7 @@ impl PanelsView {
             })
             .collect();
         rows.sort_by(|a, b| ecad_widgets::table::natural_cmp(&a.code, &b.code));
+        self.enclosures.cols = columns(&ecad_electrical::required_fields::renamed(doc));
         self.enclosures.keys = (0..rows.len()).collect();
         self.enclosures.rows = rows;
     }

@@ -36,11 +36,12 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
         component: c,
         tag: crate::devices::tags::tag_shown_of(doc, c).unwrap_or_default(),
         description: clean(comp.description.as_ref().map(|t| t.as_str())),
-        maker: clean(comp.manufacturer()),
-        part_number: clean(comp.part_number()),
-        article_number: clean(comp.article_number()),
+        manufacturer: clean(comp.manufacturer()),
+        manufacturer_part_no: clean(comp.manufacturer_part_no()),
+        supplier_part_no: clean(comp.supplier_part_no()),
         location,
         function: locations::resolve_function(doc, c),
+        user: comp.user.clone(),
         goto,
     };
     // A connector has one BOM row per half, kept apart; a part of its own (both halves under one number) and
@@ -54,10 +55,12 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
     let mut whole_and_halves = false;
     let mut halves = None;
     if connector {
-        let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
-            connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
-        // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing.
-        unbought = (!none.is_empty() || rows.is_empty()) && !bought;
+        let drawn = crate::connectors::bom_halves(doc, c, cache);
+        // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing. A half
+        // left out buys nothing on purpose.
+        let nothing = |h: &crate::connectors::HalfRow| !h.part.is_bought() && h.part.on_bom != Some(OnBom::LeftOut);
+        unbought = (drawn.is_empty() || drawn.iter().any(nothing)) && !bought;
+        let rows = connector_rows(drawn, c, named, on);
         whole_and_halves = bought && !rows.is_empty();
         halves = Some(rows);
     }
@@ -83,11 +86,11 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
         description: said.clone().or_else(|| symbol.as_ref().map(Sentence::english)),
         worked: symbol.clone(),
         described: part.description.is_some(),
-        maker: row.maker.clone(),
-        part_number: row.part_number.clone(),
-        article_number: row.article_number.clone(),
+        manufacturer: row.manufacturer.clone(),
+        manufacturer_part_no: row.manufacturer_part_no.clone(),
+        supplier_part_no: row.supplier_part_no.clone(),
         supplier: clean(comp.supplier()),
-        packs: part.packs.clone(),
+        pack_size: part.pack_size.clone(),
         ratings: comp.device_type.rating_parts(),
         qty: Qty(part.count().0),
         metres: part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres,
@@ -138,11 +141,11 @@ fn lines(doc: &Document, c: DeviceId, comp: &ecad_model::Device, row: &DeviceRow
             description: l.description.clone(),
             worked: None,
             described: l.description.is_some(),
-            maker: l.maker.clone(),
-            part_number: l.part_number.clone(),
-            article_number: l.article_number.clone(),
+            manufacturer: l.manufacturer.clone(),
+            manufacturer_part_no: l.manufacturer_part_no.clone(),
+            supplier_part_no: l.supplier_part_no.clone(),
             supplier: l.supplier.clone(),
-            packs: l.packs.clone(),
+            pack_size: l.pack_size.clone(),
             ratings: Vec::new(),
             qty: l.qty,
             metres: l.metres,
@@ -179,16 +182,16 @@ pub(crate) fn loose(doc: &Document, id: LoosePartId) -> Vec<Entry> {
             owner: Owner::Loose(id),
             line: 0,
             tag: String::new(),
-            spans: Vec::new(),
+            spans: p.tag.iter().map(ToString::to_string).collect(),
             location: location.clone(),
             described: line.description.is_some(),
             description: clean(line.description),
             worked: None,
-            maker: clean(line.manufacturer),
-            part_number: clean(line.part_number),
-            article_number: clean(line.article_number),
+            manufacturer: clean(line.manufacturer),
+            manufacturer_part_no: clean(line.manufacturer_part_no),
+            supplier_part_no: clean(line.supplier_part_no),
             supplier: clean(line.supplier),
-            packs: line.packs,
+            pack_size: line.pack_size,
             ratings: Vec::new(),
             qty: Qty(line.qty.0),
             metres: line.unit == ItemUnit::Metres,
@@ -282,7 +285,8 @@ pub(crate) fn runs_by_enclosure(doc: &Document) -> BTreeMap<ecad_model::Enclosur
 /// What the gland at each end of cable `k` buys.
 pub(crate) struct GlandRead {
     pub(crate) side: crate::cables::Side,
-    /// Its size, when its type has no part (values typed for this one gland, Custom, are left blank as the person likes).
+    /// Its size, when its type has no part and is not left out of the BOM (values typed for this one gland, Custom, are
+    /// left blank as the person likes).
     pub(crate) unbought: Option<String>,
     part: Option<(ecad_model::StyleRef, ecad_model::objects::parts::PartLine)>,
 }
@@ -296,7 +300,8 @@ pub(crate) fn glands(doc: &Document, k: CableId) -> impl Iterator<Item = GlandRe
             return Some(GlandRead { side, unbought: None, part: Some((id, part)) });
         }
         let custom = ecad_model::registry::styles::is_custom(doc, &crate::styles::gland::CATALOGUE, &id);
-        (!custom).then(|| GlandRead { side, unbought: Some(glands::size(doc, &id)), part: None })
+        let asked = !custom && part.on_bom != Some(OnBom::LeftOut);
+        asked.then(|| GlandRead { side, unbought: Some(glands::size(doc, &id)), part: None })
     })
 }
 
@@ -333,28 +338,30 @@ pub(crate) fn cable_go(doc: &Document, k: CableId) -> Option<(PageId, Pt)> {
     })
 }
 
-/// The type of cable `k` as the reports name it.
+/// The type of cable `k` as the reports name it: its cable type's name, else its own cores when they say the size too
+/// (`7G1.5`).
 pub(crate) fn cable_kind(doc: &Document, k: CableId, cab: &ecad_model::Cable) -> Option<String> {
     crate::styles::cable::of(doc, k)
         .map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id))
-        .or_else(|| clean(cab.get("type")))
+        .or_else(|| cab.offer.as_ref().filter(|o| o.size().is_some()).map(ToString::to_string))
 }
 
 /// Cable `k`'s cores: those on wires, in member order, then the stored cores with no wire (spare or on a loose line),
 /// and their count against its type.
 pub(crate) fn cable_cores(doc: &Document, k: CableId, cab: &ecad_model::Cable) -> (Vec<ecad_model::Core>, crate::cables::cores::CoreCount) {
-    let heads: Vec<ecad_model::Core> = cab.cores.iter().filter_map(|m| Some(ecad_model::Core::on_wire(m.wire()?, m.label.clone()))).collect();
+    let head = |m: &ecad_model::Core| Some(ecad_model::Core { purpose: m.purpose, ..ecad_model::Core::on_wire(m.wire()?, m.label.clone()) });
+    let heads: Vec<ecad_model::Core> = cab.cores.iter().filter_map(head).collect();
     let all: Vec<ecad_model::Core> = heads.iter().chain(cab.cores.iter().filter(|m| m.wire().is_none())).cloned().collect();
     let count = crate::cables::cores::count_cores(crate::styles::cable::offer(doc, k), &all);
     (heads, count)
 }
 
-/// The entry of something a panel layout draws, or of a gland; `None` for one left out of the BOM.
-fn panel_entry(
+/// The entry of something a panel layout draws, of a gland or of a wire type's ferrules; `None` for one left out of the BOM.
+pub(super) fn panel_entry(
     owner: Owner, location: Option<String>, words: Sentence, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Option<Entry> {
-    // What a layout draws and somebody cuts; an enclosure and a gland are neither.
-    let place = if matches!(owner, Owner::PanelItem(_)) { OnBom::Consumables } else { OnBom::Listed };
+    // What somebody cuts or uses up; an enclosure and a gland are neither.
+    let place = if matches!(owner, Owner::PanelItem(_) | Owner::Ferrules(_)) { OnBom::Consumables } else { OnBom::Listed };
     let section = section_of(part.on_bom.unwrap_or(place))?;
     let own = clean(part.description.as_ref().map(|t| t.as_str()));
     Some(Entry {
@@ -368,11 +375,11 @@ fn panel_entry(
         description: own.clone().or_else(|| Some(words.english())),
         worked: own.is_none().then_some(words),
         described: part.description.is_some(),
-        maker: clean(part.maker()),
-        part_number: clean(part.part_number()),
-        article_number: clean(part.order_code()),
+        manufacturer: clean(part.manufacturer()),
+        manufacturer_part_no: clean(part.manufacturer_part_no()),
+        supplier_part_no: clean(part.supplier_part_no()),
         supplier: clean(part.supplier()),
-        packs: part.packs.clone(),
+        pack_size: part.pack_size.clone(),
         ratings: Vec::new(),
         qty,
         metres,

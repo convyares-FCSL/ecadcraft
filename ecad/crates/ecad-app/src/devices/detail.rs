@@ -26,7 +26,7 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
     if prop(3).is_empty() {
         checks.push((tr!("devices.detail.no_part_yet_it_has_no").to_string(), Tone::Warning));
     }
-    let maker = prop(2);
+    let manufacturer = prop(2);
     let part = prop(3);
     // Its symbols: each with its page's type and its part as pills, its place and a go-to.
     let drawn = symbol_section(
@@ -47,7 +47,7 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
             parts_section(Parts {
                 owner: PartsOwner::Device(c),
                 lines: part_lines(
-                    (&maker, &part, &e.description),
+                    (&manufacturer, &part, &e.description),
                     if t.panel.devices.store.part_lines.0 == Some(c) { &t.panel.devices.store.part_lines.1 } else { &[] },
                 ),
             }),

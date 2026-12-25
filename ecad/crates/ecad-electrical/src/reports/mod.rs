@@ -27,11 +27,13 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSizes, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
+use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
+use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
 
+use crate::cables::cores::CoreState;
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
 use crate::error::CmdError;
 use crate::locations::{self, BoxCache, Located};
@@ -44,6 +46,7 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+mod main_part;
 pub mod repeats;
 pub mod supply;
 pub mod wire_types;
@@ -100,14 +103,15 @@ pub struct DeviceRow {
     pub component: DeviceId,
     pub tag: String,
     pub description: Option<String>,
-    pub maker: Option<String>,
-    pub part_number: Option<String>,
-    /// Its main part's article number.
-    pub article_number: Option<String>,
+    pub manufacturer: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    /// Its main part's supplier part number.
+    pub supplier_part_no: Option<String>,
     /// Its stored location (never derived from boxes or pages).
     pub location: Located,
     /// Its stored function.
     pub function: Located,
+    pub user: UserValues,
     /// Where go-to lands ([`crate::symbols::reps::goto`]: its head, else its first symbol in drawing
     /// order): the symbol, its page and its anchor. Display only: it is in no scope.
     pub goto: Option<(RepresentationId, PageId, Option<Pt>)>,
@@ -134,6 +138,8 @@ pub enum Owner {
     PanelItem(PanelItemId),
     /// The gland at one end of a cable, by its gland type's part, one piece.
     Gland(CableId, crate::cables::Side),
+    /// The ferrules on the wires of one wire type, by the first of those wires.
+    Ferrules(WireId),
 }
 
 impl Owner {
@@ -141,7 +147,7 @@ impl Owner {
     pub fn device(self) -> Option<DeviceId> {
         match self {
             Owner::Device(c) => Some(c),
-            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
         }
     }
 
@@ -149,7 +155,7 @@ impl Owner {
     pub fn loose(self) -> Option<LoosePartId> {
         match self {
             Owner::Loose(l) => Some(l),
-            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
         }
     }
 }
@@ -177,13 +183,14 @@ impl PartKey {
         PartKey(self.0.clone(), self.1.clone(), self.2.clone(), Some(own), self.4, self.5)
     }
 
-    /// The key of what `maker` sells as `part_number`, in `section`; `None` with no part number.
-    fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts, section: Section) -> Option<PartKey> {
-        let number = part_number.as_deref()?.trim().to_lowercase();
-        Some(match maker.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
-            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts, section),
-            None => PartKey(String::new(), number, lower(description), None, counts, section),
-        })
+    /// The key of what `manufacturer` sells as `manufacturer_part_no`, in `section`; `None` with no part number.
+    fn of(
+        manufacturer: &Option<String>, manufacturer_part_no: &Option<String>, description: &Option<String>, counts: Counts, section: Section,
+    ) -> Option<PartKey> {
+        let number = same_text(Some(manufacturer_part_no.as_deref()?));
+        let manufacturer = same_text(manufacturer.as_deref());
+        let described = if manufacturer.is_empty() { lower(description) } else { String::new() };
+        Some(PartKey(manufacturer, number, described, None, counts, section))
     }
 }
 
@@ -206,8 +213,13 @@ fn section_of(on: OnBom) -> Option<Section> {
     }
 }
 
+/// How a manufacturer, a part number or a description is compared, everywhere a part is: `P-1` and `p-1` are one.
+pub(crate) fn same_text(v: Option<&str>) -> String {
+    v.unwrap_or("").trim().to_lowercase()
+}
+
 fn lower(v: &Option<String>) -> String {
-    v.as_deref().unwrap_or("").to_lowercase()
+    same_text(v.as_deref())
 }
 
 /// One BOM entry, a line of a part set or an item.
@@ -221,7 +233,7 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item, and for a device that has none).
     pub tag: String,
-    /// An item's tags: the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
+    /// An item's tags: a loose item's own, the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
@@ -229,12 +241,12 @@ pub struct Entry {
     pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not its device's or its symbol's.
     pub described: bool,
-    pub maker: Option<String>,
-    pub part_number: Option<String>,
-    pub article_number: Option<String>,
+    pub manufacturer: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
     /// The sizes it is sold in.
-    pub packs: PackSizes,
+    pub pack_size: PackSizes,
     /// A device's main part: its set rating fields as shown, by field word.
     pub ratings: Vec<(&'static str, String)>,
     /// Per device, or per sub-item when `for` names some.
@@ -281,16 +293,16 @@ impl Entry {
         !matches!(self.owner, Owner::Device(_))
     }
     /// Its grouping key. Drawn runs and enclosures with no part number group by their manufacturer and description
-    /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
+    /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one manufacturer and size, and ferrules; any other entry
     /// with none is alone.
     pub(crate) fn part_key(&self) -> PartKey {
         let counts = Counts::of(self.metres, self.stock);
-        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.section).unwrap_or_else(|| {
+        PartKey::of(&self.manufacturer, &self.manufacturer_part_no, &self.description, counts, self.section).unwrap_or_else(|| {
             let own = match self.owner {
-                Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+                Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
                 Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
             };
-            PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts, self.section)
+            PartKey(lower(&self.manufacturer), String::new(), lower(&self.description), own, counts, self.section)
         })
     }
     fn loc_key(&self) -> LocKey {
@@ -302,7 +314,7 @@ impl Entry {
     }
     pub(crate) fn sort(&self) -> EntrySort {
         if self.is_item() {
-            (true, (lower(&self.description), 0, lower(&self.part_number)), self.owner, self.line)
+            (true, (lower(&self.description), 0, lower(&self.manufacturer_part_no)), self.owner, self.line)
         } else {
             (false, tag_key(&self.tag), self.owner, self.line)
         }
@@ -412,6 +424,8 @@ pub struct WireRow {
     pub part: Option<supply::WirePart>,
     /// Its run length as typed.
     pub length: Option<Qty>,
+    /// The ferrule its wire type names, by its part number, else what else is known of it; none for a cable's core.
+    pub ferrule: Option<String>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
     pub busbar: Option<DeviceId>,
@@ -434,11 +448,11 @@ pub struct CableRow {
     pub to_location: Option<String>,
     /// Why From/To is `?`, if it is.
     pub location_reason: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
     /// Its own description, else its part line's (its own or its cable type's).
     pub description: Option<String>,
-    /// Its part number (the cable's own `part_number`).
-    pub part_number: Option<String>,
+    /// Its part number (the cable's own `manufacturer_part_no`).
+    pub manufacturer_part_no: Option<String>,
     /// Its part line's words, its own or its cable type's.
     pub type_description: Option<String>,
     /// How the BOM counts it.
@@ -468,12 +482,39 @@ pub struct CableRow {
     pub glands: [Option<String>; 2],
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
+    pub user: UserValues,
 }
 
 impl CableRow {
-    /// The Cores cell: the offered count, else the member count.
+    /// The Cores cell: the offered count, else the member count (a drain is no core of the count).
     pub fn core_total(&self) -> usize {
-        self.count.offer.as_ref().map_or(self.cores, Vec::len)
+        self.count.offer.as_ref().map_or(self.cores.saturating_sub(self.drains().count()), Vec::len)
+    }
+
+    /// The members that are its drain.
+    fn drains(&self) -> impl Iterator<Item = usize> {
+        self.count.drains.iter().copied().filter(|i| *i < self.members.len())
+    }
+
+    /// Its cores as every list of them has them: the offer's, in order, the drain, then those over the offer; every member
+    /// where the offer is unknown. Each with the member on it (none: spare), its label and what it is.
+    pub fn core_list(&self) -> Vec<(Option<usize>, Option<String>, CoreState)> {
+        let stored = |i: usize| self.member_cores.get(i).cloned().flatten();
+        let Some(offer) = &self.count.offer else {
+            let state = |i| if self.count.drains.contains(&i) { CoreState::Drain } else { CoreState::Used };
+            return (0..self.members.len()).map(|i| (Some(i), stored(i), state(i))).collect();
+        };
+        let at: BTreeMap<&str, usize> = self.count.matched.iter().enumerate().filter_map(|(i, m)| Some((m.as_deref()?, i))).collect();
+        let drains: BTreeSet<String> = self.drains().filter_map(stored).map(|l| l.trim().to_ascii_uppercase()).collect();
+        let offered = offer.iter().filter_map(|label| match at.get(label.as_str()) {
+            Some(i) => Some((Some(*i), Some(label.clone()), CoreState::Used)),
+            // One of the offer's own ticked as the drain is listed once.
+            None if drains.contains(&label.to_ascii_uppercase()) => None,
+            None => Some((None, Some(label.clone()), CoreState::Spare)),
+        });
+        let drain = self.drains().map(|i| (Some(i), stored(i), CoreState::Drain));
+        let over = self.count.over.iter().map(|i| (Some(*i), stored(*i), CoreState::Over));
+        offered.chain(drain).chain(over).collect()
     }
 }
 
@@ -503,6 +544,40 @@ impl Agreed {
         match self {
             Agreed::All(v) => v,
             Agreed::Differ(_) => "?",
+        }
+    }
+
+    /// The value `values` share, each with whose it is; which have which when they differ, `label` naming the field.
+    pub(crate) fn of<'v>(values: impl Iterator<Item = (Option<&'v str>, String)>, label: &str) -> Option<Agreed> {
+        /// Most names said for one value.
+        const NAMED: usize = 4;
+        let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
+        for (v, who) in values {
+            match groups.iter_mut().find(|(x, _)| *x == v) {
+                Some((_, w)) => {
+                    if !w.contains(&who) {
+                        w.push(who);
+                    }
+                }
+                None => groups.push((v, vec![who])),
+            }
+        }
+        match groups.as_slice() {
+            [] | [(None, _)] => None,
+            [(Some(v), _)] => Some(Agreed::All((*v).to_string())),
+            _ => {
+                let parts: Vec<String> = groups
+                    .iter()
+                    .map(|(v, who)| {
+                        let mut names: Vec<&str> = who.iter().take(NAMED).map(String::as_str).collect();
+                        if who.len() > NAMED {
+                            names.push("…");
+                        }
+                        format!("{} ({})", v.unwrap_or("none"), names.join(", "))
+                    })
+                    .collect();
+                Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
+            }
         }
     }
 
@@ -543,17 +618,17 @@ pub struct BomRow {
     pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not a device's or a default.
     pub described: bool,
-    pub maker: Option<String>,
-    pub part_number: Option<String>,
+    pub manufacturer: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     /// How each line of a row of several writes the part; empty for a row of one line.
     pub words: Vec<Words>,
-    /// The article number: the one all its entries share, or which entries differ; `None` when
+    /// The supplier part number: the one all its entries share, or which entries differ; `None` when
     /// no entry has one.
     pub article: Option<Agreed>,
     /// The supplier: the one all its entries share, or which entries differ; `None` when no entry has one.
     pub supplier: Option<Agreed>,
     /// Every size its entries say the part is sold in.
-    pub packs: PackSizes,
+    pub pack_size: PackSizes,
     /// A wire's or a cable's row: which.
     pub supply: Option<supply::Supply>,
     /// Which row of the BOM it is, for its Order qty; `None` for a line under its device, and for a row with no number
@@ -566,6 +641,8 @@ pub struct BomRow {
     /// The entries counted, `(component, line)`; empty for strip terminal and
     /// accessory rows.
     pub entries: Vec<(Owner, u8)>,
+    /// The cables a row of the cables bought counts.
+    pub cables: Vec<CableId>,
     /// What the part is on the devices it is for, each once: the main part here, a spare there.
     pub roles: BTreeSet<Role>,
     /// The row lists items only.
@@ -573,9 +650,9 @@ pub struct BomRow {
     /// Nested layout: the part line this row lists under its device, and its kit.
     pub line: Option<u8>,
     pub kit: Option<String>,
-    /// The accessory a strip's row counts (`end_stop`, `jumper`…); `None` for devices
+    /// The accessory a strip's row counts (`end_stop`, `jumper_bar`…); `None` for devices
     /// and terminals.
-    pub accessory: Option<&'static str>,
+    pub accessory: Option<StripPart>,
     /// Its Item numbers on the BOM page, once numbered ([`kept::ReportModels::bom_table_numbered`]).
     pub items: Vec<usize>,
 }
@@ -583,8 +660,8 @@ pub struct BomRow {
 /// How one line of a BOM row writes the part it buys.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Words {
-    maker: Option<String>,
-    part_number: Option<String>,
+    manufacturer: Option<String>,
+    manufacturer_part_no: Option<String>,
     description: Option<String>,
     worked: Option<Sentence>,
     /// Whether `description` is the part's own words.
@@ -613,7 +690,7 @@ impl BomRow {
     /// The part it buys ([`PartKey::of`]).
     fn part_key(&self) -> Option<PartKey> {
         let counts = Counts::of(self.metres, self.stock.as_ref().map(|s| s.length));
-        PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.section)
+        PartKey::of(&self.manufacturer, &self.manufacturer_part_no, &self.description, counts, self.section)
     }
 
     /// The heading it is listed under by location.
@@ -635,20 +712,20 @@ impl BomRow {
             (None, true) => RowCounts::Metres,
             (None, false) => RowCounts::Pieces,
         };
-        let maker = text(&self.maker);
-        let part = match (text(&self.part_number), &self.supply) {
-            (Some(part_number), Some(supply::Supply::Wire { size, colour })) => {
-                RowPart::Wire { maker, part_number, size: text(size), colour: text(colour) }
+        let manufacturer = text(&self.manufacturer);
+        let part = match (text(&self.manufacturer_part_no), &self.supply) {
+            (Some(manufacturer_part_no), Some(supply::Supply::Wire { size, colour })) => {
+                RowPart::Wire { manufacturer, manufacturer_part_no, size: text(size), colour: text(colour) }
             }
             // With no manufacturer the description tells two parts of one number apart.
-            (Some(part_number), _) => {
-                let description = if maker.is_none() { text(&self.description) } else { None };
-                RowPart::Number { maker, part_number, description, counts }
+            (Some(manufacturer_part_no), _) => {
+                let description = if manufacturer.is_none() { text(&self.description) } else { None };
+                RowPart::Number { manufacturer, manufacturer_part_no, description, counts }
             }
             (None, Some(supply::Supply::Cable(k))) => RowPart::Of { owner: RowOwner::Cable(*k), description: None },
             (None, _) => match self.entries.first() {
-                Some((Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..), _)) => {
-                    RowPart::Drawn { maker, description: text(&self.description)?, counts }
+                Some((Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_), _)) => {
+                    RowPart::Drawn { manufacturer, description: text(&self.description)?, counts }
                 }
                 Some((Owner::Loose(i), _)) => RowPart::Of { owner: RowOwner::Item(*i), description: None },
                 Some((Owner::Device(c), 0)) => RowPart::Of { owner: RowOwner::Device(*c), description: None },
@@ -659,9 +736,15 @@ impl BomRow {
         Some(BomRowId { section: self.section, group, part })
     }
 
+    /// Whether it is the whole project's and at no location: the wires and cables, and the ferrules on the wires.
+    pub(crate) fn nowhere(&self) -> bool {
+        let ferrules = !self.entries.is_empty() && self.entries.iter().all(|(o, _)| matches!(o, Owner::Ferrules(_)));
+        self.section == Section::WiresAndCables || ferrules
+    }
+
     /// What it is called in a sentence: its part number, else its description.
     pub fn name(&self) -> String {
-        self.part_number.clone().or_else(|| self.description.clone()).unwrap_or_else(|| "a part with no number".into())
+        self.manufacturer_part_no.clone().or_else(|| self.description.clone()).unwrap_or_else(|| "a part with no number".into())
     }
 
     /// Its Qty as an order is typed for it.
@@ -671,7 +754,7 @@ impl BomRow {
 
     /// The sizes it is ordered in, smallest first: 1, singly, while none is known.
     fn sizes(&self) -> Vec<Pack> {
-        if self.packs.is_empty() { vec![Pack::MIN] } else { self.packs.sizes().collect() }
+        if self.pack_size.is_empty() { vec![Pack::MIN] } else { self.pack_size.sizes().collect() }
     }
 
     /// The size it is ordered in: the one picked, while the part comes in it, else the smallest.
@@ -763,15 +846,21 @@ impl BomRow {
         if !self.words.is_empty() {
             return self.words.clone();
         }
-        let (maker, part_number) = (self.maker.clone(), self.part_number.clone());
-        vec![Words { maker, part_number, description: self.description.clone(), worked: self.worked.clone(), described: self.described }]
+        let (manufacturer, manufacturer_part_no) = (self.manufacturer.clone(), self.manufacturer_part_no.clone());
+        vec![Words {
+            manufacturer,
+            manufacturer_part_no,
+            description: self.description.clone(),
+            worked: self.worked.clone(),
+            described: self.described,
+        }]
     }
 
     /// Writes the part as its lines do: the manufacturer and part number as most of them spell it, and the part's own
     /// description, else the one all of them give.
     fn worded(&mut self, words: Vec<Words>) {
-        self.maker = most(words.iter().filter_map(|w| w.maker.as_deref()));
-        self.part_number = most(words.iter().filter_map(|w| w.part_number.as_deref()));
+        self.manufacturer = most(words.iter().filter_map(|w| w.manufacturer.as_deref()));
+        self.manufacturer_part_no = most(words.iter().filter_map(|w| w.manufacturer_part_no.as_deref()));
         let own = most(words.iter().filter(|w| w.described).filter_map(|w| w.description.as_deref()));
         self.described = own.is_some();
         self.description = own.or_else(|| {
@@ -786,6 +875,7 @@ impl BomRow {
     /// Takes in `r`, a row that buys the same part: the quantities add up (the cuts of a stock length are planned again,
     /// all together), and a value the two do not share is `?`.
     fn take_in(&mut self, r: BomRow) {
+        self.cables.extend(r.cables.iter().copied());
         let mut words = self.words();
         words.extend(r.words());
         self.worded(words);
@@ -821,7 +911,7 @@ impl BomRow {
         self.entries.extend(r.entries);
         self.roles.extend(r.roles);
         self.item &= r.item;
-        self.packs.add(&r.packs);
+        self.pack_size.add(&r.pack_size);
         if self.accessory != r.accessory {
             self.accessory = None;
         }
@@ -885,7 +975,7 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.article`, `bom.column.part_type`, `bom.column.rating`, `bom.lines`).
+/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
@@ -893,6 +983,8 @@ pub struct BomView {
     pub part_type: bool,
     /// The rating columns: field words, in order.
     pub ratings: Vec<&'static str>,
+    /// The user field columns, one for each name: a field that has it ([`bom::user_columns`]).
+    pub user: Vec<FieldId>,
     pub nested: bool,
     /// How it is made: the order, and the cables and wires it lists.
     pub setup: bom::Setup,
@@ -905,6 +997,7 @@ impl BomView {
             article: bom::article_column(doc),
             part_type: bom::part_type_column(doc),
             ratings: bom::rating_columns(doc),
+            user: bom::user_columns(doc),
             nested: bom::lines_nested(doc),
             setup: bom::Setup::of(doc),
         }
@@ -1031,31 +1124,30 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
     }
 }
 
-/// Connector `c`'s BOM rows, one per half it has ([`crate::connectors::bom_halves`]), each at its half's stored
-/// location.
-fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
-    // A connector left out is, with both its halves.
-    let on = doc.devices().get(&c).and_then(|d| d.main.as_deref()).and_then(|m| m.on_bom).unwrap_or(OnBom::Listed);
-    let Some(section) = section_of(on) else { return Vec::new() };
-    let halves = crate::connectors::bom_halves(doc, c, cache);
-    let named = locations::is_device(doc, c);
-    halves
-        .into_iter()
-        .map(|h| BomRow {
+/// The BOM rows of connector `c` (`devices`' only one), one per half that is bought and listed, each at its half's stored
+/// location. A half is listed where it says, else where the connector's own part is (`on`).
+fn connector_rows(halves: Vec<crate::connectors::HalfRow>, c: DeviceId, named: bool, on: OnBom) -> Vec<BomRow> {
+    let row = |h: crate::connectors::HalfRow| {
+        let section = section_of(h.part.on_bom.unwrap_or(on))?;
+        Some(BomRow {
             location: h.location.value,
             section,
-            qty: Qty::ONE,
+            qty: Qty(h.part.count().0),
             tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],
             roles: BTreeSet::from([Role::Main]),
             description: h.description,
             worked: h.worked,
             described: h.described,
-            maker: h.maker,
-            part_number: h.part_number,
+            manufacturer: clean(h.part.manufacturer()),
+            manufacturer_part_no: clean(h.part.manufacturer_part_no()),
+            article: clean(h.part.supplier_part_no()).map(Agreed::All),
+            supplier: clean(h.part.supplier()).map(Agreed::All),
+            pack_size: h.part.pack_size,
             ..BomRow::default()
         })
-        .collect()
+    };
+    halves.into_iter().filter(|h| h.part.is_bought()).filter_map(row).collect()
 }
 
 /// A BOM row still to be put with the others that buy its part: the group it is listed in (a location, a function, …)
@@ -1098,27 +1190,24 @@ fn one_row_per_part<K: Ord + Clone>(pieces: impl IntoIterator<Item = Piece<K>>) 
     out
 }
 
-/// The nested layout's half rows: one per location and part, its tags and connectors side by side (each half's part
-/// lines follow it).
-fn group_halves(rows: impl Iterator<Item = BomRow>) -> Vec<BomRow> {
-    let mut groups: BTreeMap<(LocKey, Option<PartKey>, usize), BomRow> = BTreeMap::new();
+/// The nested layout's half rows: one per location and part, each with its connectors and their halves' tags (each half's
+/// part lines follow it). One with no part number stays its own.
+fn group_halves(rows: impl Iterator<Item = BomRow>) -> Vec<(BomRow, Vec<(DeviceId, String)>)> {
+    let mut groups: BTreeMap<(LocKey, Option<PartKey>, usize), (BomRow, Vec<(DeviceId, String)>)> = BTreeMap::new();
     for (i, r) in rows.enumerate() {
         let part = r.part_key();
         let own = if part.is_some() { 0 } else { i + 1 };
-        let e = groups.entry((loc_key(r.location.as_deref()), part, own)).or_insert_with(|| BomRow {
-            qty: Qty(0),
-            tags: Vec::new(),
-            devices: Vec::new(),
-            ..r.clone()
-        });
-        if !e.tags.is_empty() {
-            let mut words = e.words();
-            words.extend(r.words());
-            e.worded(words);
+        let halves = r.devices.iter().copied().zip(r.tags.iter().cloned()).collect::<Vec<_>>();
+        match groups.entry((loc_key(r.location.as_deref()), part, own)) {
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert((r, halves));
+            }
+            std::collections::btree_map::Entry::Occupied(mut e) => {
+                let (row, of) = e.get_mut();
+                row.take_in(r);
+                of.extend(halves);
+            }
         }
-        e.qty = Qty(e.qty.0.saturating_add(Qty::ONE.0));
-        e.tags.extend(r.tags.iter().cloned());
-        e.devices.extend(r.devices.iter().copied());
     }
     groups.into_values().collect()
 }
@@ -1266,6 +1355,7 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
     match fix {
         Fix::JumperBarAcrossPartition(..)
         | Fix::JumperBarOrphan(..)
+        | Fix::PlaceByRule(_)
         | Fix::MoveToNextFree(_)
         | Fix::MoveToNewPosition(_)
         | Fix::LevelMissing(..)
@@ -1275,9 +1365,9 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
             let o = kept::ReportModels::parts(doc);
             let Some(e) = o.entry(c, n) else { return Vec::new() };
             let Some(best) = o.article_values(c, n).into_iter().next() else { return Vec::new() };
-            let mut params = json!({"part_number": e.part_number, "article_number": best.0});
-            if let Some(m) = &e.maker {
-                params["maker"] = json!(m);
+            let mut params = json!({"manufacturer_part_no": e.manufacturer_part_no, "supplier_part_no": best.0});
+            if let Some(m) = &e.manufacturer {
+                params["manufacturer"] = json!(m);
             }
             vec![(format!("Use {} for all", best.0), "article", params)]
         }

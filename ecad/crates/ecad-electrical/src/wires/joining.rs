@@ -110,7 +110,7 @@ fn merged_route(cv: &[Pt], open: End, add: &[Pt]) -> Vec<Pt> {
 }
 
 /// Whether a route end at `at` is quiet (a cable reference end): never joined.
-fn is_quiet(quiet: &[Pt], at: Pt) -> bool {
+pub(super) fn is_quiet(quiet: &[Pt], at: Pt) -> bool {
     quiet.iter().any(|q| q.near(at, ON_WIRE))
 }
 
@@ -137,6 +137,20 @@ pub fn line_potential(doc: &Document, r: RouteId) -> Option<String> {
         Some(net) => ecad_model::connectivity::wiring::net_potential(doc, net).name,
         None => doc.routes().get(&r).and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)),
     }
+}
+
+/// Every line that carries potential `name` (by [`line_potential`]), in ID order; each net's potential is worked out once.
+pub fn lines_of_potential(doc: &Document, name: &str) -> Vec<RouteId> {
+    let mut nets: std::collections::HashMap<ecad_model::NetKey, bool> = std::collections::HashMap::new();
+    let is = |r: RouteId| line_potential(doc, r).is_some_and(|x| x.eq_ignore_ascii_case(name));
+    doc.routes()
+        .keys()
+        .copied()
+        .filter(|r| match route_net_key(doc, *r) {
+            Some(k) => *nets.entry(k).or_insert_with(|| is(*r)),
+            None => is(*r),
+        })
+        .collect()
 }
 
 /// Refuse joining route `r` with a new line of potential `potential`.

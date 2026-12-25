@@ -1,11 +1,11 @@
 //! The ribbon's Rows (Add, Duplicate, Delete) and Go to (Its page, On panel): one path for every list. The list shown
 //! says which row is picked ([`App::picked_row`]); what each button does to it, and why it cannot, is decided here
-//! once. Each edit is one command, so one undo step.
+//! once. Each edit is one command, so one undo step, for several rows too.
 
-use ecad_electrical::devices::commands::devices::{
-    Devicedelete, DevicedeleteParams, Ecaddelete, EcaddeleteParams, GoesWith, goes_with, joined_to_wire,
-};
-use ecad_electrical::devices::commands::duplicate::{Ecadduplicate, EcadduplicateParams, Made, NotDuplicated, not_duplicated};
+use std::collections::BTreeSet;
+
+use ecad_electrical::devices::commands::devices::{Ecaddelete, EcaddeleteParams, GoesWith, goes_with, joined_to_wires};
+use ecad_electrical::devices::commands::duplicate::{Ecadduplicate, EcadduplicateParams, Made, NotDuplicated, not_duplicated_together};
 use ecad_electrical::devices::next_symbol::Next;
 use ecad_electrical::terminal_strips::commands::edit::PositionEdit;
 use ecad_model::{CableId, DeviceId, Document, PageId, Pt, RepresentationId, WireId};
@@ -43,35 +43,59 @@ impl Row {
     }
 }
 
-/// The one row of `table` picked and in sight.
-fn one<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(table: &ecad_widgets::table::Table<K>, none: &'static str) -> Result<K, &'static str> {
+/// The rows of `table` picked, in the order shown; none is hidden.
+fn picked<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(
+    table: &ecad_widgets::table::Table<K>, none: &'static str,
+) -> Result<Vec<K>, &'static str> {
     let keys = table.selection.keys();
-    match (keys.first(), keys.len()) {
-        (None, _) => Err(none),
-        (Some(_), 2..) => Err(tr!("workspace.rows.pick_one_row")),
-        (Some(k), _) if !table.view.visible_keys().contains(k) => Err(tr!("workspace.rows.row_out_of_sight")),
-        (Some(k), _) => Ok(*k),
+    if keys.is_empty() {
+        return Err(none);
+    }
+    let shown: Vec<K> = table.view.visible_keys().into_iter().filter(|k| keys.contains(k)).collect();
+    if shown.len() < keys.len() { Err(tr!("workspace.rows.row_out_of_sight")) } else { Ok(shown) }
+}
+
+/// The devices of `rows` (a strip's row is one), in the order shown.
+fn devices_of(rows: &[Row]) -> Vec<DeviceId> {
+    rows.iter().filter_map(|r| if let Row::Device(d) | Row::Strip(d) = r { Some(*d) } else { None }).collect()
+}
+
+fn wires_of(rows: &[Row]) -> BTreeSet<WireId> {
+    rows.iter().filter_map(|r| if let Row::Wire(w, _) = r { Some(*w) } else { None }).collect()
+}
+
+fn cables_of(rows: &[Row]) -> Vec<CableId> {
+    rows.iter().filter_map(|r| if let Row::Cable(k, _) = r { Some(*k) } else { None }).collect()
+}
+
+/// `tags` in a sentence: the first of a long list, and how many more.
+fn tag_list(tags: &[String]) -> String {
+    const SAID: usize = 6;
+    match tags.split_at_checked(SAID) {
+        Some((first, rest)) if !rest.is_empty() => tr!("workspace.rows.and_n_more", tags = first.join(", "), n = rest.len()),
+        _ => tags.join(", "),
     }
 }
 
-/// Where device `d` is on a panel: its own footprint, or that of the device it belongs to.
+/// Where device `d` is on a panel: its own footprint, or that of the nearest device it belongs to.
 fn footprint(doc: &Document, d: DeviceId) -> Option<RepresentationId> {
-    let parent = || doc.devices().get(&d).and_then(|x| x.part_of.as_ref()).map(|p| p.device);
     let of = |d| ecad_electrical::panel::footprint_of(doc, d).map(|f| f.rep);
-    of(d).or_else(|| parent().and_then(of))
+    of(d).or_else(|| doc.belongs_to(d).into_iter().find_map(of))
 }
 
-/// What a delete takes with it, in the language shown; empty when it is the row alone.
-fn goes_words(g: &GoesWith) -> String {
+/// What a delete of `one` row, or of several, takes with it, in the language shown; empty when it is the rows alone.
+fn goes_words(g: &GoesWith, one: bool) -> String {
     let mut out: Vec<String> = Vec::new();
     if g.symbols > 0 {
         out.push(tr!("workspace.rows.n_symbols_on_pages", n = g.symbols as u64, pages = g.pages.join(", ")));
     }
     if g.on_panel {
-        out.push(tr!("workspace.rows.its_place_on_the_panel").to_string());
+        let its = if one { tr!("workspace.rows.its_place_on_the_panel") } else { tr!("workspace.rows.their_places_on_the_panel") };
+        out.push(its.to_string());
     }
     if !g.sub_parts.is_empty() {
-        out.push(tr!("workspace.rows.its_sub_parts", tags = g.sub_parts.join(", ")));
+        let tags = tag_list(&g.sub_parts);
+        out.push(if one { tr!("workspace.rows.its_sub_parts", tags = tags) } else { tr!("workspace.rows.their_sub_parts", tags = tags) });
     }
     let mut said = out.join(", ");
     let left = [
@@ -94,48 +118,77 @@ impl App {
         p.read(&mut self.cad.session, |p, _| f(p.ledger.document())).ok()
     }
 
-    /// The row picked in the list shown, or what to do first.
+    /// The one row picked in the list shown, or what to do first.
     fn picked_row(&self) -> Result<Row, &'static str> {
+        match <[Row; 1]>::try_from(self.picked_rows()?) {
+            Ok([one]) => Ok(one),
+            Err(_) => Err(tr!("workspace.rows.pick_one_row")),
+        }
+    }
+
+    /// The rows picked in the list shown, or what to do first. Never empty.
+    fn picked_rows(&self) -> Result<Vec<Row>, &'static str> {
         let open = tr!("shell.ribbon.open_a_project");
         let reports = self.dialogs.reports.as_ref();
         match self.shell.lists {
-            ListsView::Devices => one(&self.panel.devices.table, tr!("workspace.rows.pick_a_device_first")).map(Row::Device),
+            ListsView::Devices => {
+                let picked = picked(&self.panel.devices.table, tr!("workspace.rows.pick_a_device_first"))?;
+                Ok(picked.into_iter().map(Row::Device).collect())
+            }
             ListsView::TerminalBlocks => {
                 let r = reports.ok_or(open)?;
                 let none = tr!("terminal_strips.edit.pick_a_terminal_first");
                 let strip = r.strip_list.selected().ok_or(tr!("terminal_strips.edit.no_strip_yet"))?;
                 // The strip picked while its own list was clicked last (the first strip only shown is not picked), else the row picked in its table.
                 if r.strips_focus {
-                    return one(&r.strip_list.table, tr!("workspace.rows.pick_a_strip_first")).map(Row::Strip);
+                    let picked = picked(&r.strip_list.table, tr!("workspace.rows.pick_a_strip_first"))?;
+                    return Ok(picked.into_iter().map(Row::Strip).collect());
                 }
-                let k = one(&r.connection_points.table, none)?;
-                let what = self.terminal_row_picked().ok_or(none)?;
-                let go = match r.connection_points.source.row(k) {
-                    Some(PlanRow::Block { row, .. }) => row.go,
-                    _ => None,
-                };
-                Ok(Row::Terminal(strip, what, go))
+                let keys = picked(&r.connection_points.table, none)?;
+                if let [_] = keys.as_slice() {
+                    self.terminal_row_picked().ok_or(none)?;
+                }
+                let mut rows: Vec<Row> = Vec::new();
+                let mut last: Option<&str> = None;
+                for k in &keys {
+                    match r.connection_points.source.row(*k) {
+                        // A terminal's levels are one terminal.
+                        Some(PlanRow::Block { row, .. }) if last == Some(row.label.as_str()) => {}
+                        Some(PlanRow::Block { row, .. }) => {
+                            last = Some(&row.label);
+                            rows.push(Row::Terminal(strip, TerminalRow::Terminal, row.go));
+                        }
+                        Some(PlanRow::Gap { .. }) if keys.len() > 1 => return Err(tr!("workspace.rows.pick_terminals_alone")),
+                        Some(PlanRow::Gap { .. }) => rows.push(Row::Terminal(strip, TerminalRow::Accessory, None)),
+                        None => {}
+                    }
+                }
+                if rows.is_empty() { Err(none) } else { Ok(rows) }
             }
             ListsView::Wires => {
                 let w = &reports.ok_or(open)?.wires;
                 let none = tr!("shell.ribbon.pick_a_wire_first");
-                let k = one(&w.table, none)?;
-                Ok(Row::Wire(w.source.ids.get(k).copied().ok_or(none)?, w.gos.get(k).copied().flatten()))
+                let row = |k: usize| Some(Row::Wire(w.source.ids.get(k).copied()?, w.gos.get(k).copied().flatten()));
+                picked(&w.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
             ListsView::Cables => {
                 let c = &reports.ok_or(open)?.cables;
                 let none = tr!("shell.ribbon.pick_a_cable_first");
-                let k = one(&c.table, none)?;
-                Ok(Row::Cable(c.ids.get(k).copied().ok_or(none)?, c.gos.get(k).copied().flatten()))
+                let row = |k: usize| Some(Row::Cable(c.ids.get(k).copied()?, c.gos.get(k).copied().flatten()));
+                picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
             }
             ListsView::Checks => {
                 let c = &self.panel.checks;
                 let none = tr!("workspace.rows.pick_a_check_first");
-                let k = one(&c.table, none)?;
-                c.source.row(k).map(|r| Row::Check(Box::new(r.check.clone()))).ok_or(none)
+                let row = |k| c.source.row(k).map(|r| Row::Check(Box::new(r.check.clone())));
+                picked(&c.table, none)?.into_iter().map(|k| row(k).ok_or(none)).collect()
+            }
+            ListsView::Plc => {
+                let picked = reports.ok_or(open)?.io.picked().ok_or(tr!("workspace.rows.pick_a_node_or_slot_first"))?;
+                Ok(vec![Row::Device(picked)])
             }
             // Their tabs have buttons of their own.
-            ListsView::Plc | ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
+            ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
         }
     }
 
@@ -165,9 +218,13 @@ impl App {
         if run == RowRun::Add {
             return Ok(());
         }
+        if matches!(run, RowRun::Duplicate | RowRun::Delete) {
+            let rows = self.picked_rows()?;
+            return self.rows_edit_allowed(run, &rows);
+        }
         let row = self.picked_row()?;
         match (run, &row) {
-            (RowRun::Add, _) => Ok(()),
+            (RowRun::Add | RowRun::Duplicate | RowRun::Delete, _) => Ok(()),
             (RowRun::Place, Row::Device(d) | Row::Strip(d)) => {
                 let d = *d;
                 match self.read_doc(|doc| ecad_electrical::devices::next_symbol::next(doc, d)) {
@@ -177,25 +234,6 @@ impl App {
                 }
             }
             (RowRun::Place, _) => Err(tr!("workspace.rows.pick_a_device_first")),
-            (RowRun::Duplicate, Row::Strip(_)) => Err(tr!("workspace.rows.a_strip_is_not_duplicated")),
-            (RowRun::Duplicate, Row::Terminal(_, TerminalRow::Accessory, _)) => Err(tr!("workspace.rows.an_accessory_is_not_duplicated")),
-            (RowRun::Duplicate, Row::Device(d)) => {
-                let d = *d;
-                match self.read_doc(|doc| doc.devices().get(&d).and_then(not_duplicated)).flatten() {
-                    None => Ok(()),
-                    Some(NotDuplicated::SubPart) => Err(tr!("workspace.rows.a_sub_part_is_not_duplicated")),
-                    Some(NotDuplicated::TerminalStrip) => Err(tr!("workspace.rows.a_strip_is_not_duplicated")),
-                    Some(NotDuplicated::Busbar) => Err(tr!("workspace.rows.a_busbar_is_not_duplicated")),
-                    Some(NotDuplicated::Plc) => Err(tr!("workspace.rows.plc_is_not_duplicated")),
-                    Some(NotDuplicated::NoNumber) => Err(tr!("workspace.rows.no_numbered_tag")),
-                }
-            }
-            (RowRun::Delete, Row::Cable(..)) => {
-                // A core picked of a cable with a type: the type keeps its cores.
-                let typed = self.dialogs.reports.as_ref().is_some_and(|r| r.cables.selected_typed && r.cables.picked_core().is_some());
-                if typed { Err(tr!("shell.ribbon.a_typed_cable_keeps_its_cores")) } else { Ok(()) }
-            }
-            (RowRun::Duplicate | RowRun::Delete, _) => Ok(()),
             (RowRun::ItsPage, Row::Wire(_, None)) => Err(tr!("shell.ribbon.wire_not_drawn")),
             (RowRun::ItsPage, Row::Cable(_, None)) => Err(tr!("shell.ribbon.cable_not_drawn")),
             (RowRun::ItsPage, Row::Terminal(_, TerminalRow::Terminal, None)) => Err(tr!("workspace.rows.terminal_not_drawn")),
@@ -213,7 +251,31 @@ impl App {
         }
     }
 
-    /// What the picked row's delete takes with it, or its place draws, for the button's hover.
+    /// Whether the picked rows can be duplicated or deleted together, and why not.
+    fn rows_edit_allowed(&mut self, run: RowRun, rows: &[Row]) -> Result<(), &'static str> {
+        if run == RowRun::Delete {
+            // A core picked of a cable with a type: the type keeps its cores.
+            let core = self.dialogs.reports.as_ref().is_some_and(|r| r.cables.picked_core().is_some());
+            let typed = self.dialogs.reports.as_ref().is_some_and(|r| r.cables.selected_typed);
+            return match rows {
+                [Row::Cable(..)] if core && typed => Err(tr!("shell.ribbon.a_typed_cable_keeps_its_cores")),
+                [Row::Cable(..), _, ..] if core => Err(tr!("workspace.rows.pick_one_row")),
+                _ => Ok(()),
+            };
+        }
+        if let [Row::Terminal(_, TerminalRow::Accessory, _)] = rows {
+            return Err(tr!("workspace.rows.an_accessory_is_not_duplicated"));
+        }
+        let ids: BTreeSet<DeviceId> = devices_of(rows).into_iter().collect();
+        match self.read_doc(|doc| not_duplicated_together(doc, &ids)).flatten() {
+            None => Ok(()),
+            Some(NotDuplicated::SubPart) => Err(tr!("workspace.rows.a_sub_part_is_not_duplicated")),
+            Some(NotDuplicated::Busbar) => Err(tr!("workspace.rows.a_busbar_is_not_duplicated")),
+            Some(NotDuplicated::NoNumber) => Err(tr!("workspace.rows.no_numbered_tag")),
+        }
+    }
+
+    /// What the delete of the picked rows takes with it, or the picked row's place draws, for the button's hover.
     pub(crate) fn row_goes_with(&mut self, run: Run) -> Option<String> {
         if run == Run::Shell(ShellRun::Row(RowRun::Place)) {
             let d = self.picked_row().ok()?.device()?;
@@ -222,29 +284,37 @@ impl App {
         if run != Run::Shell(ShellRun::Row(RowRun::Delete)) {
             return None;
         }
-        let row = self.picked_row().ok()?;
-        let words = self.goes_with_words(&row)?;
+        let rows = self.picked_rows().ok()?;
+        let words = self.goes_with_words(&rows)?;
         Some(tr!("workspace.rows.also_goes", what = words))
     }
 
-    fn goes_with_words(&mut self, row: &Row) -> Option<String> {
-        let words = match row {
-            Row::Device(d) | Row::Strip(d) => {
-                let d = *d;
-                self.read_doc(|doc| goes_words(&goes_with(doc, d)))?
-            }
-            Row::Wire(w, _) => {
-                let w = *w;
-                let (cables, joined) = self.read_doc(|doc| {
-                    let cables: Vec<String> = doc.cables_of(w).into_iter().map(|k| ecad_electrical::cables::cable_title(doc, k)).collect();
-                    (cables, joined_to_wire(doc, w))
-                })?;
-                let core = (!cables.is_empty()).then(|| tr!("workspace.rows.its_core_in", tags = cables.join(", ")));
-                let free = (joined > 0).then(|| tr!("workspace.rows.n_joined_end_free", n = joined as u64));
-                [core, free].into_iter().flatten().collect::<Vec<_>>().join("; ")
-            }
-            // A cable is deleted here only while it is not drawn; a terminal's own message names what went.
-            Row::Terminal(..) | Row::Cable(..) | Row::Check(_) => String::new(),
+    /// Empty for terminals, whose own message names what went, and for cables, deleted here only while not drawn.
+    fn goes_with_words(&mut self, rows: &[Row]) -> Option<String> {
+        let (devices, wires) = (BTreeSet::from_iter(devices_of(rows)), wires_of(rows));
+        let one = rows.len() == 1;
+        let words = if !devices.is_empty() {
+            self.read_doc(|doc| goes_words(&goes_with(doc, &devices), one))?
+        } else if !wires.is_empty() {
+            let (cables, joined) = self.read_doc(|doc| {
+                let cables: BTreeSet<CableId> = wires.iter().flat_map(|w| doc.cables_of(*w)).collect();
+                let tags: Vec<String> = cables.iter().map(|k| ecad_electrical::cables::cable_title(doc, *k)).collect();
+                (tags, joined_to_wires(doc, &wires))
+            })?;
+            let tags = tag_list(&cables);
+            let core = match (cables.is_empty(), one) {
+                (true, _) => None,
+                (_, true) => Some(tr!("workspace.rows.its_core_in", tags = tags)),
+                (_, false) => Some(tr!("workspace.rows.their_cores_in", tags = tags)),
+            };
+            let free = match (joined, one) {
+                (0, _) => None,
+                (n, true) => Some(tr!("workspace.rows.n_joined_end_free", n = n as u64)),
+                (n, false) => Some(tr!("workspace.rows.n_joined_to_them_end_free", n = n as u64)),
+            };
+            [core, free].into_iter().flatten().collect::<Vec<_>>().join("; ")
+        } else {
+            String::new()
         };
         (!words.is_empty()).then_some(words)
     }
@@ -254,9 +324,13 @@ impl App {
         if run == RowRun::Add {
             return self.add_row();
         }
+        if matches!(run, RowRun::Duplicate | RowRun::Delete) {
+            let Ok(rows) = self.picked_rows() else { return };
+            return if run == RowRun::Delete { self.delete_rows(&rows) } else { self.duplicate_rows(&rows) };
+        }
         let Ok(row) = self.picked_row() else { return };
         match run {
-            RowRun::Add => {}
+            RowRun::Add | RowRun::Duplicate | RowRun::Delete => {}
             RowRun::Place => {
                 if let Some(d) = row.device() {
                     // On the page beside the list when that one takes symbols.
@@ -268,8 +342,6 @@ impl App {
                     self.place_device(d, false);
                 }
             }
-            RowRun::Duplicate => self.duplicate_row(&row),
-            RowRun::Delete => self.delete_row(&row),
             RowRun::ItsPage => {
                 self.show_pages();
                 match &row {
@@ -315,69 +387,103 @@ impl App {
         }
     }
 
-    fn duplicate_row(&mut self, row: &Row) {
-        let params = match row {
-            Row::Device(d) => EcadduplicateParams { device: Some(*d), cable: None },
-            Row::Cable(k, _) => EcadduplicateParams { device: None, cable: Some(k.hex()) },
-            // A spare of the same type after it: the terminal's wires are its own.
-            Row::Terminal(..) => return self.edit_picked_position(PositionEdit::Insert),
-            Row::Strip(_) | Row::Wire(..) | Row::Check(_) => return,
+    fn duplicate_rows(&mut self, rows: &[Row]) {
+        // A spare of the same type after each: a terminal's wires are its own.
+        if let Some(Row::Terminal(..)) = rows.first() {
+            return self.edit_picked_positions(PositionEdit::Insert);
+        }
+        let params = EcadduplicateParams {
+            devices: devices_of(rows),
+            cables: cables_of(rows).iter().map(|k| k.hex()).collect(),
+            ..EcadduplicateParams::default()
         };
         match self.call::<Ecadduplicate>(params) {
             Ok(done) => {
-                match done.made {
-                    Made::Device(d) => {
-                        // The table reads the new row before it can be picked.
-                        let (serial, list) = (self.seen.project_serial, &mut self.panel.devices);
-                        if let Some(p) = &self.project {
-                            let _ = p.read(&mut self.cad.session, |p, _| list.sync(serial, p));
-                        }
-                        self.panel.devices.table.reveal(&[d]);
-                        self.panel.devices.selected = Some(d);
-                    }
-                    Made::Cable(k) => {
-                        if let Some(r) = self.dialogs.reports.as_mut() {
-                            r.cables.pending_select = Some(k);
-                        }
-                    }
-                }
-                self.ribbon.said = Some(tr!("workspace.rows.made_a_copy", tag = done.tag));
+                self.pick_made(&done.made);
+                self.ribbon.said = Some(match (rows, done.tags.as_slice()) {
+                    // How a copied strip's terminals are numbered too.
+                    ([Row::Strip(_)], _) => done.message,
+                    (_, [tag]) => tr!("workspace.rows.made_a_copy", tag = tag.clone()),
+                    (_, tags) => tr!("workspace.rows.made_copies", n = tags.len(), tags = tag_list(tags)),
+                });
             }
             Err(e) => self.ribbon.said = Some(e.to_string()),
         }
     }
 
-    fn delete_row(&mut self, row: &Row) {
-        let with = self.goes_with_words(row);
-        let (what, done) = match row {
-            Row::Device(d) | Row::Strip(d) => {
-                let d = *d;
-                let tag = self.read_doc(|doc| ecad_electrical::devices::tags::tag_words(doc, d)).unwrap_or_default();
-                (tag, self.call::<Devicedelete>(DevicedeleteParams { device: d }).map(|_| ()))
+    /// Pick the copies in the list shown.
+    fn pick_made(&mut self, made: &[Made]) {
+        let devices: Vec<DeviceId> = made.iter().filter_map(|m| if let Made::Device(d) = m { Some(*d) } else { None }).collect();
+        let cables: Vec<CableId> = made.iter().filter_map(|m| if let Made::Cable(k) = m { Some(*k) } else { None }).collect();
+        match (self.shell.lists, devices.first()) {
+            (_, None) => {}
+            (ListsView::Plc, _) => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.io.pick_added();
+                }
             }
-            Row::Wire(w, _) => {
-                let done = self.call::<Ecaddelete>(EcaddeleteParams { wire: Some(*w), ..EcaddeleteParams::default() });
-                (tr!("workspace.rows.the_wire").to_string(), done.map(|_| ()))
+            (ListsView::TerminalBlocks, Some(first)) => {
+                self.show_plan(Some(*first));
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.strip_list.pick(devices);
+                    r.strips_focus = true;
+                }
             }
-            // The core picked in its table, else the cable; a drawn cable says where it is drawn, in its panel.
-            Row::Cable(k, _) => {
-                let k = *k;
-                let title =
-                    |t: &mut App| t.read_doc(|doc| doc.cables().contains_key(&k).then(|| ecad_electrical::cables::cable_title(doc, k))).flatten();
-                let tag = title(self).unwrap_or_default();
-                self.cable_remove(k);
-                let gone = title(self).is_none();
-                let refused = || self.dialogs.reports.as_ref().and_then(|r| r.cables.edit.refused.as_ref().map(|(why, _)| why.clone()));
-                self.ribbon.said = if gone { Some(tr!("workspace.rows.deleted", what = tag)) } else { refused() };
-                return;
+            (_, Some(first)) => {
+                let first = *first;
+                // The table reads the new rows before they can be picked.
+                let (serial, list) = (self.seen.project_serial, &mut self.panel.devices);
+                if let Some(p) = &self.project {
+                    let _ = p.read(&mut self.cad.session, |p, _| list.sync(serial, p));
+                }
+                self.panel.devices.table.reveal(&devices);
+                self.panel.devices.selected = Some(first);
             }
-            Row::Terminal(..) => return self.edit_picked_position(PositionEdit::Delete),
-            Row::Check(_) => return,
-        };
+        }
+        if let Some(r) = self.dialogs.reports.as_mut().filter(|_| !cables.is_empty()) {
+            r.cables.pending_select = cables;
+        }
+    }
+
+    fn delete_rows(&mut self, rows: &[Row]) {
+        match rows {
+            [Row::Terminal(..), ..] => return self.edit_picked_positions(PositionEdit::Delete),
+            [Row::Cable(k, _)] => return self.delete_cable(*k),
+            _ => {}
+        }
+        let with = self.goes_with_words(rows);
+        let (devices, wires, cables) = (devices_of(rows), wires_of(rows), cables_of(rows));
+        // As for one cable: a drawn one goes from its page.
+        let drawn = self.read_doc(|doc| cables.iter().find_map(|k| ecad_electrical::cables::commands::cables::drawn(doc, *k))).flatten();
+        if let Some(d) = drawn {
+            self.ribbon.said = Some(d.words());
+            return;
+        }
+        let what = match wires.len() {
+            0 => self.read_doc(|doc| {
+                let devices = devices.iter().map(|d| ecad_electrical::devices::tags::tag_words(doc, *d));
+                let tags: Vec<String> = devices.chain(cables.iter().map(|k| ecad_electrical::cables::cable_title(doc, *k))).collect();
+                tag_list(&tags)
+            }),
+            1 => Some(tr!("workspace.rows.the_wire").to_string()),
+            n => Some(tr!("workspace.rows.n_wires", n = n as u64)),
+        }
+        .unwrap_or_default();
+        let done = self.call::<Ecaddelete>(EcaddeleteParams { wires: wires.into_iter().collect(), devices, cables, ..EcaddeleteParams::default() });
         self.ribbon.said = Some(match (done, with) {
             (Err(e), _) => e.to_string(),
-            (Ok(()), Some(with)) => tr!("workspace.rows.deleted_with", what = what, with = with),
-            (Ok(()), None) => tr!("workspace.rows.deleted", what = what),
+            (Ok(_), Some(with)) => tr!("workspace.rows.deleted_with", what = what, with = with),
+            (Ok(_), None) => tr!("workspace.rows.deleted", what = what),
         });
+    }
+
+    /// The core picked in its table, else the cable; a drawn cable says where it is drawn, in its panel.
+    fn delete_cable(&mut self, k: CableId) {
+        let title = |t: &mut App| t.read_doc(|doc| doc.cables().contains_key(&k).then(|| ecad_electrical::cables::cable_title(doc, k))).flatten();
+        let tag = title(self).unwrap_or_default();
+        self.cable_remove(k);
+        let gone = title(self).is_none();
+        let refused = || self.dialogs.reports.as_ref().and_then(|r| r.cables.edit.refused.as_ref().map(|(why, _)| why.clone()));
+        self.ribbon.said = if gone { Some(tr!("workspace.rows.deleted", what = tag)) } else { refused() };
     }
 }

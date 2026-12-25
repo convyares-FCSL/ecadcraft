@@ -104,6 +104,7 @@ impl Project {
                 page_views: HashMap::new(),
                 sheets: HashMap::new(),
                 goto_ring: None,
+                shown: None,
                 revision_view: None,
             },
             counts: super::parts::Counts {
@@ -213,6 +214,7 @@ impl Project {
                 page_views: HashMap::new(),
                 sheets: HashMap::new(),
                 goto_ring: None,
+                shown: None,
                 revision_view: None,
             },
             counts: super::parts::Counts {
@@ -399,6 +401,7 @@ impl Project {
                 page_views: HashMap::new(),
                 sheets: HashMap::new(),
                 goto_ring: None,
+                shown: None,
                 revision_view: None,
             },
             counts: super::parts::Counts {

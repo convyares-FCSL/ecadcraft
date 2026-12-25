@@ -28,6 +28,7 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
             | CheckKind::RatingNoCurrent
             | CheckKind::VoltdropMissing
             | CheckKind::RatingBadValue
+            | CheckKind::RatingCableVoltage
             | CheckKind::RatingSupplyMixed
             | CheckKind::RatingSupplyNoVoltage
     )
@@ -115,7 +116,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
             }
             Issue::VoltDropOver => {
                 let Ok(v) = &r.voltdrop else { continue };
-                use super::circuit::RestsOn;
+                use super::circuit::{Larger, RestsOn};
                 // The device whose rating it rests on is the one that protects it.
                 let protects = |tag: &String| Fill::names(dev.map(|d| About::Device(d.component)), tag.clone());
                 let said = match (&v.rests_on, v.larger) {
@@ -126,19 +127,29 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                         Sentence::new("{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} %")
                             .with("device", protects(d))
                     }
-                    (RestsOn::Device(d), Some((sz, p))) => Sentence::new(
+                    (RestsOn::Device(d), Some(Larger::NotWorkedOut)) => Sentence::new(
+                        "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                    )
+                    .with("device", protects(d)),
+                    (RestsOn::Device(d), Some(Larger::Within { size: sz, percent: p })) => Sentence::new(
                         "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % ({size} mm\u{b2} would drop {then} %)",
                     )
                     .with("device", protects(d))
                     .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                     .with("then", fmt_percent(p)),
-                    (RestsOn::Load(_), Some((sz, p))) if v.line.is_some() => {
+                    (RestsOn::Load(_), Some(Larger::NotWorkedOut)) if v.line.is_some() => Sentence::new(
+                        "{who} drops {percent} % at {amps} A in {line}; limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                    ),
+                    (RestsOn::Load(_), Some(Larger::NotWorkedOut)) => Sentence::new(
+                        "{who} drops {percent} % at {amps} A; limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                    ),
+                    (RestsOn::Load(_), Some(Larger::Within { size: sz, percent: p })) if v.line.is_some() => {
                         Sentence::new("{who} drops {percent} % at {amps} A in {line}; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
                             .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                             .with("then", fmt_percent(p))
                     }
                     (RestsOn::Load(_), None) if v.line.is_some() => Sentence::new("{who} drops {percent} % at {amps} A in {line}; limit {limit} %"),
-                    (RestsOn::Load(_), Some((sz, p))) => {
+                    (RestsOn::Load(_), Some(Larger::Within { size: sz, percent: p })) => {
                         Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
                             .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                             .with("then", fmt_percent(p))
@@ -207,6 +218,16 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     _ => (Sentence::new("{who}: how many conductors are loaded is not known, single- or three-phase not known"), show),
                 };
                 row(CheckKind::RatingNoTable, said.with("who", who.clone()), fix);
+            }
+            Issue::VoltageLow { rated, over } => {
+                let said = match over {
+                    super::supply::Fed::SetHere(volts) => Sentence::new("{who} is rated {rated}, below its supply of {volts} V")
+                        .with("volts", crate::devices::ratings::dataset::fmt_num(*volts)),
+                    super::supply::Fed::Potentials(names, supply) => Sentence::new("{who} is rated {rated}, below the supply of {names} ({supply})")
+                        .with("names", crate::checks::nets::potentials_fill(doc, names))
+                        .with("supply", supply.to_string()),
+                };
+                row(CheckKind::RatingCableVoltage, said.with("who", who.clone()).with("rated", rated.to_string()), show);
             }
             Issue::SupplyMixed(what) => row(
                 CheckKind::RatingSupplyMixed,

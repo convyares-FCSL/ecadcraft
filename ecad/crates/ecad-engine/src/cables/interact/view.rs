@@ -45,7 +45,7 @@ pub(crate) fn cable_named(doc: &ecad_model::Document, m: Mapped) -> Result<Cable
             _ => Err(NOT_A_CABLE),
         },
         Mapped::Label(w) => doc.cables_of(w).first().copied().ok_or(WIRE_NOT_IN_CABLE),
-        Mapped::Tee(r) => {
+        Mapped::Tee(r) | Mapped::EndName(r) => {
             let w = ecad_electrical::wires::routes::cabled_wire(doc, r).ok_or(WIRE_NOT_IN_CABLE)?;
             doc.cables_of(w).first().copied().ok_or(WIRE_NOT_IN_CABLE)
         }
@@ -69,9 +69,8 @@ impl CableView {
         }
         let r = commit(s, "cableview", &params)?;
         let shown = r.get("view").and_then(Value::as_str).and_then(View::parse).unwrap_or(View::Traditional);
-        let mut line = read(s, |p, _| Ok(ecad_electrical::cables::layout::switched(p.ledger.document(), cable, shown.name()))).unwrap_or_else(|_| {
-            format!("Cable {}… now shown in {} view.", ecad_electrical::terminal_strips::terminal_blocks::short(&cable.hex()), shown.name())
-        });
+        let mut line = read(s, |p, _| Ok(ecad_electrical::cables::layout::switched(p.ledger.document(), cable, shown.name())))
+            .unwrap_or_else(|_| format!("Cable now shown in {} view.", shown.name()));
         if let Some(reason) = r.get("reason").and_then(Value::as_str) {
             line.pop();
             line.push_str(&format!(" (not remembered: {reason})."));

@@ -145,7 +145,7 @@ impl ReleaseDialog {
         match s {
             Severity::Error => Tone::Error,
             Severity::Warning => Tone::Warning,
-            Severity::Info => Tone::Neutral,
+            Severity::Note => Tone::Neutral,
         }
     }
 
@@ -273,7 +273,7 @@ impl ReleaseDialog {
             }
             egui::ScrollArea::vertical().id_salt("ecad.release.rows").max_height(ROWS_HEIGHT).show(ui, |ui| {
                 for (g, total, rows) in &v.groups {
-                    let glyph = rows.first().map_or(Severity::Info, |(c, _)| c.severity());
+                    let glyph = rows.first().map_or(Severity::Note, |(c, _)| c.severity());
                     let mut open = !self.collapsed.contains(g);
                     let title = format!("{} {}", severity_glyph(glyph), g.words());
                     let count = total.to_string();
@@ -432,7 +432,7 @@ fn severity_glyph(s: Severity) -> &'static str {
     match s {
         Severity::Error => "\u{25cf}",
         Severity::Warning => "\u{25b2}",
-        Severity::Info => "\u{b7}",
+        Severity::Note => "\u{b7}",
     }
 }
 

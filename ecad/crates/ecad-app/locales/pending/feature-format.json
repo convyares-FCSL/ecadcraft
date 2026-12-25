@@ -38,8 +38,6 @@
       "one": "{n} potential not checked",
       "other": "{n} potentials not checked"
     },
-    "settings.potentials.type_its_voltage": "Type its voltage under Voltage",
-    "settings.potentials.clear_it_under_voltage": "To have no voltage, clear it under Voltage",
     "settings.potentials.choose_the_incoming_supply_first": "Choose the incoming supply first",
     "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} is between two lines: the voltage between them is not typed, {from}",
     "checks.kind.gland_unsuited": "Gland that does not suit its cable",
@@ -145,7 +143,67 @@
       "one": "Remove {name} and the entry under it? No device or page uses them.",
       "other": "Remove {name} and the {n} entries under it? No device or page uses them."
     },
-    "settings.shortcuts.group_structure": "Locations and functions"
+    "settings.shortcuts.group_structure": "Locations and functions",
+    "symbols.name.power1": "Power contact, 1-pole",
+    "symbols.name.power2": "Power contacts, 2-pole",
+    "devices.list.worked_out_from_shaft": "Worked out from {watts} W at the shaft and {volts} V, with its power factor and efficiency.",
+    "inspector.fields.worked_out": "{value} (worked out)",
+    "inspector.fields.its_supply": "{value} (its supply)",
+    "settings.user_fields.user_fields": "User fields",
+    "settings.user_fields.about": "The names of your own fields, five for each type of object",
+    "settings.user_fields.note": "A field shows once it has a name. A rename keeps its values; a field with no name keeps them out of sight. Blank in this project takes the company's name.",
+    "settings.user_fields.field_n": "User field {n}",
+    "settings.user_fields.loose_items": "Loose items",
+    "settings.user_fields.filled": {
+      "one": "{n} filled in",
+      "other": "{n} filled in"
+    },
+    "settings.user_fields.hidden": {
+      "one": "{n} value, not shown",
+      "other": "{n} values, not shown"
+    },
+    "settings.user_fields.user_field_1": "User field 1",
+    "settings.user_fields.user_field_2": "User field 2",
+    "settings.user_fields.user_field_3": "User field 3",
+    "settings.user_fields.user_field_4": "User field 4",
+    "settings.user_fields.user_field_5": "User field 5",
+    "settings.standards.user_columns": "User field columns",
+    "settings.standards.cable_user_columns": "User field columns of the cable report",
+    "checks.kind.power_load_unreached": "Load reached by no source",
+    "checks.which.tag_is_reached_by_no_source": "{tag} is reached by no source: its current counts in no supply or breaker",
+    "power.list.unreached": "no source reaches {tags}",
+    "power.list.unreached_more": "no source reaches {tags} and {n} more",
+    "wires.rating.beside": "In parallel",
+    "wires.rating.up_to": "up to {amps}",
+    "wires.rating.or_more": "{amps} or more",
+    "wires.rating.beside_note": "share not known",
+    "wires.rating.beside_how": "Contacts join two places of the net that feeds this. With all of them closed, part of what the net's own wire carries comes this way too. How much depends on the resistances, which are not known: this is the most it can be. The volt drop is worked out from the load above.",
+    "wires.rating.from_supply": "From the supply",
+    "wires.rating.from_supply_how": "The volt drop added up from the incoming supply to the far end of this one, its own counted. It starts again at a power supply or a transformer. Where contacts give several ways, the worst is counted.",
+    "wires.rating.no_drop_of": "{cables} not counted",
+    "wires.rating.no_drop_of_a_wire": "a wire on the way not counted",
+    "wires.rating.way_not_known": "part of the way not known",
+    "wires.rating.cables_counted": {
+      "one": "{n} cable counted",
+      "other": "{n} cables counted"
+    },
+    "wires.rating.wires_no_length": {
+      "one": "{n} panel wire has no length",
+      "other": "{n} panel wires have no length"
+    },
+    "wires.rating.own_line": "Its line",
+    "wires.rating.own_line_how": "The line this wire is, with the neutral's current added in full, told from the wires that run beside it from the same device to the same device. One power factor for every load and no harmonics are assumed.",
+    "defaults.wires.label_potential": "Potential on the wire label",
+    "defaults.wires.label_size": "Size on the wire label",
+    "defaults.wires.label_colour": "Colour on the wire label",
+    "defaults.wires.cable_type": "Cable type at the slash",
+    "defaults.wires.cable_core_size": "Core size in a cable's text",
+    "defaults.wires.label_ends": "Destination at each wire end",
+    "defaults.wires.number_pattern": "Custom wire number",
+    "lists.import.a_cable": "A cable",
+    "lists.import.a_wire": "A wire",
+    "lists.import.hint_cables": "A .csv or .xlsx with one cable a row, with its tag. Nothing is made until you press Import.",
+    "lists.import.hint_wires": "A .csv or .xlsx with one wire a row: its From and To, or its number. It changes the wires that are drawn and makes none."
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -183,8 +241,6 @@
       "one": "{n} potentiel non vérifié",
       "other": "{n} potentiels non vérifiés"
     },
-    "settings.potentials.type_its_voltage": "Saisissez sa tension sous Tension",
-    "settings.potentials.clear_it_under_voltage": "Pour n’avoir aucune tension, effacez-la sous Tension",
     "settings.potentials.choose_the_incoming_supply_first": "Choisissez d’abord l’alimentation d’arrivée",
     "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} est entre deux phases : la tension entre elles n'est pas saisie, {from}",
     "checks.kind.gland_unsuited": "Presse-étoupe qui ne convient pas à son câble",
@@ -292,7 +348,67 @@
       "one": "Supprimer {name} et l'entrée en dessous ? Aucun appareil ni aucune page ne les utilise.",
       "other": "Supprimer {name} et les {n} entrées en dessous ? Aucun appareil ni aucune page ne les utilise."
     },
-    "settings.shortcuts.group_structure": "Emplacements et fonctions"
+    "settings.shortcuts.group_structure": "Emplacements et fonctions",
+    "symbols.name.power1": "Contact de puissance, 1 pôle",
+    "symbols.name.power2": "Contacts de puissance, 2 pôles",
+    "devices.list.worked_out_from_shaft": "Calculé à partir de {watts} W à l'arbre et {volts} V, avec son facteur de puissance et son rendement.",
+    "inspector.fields.worked_out": "{value} (calculé)",
+    "inspector.fields.its_supply": "{value} (son alimentation)",
+    "settings.user_fields.user_fields": "Champs utilisateur",
+    "settings.user_fields.about": "Les noms de vos propres champs, cinq par type d'objet",
+    "settings.user_fields.note": "Un champ s'affiche dès qu'il a un nom. Un nouveau nom garde ses valeurs ; un champ sans nom les garde hors de vue. Vide dans ce projet : le nom de l'entreprise s'applique.",
+    "settings.user_fields.field_n": "Champ utilisateur {n}",
+    "settings.user_fields.loose_items": "Articles libres",
+    "settings.user_fields.filled": {
+      "one": "{n} rempli",
+      "other": "{n} remplis"
+    },
+    "settings.user_fields.hidden": {
+      "one": "{n} valeur, non affichée",
+      "other": "{n} valeurs, non affichées"
+    },
+    "settings.user_fields.user_field_1": "Champ utilisateur 1",
+    "settings.user_fields.user_field_2": "Champ utilisateur 2",
+    "settings.user_fields.user_field_3": "Champ utilisateur 3",
+    "settings.user_fields.user_field_4": "Champ utilisateur 4",
+    "settings.user_fields.user_field_5": "Champ utilisateur 5",
+    "settings.standards.user_columns": "Colonnes des champs utilisateur",
+    "settings.standards.cable_user_columns": "Colonnes des champs utilisateur du rapport des câbles",
+    "checks.kind.power_load_unreached": "Charge atteinte par aucune source",
+    "checks.which.tag_is_reached_by_no_source": "{tag} n’est atteint par aucune source : son courant ne compte dans aucune alimentation ni aucun disjoncteur",
+    "power.list.unreached": "aucune source n’atteint {tags}",
+    "power.list.unreached_more": "aucune source n’atteint {tags} et {n} autres",
+    "wires.rating.beside": "En parallèle",
+    "wires.rating.up_to": "jusqu'à {amps}",
+    "wires.rating.or_more": "{amps} ou plus",
+    "wires.rating.beside_note": "part inconnue",
+    "wires.rating.beside_how": "Des contacts relient deux endroits du réseau qui alimente ceci. Quand ils sont tous fermés, une partie du courant du fil de ce réseau passe aussi par ici. Cette part dépend des résistances, qui ne sont pas connues : ceci est le maximum possible. La chute de tension est calculée avec la charge ci-dessus.",
+    "wires.rating.from_supply": "Depuis l’alimentation",
+    "wires.rating.from_supply_how": "La chute de tension additionnée depuis l’alimentation d’arrivée jusqu’à l’extrémité de celui-ci, la sienne comprise. Elle repart de zéro à une alimentation ou un transformateur. Si des contacts donnent plusieurs chemins, le plus défavorable compte.",
+    "wires.rating.no_drop_of": "{cables} non compté",
+    "wires.rating.no_drop_of_a_wire": "un fil du chemin non compté",
+    "wires.rating.way_not_known": "une partie du chemin inconnue",
+    "wires.rating.cables_counted": {
+      "one": "{n} câble compté",
+      "other": "{n} câbles comptés"
+    },
+    "wires.rating.wires_no_length": {
+      "one": "{n} fil d’armoire sans longueur",
+      "other": "{n} fils d’armoire sans longueur"
+    },
+    "wires.rating.own_line": "Sa ligne",
+    "wires.rating.own_line_how": "La ligne de ce fil, celui du neutre ajouté en entier, d’après les fils qui vont avec lui du même appareil au même appareil. Un même facteur de puissance pour toutes les charges et aucun harmonique sont supposés.",
+    "defaults.wires.label_potential": "Potentiel sur l'étiquette de fil",
+    "defaults.wires.label_size": "Section sur l'étiquette de fil",
+    "defaults.wires.label_colour": "Couleur sur l'étiquette de fil",
+    "defaults.wires.cable_type": "Type de câble au trait oblique",
+    "defaults.wires.cable_core_size": "Section du conducteur dans le texte du câble",
+    "defaults.wires.label_ends": "Destination à chaque extrémité de fil",
+    "defaults.wires.number_pattern": "Numéro de fil personnalisé",
+    "lists.import.a_cable": "Un câble",
+    "lists.import.a_wire": "Un fil",
+    "lists.import.hint_cables": "Un fichier .csv ou .xlsx avec un câble par ligne et son repère. Rien n’est créé avant Importer.",
+    "lists.import.hint_wires": "Un fichier .csv ou .xlsx avec un fil par ligne : son départ et son arrivée, ou son numéro. Il modifie les fils dessinés et n’en crée aucun."
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -330,8 +446,6 @@
       "one": "{n} Potenzial nicht geprüft",
       "other": "{n} Potenziale nicht geprüft"
     },
-    "settings.potentials.type_its_voltage": "Geben Sie seine Spannung unter Spannung ein",
-    "settings.potentials.clear_it_under_voltage": "Für keine Spannung löschen Sie sie unter Spannung",
     "settings.potentials.choose_the_incoming_supply_first": "Wählen Sie zuerst die Einspeisung",
     "checks.which.tag_is_between_two_lines_the_voltage_between_them_is_not": "{tag} liegt zwischen zwei Außenleitern: Die Spannung zwischen ihnen ist nicht eingegeben, {from}",
     "checks.kind.gland_unsuited": "Kabelverschraubung, die nicht zu ihrem Kabel passt",
@@ -439,6 +553,66 @@
       "one": "{name} und den Eintrag darunter entfernen? Kein Betriebsmittel und keine Seite verwendet sie.",
       "other": "{name} und die {n} Einträge darunter entfernen? Kein Betriebsmittel und keine Seite verwendet sie."
     },
-    "settings.shortcuts.group_structure": "Einbauorte und Funktionen"
+    "settings.shortcuts.group_structure": "Einbauorte und Funktionen",
+    "symbols.name.power1": "Hauptkontakt, 1-polig",
+    "symbols.name.power2": "Hauptkontakte, 2-polig",
+    "devices.list.worked_out_from_shaft": "Berechnet aus {watts} W an der Welle und {volts} V, mit Leistungsfaktor und Wirkungsgrad.",
+    "inspector.fields.worked_out": "{value} (berechnet)",
+    "inspector.fields.its_supply": "{value} (seine Versorgung)",
+    "settings.user_fields.user_fields": "Benutzerfelder",
+    "settings.user_fields.about": "Die Namen Ihrer eigenen Felder, fünf je Objekttyp",
+    "settings.user_fields.note": "Ein Feld wird angezeigt, sobald es einen Namen hat. Beim Umbenennen bleiben die Werte; ohne Namen bleiben sie verborgen erhalten. Leer in diesem Projekt: Es gilt der Name der Firma.",
+    "settings.user_fields.field_n": "Benutzerfeld {n}",
+    "settings.user_fields.loose_items": "Lose Artikel",
+    "settings.user_fields.filled": {
+      "one": "{n} ausgefüllt",
+      "other": "{n} ausgefüllt"
+    },
+    "settings.user_fields.hidden": {
+      "one": "{n} Wert, nicht angezeigt",
+      "other": "{n} Werte, nicht angezeigt"
+    },
+    "settings.user_fields.user_field_1": "Benutzerfeld 1",
+    "settings.user_fields.user_field_2": "Benutzerfeld 2",
+    "settings.user_fields.user_field_3": "Benutzerfeld 3",
+    "settings.user_fields.user_field_4": "Benutzerfeld 4",
+    "settings.user_fields.user_field_5": "Benutzerfeld 5",
+    "settings.standards.user_columns": "Spalten der Benutzerfelder",
+    "settings.standards.cable_user_columns": "Spalten der Benutzerfelder im Kabelbericht",
+    "checks.kind.power_load_unreached": "Last, die keine Quelle erreicht",
+    "checks.which.tag_is_reached_by_no_source": "{tag} wird von keiner Quelle erreicht: sein Strom zählt in keiner Versorgung und keinem Schutzschalter",
+    "power.list.unreached": "keine Quelle erreicht {tags}",
+    "power.list.unreached_more": "keine Quelle erreicht {tags} und {n} weitere",
+    "wires.rating.beside": "Parallel",
+    "wires.rating.up_to": "bis {amps}",
+    "wires.rating.or_more": "{amps} oder mehr",
+    "wires.rating.beside_note": "Anteil nicht bekannt",
+    "wires.rating.beside_how": "Kontakte verbinden zwei Stellen des Netzes, das dies speist. Sind alle geschlossen, fließt ein Teil des Stroms der Ader dieses Netzes auch hier. Wie viel, hängt von den Widerständen ab, die nicht bekannt sind: Dies ist der höchstmögliche Wert. Der Spannungsfall wird mit der Last darüber berechnet.",
+    "wires.rating.from_supply": "Ab Einspeisung",
+    "wires.rating.from_supply_how": "Der Spannungsfall, addiert von der Einspeisung bis zum fernen Ende, der eigene mitgezählt. Er beginnt an einem Netzteil oder Transformator neu. Wo Kontakte mehrere Wege ergeben, zählt der ungünstigste.",
+    "wires.rating.no_drop_of": "{cables} nicht gezählt",
+    "wires.rating.no_drop_of_a_wire": "ein Leiter auf dem Weg nicht gezählt",
+    "wires.rating.way_not_known": "ein Teil des Wegs nicht bekannt",
+    "wires.rating.cables_counted": {
+      "one": "{n} Kabel gezählt",
+      "other": "{n} Kabel gezählt"
+    },
+    "wires.rating.wires_no_length": {
+      "one": "{n} Schaltschrankleiter ohne Länge",
+      "other": "{n} Schaltschrankleiter ohne Länge"
+    },
+    "wires.rating.own_line": "Ihr Außenleiter",
+    "wires.rating.own_line_how": "Der Außenleiter dieser Ader mit dem voll addierten Neutralleiterstrom, aus den Adern, die mit ihr vom selben zum selben Gerät führen. Angenommen sind ein Leistungsfaktor für alle Lasten und keine Oberschwingungen.",
+    "defaults.wires.label_potential": "Potenzial auf der Aderbeschriftung",
+    "defaults.wires.label_size": "Querschnitt auf der Aderbeschriftung",
+    "defaults.wires.label_colour": "Farbe auf der Aderbeschriftung",
+    "defaults.wires.cable_type": "Kabeltyp am Schrägstrich",
+    "defaults.wires.cable_core_size": "Aderquerschnitt im Kabeltext",
+    "defaults.wires.label_ends": "Ziel an jedem Aderende",
+    "defaults.wires.number_pattern": "Eigene Adernummer",
+    "lists.import.a_cable": "Ein Kabel",
+    "lists.import.a_wire": "Eine Ader",
+    "lists.import.hint_cables": "Eine .csv- oder .xlsx-Datei mit einem Kabel je Zeile und seinem Kennzeichen. Erst mit Importieren wird etwas angelegt.",
+    "lists.import.hint_wires": "Eine .csv- oder .xlsx-Datei mit einer Ader je Zeile: Von und Nach oder ihre Nummer. Sie ändert die gezeichneten Adern und legt keine an."
   }
 }

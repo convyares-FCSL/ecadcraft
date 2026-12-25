@@ -7,7 +7,7 @@
 //! - **bomkit**: the same aux-block line on 50 devices in one transaction (then undone).
 //! - **bomitem**: an item added (then undone).
 //! - **bomart**: `article` on a part used by 200 entries.
-//! - **bomcols**: `bom.column.article` toggled with the BOM page on screen.
+//! - **bomcols**: `bom.column.supplier_part_no` toggled with the BOM page on screen.
 
 use std::time::Instant;
 
@@ -50,7 +50,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     let mut out = MeasuredBom::default();
     let one = devices.get(100).or(devices.first()).ok_or("no device")?.hex();
     let fifty: Vec<String> = devices.iter().take(50).map(|c| c.hex()).collect();
-    let line = json!({"part_number": "AB-1NO", "maker": "Generic", "description": "Aux block 1NO"});
+    let line = json!({"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic", "description": "Aux block 1NO"});
     let mut v = Vec::new();
     for _ in 0..runs {
         v.push(timed(s, "partline", json!({"device": one, "add": line}))?);
@@ -77,7 +77,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     let mut v = Vec::new();
     for i in 0..runs {
         let t = Instant::now();
-        let r = run(s, "article", json!({"part_number": "AB-1NO", "article_number": format!("A-{i:04}")}))?;
+        let r = run(s, "article", json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": format!("A-{i:04}")}))?;
         v.push(t.elapsed().as_secs_f64() * 1000.0);
         out.art_entries = usize::try_from(r["parts"].as_u64().unwrap_or(0)).unwrap_or(0);
     }
@@ -89,7 +89,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     let mut v = Vec::new();
     for i in 0..runs {
         let value = ecad_model::naming::words::flag_word(i % 2 == 0);
-        v.push(timed(s, "setdefault", json!({"key": "bom.column.article", "level": "project", "value": value}))?);
+        v.push(timed(s, "setdefault", json!({"key": "bom.column.supplier_part_no", "level": "project", "value": value}))?);
     }
     out.bomcols_ms = median(&mut v);
     Ok(out)

@@ -14,7 +14,7 @@ use crate::lists::columns::{Headings, ListField, ListField as F, letter};
 use crate::lists::commands::{CellProblem, FieldChange, ListRow, RowState};
 use crate::lists::file::{MAX_CELL, Row};
 use crate::locations::designations::{self, Aspect};
-use crate::reports::commands::parts::{PartRefParams, PartsetParams, planned_main};
+use crate::reports::commands::parts::{PartsetParams, planned_main};
 use crate::symbols::Starter;
 
 /// A symbol a Symbol column can name.
@@ -257,13 +257,30 @@ impl<'a> Devices<'a> {
         let from = self.shown(id, field);
         let Some(device) = self.work.devices().get(&id).cloned() else { return Err(CmdError::NotFound(ecad_model::Noun::Device)) };
         let object = ObjectRef::Device(id);
-        let ref_of = |company: Option<&str>, number: Option<&str>| {
-            let set = |v: Option<&str>| v.map(|v| Some(v.to_string()));
-            Some(PartRefParams { company: set(company), part_number: set(number) })
-        };
+        let typed = || Some(Some(text.to_string()));
         let after = match field {
-            // A channel's fields are set on its slot.
-            F::Tag | F::Node | F::Slot | F::PlcType | F::Channel | F::Signal | F::Range | F::Address | F::PlcVariable | F::SafeState => {
+            // A channel's fields are set on its slot; a cable's and a wire's are another list's.
+            F::Tag
+            | F::Node
+            | F::Slot
+            | F::PlcType
+            | F::Channel
+            | F::Signal
+            | F::Range
+            | F::Address
+            | F::PlcVariable
+            | F::SafeState
+            | F::Type
+            | F::Cores
+            | F::Size
+            | F::Length
+            | F::Shield
+            | F::FromLocation
+            | F::ToLocation
+            | F::Number
+            | F::From
+            | F::To
+            | F::Colour => {
                 return Ok(None);
             }
             F::Description => crate::properties::commands::devices::with_text(&device, ecad_model::TextField::Description, Some(text)).map(Some)?,
@@ -275,10 +292,10 @@ impl<'a> Devices<'a> {
             }
             F::Manufacturer | F::ManufacturerPartNo | F::Supplier | F::SupplierPartNo => {
                 let part = match field {
-                    F::Manufacturer => PartsetParams { made_by: Some(ref_of(Some(text), None)), ..PartsetParams::default() },
-                    F::ManufacturerPartNo => PartsetParams { made_by: Some(ref_of(None, Some(text))), ..PartsetParams::default() },
-                    F::Supplier => PartsetParams { bought_from: Some(ref_of(Some(text), None)), ..PartsetParams::default() },
-                    _ => PartsetParams { bought_from: Some(ref_of(None, Some(text))), ..PartsetParams::default() },
+                    F::Manufacturer => PartsetParams { manufacturer: typed(), ..PartsetParams::default() },
+                    F::ManufacturerPartNo => PartsetParams { manufacturer_part_no: typed(), ..PartsetParams::default() },
+                    F::Supplier => PartsetParams { supplier: typed(), ..PartsetParams::default() },
+                    _ => PartsetParams { supplier_part_no: typed(), ..PartsetParams::default() },
                 };
                 Some(Device { main: planned_main(&self.work, id, &part)?.map(Box::new), ..device.clone() })
             }
@@ -312,23 +329,41 @@ impl<'a> Devices<'a> {
     /// `field` of device `id` as a person reads it; none when it is blank.
     fn shown(&self, id: DeviceId, field: F) -> Option<String> {
         let d = self.work.devices().get(&id)?;
-        let made = d.main.as_deref().and_then(|m| m.made_by.as_ref());
-        let bought = d.main.as_deref().and_then(|m| m.bought_from.as_ref());
+        let main = d.main.as_deref();
         let place = |a| {
             let key = designations::device_key(d, a)?;
             self.pending.code_of(self.before, a, &key)
         };
         match field {
             F::Tag => d.tag_shown(),
-            F::Node | F::Slot | F::PlcType | F::Channel | F::Signal | F::Range | F::Address | F::PlcVariable | F::SafeState => None,
+            F::Node
+            | F::Slot
+            | F::PlcType
+            | F::Channel
+            | F::Signal
+            | F::Range
+            | F::Address
+            | F::PlcVariable
+            | F::SafeState
+            | F::Type
+            | F::Cores
+            | F::Size
+            | F::Length
+            | F::Shield
+            | F::FromLocation
+            | F::ToLocation
+            | F::Number
+            | F::From
+            | F::To
+            | F::Colour => None,
             F::Description => d.description.as_ref().map(ToString::to_string),
             F::Symbol => d.definition.and_then(|x| self.work.definitions().get(&x)).map(|x| x.name.to_string()),
             F::Function => place(Aspect::Function),
             F::Location => place(Aspect::Location),
-            F::Manufacturer => made.and_then(|r| r.company.as_ref()).map(ToString::to_string),
-            F::ManufacturerPartNo => made.and_then(|r| r.part_number.as_ref()).map(ToString::to_string),
-            F::Supplier => bought.and_then(|r| r.company.as_ref()).map(ToString::to_string),
-            F::SupplierPartNo => bought.and_then(|r| r.part_number.as_ref()).map(ToString::to_string),
+            F::Manufacturer => main.and_then(|m| m.manufacturer()).map(str::to_string),
+            F::ManufacturerPartNo => main.and_then(|m| m.manufacturer_part_no()).map(str::to_string),
+            F::Supplier => main.and_then(|m| m.supplier()).map(str::to_string),
+            F::SupplierPartNo => main.and_then(|m| m.supplier_part_no()).map(str::to_string),
             F::Rating => crate::devices::ratings::line(&self.work, d),
             F::RatedPower | F::RatedVoltage | F::RatedCurrent => {
                 d.device_type.group().rating_field(rating_key(field)).and_then(|f| (f.get)(&d.device_type))

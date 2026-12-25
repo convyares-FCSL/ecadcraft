@@ -10,7 +10,7 @@ use ecad_model::{DeviceId, Pt, Word};
 
 use crate::connectors::commands::{Connector, ConnectorParams, NamesParam};
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, RING_PX, cursor_words, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, safely};
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, Said};
 use ecad_electrical::connectors::{self as cn, FamilyRules};
@@ -331,16 +331,11 @@ impl PlaceConnector {
             if n > cn::MAX_PINS {
                 return Ok(Some((format!("-> refused: {n} wires, at most {}", cn::MAX_PINS), true)));
             }
-            let names: Vec<String> = found.members.iter().take(6).map(|m| ecad_electrical::cables::slash::position_name(doc, m.position)).collect();
+            let number = |m: &ecad_electrical::cables::slash::Crossing| doc.wires().get(&m.position.wire()?)?.number_text().map(str::to_string);
+            let names: Vec<String> = found.members.iter().filter_map(number).take(6).collect();
+            let named = if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
             let who = if new { tag.clone() } else { format!("{tag} (next free pins)") };
-            Ok(Some((
-                format!(
-                    "cuts {n} wire{}: {}; {who}; socket side keeps the number, plug side is the same net",
-                    if n == 1 { "" } else { "s" },
-                    names.join(", ")
-                ),
-                false,
-            )))
+            Ok(Some((format!("cuts {n} wire{}{named}; {who}", if n == 1 { "" } else { "s" }), false)))
         })
         .ok()
         .flatten()
@@ -473,8 +468,7 @@ impl Interactive for PlaceConnector {
             }
         }
         if let Some((text, refused)) = self.intent(s, pt(cursor)) {
-            let at = Pt::new(cursor.x + 10.0 * px, cursor.y + 10.0 * px);
-            out.push(preview_text(s, at, px, text, if refused { REFUSE_ACI } else { ATTACHED_ACI }));
+            out.push(cursor_words(s, pt(cursor), px, text, refused));
         }
         out
     }

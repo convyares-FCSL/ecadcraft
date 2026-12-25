@@ -55,7 +55,7 @@ static BUILTINS: [Builtin; 26] = [
     style("tag", "Tag"),
     style("point_label", "Connection point label"),
     style("description", "Description"),
-    style("part_number", FieldId::PartNumber.label()),
+    style("manufacturer_part_no", FieldId::ManufacturerPartNo.label()),
     style("continuation_name", "Continuation name"),
     style("reference", "Reference"),
     style("continuation_caption", "Continuation caption"),
@@ -138,7 +138,7 @@ pub enum Noun {
 /// What objects choice `key` (`text.<kind>.style`) styles.
 pub fn noun(key: &str) -> Noun {
     match key.strip_prefix("text.").and_then(|k| k.strip_suffix(".style")) {
-        Some("tag" | "point_label" | "terminal_text" | "description" | "part_number" | "continuation_name" | "channel_text" | "address") => {
+        Some("tag" | "point_label" | "terminal_text" | "description" | "manufacturer_part_no" | "continuation_name" | "channel_text" | "address") => {
             Noun::Devices
         }
         Some("wire_label") => Noun::Wires,

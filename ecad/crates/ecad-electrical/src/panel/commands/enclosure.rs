@@ -14,9 +14,8 @@
 //!   defaults.
 
 use ecad_model::geometry::units::Celsius;
-use ecad_model::objects::devices::PartText;
 use ecad_model::objects::panel::{Scale, Size2, Size3};
-use ecad_model::objects::parts::{PartLine, PartRef};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
 use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageKind, Word};
 use schemars::JsonSchema;
@@ -32,8 +31,8 @@ pub const ENCLOSURE_SIZE_WORDS: &str = "An enclosure's size is width x height x 
 /// The refusal of a plate or door size that does not read.
 pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm, e.g. 530x730.";
 
-/// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, part_number?,
-/// maker?, supplier?, article_number?, description?, pack?, on_bom?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
+/// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, manufacturer_part_no?,
+/// manufacturer?, supplier?, supplier_part_no?, description?, pack_size?, on_bom?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
 /// each side and a door of its outer width and height. One transaction.
 ///
 /// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away.
@@ -57,25 +56,28 @@ pub struct EnclosureParams {
     pub door: Option<String>,
     /// The enclosure's part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
-    /// Its maker.
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
     /// Who it is bought from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplier: Option<String>,
-    /// Its article number.
+    /// Its supplier part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Its part in words, as the BOM lists it; with none the BOM says its size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// The sizes it is sold in, `10` or `1, 5, 10`; null or empty clears them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Option<TextOrNumber>>,
+    pub pack_size: Option<Option<TextOrNumber>>,
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
+    /// Its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
     /// How it stands: which of its back and floor lose heat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<StandWord>,
@@ -194,6 +196,9 @@ pub struct EnclosureReply {
     pub enclosure: EnclosureId,
     /// Whether anything changed.
     pub changed: bool,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
     /// What was done, in words.
     pub message: String,
 }
@@ -238,43 +243,32 @@ pub(crate) fn part_text<const N: usize>(v: &str) -> Result<Option<ecad_model::na
     v.parse().map(Some).map_err(|_| CmdError::refused(format!("A part field is one line of at most {N} characters.")))
 }
 
-/// The part fields a command gives, as typed (absent: kept; empty: cleared): the part number and maker are its
-/// manufacturer's code, the supplier and article number who it is bought from and its order code there.
+/// The part fields a command gives, as typed (absent: kept; empty: cleared).
 #[derive(Default)]
 pub(crate) struct PartTyped<'a> {
-    pub(crate) part_number: Option<&'a str>,
-    pub(crate) maker: Option<&'a str>,
+    pub(crate) manufacturer_part_no: Option<&'a str>,
+    pub(crate) manufacturer: Option<&'a str>,
     pub(crate) supplier: Option<&'a str>,
-    pub(crate) article_number: Option<&'a str>,
+    pub(crate) supplier_part_no: Option<&'a str>,
     pub(crate) description: Option<&'a str>,
     /// Where the BOM lists it; cleared: what the thing is says it.
     pub(crate) on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     pub(crate) stock_length: Option<Option<&'a TextOrNumber>>,
 }
 
-/// `part` with the fields `typed` gives written. A half left blank is dropped.
+/// `part` with the fields `typed` gives written.
 pub(crate) fn set_part(part: &mut PartLine, typed: &PartTyped<'_>) -> Result<(), CmdError> {
-    /// Half `r` with its code (`code`) or its company written; a half left blank is dropped.
-    fn half(r: &mut Option<PartRef>, code: bool, v: Option<PartText>) {
-        let mut x = r.take().unwrap_or(PartRef { company: None, part_number: None });
-        if code {
-            x.part_number = v;
-        } else {
-            x.company = v;
-        }
-        *r = (!x.is_blank()).then_some(x);
+    if let Some(v) = typed.manufacturer_part_no {
+        part.manufacturer_part_no = part_text(v)?;
     }
-    if let Some(v) = typed.part_number {
-        half(&mut part.made_by, true, part_text(v)?);
-    }
-    if let Some(v) = typed.maker {
-        half(&mut part.made_by, false, part_text(v)?);
+    if let Some(v) = typed.manufacturer {
+        part.manufacturer = part_text(v)?;
     }
     if let Some(v) = typed.supplier {
-        half(&mut part.bought_from, false, part_text(v)?);
+        part.supplier = part_text(v)?;
     }
-    if let Some(v) = typed.article_number {
-        half(&mut part.bought_from, true, part_text(v)?);
+    if let Some(v) = typed.supplier_part_no {
+        part.supplier_part_no = part_text(v)?;
     }
     if let Some(v) = typed.description {
         part.description = part_text(v)?;
@@ -316,18 +310,21 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
         e.door = if s.trim().eq_ignore_ascii_case("none") { None } else { Some(Size2::read(s).ok_or_else(|| CmdError::refused(FACE_SIZE_WORDS))?) };
     }
     let typed = PartTyped {
-        part_number: p.part_number.as_deref(),
-        maker: p.maker.as_deref(),
+        manufacturer_part_no: p.manufacturer_part_no.as_deref(),
+        manufacturer: p.manufacturer.as_deref(),
         supplier: p.supplier.as_deref(),
-        article_number: p.article_number.as_deref(),
+        supplier_part_no: p.supplier_part_no.as_deref(),
         description: p.description.as_deref(),
         on_bom: p.on_bom,
         ..PartTyped::default()
     };
     set_part(&mut e.part, &typed)?;
-    if let Some(v) = &p.pack {
+    if let Some(given) = &p.user {
+        crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::PanelPart, &mut e.user, given)?;
+    }
+    if let Some(v) = &p.pack_size {
         let text = v.as_ref().map(TextOrNumber::text).unwrap_or_default();
-        e.part.packs = crate::reports::bom::parse_packs(&text)?;
+        e.part.pack_size = crate::reports::bom::parse_packs(&text)?;
     }
     with_heat(doc, &mut e, p)?;
     if let Some(why) = e.problem() {
@@ -349,7 +346,8 @@ impl Generic for EnclosureCmd {
         let (enclosure, op) = plan_enclosure(cx.doc, cx.ids, &p)?;
         let code = p.location.trim().to_string();
         let Some(op) = op else {
-            return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, message: format!("{code}'s enclosure is already so.") }));
+            let message = format!("{code}'s enclosure is already so.");
+            return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, user_fields: user_fields(cx.doc, enclosure), message }));
         };
         let (label, message) = match &op {
             Op::CreateEnclosure { enclosure: e, .. } => (
@@ -369,8 +367,14 @@ impl Generic for EnclosureCmd {
             },
             _ => message,
         };
-        Ok(Outcome::edit(label, ops, EnclosureReply { enclosure, changed: true, message }).echo_message())
+        let answer = move |doc: &Document| EnclosureReply { enclosure, changed: true, user_fields: user_fields(doc, enclosure), message };
+        Ok(Outcome::edit_then(label, ops, answer).echo_message())
     }
+}
+
+/// The user fields `enclosure` answers.
+fn user_fields(doc: &Document, id: EnclosureId) -> Vec<crate::user_fields::UserField> {
+    doc.enclosures().get(&id).map(|e| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::PanelPart, &e.user)).unwrap_or_default()
 }
 
 /// The layout page of enclosure `id` stepped down to the first scale at which `after` fits it, when `after` no

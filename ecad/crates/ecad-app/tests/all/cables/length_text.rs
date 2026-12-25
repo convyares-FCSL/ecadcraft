@@ -60,3 +60,54 @@ fn a_text_cable_shows_its_length_beside_its_core_line_until_the_project_hides_le
     h.run_steps(2);
     assert!(texts(&mut h, page, "LEN").is_empty(), "hidden for the project");
 }
+
+/// The length goes beside the core nearest to where it is put, by command or dragged, stays there, and goes back.
+#[test]
+fn a_cables_length_is_moved_along_its_cores() {
+    let (_tmp, mut h, _) = demo("cable-length-moved");
+    ok(&mut h, r#"newpage {"title":"Lengths"}"#);
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    let before: Vec<WireId> = doc(&mut h).wires().keys().copied().collect();
+    for x in [150.0, 180.0] {
+        crate::common::points_at(h.state_mut(), &[(x, 100.0), (x, 200.0)]);
+        h.state_mut().cad.run("wire", json!({"points": [[x, 100.0], [x, 200.0]]})).unwrap();
+    }
+    let made: Vec<String> = doc(&mut h).wires().keys().filter(|w| !before.contains(w)).map(|w| w.hex()).collect();
+    let k = h.state_mut().cad.run("cableadd", json!({"wires": made, "tag": "W74"})).unwrap()["cable"].clone();
+    h.state_mut().cad.run("cableview", json!({"cable": k, "view": "text"})).unwrap();
+    h.state_mut().cad.run("cableedit", json!({"cable": k, "set": {"length": "1"}})).unwrap();
+    h.run_steps(2);
+    let length = |h: &mut H| {
+        let p = h.state_mut().project().unwrap().clone();
+        let ents = p.read(&mut h.state_mut().cad.session, |p, pg| pg.entities_of(p, page)).unwrap();
+        let found: Vec<_> = ents
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EntityKind::Text(t) if t.value.starts_with("LEN") => Some((e.handle, t.insert.x, t.insert.y)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(found.len(), 1, "once a page");
+        found[0]
+    };
+    let (_, x0, y0) = length(&mut h);
+    // Beside the other core, further down.
+    let near = if x0 > 165.0 { 150.0 } else { 180.0 };
+    h.state_mut().cad.run("textplace", json!({"kind": "cable_length", "cable": k, "at": [near, 120.0]})).unwrap();
+    h.run_steps(2);
+    let (handle, x1, y1) = length(&mut h);
+    assert!((x1 - near).abs() < 8.0 && y1 < y0 - 10.0, "beside the core it was put at: {x1}, {y1}");
+    // Dragged up along that core: one change.
+    let head = crate::canvas::mouse::head(&mut h);
+    ok(&mut h, &format!("move {{\"handles\":[{}],\"delta\":[0,50]}}", handle.0));
+    h.run_steps(2);
+    let (_, x2, y2) = length(&mut h);
+    assert!((x2 - x1).abs() < 0.1 && (y2 - y1 - 50.0).abs() < 0.1, "dropped 50 mm further up: {x2}, {y2}");
+    assert_eq!(crate::canvas::mouse::head(&mut h), head + 1);
+    h.state_mut().cad.run("textplace", json!({"kind": "cable_length", "cable": k, "reset": true})).unwrap();
+    h.run_steps(2);
+    let (_, x3, y3) = length(&mut h);
+    assert!((x3 - x0).abs() < 1e-6 && (y3 - y0).abs() < 1e-6, "the automatic place is back");
+}

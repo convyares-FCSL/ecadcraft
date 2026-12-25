@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::doc;
 use crate::wires::rating::{H, show};
-use crate::wires::volt_drop::{all_supplies, close, demo, device, draws, rows, run};
+use crate::wires::volt_drop::{all_supplies, close, demo, device, draws, rows, run, supplies};
+use crate::wires::ways_to_a_load::lamp;
 
 pub(crate) fn pin(h: &mut H, page: PageId, tag: &str, label: &str) -> [f64; 2] {
     let c = device(h, tag);
@@ -38,6 +39,11 @@ const IN: [&str; 3] = ["1", "3", "5"];
 /// The page and its cable; the lamps -H91 to -H93 draw nothing known yet. With `named`, the wires in the cable are given
 /// the potentials `L1`, `L2`, `L3` themselves; else they are only traced back to them, through -Q90.
 pub(crate) fn board(h: &mut H, named: bool) -> (PageId, CableId) {
+    board_on(h, named, ["L1", "L2", "L3"])
+}
+
+/// [`board`] on the lines `lines`.
+pub(crate) fn board_on(h: &mut H, named: bool, lines: [&str; 3]) -> (PageId, CableId) {
     all_supplies(h);
     let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Lighting"}))["page"].clone()).unwrap();
     run(h, "openpage", json!({"page": page.hex()}));
@@ -54,10 +60,17 @@ pub(crate) fn board(h: &mut H, named: bool) -> (PageId, CableId) {
     place("terminal_block", [140.0, 230.0], None);
     place("terminal_block", [140.0, 190.0], None);
     wire(h, &[[140.0, 230.0], [140.0, 190.0]], Some("N"));
+    let mut incoming: Option<Value> = None;
     for i in 0..3 {
-        let (top, line) = (pin(h, page, "Q90", IN[i]), ["L1", "L2", "L3"][i]);
+        let (top, line) = (pin(h, page, "Q90", IN[i]), lines[i]);
         let up = [top[0], 265.0];
-        run(h, "place", json!({"symbol": "terminal_block", "at": up}));
+        // The three on one strip.
+        let mut terminal = json!({"symbol": "terminal_block", "at": up});
+        if let Some(strip) = &incoming {
+            terminal["device"] = strip.clone();
+        }
+        let placed = run(h, "place", terminal);
+        incoming.get_or_insert_with(|| placed["device"].clone());
         wire(h, &[up, top], Some(line));
         let (a, b) = (pin(h, page, "Q90", OUT[i]), pin(h, page, "Q91", IN[i]));
         wire(h, &[a, b], named.then_some(line));
@@ -76,7 +89,7 @@ pub(crate) fn board(h: &mut H, named: bool) -> (PageId, CableId) {
         serde_json::from_value(run(h, "cableslash", json!({"from": [x - 4.0, 210.0], "to": [144.0, 210.0], "tag": "-W90"}))["cable"].clone())
             .unwrap();
     assert_eq!(doc(h).cables()[&k].cores.iter().filter(|c| c.wire().is_some()).count(), 4, "three lines and the neutral");
-    for (key, v) in [("type", "H07RN-F 5G1.5"), ("length", "20 m")] {
+    for (key, v) in [("cores", "5G1.5"), ("length", "20 m")] {
         run(h, "setprop", json!({"cable": k.hex(), "key": key, "value": v}));
     }
     (page, k)
@@ -197,4 +210,45 @@ fn the_line_to_neutral_voltage_is_asked_for() {
     run(&mut h, "wiresettings", json!({"potentials": table}));
     let r = rating(&mut h, k);
     assert_eq!(r["no_voltdrop"], json!(["neutral_voltage"]), "{r}");
+}
+
+/// Split phase, 120/240 V: the cable feeds 10 A from L1 and 4 A from L2 to N, and 6 A between the two lines. L1 carries 16 A
+/// and L2 10 A; the neutral 10 − 4 = 6 A. L1 is the worst: (16 + 6) A × 0.28716 Ω = 6.31752 V of 120 V, 5.265 %. (Between the
+/// lines: (16 + 10) A × 0.28716 Ω = 7.46616 V of 240 V, 3.111 %.)
+#[test]
+fn a_split_phase_cable_goes_by_its_worst_line() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    supplies(&mut h, &[("L1", "120/240 V 1~"), ("L2", "120/240 V 1~")]);
+    let page: PageId = serde_json::from_value(run(&mut h, "newpage", json!({"title": "Split phase"}))["page"].clone()).unwrap();
+    run(&mut h, "openpage", json!({"page": page.hex()}));
+    let mut lines = Vec::new();
+    for (tag, x, line, load, amps) in [("Q90", 100.0, "L1", "H91", "10"), ("Q91", 130.0, "L2", "H92", "4")] {
+        run(&mut h, "place", json!({"symbol": "mcb1", "at": [x, 240.0], "tag": tag}));
+        let (top, foot) = (pin(&mut h, page, tag, "1"), pin(&mut h, page, tag, "2"));
+        let up = [top[0], 265.0];
+        run(&mut h, "place", json!({"symbol": "terminal_block", "at": up}));
+        wire(&mut h, &[up, top], Some(line));
+        let live = lamp(&mut h, page, load, [foot[0], 150.0], amps);
+        wire(&mut h, &[foot, live], None);
+        lines.push(live);
+    }
+    for y in [215.0, 185.0] {
+        run(&mut h, "place", json!({"symbol": "terminal_block", "at": [160.0, y]}));
+    }
+    wire(&mut h, &[[160.0, 215.0], [160.0, 185.0]], Some("N"));
+    let k = run(&mut h, "cableslash", json!({"from": [95.0, 200.0], "to": [165.0, 200.0], "tag": "-W90"}))["cable"].clone();
+    let k: CableId = serde_json::from_value(k).unwrap();
+    run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cable_type": "H07RN-F 5G1.5", "length": "20 m"}}));
+    run(&mut h, "place", json!({"symbol": "lamp", "at": [200.0, 150.0], "tag": "H93"}));
+    draws(&mut h, "H93", Some("6"));
+    for (from, to, y) in [(lines[0], "X1", 172.0), (lines[1], "X2", 130.0)] {
+        let to = pin(&mut h, page, "H93", to);
+        // Round the lamps, each side by its own way.
+        let side = if y > 150.0 { from[0] } else { from[0] + 12.0 };
+        wire(&mut h, &[from, [side, from[1]], [side, y], [to[0], y], to], None);
+    }
+    let (volts, shown, line, supply) = drop_of(&mut h, k);
+    close(volts, 6.31752);
+    assert_eq!((shown.as_str(), line.as_deref(), supply.as_str()), ("5.3 %", Some("L1"), "120/240 V 1~"));
+    assert_eq!(rating(&mut h, k)["voltdrop"]["neutral"].as_f64(), Some(6.0));
 }

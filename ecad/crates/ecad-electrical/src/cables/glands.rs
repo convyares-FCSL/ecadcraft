@@ -13,8 +13,7 @@
 //!   gland whose type says no diameters. With no such type at all there is nothing to choose from, and nothing is said.
 
 use ecad_model::document::doc::cable::EndGland;
-use ecad_model::objects::parts::PartLine;
-use ecad_model::objects::styles::cable::Shield;
+use ecad_model::objects::parts::{OnBom, PartLine};
 use ecad_model::{CableId, Document, StyleRef};
 
 use crate::cables::{Side, armoured, outer_diameter, shield};
@@ -100,7 +99,7 @@ pub fn needs(doc: &Document, k: CableId, side: Side) -> Needs {
 
 /// Whether cable `k` has an overall shield, which a gland can connect.
 pub fn overall_shield(doc: &Document, k: CableId) -> bool {
-    shield(doc, k).is_some_and(|(s, _)| matches!(s, Shield::Overall | Shield::OverallAndPairs))
+    shield(doc, k).is_some_and(|(s, _)| crate::cables::shields::overall(s))
 }
 
 fn takes(doc: &Document, id: &StyleRef) -> Takes {
@@ -167,7 +166,12 @@ pub fn size_at(doc: &Document, k: CableId, side: Side) -> Option<String> {
 
 /// Gland type `id`'s part.
 pub fn part(doc: &Document, id: &StyleRef) -> PartLine {
-    crate::styles::part_line(|key| gland::text(doc, id, key))
+    let mut part = crate::styles::part_line(|key| gland::text(doc, id, key));
+    let consumable = || gland::text(doc, id, gland::CONSUMABLE).and_then(|v| ecad_model::naming::words::flag(&v));
+    if part.on_bom != Some(OnBom::LeftOut) && consumable() == Some(true) {
+        part.on_bom = Some(OnBom::Consumables);
+    }
+    part
 }
 
 /// What a gland of type `id` is on the BOM when its part has no description: `Cable gland M20, 9–13 mm`.

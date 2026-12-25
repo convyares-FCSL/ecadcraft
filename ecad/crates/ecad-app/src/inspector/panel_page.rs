@@ -264,11 +264,11 @@ impl Ed<'_> {
         let names = self.names;
         let named = |f: F| crate::reports::report::field_name(names, f);
         for (label, field, value) in [
-            (named(F::PanelMaker), "maker", part.maker()),
-            (named(F::PanelNumber), "part_number", part.part_number()),
+            (named(F::PanelMaker), "manufacturer", part.manufacturer()),
+            (named(F::PanelNumber), "manufacturer_part_no", part.manufacturer_part_no()),
             (named(F::PanelDescription), "description", part.description.as_ref().map(|d| d.as_str())),
             (named(F::PanelSupplier), "supplier", part.supplier()),
-            (named(F::PanelOrderCode), "article_number", part.order_code()),
+            (named(F::PanelOrderCode), "supplier_part_no", part.supplier_part_no()),
         ] {
             let label = label.as_str();
             let current = value.unwrap_or_default().to_string();

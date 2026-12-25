@@ -1,5 +1,5 @@
 //! The interactive form of `bomitem` (Reports ▸ BOM ▸ **+ Item**):
-//! description, quantity, unit, location, part number, maker; then one commit of the JSON form.
+//! description, quantity, unit, location, part number, manufacturer; then one commit of the JSON form.
 //! Enter on an optional prompt keeps its default; Esc writes nothing.
 
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -24,7 +24,7 @@ pub(crate) fn bomitem(s: &Session) -> R<Box<dyn Interactive>> {
 }
 
 struct BomItem {
-    /// 0 description, 1 quantity, 2 unit, 3 location, 4 part number, 5 maker.
+    /// 0 description, 1 quantity, 2 unit, 3 location, 4 part number, 5 manufacturer.
     step: u8,
     fields: Map<String, Value>,
     /// The unit default (the registry's `bom.item.unit`), then the unit chosen.
@@ -40,9 +40,10 @@ impl BomItem {
             // Left blank: the item is stored without one (a Checks row names it).
             (0, None) => {}
             (0, Some(d)) => {
-                use ecad_model::objects::loose_part::{LooseDescription, MAX_DESCRIPTION};
-                LooseDescription::new(&d)
-                    .map_err(|_| other(format!("`description` is one line of at most {MAX_DESCRIPTION} characters, with no hidden characters.")))?;
+                use ecad_model::objects::parts::{MAX_PART_DESCRIPTION, PartDescription};
+                PartDescription::new(&d).map_err(|_| {
+                    other(format!("`description` is one line of at most {MAX_PART_DESCRIPTION} characters, with no hidden characters."))
+                })?;
                 self.fields.insert("description".into(), json!(d));
             }
             (1, Some(q)) => {
@@ -53,7 +54,7 @@ impl BomItem {
             (2, Some(u)) => {
                 let w = u.to_ascii_lowercase();
                 self.metres = match w.as_str() {
-                    "e" | "each" | "p" | "pieces" | "pcs" => false,
+                    "e" | "each" | "p" | "pieces" => false,
                     "m" | "metres" | "meters" => true,
                     _ => return Err(other("Choose Each or Metres.")),
                 };
@@ -63,15 +64,15 @@ impl BomItem {
                 self.fields.insert("location".into(), json!(l));
             }
             (4, Some(pn)) => {
-                self.fields.insert("part_number".into(), json!(pn));
+                self.fields.insert("manufacturer_part_no".into(), json!(pn));
             }
             (5, Some(m)) => {
-                self.fields.insert("maker".into(), json!(m));
+                self.fields.insert("manufacturer".into(), json!(m));
             }
             _ => {}
         }
         if self.step == 2 {
-            self.fields.insert("unit".into(), json!(if self.metres { "m" } else { "pcs" }));
+            self.fields.insert("unit".into(), json!(if self.metres { "m" } else { "each" }));
             if let Some(q) = self.fields.get("qty").and_then(Value::as_str) {
                 ecad_electrical::reports::bom::parse_qty(q, self.metres).map_err(|e| {
                     self.step = 1;

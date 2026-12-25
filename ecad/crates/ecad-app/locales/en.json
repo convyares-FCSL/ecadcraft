@@ -152,7 +152,7 @@
   "checks.list.errors": "Errors",
   "checks.list.fix": "Fix",
   "checks.list.go_to_rating_defaults": "Go to Rating defaults",
-  "checks.list.info": "Info",
+  "checks.list.note": "Note",
   "checks.list.message": "Message",
   "checks.list.object": "Object",
   "checks.list.severity": "Severity",
@@ -294,7 +294,6 @@
   "cmd.undoissue": "Undo Issue",
   "cmd.undomerge": "Undo Merge",
   "cmd.unlinkdevices": "Unlink Devices",
-  "cmd.userfield": "User Field",
   "cmd.checkpoint": "New Checkpoint",
   "cmd.wirelist": "Wire Report",
   "cmd.wiresettings": "Wire Settings",
@@ -764,7 +763,7 @@
   "devices.detail.from_catalogue": "From catalogue",
   "devices.detail.listed_in_project_reports_parts_list": "listed in Project ▸ Reports ▸ Parts list",
   "devices.detail.main_part": "main part",
-  "devices.detail.maker_main_part": "{maker} · main part",
+  "devices.detail.maker_main_part": "{manufacturer} · main part",
   "devices.detail.n_line": {
     "one": "{n} line",
     "other": "{n} lines"
@@ -1454,7 +1453,6 @@
   "plc.detail.test": "Test",
   "plc.list.a_to_b": "{a} to {b}",
   "plc.list.all_cards": "All slots",
-  "plc.list.all_racks": "All nodes",
   "plc.list.card": "Slot tag",
   "plc.list.cards_totals": "{cards} · {totals}",
   "plc.list.cards_totals_2": "{cards}, {totals}",

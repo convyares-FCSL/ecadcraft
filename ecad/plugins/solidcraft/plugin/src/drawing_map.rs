@@ -66,7 +66,7 @@ pub struct State {
     /// Width, height and depth, before any turn on the face.
     pub size: Option<[f64; 3]>,
     pub manufacturer: Option<String>,
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
 }
 
 impl State {
@@ -85,8 +85,8 @@ impl State {
         if let Some(m) = &self.manufacturer {
             o["manufacturer"] = json!(text(m));
         }
-        if let Some(n) = &self.part_number {
-            o["part_number"] = json!(text(n));
+        if let Some(n) = &self.manufacturer_part_no {
+            o["manufacturer_part_no"] = json!(text(n));
         }
         o
     }
