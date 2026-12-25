@@ -13,6 +13,8 @@
 //!   area holds every outline and stays inside the sheet's border, so ECAD crops the border off;
 //! - each view's title ("Mounting plate", "Door") is text on `ECAD-TITLES` under its view, at least 2.5 mm high,
 //!   inside the drawing area;
+//! - every entry of the map names the cabinet and the device's own location as ECAD exported them, the door device's under
+//!   the cabinet's;
 //! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
 //!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
 //!
@@ -93,6 +95,7 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     let k2 = place_device(&mut ecad, [140.0, 100.0], Some("22.5x90x70"), "rail");
     let k3 = place_device(&mut ecad, [180.0, 100.0], Some("54x90x80"), "rail");
     let s1 = place_device(&mut ecad, [220.0, 100.0], Some("40x40x50"), "door");
+    exec(&mut ecad, "setprop", json!({"device": s1, "key": "location", "value": "+CP1+DOOR"}));
     let unplaced = place_device(&mut ecad, [260.0, 100.0], None, "plate");
     let page = exec(&mut ecad, "newpage", json!({"location": "+CP1"}));
     exec(&mut ecad, "rail", json!({"location": "+CP1", "from": [40, 600], "length": 450}));
@@ -114,6 +117,16 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     let map: Value = serde_json::from_str(&map_text).unwrap();
     assert_eq!(map["built_from"], x["fingerprint"]);
     assert_eq!(map["enclosure"], x["enclosure"]["id"]);
+
+    // Where each device belongs, on every entry of the map.
+    let views = map["views"].as_array().unwrap().iter().map(|v| &v["devices"]);
+    let entries: Vec<&Value> = views.chain([&map["devices"]]).flat_map(|d| d.as_array().unwrap()).collect();
+    assert_eq!(entries.len(), 4 + 5, "the four placed in a view, and all five in `devices`");
+    for e in &entries {
+        let d = x["devices"].as_array().unwrap().iter().find(|d| d["id"] == e["id"]).unwrap();
+        assert_eq!((&e["enclosure"], &e["location"]), (&x["enclosure"]["id"], &d["location"]), "{e}");
+    }
+    assert!(entries.iter().any(|e| e["location"]["designation"] == "+CP1+DOOR"), "{map}");
 
     // The map: each placed device on the view of its face; the unplaced one nowhere.
     let view = |looks: &str| map["views"].as_array().unwrap().iter().find(|v| v["looks_at"] == looks).cloned().unwrap();

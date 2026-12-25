@@ -33,13 +33,13 @@ fn panel() -> Panel {
     let x = h.run("panelexport", json!({"location": "+CP1"})).unwrap();
     let d = &x["exchange"]["devices"][0];
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297]},
         "views": [{"name": "Plate", "looks_at": "plate", "devices": [
-            {"id": d["id"], "tag": d["tag"], "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}],
+            {"id": d["id"], "enclosure": d["enclosure"], "location": d["location"], "tag": d["tag"], "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}],
         "devices": [{
-            "id": d["id"],
+            "id": d["id"], "enclosure": d["enclosure"], "location": d["location"],
             "exported": {
                 "placement": {"face": d["placement"]["face"], "at": d["placement"]["at"], "rail": d["placement"]["rail"]},
                 "size": d["size"], "manufacturer": d["part"]["manufacturer"], "manufacturer_part_no": d["part"]["manufacturer_part_no"],

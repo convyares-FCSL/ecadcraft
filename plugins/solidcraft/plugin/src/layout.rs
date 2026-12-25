@@ -18,7 +18,7 @@
 //!
 //! Excludes: running any SolidCraft command (`import`) and cut-outs, which are not built in 3D.
 
-use crate::exchange::{Axis, Device, Exchange, Face, Run};
+use crate::exchange::{Axis, Device, Exchange, Face, Location, Run};
 
 /// The plate's thickness, behind its front face.
 pub const PLATE_MM: f64 = 2.0;
@@ -70,9 +70,11 @@ pub enum Role {
     Door,
     /// The rails and trunking runs on one face.
     Runs(Face),
-    /// One device: its ECAD id, the face it is on (`None`: not in panel yet), whether its box is a placeholder.
+    /// One device: its ECAD id, its own location, the face it is on (`None`: not in panel yet), whether its box is a
+    /// placeholder.
     Device {
         id: String,
+        location: Location,
         face: Option<Face>,
         placeholder: bool,
     },
@@ -198,7 +200,7 @@ pub fn plan(x: &Exchange) -> Plan {
         };
         pieces.push(Piece {
             name: d.name().to_string(),
-            role: Role::Device { id: d.id.clone(), face, placeholder },
+            role: Role::Device { id: d.id.clone(), location: d.location.clone(), face, placeholder },
             blocks: vec![block],
             manufacturer_part_no: d.part.manufacturer_part_no.clone(),
         });

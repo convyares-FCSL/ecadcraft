@@ -8,7 +8,7 @@ use ecad_solidcraft_plugin::projection::scale_of;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::common::{door_device, dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
+use crate::common::{door_device, door_location, dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
 
 const MANIFEST: &str = include_str!("../../../package/plugin.json");
 const SHEET: [f64; 2] = [420.0, 297.0];
@@ -904,6 +904,87 @@ fn the_map_says_what_each_device_was_built_from_and_how_it_stands_in_3d() {
     let x = |side: &str| d[side]["placement"]["at"][0].as_f64().unwrap();
     assert!((x("in_3d") - x("exported") - 25.0).abs() < 0.01, "{d}");
     assert_ne!(d["in_3d"]["manufacturer_part_no"], d["exported"]["manufacturer_part_no"], "{d}");
+}
+
+/// The example's panel at `code`, with a device on the plate and one on the door in the panel's `+DOOR`.
+fn at_location(code: &str) -> (Stand, Value) {
+    let mut v = example_value();
+    v["enclosure"]["location"]["designation"] = json!(code);
+    let mut on_door = door_device(2, [300.0, 500.0], SMALL);
+    on_door["location"] = door_location();
+    on_door["location"]["designation"] = json!(format!("{code}+DOOR"));
+    let mut on_plate = plate_device(1, [150.0, 300.0], SMALL, 0, false);
+    on_plate["location"] = v["enclosure"]["location"].clone();
+    v["devices"] = json!([on_plate, on_door]);
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&sealed(v.clone()));
+    (h, v)
+}
+
+/// A cabinet at the top level and one under another location: every component says which cabinet it is of, a device's its own
+/// location too, and the map says the same on every entry.
+#[test]
+fn each_component_and_each_map_entry_carries_its_cabinet_and_location() {
+    for code in ["+CP1", "+CP1+A"] {
+        let (mut h, x) = at_location(code);
+        let cabinet = &x["enclosure"]["id"];
+        assert!(h.components.iter().all(|c| c.properties["ecad.enclosure"] == *cabinet), "walls, plate, door, runs and devices");
+        let door = &h.components[h.at("-K2")].properties;
+        assert_eq!((&door["ecad.location"], &door["ecad.location_id"]), (&json!(format!("{code}+DOOR")), &door_location()["id"]));
+
+        let reply = h.drawing(json!({})).unwrap();
+        assert_eq!(reply["files"], json!([format!("{code}.dxf"), format!("{code}.map.json")]));
+        let map = &reply["map"];
+        assert_eq!((&map["version"], &map["enclosure"]), (&json!(2), cabinet));
+        let views = map["views"].as_array().unwrap();
+        let entries: Vec<&Value> = views.iter().map(|v| &v["devices"]).chain([&map["devices"]]).flat_map(|d| d.as_array().unwrap()).collect();
+        assert_eq!(entries.len(), 4, "each device in its view and in `devices`");
+        for e in entries {
+            let exported = x["devices"].as_array().unwrap().iter().find(|d| d["id"] == e["id"]).unwrap();
+            assert_eq!((&e["enclosure"], &e["location"]), (cabinet, &exported["location"]), "{e}");
+        }
+        assert_eq!(views.iter().map(|v| v["looks_at"].as_str().unwrap()).collect::<Vec<_>>(), ["plate", "door"]);
+    }
+}
+
+/// A device copied in from another design is drawn as its component says where it belongs, and named when it says nothing
+/// or another cabinet.
+#[test]
+fn a_device_the_export_does_not_hold_belongs_where_its_component_says() {
+    let (mut h, _) = at_location("+CP1");
+    let at = h.corners("-K1");
+    let mut props = h.components[h.at("-K1")].properties.clone();
+    props["ecad.device"] = json!(id(9));
+    h.add(0, "Copied");
+    h.components.last_mut().unwrap().bodies.push("Copied".into());
+    h.bodies.insert("Copied".into(), moved_by(at, [80.0, 0.0, 0.0]));
+    let mut with = |f: &dyn Fn(&mut Value)| {
+        let mut p = props.clone();
+        f(&mut p);
+        h.components.last_mut().unwrap().properties = p;
+        h.drawing(json!({"detail": "full"})).unwrap()
+    };
+    let same = with(&|_| {});
+    let e = in_view(view(&same["map"], "plate"), &id(9)).expect("drawn").clone();
+    assert_eq!(e["location"]["designation"], "+CP1");
+    let other = with(&|p| {
+        p["ecad.enclosure"] = json!("enc-000000000000000000000000000000ff");
+        p["ecad.location"] = json!("+CP2");
+    });
+    assert!(in_view(view(&other["map"], "plate"), &id(9)).is_none());
+    assert!(other["message"].as_str().unwrap().contains("belongs to another cabinet, at +CP2"), "{}", other["message"]);
+    let none = with(&|p| p["ecad.location_id"] = Value::Null);
+    assert!(none["message"].as_str().unwrap().contains("carries no ECAD location"), "{}", none["message"]);
+}
+
+/// A design imported before the files gave locations is refused with what to do.
+#[test]
+fn a_panel_imported_from_an_older_export_is_not_drawn() {
+    let (mut h, _) = at_location("+CP1");
+    h.stored.as_mut().unwrap()["panel"].as_object_mut().unwrap().remove("version");
+    let r = h.drawing(json!({}));
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("export the panel again")), "{r:?}");
+    assert!(h.disk.is_empty());
 }
 
 #[test]

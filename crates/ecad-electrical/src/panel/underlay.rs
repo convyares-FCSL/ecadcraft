@@ -9,6 +9,8 @@
 //! - Its status ([`status`]) is worked out from what the engine found on disk ([`OnDisk`]) and the document:
 //!   changed on disk first, then missing, out of date (the map's `built_from` is not the enclosure's fingerprint
 //!   now), a device changed in 3D, devices the project lacks, lines only, placed from data, current.
+//! - The project keeps no locations with its copy of the map, so a device whose location was renamed or changed since the
+//!   export is named only while the map's file is there to say what it was ([`OnDisk::locations`]).
 //! - [`changes`] says, by tag, what differs between the map and the enclosure now, as far as the map can tell.
 //! - [`device_at`] is the device whose map outline holds a page point: the first view's outline that does.
 //!
@@ -23,7 +25,7 @@ use ecad_model::{DeviceId, Document, EnclosureId, PageId, PanelItemId, Primitive
 use crate::CmdError;
 use crate::checks::{Fill, Sentence};
 use crate::panel::checks::{RunName, face_word, run_names};
-use crate::panel::exchange;
+use crate::panel::exchange::{self, ExchangeLocation};
 
 /// The scales a new underlay is placed at (paper mm per sheet mm), largest first.
 pub const SCALES: [f64; 7] = [1.0, 0.8, std::f64::consts::FRAC_1_SQRT_2, 0.5, 0.3536, 0.25, 0.1768];
@@ -160,7 +162,7 @@ pub fn check_map_enclosure(doc: &Document, map: &DrawingMap, e: ecad_model::Encl
 }
 
 /// What the engine found on disk for an underlay's files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OnDisk {
     /// The DXF's file is there.
     pub dxf_there: bool,
@@ -168,6 +170,8 @@ pub struct OnDisk {
     pub map_there: bool,
     /// The DXF's file or the map's differs from what was read.
     pub changed: bool,
+    /// Each device's location when it was exported, from the map's file; empty when that file is not there or differs.
+    pub locations: BTreeMap<DeviceId, ExchangeLocation>,
 }
 
 /// An underlay's status.
@@ -284,7 +288,7 @@ fn devices_named(changes: &[Change]) -> usize {
 
 /// The status of underlay `u` and its [`changes`], from one export of its enclosure.
 pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> (Status, Vec<Change>) {
-    if let Some(d) = disk {
+    if let Some(d) = &disk {
         if d.changed {
             return (Status::Changed, Vec::new());
         }
@@ -300,7 +304,8 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
     };
     let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return (Status::EnclosureGone, Vec::new()) };
     let Ok(now) = exchange::export(doc, e) else { return (Status::Unchecked, Vec::new()) };
-    let changes = changes_from(doc, e, map, &now);
+    let none = BTreeMap::new();
+    let changes = changes_from(doc, e, map, &now, disk.as_ref().map_or(&none, |d| &d.locations));
     let devices = devices_named(&changes);
     if now.fingerprint.0 != map.built_from.hex() {
         return (Status::OutOfDate { devices }, changes);
@@ -323,16 +328,31 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
 ///   ECAD (`-K01 moved from rail 1 to rail 2`), or in 3D (`-Q02 was 18 × 90 mm, now 36 × 90 mm in 3D`). A value
 ///   that is the same on both sides now is no difference, whoever changed it; one that a side does not give
 ///   says nothing; a length within [`SAME_MM`] is the same.
+/// - What it cannot say from the kept map: whose location was renamed or changed ([`status_and_changes`] does, with the
+///   map's file).
 /// - `something else changed (…)` when the fingerprint differs but no device does.
 ///
 /// Empty when the two agree or there is no map.
 pub fn changes(doc: &Document, u: &Underlay) -> Vec<Change> {
     let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };
     let Ok(now) = exchange::export(doc, e) else { return Vec::new() };
-    changes_from(doc, e, map, &now)
+    changes_from(doc, e, map, &now, &BTreeMap::new())
 }
 
-fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange::PanelExchange) -> Vec<Change> {
+/// How device `tag`'s location differs from `was`, the one it was exported with: renamed (the same entry of the list), or
+/// another one. `None` when it reads the same.
+fn relocated(tag: &str, was: &ExchangeLocation, now: &ExchangeLocation) -> Option<Sentence> {
+    if was.designation == now.designation {
+        return None;
+    }
+    let said =
+        if was.id == now.id { Sentence::new("{tag}: location renamed, {from} → {to}") } else { Sentence::new("{tag}: location {from} → {to}") };
+    Some(said.with("tag", tag).with("from", was.designation.clone()).with("to", now.designation.clone()))
+}
+
+fn changes_from(
+    doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange::PanelExchange, locations: &BTreeMap<DeviceId, ExchangeLocation>,
+) -> Vec<Change> {
     let same_export = now.fingerprint.0 == map.built_from.hex();
     let mut out: Vec<Change> = Vec::new();
     let built: BTreeMap<DeviceId, &MapBuilt> = map.devices.iter().map(|b| (b.id, b)).collect();
@@ -354,6 +374,9 @@ fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange
                 }
             }
         }
+        if let Some(said) = locations.get(&id).and_then(|was| relocated(&tag, was, &x.location)) {
+            out.push(Change { device: Some(id), said, place_only: false });
+        }
         if let Some(b) = built.get(&id) {
             let said = differences(doc, e, &names, &tag, b, &state_of(x));
             out.extend(said.into_iter().map(|(said, place_only)| Change { device: Some(id), said, place_only }));
@@ -362,11 +385,20 @@ fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange
     if same_export {
         return out;
     }
-    let mut gone = BTreeSet::new();
-    for d in map.views.iter().flat_map(|v| v.devices.iter()) {
-        if !now.devices.iter().any(|x| exchange::device_id(&x.id) == Some(d.id)) && gone.insert(d.id) {
-            let tag = d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string);
-            out.push(Change { device: Some(d.id), said: Sentence::new("{tag}: removed").with("tag", tag), place_only: false });
+    // Those no longer in the enclosure: at another location now, or, when it was drawn, removed.
+    let mut seen: BTreeSet<DeviceId> = now.devices.iter().filter_map(|x| exchange::device_id(&x.id)).collect();
+    let drawn = map.views.iter().flat_map(|v| v.devices.iter()).map(|d| (d.id, Some(d)));
+    for (id, drawn) in drawn.chain(locations.keys().map(|id| (*id, None))) {
+        if !seen.insert(id) {
+            continue;
+        }
+        let was_tag = drawn.map(|d| d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string));
+        let tag = crate::devices::tags::tag_shown_of(doc, id).or_else(|| was_tag.clone()).unwrap_or_else(|| "?".to_string());
+        let at = crate::locations::location_id(doc, id).map(|l| ExchangeLocation::of(doc, l));
+        let elsewhere = locations.get(&id).zip(at).and_then(|(was, at)| relocated(&tag, was, &at));
+        let removed = was_tag.map(|tag| Sentence::new("{tag}: removed").with("tag", tag));
+        if let Some(said) = elsewhere.or(removed) {
+            out.push(Change { device: Some(id), said, place_only: false });
         }
     }
     if out.is_empty() {
@@ -383,7 +415,8 @@ fn changes_from(doc: &Document, e: EnclosureId, map: &DrawingMap, now: &exchange
 fn state_of(x: &exchange::ExchangeDevice) -> MapState {
     let text = |t: &Option<String>| t.as_ref().and_then(|t| t.parse().ok());
     MapState {
-        place: x.placement.as_ref().map(|p| MapPlace { face: p.face, at: p.at, rail: p.rail.as_deref().and_then(exchange::item_id) }),
+        place: (x.placement.as_ref())
+            .and_then(|p| Some(MapPlace { face: p.face.placed_on()?, at: p.at, rail: p.rail.as_deref().and_then(exchange::item_id) })),
         size: x.size,
         manufacturer: text(&x.part.manufacturer),
         manufacturer_part_no: text(&x.part.manufacturer_part_no),

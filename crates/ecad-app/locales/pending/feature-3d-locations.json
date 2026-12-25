@@ -1,0 +1,14 @@
+{
+  "en": {
+    "checks.which.tag_location": "{tag}: location {from} → {to}",
+    "checks.which.tag_location_renamed": "{tag}: location renamed, {from} → {to}"
+  },
+  "fr": {
+    "checks.which.tag_location": "{tag} : emplacement {from} → {to}",
+    "checks.which.tag_location_renamed": "{tag} : emplacement renommé, {from} → {to}"
+  },
+  "de": {
+    "checks.which.tag_location": "{tag}: Einbauort {from} → {to}",
+    "checks.which.tag_location_renamed": "{tag}: Einbauort umbenannt, {from} → {to}"
+  }
+}

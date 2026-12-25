@@ -1,4 +1,4 @@
-//! The drawing map (`ecad.panel-drawing`, version 1) the plugin writes beside each sheet's DXF: where each
+//! The drawing map (`ecad.panel-drawing`, version 2) the plugin writes beside each sheet's DXF: where each
 //! device's outline lies on the sheet, view by view, and the fingerprint of the panel exchange file the drawing
 //! was built from.
 //!
@@ -9,18 +9,22 @@
 //! - Each view gives its `scale`, paper millimetres per real millimetre, unrounded.
 //! - `devices` says, for each device of the export, its place, size and part as exported and as it stands in 3D, so
 //!   ECAD can name one that was moved, resized or given another part on either side.
+//! - Every entry, in a view and in `devices`, names the device's enclosure and its own location ([`Home`]), as the export
+//!   gave them. A face is ECAD's word for it.
 //! - Devices keep the exchange's ids; a tag is written as the device had it when it was drawn.
 //!
 //! Excludes: reading maps (ECAD does) and the DXF (SolidCraft writes it).
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::Error;
+use crate::exchange::{Face, Location};
 
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
 /// The version written.
-pub const VERSION: u64 = 1;
+pub const VERSION: u64 = 2;
 /// Longest text a map holds, in characters.
 pub const MAX_TEXT: usize = 256;
 
@@ -34,9 +38,24 @@ pub enum LooksAt {
 impl LooksAt {
     pub fn word(self) -> &'static str {
         match self {
-            LooksAt::Plate => "plate",
-            LooksAt::Door => "door",
+            LooksAt::Plate => Face::Plate.word(),
+            LooksAt::Door => Face::Door.word(),
         }
+    }
+}
+
+/// Where a device belongs in ECAD: the enclosure it is in and its own location.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Home {
+    /// The enclosure's `enc-…` id.
+    pub enclosure: String,
+    pub location: Location,
+}
+
+impl Home {
+    fn put_in(&self, entry: &mut Value) {
+        entry["enclosure"] = json!(self.enclosure);
+        entry["location"] = json!({"id": self.location.id, "designation": self.location.designation});
     }
 }
 
@@ -44,6 +63,7 @@ impl LooksAt {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapDevice {
     pub id: String,
+    pub home: Home,
     pub tag: Option<String>,
     pub outline: Vec<[f64; 2]>,
 }
@@ -61,8 +81,8 @@ pub struct MapView {
 /// A device's place, size and part on one side; what is not known is left out of the file.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct State {
-    /// The face's word, the centre in face millimetres and the rail's `pni-…` id.
-    pub placement: Option<(String, [f64; 2], Option<String>)>,
+    /// The face, the centre in face millimetres and the rail's `pni-…` id.
+    pub placement: Option<(Face, [f64; 2], Option<String>)>,
     /// Width, height and depth, before any turn on the face.
     pub size: Option<[f64; 3]>,
     pub manufacturer: Option<String>,
@@ -74,7 +94,7 @@ impl State {
     pub fn to_json(&self) -> Value {
         let mut o = json!({});
         if let Some((face, at, rail)) = &self.placement {
-            o["placement"] = json!({"face": face, "at": [mm(at[0]), mm(at[1])]});
+            o["placement"] = json!({"face": face.word(), "at": [mm(at[0]), mm(at[1])]});
             if let Some(r) = rail {
                 o["placement"]["rail"] = json!(r);
             }
@@ -96,6 +116,7 @@ impl State {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuiltDevice {
     pub id: String,
+    pub home: Home,
     /// Its state in the export, as [`State::to_json`] wrote it when the panel was imported.
     pub exported: Value,
     /// Its state in 3D now; `None` when it is no longer there.
@@ -142,6 +163,7 @@ impl Map {
                     .map(|d| {
                         let outline: Vec<Value> = d.outline.iter().take(64).map(|p| json!([mm(p[0]), mm(p[1])])).collect();
                         let mut o = json!({"id": d.id, "outline": outline});
+                        d.home.put_in(&mut o);
                         if let Some(t) = &d.tag {
                             o["tag"] = json!(text(t));
                         }
@@ -166,6 +188,7 @@ impl Map {
             .iter()
             .map(|d| {
                 let mut o = json!({"id": d.id, "exported": d.exported});
+                d.home.put_in(&mut o);
                 if let Some(s) = &d.in_3d {
                     o["in_3d"] = s.to_json();
                 }

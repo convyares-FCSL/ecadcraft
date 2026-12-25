@@ -31,11 +31,20 @@ pub(crate) fn with_devices(devices: Vec<Value>) -> String {
     sealed(v)
 }
 
+/// The example's enclosure.
+pub(crate) const ENCLOSURE: &str = "enc-00000000000000000000000000000020";
+
+/// The location `+CP1+DOOR`, as both files write one.
+pub(crate) fn door_location() -> Value {
+    serde_json::json!({"id": "loc-00000000000000000000000000000011", "designation": "+CP1+DOOR"})
+}
+
 /// A device on the plate at `at`, of `size`, on the example's rail when `rail` says so.
 pub(crate) fn plate_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>, turn: u16, rail: bool) -> Value {
     let rail_id = if rail { Value::from("pni-00000000000000000000000000000040") } else { Value::Null };
     serde_json::json!({
-        "cut_out": null, "description": null, "id": format!("cmp-{n:032x}"), "mounting": if rail { "rail" } else { "plate" },
+        "cut_out": null, "description": null, "enclosure": ENCLOSURE, "id": format!("cmp-{n:032x}"),
+        "location": {"id": "loc-00000000000000000000000000000010", "designation": "+CP1"}, "mounting": if rail { "rail" } else { "plate" },
         "part": {"supplier_part_no": null, "manufacturer": null, "manufacturer_part_no": null}, "pitch": null,
         "placement": {"at": at, "face": "plate", "rail": rail_id, "turn": turn},
         "size": size, "tag": format!("-K{n}")

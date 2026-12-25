@@ -687,12 +687,12 @@ fn look_check_panels() {
         let x0 = 40.0 + 14.0 * i as f64;
         dxf += &rect(x0, 130.0, x0 + 12.0, 150.0);
         devices.push(
-            json!({"id": format!("cmp-{id}"), "tag": format!("-K0{}", i + 1), "outline": [[x0, 130], [x0 + 12.0, 130], [x0 + 12.0, 150], [x0, 150]]}),
+            json!({"id": format!("cmp-{id}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"], "tag": format!("-K0{}", i + 1), "outline": [[x0, 130], [x0 + 12.0, 130], [x0 + 12.0, 150], [x0, 150]]}),
         );
     }
     dxf += "0\nENDSEC\n0\nEOF\n";
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [240, 200]]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": devices}]

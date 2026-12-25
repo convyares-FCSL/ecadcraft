@@ -45,11 +45,11 @@ fn project() -> (H, Value, String) {
 /// The map for `x`, cropped to x 5..150 (so the frame's right side and its long lines fall outside).
 fn map(x: &Value, device: &str) -> String {
     json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [150, 200]]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": [
-            {"id": format!("cmp-{device}"), "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
+            {"id": format!("cmp-{device}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"], "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
     })
     .to_string()
 }
@@ -240,11 +240,11 @@ fn paths_under_the_project_folder_are_kept_relative_and_an_export_path_is_read_f
 /// The map as a 3D program writes it without a drawing area: the whole A3 sheet, its frame included.
 fn whole_sheet_map(x: &Value, device: &str) -> String {
     json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297]},
         "views": [{"name": "Plate", "looks_at": "plate", "devices": [
-            {"id": format!("cmp-{device}"), "tag": "-K01", "outline": [[64.25, 191.5], [73.25, 191.5], [73.25, 209.5], [64.25, 209.5]]}]}]
+            {"id": format!("cmp-{device}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"], "tag": "-K01", "outline": [[64.25, 191.5], [73.25, 191.5], [73.25, 209.5], [64.25, 209.5]]}]}]
     })
     .to_string()
 }
@@ -365,7 +365,7 @@ fn a_door_view_is_drawn_with_its_devices_tagged_and_every_tag_reads_horizontally
     let mut map: Value = serde_json::from_str(&whole_sheet_map(&x, &d)).unwrap();
     // The same device on the door view too, in a narrow outline (2 mm wide) where a fitted tag would be too small.
     let door = json!({"name": "Door", "looks_at": "door", "devices": [
-        {"id": format!("cmp-{d}"), "tag": "-K01", "outline": [[300, 100], [302, 100], [302, 140], [300, 140]]}]});
+        {"id": format!("cmp-{d}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"], "tag": "-K01", "outline": [[300, 100], [302, 100], [302, 140], [300, 140]]}]});
     map["views"].as_array_mut().unwrap().push(door);
     let dxf = format!("0\nSECTION\n2\nENTITIES\n{}0\nENDSEC\n0\nEOF\n", line("VISIBLE", (0.0, 0.0), (420.0, 0.0)));
     let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()})).unwrap();

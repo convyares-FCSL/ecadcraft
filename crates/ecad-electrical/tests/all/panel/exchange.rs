@@ -1,7 +1,7 @@
 //! The panel exchange file: one small enclosure written as its golden file, the same bytes and fingerprint
 //! every time, a new fingerprint after a change, devices mounted elsewhere left out, and the strict reader.
 
-use ecad_electrical::panel::exchange::{self, ExchangeShape, PanelExchange};
+use ecad_electrical::panel::exchange::{self, EnclosureFace, ExchangeShape, PanelExchange};
 use ecad_model::geometry::units::Mm;
 use ecad_model::naming::tag::{TagSlot, TagState};
 use ecad_model::objects::devices::PartText;
@@ -14,6 +14,7 @@ use ecad_model::{
 };
 
 const LOC: LocationId = LocationId(0x10);
+const DOOR: LocationId = LocationId(0x11);
 const ENC: EnclosureId = EnclosureId(0x20);
 const PAGE: PageId = PageId(0x30);
 const RAIL: PanelItemId = PanelItemId(0x40);
@@ -37,12 +38,15 @@ fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
 }
 
 /// +CP1 with a 600 × 800 × 250 enclosure, a rail and a trunking run on the plate; `-K01` on the rail, `-S01`
-/// in the door with a 22.5 mm cut-out, `-F01` with no size and not in panel yet, and `-E01` mounted
+/// in the door (`+CP1+DOOR`) with a 22.5 mm cut-out, `-F01` with no size and not in panel yet, and `-E01` mounted
 /// elsewhere (left out).
 fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![
+            Location::new(LOC, ListCode::new("+CP1").unwrap()),
+            Location { parent: Some(LOC), ..Location::new(DOOR, ListCode::new("+DOOR").unwrap()) },
+        ];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
         p.pages.insert(
             PAGE,
@@ -80,7 +84,7 @@ fn project() -> Document {
         };
         p.devices.insert(K01, device("-K01", rail, Some("3RT2016-1BB41")));
         let door = Datasheet { mounting: Some(Mounting::Door), cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }), ..Datasheet::default() };
-        p.devices.insert(S01, device("-S01", door, None));
+        p.devices.insert(S01, Device { location: ecad_model::document::book::Place::manual(Some(DOOR)), ..device("-S01", door, None) });
         p.devices.insert(F01, device("-F01", Datasheet::default(), None));
         p.devices.insert(FAN, device("-E01", Datasheet { mounting: Some(Mounting::Elsewhere), ..Datasheet::default() }, None));
         let footprint = |d, face, at, rail| Representation {
@@ -122,7 +126,7 @@ fn what_is_written_devices_in_tag_order_and_elsewhere_left_out() {
     let k = x.device(&format!("cmp-{}", K01.hex())).unwrap();
     assert_eq!(k.size, Some([45.0, 90.0, 75.0]));
     let place = k.placement.as_ref().unwrap();
-    assert_eq!((place.face, place.at, place.turn), (Face::Plate, [62.5, 600.0], 0));
+    assert_eq!((place.face, place.at, place.turn), (EnclosureFace::Plate, [62.5, 600.0], 0));
     assert_eq!(place.rail, Some(format!("pni-{}", RAIL.hex())));
     let s = x.device(&format!("cmp-{}", S01.hex())).unwrap();
     assert_eq!(s.cut_out, Some(ExchangeShape::Round(22.5)));
@@ -130,7 +134,10 @@ fn what_is_written_devices_in_tag_order_and_elsewhere_left_out() {
     assert!(f.size.is_none() && f.placement.is_none());
     let c = x.counts();
     assert_eq!((c.devices, c.without_size, c.not_in_panel, c.rails, c.trunking), (3, 2, 1, 1, 1));
-    assert_eq!(x.enclosure.location, "+CP1");
+    assert_eq!((x.enclosure.location.designation.as_str(), x.enclosure.location.id.clone()), ("+CP1", format!("loc-{}", LOC.hex())));
+    let at = |x: &exchange::ExchangeDevice| x.location.designation.clone();
+    assert_eq!((at(k), at(s), at(f)), ("+CP1".into(), "+CP1+DOOR".into(), "+CP1".into()), "each its own location");
+    assert!(x.devices.iter().all(|d| d.enclosure == x.enclosure.id));
     assert_eq!(x.enclosure.id, format!("enc-{}", ENC.hex()));
 }
 
@@ -180,7 +187,11 @@ fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
     let text = String::from_utf8(bytes).unwrap();
     let cases: &[(String, &str)] = &[
         (text.replace("ecad.panel-exchange", "ecad.panel-other"), "its format is not ecad.panel-exchange"),
-        (text.replace("\"version\":1", "\"version\":2"), "only version 1 is read"),
+        (text.replace("\"version\":2", "\"version\":3"), "only version 2 is read"),
+        (text.replace("\"version\":2", "\"version\":1"), "it is version 1 and only version 2 is read: export the panel again"),
+        (text.replace("\"id\":\"enc-", "\"id\":\"enc-1"), "is in enclosure"),
+        (text.replace("\"loc-", "\"here-"), "is not a location's id and designation"),
+        (text.replace("\"face\":\"door\"", "\"face\":\"back\""), "unknown variant `back`"),
         (text.replace("\"frame\":", "\"colour\":\"red\",\"frame\":"), "unknown field"),
         (text.replace("\"length\":450.0", "\"length\":1e9"), "a length is not a number within"),
         (text.replace("\"turn\":0", "\"turn\":45"), "has a turn of 45 degrees"),

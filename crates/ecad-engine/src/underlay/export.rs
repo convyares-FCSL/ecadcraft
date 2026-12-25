@@ -126,7 +126,7 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
     }
     let notes = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join(", ")) };
     let to = path.map_or_else(|| "as data".to_string(), str::to_string);
-    let message = format!("Wrote {} for 3D: {}{notes}, {to}.", x.enclosure.location, what.join(", "));
+    let message = format!("Wrote {} for 3D: {}{notes}, {to}.", x.enclosure.location.designation, what.join(", "));
     let exchange = match path {
         Some(_) => None,
         None => Some(serde_json::to_value(x).map_err(|err| CmdError::refused(format!("The panel exchange file could not be written: {err}.")))?),
