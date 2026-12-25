@@ -5,7 +5,8 @@
 //!   percent. It starts again at 0 at the output of a power supply or transformer: that makes a voltage of its own.
 //! - Inside a net the drop between two points is the same by every way, so the shortest that has all its figures is taken.
 //!   Between nets the contacts can be open or closed, so of several ways the worst is.
-//! - A cable passed again (out to a button and back) adds its two-wire drop by half: that already counts there and back.
+//! - A cable's two-wire drop already counts there and back, so a cable passed again on the way back (out to a button and back)
+//!   adds nothing. Passed once more, on to a load at its far end, it adds it again: that load's own way back is in it.
 //! - Above the first protective device the way is followed back to where the drawing ends. Where it can end at several places
 //!   by different cables, the least is taken.
 //! - **At least**, with what is missing ([`Missing`]), whenever something on the way has no figure or rests on the known loads
@@ -149,8 +150,34 @@ struct Way {
     /// How many of its wires and cables have no figure.
     gaps: u32,
     sum: Dropped,
-    /// The cables it passed, and whether each has a figure.
-    cables: BTreeMap<CableId, bool>,
+    /// The cables it passed.
+    cables: BTreeMap<CableId, Passed>,
+}
+
+/// A cable on a way.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Passed {
+    /// Whether it has a figure.
+    has: bool,
+    /// Its two-wire drop in percent while the way has gone out by it and not come back: coming back adds nothing.
+    out: Option<f64>,
+}
+
+impl Passed {
+    /// Gone on by the same cable as `by`: what the two count together more than once.
+    fn on(&mut self, by: Passed) -> f64 {
+        self.has |= by.has;
+        match (self.out, by.out) {
+            (Some(percent), Some(_)) => {
+                self.out = None;
+                percent
+            }
+            (a, b) => {
+                self.out = a.or(b);
+                0.0
+            }
+        }
+    }
 }
 
 impl Way {
@@ -168,7 +195,9 @@ impl Way {
         self.gaps += by.gaps;
         self.sum.percent += by.sum.percent;
         self.sum.missing.add(&by.sum.missing);
-        self.cables.extend(&by.cables);
+        for (k, passed) in &by.cables {
+            self.sum.percent -= self.cables.entry(*k).or_default().on(*passed);
+        }
         self
     }
 
@@ -264,7 +293,7 @@ impl FromSupply {
         let mut found = points.into_iter().filter_map(|t| self.at.get(&t));
         let mut worst = found.next()?.clone();
         found.for_each(|w| worst.worst(w));
-        worst.sum.cables = worst.cables.values().filter(|has| **has).count();
+        worst.sum.cables = worst.cables.values().filter(|k| k.has).count();
         Some(worst.sum)
     }
 }
@@ -303,10 +332,14 @@ impl Known<'_> {
         let mut way = way.clone();
         let (cable, own) = self.of(doc, w);
         let has = matches!(own, Own::Drop { .. } | Own::Back);
-        let again = cable.is_some_and(|k| way.cables.insert(k, has).is_some());
+        let out = match own {
+            Own::Drop { percent, there_and_back: true, .. } => Some(percent),
+            _ => None,
+        };
+        let twice = cable.map_or(0.0, |k| way.cables.entry(k).or_default().on(Passed { has, out }));
         match own {
-            Own::Drop { percent, known_only, there_and_back } => {
-                way.sum.percent += if again && there_and_back { percent / 2.0 } else { percent };
+            Own::Drop { percent, known_only, .. } => {
+                way.sum.percent += percent - twice;
                 way.sum.missing.loads |= known_only;
             }
             Own::Back => {}
@@ -594,7 +627,7 @@ impl Summing<'_, '_> {
         }
         let from = self.search(&joins, t);
         let ways: Vec<&Way> = ends.iter().filter_map(|x| from.get(&Node::Point(*x))).collect();
-        let same = ways.windows(2).all(|w| matches!(w, [a, b] if a.cables == b.cables));
+        let same = ways.windows(2).all(|w| matches!(w, [a, b] if a.cables.keys().eq(b.cables.keys())));
         let least = ways.iter().min_by(|a, b| a.sum.percent.total_cmp(&b.sum.percent));
         let mut way = match least {
             // By the same cables: the worst of them.

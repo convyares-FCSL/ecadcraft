@@ -341,12 +341,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-66 ✓ | The next core a wire takes is never one marked **Spare** | Built | Use |
 | WIR-67 ✓ | A continued cable's type, under its tag, keeps clear of the number of its top core | Built | Review |
 | WIR-68 ✓ | The wires above the first breaker have their current and their phases from the loads below them | Built. A panel wire that feeds single- and three-phase loads has its phases when the wires of the other lines run beside it, from device to device | Use |
-| WIR-69 | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Seen in the code, not yet tried: it may be counted twice, so the figure reads too high | Found joining wave 3 |
+| WIR-69 W | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Built | Found joining wave 3 |
 | WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
 | WIR-71 | Continuing a cable onto another page takes time that grows with its cores, not with their square | About the square from 250 cores on | Use |
 | WIR-72 | An edit on a page with a large net (0V, PE) takes time that grows with the net, not with its square: the net is read once for each redraw, not once for each wire | 118 ms for one wire on a page of 300 landed terminals, 10 ms with none of them wired | Use |
 | WIR-73 | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Four coils fed from one 24V line: drawn in one order each terminal has two at most, in another one has three and an error that names only the terminal | A panel drawn on the PC |
-| CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
+| CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
 
@@ -484,6 +484,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | CHK-21 | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | No line at all; naming the supply as its protection is refused with the wrong reason | A panel drawn on the PC |
+| CHK-22 | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | The trace back from a fuse bank's way takes the bank's minus as a feed too, so it is only "check that it is meant"; seen in the code, not yet tried | Found building CHK-14 |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
 
 ## Release 0.2.13: reports, issue and share

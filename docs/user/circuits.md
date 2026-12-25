@@ -231,7 +231,8 @@ power supplies, drives) add up in the neutral and are not counted, so with many 
 
 Three line cores, or one line and a neutral core, say it themselves. For anything else (one line with no neutral core,
 two lines, a switched line) ECAD follows the wiring to the loads, and from each load's other side back through
-terminals, plugs, contacts, fuses and breakers. The neutral does not have to run in the cable: the way back is then
+terminals, plugs, contacts, fuses and breakers: from any way of a fuse bank to the bank's own feed, and through a fuse
+terminal to its own other side. The neutral does not have to run in the cable: the way back is then
 counted as long as the cable and of its size, so type the length with that in mind when the return runs elsewhere.
 
 On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
@@ -255,8 +256,9 @@ agent gets it as `from_supply` in `ratings`, and for each load of one source in 
 - Percents are added, each of the voltage its own figure is of. A three-phase cable counts by its worst line, so a load on
   another line reads a little high.
 - Where contacts give several ways, any of them can be the closed one: the worst way counts.
-- A cable passed a second time (out to a button and back in the same cable) adds half its two-wire figure, which already is
-  there and back; a three-phase one adds all of it.
+- A cable that goes out to a button and comes back in the same cable counts once: its two-wire figure already is there and
+  back. If the line then goes out again in that cable to a load at its far end, the cable counts twice: once for the button and
+  once for the load. A three-phase cable counts each time it is passed.
 - Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
   terminals or cable.
 - A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.
