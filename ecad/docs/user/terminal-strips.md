@@ -105,7 +105,8 @@ Select a terminal block or its strip:
 - **Show plan** opens Project ▸ Terminals with the strip picked and its terminal plan under it.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
-and **Accessory**.
+and **Accessory**. The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
+**Reorder the strip…**, which opens the Terminals table to drag its rows.
 
 ## Project ▸ Terminals (the terminal manager)
 
@@ -134,7 +135,12 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
   off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
   Checks lists. The numbers after it count down. On an accessory's row it removes the accessory.
-- **Move up** and **Move down** change places with the terminal before or after.
+- **Move up** and **Move down** change places with the terminal before or after. To go further, drag the row onto the terminal
+  whose place it takes; the pointer names it. The terminals between move by one. Drag one of several picked rows and they all
+  go. An accessory goes with the terminal before it.
+- **Swap top and bottom** changes the side the wires of the picked terminals land on: those on clamp 1 are on clamp 2, and the
+  other way round. The terminal's symbol is turned over where it is and no wire moves on the page. A jumper bar on fuse or
+  disconnect terminals goes to the other clamp with the wires it joins, so all its terminals are swapped together.
 - **Renumber** opens the Renumber dialog for this strip.
 - **Jumper bar** joins the terminals picked with one: hold Ctrl or Shift and click two or more. It joins exactly
   those picked, not one between them. As on the page, a jumper bar between two potentials is made, and Checks says so:
@@ -151,8 +157,8 @@ Spares take the lowest free numbers, feed-through first and then type by type. E
 would leave a spare somewhere else, and says why.
 
 Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
-**Show jumper bar** (see [Jumper bars](#jumper-bars)) and **Start a new sheet of the plan here** (see
-[Strip pages](#strip-pages)).
+**Show jumper bar** (see [Jumper bars](#jumper-bars)), **Start a new sheet of the plan here** (see
+[Strip pages](#strip-pages)) and **Swap top and bottom**.
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
@@ -321,6 +327,8 @@ stripnew {"offer": "12+2PE"}
 stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
 stripposition {"strip": "<id>", "edit": "up", "at": "6"}
+stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
+stripposition {"strip": "<id>", "edit": "swap", "at": "4"}
 stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
@@ -346,7 +354,6 @@ with accessories, the default). Each edit is one transaction.
 ## Limits
 
 - Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
-- **Swap top and bottom** and **Reorder the strip…** are greyed in the Terminal group: not available yet.
 - A fuse position cannot be turned back into a device.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

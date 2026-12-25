@@ -307,6 +307,8 @@ pub enum TerminalsRun {
     Insert,
     MoveUp,
     MoveDown,
+    /// The picked terminals' wires change clamps, top to bottom.
+    Swap,
     /// Join the picked terminals with a jumper bar.
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
@@ -828,6 +830,7 @@ const TERMINALS: &[Group] = &[
             DELETE_ROW,
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
             b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
+            b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
             off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
             off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
         ],

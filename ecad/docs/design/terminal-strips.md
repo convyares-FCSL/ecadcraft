@@ -68,6 +68,9 @@ shows the level drawn twice. Two new jumper bars with one number are both kept, 
 - A terminal block has **no inside or outside**. The terminal plan, its reports and the drawn strip list each
   conductor under the clamp it lands on, read from its connection point's key; nothing is guessed from
   locations, cables or the direction of a wire. A new-number block gives the new number to the wires on clamp 2.
+- **Swapped**, a terminal block's symbols are turned over where they are, and each connection point keeps its wire and its
+  place on the page and takes the other clamp's key. Why not move the wires to the other points: a wire would then be
+  another wire, and its number, type and cable core would have to be found again.
 
 Why the position label on every level, and not `1.L` as the label: renumbering, accessories, jumper
 bars, spare positions and the BOM all work by position. Keeping the position label shared makes them

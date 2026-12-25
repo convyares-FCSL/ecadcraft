@@ -105,8 +105,8 @@ impl crate::shell::app::App {
             (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
             (TerminalsRun::JumperBar, Some(_)) => Ok(()),
             (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
-            (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some((_, Some((_, Picked::Position(_)))))) => Ok(()),
-            (TerminalsRun::MoveUp | TerminalsRun::MoveDown, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
+            (TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap, Some((_, Some((_, Picked::Position(_)))))) => Ok(()),
+            (TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
         }
     }
 
@@ -128,6 +128,7 @@ impl crate::shell::app::App {
             TerminalsRun::Insert => PositionEdit::Insert,
             TerminalsRun::MoveUp => PositionEdit::Up,
             TerminalsRun::MoveDown => PositionEdit::Down,
+            TerminalsRun::Swap => return self.edit_picked_positions(PositionEdit::Swap),
             TerminalsRun::Accessory => {
                 self.ribbon.accessories = true;
                 return;
@@ -153,7 +154,7 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Insert a spare like each picked terminal after it, or delete the picked terminals or accessory.
+    /// Insert a spare like each picked terminal after it, swap the picked terminals, or delete them or the accessory.
     pub(crate) fn edit_picked_positions(&mut self, edit: PositionEdit) {
         let Some((strip, picked)) = self.picked_position() else { return };
         let labels = self.picked_labels(strip);
@@ -165,15 +166,7 @@ impl crate::shell::app::App {
 
     /// The labels of the terminals picked, each once, in rail order.
     pub(crate) fn picked_labels(&self, strip: DeviceId) -> Vec<String> {
-        let mut labels: Vec<String> = Vec::new();
-        for r in self.picked_blocks(strip) {
-            if let PlanRow::Block { row, .. } = r
-                && labels.last() != Some(&row.label)
-            {
-                labels.push(row.label.clone());
-            }
-        }
-        labels
+        self.dialogs.reports.as_ref().map(|r| r.connection_points.picked_labels(strip)).unwrap_or_default()
     }
 
     /// Run `edit` on strip `strip` at the row picked; a refusal shows at the row.
@@ -199,7 +192,7 @@ impl crate::shell::app::App {
 
     /// Run `edit` at `at`; a refusal shows at `row`.
     fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
-        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, ty: None }) {
+        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, ty: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
                     self.ribbon.said = Some(done.message);
@@ -272,6 +265,20 @@ impl crate::shell::app::App {
             }
             Err(e) => self.position_edited(row, Some(e.to_string())),
         }
+    }
+
+    /// Swap the terminal of strip `strip` that `point` is on.
+    ///
+    /// # Errors
+    /// The command's refusal.
+    pub(crate) fn swap_terminal(&mut self, strip: DeviceId, point: ecad_model::ConnectionPointId) -> Result<(), crate::error::AppError> {
+        let refused = |e: String| crate::error::AppError::refused(e);
+        let p = self.project.clone().ok_or_else(|| refused(tr!("shell.ribbon.open_a_project").to_string()))?;
+        let label =
+            p.read(&mut self.cad.session, |p, _| ecad_electrical::terminal_strips::terminal_blocks::position_label(p.ledger.document(), point))?;
+        let at = Some(WordsParam::Text(label));
+        let done = self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, ty: None });
+        done.map(|_| ()).map_err(|e| refused(e.to_string()))
     }
 
     /// Join it on a line drawn from a terminal that ends on nothing. Where its end lies on another line the two are joined

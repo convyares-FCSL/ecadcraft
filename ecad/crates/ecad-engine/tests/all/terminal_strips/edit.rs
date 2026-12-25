@@ -266,3 +266,106 @@ fn a_terminal_with_a_part_of_its_own_is_bought_as_that_part() {
     f.h.run("strippart", json!({"strip": s, "at": "4", "clear": true})).unwrap();
     assert_eq!(bought(&mut f).len(), 1);
 }
+
+/// A terminal dragged along the rail takes the place it is dropped on in one step, and what each terminal holds goes with
+/// it, to any place on the strip.
+#[test]
+fn a_position_moves_to_any_place_in_one_step() {
+    let mut f = dressed(0x5e_09);
+    let nets: Vec<_> = (0..6).map(|i| f.net(i)).collect();
+    let before = f.h.doc();
+    let go = |f: &mut F, at: Value, to: &str| f.h.run("stripposition", json!({"strip": f.strip.hex(), "edit": "move", "at": at, "to": to})).unwrap();
+    let v = go(&mut f, json!("4"), "1");
+    assert_eq!(v["position"], "1", "{v}");
+    f.same_as_built();
+    assert_eq!(f.labels(), "2 3 4 1 5 6");
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("1-4"));
+    assert_eq!(f.held("after.4").as_deref(), Some("partition"), "it stays after its terminal");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets, "no net changes");
+    f.h.run("undo", json!({})).unwrap();
+    assert!(f.h.doc() == before, "one undo takes it all back");
+
+    // Two together, past the spares: they come last.
+    go(&mut f, json!(["1", "3"]), "8");
+    f.same_as_built();
+    assert_eq!(f.labels(), "7 1 8 2 3 4");
+    let s = f.strip.hex();
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "move", "at": "5", "to": "6"}), &["all spare"]);
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "move", "at": "7", "to": "7"}), &["there already"]);
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "move", "at": "7", "to": "40"}), &["no position 40"]);
+}
+
+/// The clamp each wire of strip `c`'s drawn terminals lands on: position, clamp, wire number, and where on the page.
+fn landings(h: &mut H, c: DeviceId) -> Vec<(String, u8, Option<String>, [i64; 2])> {
+    let d = h.doc();
+    let mut out = Vec::new();
+    for (t, x) in d.connection_points_of(c) {
+        for (w, _) in d.ends_at(t) {
+            let page = d.representations_showing(t).next().unwrap().1.page;
+            let at = ecad_model::connectivity::derive::connection_point_position(&d, page, t).unwrap();
+            let n = d.wires()[&w].number.as_ref().map(|n| n.text.to_string());
+            let clamp = ecad_electrical::terminal_strips::terminal_blocks::level_of(&d, t).1;
+            out.push((x.label.as_ref().unwrap().to_string(), clamp, n, [at.x.round() as i64, at.y.round() as i64]));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Swapped, a terminal's wires are on its other clamp and nothing on the page moves; a whole multi-level terminal and one
+/// on a wire that runs across are swapped too, and a second swap puts it back.
+#[test]
+fn a_swapped_terminals_wires_land_on_its_other_clamp() {
+    let mut f = fixture(0x5e_10);
+    f.h.wire_pp(&[(20.0, 60.0), (120.0, 60.0)]).unwrap();
+    f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
+    let s = f.strip.hex();
+    f.h.run("terminalblocks", json!({"strip": s, "from": [70, 50], "to": [70, 70]})).unwrap();
+    let v = f.h.run("terminalblocks", json!({"strip": s, "type": "x2", "level": "All", "from": [390, 160], "to": [410, 160]})).unwrap();
+    let whole = v["connection_points"][0]["position"].as_str().unwrap().to_string();
+    let (was, nets, doc) = (landings(&mut f.h, f.strip), (0..6).map(|i| f.net(i)).collect::<Vec<_>>(), f.h.doc());
+    let all = ["2", "7", &whole];
+    let v = f.h.run("stripposition", json!({"strip": s, "edit": "swap", "at": all})).unwrap();
+    f.same_as_built();
+    let mut other = was.clone();
+    for x in other.iter_mut().filter(|x| all.contains(&x.0.as_str())) {
+        x.1 = 3 - x.1;
+    }
+    other.sort();
+    assert!(all.iter().all(|a| was.iter().any(|x| x.0 == *a)), "each has wires: {was:?}");
+    assert_eq!(landings(&mut f.h, f.strip), other, "{v}");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets, "no net changes");
+    assert!(f.h.doc().wires() == doc.wires() && f.h.doc().routes() == doc.routes(), "each wire is as it was, with its number, type and core");
+    f.h.run("stripposition", json!({"strip": s, "edit": "swap", "at": all})).unwrap();
+    assert_eq!(landings(&mut f.h, f.strip), was);
+    let v = f.h.run("stripposition", json!({"strip": s, "edit": "insert"})).unwrap();
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "swap", "at": v["position"]}), &["not drawn"]);
+}
+
+/// A jumper bar on fuse terminals follows the wires it joins, and one row of them is swapped together or not at all.
+#[test]
+fn a_bar_on_swapped_fuse_terminals_keeps_the_circuit() {
+    let mut f = fixture(0x5e_11);
+    for x in [300.0, 340.0] {
+        f.h.wire_pp(&[(x, 220.0), (x, 100.0)]).unwrap();
+    }
+    let s = f.strip.hex();
+    f.h.run("strip", json!({"strip": s, "offer": null})).unwrap();
+    f.h.run("terminalblocks", json!({"strip": s, "type": "FUSE", "from": [290, 160], "to": [350, 160]})).unwrap();
+    f.h.run("jumper", json!({"strip": s, "positions": "7-8"})).unwrap();
+    let nets = |h: &mut H| {
+        let d = h.doc();
+        let mut n: Vec<Vec<_>> = Vec::new();
+        for (w, _) in d.wires() {
+            let on = d.connectivity().net_of_conductor(*w);
+            n.push(d.wires().keys().filter(|x| d.connectivity().net_of_conductor(**x) == on).copied().collect());
+        }
+        n
+    };
+    let was = nets(&mut f.h);
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "swap", "at": "7"}), &["Swap all its terminals together"]);
+    f.h.run("stripposition", json!({"strip": s, "edit": "swap", "at": ["7", "8"]})).unwrap();
+    f.same_as_built();
+    assert_eq!(nets(&mut f.h), was);
+    assert_eq!(f.held("jumper_bar.1").as_deref(), Some("7.1/2-8.1/2"));
+}

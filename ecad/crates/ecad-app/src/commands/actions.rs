@@ -286,6 +286,8 @@ pub enum App {
     DeviceRow,
     /// Lists ▸ Terminal plan.
     TerminalStripRow,
+    /// Swap which clamps the wires of the terminal clicked land on.
+    SwapTerminal,
     /// Lists ▸ Reports (the cable report).
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
@@ -655,8 +657,29 @@ pub const ACTIONS: &[Action] = &[
         2,
         &["jumper bar", "jumper", "terminal"],
     ),
-    coming_tool("terminal_block.swap", "Swap top and bottom", Icon::Mirror, ToolGroup::TerminalBlock, 3),
-    coming_tool("terminal_block.reorder", "Reorder the strip…", Icon::Move, ToolGroup::TerminalBlock, 4),
+    Action {
+        params: Params::App(App::SwapTerminal),
+        ..tool(
+            "terminal_block.swap",
+            "stripposition",
+            "Swap top and bottom",
+            Icon::Mirror,
+            ToolGroup::TerminalBlock,
+            3,
+            &["swap", "turn over", "terminal", "clamp"],
+        )
+    },
+    // The Terminals table, where a row is dragged to its place.
+    group_app(
+        "terminal_block.reorder",
+        "",
+        App::TerminalStripRow,
+        "Reorder the strip…",
+        Icon::Move,
+        Some((ToolGroup::TerminalBlock, 4)),
+        &["reorder", "strip", "drag"],
+        ok,
+    ),
     group_app(
         "terminal_block.renumber",
         "renumber",
@@ -1363,10 +1386,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
-    (
-        "stripposition",
-        "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down; a terminal's menu: Start a new sheet of the plan here",
-    ),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),

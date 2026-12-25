@@ -115,7 +115,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     let greyed: Vec<&str> =
         ToolGroup::ALL.iter().flat_map(|g| g.tools()).filter(|a| matches!((a.enabled)(&cx), Enabled::Greyed { .. })).map(|a| a.id).collect();
     // Function box is a tool now.
-    assert_eq!(greyed, ["text.note", "terminal_block.swap", "terminal_block.reorder", "box.both", "box.outline"]);
+    assert_eq!(greyed, ["text.note", "box.both", "box.outline"]);
 
     let dir = temp("flyouts");
     let mut h = window(None);

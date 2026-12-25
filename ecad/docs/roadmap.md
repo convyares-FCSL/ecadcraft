@@ -237,7 +237,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TER-1 ✓ | Edit a strip in its table: new strip, insert, delete, move up and down, renumber | Built | Owner |
-| TER-2 | Reorder a strip by dragging, and swap a terminal's top and bottom | Greyed | Owner |
+| TER-2 W | Reorder a strip by dragging, and swap a terminal's top and bottom | Built | Owner |
 | TER-3 | Type or paste terminals from a spreadsheet | Not built | Design |
 | TER-4 ✓ | Add jumpers and accessories from the table | Built | Owner |
 | TER-5 | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Greyed | Design |

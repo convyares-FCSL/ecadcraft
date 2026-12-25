@@ -40,7 +40,8 @@ fn row(h: &H, strip: DeviceId, label: &str) -> BlockRow {
 fn pick(h: &mut H, terminal: &str, item: &str) {
     h.query_all_by_label_contains(terminal).next().expect("the terminal's row").click_secondary();
     h.run_steps(4);
-    h.get_by_label(item).click();
+    // The ribbon, above the menu, may have a button of the same name.
+    h.query_all_by_label(item).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("on the menu").click();
     h.run_steps(8);
 }
 
@@ -138,4 +139,66 @@ fn a_part_typed_in_a_terminals_properties_is_that_terminals_alone() {
     crate::reports::part_lines::type_into(&mut h, number, "");
     assert_eq!(own(&h, "2"), None);
     assert_eq!(h.get_by_id(number).accesskit_node().value().as_deref(), Some("TB-2"));
+}
+
+/// Drag the row whose name has `from` in it onto the one with `to`, in steps as a hand does.
+fn drag(h: &mut H, from: &str, to: &str) {
+    let at = |h: &H, l: &str| h.query_all_by_label_contains(l).next().expect("the terminal's row").rect().left_center() + egui::vec2(20.0, 0.0);
+    let (a, b) = (at(h, from), at(h, to));
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    h.event(egui::Event::PointerMoved(a));
+    h.event(button(a, true));
+    h.run_steps(2);
+    for f in [0.3, 0.7, 1.0] {
+        h.event(egui::Event::PointerMoved(a + (b - a) * f));
+        h.run_steps(2);
+    }
+    h.event(button(b, false));
+    h.run_steps(8);
+}
+
+/// A row dropped on another takes its place, in one step, and stays picked.
+#[test]
+fn a_terminal_is_dragged_to_its_place_on_the_strip() {
+    let (_tmp, mut h, _) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210], [180, 110, 180, 210]]);
+    let strip = terminals(&mut h, [90, 160], [190, 160], json!({}));
+    let points = |h: &mut H| {
+        let d = doc(h);
+        let at = ecad_electrical::terminal_strips::terminal_blocks::positions(&d, strip);
+        at.iter().map(|p| p.connection_points().min().unwrap()).collect::<Vec<_>>()
+    };
+    let was = points(&mut h);
+    show(&mut h, strip);
+    drag(&mut h, ":1", ":3");
+    assert_eq!(points(&mut h), [was[1], was[2], was[0]]);
+    let v = &h.state().dialogs.reports.as_ref().unwrap().connection_points;
+    let picked = v.table.selection.cursor().and_then(|k| v.source.row(k));
+    assert!(matches!(picked, Some(PlanRow::Block { row, .. }) if row.label == "3"), "{picked:?}");
+    h.state_mut().cad.run("undo", json!({})).unwrap();
+    h.run_steps(4);
+    assert_eq!(points(&mut h), was);
+}
+
+/// A terminal selected on the page is swapped from Draw's Terminal list, and from its row's menu.
+#[test]
+fn a_terminal_is_swapped_from_the_page_and_from_its_row() {
+    let (_tmp, mut h, page) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210]]);
+    let strip = terminals(&mut h, [90, 160], [110, 160], json!({}));
+    let above = |h: &mut H| {
+        let d = doc(h);
+        let at = |t| ecad_model::connectivity::derive::connection_point_position(&d, page, t).unwrap().y;
+        let on = |t: &ecad_model::ConnectionPointId| d.routes_at(*t).next().is_some();
+        let t = d.connection_points_of(strip).map(|(t, _)| t).filter(on).max_by(|a, b| at(*a).total_cmp(&at(*b))).unwrap();
+        ecad_electrical::terminal_strips::terminal_blocks::level_of(&d, t).1
+    };
+    assert_eq!(above(&mut h), 1);
+    let t = ecad_engine::pointer::kind::under_cursor(&h.state().cad.session, Vec2::new(100.0, 160.0)).unwrap();
+    let swap = ecad_app::commands::actions::find("terminal_block.swap").unwrap();
+    h.state_mut().run_action(swap, Some(&t), None).unwrap();
+    assert_eq!(above(&mut h), 2);
+    show(&mut h, strip);
+    pick(&mut h, ":1", "Swap top and bottom");
+    assert_eq!(above(&mut h), 1);
 }

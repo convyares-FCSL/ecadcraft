@@ -1,5 +1,5 @@
 //! `stripnew` and `stripposition`: a strip edited as a list of positions, as the terminal manager's table shows it. A
-//! new strip needs no drawing; a position is inserted as a spare, deleted, or moved past its neighbour.
+//! new strip needs no drawing; a position is inserted as a spare, deleted, or moved along the rail.
 //!
 //! # Semantics
 //! - Inserting, deleting and moving **relabel** the terminals after the change, so the labels count on along the rail. What
@@ -9,6 +9,9 @@
 //! - **Insert** makes room after a position and offers one more; the labels that follow without a gap count up.
 //! - **Delete** takes the position off: its symbols go from every page and its wires stay with an open end, as erasing
 //!   them does; the labels that follow without a gap count down.
+//! - **Move** takes positions to the place of another: the labels stay where they are on the rail and the terminals change
+//!   places under them.
+//! - **Swap** ([`super::swap`]) changes the clamps the wires of a position land on.
 //! - **New sheet** and **same sheet** choose where the strip's terminal plan, table or picture, goes on to a new sheet. The
 //!   choice goes with its terminal too.
 //! - Spare positions are never stored one by one: they are the offer's numbers no terminal has, given out by type
@@ -23,6 +26,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
 use super::accessories::WordsParam;
+use super::swap::plan_swap;
 use crate::commands::input::Said;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
@@ -44,6 +48,12 @@ pub enum PositionEdit {
     Up,
     /// It changes places with the position after it.
     Down,
+    /// It takes the place of the position `to`, and those between move up or down by one. Several go together, in rail
+    /// order.
+    Move,
+    /// The wires on its clamp 1 land on clamp 2 and those on clamp 2 land on clamp 1. Its symbols are turned where they
+    /// are, and no wire moves on the page.
+    Swap,
     /// The strip's terminal plan goes on to a new sheet at it.
     #[serde(rename = "new_sheet")]
     NewSheet,
@@ -165,15 +175,37 @@ pub(super) fn spares(offer: Option<&Offer>, drawn: &[(String, &'static BlockType
     offer.map(|o| spare_positions(o, &at).into_iter().map(|(n, t)| (n.to_string(), t)).collect()).unwrap_or_default()
 }
 
+/// The labels that change when the positions `at` (in rail order) go together to the place of `to`: after it when they
+/// come from before it, else before it. The labels stay where they are on the rail. `None`: no position `to`.
+fn moved_to(order: &[String], at: &[String], to: &str) -> Option<BTreeMap<String, String>> {
+    let target = order.iter().position(|l| l == to)?;
+    let going: BTreeSet<&str> = at.iter().map(String::as_str).collect();
+    if going.contains(to) {
+        return Some(BTreeMap::new());
+    }
+    let down = order.iter().position(|l| going.contains(l.as_str())).is_some_and(|first| first < target);
+    let mut after: Vec<&String> = Vec::with_capacity(order.len());
+    for l in order.iter().filter(|l| !going.contains(l.as_str())) {
+        if l == to && !down {
+            after.extend(at);
+        }
+        after.push(l);
+        if l == to && down {
+            after.extend(at);
+        }
+    }
+    Some(after.into_iter().zip(order).filter(|(was, now)| was != now).map(|(was, now)| (was.clone(), now.clone())).collect())
+}
+
 /// A planned position edit.
 #[derive(Debug)]
-struct Plan {
-    ops: Vec<Op>,
-    label: String,
-    message: String,
+pub(super) struct Plan {
+    pub(super) ops: Vec<Op>,
+    pub(super) label: String,
+    pub(super) message: String,
     /// The position to show after it: the new, moved or following one.
-    position: Option<String>,
-    lines: Vec<String>,
+    pub(super) position: Option<String>,
+    pub(super) lines: Vec<String>,
 }
 
 /// Start a new sheet of the terminal plan at position `a` of strip `c` (`on`), or no longer.
@@ -195,7 +227,9 @@ fn plan_sheet(device: &Device, c: DeviceId, typed: &TerminalStrip, held: &Held, 
 ///
 /// # Errors
 /// Not a strip, no such position, no neighbour to change places with, or spares that would not come out where asked.
-fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: &[String], ty: Option<&'static BlockType>) -> Result<Plan, CmdError> {
+fn plan_position(
+    doc: &Document, c: DeviceId, edit: PositionEdit, at: &[String], to: Option<&str>, ty: Option<&'static BlockType>,
+) -> Result<Plan, CmdError> {
     let device = doc.devices().get(&c).ok_or(CmdError::NotFound(Noun::Strip))?;
     let held = Held::of(doc, c);
     let tag = held.tag.clone();
@@ -212,12 +246,18 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: &[String],
     if ty.is_some() && edit != PositionEdit::Insert {
         return Err(CmdError::input("`type` goes with \"insert\" only."));
     }
+    if to.is_some() && edit != PositionEdit::Move {
+        return Err(CmdError::input("`to` goes with \"move\" only."));
+    }
     let here = |what: &str| match at.as_slice() {
         [a] => Ok(a.clone()),
         _ => Err(CmdError::input(format!("Name the one position to {what} with `at`."))),
     };
     if let PositionEdit::NewSheet | PositionEdit::SameSheet = edit {
         return plan_sheet(device, c, typed, &held, here("start a sheet at")?, edit == PositionEdit::NewSheet);
+    }
+    if edit == PositionEdit::Swap {
+        return plan_swap(doc, c, device, typed, &tag, &at);
     }
     let index = |l: &str| order.iter().position(|o| o == l);
     // Old label to new label, and the position that goes.
@@ -276,8 +316,29 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: &[String],
             map.insert(b.clone(), a.clone());
             (format!("Move position {tag}:{a}"), format!("{tag}:{a} is now {tag}:{b}, and {tag}:{b} is {tag}:{a}."), Some(b.clone()))
         }
+        PositionEdit::Move => {
+            let to = to.map(str::trim).ok_or(CmdError::input("Name the position whose place it takes with `to`."))?;
+            if at.is_empty() {
+                return Err(CmdError::input("Name the position to move with `at`."));
+            }
+            map = moved_to(order, &at, to).ok_or_else(|| CmdError::refused(format!("{tag} has no position {to}.")))?;
+            if map.is_empty() {
+                return Err(CmdError::refused(format!("{tag}:{} is there already.", at.join(", "))));
+            }
+            if map.keys().all(|l| held.is_spare(l)) {
+                return Err(CmdError::refused(format!(
+                    "The positions of {tag} from {} to {to} are all spare, so there is nothing to move.",
+                    at.join(", ")
+                )));
+            }
+            let now: Vec<&str> = at.iter().map(|a| map.get(a).unwrap_or(a).as_str()).collect();
+            let what = if at.len() == 1 { "position" } else { "positions" };
+            let is = if at.len() == 1 { "is" } else { "are" };
+            let message = format!("{tag}:{} {is} now {tag}:{}. The terminals between are numbered on along the rail.", at.join(", "), now.join(", "));
+            (format!("Move {what} {tag}:{}", at.join(", ")), message, now.first().map(ToString::to_string))
+        }
         // Planned above: nothing on the rail changes.
-        PositionEdit::NewSheet | PositionEdit::SameSheet => return Err(CmdError::input("No position is moved.")),
+        PositionEdit::NewSheet | PositionEdit::SameSheet | PositionEdit::Swap => return Err(CmdError::input("No position is moved.")),
         PositionEdit::Delete => {
             let (Some(first), Some(last)) = (at.first(), at.last()) else {
                 return Err(CmdError::input("Name the position to delete with `at`."));
@@ -420,7 +481,7 @@ fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Resu
     }
 }
 
-/// Inserts, deletes or moves positions of a terminal strip, drawn or spare. The labels after them count on, and what each
+/// Inserts, deletes or moves positions of a terminal strip, drawn or spare, or swaps which clamp their wires land on. The labels after them count on, and what each
 /// position holds (rating, accessories, jumper bars) goes with its terminal. Or starts a new sheet of the strip's terminal
 /// plan at one. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -430,9 +491,13 @@ pub struct StrippositionParams {
     pub strip: DeviceId,
     /// What to do.
     pub edit: PositionEdit,
-    /// The position's label (absent with "insert": after the last). With "insert" and "delete", several as a list.
+    /// The position's label (absent with "insert": after the last). With "insert", "delete", "move" and "swap", several as
+    /// a list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<WordsParam>,
+    /// With "move": the position whose place it takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
     /// With "insert": the terminal type (absent: as the position it goes after).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
     pub ty: Option<Said<&'static BlockType>>,
@@ -470,7 +535,7 @@ impl Generic for Stripposition {
             Some(WordsParam::List(several)) => several,
             None => Vec::new(),
         };
-        let plan = plan_position(cx.doc, p.strip, p.edit, &at, p.ty.map(|t| t.0))?;
+        let plan = plan_position(cx.doc, p.strip, p.edit, &at, p.to.as_deref(), p.ty.map(|t| t.0))?;
         let answer = StrippositionReply { strip: p.strip, position: plan.position, message: plan.message.clone(), lines: plan.lines };
         Ok(Outcome::edit_if_any(plan.label, plan.ops, answer).echo(Some(plan.message)))
     }

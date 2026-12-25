@@ -40,7 +40,11 @@
     "reports.panel.each_wire": "Each wire",
     "reports.panel.by_wire_type": "By wire type",
     "reports.wire_types.run_length": "Run length (m)",
-    "reports.wire_types.estimate": "Estimate (m)"
+    "reports.wire_types.estimate": "Estimate (m)",
+    "terminal_strips.plan.takes_the_place_of": "Takes the place of {to}",
+    "terminal_strips.plan.drop_it_on_a_terminal": "Drop it on a terminal of its strip",
+    "terminal_strips.plan.an_accessory_goes_with_its_terminal": "An accessory goes with the terminal before it",
+    "commands.actions.select_a_terminal_first": "Select a terminal of a strip on the page first."
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -70,7 +74,11 @@
     "reports.panel.each_wire": "Chaque fil",
     "reports.panel.by_wire_type": "Par type de fil",
     "reports.wire_types.run_length": "Longueur de tirage (m)",
-    "reports.wire_types.estimate": "Estimation (m)"
+    "reports.wire_types.estimate": "Estimation (m)",
+    "terminal_strips.plan.takes_the_place_of": "Prend la place de {to}",
+    "terminal_strips.plan.drop_it_on_a_terminal": "Déposez-la sur une borne de son bornier",
+    "terminal_strips.plan.an_accessory_goes_with_its_terminal": "Un accessoire suit la borne qui le précède",
+    "commands.actions.select_a_terminal_first": "Sélectionnez d'abord une borne d'un bornier sur le folio."
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -100,6 +108,10 @@
     "reports.panel.each_wire": "Jeder Draht",
     "reports.panel.by_wire_type": "Nach Drahttyp",
     "reports.wire_types.run_length": "Verlegelänge (m)",
-    "reports.wire_types.estimate": "Schätzung (m)"
+    "reports.wire_types.estimate": "Schätzung (m)",
+    "terminal_strips.plan.takes_the_place_of": "Nimmt den Platz von {to} ein",
+    "terminal_strips.plan.drop_it_on_a_terminal": "Auf eine Klemme ihrer Klemmleiste ziehen",
+    "terminal_strips.plan.an_accessory_goes_with_its_terminal": "Zubehör folgt der Klemme davor",
+    "commands.actions.select_a_terminal_first": "Zuerst eine Klemme einer Klemmleiste auf der Seite auswählen."
   }
 }
