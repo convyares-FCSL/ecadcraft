@@ -68,7 +68,7 @@ fn one_row_per_channel_of_every_slot_with_states_targets_and_wires() {
     assert_eq!(all[10]["drawn"], false);
     // What a person sets on a channel is edited here.
     let edited: Vec<&str> = r0["editable"].as_array().unwrap().iter().filter_map(|e| e["field"].as_str()).collect();
-    for field in ["text", "tag", "safe", "signal", "not_used"] {
+    for field in ["text", "plc_variable", "safe", "signal", "not_used"] {
         assert!(edited.contains(&field), "{field}: {edited:?}");
     }
     // Filters.

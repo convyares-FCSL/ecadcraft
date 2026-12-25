@@ -48,7 +48,7 @@ fn an_io_list_fills_channels_makes_the_slots_it_describes_and_the_devices_it_nam
     let doc = h.doc();
     assert_eq!(channel(&doc, 1, 0, "text").as_deref(), Some("Tank full"));
     assert_eq!(channel(&doc, 1, 1, "text").as_deref(), Some("-B02"), "with no words, the channel names its device");
-    assert_eq!(channel(&doc, 2, 0, "tag").as_deref(), Some("Pump_Run"));
+    assert_eq!(channel(&doc, 2, 0, "plc_variable").as_deref(), Some("Pump_Run"));
     assert_eq!(channel(&doc, 2, 17, "text").as_deref(), Some("Pump lamp"), "the slot has the channels its rows need");
     assert!(device(&doc, "-K07").definition.is_some());
     assert_eq!(r["slots"][0]["slot_number"], 2);
@@ -108,7 +108,7 @@ fn a_plc_variable_is_one_channels_and_two_can_change_places() {
     io(&mut h, "Slot,Channel,PLC variable\n1,0,A\n1,1,B\n1,2,C\n", false).unwrap();
     io(&mut h, "Slot,Channel,PLC variable\n1,0,B\n1,1,A\n", false).unwrap();
     let doc = h.doc();
-    assert_eq!((channel(&doc, 1, 0, "tag").as_deref(), channel(&doc, 1, 1, "tag").as_deref()), (Some("B"), Some("A")));
+    assert_eq!((channel(&doc, 1, 0, "plc_variable").as_deref(), channel(&doc, 1, 1, "plc_variable").as_deref()), (Some("B"), Some("A")));
     // Channel 3 cannot take C, which channel 2 has; so channel 0 keeps B and channel 1 cannot have it either.
     let r = io(&mut h, "Slot,Channel,PLC variable\n1,3,c\n1,0,C\n1,1,B\n", false).unwrap();
     assert_eq!(r["written"], false, "{r}");

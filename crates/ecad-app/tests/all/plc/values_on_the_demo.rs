@@ -130,7 +130,7 @@ fn slots(h: &mut H) -> (DeviceId, DeviceId, DeviceId) {
         (ai, 1, "Cooling water flow", "Cooling_Water_Flow"),
         (ai, 2, "Oil temperature", "Oil_Temperature"),
     ] {
-        channel(h, c, i, json!({"text": text, "tag": tag})).unwrap();
+        channel(h, c, i, json!({"text": text, "plc_variable": tag})).unwrap();
     }
     several(h, safe, &[3, 5], json!({"safety": "standard"})).unwrap();
     channel(h, ai, 0, json!({"range": "0..250 bar"})).unwrap();

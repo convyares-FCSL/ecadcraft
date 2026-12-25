@@ -323,7 +323,7 @@ pub struct PlacedSymbol {
     pub node: Option<DeviceId>,
     /// A new PLC slot's number in that node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<u32>,
+    pub slot_number: Option<u32>,
     /// A terminal block that landed on a wire: the wire split.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,

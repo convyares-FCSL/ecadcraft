@@ -31,7 +31,7 @@ fn sets_key(ops: &[Op], key: &str) -> bool {
                 .is_some_and(|(ch, what)| match what {
                     "text" => ch.text.is_some(),
                     "address" => ch.address.is_some(),
-                    "tag" => ch.plc_variable.is_some(),
+                    "plc_variable" => ch.plc_variable.is_some(),
                     _ => ch.safe.is_some(),
                 }),
         }

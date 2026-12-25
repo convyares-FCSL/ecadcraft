@@ -976,7 +976,7 @@ pub fn title(doc: &Document, slot: DeviceId, ty: SlotKind) -> String {
     };
     let t = pattern
         .replace("{tag}", &crate::devices::tags::tag_words(doc, slot))
-        .replace("{type}", &if ty.body().is_some() { ty.code().to_string() } else { node::type_name_of(doc, slot, ty) })
+        .replace("{plc_type}", &if ty.body().is_some() { ty.code().to_string() } else { node::type_name_of(doc, slot, ty) })
         .replace("{channels}", &channels)
         .replace("{node}", &node)
         .replace("{slot_number:02}", &slot_number.map(|s| format!("{s:02}")).unwrap_or_default())

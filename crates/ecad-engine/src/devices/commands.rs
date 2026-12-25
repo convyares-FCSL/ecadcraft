@@ -101,7 +101,7 @@ pub struct PlaceParams {
     pub node: Option<Option<String>>,
     /// A PLC slot: its number (default the next free one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<TextOrNumber>,
+    pub slot_number: Option<TextOrNumber>,
     /// The function proposal: propose (the default), move, keep, or a code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
@@ -137,7 +137,7 @@ impl PlaceParams {
             pin: None,
             channel: None,
             node: None,
-            slot: None,
+            slot_number: None,
             function: None,
             location: None,
             contacts: None,
@@ -275,7 +275,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
     let modes = params.modes()?;
     let tag = params.tag.clone();
     let node = params.node.clone();
-    let slot = params.slot.as_ref().map(TextOrNumber::text);
+    let slot_number = params.slot_number.as_ref().map(TextOrNumber::text);
     let contacts = params.contacts.clone();
     let pin = params.pin.clone();
     let turn = params.rotation.is_none();
@@ -359,10 +359,11 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             _ => None,
         };
         // A new slot goes in a node when the project has a node.
-        let slot_number = match ecad_electrical::plc::node::SlotKind::of_symbol(starter) {
+        let in_node = match ecad_electrical::plc::node::SlotKind::of_symbol(starter) {
             Some(t) if !t.is_head() && !plan.joined => {
                 let last = p.defaults.last_placed.map(|l| l.device);
-                let at = ecad_electrical::plc::node::place_target(p.ledger.document(), node.as_ref().map(Option::as_deref), slot.as_deref(), last)?;
+                let at =
+                    ecad_electrical::plc::node::place_target(p.ledger.document(), node.as_ref().map(Option::as_deref), slot_number.as_deref(), last)?;
                 if let Some((r, s)) = at {
                     ecad_electrical::plc::node::put_new_slot(p.ledger.document(), &mut plan.ops, plan.component, r, s);
                 }
@@ -405,7 +406,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             pages,
             connection_points,
             node: None,
-            slot: None,
+            slot_number: None,
             split: None,
             message: None,
             proposed,
@@ -413,12 +414,13 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         if let Some(shared) = &plan.additional {
             placed.message = Some(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
         }
-        if let Some((t, (r, slot))) = slot_number {
-            // In its slot it may be named by it.
+        if let Some((t, (r, slot_number))) = in_node {
+            // In a node it may be named by its number there.
             placed.tag = ecad_electrical::devices::tags::tag_words(doc, plan.component);
-            let message = format!("Placed {} ({}) in {} slot {slot}.", placed.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
+            let message =
+                format!("Placed {} ({}) in {} slot {slot_number}.", placed.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
             placed.node = Some(r);
-            placed.slot = Some(slot);
+            placed.slot_number = Some(slot_number);
             placed.message = Some(message);
         }
         // A node placed while the book has no PLC nodes page: say where to add it (it is never

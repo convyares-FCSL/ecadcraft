@@ -222,7 +222,7 @@ fn the_nodes_of_one_cpu_share_its_addresses_and_plc_variables() {
     let (first, n) = start(&mut h, near);
     assert_eq!(start(&mut h, far).0, first + n, "after the CPU's own slot");
     h.run("plcchannel", json!({"slot": near.hex(), "channel": 0, "plc_variable": "Start"})).unwrap();
-    let twice = json!({"slot": far.hex(), "channel": 0, "tag": "start"});
+    let twice = json!({"slot": far.hex(), "channel": 0, "plc_variable": "start"});
     let e = h.run("plcchannel", twice.clone()).unwrap_err();
     assert!(e.contains("-N01S01"), "{e}");
     assert!(checks_of(&mut h, "address-overlap").is_empty());

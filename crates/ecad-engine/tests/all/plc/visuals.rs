@@ -252,7 +252,7 @@ fn the_page_title_pattern_is_bounded() {
     for bad in ["x".repeat(10_000), "{nope}".to_string(), "{tag".to_string()] {
         assert!(h.run("setdefault", json!({"key": "plc.page.title", "value": bad})).is_err(), "{bad}");
     }
-    h.run("setdefault", json!({"key": "plc.page.title", "value": "{node} slot {slot_number:02} {type}"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.page.title", "value": "{node} slot {slot_number:02} {plc_type}"})).unwrap();
     let v = h.run("plcpage", json!({"slot": ai.hex()})).unwrap();
     assert_eq!(v["title"], "-N01 slot 02 AI");
 }
@@ -504,16 +504,16 @@ fn a_large_address_style_raises_plc_text_wide() {
 /// O: the PLC nodes list in the release, and its missing reason without PLC slots.
 #[test]
 fn the_release_lists_the_nodes_or_says_why_not() {
-    let slot_number = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-nodes").expect("a plc-nodes slot");
-    assert_eq!((slot_number.suffix, slot_number.missing_why), (" PLC nodes.csv", "No PLC nodes."));
+    let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-nodes").expect("a plc-nodes list");
+    assert_eq!((list.suffix, list.missing_why), (" PLC nodes.csv", "No PLC nodes."));
     let F { mut h, .. } = fixture(5150);
     let d = h.doc();
-    let t = h.cfg(|p| (slot_number.build)(&d, p.reports())).expect("a table");
+    let t = h.cfg(|p| (list.build)(&d, p.reports())).expect("a table");
     assert_eq!(t.rows.len(), 5, "the node, three slots, the next free slot");
     let mut empty = H::new(5151);
     let d = empty.doc();
-    assert!(empty.cfg(|p| (slot_number.build)(&d, p.reports())).is_none());
+    assert!(empty.cfg(|p| (list.build)(&d, p.reports())).is_none());
     let pre = empty.run("prerelease", json!({})).unwrap();
     let missing = pre["not_included"].as_array().cloned().unwrap_or_default();
-    assert!(missing.iter().any(|x| x["slot_number"] == "plc-nodes"), "{pre}");
+    assert!(missing.iter().any(|x| x["slot"] == "plc-nodes"), "{pre}");
 }

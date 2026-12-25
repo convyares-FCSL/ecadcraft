@@ -50,6 +50,6 @@
 "plc.chtc.prefix" = "A"
 "plc.chiol.prefix" = "A"
 "plc.frame.show" = "yes"
-"plc.page.title" = "{tag} {type} {channels}"
+"plc.page.title" = "{tag} {plc_type} {channels}"
 "plc.safe.dq" = "off"
 "plc.safe.ao" = "hold"

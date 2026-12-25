@@ -242,7 +242,7 @@ fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     assert_eq!(p.get("plc.ch.2.plc_variable").map(String::as_str), Some("Valve_Inlet"), "u undoes the import whole");
     assert!(!p.contains_key("plc.ch.12.plc_variable"));
     // `what: tags` leaves descriptions alone; the `;` variant reads the same.
-    let v = import(&mut h, P56_TAGS_B, json!({"what": "tags"})).unwrap();
+    let v = import(&mut h, P56_TAGS_B, json!({"what": "plc_variables"})).unwrap();
     assert_eq!((v["plc_variables"].clone(), v["descriptions"].clone()), (json!(2), json!(0)), "{v}");
 }
 
@@ -283,7 +283,7 @@ fn other_files_and_a_missing_column_are_refused_in_words() {
     let e = h.run("plcimport", json!({"text": P56_TAGS, "name": "a\u{7}b"})).unwrap_err();
     assert!(e.contains("control"), "{e}");
     let e = h.run("plcimport", json!({"text": P56_TAGS, "what": "everything"})).unwrap_err();
-    assert!(e.contains("one of \"both\", \"tags\", \"descriptions\""), "{e}");
+    assert!(e.contains("one of \"both\", \"plc_variables\", \"descriptions\""), "{e}");
     assert_eq!(h.head(), head, "refusals record nothing");
 }
 
@@ -381,7 +381,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     let v = h.run("plctype", json!({"slot": "-N01S04", "plc_type": "DQ"})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("Its channels become digital outputs (they were analogue outputs)"), "{v}");
     let e = h.run("plctype", json!({"slot": "-N01S02", "plc_type": "CPU"})).unwrap_err();
-    assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
+    assert!(e.contains(r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
     let e = h.run("plctype", json!({"slot": "-N01", "plc_type": "DI"})).unwrap_err();
     assert!(e.contains("not one of its slots"), "{e}");
     let v = h.run("plctype", json!({"slot": "-N01S02", "plc_type": "dq"})).unwrap();

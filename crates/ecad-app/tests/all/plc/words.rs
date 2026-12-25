@@ -192,6 +192,8 @@ fn commands_settings_checks_and_the_file_name_the_plc_as_a_person_does() {
     assert!(!has("tag"), "a channel has a PLC variable: {plc_keys:?}");
     let channel = ecad_engine::commands::schema_of("plcchannel").unwrap();
     assert!(channel["properties"]["plc_variable"].is_object() && channel["properties"]["tag"].is_null(), "{channel}");
+    let place = ecad_engine::commands::schema_of("place").unwrap();
+    assert!(place["properties"]["slot_number"].is_object() && place["properties"]["slot"].is_null(), "a slot is not its number: {place}");
     all.extend(plc_keys);
     let wrong: Vec<String> = all.iter().filter_map(|(at, n)| old_name(n).map(|w| format!("{at}: {n} says {w}"))).collect();
     assert!(all.len() > 1000, "it read them");

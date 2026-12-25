@@ -54,7 +54,7 @@ fn a_slots_channel_count_is_set_in_properties_and_no_channel_that_holds_somethin
     take(&h, &deltas, "slot-channels.png");
 
     // Each thing a channel can hold keeps it, on screen and by command, with the channel named.
-    for p in [json!({"text": "Pump run"}), json!({"tag": "Pump_Run"}), json!({"address": "I9.0"})] {
+    for p in [json!({"text": "Pump run"}), json!({"plc_variable": "Pump_Run"}), json!({"address": "I9.0"})] {
         let mut set = p.clone();
         set["slot"] = json!(di.hex());
         set["channel"] = json!(6);
@@ -65,7 +65,7 @@ fn a_slots_channel_count_is_set_in_properties_and_no_channel_that_holds_somethin
         take(&h, &deltas, "slot-channels-refused.png");
         let e = run(&mut h, "setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "4"})).unwrap_err();
         assert!(e.contains("channel 6"), "{e}");
-        for k in ["text", "tag", "address"] {
+        for k in ["text", "plc_variable", "address"] {
             if p.get(k).is_some() {
                 set[k] = json!(null);
             }

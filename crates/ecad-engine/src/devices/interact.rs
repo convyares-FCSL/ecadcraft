@@ -400,7 +400,7 @@ impl Place {
         let sym = self.symbol();
         let key = self.project.as_ref().map_or(ecad_model::Word::word(sym.key), |p| p.key.as_str());
         let name = self.project.as_ref().map_or(sym.name, |p| p.name.as_str()).to_string();
-        let (node, slot) = self.slot.params();
+        let (node, slot_number) = self.slot.params();
         let params = PlaceParams {
             symbol: Some(key.to_string()),
             rotation: Some(Degrees(f64::from(self.rotation))),
@@ -410,7 +410,7 @@ impl Place {
             contacts: if self.join.is_none() { self.contacts.clone() } else { None },
             pin: self.picked().map(str::to_string),
             node,
-            slot,
+            slot_number,
             ..PlaceParams::at(pt(at))
         };
         let r = crate::commands::call::<crate::devices::commands::Place>(s, params).map_err(|e| other(e.to_string()))?;

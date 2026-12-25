@@ -40,7 +40,7 @@ fn node_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
     // Reads: no transaction.
     let n = c.log().len();
     let r = c.exec("plcnodes", json!({}));
-    assert_eq!(r["nodes"][0]["slots"], 12);
+    assert_eq!(r["nodes"][0]["slot_count"], 12);
     assert_eq!(c.log().len(), n);
 
     refused_with_writes_off("plcslot", json!({"slot": "-N01S01", "slot_number": 2}));

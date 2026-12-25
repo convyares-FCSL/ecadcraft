@@ -186,7 +186,7 @@ pub fn caption_ok(t: &str) -> bool {
         }
         let Some(end) = after.find('}') else { return false };
         let name = after.get(1..end).unwrap_or_default();
-        if !matches!(name, "node" | "slot" | "slot:02") {
+        if !matches!(name, "node" | "slot_number" | "slot_number:02") {
             return false;
         }
         rest = after.get(end + 1..).unwrap_or_default();
@@ -236,7 +236,7 @@ pub static SLOT_TAG: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-/// Whether `t` is a slot-name pattern: 1 to 16 characters with no space, `.` or `:`, whose only
+/// Whether `t` is a slot-name pattern: 1 to 24 characters with no space, `.` or `:`, whose only
 /// `{…}` parts are `{slot_number}` and `{slot_number:02}`.
 pub fn slot_name_ok(t: &str) -> bool {
     caption_ok(t) && !t.contains("{node}") && ecad_model::objects::sub_part::name_ok(&t.replace("{slot_number:02}", "").replace("{slot_number}", ""))
@@ -247,7 +247,7 @@ pub static SLOT_NAME: Entry = Entry {
     label: "Slot name in its node",
     group: GROUP,
 
-    kind: Kind::Parsed { max_chars: 16, parse: slot_name_ok },
+    kind: Kind::Parsed { max_chars: 24, parse: slot_name_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -438,7 +438,7 @@ pub static REFERENCE_TABLE: Entry = Entry {
 
 // ----------------------------------------------------------------
 
-/// Whether `t` is a page-title pattern: text whose only `{…}` parts are `{tag}`, `{type}`,
+/// Whether `t` is a page-title pattern: text whose only `{…}` parts are `{tag}`, `{plc_type}`,
 /// `{channels}`, `{node}`, `{slot_number}` and `{slot_number:02}`, with no stray brace.
 pub fn page_title_ok(t: &str) -> bool {
     let mut rest = t;
@@ -449,7 +449,7 @@ pub fn page_title_ok(t: &str) -> bool {
         }
         let Some(end) = after.find('}') else { return false };
         let name = after.get(1..end).unwrap_or_default();
-        if !matches!(name, "tag" | "type" | "channels" | "node" | "slot" | "slot:02") {
+        if !matches!(name, "tag" | "plc_type" | "channels" | "node" | "slot_number" | "slot_number:02") {
             return false;
         }
         rest = after.get(end + 1..).unwrap_or_default();

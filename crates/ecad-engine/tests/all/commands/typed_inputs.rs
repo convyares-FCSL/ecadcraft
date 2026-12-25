@@ -894,14 +894,14 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcpage", json!({"slot": "-A1", "after": []}), "`after` must be text, or null"),
         ("plcmakevariables", json!({"slot": 1}), "`slot` must be text, or null"),
         ("plcexport", json!({"path": 1}), "`path` must be text, or null"),
-        ("plcimport", json!({"what": "all"}), "`what` must be one of \"both\", \"tags\", \"descriptions\", or null"),
+        ("plcimport", json!({"what": "all"}), "`what` must be one of \"both\", \"plc_variables\", \"descriptions\", or null"),
         ("plcimport", json!({"dry_run": "yes"}), "`dry_run` must be true or false, or null"),
         (
             "plctype",
             json!({"slot": "-A1"}),
-            r#"`type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
+            r#"`plc_type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
         ),
-        ("plctype", json!({"slot": "-A1", "plc_type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `slot`, `type`"),
+        ("plctype", json!({"slot": "-A1", "plc_type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `plc_type`, `slot`"),
     ];
     let mut h = H::new(7030);
     for (cmd, params, says) in rows {
@@ -920,14 +920,18 @@ fn the_plc_commands_keep_their_rule_words() {
         (
             "plcslot",
             json!({"slot": "-A1", "node": null, "slot_number": 2}),
-            "`slot` is the number of a slot in a node; `node: null` takes the slot out of its node.",
+            "`slot_number` is the number of a slot in a node; `node: null` takes the slot out of its node.",
         ),
         ("plcslot", json!({"slot": "-A1"}), "The project has no node: add one, by its CPU or bus coupler, first."),
         ("plcnodes", json!({"node": "-A1"}), "-A01 is not a node: a node is headed by a CPU or a bus coupler."),
         ("plcchannels", json!({"slot": "-A1", "rest": true, "at": [1e13, 0]}), "`at` must be a point [x, y] on the sheet"),
         ("plcchannels", json!({"slot": "-A1"}), "`from` [x,y] is required"),
         ("plcchannels", json!({"first": "x", "from": [0, 0], "to": [9, 9]}), "A channel is a whole number from 0 to 9999."),
-        ("plcchannels", json!({"plc_type": "ZZ", "from": [0, 0], "to": [9, 9]}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "IOL", or null"#),
+        (
+            "plcchannels",
+            json!({"plc_type": "ZZ", "from": [0, 0], "to": [9, 9]}),
+            r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "IOL", or null"#,
+        ),
         ("plcchannel", json!({"slot": "-A1"}), "`channel` (a number as shown) is required"),
         ("plcchannel", json!({"slot": "-A1", "channel": 99}), "-A01 has 16 channels (0–15)."),
         ("plcchannel", json!({"slot": "-A1", "channel": 0, "move_to": null}), "`move_to` is a channel number"),
@@ -937,8 +941,8 @@ fn the_plc_commands_keep_their_rule_words() {
         ("plcmakevariables", json!({}), "Give `slot` or `node` (an ID or tag)."),
         ("plcexport", json!({"format": "xml"}), "No tag table format \"xml\"; the formats are: csv."),
         ("plcimport", json!({}), "Give `path` (a file) or `text` (the tag table)."),
-        ("plctype", json!({"slot": "-A1", "plc_type": "XX"}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
-        ("plctype", json!({"slot": "-A1", "plc_type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `slot`, `type`"),
+        ("plctype", json!({"slot": "-A1", "plc_type": "XX"}), r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
+        ("plctype", json!({"slot": "-A1", "plc_type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `plc_type`, `slot`"),
     ];
     for (cmd, params, says) in rows {
         let e = h.run(cmd, params.clone()).err().unwrap_or_default();
@@ -973,7 +977,7 @@ fn the_typed_plc_commands_still_work() {
     let ex = h.run("plcexport", json!({})).unwrap_or_else(|e| json!(e));
     assert!(ex["text"].as_str().is_some_and(|t| t.contains("START")), "{ex}");
     let text = ex["text"].as_str().unwrap_or_default().to_string();
-    let im = h.run("plcimport", json!({"text": text, "dry_run": true, "what": "tags"})).unwrap_or_else(|e| json!(e));
+    let im = h.run("plcimport", json!({"text": text, "dry_run": true, "what": "plc_variables"})).unwrap_or_else(|e| json!(e));
     assert_eq!(im["written"], json!(false), "{im}");
     let page = h.run("plcpage", json!({"slot": slot, "after": 1})).unwrap_or_else(|e| json!(e));
     assert!(page["message"].as_str().is_some_and(|m| m.starts_with("Made page ")), "{page}");
