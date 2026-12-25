@@ -226,7 +226,7 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
   your own: type its name and press Enter, and it goes after the picked terminal, or at the strip's end when none is picked.
 - All of one name on a strip are bought as one part, once each. The strip page draws a test plug, a shield clamp and a part of your own as a
-  narrow box with its name in it.
+  narrow box with its name in it; the printed table names it in its row, between the terminals.
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",

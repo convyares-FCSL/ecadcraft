@@ -229,7 +229,8 @@ fn content(
                     // Clear of the bridges' dots at the column's right.
                     let lanes = row.marks.bridges.iter().filter(|(at, _)| *at == c).flat_map(|(_, on)| on).map(|(lane, _)| lane + 1).max();
                     let dots = lanes.map_or(0.0, |n| 2.0 + (n - 1) as f64 * BRIDGE_LANE_MM);
-                    d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w - 2.0 - dots));
+                    let over = if row.marks.spans == Some(c) { widths.get(c + 1).copied().unwrap_or(0.0) } else { 0.0 };
+                    d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w + over - 2.0 - dots));
                 }
                 x += w;
             }

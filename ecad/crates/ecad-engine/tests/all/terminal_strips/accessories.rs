@@ -194,11 +194,15 @@ fn other_rail_parts_are_placed_shown_and_bought() {
         assert_eq!((&row["part_number"], &row["qty"]), (&json!(number), &json!(qty)), "{row}");
     }
     f.same_as_built();
-    let page: PageId = id(&f.h.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic", "strip": strip})).unwrap(), "page");
-    let kept = f.h.cfg(|p| p.reports().clone());
-    let parts = ecad_engine::pages::generated::parts_of(&f.h.doc(), page, Some(&kept));
-    for name in ["test plug", "shield clamp", "Cable foot"] {
-        assert!(parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == name)), "{name} is drawn");
+    for style in ["graphic", "table"] {
+        let page: PageId = id(&f.h.run("newpage", json!({"generated": "terminal_blocks", "style": style, "strip": strip})).unwrap(), "page");
+        let kept = f.h.cfg(|p| p.reports().clone());
+        let parts = ecad_engine::pages::generated::parts_of(&f.h.doc(), page, Some(&kept));
+        let has = |s: &str| parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == s));
+        for name in ["test plug", "shield clamp", "Cable foot"] {
+            assert!(has(name), "{name} is drawn on the {style} page");
+        }
+        assert!(!has("[ ]"), "a {style} row says what the part is");
     }
     f.acc(json!({"at": "4", "remove": ["custom:Cable foot"]}));
     assert_eq!(f.bom_row("custom:Cable foot").unwrap()["qty"], 1);
