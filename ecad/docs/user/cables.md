@@ -61,7 +61,8 @@ Right-click the slash for the cable's wheel:
   type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's
   next spare core. Resting on a cable opens its spare cores beside it, with their colours; click one to take
   that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
-  picks. A core marked **Spare** is not offered. A cable with none spare is listed but can't be picked. A
+  picks. A core marked **Spare** is left open on purpose: it is never
+  offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
   click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
 - **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+K. The wire,

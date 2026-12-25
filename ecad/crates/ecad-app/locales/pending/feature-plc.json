@@ -337,7 +337,8 @@
     "workspace.rows.and_n_more": "{tags} and {n} more",
     "workspace.rows.made_copies": "Made {n} copies: {tags}. They are not on a page yet.",
     "workspace.rows.pick_terminals_alone": "Pick terminals only, or one accessory.",
-    "devices.place.channel_n": "Channel {n}"
+    "devices.place.channel_n": "Channel {n}",
+    "shell.wheel.only_marked_spare": "Every spare core of {tag} is marked Spare, left open on purpose. Untick Spare on one first, or choose another cable."
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -677,7 +678,8 @@
     "workspace.rows.and_n_more": "{tags} und {n} weitere",
     "workspace.rows.made_copies": "{n} Kopien angelegt: {tags}. Sie sind noch auf keiner Seite.",
     "workspace.rows.pick_terminals_alone": "Wählen Sie nur Klemmen oder ein einzelnes Zubehörteil.",
-    "devices.place.channel_n": "Kanal {n}"
+    "devices.place.channel_n": "Kanal {n}",
+    "shell.wheel.only_marked_spare": "Alle Reserveadern von {tag} sind als Reserve markiert, also absichtlich offen. Zuerst bei einer Reserve abwählen oder ein anderes Kabel wählen."
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -1017,6 +1019,7 @@
     "workspace.rows.and_n_more": "{tags} et {n} autres",
     "workspace.rows.made_copies": "{n} copies créées : {tags}. Elles ne sont pas encore sur une page.",
     "workspace.rows.pick_terminals_alone": "Choisissez seulement des bornes, ou un seul accessoire.",
-    "devices.place.channel_n": "Voie {n}"
+    "devices.place.channel_n": "Voie {n}",
+    "shell.wheel.only_marked_spare": "Tous les conducteurs de réserve de {tag} sont marqués Réserve, laissés ouverts exprès. Décochez d'abord Réserve sur l'un d'eux, ou choisissez un autre câble."
   }
 }

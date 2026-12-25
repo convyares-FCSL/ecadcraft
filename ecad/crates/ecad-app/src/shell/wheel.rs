@@ -207,7 +207,7 @@ impl crate::shell::app::App {
     }
 
     /// The project's cables as rows (tag, type, spare cores), those planned at this page's location first; one with
-    /// no spare core is greyed.
+    /// no core to take is greyed.
     /// Each opens its spare cores.
     fn cable_rows(&mut self, target: &Target) -> Listed {
         let (Some(p), Some(page)) = (self.project.clone(), target.page.or(self.panel.active)) else { return Default::default() };
@@ -229,7 +229,11 @@ impl crate::shell::app::App {
             };
             Row {
                 label: tr!("shell.wheel.cable_and_spare", cable = cable, spare = spare),
-                greyed: (i.spare == Some(0)).then(|| tr!("shell.wheel.no_spare_core", tag = i.tag.clone())),
+                greyed: match i.spare {
+                    Some(0) => Some(tr!("shell.wheel.no_spare_core", tag = i.tag.clone())),
+                    Some(_) if i.cores.is_empty() => Some(tr!("shell.wheel.only_marked_spare", tag = i.tag.clone())),
+                    _ => None,
+                },
                 more: i.cores.iter().map(core).collect(),
             }
         };

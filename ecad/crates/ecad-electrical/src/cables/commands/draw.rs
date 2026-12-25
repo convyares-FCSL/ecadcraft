@@ -231,10 +231,10 @@ pub fn add_to_cable(
     {
         crate::cables::commands::cables::assign_cores(doc, k, conductors.len())?;
     }
-    let mut spare: VecDeque<String> =
-        existing.and_then(|k| crate::cables::cores::cable_cores(doc, k)).map(|c| c.spare.into_iter().collect()).unwrap_or_default();
+    let mut free: VecDeque<String> =
+        existing.and_then(|k| crate::cables::cores::cable_cores(doc, k)).map(|c| c.free.into_iter().collect()).unwrap_or_default();
     if let Some(named) = cores {
-        spare = named_cores(doc, existing, named, conductors.len())?;
+        free = named_cores(doc, existing, named, conductors.len())?;
     }
     let (cable, before, mut after) = match existing.and_then(|c| doc.cables().get(&c).map(|x| (c, x))) {
         Some((c, x)) => (c, Some(x), x.clone()),
@@ -250,7 +250,7 @@ pub fn add_to_cable(
     let mut added: BTreeMap<CorePosition, CoreId> = BTreeMap::new();
     // Each wire takes the next free core, the stored unplaced one of that label.
     for w in conductors {
-        let label = spare.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
+        let label = free.pop_front().and_then(|l| ecad_model::CoreLabel::new(&l).ok());
         added.insert(CorePosition::Wire(*w), crate::styles::cable::place_core(&mut after, label, CorePosition::Wire(*w)));
     }
     match before {

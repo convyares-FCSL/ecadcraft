@@ -345,6 +345,8 @@ pub struct CoreCount {
     pub matched: Vec<Option<String>>,
     /// Offered cores no member uses, in offer order.
     pub spare: Vec<String>,
+    /// The spare cores a wire may take next: those not marked **Spare**, which are left open on purpose.
+    pub free: Vec<String>,
     /// Members beyond the offer (member indexes).
     pub over: Vec<usize>,
     /// Drain cores, on a line or not (member indexes).
@@ -373,9 +375,9 @@ impl CoreCount {
         self.offer.as_ref().map(|_| self.spare.len())
     }
 
-    /// The core a new member takes: the first spare one.
+    /// The core a new member takes: the first free one.
     pub fn next_free(&self) -> Option<String> {
-        self.spare.first().cloned()
+        self.free.first().cloned()
     }
 }
 
@@ -411,7 +413,8 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
         }
     }
     let spare = members.iter().filter(|m| !placed(m)).filter_map(label).collect();
-    CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, over, twice, drains }
+    let free = members.iter().filter(|m| !placed(m) && !m.is_spare()).filter_map(label).collect();
+    CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, free, over, twice, drains }
 }
 
 /// A cable's core count on `doc`.
@@ -421,7 +424,7 @@ pub fn cable_cores(doc: &Document, k: CableId) -> Option<CoreCount> {
 }
 
 /// The label `cablecore` gives a member whose label another member has (the `core-twice` fix):
-/// the first spare core, else (no offer, or none spare) the next number after the highest
+/// the first free core, else (no offer, or none free) the next number after the highest
 /// numeric label.
 pub fn next_free_label(doc: &Document, k: CableId) -> Option<String> {
     let cab = doc.cables().get(&k)?;

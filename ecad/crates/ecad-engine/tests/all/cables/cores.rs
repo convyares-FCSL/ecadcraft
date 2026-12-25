@@ -206,3 +206,28 @@ fn a_wire_taken_off_its_cable_leaves_its_core_spare() {
     h.run("u", json!({})).unwrap();
     assert_eq!(h.doc().cables_of(wires[0]), [k]);
 }
+
+/// A core marked Spare is left open on purpose: wires joining the cable pass over it, and it is spare once.
+#[test]
+fn the_next_core_taken_is_never_one_marked_spare() {
+    let mut h = H::new(0x72_e4);
+    let mut wires: Vec<WireId> = Vec::new();
+    for y in [0.0, 10.0] {
+        h.points_at(&[(0.0, y), (60.0, y)]);
+        wires.push(id(&h.run("wire", json!({"points": [[0, y], [60, y]]})).unwrap(), "wire"));
+    }
+    let k: CableId = id(&h.run("cablenew", json!({"tag": "-W01", "cores": "3"})).unwrap(), "cable");
+    h.run("setprop", json!({"cable": k.hex(), "key": "unused.1", "value": "yes"})).unwrap();
+    h.run("cableadd", json!({"cable": k.hex(), "wires": [wires[0].hex(), wires[1].hex()]})).unwrap();
+    let on = |h: &mut H| h.doc().cables()[&k].cores.iter().map(|c| (c.label_str().unwrap_or_default().to_string(), c.wire())).collect::<Vec<_>>();
+    let want = vec![("1".to_string(), None), ("2".to_string(), Some(wires[0])), ("3".to_string(), Some(wires[1]))];
+    assert_eq!(on(&mut h), want);
+    // The same by a slash across the wires, and a cable with too few cores besides the spare one refuses.
+    h.run("u", json!({})).unwrap();
+    h.run("cableslash", json!({"from": [30, -3], "to": [30, 13], "cable": k.hex()})).unwrap();
+    assert_eq!(on(&mut h), want);
+    h.run("u", json!({})).unwrap();
+    h.run("setprop", json!({"cable": k.hex(), "key": "unused.2", "value": "yes"})).unwrap();
+    let e = h.run("cableadd", json!({"cable": k.hex(), "wires": [wires[0].hex(), wires[1].hex()]})).unwrap_err();
+    assert!(e.contains("1 free core (3)"), "{e}");
+}
