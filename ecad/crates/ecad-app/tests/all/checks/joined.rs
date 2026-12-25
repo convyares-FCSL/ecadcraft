@@ -217,19 +217,19 @@ fn two_lines_joined_by_a_wire_alone_are_judged_as_at_a_bar() {
         let mut d = Drawn::new("joined-wire");
         for (x, i, p) in [(100.0, 1, "L1"), (150.0, 2, "L3")] {
             line(&mut d, x, Some(p));
-            d.place("mcb1", &format!("Q8{i}"), [x, 285.0]);
-            d.live(&[[x, 280.0], [x, 265.0]], p);
+            d.place("mcb1", &format!("Q8{i}"), [x + 10.0, 250.0]);
+            d.live(&[[x + 10.0, 245.0], [x + 10.0, 240.0], [x, 240.0]], p);
         }
         if one_feed {
-            d.live(&[[100.0, 295.0], [150.0, 295.0]], "L1");
+            d.live(&[[110.0, 260.0], [110.0, 275.0], [160.0, 275.0], [160.0, 260.0]], "L1");
         }
         let before = said(&mut d);
-        d.wire(&[[100.0, 255.0], [90.0, 255.0], [90.0, 235.0], [140.0, 235.0], [140.0, 255.0], [150.0, 255.0]]);
+        d.wire(&[[100.0, 220.0], [150.0, 220.0]]);
         let after = said(&mut d);
         let more = (after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len());
         assert_eq!((more, after.notes), ((errors, warnings), before.notes), "{after:?}");
         let rows = if one_feed { &after.warnings } else { &after.errors };
-        assert!(rows.iter().any(|r| r.contains("L1, L3") && r.contains("wire")), "{rows:?}");
+        assert!(rows.iter().any(|r| r.contains("L1") && r.contains("L3") && r.contains("wire")), "{rows:?}");
         d.run("u", json!({}));
         assert_eq!(said(&mut d), before, "the wire gone, the row goes");
     }

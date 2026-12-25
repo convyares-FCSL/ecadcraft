@@ -136,25 +136,31 @@ right.** What each one does not see is listed under the table.
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. The earth point does not count. |
+| Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. With more points: both ends of one coil or winding (`A1` and `A2` of a valve with two), two line ends of a six-lead motor (`U1` and `V1`), or every point. The earth point does not count. |
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
-| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
+| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. With more outputs: a + and a -, or all of them. Joined on a terminal strip with its potentials named, the bar has the row instead. |
 | DC device connected the wrong way round | `reversed` | Error | On a device that [has a polarity](wires.md#which-points-are--and--), a + point is on a return potential (such as 0V), or a - point is on a line (such as 24V). The row names the device, the point and the potential. Terminals, plugs, fuses and breakers in between are followed. A coil or a lamp is judged only when **Has polarity** is on for it, as a plain one works either way round. |
 | Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
-- A load with more than two points (a two-colour lamp, a valve with two coils) and a motor with more than three winding
-  points: two of them may belong together, so none is reported.
-- Two outputs joined on a supply with outputs of more than two names, unless their wires carry a line and a return
-  potential (then **Net joins two potentials** says it).
-- A pole bypassed through another device, such as a second contact left closed across it.
+- Two points of a load with more than two that may belong together, such as two colours of a lamp that share a feed. ECAD
+  knows a coil or a winding by its marking, a letter with 1 and 2.
+- Two taps of one transformer winding joined, or two of the outputs of a supply with more than two, unless one is marked
+  + and the other -, all of them are joined, or their wires carry a line and a return potential (then **Net joins two
+  potentials** says it).
+- A pole bypassed through another device, such as a second contact or a fuse across it: that is how a start button is held
+  in or a drive bypassed, so the check can't tell it from a mistake.
 - A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
-- A supply that goes nowhere when the same line also feeds something else, ends in a free line, an arrow with no partner
+  Its open points are listed as **Connection point not connected**.
+- A supply that goes nowhere at an auxiliary contact when the same line also feeds something else: spare contacts are often
+  commoned. A main pole is reported, since a contactor or breaker with one main pole left open loses a phase.
+- A supply that goes nowhere when the line ends in a free line, an arrow with no partner
   or a plug with no mate, or comes to a sensor, a PLC slot or a general device: the check can't tell what those
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
-- Terminals not joined that go to a sensor, a PLC slot, a breaker or a general device, and terminals with no wire or no
+- Terminals not joined that go to a breaker, a general device, or a signal of a sensor or a PLC slot (their + and - count as
+  loads), and terminals with no wire or no
   potential.
 
 - A device connected the wrong way round when it has no polarity, when a contact or a switch is between it
