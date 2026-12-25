@@ -719,7 +719,7 @@ pub fn manifest(doc: &Document, row: &revisions::Revision, issued: &Issued, b: &
             "cable_views": views},
         "files": st.files.iter().map(Written::manifest).collect::<Vec<_>>(),
         "not_included": st.not_included.iter().map(|(k, why)| json!({"kind": k, "why": why})).collect::<Vec<_>>(),
-        "checks": {"errors": e, "warnings": w, "info": i, "accepted_errors": b.accepted && e > 0, "ignored": left_out.ignored, "off": off,
+        "checks": {"errors": e, "warnings": w, "notes": i, "accepted_errors": b.accepted && e > 0, "ignored": left_out.ignored, "off": off,
             "potentials_not_checked": left_out.potentials}})
 }
 
@@ -804,7 +804,7 @@ pub struct View {
     pub groups: Vec<(Group, usize, Vec<(Check, String)>)>,
     pub errors: usize,
     pub warnings: usize,
-    pub info: usize,
+    pub notes: usize,
     /// How many rows are ignored, and which checks are off.
     pub left_out: ChecksLeftOut,
     pub provisional: usize,
@@ -854,7 +854,7 @@ fn fill_rows(rows: &[Check], limit: usize, v: &mut View) {
             v.groups.push((g, r.len(), rows));
         }
     }
-    (v.errors, v.warnings, v.info) = counts(rows);
+    (v.errors, v.warnings, v.notes) = counts(rows);
     v.provisional = ecad_electrical::releases::release::provisional_count(rows);
     v.unfinished = true;
 }
@@ -971,7 +971,7 @@ impl View {
                 .collect(),
             errors: self.errors,
             warnings: self.warnings,
-            info: self.info,
+            notes: self.notes,
             ignored: self.left_out.ignored,
             checks_off: self.left_out.off.iter().map(|k| k.name().to_string()).collect(),
             potentials_not_checked: self.left_out.potentials.iter().map(ToString::to_string).collect(),

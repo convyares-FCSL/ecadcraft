@@ -317,6 +317,41 @@ fn a_switching_rating_is_read_into_typed_fields() {
     assert_eq!(r["value"], json!("input 24 V DC"), "{r}");
 }
 
+/// A transmitter's signal is a PLC channel's own, with a measuring range and safety; a signal or a thing sensed that is in
+/// no list is the person's. None of it is asked for, and retyping the supply keeps it.
+#[test]
+fn a_sensor_has_a_signal_a_range_and_safety_as_typed_values() {
+    use ecad_model::objects::devices::{DeviceType, Output, Sensing, Sensor};
+    use ecad_model::objects::plc::{AnalogSignal, ChannelSafety, Signal};
+    let mut h = H::new(7209);
+    let c: DeviceId = id(&crate::common::place(&mut h, "pressuretx", (100.0, 100.0)), "device");
+    let sensor = |h: &mut H| match &h.doc().devices()[&c].device_type {
+        DeviceType::Sensor(s) => Sensor::clone(s),
+        other => panic!("{other:?}"),
+    };
+    let s = sensor(&mut h);
+    assert_eq!((s.sensing, s.output, s.signal, s.range), (Sensing::Pressure, Output::Signal, None, None));
+    assert!(!h.run("checks", json!({})).unwrap().to_string().contains("no-rating"), "nothing is asked for");
+    let set = |h: &mut H, key: &str, value: &str| h.run("setprop", json!({"device": c.hex(), "key": format!("rating.{key}"), "value": value}));
+    for (key, value) in [("signal", "4..20 mA"), ("range", "0..10 bar"), ("safety", "Safety"), ("supply", "24 V DC")] {
+        set(&mut h, key, value).unwrap();
+    }
+    let s = sensor(&mut h);
+    assert_eq!(s.signal, Some(Signal::AnalogIn(AnalogSignal::Current4To20)));
+    assert_eq!((s.range.map(|r| r.to_string()).as_deref(), s.safety), (Some("0..10 bar"), Some(ChannelSafety::Safety)));
+    set(&mut h, "signal", "io-link").unwrap();
+    assert_eq!(sensor(&mut h).signal, Some(Signal::IoLink));
+    // The person's own, kept as typed, also when the supply is retyped.
+    for (key, value) in [("signal", "0..50 mV"), ("range", "0..100 Pulses"), ("sensing", "Humidity")] {
+        set(&mut h, key, value).unwrap();
+    }
+    h.run("setprop", json!({"device": c.hex(), "key": "rating", "value": "12 V DC"})).unwrap();
+    let s = sensor(&mut h);
+    assert_eq!((s.sensing.label(), s.signal.as_ref().map(|x| x.label())), ("Humidity", Some("0..50 mV")));
+    assert_eq!(s.range.map(|r| r.to_string()).as_deref(), Some("0..100 Pulses"));
+    assert!(set(&mut h, "range", "ten bar").is_err());
+}
+
 /// The symbol says what a sensor senses and outputs; `setprop rating` reads a PNP sensor's supply
 /// into a typed field; a voltage without AC or DC is asked; a contact or a thermocouple keeps its
 /// text as the note and is not warned about.
@@ -327,7 +362,7 @@ fn a_sensor_rating_is_read_into_typed_fields() {
     use ecad_model::objects::devices::{DeviceType, Output, Sensing};
     let mut h = H::new(7207);
     let kind = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
-        DeviceType::Sensor(s) => Some((s.sensing, s.output)),
+        DeviceType::Sensor(s) => Some((s.sensing.clone(), s.output)),
         _ => None,
     };
     for (symbol, want) in [
@@ -715,6 +750,11 @@ fn devices_are_linked_and_deleting_one_removes_its_links() {
     assert!(h.run("linkdevices", json!({"kind": "mechanical_interlock", "devices": [b.hex(), a.hex()]})).is_err(), "once");
     assert!(h.run("linkdevices", json!({"kind": "auxiliary_block", "devices": [a.hex(), a.hex()]})).is_err(), "not to itself");
     assert!(h.run("linkdevices", json!({"kind": "glued", "devices": [a.hex(), b.hex()]})).is_err(), "an unknown kind");
+    // By tag, with no kind: they belong together.
+    let v = h.run("linkdevices", json!({"devices": ["-K01", "-K02"]})).unwrap();
+    let by_tag = id::<LinkId>(&v, "link");
+    assert_eq!(h.doc().device_links()[&by_tag].kind, LinkKind::BelongTogether);
+    h.run("unlinkdevices", json!({"link": by_tag.hex()})).unwrap();
     h.run("ecaddelete", json!({"device": a.hex()})).unwrap();
     assert!(h.doc().device_links().is_empty());
     h.run("undo", json!({})).unwrap();

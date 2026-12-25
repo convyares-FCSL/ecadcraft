@@ -22,7 +22,7 @@ pub struct CheckRuleRow {
     pub label: String,
     /// Its group in Settings and the guide.
     pub group: String,
-    /// Error, Warning or Info.
+    /// Error, Warning or Note.
     pub severity: String,
     /// Whether it is on. One that is off makes no row, is in no count and holds no release.
     pub on: bool,

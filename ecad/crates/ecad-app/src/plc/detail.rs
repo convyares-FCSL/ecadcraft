@@ -18,12 +18,12 @@ fn checks_on(t: &App, c: ecad_model::DeviceId) -> Vec<(String, Tone)> {
     found.sort_by_key(|k| match k.severity() {
         Severity::Error => 0,
         Severity::Warning => 1,
-        Severity::Info => 2,
+        Severity::Note => 2,
     });
     let tone = |s| match s {
         Severity::Error => Tone::Error,
         Severity::Warning => Tone::Warning,
-        Severity::Info => Tone::Neutral,
+        Severity::Note => Tone::Neutral,
     };
     found.into_iter().map(|k| (crate::checks::line(k), tone(k.severity()))).collect()
 }

@@ -1135,7 +1135,7 @@ fn volt_drop_over_the_limit_names_the_next_size() {
     assert_eq!(vd_percent(&r), None);
 }
 
-/// No load and no device: no volt drop, Info `rating-no-current` (count).
+/// No load and no device: no volt drop, Note `rating-no-current` (count).
 #[test]
 fn no_current_no_volt_drop() {
     let R { mut h, .. } = fixture_json(5715);

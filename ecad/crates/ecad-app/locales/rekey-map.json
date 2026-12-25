@@ -849,7 +849,7 @@
   "In the book": "reports.detail.in_the_book",
   "In use": "settings.standards.in_use",
   "Include not-drawn cables": "reports.panel.include_not_drawn_cables",
-  "Info": "checks.list.info",
+  "Info": "checks.list.note",
   "Ink": "title_blocks.inspector.ink",
   "Insert": "title_blocks.canvas.insert",
   "Insertion point (R rotates, X swaps the halves)": "prompt.connectors.interact.insertion_point_r_rotates_x_swaps",

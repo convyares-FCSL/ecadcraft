@@ -1038,7 +1038,7 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
 }
 
 /// A dangling style reference (a hostile file, or a merge) falls through to the next level and
-/// draws; Checks reports `style-unknown` (Info) for text, location and frame.
+/// draws; Checks reports `style-unknown` (Note) for text, location and frame.
 #[test]
 fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let mut h = H::new(0x50a_0205);
@@ -1063,8 +1063,8 @@ fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let t = tag(&mut h, k);
     assert!(!texts_on(&mut h, page, &t).is_empty(), "the tag still draws");
     let rows = checks_of(&mut h, "style-unknown");
-    assert_eq!(rows.len(), 3, "one Info row per dangling reference: {rows:?}");
-    assert!(rows.iter().all(|r| r.to_string().to_lowercase().contains("info")), "{rows:?}");
+    assert_eq!(rows.len(), 3, "one Note row per dangling reference: {rows:?}");
+    assert!(rows.iter().all(|r| r.to_string().to_lowercase().contains("note")), "{rows:?}");
     assert!(h.doc().check().is_ok(), "a dangling reference is not an invariant breach");
 }
 

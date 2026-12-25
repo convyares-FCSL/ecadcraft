@@ -40,6 +40,18 @@ pub struct PointRow {
     pub polarity: Option<ecad_model::Polarity>,
 }
 
+/// One row of "Linked devices": the device at the other end of a link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkRow {
+    pub link: ecad_model::LinkId,
+    pub tag: String,
+    pub description: String,
+    /// What joins them, in the language shown; empty when they just belong together.
+    pub kind: &'static str,
+    /// The symbol a click goes to; `None` for a device that is not drawn.
+    pub rep: Option<RepresentationId>,
+}
+
 /// The selected symbol's placement, read from the drawing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
@@ -69,6 +81,8 @@ pub struct DeviceDetails {
     /// How many rows of [`DeviceDetails::drawn`] are drawn.
     pub drawn_count: usize,
     pub connections: Vec<ConnRow>,
+    /// The devices linked with it.
+    pub links: Vec<LinkRow>,
     /// The points drawn on the selected symbol, each once.
     pub points: Vec<PointRow>,
     /// It passes power from a supply side to its outputs (a power supply, a transformer), so its points have a side.
@@ -91,6 +105,25 @@ pub(crate) fn size_words(s: &ecad_model::look::TextStyle) -> String {
     let h = (s.height * 100.0).round() / 100.0;
     let bold = matches!(s.weight, ecad_model::objects::styles::text::Weight::Bold);
     format!("{h}{}", if bold { " B" } else { "" })
+}
+
+/// The devices linked with `c`, by tag.
+fn links(doc: &Document, c: DeviceId, deps: &mut BTreeSet<ObjectRef>) -> Vec<LinkRow> {
+    let mut rows = Vec::new();
+    for (link, l) in doc.links_of(c).take(MAX_ROWS) {
+        let other = l.other(c);
+        deps.insert(ObjectRef::Device(other));
+        let first = || doc.representations_of(ecad_model::Subject::Device(other)).next().map(|(r, _)| r);
+        rows.push(LinkRow {
+            link,
+            tag: ecad_electrical::devices::tags::tag_words(doc, other),
+            description: doc.devices().get(&other).and_then(|x| x.description.as_ref()).map(ToString::to_string).unwrap_or_default(),
+            kind: if l.kind == ecad_model::LinkKind::BelongTogether { "" } else { crate::text::label(l.kind.label()) },
+            rep: ecad_electrical::symbols::reps::head(doc, other).or_else(first),
+        });
+    }
+    rows.sort_by_cached_key(|r| ecad_electrical::references::devices::table::natural_key(&r.tag));
+    rows
 }
 
 /// Build the details of device `c` with symbol `rep` selected, adding what they read to `deps`.
@@ -142,6 +175,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     let (drawn, drawn_count) = crate::references::drawn::rows(doc, c, rep, &dev, &mut places, deps);
     d.drawn = drawn;
     d.drawn_count = drawn_count;
+    d.links = links(doc, c, deps);
     d.has_sides = doc.devices().get(&c).is_some_and(|x| matches!(x.device_type, ecad_model::DeviceType::PowerSupply(_)));
     // Connections: each connection point, its net's wire number and the other points on it, and whether it is
     // drawn on the selected symbol.

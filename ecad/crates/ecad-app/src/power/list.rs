@@ -565,7 +565,7 @@ impl PowerView {
                 let tone = match c.severity() {
                     Severity::Error => Tone::Error,
                     Severity::Warning => Tone::Warning,
-                    Severity::Info => Tone::Neutral,
+                    Severity::Note => Tone::Neutral,
                 };
                 (crate::checks::what(c), tone)
             })

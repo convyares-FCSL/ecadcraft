@@ -1,8 +1,8 @@
 //! The title block rows of the Checks list.
 //!
-//! - `title-value-cut` (Info): a bound value is cut in the title block on at least one page; one
+//! - `title-value-cut` (Note): a bound value is cut in the title block on at least one page; one
 //!   row per frame and field, counting the pages. Go to: the first page; Fix: **Edit block**.
-//! - `title-binding-unknown` (Info): a frame has fields this build cannot fill (an unknown source
+//! - `title-binding-unknown` (Note): a frame has fields this build cannot fill (an unknown source
 //!   or key), or items past the bounds of a title block, or a title block on a
 //!   record that is not a frame. One row per record.
 //! - `frame-sheet-differs` (Warning): a page's own `sheet` differs from its frame's; the frame

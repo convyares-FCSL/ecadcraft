@@ -295,7 +295,7 @@ fn card_bodies_placed_before_a_rack_are_cards_in_no_rack() {
     assert_eq!(rack_of(&mut h, di), None, "no rack in the project: no prompt, no slot");
     let rows = checks_of(&mut h, "unracked");
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["severity"], "info");
+    assert_eq!(rows[0]["severity"], "note");
     let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
     run_fix(&mut h, Fix::Plc(DeviceId(0), ecad_electrical::plc::PlcFix::Unracked), 0);
     assert_eq!((rack_of(&mut h, di), slot(&mut h, di)), (Some(cpu.hex()), Some("1".into())));
@@ -683,7 +683,7 @@ fn slot_twice_row_and_fix() {
     assert!(checks_of(&mut h, "slot-twice").is_empty());
 }
 
-/// Card bodies with no rack keys open as cards in no rack: one `unracked` Info count row;
+/// Card bodies with no rack keys open as cards in no rack: one `unracked` Note count row;
 /// **Put in rack…** (`plcslot`) works.
 #[test]
 fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
@@ -696,7 +696,7 @@ fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
     let rows = checks_of(&mut h, "unracked");
     assert_eq!(rows.len(), 1, "one count row: {rows:?}");
     assert!(rows[0].to_string().contains("3 PLC slots are in no node"), "{}", rows[0]);
-    assert_eq!(rows[0]["severity"], "info");
+    assert_eq!(rows[0]["severity"], "note");
     let v = h.run("plcracks", json!({})).unwrap();
     assert!(v["unracked"].as_array().is_some_and(|a| a.len() == 3), "{v}");
     let d = h.doc();

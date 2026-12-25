@@ -1579,7 +1579,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                         let tone = match c.severity() {
                             ecad_electrical::checks::Severity::Error => Tone::Error,
                             ecad_electrical::checks::Severity::Warning => Tone::Warning,
-                            ecad_electrical::checks::Severity::Info => Tone::Neutral,
+                            ecad_electrical::checks::Severity::Note => Tone::Neutral,
                         };
                         let words = crate::checks::line(c);
                         panel::status_pill(ui, tone, &words, &words);

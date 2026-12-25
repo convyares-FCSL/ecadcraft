@@ -127,7 +127,7 @@ pub fn row_label(r: &Row) -> String {
     let sev = match r.check.severity() {
         Severity::Error => tr!("checks.list.error"),
         Severity::Warning => tr!("checks.list.warning"),
-        Severity::Info => tr!("checks.list.info"),
+        Severity::Note => tr!("checks.list.note"),
     };
     // A check whose words are a sentence of its own (`what` holds `which`) says it once, without its full stop.
     let what = crate::checks::what(&r.check);

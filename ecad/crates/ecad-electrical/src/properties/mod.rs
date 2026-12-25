@@ -709,6 +709,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             unit => format!("{} ({unit})", f.label),
         };
         let mut r = Row::rw(&key, &label, value);
+        if group == DeviceGroup::Sensor {
+            r.choices = shown_choices(f, &d.device_type);
+        }
         if r.value.is_empty()
             && let Some(v) = filled.as_ref().and_then(|t| (f.get)(t))
         {
@@ -723,6 +726,15 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         rows.push(r);
     }
+}
+
+/// What the list of rating field `f` offers, each as it is shown once picked.
+fn shown_choices(f: &ecad_model::objects::devices::RatingField, t: &ecad_model::DeviceType) -> Vec<String> {
+    let shown = |c: &&'static str| {
+        let mut t = t.clone();
+        (f.set)(&mut t, Some(c)).ok().and_then(|()| (f.get)(&t))
+    };
+    f.ty.choices().iter().filter_map(shown).collect()
 }
 
 /// The proposal for an unset aspect `a`: the selected symbol's context.
