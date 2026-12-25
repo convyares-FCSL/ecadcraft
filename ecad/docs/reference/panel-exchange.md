@@ -19,13 +19,13 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | Key | Holds |
 | --- | --- |
 | `format`, `version` | `ecad.panel-exchange` and `1`. |
-| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and `type_text` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
+| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
 | `project.name` | The project's title. |
 | `enclosure` | `id`; `location` (its code, `+CP1`) and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
 | `frame` | The plate frame in words (below). |
 | `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
 | `cut_outs` | Holes drawn on a face: `id`, `face`, `at` (the centre), `shape`, `note`. |
-| `devices` | `id`, `tag`, `description`, `part`, `type_text`, `size` (width, height, depth; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
+| `devices` | `id`, `tag`, `description`, `part`, `size` (width, height, depth; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
 | `part` | `part_number`, `manufacturer`, `article_number`. |
 | `shape`, `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
 | `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`). |
@@ -72,8 +72,7 @@ stays exact.
       "pitch": null,
       "placement": null,
       "size": null,
-      "tag": "-F01",
-      "type_text": null
+      "tag": "-F01"
     },
     {
       "cut_out": null,
@@ -100,8 +99,7 @@ stays exact.
         90.0,
         75.0
       ],
-      "tag": "-K01",
-      "type_text": null
+      "tag": "-K01"
     },
     {
       "cut_out": {
@@ -126,8 +124,7 @@ stays exact.
         "turn": 0
       },
       "size": null,
-      "tag": "-S01",
-      "type_text": null
+      "tag": "-S01"
     }
   ],
   "enclosure": {

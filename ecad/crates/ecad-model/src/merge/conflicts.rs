@@ -283,7 +283,7 @@ pub(super) fn merge_device_type(
                     format!("{x:?}")
                 }),
                 address: field(ctx, obj, "plc.addr", format!("{what} · pinned address"), &a.address, &t.address, &s.address, &|x| {
-                    words(&|| x.start.map(|n| n.to_string()))
+                    starts_words(&x.start)
                 }),
                 supply: field(ctx, obj, "plc.supply", format!("{what} · supply"), &a.supply, &t.supply, &s.supply, &|x| {
                     words(&|| x.map(|v| v.to_string()))
@@ -340,7 +340,17 @@ pub(super) fn merge_device_type(
             address: field(ctx, obj, "plc.network.address", format!("{what} · network address"), &a.address, &t.address, &s.address, &|x| {
                 words(&|| x.map(|v| v.to_string()))
             }),
-            head: field(ctx, obj, "plc.head", format!("{what} · head"), &a.head, &t.head, &s.head, &|h| format!("{h:?}")),
+            head: {
+                let cpu = [a, t, s].map(|r| r.head.cpu());
+                let [ha, ht, hs] = [a, t, s].map(|r| {
+                    let mut h = r.head.clone();
+                    h.set_cpu(None);
+                    h
+                });
+                let mut head = field(ctx, obj, "plc.head", format!("{what} · head"), &ha, &ht, &hs, &|h| format!("{h:?}"));
+                head.set_cpu(field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &cpu[0], &cpu[1], &cpu[2], &|x| words(&|| x.map(|d| d.hex()))));
+                head
+            },
             address_style: field(
                 ctx,
                 obj,
@@ -369,17 +379,17 @@ pub(super) fn merge_device_type(
             first_slot: field(ctx, obj, "plc.slot.first", format!("{what} · first slot"), &a.first_slot, &t.first_slot, &s.first_slot, &|x| {
                 words(&|| x.map(|v| crate::Word::word(v).to_string()))
             }),
-            start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &|x| {
-                format!(
-                    "{} / {}",
-                    x.input.map_or_else(|| "(none)".into(), |n| n.to_string()),
-                    x.output.map_or_else(|| "(none)".into(), |n| n.to_string())
-                )
-            }),
+            start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &starts_words),
         }),
         (T::TerminalStrip(a), T::TerminalStrip(t), T::TerminalStrip(s)) => T::TerminalStrip(super::strips::merge_strip(ctx, obj, what, a, t, s)),
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }
+}
+
+/// `4 / (none)`: a first input and output byte in words.
+fn starts_words(x: &crate::objects::plc::IoStart) -> String {
+    let word = |n: Option<u32>| n.map_or_else(|| "(none)".to_string(), |n| n.to_string());
+    format!("{} / {}", word(x.input), word(x.output))
 }
 
 /// Merge one object: whole when it resolves, else by `fields` when both sides kept it, else a

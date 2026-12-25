@@ -9,8 +9,8 @@
 //! - Ids are their prefix (`enc-`, `pni-`, `cmp-`) and 32 hex digits, and a device's rail is a rail of the file,
 //!   so the map never hands ECAD an id it will refuse.
 //! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with `fingerprint`,
-//!   `project`, the enclosure's `description` and each device's `description` and `type_text` left out, as ECAD
-//!   computes it, so a file changed by hand is refused rather than drawn and mapped as the export.
+//!   `project`, the enclosure's `description` and each device's `description` left out, as ECAD computes it,
+//!   so a file changed by hand is refused rather than drawn and mapped as the export.
 //!   The keys are sorted here, not left to the map type's order.
 //!
 //! Excludes: building anything from the file (`layout`).
@@ -160,7 +160,6 @@ pub struct Device {
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    pub type_text: Option<String>,
     /// Width, height, depth; `None` when the device has no datasheet size.
     pub size: Option<[f64; 3]>,
     pub mounting: Option<Mounting>,
@@ -213,8 +212,8 @@ fn bad(why: impl std::fmt::Display) -> Error {
 }
 
 /// The fingerprint ECAD gives `v`: the SHA-256, as 64 lower-case hex digits, of its canonical JSON (keys sorted,
-/// no space) with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and
-/// `type_text` left out. It covers only what a drawing from 3D depends on, so describing a device or renaming the
+/// no space) with `fingerprint`, `project`, the enclosure's `description` and each device's `description`
+/// left out. It covers only what a drawing from 3D depends on, so describing a device or renaming the
 /// project does not change it.
 pub fn fingerprint_of(v: &Value) -> String {
     let mut v = v.clone();
@@ -227,7 +226,6 @@ pub fn fingerprint_of(v: &Value) -> String {
         if let Some(Value::Array(ds)) = m.get_mut("devices") {
             for d in ds.iter_mut().filter_map(Value::as_object_mut) {
                 d.remove("description");
-                d.remove("type_text");
             }
         }
     }

@@ -439,7 +439,7 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     let before = h.cfg(|p| p.checks().clone());
     let lamp = h.doc().devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-H02")).map(|(k, _)| *k);
     if let Some(lamp) = lamp {
-        h.run("setprop", json!({"device": lamp.hex(), "key": "note", "value": "Spare"})).unwrap();
+        h.run("setprop", json!({"device": lamp.hex(), "key": "mounting", "value": "rail"})).unwrap();
     }
     let after = h.cfg(|p| p.checks().clone());
     let doc = h.doc();

@@ -215,6 +215,10 @@ pub fn verify_page_pending(
             }
         }
     }
+    // The potentials' names at open ends, derived the same way.
+    for (_, e) in crate::wires::draw::end_names(doc, page, map.quiet_ends(), &draw) {
+        *fan_expected.entry(computed_key(&e)).or_default() += 1;
+    }
     // The sheet frame, derived like the cable parts.
     // Generated pages and Total in sheets come from the same function.
     let frame_rgb = crate::pages::frame::line_colour(doc, page, colours);
@@ -326,7 +330,7 @@ pub fn verify_page_pending(
             }
             continue;
         }
-        if let Some(Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_)) = map.get(e.handle) {
+        if let Some(Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_) | Mapped::EndName(_)) = map.get(e.handle) {
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }

@@ -26,18 +26,17 @@ fn found(id: &str, name: &str, r: &Result<Value, String>) {
 #[test]
 fn a_slot_card_and_a_sub_part_are_found_by_their_printed_tags() {
     let (_tmp, mut h, _) = demo("printed-tags");
-    // A station -N01 with a card in a slot, the project naming cards by their slot.
+    // A station -N01 with a card in a slot, named by its slot.
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
     let rack = r["device"].as_str().unwrap().to_string();
     let r = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]})).unwrap();
     let card = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
     run(&mut h, "setprop", json!({"device": rack, "key": "tag", "value": "-N01"})).unwrap();
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "slot"})).unwrap();
     let racks = run(&mut h, "plcracks", json!({})).unwrap();
     let printed = racks.to_string();
     let name = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), card).unwrap();
-    assert!(name.starts_with("-N01 ") && printed.contains(&name), "plcracks lists the card as {name}: {printed}");
+    assert!(name.starts_with("-N01") && printed.contains(&name), "plcracks lists the card as {name}: {printed}");
     let bare = name.trim_start_matches('-').to_string();
 
     // The panel: the bench's row, by the name as plcracks prints it and as typed bare.

@@ -39,7 +39,7 @@ fn cable_over(h: &mut H, a: &str, b: &str, tag: &str, metres: &str) -> CableId {
     let v = run(h, "cableslash", json!({"from": [at.0 - x, at.1 - y], "to": [at.0 + x, at.1 + y], "tag": tag}));
     let k: CableId = serde_json::from_value(v["cable"].clone()).unwrap();
     assert_eq!(doc(h).cables()[&k].cores.iter().filter(|c| c.wire().is_some()).count(), 1, "one core drawn");
-    set(h, k, "type", "H07RN-F 3G1.5");
+    set(h, k, "cores", "3G1.5");
     set(h, k, "length", metres);
     k
 }

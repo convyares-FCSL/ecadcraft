@@ -30,6 +30,7 @@ fn def(name: &str, keys: [&str; 2]) -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: keys[1].parse().unwrap(),
@@ -37,6 +38,7 @@ fn def(name: &str, keys: [&str; 2]) -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())

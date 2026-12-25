@@ -40,6 +40,9 @@ pub enum Mapped {
     /// not an item. Left out of an edit that also touches other objects; an edit of it alone is
     /// refused.
     Tee(ecad_model::RouteId),
+    /// A potential's name at an open end, by the route that ends there: computed, not an item. Left out of an edit that
+    /// also touches other objects; an edit of it alone is refused.
+    EndName(ecad_model::RouteId),
     /// A line or text of a panel layout page, by what it draws (a face, a panel item or a footprint):
     /// computed, not an item. Every edit of it is refused; the panel's own forms move it.
     Panel(crate::panel::draw::PanelObject),
@@ -60,6 +63,8 @@ pub struct HandleMap {
     fan_cables: BTreeSet<CableId>,
     /// The member and the reference end each computed part belongs to, where it has one.
     parts: HashMap<Handle, (Option<WireId>, Option<RepresentationId>)>,
+    /// The length text of each cable drawn as text.
+    lengths: HashMap<Handle, CableId>,
     /// Loose wire ends at a cable end that stops at a reference: no loose-end
     /// square is shown there.
     pub(super) quiet: Vec<Pt>,
@@ -72,6 +77,8 @@ pub struct HandleMap {
     /// Wire labels: (route representation, part: 0 the text or box, then an inline label's number, size, colour) →
     /// (conductor, handle).
     labels: BTreeMap<(RepresentationId, u8), (WireId, Handle)>,
+    /// Potentials' names at open ends: (route, end) → handle.
+    end_names: BTreeMap<(ecad_model::RouteId, u8), Handle>,
     /// The sheet frame's parts: index → handle.
     frame: BTreeMap<u32, Handle>,
     /// Device cross-references: (contact or head representation, part index) → handle.
@@ -151,6 +158,14 @@ impl HandleMap {
         if core.is_some() || reference.is_some() {
             self.parts.insert(h, (core, reference));
         }
+    }
+    /// `h` is the length text of `cable`, drawn as text.
+    pub fn insert_length(&mut self, cable: CableId, h: Handle) {
+        self.lengths.insert(h, cable);
+    }
+    /// The cable whose length `h` shows beside its core line.
+    pub fn length_of(&self, h: Handle) -> Option<CableId> {
+        self.lengths.get(&h).copied()
     }
     /// Loose wire ends that show no loose-end square.
     pub fn quiet_ends(&self) -> &[Pt] {
@@ -268,6 +283,14 @@ impl HandleMap {
         self.tees.insert((r, end, ring), h);
         self.by_handle.insert(h, Mapped::Tee(r));
     }
+    /// The handle of the potential's name at end `end` of route `r`.
+    pub fn end_name(&self, r: ecad_model::RouteId, end: u8) -> Option<Handle> {
+        self.end_names.get(&(r, end)).copied()
+    }
+    pub fn insert_end_name(&mut self, r: ecad_model::RouteId, end: u8, h: Handle) {
+        self.end_names.insert((r, end), h);
+        self.by_handle.insert(h, Mapped::EndName(r));
+    }
     /// Every handle of a T dot's ring.
     pub fn tee_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.tees.values().copied()
@@ -351,6 +374,7 @@ impl HandleMap {
                 + self.pieces.len()
                 + self.dashes.len()
                 + self.tees.len()
+                + self.end_names.len()
                 + self.panel.len()
                 + self.images.len()
             && self.dash_routes.len() == self.dashes.len()
@@ -371,6 +395,7 @@ impl HandleMap {
             && self.labels.values().all(|(c, h)| self.by_handle.get(h) == Some(&Mapped::Label(*c)))
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
+            && self.end_names.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::EndName(*r)))
             && self.images.iter().all(|(id, h)| self.by_handle.get(h) == Some(&Mapped::Image(*id)))
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }

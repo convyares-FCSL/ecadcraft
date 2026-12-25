@@ -59,6 +59,13 @@ impl FromSupply {
         if !self.cables.is_empty() {
             why.push(tr!("wires.rating.no_drop_of", cables = self.cables.clone()));
         }
+        // What it holds, so that a cable left out is told from panel wiring.
+        if self.dropped.at_least() && self.dropped.cables > 0 {
+            why.push(tr!("wires.rating.cables_counted", n = self.dropped.cables as u64));
+        }
+        if m.no_length > 0 {
+            why.push(tr!("wires.rating.wires_no_length", n = m.no_length as u64));
+        }
         for (missing, words) in [
             (m.wires, tr!("wires.rating.no_drop_of_a_wire")),
             (m.loads, tr!("wires.rating.only_known_loads")),
@@ -312,7 +319,7 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
             }
             let tip = x.tip.clone();
             v.push(x);
-            // Of a cable on three lines: the line whose drop it is, and what comes back in its neutral.
+            // Of a cable, or a panel wire, on three lines: the line whose drop it is, and what comes back in its neutral.
             if vd.line.is_some() || vd.neutral.is_some() {
                 let shown = |a: f64| dataset::amps_text(circuits::circuit::half_up(a, 2));
                 let line = vd.line.clone().unwrap_or_else(|| tr!("wires.rating.not_known").to_string());
@@ -320,8 +327,13 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
                     Some(n) => tr!("wires.rating.line_and_neutral", amps = shown(vd.amps), neutral = shown(n)),
                     None => shown(vd.amps),
                 };
-                let mut x = row(tr!("wires.rating.worst_line"), line, note);
-                x.tip = tr!("wires.rating.worst_line_how").to_string();
+                let (label, how) = if cable {
+                    (tr!("wires.rating.worst_line"), tr!("wires.rating.worst_line_how"))
+                } else {
+                    (tr!("wires.rating.own_line"), tr!("wires.rating.own_line_how"))
+                };
+                let mut x = row(label, line, note);
+                x.tip = how.to_string();
                 v.push(x);
             }
             // Not the load's own current: said beside the figure.

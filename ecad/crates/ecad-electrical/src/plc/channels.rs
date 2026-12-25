@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A channel point is a `ConnectionPoint` of the card: its **label is the pin** (what is printed and
-//!   typed after the tag, `-A02:4`), its **key is `.<i>.<role>`** (the 0-based channel index and
+//!   typed after the tag, `-N01S01:4`), its **key is `.<i>.<role>`** (the 0-based channel index and
 //!   the role). The channel number shown is `i + plc.channel.first`, so changing the first
 //!   number never rewrites a terminal.
 //! - A channel symbol's own points are keyed by role alone (`.in`, [`PointKey::Role`]); joining
@@ -782,7 +782,7 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
     if module && fits { Ok(()) } else { Err(CmdError::refused(format!("{} has no channels.", crate::devices::tags::tag_words(doc, c)))) }
 }
 
-/// `-A02 channel 3`.
+/// `-N01S01 channel 3`.
 pub(crate) fn channel_words(doc: &Document, c: DeviceId, i: u32) -> String {
     format!("{} channel {}", crate::devices::tags::tag_words(doc, c), i + first_number(doc, c))
 }

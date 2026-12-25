@@ -67,11 +67,10 @@ fn a_card_named_by_its_slot_shows_it_in_its_name_block() {
     let (_tmp, mut h, _) = demo("plc-slot-name");
     let page = plc_page(&mut h);
     let card = DeviceId(id(&run(&mut h, "plcchannels", json!({"type": "DI", "from": [95, 230], "to": [165, 230]})), "card"));
-    run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-A01", "slot": 2}));
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "slot"}));
+    run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-N01", "slot": 2}));
     let d = doc(&mut h);
     let name = ecad_electrical::devices::tags::tag_shown_of(&d, card).unwrap();
-    assert!(name.contains("Slot"), "{name}");
+    assert_eq!(name, "-N01S02");
     let texts: Vec<String> = ecad_engine::plc::draw::card::parts_on_page(&d, page)
         .into_iter()
         .filter_map(|p| match p.shape {

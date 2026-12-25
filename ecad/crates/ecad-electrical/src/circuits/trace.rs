@@ -23,6 +23,7 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
 use crate::circuits::RatedSubject;
 use ecad_model::objects::devices::ProtectionKind;
+use ecad_model::objects::wire::FuseOf;
 
 /// Most nets one subject's trace visits.
 pub(crate) const MAX_TRACE_NETS: usize = 64;
@@ -251,9 +252,9 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
 }
 
 /// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
-/// wires of a net all have the same one.
+/// wires of a net all have the same one. Beside them, the nets each net's supply is read through.
 #[derive(Debug, Default)]
-pub(crate) struct Traces(BTreeMap<NetKey, Found>);
+pub(crate) struct Traces(BTreeMap<NetKey, Found>, BTreeMap<NetKey, BTreeSet<NetKey>>);
 
 impl Traces {
     /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
@@ -277,6 +278,10 @@ impl Traces {
                 }
                 if !all.devices.is_empty() {
                     all.bounded = false;
+                }
+                // Its supply is read beyond its protective device.
+                for n in super::supply::nets_of(doc, s) {
+                    all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
                 }
                 all
             }
@@ -303,7 +308,7 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     };
     let c = crate::devices::tags::device_named(doc, &tag).ok()?;
     if let Some(f) = &fuse {
-        let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse)
+        let has = matches!(FuseOf::named(doc.devices().get(&c)?, f), Some(FuseOf::Terminal(_)))
             || doc.connection_points_of(c).any(|(_, x)| x.label.as_deref() == Some(f.as_str()))
                 && doc.devices().get(&c).is_some_and(
                     |d| matches!(&d.device_type, ecad_model::DeviceType::Protection(p) if p.kind() == ecad_model::objects::devices::ProtectionKind::FuseBank),
@@ -315,15 +320,15 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     Some((c, fuse))
 }
 
-/// The device `text` names (`-Q01`, `-F01:3`) as stored: the device and its numbered position.
-/// `None` when it names nothing or the position is not a number 1 to 255.
+/// The device `text` names (`-Q01`, `-F01:3`, `-X01:F2`) as stored: the device and which of its fuses. None when it names
+/// nothing.
 pub fn protected_by(doc: &Document, text: &str) -> Option<ecad_model::objects::wire::ProtectedBy> {
     let (device, fuse) = named(doc, text)?;
-    let position = match fuse {
+    let fuse = match fuse {
         None => None,
-        Some(f) => Some(f.trim().parse::<u8>().ok().filter(|n| *n > 0)?),
+        Some(f) => Some(FuseOf::named(doc.devices().get(&device)?, &f)?),
     };
-    Some(ecad_model::objects::wire::ProtectedBy { device, position })
+    Some(ecad_model::objects::wire::ProtectedBy { device, fuse })
 }
 
 /// How many wires and cables name one of the devices `cs` as their protection: the ones deleting them clears.

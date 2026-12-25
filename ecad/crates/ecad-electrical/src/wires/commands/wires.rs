@@ -597,6 +597,8 @@ pub(crate) struct PotentialRow {
     pub follows_incoming: bool,
     /// Whether the checks on supplies and joins count it.
     pub checked: bool,
+    /// Whether its name is drawn at its lines' open ends.
+    pub name_at_ends: bool,
     /// What it is in a circuit; `None`: not known.
     pub kind: Option<wiring::PotentialKind>,
     /// The device typed as feeding it.
@@ -690,6 +692,7 @@ pub(crate) fn wire_settings(
                 supply,
                 follows_incoming: r.follows_incoming,
                 checked: r.checked,
+                name_at_ends: r.name_at_ends,
                 kind: r.kind,
                 fed_by: r.fed_by,
                 description: Some(r.description.trim())
@@ -832,6 +835,11 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
     let label_rule = wires::label_rule::label_rule_word(doc).parse().unwrap_or_default();
     WiresettingsReply {
         scheme: w.scheme.into(),
+        number_pattern: doc
+            .display()
+            .get(ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY)
+            .map(ToString::to_string)
+            .filter(|p| ecad_model::connectivity::number_pattern::NumberPattern::parse(p).is_some()),
         colour_style: w.colour_style(),
         label_height: crate::pages::commands::sheets::wire_label_height(doc, registry),
         label_rule,
@@ -849,6 +857,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 supply: p.supply,
                 follows_incoming: p.follows_incoming,
                 checked: p.checked,
+                name_at_ends: p.name_at_ends,
                 kind: p.kind,
                 description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),

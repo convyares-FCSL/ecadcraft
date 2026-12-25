@@ -1,5 +1,5 @@
-//! `plcaddress`: a node's address style and starts, a slot's pinned
-//! start. The rules are [`crate::plc::address`] and [`super::plan_address`]; the command is
+//! `plcaddress`: a node's address style and starts, and where a slot's
+//! inputs and outputs are pinned. The rules are [`crate::plc::address`] and [`super::plan_address`]; the command is
 //! generic ([`crate::commands::run`]), one definition ([`Plcaddress`]).
 
 use crate::checks::Sentence;
@@ -16,7 +16,7 @@ use crate::error::CmdError;
 use crate::plc::address::*;
 
 /// A PLC node's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one slot's (`{card, style?,
-/// start?, size?}`). One transaction.
+/// input_start?, output_start?, size?}`). One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddressParams {
@@ -29,15 +29,14 @@ pub struct PlcaddressParams {
     /// The node's address style (null: the project's), or with `card` the slot's own, over its node's (null: the node's).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", serialize_with = "style_word")]
     pub style: Option<Option<Said<Style>>>,
-    /// The node's first input byte; null: the default.
+    /// The node's first input byte; null: after the CPU's other nodes, or the default. With `card`, the byte the slot's
+    /// inputs are pinned at; null unpins them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub input_start: Option<Option<TextOrNumber>>,
-    /// The node's first output byte; null: the default.
+    /// The node's first output byte; null: after the CPU's other nodes, or the default. With `card`, the byte the slot's
+    /// outputs are pinned at; null unpins them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub output_start: Option<Option<TextOrNumber>>,
-    /// The slot's pinned start byte; null unpins it.
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub start: Option<Option<TextOrNumber>>,
     /// The slot's size in bytes; null: by its type.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub size: Option<Option<TextOrNumber>>,
@@ -71,11 +70,11 @@ pub struct PlcaddressReply {
     pub changed: bool,
     /// How many slots' addresses change.
     pub moved: usize,
-    /// The slots whose channels' addresses change, before and after, in slot order.
+    /// The slots whose channels' addresses change, before and after, in slot order, on every node of the CPU.
     pub slots: Vec<SlotChange>,
     /// How many addresses typed by hand stay on what was addressed: the node, or with `card` the slot.
     pub typed: usize,
-    /// The addresses more than one channel of the node then has, each in words.
+    /// The addresses more than one channel of the node's CPU then has, each in words.
     pub twice: Vec<String>,
     /// What to tell the person.
     pub message: String,
@@ -99,14 +98,14 @@ impl Generic for Plcaddress {
         let AddressPlan { who, rack, card, tail, ops } = plan_address(doc, &input_of(&p))?;
         let rows_now = rack.map(|r| rows(doc, r)).unwrap_or_default();
         if ops.is_empty() {
-            let reply = reply(false, 0, compare(&rows_now, &rows_now, card), format!("{who}: nothing to change."));
+            let reply = reply(false, 0, compare(&rows_now, &rows_now, card.or(rack)), format!("{who}: nothing to change."));
             return Ok(Outcome::answer(reply).echo_message());
         }
         let before = rack.map(|r| snapshot(doc, r)).unwrap_or_default();
         let said = move |doc: &Document, changed: bool| {
             let after = rack.map(|r| snapshot(doc, r)).unwrap_or_default();
             let moved = after.iter().filter(|(c, b)| before.get(c).is_some_and(|x| x.input != b.input || x.output != b.output)).count();
-            let change = compare(&rows_now, &rack.map(|r| rows(doc, r)).unwrap_or_default(), card);
+            let change = compare(&rows_now, &rack.map(|r| rows(doc, r)).unwrap_or_default(), card.or(rack));
             let mut parts = Vec::new();
             if !tail.is_empty() {
                 parts.push(tail);
@@ -142,7 +141,6 @@ fn input_of(p: &PlcaddressParams) -> AddressInput {
         style: p.style.map(|s| s.map(|s| s.0)),
         input_start: text(&p.input_start),
         output_start: text(&p.output_start),
-        start: text(&p.start),
         size: text(&p.size),
         fix: p.fix.unwrap_or(false),
         clear: p.clear.unwrap_or(false),
@@ -166,5 +164,5 @@ fn applied(doc: &Document, ops: &[Op]) -> Result<Document, CmdError> {
 pub fn preview(doc: &Document, p: &PlcaddressParams) -> Result<Change, CmdError> {
     let plan = plan_address(doc, &input_of(p))?;
     let Some(node) = plan.rack else { return Ok(Change::default()) };
-    Ok(compare(&rows(doc, node), &rows(&applied(doc, &plan.ops)?, node), plan.card))
+    Ok(compare(&rows(doc, node), &rows(&applied(doc, &plan.ops)?, node), plan.card.or(plan.rack)))
 }

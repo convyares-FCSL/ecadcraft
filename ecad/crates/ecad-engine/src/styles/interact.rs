@@ -183,6 +183,8 @@ struct TextPlace {
     another: bool,
     /// A wire label picked: its line, and which of the line's labels it is.
     wire_label: Option<(RepresentationId, Which)>,
+    /// A cable's length picked.
+    length: Option<ecad_model::CableId>,
     /// A justification typed after **Justify**.
     justify: Option<ecad_model::Justify>,
     asking_justify: bool,
@@ -264,6 +266,7 @@ impl TextPlace {
             Which::Only => (None, None),
             Which::Leg(l) => (Some(l), None),
             Which::Place(n) => (None, Some(n)),
+            Which::End(_) => return Err(other(ecad_electrical::styles::commands::text_places::END_STAYS)),
         };
         let params = TextplaceParams {
             kind: Some(PlacedText::WireLabel),
@@ -282,6 +285,25 @@ impl TextPlace {
         Ok(Step::Done)
     }
 
+    /// The length of `cable` goes beside the place on its cores nearest `at`, or back to the program (none).
+    fn place_length(s: &mut Session, cable: ecad_model::CableId, at: Option<ecad_model::Pt>) -> R<Step> {
+        let params = TextplaceParams {
+            representation: None,
+            kind: Some(PlacedText::CableLength),
+            connection_point: None,
+            cable: Some(cable),
+            at: at.map(ecad_electrical::commands::input::Point),
+            reset: at.is_none().then_some(true),
+            ..TextplaceParams::of(RepresentationId(0), TextOf::Tag)
+        };
+        crate::commands::call::<Textplace>(s, params).map_err(|e| other(e.to_string()))?;
+        s.echo(match at {
+            Some(_) => "Cable length moved along its cores. Reset puts it back.",
+            None => "The cable length is placed automatically again.",
+        });
+        Ok(Step::Done)
+    }
+
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
         match (i, self.picked.clone()) {
             (Input::Point(p), _) if !in_range(p) => Err(other(OUT_OF_RANGE)),
@@ -289,6 +311,9 @@ impl TextPlace {
                 let at = ecad_model::Pt::new(p.x, p.y);
                 if let Some((rep, which)) = self.wire_label {
                     return Self::place_wire_label(s, rep, which, Some(at));
+                }
+                if let Some(cable) = self.length {
+                    return Self::place_length(s, cable, Some(at));
                 }
                 let h = pick(s, p).ok_or_else(|| other(if self.another { CLICK_A_WIRE } else { PICK_TO_MOVE }))?;
                 if self.another {
@@ -299,6 +324,14 @@ impl TextPlace {
                         return Self::place_wire_label(s, rep, which, None);
                     }
                     self.wire_label = Some((rep, which));
+                    return Ok(Step::Continue);
+                }
+                let length = read(s, |p, page| Ok(p.pages.get(&page).and_then(|v| v.map.length_of(h)))).map_err(other)?;
+                if let Some(cable) = length {
+                    if self.reset {
+                        return Self::place_length(s, cable, None);
+                    }
+                    self.length = Some(cable);
                     return Ok(Step::Continue);
                 }
                 let (rep, of, what) = Self::pick_text(s, h).map_err(other)?;
@@ -363,7 +396,7 @@ impl TextPlace {
                         self.reset = true;
                         Ok(Step::Continue)
                     }
-                    ("a" | "another", false) if self.wire_label.is_none() => {
+                    ("a" | "another", false) if self.wire_label.is_none() && self.length.is_none() => {
                         self.another = true;
                         Ok(Step::Continue)
                     }
@@ -388,6 +421,7 @@ impl Interactive for TextPlace {
         match (&self.picked, self.asking_justify) {
             (_, true) => Prompt::new("Justify (two letters: L, C or R, then T, M or B)", Accept::TEXT),
             (None, _) if self.wire_label.is_some() => Prompt::new("Click the place on its wire", Accept::POINT),
+            (None, _) if self.length.is_some() => Prompt::new("Click the place on the cable's cores", Accept::POINT),
             (None, _) if self.another => Prompt::new("Click a wire where its number is to show too", Accept::POINT),
             (None, _) if self.reset => Prompt::new("Pick a tag or label to place automatically again", Accept::POINT),
             (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset", "Another"]),

@@ -1,5 +1,5 @@
 //! Tag tables in and out:
-//! **Export PLC variables** writes a rack's (or every rack's) tagged channels as a tag table;
+//! **Export PLC variables** writes the tagged channels of a CPU (or of every CPU) as a tag table;
 //! **Import PLC variables** fills channels' tags and descriptions from one, one way.
 //!
 //! # Semantics
@@ -7,8 +7,10 @@
 //!   project afterwards (no sync with an outside PLC).
 //! - Import matches a table's rows to channels by normalised address
 //!   ([`crate::plc::tagtable::normalise`]); each matched channel takes the row's name as its tag and,
-//!   when the row has a comment, the comment as its description. Rows at an address no channel has
-//!   are counted, never placed. Import never adds cards, channels or addresses.
+//!   when the row has a comment, the comment as its description. A channel that goes both ways is at two addresses: a row
+//!   at either fills it, and where a table has both, the input's counts; another name at the output is said. Rows at an address no channel has
+//!   are counted, never placed. Import never adds cards, channels or addresses. A row at an address more than one
+//!   CPU has is refused until the CPU is named.
 //! - Tags stay unique per PLC (without case): an import that would give two channels of one PLC
 //!   the same tag is refused whole, in words.
 //! - One import is one transaction, `Import PLC variables`; `dry_run` says what it would do and
@@ -19,8 +21,10 @@
 use crate::CmdError;
 use std::collections::BTreeMap;
 
+use ecad_model::objects::plc::{ChannelKind, Direction, Signal};
 use ecad_model::{DeviceId, Document, Op};
 
+use crate::plc::address::{Place, shows_output};
 use crate::plc::tagtable::{self, Caps, Read, TagFormat, TagRow};
 use crate::plc::{CardData, iolist, kept::Plc, signals};
 
@@ -29,18 +33,38 @@ pub(crate) const IMPORT_LABEL: &str = "Import PLC variables";
 /// Longest `name` given with `text`.
 pub(crate) const MAX_NAME: usize = 255;
 
-/// The normalised address of each of card `card`'s channels `idx`.
-fn card_addresses(plc: &Plc, card: &CardData, idx: &[u32]) -> Vec<Option<String>> {
-    idx.iter().map(|i| plc.address_of(card.id, *i).0.and_then(|a| tagtable::key_of(&a))).collect()
+/// The normalised addresses of card `card`'s channel `i`, and whether each is its output's: the one it shows, and the
+/// output's of a channel that goes both ways.
+fn addresses(plc: &Plc, card: &CardData, i: u32) -> impl Iterator<Item = (String, bool)> {
+    let signal = card.signal(i);
+    let first = plc.address_of(card.id, i).0.map(|a| (a, signal.is_some_and(shows_output)));
+    let both = signal.is_some_and(|s| s.direction() == Direction::Both);
+    let second = if both { plc.automatic(card.id, i, true).map(|a| (a, true)) } else { None };
+    first.into_iter().chain(second).filter_map(|(a, output)| Some((tagtable::key_of(&a)?, output)))
 }
 
-/// The data type of a channel on export: `Bool`, `Word` for an IO-Link port, else `Int`.
-pub(crate) fn data_type(signal: Option<&ecad_model::objects::plc::Signal>) -> &'static str {
-    use ecad_model::objects::plc::ChannelKind;
-    match signal.map(ecad_model::objects::plc::Signal::kind) {
-        Some(ChannelKind::DigitalIn | ChannelKind::DigitalOut) => "Bool",
-        Some(ChannelKind::IoLink) => "Word",
-        Some(ChannelKind::AnalogIn | ChannelKind::AnalogOut | ChannelKind::Position | ChannelKind::Measurement) | None => "Int",
+/// The data type of what is at `address` (normalised) on export: `Bool` at a bit, else by the width its letter says, as
+/// a number for an analogue value and as bits for an IO-Link port. A port of a width that has no letter is `bytes`
+/// bytes from its first.
+pub(crate) fn data_type(signal: Option<&Signal>, address: &str, bytes: u32) -> String {
+    let port = signal.is_some_and(|s| s.kind() == ChannelKind::IoLink);
+    match address.chars().nth(1) {
+        Some('B') if bytes != 1 => format!("Array[0..{}] of Byte", bytes.saturating_sub(1)),
+        Some('B') => if port { "Byte" } else { "SInt" }.into(),
+        Some('W') => if port { "Word" } else { "Int" }.into(),
+        Some('D') => if port { "DWord" } else { "DInt" }.into(),
+        _ => "Bool".into(),
+    }
+}
+
+/// How many bytes card `card`'s channel `i` takes: 1 for a bit, and at an address typed by hand, which says it itself.
+fn width(plc: &Plc, card: &CardData, i: u32) -> u32 {
+    if plc.address_of(card.id, i).1 {
+        return 1;
+    }
+    match usize::try_from(i).ok().and_then(|i| card.places.get(i)) {
+        Some((Some(Place::Bytes { size, .. }), _) | (_, Some(Place::Bytes { size, .. }))) => *size,
+        _ => 1,
     }
 }
 
@@ -70,13 +94,13 @@ impl Export {
     }
 }
 
-/// The export rows of rack `rack` (all racks and unracked cards when `None`):
+/// The export rows of the CPU of node `cpu` (every CPU and the unracked cards when `None`):
 /// used and reserved channels with a tag and an address, one row each (IO-Link: one per
 /// direction).
-pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: &dyn TagFormat) -> Export {
+pub(crate) fn export_rows(doc: &Document, plc: &Plc, cpu: Option<DeviceId>, f: &dyn TagFormat) -> Export {
     let mut out = Export::default();
     for card in iolist::cards_in_order(plc) {
-        if rack.is_some_and(|r| card.rack != crate::plc::rack::RackRef::Rack(r)) {
+        if cpu.is_some() && plc.cpu_of(card) != cpu {
             continue;
         }
         for row in iolist::rows_of(doc, plc, card) {
@@ -100,11 +124,12 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
                 out.no_address += 1;
                 continue;
             }
+            let bytes = width(plc, card, row.index);
             for a in addrs {
                 out.rows.push(TagRow {
                     name: name.clone(),
+                    data_type: data_type(row.signal.as_ref(), &a, bytes),
                     address: a,
-                    data_type: data_type(row.signal.as_ref()).into(),
                     comment: row.text.clone().unwrap_or_default(),
                     extra: Some(tagtable::Extra {
                         card: row.card_tag.clone(),
@@ -147,6 +172,8 @@ pub(crate) struct Fill {
     pub descriptions: usize,
     /// Rows whose channel already has that tag and description.
     pub unchanged: usize,
+    /// Rows at a port's output that name it otherwise than the table's row at its input, which counts (normalised).
+    pub other_name: Vec<String>,
     /// Rows at an address no channel has (normalised).
     pub no_card: Vec<String>,
     /// The cards that change, by tag.
@@ -154,7 +181,7 @@ pub(crate) struct Fill {
 }
 
 impl Fill {
-    /// `9 tags and 9 descriptions set on -A03; 1 row at an address no slot has (%I8.0).`
+    /// `9 tags and 9 descriptions set on -N01S02; 1 row at an address no slot has (%I8.0).`
     pub(crate) fn words(&self) -> String {
         let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
         let mut s = if self.tags + self.descriptions == 0 {
@@ -170,40 +197,75 @@ impl Fill {
         if self.unchanged > 0 {
             s.push_str(&format!("; {} already so", n(self.unchanged, "channel", "channels")));
         }
-        if !self.no_card.is_empty() {
-            let at: Vec<String> = self.no_card.iter().take(3).map(|a| tagtable::percent(a)).collect();
-            let more = if self.no_card.len() > 3 { ", …" } else { "" };
-            s.push_str(&format!("; {} at an address no slot has ({}{more})", n(self.no_card.len(), "row", "rows"), at.join(", ")));
+        for (rows, what) in
+            [(&self.other_name, "at an output whose input has another name in the table"), (&self.no_card, "at an address no slot has")]
+        {
+            if rows.is_empty() {
+                continue;
+            }
+            let at: Vec<String> = rows.iter().take(3).map(|a| tagtable::percent(a)).collect();
+            let more = if rows.len() > 3 { ", …" } else { "" };
+            s.push_str(&format!("; {} {what} ({}{more})", n(rows.len(), "row", "rows"), at.join(", ")));
         }
         s.push('.');
         s
     }
 }
 
-/// Plan the import of `rows` into the project (`what`: set tags, descriptions, or both).
+/// Plan the import of `rows` into the project, or into the CPU of node `cpu` alone (`tags`, `texts`: what is set).
 ///
 /// # Errors
-/// Two channels of one PLC would share a tag; in words, naming both.
-pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, texts: bool) -> Result<Fill, CmdError> {
-    // Every channel by its normalised address, per card in list order.
-    let mut at: BTreeMap<String, (DeviceId, u32)> = BTreeMap::new();
+/// A row's address is one of more than one CPU, or two channels of one PLC would share a tag; in words, naming both.
+pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], cpu: Option<DeviceId>, tags: bool, texts: bool) -> Result<Fill, CmdError> {
+    // Every channel by its normalised address, per card in list order, and the CPU of another channel at it.
+    let mut at: BTreeMap<String, (DeviceId, u32, bool)> = BTreeMap::new();
+    let mut shared: BTreeMap<String, [DeviceId; 2]> = BTreeMap::new();
     for card in iolist::cards_in_order(plc) {
+        let of = plc.cpu_of(card);
+        if cpu.is_some() && of != cpu {
+            continue;
+        }
         let idx = iolist::indexes(card);
-        for (i, a) in idx.iter().zip(card_addresses(plc, card, &idx)) {
-            if let Some(a) = a {
-                at.entry(a).or_insert((card.id, *i));
+        for i in idx {
+            for (a, output) in addresses(plc, card, i) {
+                match at.get(&a).and_then(|(c, ..)| plc.cards.get(c)).and_then(|c| plc.cpu_of(c)).zip(of) {
+                    Some((x, y)) if x != y => {
+                        shared.entry(a).or_insert([x, y]);
+                    }
+                    _ => {
+                        at.entry(a).or_insert((card.id, i, output));
+                    }
+                }
             }
         }
+    }
+    if let Some((a, [x, y])) = rows.iter().find_map(|r| shared.get_key_value(&r.address)) {
+        let tag = |c: &DeviceId| crate::devices::tags::tag_words(doc, *c);
+        return Err(CmdError::refused(format!(
+            "{} is an address on {} and on {}: say which one the table is for (`cpu`).",
+            tagtable::percent(a),
+            tag(x),
+            tag(y)
+        )));
     }
     let mut fill = Fill::default();
     // The tag each changed channel gets.
     let mut new_tags: BTreeMap<(DeviceId, u32), String> = BTreeMap::new();
     let mut cards: Vec<DeviceId> = Vec::new();
+    // The name the table has at each channel's input.
+    let inputs: BTreeMap<(DeviceId, u32), &str> =
+        rows.iter().filter_map(|r| at.get(&r.address).filter(|(_, _, output)| !output).map(|(c, i, _)| ((*c, *i), r.name.as_str()))).collect();
     for r in rows {
-        let Some((c, i)) = at.get(&r.address).copied() else {
+        let Some((c, i, output)) = at.get(&r.address).copied() else {
             fill.no_card.push(r.address.clone());
             continue;
         };
+        if let Some(name) = inputs.get(&(c, i)).filter(|_| output) {
+            if signals::name_key(name) != signals::name_key(&r.name) {
+                fill.other_name.push(r.address.clone());
+            }
+            continue;
+        }
         let Some(card) = plc.cards.get(&c) else { continue };
         let ch = card.chans.get(&i);
         let mut changed = false;
@@ -233,17 +295,14 @@ pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, 
     if !new_tags.is_empty() {
         let mut seen: BTreeMap<(Option<DeviceId>, String), (DeviceId, u32)> = BTreeMap::new();
         for card in iolist::cards_in_order(plc) {
-            let rack = match card.rack {
-                crate::plc::rack::RackRef::Rack(r) => Some(r),
-                _ => None,
-            };
+            let of = plc.cpu_of(card);
             for i in iolist::indexes(card) {
                 let tag = match new_tags.get(&(card.id, i)) {
                     Some(t) => Some(t.clone()),
                     None => card.chans.get(&i).and_then(|x| x.tag.clone()),
                 };
                 let Some(tag) = tag else { continue };
-                if let Some(first) = seen.insert((rack, signals::name_key(&tag)), (card.id, i)) {
+                if let Some(first) = seen.insert((of, signals::name_key(&tag)), (card.id, i)) {
                     let words = |(c, j): (DeviceId, u32)| {
                         let (auto, _) = crate::plc::address::of_channel(doc, c, j, Some(plc), &mut BTreeMap::new());
                         let (a, _) = crate::plc::address::shown(doc, c, j, auto);

@@ -13,7 +13,7 @@ use crate::objects::panel::{CutOutShape, DeviceSize, Mounting};
 use crate::objects::power::{Climate, Derating, HeatTransfer, HeaterNeed, Installation};
 use crate::objects::route::RouteEnd;
 use crate::objects::styles::StyleRef;
-use crate::objects::wire::{CircuitInputs, Colours, ProtectedBy, WireNumber, WireSize};
+use crate::objects::wire::{CableInputs, Colours, FuseOf, ProtectedBy, WireInputs, WireNumber, WireSize};
 
 /// A value shown as written.
 macro_rules! as_written {
@@ -25,7 +25,7 @@ macro_rules! as_written {
         })*
     };
 }
-as_written!(NetId, u16, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
+as_written!(NetId, u16, f64, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
 
 impl<const N: usize> Shown for Text<N> {
     fn shown(&self, _: &[&Document]) -> String {
@@ -117,16 +117,32 @@ impl Shown for WireNumber {
     }
 }
 
-impl Shown for CircuitInputs {
+impl Shown for WireInputs {
     fn shown(&self, _: &[&Document]) -> String {
-        format!("{self:?}")
+        in_words(&self.values())
     }
 }
 
+impl Shown for CableInputs {
+    fn shown(&self, _: &[&Document]) -> String {
+        in_words(&self.values())
+    }
+}
+
+/// Values with their names: `rating basis manual, rating manual 10 A`.
+fn in_words(values: &[(&'static str, String)]) -> String {
+    values.iter().map(|(name, v)| format!("{name} {v}")).collect::<Vec<_>>().join(", ")
+}
+
 impl Shown for ProtectedBy {
-    /// The protecting device's tag.
+    /// The protecting device's tag, and its fuse: `-F01:3`.
     fn shown(&self, docs: &[&Document]) -> String {
-        name_of(docs, Obj::Device(self.device))
+        let device = name_of(docs, Obj::Device(self.device));
+        let fuse = self.fuse.map(|f| match f {
+            FuseOf::Output(n) => n.to_string(),
+            FuseOf::Terminal(_) => docs.iter().find_map(|d| f.label(d.devices().get(&self.device)?)).unwrap_or_else(|| "?".into()),
+        });
+        fuse.map_or_else(|| device.clone(), |f| format!("{device}:{f}"))
     }
 }
 
@@ -247,6 +263,11 @@ pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
 /// A page's function: its short id, or `(project's)`.
 pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
     v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
+}
+
+/// A wire's length with its unit (`"12.5 m"`), else `(none)`.
+pub(crate) fn metres(v: &Option<crate::objects::loose_part::Qty>, _: &[&Document]) -> String {
+    v.map_or_else(|| "(none)".into(), |q| format!("\"{q} m\""))
 }
 
 /// A wire's or route's potential by its name in the first state that has the row (`"24V"`), else `(none)`.

@@ -4,20 +4,24 @@
 //! or cores with no slash.
 //!
 //! # Semantics
-//! - **Its cores**: the two cores of the cable a mark sits on, found across the cores at its place. Where the cable's
-//!   cores are grouped (a cable type's pairs), the group of the nearest core decides; with no groups, the two nearest.
-//! - **Fit**: the symbol is drawn for cores 5 mm apart; its placement turns and scales it onto the two cores found.
+//! - **Its cores**: the cores of the cable a mark sits on, found across the cores at its place. Where the cable's cores
+//!   are grouped (a cable type's pairs, or the group a person put them in), the group of the nearest core decides: a
+//!   twist takes two of them, a screen all of them. With no groups, the two nearest. A screen asked for round all takes
+//!   every core of the cable there.
+//! - **Fit**: the symbol is drawn for cores 5 mm apart; its placement turns and scales it onto the two cores found. A
+//!   screen round more than two is drawn as wide as they stand and no higher ([`wide_screen`]).
 //! - **Twist**: the cores really cross under a twist mark, so each core line is drawn broken across the mark's extent
 //!   (the bounding box of its symbol's drawing) and the symbol draws the crossing ([`breaks`]). Worked out from the
 //!   mark's place and extent each time the page is drawn; nothing about the break is stored, and the routes, nets and
 //!   wire list stay as they are.
-//! - **Screen**: a ring round the two cores; the cores run on through it.
+//! - **Screen**: a ring round its cores; they run on through it. At an end where the cable's shield is said to be earthed
+//!   ([`crate::cables::shields`]) the mark nearest that end carries an earth sign.
 
 use std::collections::BTreeMap;
 
 use ecad_model::{
-    CableId, CorePosition, Document, Form, Item, ItemId, ItemKind, Op, PageId, Placement, Primitive, Pt, Representation, RepresentationId, Role,
-    Subject, SymbolInstance,
+    CableId, CorePosition, Definition, DefinitionId, Document, Form, Item, ItemId, ItemKind, Op, Origin, PageId, Placement, Primitive, Pt,
+    Representation, RepresentationId, Role, Subject, SymbolInstance,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,6 +42,8 @@ const BREAK_MARGIN: f64 = 0.5;
 
 /// The prompt keyword that switches Cable mark to the screen ([`TWIST_KEYWORD`] back to the twist).
 pub const SCREEN_KEYWORD: &str = "Screen";
+/// The prompt keyword that switches Cable mark to the screen round every core of the cable there.
+pub const ALL_KEYWORD: &str = "All cores";
 /// The prompt keyword that switches Cable mark to the twist.
 pub const TWIST_KEYWORD: &str = "Twist";
 
@@ -47,7 +53,7 @@ pub const TWIST_KEYWORD: &str = "Twist";
 pub enum MarkSymbol {
     /// A twisted pair: the two cores cross.
     Twist,
-    /// A screen: a ring round the two cores.
+    /// A screen: a ring round the cores.
     Screen,
 }
 
@@ -60,20 +66,32 @@ impl MarkSymbol {
     }
 }
 
-/// Where a mark goes: its placement and the two cores it sits on.
+/// Where a mark goes: its placement, the cores it sits on, and how far apart the outer two are.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fit {
     pub placement: Placement,
-    pub cores: [CorePosition; 2],
+    pub cores: Vec<CorePosition>,
+    span: f64,
 }
 
-/// The two cores of cable `k` a mark at `at` on `page` sits on, and the placement that lays a mark symbol on them.
+/// The cores a mark takes at its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Takes {
+    /// Two cores: a pair's, else the two nearest.
+    Two,
+    /// The whole group of the nearest core, else the two nearest.
+    Group,
+    /// Every core of the cable there.
+    All,
+}
+
+/// The cores of cable `k` a mark at `at` on `page` sits on, and the placement that lays a mark symbol on them.
 /// `degrees` is the cores' direction there (0: up the page, 90: across); `None` reads it from the nearest core line.
 ///
 /// # Errors
 /// No such cable; no core of it near `at`; fewer than two of its cores across the cores there; a grouped core whose
 /// partner is not under the mark.
-pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64>, tol: f64) -> Result<Fit, CmdError> {
+pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64>, takes: Takes, tol: f64) -> Result<Fit, CmdError> {
     let c = doc.cables().get(&k).ok_or(CmdError::refused("No such cable."))?;
     let tag = crate::cables::slash::cable_name(doc, k);
     let idx = PageIndex::new(doc, page);
@@ -103,7 +121,17 @@ pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64
             CmdError::refused(format!("A cable mark sits on two cores; only one core of {tag} is under that place. Place it between two cores."))
         })?,
     };
-    let (w2, p2) = second;
+    let in_group = |w: CorePosition| group_of(first).is_some() && group_of(w) == group_of(first);
+    let taken: Vec<(CorePosition, Pt)> = match takes {
+        Takes::Two => vec![(first, p1), second],
+        Takes::Group if group_of(first).is_none() => vec![(first, p1), second],
+        Takes::Group => hits.iter().copied().filter(|(w, _)| in_group(*w)).collect(),
+        Takes::All => hits.clone(),
+    };
+    // The outer two, by how far across they stand.
+    let place = |p: Pt| p.x * across.x + p.y * across.y;
+    let by = |a: &&(CorePosition, Pt), b: &&(CorePosition, Pt)| place(a.1).total_cmp(&place(b.1));
+    let (p1, p2) = (taken.iter().min_by(by).map_or(p1, |t| t.1), taken.iter().max_by(by).map_or(second.1, |t| t.1));
     let d = p1.dist(p2);
     if !(d.is_finite() && d > tol.max(1e-9)) {
         return Err(CmdError::refused(format!("The two cores of {tag} there are drawn on top of each other.")));
@@ -116,7 +144,44 @@ pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64
         mirror: false,
         scale: d / PITCH,
     };
-    Ok(Fit { placement, cores: [first, w2] })
+    Ok(Fit { placement, cores: taken.into_iter().map(|(w, _)| w).collect(), span: d })
+}
+
+/// The wide screen's fixed ID inside the built-in library.
+const WIDE_SCREEN: DefinitionId = DefinitionId(6);
+/// How far a wide screen's oval reaches past its outer cores, and half its height, in millimetres on paper.
+const WIDE_PAST: f64 = 1.5;
+const WIDE_HALF: f64 = 1.5;
+
+/// Whether `d` is the screen drawn round more than two cores.
+pub(crate) fn is_wide_screen(d: &Definition) -> bool {
+    d.origin.as_ref().is_some_and(|o| o.library == crate::symbols::builtin::BUILTIN_LIBRARY && o.definition == WIDE_SCREEN)
+}
+
+/// The screen round cores whose outer two stand `span` millimetres apart on paper: a dashed oval as high as a pair's
+/// screen however many cores it goes round, so it never reaches over a core that is not its own.
+fn wide_screen(span: f64) -> Result<Definition, CmdError> {
+    let bad = |e: String| CmdError::refused(format!("The screen could not be prepared ({e})."));
+    let half = span / 2.0 + WIDE_PAST;
+    let dashes = crate::cables::marks::oval_dashes(half, WIDE_HALF);
+    let graphics = dashes.into_iter().map(|vertices| Primitive::Polyline { vertices, closed: false, bulges: Default::default() }).collect();
+    let name = ecad_model::DefinitionName::new("Cable screen, several cores").map_err(|e| bad(e.to_string()))?;
+    let mut d = Definition { graphics, ..Definition::new(name) };
+    let content_hash = ecad_file::definition_hash(&d).map_err(|e| bad(e.to_string()))?;
+    d.origin = Some(Origin { library: crate::symbols::builtin::BUILTIN_LIBRARY, definition: WIDE_SCREEN, library_seq: 1, content_hash });
+    Ok(d)
+}
+
+/// The project's wide screen for `span`, embedded by `ops` when it has none yet.
+fn wide_screen_for(doc: &Document, ids: &mut ecad_model::IdAllocator, span: f64, ops: &mut Vec<Op>) -> Result<DefinitionId, CmdError> {
+    // To a tenth of a millimetre, so cores one pitch apart share one drawing.
+    let d = wide_screen((span * 10.0).round() / 10.0)?;
+    if let Some((id, _)) = doc.definitions().iter().find(|(_, x)| x.origin == d.origin) {
+        return Ok(*id);
+    }
+    let id: DefinitionId = ids.fresh();
+    ops.push(Op::EmbedDefinition { id, definition: d });
+    Ok(id)
 }
 
 /// The cable whose core line on `page` is drawn nearest `at`, within the reach a mark looks across.
@@ -218,8 +283,11 @@ pub fn breaks(doc: &Document, page: PageId) -> BTreeMap<ItemId, Vec<Vec<Pt>>> {
     out
 }
 
-/// Half the screen symbol's oval along its width, in the symbol's frame.
-const OVAL_HALF_WIDTH: f64 = 4.0;
+/// How far past the drain line an earth sign's lead runs, its three bars' half lengths and the step between them,
+/// millimetres on paper.
+const EARTH_LEAD: f64 = 1.5;
+const EARTH_BARS: [f64; 3] = [1.5, 1.0, 0.5];
+const EARTH_STEP: f64 = 0.7;
 /// How far the drain line stands out from the outer oval before it runs along the cable, millimetres on paper.
 const DRAIN_OUT: f64 = 5.0;
 /// Screen marks of one cable whose places along the cores differ by less than this share an end, millimetres on paper.
@@ -227,8 +295,9 @@ const SAME_END: f64 = 3.0;
 
 /// The lines that tie one cable's screen marks together: at each end the ovals of its pairs are joined by a line, and
 /// a grey drain line runs from the outer oval of one end out and along the cable to the outer oval of the other end
-/// (with one end marked, a stub out from it). Computed each time the page is drawn; nothing is stored, so the end
-/// that is earthed is not known: the drain joins both marked ends, or stands out from the one marked.
+/// (with one end marked, a stub out from it). An end at which the shield is earthed has an earth
+/// sign on its drain line. A screen round others at the same end is the one the drain leaves from. Computed each time the
+/// page is drawn; nothing is stored.
 pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, k: f64) -> Vec<crate::cables::layout::Part> {
     use crate::cables::layout::{Part, Role as PartRole, Shape, Weight};
     // Each screen mark: its place, the way across the cores, and the two ends of its oval.
@@ -246,9 +315,11 @@ pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, 
         }
         let Some(item) = r.items.first().and_then(|i| doc.items().get(i)) else { continue };
         let ItemKind::Symbol(s) = &item.kind else { continue };
-        if !doc.definitions().get(&s.definition).and_then(crate::symbols::catalogue::of_definition).is_some_and(|x| x.key == StarterKey::Screen) {
+        let Some(def) = doc.definitions().get(&s.definition) else { continue };
+        if !is_wide_screen(def) && crate::symbols::catalogue::of_definition(def).is_none_or(|x| x.key != StarterKey::Screen) {
             continue;
         }
+        let Some((lo, hi)) = extent(&def.graphics) else { continue };
         let pl = &s.placement;
         let (o, x, y) = (pl.origin, pl.apply(Pt::new(1.0, 0.0)), pl.apply(Pt::new(0.0, 1.0)));
         let unit = |p: Pt| {
@@ -258,11 +329,10 @@ pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, 
         };
         let (Some(across), Some(along)) = (unit(x), unit(y)) else { continue };
         let (across, along) = *axis.get_or_insert((across, along));
-        let (left, right) = (pl.apply(Pt::new(-OVAL_HALF_WIDTH, 0.0)), pl.apply(Pt::new(OVAL_HALF_WIDTH, 0.0)));
+        let (left, right) = (pl.apply(Pt::new(lo.x, 0.0)), pl.apply(Pt::new(hi.x, 0.0)));
         ovals.push(Oval { along: o.x * along.x + o.y * along.y, across: o.x * across.x + o.y * across.y, left, right });
     }
     let Some((across, along)) = axis else { return Vec::new() };
-    let _ = along;
     ovals.sort_by(|a, b| a.along.total_cmp(&b.along).then(a.across.total_cmp(&b.across)));
     let mut ends: Vec<Vec<Oval>> = Vec::new();
     for o in ovals {
@@ -278,7 +348,17 @@ pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, 
     };
     let mut out = Vec::new();
     let mut outer: Vec<Pt> = Vec::new();
+    let pos = |p: Pt| p.x * across.x + p.y * across.y;
     for e in &mut ends {
+        // A screen round others there stands for them: only what is not inside another is joined.
+        let reach: Vec<(f64, f64)> = e.iter().map(|o| (pos(o.left).min(pos(o.right)), pos(o.left).max(pos(o.right)))).collect();
+        let mut at = 0;
+        e.retain(|_| {
+            let (lo, hi) = reach[at];
+            let inside = reach.iter().enumerate().any(|(i, r)| i != at && r.0 <= lo && r.1 >= hi && (r.1 - r.0 > hi - lo + 1e-9 || i < at));
+            at += 1;
+            !inside
+        });
         e.sort_by(|a, b| a.across.total_cmp(&b.across));
         for w in e.windows(2) {
             if let [a, b] = w
@@ -296,7 +376,6 @@ pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, 
         [] => Vec::new(),
         [a] => vec![*a, stand(*a, DRAIN_OUT * k)],
         [a, .., b] => {
-            let pos = |p: Pt| p.x * across.x + p.y * across.y;
             let to = pos(*a).min(pos(*b)) - DRAIN_OUT * k;
             let shift = |p: Pt| stand(p, pos(p) - to);
             vec![*a, shift(*a), shift(*b), *b]
@@ -306,6 +385,45 @@ pub(crate) fn screen_joins(doc: &Document, idx: &PageIndex<'_>, cable: CableId, 
         for dash in crate::cables::marks::dashes(&drain, 0.8 * k, 0.5 * k) {
             out.push(part(PartRole::ScreenLink, dash, Some(crate::cables::marks::DRAIN_ACI)));
         }
+    }
+    // The earth sign of each end that has one, where the drain line turns at the mark nearest that end.
+    let line = drain.iter().map(|p| pos(*p)).fold(f64::INFINITY, f64::min);
+    for p in earthed_marks(doc, idx, cable, &outer) {
+        let foot = stand(p, pos(p) - line + EARTH_LEAD * k);
+        out.push(part(PartRole::ScreenLink, vec![stand(p, pos(p) - line), foot], None));
+        for (i, half) in EARTH_BARS.into_iter().enumerate() {
+            let c = stand(foot, i as f64 * EARTH_STEP * k);
+            let to = |d: f64| Pt::new(c.x + along.x * d, c.y + along.y * d);
+            out.push(part(PartRole::ScreenLink, vec![to(-half * k), to(half * k)], None));
+        }
+    }
+    out
+}
+
+/// Of the `marks` of `cable`, the one nearest each end on the page at which its shield is said to be earthed.
+fn earthed_marks(doc: &Document, idx: &PageIndex<'_>, cable: CableId, marks: &[Pt]) -> Vec<Pt> {
+    use crate::cables::{Side, shields};
+    if !shields::says_ends(doc, cable) {
+        return Vec::new();
+    }
+    let ends = crate::cables::ends::ends(doc, cable);
+    let mut landings: Vec<(Side, Pt)> = Vec::new();
+    for m in doc.cables().get(&cable).into_iter().flat_map(|c| &c.cores) {
+        let Some(route) = idx.route_id(m.position).and_then(|r| doc.routes().get(&r)) else { continue };
+        for (end, at) in route.ends.iter().zip([route.points.first(), route.points.last()]) {
+            let device = end.point().and_then(|p| doc.connection_points().get(&p)).and_then(|p| p.device());
+            if let (Some(side), Some(at)) = (device.and_then(|d| ends.side.get(&d)), at) {
+                landings.push((*side, *at));
+            }
+        }
+    }
+    let earthed =
+        Side::BOTH.into_iter().filter(|s| shields::earthed(doc, cable, *s).is_some_and(|e| e != ecad_model::objects::styles::cable::Shield::None));
+    let mut out: Vec<Pt> = Vec::new();
+    for side in earthed {
+        let far = |p: &Pt| landings.iter().filter(|(s, _)| *s == side).map(|(_, at)| at.dist(*p)).fold(f64::INFINITY, f64::min);
+        let nearest = marks.iter().copied().filter(|p| far(p).is_finite()).min_by(|a, b| far(a).total_cmp(&far(b)));
+        out.extend(nearest.filter(|p| !out.contains(p)));
     }
     out
 }
@@ -389,7 +507,7 @@ fn inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(f64, f64)> {
 // ---------------------------------------------------------------------------------------------
 // The command
 
-/// Draws a cable mark (a twist or a screen) on two of a cable's cores. The cores, their nets and the wire list stay as
+/// Draws a cable mark on a cable's cores: a twist on two of them, or a screen round a pair, a group or all of them. The cores, their nets and the wire list stay as
 /// they are.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -405,6 +523,9 @@ pub struct CablemarkParams {
     /// The cores' direction there: 0 runs up the page, 90 across; default: the nearest core line's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degrees: Option<f64>,
+    /// A screen round every core of the cable there, not only the pair or group of the nearest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all: bool,
 }
 
 /// The mark drawn and the cores it sits on.
@@ -412,12 +533,12 @@ pub struct CablemarkParams {
 pub struct CablemarkReply {
     /// The mark (its representation).
     pub representation: String,
-    /// The labels of the two cores it sits on, as the cable lists them (`1`, `BK`); empty for a core with none.
+    /// The labels of the cores it sits on, as the cable lists them (`1`, `BK`); empty for a core with none.
     pub cores: Vec<String>,
 }
 impl Reply for CablemarkReply {}
 
-/// `cablemark`: a twist or a screen on two of a cable's cores.
+/// `cablemark`: a twist or a screen on a cable's cores.
 pub enum Cablemark {}
 impl Request for Cablemark {
     const ID: &'static str = "cablemark";
@@ -438,10 +559,21 @@ impl Generic for Cablemark {
             Some(t) => crate::cables::commands::cables::cable_named(cx.doc, t)?,
             None => cable_near(cx.doc, page, p.at.0).ok_or(CmdError::refused("No cable core is drawn there. Click between two cores of a cable."))?,
         };
-        let f = fit(cx.doc, page, k, p.at.0, p.degrees, cx.tolerance)?;
+        let takes = match (p.symbol, p.all) {
+            (MarkSymbol::Screen, true) => Takes::All,
+            (MarkSymbol::Screen, false) => Takes::Group,
+            (MarkSymbol::Twist, false) => Takes::Two,
+            (MarkSymbol::Twist, true) => return Err(CmdError::refused("A twist crosses two cores; `all` is for a screen.")),
+        };
+        let mut f = fit(cx.doc, page, k, p.at.0, p.degrees, takes, cx.tolerance)?;
         let starter: &Starter = crate::symbols::catalogue::starter(p.symbol.key());
         let mut ops = Vec::new();
-        let def = crate::terminal_strips::commands::terminal_strips::definition_for(cx.doc, cx.ids, starter, &mut ops)?;
+        let def = if f.cores.len() > 2 {
+            f.placement.scale = crate::cables::marks::scale(cx.doc);
+            wide_screen_for(cx.doc, cx.ids, f.span / f.placement.scale, &mut ops)?
+        } else {
+            crate::terminal_strips::commands::terminal_strips::definition_for(cx.doc, cx.ids, starter, &mut ops)?
+        };
         let (item, rep): (ItemId, RepresentationId) = (cx.ids.fresh(), cx.ids.fresh());
         ops.push(Op::AddItem {
             id: item,

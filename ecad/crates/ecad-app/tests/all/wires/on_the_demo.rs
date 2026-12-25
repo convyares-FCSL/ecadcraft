@@ -59,7 +59,7 @@ fn carries_l1(h: &mut H, wire: WireId) {
     let k = w.source.ids.iter().position(|c| *c == wire).expect("the Wires table lists it");
     assert_eq!(w.source.rows.text(k, "Potential"), "L1");
     let d = doc(h);
-    let label = ecad_model::connectivity::wiring::label_with(&d, wire, None, None).map(|l| l.text).unwrap_or_default();
+    let label = ecad_model::connectivity::wiring::label_with(&d, wire, None, None, true).map(|l| l.text).unwrap_or_default();
     assert!(label.contains("L1"), "the sheet label shows the potential: {label:?}");
 }
 

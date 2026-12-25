@@ -67,6 +67,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "24 V DC",
                 // A user field column.
                 "device.user_1",
+                // A wire number.
+                "{page}-{n}",
             ]
             .iter()
             .map(|s| s.to_string())

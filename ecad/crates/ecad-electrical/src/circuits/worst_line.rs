@@ -16,6 +16,8 @@
 //!   one line with as much coming back in the neutral, when a single-phase load is fed.
 //! - Of the known loads only, the neutral is left out: another load can make its current smaller.
 //!
+//! - A panel wire that runs with those of the other lines goes by its own line, told from all of them in the same way.
+//!
 //! It assumes one power factor for every load and no harmonics (third harmonics add up in the neutral).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +47,8 @@ struct Core {
 pub(crate) struct Lines {
     /// Its lines are the two of a split-phase supply.
     split: bool,
+    /// The line of the panel wire they are asked for.
+    own: Option<String>,
     cores: Vec<Core>,
     /// The current of the loads between two lines.
     across: BTreeMap<[String; 2], f64>,
@@ -104,7 +108,14 @@ impl Lines {
         let mut across: BTreeMap<[String; 2], f64> = BTreeMap::new();
         let mut cores = Vec::new();
         let mut single_phase = false;
-        for (n, past, _) in loads.through(doc, s) {
+        let (through, own) = match loads.together(s) {
+            Some(run) => {
+                let line = supply::nets_of(doc, s).first().and_then(|n| supply::line_of(doc, *n));
+                (run.iter().flat_map(|w| loads.through(doc, RatedSubject::Wire(*w))).collect(), line)
+            }
+            None => (loads.through(doc, s), None),
+        };
+        for (n, past, _) in through {
             let (amps, line) = (past.amps, supply::line_of(doc, n));
             on.extend(line.clone());
             if amps <= 0.0 {
@@ -121,7 +132,7 @@ impl Lines {
         if split && on.len() < 2 && (across.is_empty() || !single_phase) {
             return None;
         }
-        Some(Lines { split, cores, across, single_phase, line_to_line: line_to_line.0, line_to_neutral: line_to_neutral.map(|v| v.0) })
+        Some(Lines { split, own, cores, across, single_phase, line_to_line: line_to_line.0, line_to_neutral: line_to_neutral.map(|v| v.0) })
     }
 
     /// The way whose drop is the largest share of its voltage, for a current of `amps` that rests on `on`.
@@ -139,19 +150,20 @@ impl Lines {
             Way { line: line.cloned(), amps, neutral: None, through, volts }
         };
         let mut ways: Vec<Way> = Vec::new();
+        let asked = |line: Option<&String>| self.own.is_none() || line == self.own.as_ref();
         match on {
             RestsOn::Load(LoadFrom::Power) => {
                 let back = neutral(&self.cores, self.split);
                 let first = self.cores.first().map_or(0.0, |c| c.amps);
                 let same = self.cores.iter().all(|c| (c.amps - first).abs() < SAME);
-                for c in self.cores.iter().filter(|c| c.to_neutral > 0.0) {
+                for c in self.cores.iter().filter(|c| c.to_neutral > 0.0 && asked(c.line.as_ref())) {
                     ways.push(if back > 0.0 {
                         Way { line: c.line.clone(), amps: c.amps, neutral: Some(back), through: c.amps + back, volts: to_neutral()? }
                     } else {
                         balanced(c.line.as_ref().filter(|_| !same), c.amps)
                     });
                 }
-                for ([a, b], amps) in &self.across {
+                for ([a, b], amps) in self.across.iter().filter(|([a, b], _)| asked(Some(a)) || asked(Some(b))) {
                     let of = |l: &String| self.cores.iter().filter(|c| c.line.as_ref() == Some(l)).map(|c| c.amps).fold(*amps, f64::max);
                     let (a_amps, b_amps) = (of(a), of(b));
                     ways.push(self.pair([a, b], a_amps.max(b_amps), a_amps + b_amps));
@@ -196,6 +208,7 @@ mod tests {
     fn lines(cores: &[(&str, f64, f64)], across: &[([&str; 2], f64)]) -> Lines {
         Lines {
             split: false,
+            own: None,
             cores: cores.iter().map(|(l, amps, to_neutral)| Core { line: Some((*l).into()), amps: *amps, to_neutral: *to_neutral }).collect(),
             across: across.iter().map(|([a, b], amps)| ([(*a).into(), (*b).into()], *amps)).collect(),
             single_phase: true,

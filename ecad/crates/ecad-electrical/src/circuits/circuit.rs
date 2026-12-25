@@ -563,6 +563,7 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
         return !ecad_model::registry::styles::is_custom(doc, cat, &id)
             || sheet(doc, cat, Some(&id)).rated.is_some()
             || cable::type_text(doc, &id, "size").is_some()
+            || cable::type_text(doc, &id, cable::TYPE_RATED_VOLTAGE).is_some()
             || x.notation_size().is_some();
     }
     ctx.table.is_some() && x.notation_size().is_some()
@@ -610,8 +611,11 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let mut factors = Vec::new();
     let is_cable = matches!(s, RatedSubject::Cable(_));
     // Basis.
-    let inp = circuit.map(|c| *c.inputs()).unwrap_or_default();
-    let own_basis = inp.basis;
+    let inputs = circuit.map(|c| c.inputs());
+    let (own_basis, by_hand) = inputs.map(|i| i.basis()).unwrap_or_default();
+    let own_bundling = if let Some(Inputs::Wire(w)) = inputs { w.bundling } else { None };
+    // What only a cable has: nothing set for a wire.
+    let inp = if let Some(Inputs::Cable(c)) = inputs { c } else { CableInputs::default() };
     let default_basis = Basis::parse(project_word(doc, if is_cable { &defaults::rating::CABLE_BASIS } else { &defaults::rating::WIRE_BASIS }))
         .unwrap_or(if is_cable { Basis::Table } else { Basis::Datasheet });
     let basis = own_basis.unwrap_or(default_basis);
@@ -672,7 +676,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let bundling = if is_cable {
         inp.grouped.map(|n| (ecad_model::objects::wire::Bundling::Circuits(n), FactorSource::SetHere))
     } else {
-        match inp.bundling {
+        match own_bundling {
             Some(b) => Some((b, FactorSource::SetHere)),
             None => {
                 let r = ecad_model::registry::resolve(doc, &defaults::rating::BUNDLING, Scope::project());
@@ -682,6 +686,12 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     };
     let method: &'static str =
         if is_cable { inp.method.map(|m| m.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::METHOD)) } else { "B1" };
+    if let RatedSubject::Cable(k) = s
+        && let Some(rated) = crate::cables::rated_voltage(doc, k)
+        && let Some(over) = super::supply::above(doc, k, rated, inp.voltage)
+    {
+        issues.push(Issue::VoltageLow { rated, over });
+    }
     let cores = super::supply::of_nets(doc, super::supply::nets_of(doc, s));
     if is_cable && !cores.mixed.is_empty() {
         // The potentials left out of the checks are not told apart from the rest.
@@ -731,7 +741,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         }
     };
     let iz = match basis {
-        Basis::Manual => match inp.manual.map(|a| a.0) {
+        Basis::Manual => match by_hand {
             Some(x) => Some(x),
             None => {
                 issues.push(Issue::NoData);
@@ -949,7 +959,7 @@ fn currents(s: RatedSubject, load: Option<Load>, device: Option<&Device>, issues
 /// issue of its own; the rest are counted ([`super::kept::Kept`]'s tally).
 #[allow(clippy::too_many_arguments)]
 fn volt_drop_of(
-    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CircuitInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
+    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
     sh: &Sheet, size: Option<f64>, (load, device): (Option<Load>, Option<&Device>), issues: &mut Vec<Issue>,
 ) -> Result<VoltDrop, Vec<NoDrop>> {
     let power = &ctx.loads.power.0;
@@ -958,15 +968,17 @@ fn volt_drop_of(
     }
     let currents = currents(s, load, device, issues);
     // Each current with its way out and back. A cable on several lines goes by its worst one, but for a voltage and system
-    // typed on it, which say how it is fed.
+    // typed on it, which say how it is fed; a panel wire that runs with the other lines by its own.
     let nets = super::supply::nets_of(doc, s);
     let lines = match &supply {
-        Ok((_, system, SupplyFrom::Potentials(_))) if matches!(s, RatedSubject::Cable(_)) => super::supply::one_supply_of(doc, &nets)
-            .filter(|on| {
-                use ecad_model::connectivity::supply::Supply;
-                matches!((on, *system), (Supply::Ac3 { .. }, "ac3") | (Supply::Ac1 { .. }, "ac1"))
-            })
-            .and_then(|on| super::worst_line::Lines::of(doc, s, power, on)),
+        Ok((_, system, SupplyFrom::Potentials(_))) if matches!(s, RatedSubject::Cable(_)) || power.together(s).is_some() => {
+            super::supply::one_supply_of(doc, &nets)
+                .filter(|on| {
+                    use ecad_model::connectivity::supply::Supply;
+                    matches!((on, *system), (Supply::Ac3 { .. }, "ac3") | (Supply::Ac1 { .. }, "ac1"))
+                })
+                .and_then(|on| super::worst_line::Lines::of(doc, s, power, on))
+        }
         _ => None,
     };
     let ways = supply.and_then(|(volts, system, from)| {

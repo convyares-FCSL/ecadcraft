@@ -135,7 +135,7 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     let mut f = fixture();
     let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "source": "made up for tests", "csv": SYNTHETIC})).unwrap();
     f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
-    setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("12 m"));
     f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "system": "ac3", "voltage": 400}))
         .unwrap();
@@ -249,7 +249,7 @@ fn protected_by() {
 #[test]
 fn no_data_no_nagging() {
     let mut f = fixture();
-    setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     assert!(rating_rows(&mut f.h).is_empty(), "{:?}", texts(&rating_rows(&mut f.h)));
     rate_category(&mut f.h);
     assert!(!rating_rows(&mut f.h).is_empty());
@@ -258,7 +258,7 @@ fn no_data_no_nagging() {
 #[test]
 fn no_table() {
     let mut f = fixture();
-    setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table"})).unwrap();
     let rows = texts(&checks_of(&mut f.h, "rating-no-table"));
     assert!(rows.iter().any(|t| t.contains("No rating table chosen")), "{rows:?}");
@@ -781,7 +781,7 @@ fn cable(h: &mut H, x: f64, tag: &str, dev_rating: &str, type_text: &str, len: &
     h.run("wire", json!({"points": pts(&[(x, 115.0), (x, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [x - 5.0, 70.0], "to": [x + 5.0, 70.0], "tag": tag})).unwrap();
     let c = s(&v["cable"]);
-    h.run("setprop", json!({"cable": c, "key": "type", "value": type_text})).unwrap();
+    h.run("setprop", json!({"cable": c, "key": "cores", "value": type_text})).unwrap();
     h.run("setprop", json!({"cable": c, "key": "length", "value": len})).unwrap();
     dev
 }
@@ -980,11 +980,11 @@ fn missing_table_data_says_what_is_missing() {
     assert!(fixes(&mut h, "rating-no-table").iter().any(|f| f.contains("ChooseRatingTable")), "Choose a table");
     table(&mut h, "");
     let w01 = s(&cable_r(&mut h, "-W01")["subject"]["id"]);
-    h.run("setprop", json!({"cable": w01.clone(), "key": "type", "value": "H07RN-F 3G2.5"})).unwrap();
+    h.run("setprop", json!({"cable": w01.clone(), "key": "cores", "value": "H07RN-F 3G2.5"})).unwrap();
     h.run("rating", json!({"cable": "-W01", "system": "ac1", "voltage": 230})).unwrap();
     let rows = rows_text(&mut h, "rating-no-table");
     assert!(rows.iter().any(|r| r.contains("no capacity for 2.5 mm², E, pvc, 2 loaded")), "{rows:?}");
-    h.run("setprop", json!({"cable": w01, "key": "type", "value": "H07RN-F 4G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": w01, "key": "cores", "value": "H07RN-F 4G1.5"})).unwrap();
     h.run("rating", json!({"cable": "-W01", "system": "ac3", "voltage": 400, "grouped": 5})).unwrap();
     let rows = rows_text(&mut h, "rating-no-table");
     assert!(rows.iter().any(|r| r.contains("no grouping factor for 5 circuits, E")), "{rows:?}");
@@ -1144,7 +1144,7 @@ fn no_current_no_volt_drop() {
     h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W20"})).unwrap();
     let c = s(&v["cable"]);
-    h.run("setprop", json!({"cable": c, "key": "type", "value": "4G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": c, "key": "cores", "value": "4G1.5"})).unwrap();
     h.run("setprop", json!({"cable": c, "key": "length", "value": "10 m"})).unwrap();
     assert_eq!(checks_of(&mut h, "rating-no-current").len(), 1);
     assert_eq!(vd_percent(&cable_r(&mut h, "-W20")), None);
@@ -1228,6 +1228,37 @@ fn protected_by_a_fuse_of_a_bank_and_by_hand() {
     let e = refused(&mut h, "setprop", json!({"wire": wire.hex(), "key": "protected_by", "value": k}));
     assert!(e.contains("no rated current"), "{e}");
     assert_eq!(device_in(&wire_r(&mut h, wire)), Some(2.0), "the fuse found by hand stays");
+}
+
+/// A fuse terminal of a strip whose label is no number (`-X01:F2`): named by hand, it gives its own rating, and it is
+/// the same terminal once it is labelled again. Taken away, nothing names it.
+#[test]
+fn protected_by_a_fuse_terminal_follows_its_terminal() {
+    let R { mut h, wire, .. } = fixture_json(5718);
+    for x in [410.0, 420.0] {
+        h.wire_pp(&[(x, 300.0), (x, 340.0)]).unwrap();
+    }
+    let made = h.run("terminalblocks", json!({"type": "FUSE", "level": "1", "from": [400, 320], "to": [430, 320]})).unwrap();
+    let strip: DeviceId = serde_json::from_value(made["strip"].clone()).unwrap();
+    let point = made["connection_points"][1]["connection_point"].clone();
+    h.run("terminalblocklabel", json!({"connection_point": point, "position": "F2"})).unwrap();
+    h.run("setprop", json!({"device": strip.hex(), "key": "rating.F2", "value": "4 A"})).unwrap();
+    let tag = crate::plc::contracts::tag(&mut h, strip);
+    h.run("rating", json!({"wire": wire.hex(), "protected_by": format!("{tag}:F2")})).unwrap();
+    assert_eq!(device_in(&wire_r(&mut h, wire)), Some(4.0));
+
+    h.run("terminalblocklabel", json!({"connection_point": point, "position": "F7"})).unwrap();
+    let r = wire_r(&mut h, wire);
+    assert!(device_in(&r) == Some(4.0) && r.to_string().contains(&format!("{tag}:F7")), "{r}");
+
+    let e = refused(&mut h, "rating", json!({"wire": wire.hex(), "protected_by": format!("{tag}:F2")}));
+    assert!(e.contains(":F2"), "{e}");
+    let block: ecad_model::ConnectionPointId = serde_json::from_value(point.clone()).unwrap();
+    let doc = h.doc();
+    let drawn = doc.representations_showing(block).next().unwrap().1;
+    let item = h.cfg(|p| p.pages[&drawn.page].map.item(drawn.items[0]).unwrap().hex());
+    h.run("erase", json!({"handles": [item]})).unwrap();
+    assert_eq!(h.doc().wires()[&wire].protected_by, None);
 }
 
 // ---------------------------------------------------------------- trace
@@ -1557,7 +1588,7 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
 
 // ---------------------------------------------------------------- no rating data
 
-/// The golden project (written with no rating data) opens with no new transaction, no rating rows, no
+/// The golden project, saved with its rating data taken out, opens with no new transaction, no rating rows, no
 /// rated subjects, `rating.table` none, and saves back to a file that reopens equal.
 #[test]
 fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
@@ -1566,8 +1597,20 @@ fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("golden project.ecad");
     std::fs::copy(&src, &path).unwrap();
-    let before = std::fs::read(&path).unwrap();
     let mut h = reopen(&path.display().to_string(), 5727);
+    let doc = h.doc();
+    let mut out = Vec::new();
+    for (id, w) in doc.wires().iter().filter(|(_, w)| w.protected_by.is_some() || !w.rating.is_empty()) {
+        let after = ecad_model::Wire { rating: Default::default(), protected_by: None, ..w.clone() };
+        out.push(ecad_model::Op::ModifyWire { id: *id, before: w.clone(), after });
+    }
+    for (id, c) in doc.cables() {
+        out.extend(ecad_model::Op::modify_cable(*id, c, ecad_model::Cable { rating: Default::default(), protected_by: None, ..c.clone() }));
+    }
+    h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "no rating data", out).map(|_| ()).unwrap());
+    let path = dir.join("no rating data.ecad");
+    h.run("saveas", json!({"path": path})).unwrap();
+    let mut h = reopen(&path.display().to_string(), 5728);
     let head = h.head();
     let doc = h.doc();
     assert_eq!(all_rating_rows(&mut h), 0, "no rating rows");
@@ -1577,7 +1620,6 @@ fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
     assert!(d.contains("rating.table"), "the key exists");
     assert_eq!(h.head(), head, "opening and reading record nothing");
     assert!(h.doc() == doc);
-    let _ = before;
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1657,7 +1699,7 @@ fn cored(h: &mut H, x0: f64, tag: &str, type_text: &str) -> ecad_model::CableId 
     }
     let v = h.run("cableslash", json!({"from": [x0 - 5.0, 120.0], "to": [x0 + 45.0, 120.0], "tag": tag})).unwrap();
     let k = ecad_model::CableId::parse(&s(&v["cable"])).unwrap();
-    h.run("setprop", json!({"cable": k.hex(), "key": "type", "value": type_text})).unwrap();
+    h.run("setprop", json!({"cable": k.hex(), "key": "cores", "value": type_text})).unwrap();
     k
 }
 

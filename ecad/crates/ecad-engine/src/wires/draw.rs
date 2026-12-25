@@ -202,6 +202,39 @@ fn text_entity(
     e
 }
 
+/// The potentials' names at `page`'s open ends as entities, at the wire labels' height and in their
+/// style, on [`LABEL_LAYER`]. `quiet`: the ends that are no open ends.
+pub(crate) fn end_names(
+    doc: &Document, page: PageId, quiet: &[Pt], draw: &crate::styles::draw::DrawStyles,
+) -> Vec<(ecad_electrical::wires::end_names::EndName, Entity)> {
+    use ecad_model::look::{Look as _, TextKind};
+    let height = LOOK.text_style(doc, TextKind::WireLabel).height;
+    let entity = |n: &ecad_electrical::wires::end_names::EndName| {
+        let p = Vec3::new(n.at.x, n.at.y, 0.0);
+        let mut e = Entity {
+            handle: Handle(0),
+            common: Common { layer: LABEL_LAYER.into(), ..Common::default() },
+            kind: EntityKind::Text(Text {
+                insert: p,
+                align_pt: Some(p),
+                height,
+                value: n.text.clone(),
+                rotation: n.rotation,
+                width_factor: 1.0,
+                oblique: 0.0,
+                style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
+                halign: if n.ends_here { HAlign::Right } else { HAlign::Left },
+                valign: VAlign::Middle,
+                backwards: false,
+                upside_down: false,
+            }),
+        };
+        draw.apply(&mut e, TextKind::WireLabel);
+        e
+    };
+    ecad_electrical::wires::end_names::on_page(doc, page, quiet, height).into_iter().map(|n| (n.clone(), entity(&n))).collect()
+}
+
 /// The quiet wire ends on `page` (cable reference ends): the ends a new wire
 /// never joins and that show no loose-end square. Derived from the document and the cables shown
 /// as fans (`fan`), never from what is on screen. Only a page with a

@@ -88,3 +88,23 @@ fn registry_and_key_list_are_disjoint() {
     let words: Vec<&str> = keys::Area::REGISTRY.iter().map(|a| ecad_model::Word::word(*a)).collect();
     assert_eq!(words, ecad_model::registry::AREAS, "Area::REGISTRY has the registry's words in its order");
 }
+
+/// A key nothing reads is not carried along unseen: it is named, on a device and on a cable. How a text is shown and a
+/// device's own value of the defaults are known.
+#[test]
+fn a_device_or_cable_key_nothing_reads_is_named() {
+    let mut d = doc();
+    let mut device = ecad_model::Device::default();
+    let mut cable = ecad_model::Cable::default();
+    for props in [&mut device.properties, &mut cable.properties] {
+        props.insert("remark".into(), "x".into());
+        props.insert("text.tag.show".into(), "no".into());
+    }
+    d.edit_parts(|parts| {
+        parts.devices.insert(ecad_model::DeviceId(5), device);
+        parts.cables.insert(ecad_model::CableId(5), cable);
+    });
+    let found = check(&d);
+    let unknown = |place| UnknownWord::UnknownKey { place, key: "remark".into() };
+    assert_eq!(found, [unknown(WordPlace::Device(ecad_model::DeviceId(5))), unknown(WordPlace::Cable(ecad_model::CableId(5)))]);
+}

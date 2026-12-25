@@ -225,7 +225,6 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  1 cable has no End location",
             "RequiredBlank  1 cable type has no Manufacturer",
             "RequiredBlank  1 cable type has no Manufacturer Part No",
-            "RequiredBlank  1 cable type has no Cores offered",
             "RequiredBlank  2 terminal strips' terminals have no Manufacturer",
             "RequiredBlank  2 terminal strips' terminals have no Manufacturer Part No",
             "RequiredBlank  4 locations and functions have no Description",

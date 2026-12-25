@@ -116,7 +116,8 @@ When main and the branch changed the same value, the dialog lists each conflict 
 **Keep branch** or **Edit** (type another value). Some conflicts offer other choices, such as
 **Bring it back**, **Leave unconnected**, or renumbering one side's device. Nothing is preselected:
 **Merge** stays disabled until every conflict has a choice. **Keep main for all** and **Keep branch
-for all** answer every open conflict at once.
+for all** answer every open conflict at once. A wire's length shows with its unit and its protection as
+the device's tag, so two people who each changed one see both values.
 
 ### One code on both branches
 

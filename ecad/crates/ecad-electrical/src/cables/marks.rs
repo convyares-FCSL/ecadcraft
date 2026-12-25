@@ -68,8 +68,8 @@ pub(crate) fn at_slashes(doc: &Document, idx: &PageIndex<'_>, slashes: &[ShownSl
     let mut out = Marks::default();
     let Some(c) = doc.cables().get(&cable) else { return out };
     let shield = crate::cables::shield(doc, cable).map_or(Shield::None, |(s, _)| s);
-    let overall = matches!(shield, Shield::Overall | Shield::OverallAndPairs);
-    let pairs = matches!(shield, Shield::Pairs | Shield::OverallAndPairs);
+    let overall = crate::cables::shields::overall(shield);
+    let pairs = crate::cables::shields::pairs(shield);
     let group_of: BTreeMap<CorePosition, u16> = c.cores.iter().filter_map(|m| Some((key(m.position), m.group?))).collect();
     if !overall && !pairs && group_of.is_empty() {
         return out;
@@ -166,6 +166,13 @@ fn oval(a: Pt, u: Pt, v: Pt, lo: f64, hi: f64, half: f64, k: f64) -> Vec<Part> {
         ring.push(first);
     }
     dashes(&ring, DASH * k, GAP * k).into_iter().map(|d| Part::new(Role::Shield, Shape::Path { points: d, closed: false }, Weight::Wire)).collect()
+}
+
+/// The dashes of an oval round the origin, `half` wide and `high` high each side, in millimetres.
+pub(crate) fn oval_dashes(half: f64, high: f64) -> Vec<Vec<Pt>> {
+    let (u, v) = (Pt::new(1.0, 0.0), Pt::new(0.0, 1.0));
+    let parts = oval(Pt::new(0.0, 0.0), u, v, -half, half, high, 1.0);
+    parts.into_iter().filter_map(|p| if let Shape::Path { points, .. } = p.shape { Some(points) } else { None }).collect()
 }
 
 /// `path` cut into dashes `dash` long with `gap` between them.

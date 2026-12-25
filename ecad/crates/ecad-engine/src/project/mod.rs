@@ -581,6 +581,9 @@ pub(crate) fn project_page_kept(
             let h = prev.fan(*k, index).unwrap_or_else(|| d.new_handle());
             ents.push(part_entity(&draw, part, h));
             map.insert_part(*k, index, h, f.is_fan(), part.core, part.reference);
+            if part.role == ecad_electrical::cables::layout::Role::LengthBeside {
+                map.insert_length(*k, h);
+            }
         }
     }
     // Device tags and terminal labels: derived on every draw, never stored, in the
@@ -748,6 +751,12 @@ pub(crate) fn project_page_kept(
         {
             above_route.push((*item, parts));
         }
+    }
+    // Potentials' names at open ends: derived on every draw, never stored.
+    for (n, mut e) in crate::wires::draw::end_names(doc, page, map.quiet_ends(), &draw) {
+        e.handle = prev.end_name(n.route, n.end).unwrap_or_else(|| d.new_handle());
+        map.insert_end_name(n.route, n.end, e.handle);
+        ents.push(e);
     }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();

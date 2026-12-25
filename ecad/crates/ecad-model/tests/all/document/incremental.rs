@@ -204,6 +204,7 @@ pub(crate) fn base() -> Base {
             at: Pt::new(0.0, 2.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         ..Definition::new("d".parse().unwrap())
     };
@@ -1155,8 +1156,14 @@ impl Gen {
     }
 
     fn definition(&mut self) -> Definition {
-        let mut connection_points =
-            vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default(), polarity: None }];
+        let mut connection_points = vec![ConnectionPointDef {
+            key: "1".parse().unwrap(),
+            label: None,
+            at: Pt::new(0.0, 1.0),
+            accepts: Default::default(),
+            polarity: None,
+            role: None,
+        }];
         if self.rng.chance(20) {
             let key = if self.rng.chance(50) { "1" } else { "2" };
             connection_points.push(ConnectionPointDef {
@@ -1165,6 +1172,7 @@ impl Gen {
                 at: Pt::new(0.0, -1.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             });
         }
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };

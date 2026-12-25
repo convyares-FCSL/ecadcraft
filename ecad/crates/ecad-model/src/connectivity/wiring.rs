@@ -21,6 +21,8 @@
 //! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
 //! | Settings changed | nothing until Renumber Wires, except `wiring.number_by` (below) |
 //!
+//! A project may write numbers its own way instead of by a scheme: [`NumberPattern`], `wiring.number_pattern`.
+//!
 //! **Automatic numbering** is the project property `wiring.number_auto` (absent: off; [`Numbering`]). Off, the pass
 //! never hands out a number: where a rule above says "the next free", the group is left unnumbered instead (its
 //! automatic number cleared), and a new net stays unnumbered until a numbering run ([`renumber`]). A wire joining a
@@ -37,6 +39,7 @@
 //!
 //! This module reads the document and returns ops; it changes nothing itself.
 
+use crate::connectivity::number_pattern::NumberPattern;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,6 +134,10 @@ pub struct PotentialDef {
     /// `false`: left out of the checks on supplies and joins; left out of the file when it is checked.
     #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
     pub checked: bool,
+    /// Its name is drawn past each open end of its lines; left out of the file when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[merge(label = "name at open ends")]
+    pub name_at_ends: bool,
     /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
     /// no kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -332,6 +339,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         supply: None,
         follows_incoming: false,
         checked: true,
+        name_at_ends: false,
         kind: Some(kind),
         fed_by: None,
         description: None,
@@ -761,16 +769,21 @@ pub fn format_in(doc: &Document, scope: &str, n: u64) -> String {
 }
 
 /// A number `n` in sequence scope `scope`, padded to `digits` (default: the project's wire
-/// digits; the page-column scheme is never padded).
+/// digits; the page-column scheme is never padded, a pattern always is).
 pub(crate) fn format_digits(doc: &Document, scope: &str, n: u64, digits: Option<usize>) -> String {
     match doc.settings.wiring.scheme {
-        Scheme::PageColumn => format!("{scope}{n}"),
+        Scheme::PageColumn if NumberPattern::of(doc).is_none() => format!("{scope}{n}"),
         _ => format!("{scope}{n:0width$}", width = digits.unwrap_or_else(|| doc.settings.wiring.digits())),
     }
 }
 
-/// The sequence scope a new number of `net` (with potential `pot`) belongs to.
+/// The sequence scope a new number of `net` (with potential `pot`) belongs to: by the project's own pattern
+/// ([`NumberPattern`]) when it has one, else by its scheme.
 pub(crate) fn scope_of(doc: &Document, net: &NetData, pot: &NetPotential) -> String {
+    if let Some(p) = NumberPattern::of(doc) {
+        let (page, col) = if p.says_place() { net_place(doc, net) } else { (String::new(), String::new()) };
+        return p.scope(pot.name.as_deref(), &page, &col);
+    }
     let (page, col) = match doc.settings.wiring.scheme {
         Scheme::Potential => (String::new(), String::new()),
         _ => net_place(doc, net),
@@ -793,11 +806,7 @@ pub struct Allocator {
 impl Allocator {
     /// The next free number for `net` (with potential `pot`): highest used in its scope plus one.
     pub fn next(&mut self, doc: &Document, net: &NetData, pot: &NetPotential) -> String {
-        let (page, col) = match doc.settings.wiring.scheme {
-            Scheme::Potential => (String::new(), String::new()),
-            _ => net_place(doc, net),
-        };
-        let sc = scope(doc, &pot.prefix, &page, &col);
+        let sc = scope_of(doc, net, pot);
         let used = doc.connectivity().next_in(&sc);
         let n = self.taken.get(&sc).map_or(used, |t| used.max(t.saturating_add(1)));
         self.taken.insert(sc.clone(), n);
@@ -1240,12 +1249,12 @@ pub struct Label {
 /// category (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
-    label_with(doc, c, w.size.map(|s| s.to_string()), w.colours.as_ref().map(ToString::to_string))
+    label_with(doc, c, w.size.map(|s| s.to_string()), w.colours.as_ref().map(ToString::to_string), true)
 }
 
 /// [`label`] with the cross-section and colour (a colour code, written in the project's colour
-/// style) given by the caller, which resolves them (the wire category's).
-pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>) -> Option<Label> {
+/// style) given by the caller, which resolves them (the wire category's); `potential`: whether it shows the potential.
+pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>, potential: bool) -> Option<Label> {
     let cond = doc.wires.get(&c)?;
     // A busbar run shows its busbar, not a wire label.
     if cond.busbar.is_some() {
@@ -1274,7 +1283,8 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
     if shows_number {
         words.push(number.clone().unwrap_or(unnumbered));
         let said = cond.number.as_ref().map(|n| &n.kind);
-        if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
+        if potential
+            && let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
             && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
             && !number.as_deref().is_some_and(|n| n.len() >= p.len() && n.is_char_boundary(p.len()) && n[..p.len()].eq_ignore_ascii_case(&p))
         {

@@ -163,7 +163,7 @@ back.
 
 **A tag another device has** is never a dead end. Under the field ECAD says who holds it and
 offers **Swap** (both tags change in one step), **Make it the same device** (merge; refused with
-the reason when the result would have two heads) and **Use -K0n** (the next free one). Typed:
+the reason when the result would have two heads, and not offered between a terminal strip and another device) and **Use -K0n** (the next free one). Typed:
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
@@ -173,8 +173,9 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 - A part both have, main part or accessory, is listed once, with the larger quantity.
 - Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
 - Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
-- A device that joins a terminal strip keeps its part as an accessory of the strip; the strip's terminals keep the part they had.
-  The other way round, a strip into a coil or a breaker, is refused: merge the device into the strip instead.
+A terminal strip and a coil, a breaker or any other device do not become one: a coil's A1 and A2 are no terminals, and the BOM
+would buy a terminal block for each. Give each its own tag, and use [Linked devices](properties.md#device-links) to show that they belong together. A fuse
+terminal that is a device of its own becomes a terminal of a strip with **Make strip position**.
 
 Two terminal strips become one the same way: see [One strip out of two](terminal-strips.md#one-strip-out-of-two).
 
@@ -182,7 +183,7 @@ The answer on the command line says which of these happened, and names what was 
 a pack size).
 
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
-any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01 Slot03`, as
+any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01S03`, as
 `plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
 (`-X10.P`) names that half where a half has a value of its own (its location, its part, a part line, the pins you add), and the whole connector everywhere else. A connection point
 goes the same way: `-K01:A1`, a terminal `-X01:3`, a connector pin `-X10.P:3` or `-B07 X01.P:3`. A terminal's sides

@@ -50,6 +50,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
@@ -57,6 +58,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -214,6 +216,7 @@ pub(crate) fn fixture() -> Fixture {
     let (c2, t2) = f.place(d1, Pt::new(150.0, 0.0), 0.0);
     let mut newer_def = coil(4.0);
     newer_def.defaults.family = Some(ecad_model::SymbolFamily::Contacts);
+    newer_def.connection_points[1].role = Some(PointRole::Output);
     let newer = from_library(newer_def, DefinitionId(0x77), 9);
     f.commit("Embed newer", vec![Op::EmbedDefinition { id: d2, definition: newer }]);
     let (c3, t3) = f.place(d2, Pt::new(200.0, 0.0), std::f64::consts::PI);
@@ -228,10 +231,14 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "WIRE",
         vec![
-            // Its wire label placed 20 mm along it.
+            // Its wire label placed 20 mm along it, its cable's length 30 mm along it.
             Op::AddRoute {
                 id: route,
-                route: Route { label_at: vec![20.0], ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+                route: Route {
+                    label_at: vec![20.0],
+                    length_at: Some(30.0),
+                    ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])])
+                },
             },
             Op::AddItem {
                 id: item,
@@ -290,9 +297,7 @@ pub(crate) fn fixture() -> Fixture {
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
-                    // Its type as written, and the cores its notation names (read once by the command).
-                    type_text: ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").ok(),
-                    type_cores: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
+                    offer: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
                         n: 7,
                         earth: ecad_model::objects::styles::cable::Earth::With,
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),
@@ -301,6 +306,7 @@ pub(crate) fn fixture() -> Fixture {
                         from: ecad_model::document::doc::cable::EndPlan {
                             gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
                             shield_inside: true,
+                            shield_earthed: Some(ecad_model::objects::styles::cable::Shield::Overall),
                             ..Default::default()
                         },
                         to: ecad_model::document::doc::cable::EndPlan {
@@ -481,6 +487,9 @@ pub(crate) fn fixture() -> Fixture {
                             ..Default::default()
                         }),
                         armoured: Some(true),
+                        rated_voltage: ecad_model::objects::styles::cable::CableVoltage::parse("0.6/1 kV"),
+                        sheath: Some("PVC".parse().unwrap()),
+                        approval: Some("VDE".parse().unwrap()),
                         supplied: Some(ecad_model::objects::styles::cable::Supplied::Reel),
                         ..Default::default()
                     }),
@@ -834,6 +843,8 @@ pub(crate) fn fixture() -> Fixture {
     // The language its pages print in, not the default.
     let german = Op::SetProperty { object: ObjectRef::Project, key: "print.language".into(), before: None, after: Some("german".into()) };
     f.commit("Drawing language", vec![german]);
+    let ops = ratings(f.ledger.document());
+    f.commit("Rating", ops);
     let at = f.ledger.head();
     f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;
@@ -877,14 +888,15 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     };
     let fuse =
         || Fuse { rated_current: Some(Amps(10.0)), class: Some(FuseClass::Gg), size: None, breaking: Some(KiloAmps(50.0)), rated_voltage: None };
-    let rack: DeviceId = f.ids.fresh();
+    let (rack, cpu): (DeviceId, DeviceId) = (f.ids.fresh(), f.ids.fresh());
     let types = vec![
+        (cpu, DeviceType::PlcRack(PlcRack::default())),
         (
             rack,
             DeviceType::PlcRack(PlcRack {
                 network: Some(Text::new("plant").unwrap()),
                 address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: RackHead::Coupler { protocol: Protocol::Profinet },
+                head: RackHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
                 address_style: Some(AddressStyle::ByteBit),
                 supply: None,
                 backplane_budget: None,
@@ -902,7 +914,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 plc_type: PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
                 groups: Vec::new(),
                 attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
-                address: AddressPin { start: Some(4), size: Some(8) },
+                address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
@@ -1181,6 +1193,7 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
     use ecad_model::geometry::units::{Hertz, Volts};
     let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
     for p in &mut w.potentials {
+        p.name_at_ends = p.name.as_str() == "24V";
         p.supply = match p.name.as_str() {
             "L1" => Some(Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: Some(Hertz(50.0)) }),
             "24V" => Some(Supply::Dc { nominal: Volts(24.0) }),
@@ -1557,6 +1570,41 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             },
         },
     ]);
+    ops
+}
+
+/// A wire with every rating input of its own, protected by a strip's fuse terminal, and a cable with its own, protected by
+/// a fuse of a bank.
+fn ratings(doc: &Document) -> Vec<Op> {
+    use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};
+    use ecad_model::objects::devices::ProtectionKind;
+    use ecad_model::objects::wire::{Basis, Bundling, CableInputs, FuseOf, InstallMethod, ProtectedBy, SupplySystem, WireInputs};
+    let the = |is: &dyn Fn(&DeviceType) -> bool| *doc.devices().iter().find(|(_, d)| is(&d.device_type)).unwrap().0;
+    let strip = the(&|t| t.as_strip().is_some_and(|s| s.block("3").is_some()));
+    let bank = the(&|t| matches!(t, DeviceType::Protection(p) if p.kind() == ProtectionKind::FuseBank));
+    let (wire, before) = doc.wires().first_key_value().unwrap();
+    let after = Wire {
+        rating: WireInputs { basis: Some(Basis::Manual), manual: Some(Amps(16.0)), bundling: Some(Bundling::Circuits(3)) },
+        protected_by: Some(ProtectedBy { device: strip, fuse: Some(FuseOf::Terminal(ecad_model::StripItemId(3))) }),
+        ..before.clone()
+    };
+    let mut ops = vec![Op::ModifyWire { id: *wire, before: before.clone(), after }];
+    let (cable, before) = doc.cables().first_key_value().unwrap();
+    let after = Cable {
+        rating: CableInputs {
+            basis: Some(Basis::Table),
+            manual: Some(Amps(20.0)),
+            method: Some(InstallMethod::E),
+            ambient: Some(Celsius(35.0)),
+            grouped: Some(3),
+            voltage: Some(Volts(400.0)),
+            system: Some(SupplySystem::Ac3),
+            vd_limit: Some(Percent(4.0)),
+        },
+        protected_by: Some(ProtectedBy { device: bank, fuse: Some(FuseOf::Output(3.try_into().unwrap())) }),
+        ..before.clone()
+    };
+    ops.extend(Op::modify_cable(*cable, before, after));
     ops
 }
 

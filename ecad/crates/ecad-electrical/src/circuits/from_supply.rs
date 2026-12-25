@@ -17,13 +17,13 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
-use ecad_model::{CableId, ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node as On, WireId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node as On, WireId};
 
 use super::RatedSubject;
 use super::circuit::{NoDrop, Rating, RestsOn, fmt_percent};
 use super::graph::Graph;
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, To, Walk};
-use super::trace::{Step, pair, step};
+use super::trace::pair;
 use super::wire_loads::{Directions, Node};
 
 /// The most cables named as missing.
@@ -40,7 +40,9 @@ const MOST_ABOVE: usize = 64;
 pub struct Missing {
     /// Cables with no volt drop of their own (the first few).
     pub cables: BTreeSet<CableId>,
-    /// A wire with none.
+    /// The panel wires on the way that lack nothing but their length; of several ways, the most on one.
+    pub no_length: usize,
+    /// A wire that has none for another reason.
     pub wires: bool,
     /// Loads whose current is not known.
     pub loads: bool,
@@ -50,10 +52,19 @@ pub struct Missing {
 
 impl Missing {
     fn any(&self) -> bool {
-        self.wires || self.loads || self.way || !self.cables.is_empty()
+        self.no_length > 0 || self.wires || self.loads || self.way || !self.cables.is_empty()
     }
 
+    /// With what `o`, another way there, leaves out.
+    fn or(&mut self, o: &Missing) {
+        let most = self.no_length.max(o.no_length);
+        self.add(o);
+        self.no_length = most;
+    }
+
+    /// With what `o`, the way before it, leaves out.
     fn add(&mut self, o: &Missing) {
+        self.no_length += o.no_length;
         self.wires |= o.wires;
         self.loads |= o.loads;
         self.way |= o.way;
@@ -71,6 +82,8 @@ impl Missing {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Dropped {
     pub percent: f64,
+    /// How many cables are counted in it.
+    pub cables: usize,
     /// Nothing: the figure is all of it.
     pub missing: Missing,
 }
@@ -90,6 +103,11 @@ impl Dropped {
     pub fn why(&self, doc: &Document) -> Vec<String> {
         let m = &self.missing;
         let mut out: Vec<String> = m.cables.iter().map(|k| format!("{} has no volt drop", RatedSubject::Cable(*k).words(doc))).collect();
+        out.extend(match m.no_length {
+            0 => None,
+            1 => Some("1 panel wire has no length".to_string()),
+            n => Some(format!("{n} panel wires have no length")),
+        });
         out.extend(m.wires.then(|| "a wire on the way has no volt drop".to_string()));
         out.extend(m.loads.then(|| "only the known loads are counted".to_string()));
         out.extend(m.way.then(|| "part of the way is not known".to_string()));
@@ -108,6 +126,8 @@ pub enum Own {
     },
     /// A return or an earth.
     Back,
+    /// None, for want of a length alone.
+    NoLength,
     None,
 }
 
@@ -117,6 +137,7 @@ impl Own {
         match r.map(|r| &r.voltdrop) {
             Some(Ok(v)) => Own::Drop { percent: v.percent, known_only: v.rests_on == RestsOn::KnownLoads, there_and_back: v.there_and_back },
             Some(Err(why)) if why.iter().any(|w| matches!(w, NoDrop::Return | NoDrop::Earth)) => Own::Back,
+            Some(Err(why)) if why.as_slice() == [NoDrop::Length] => Own::NoLength,
             _ => Own::None,
         }
     }
@@ -128,15 +149,15 @@ struct Way {
     /// How many of its wires and cables have no figure.
     gaps: u32,
     sum: Dropped,
-    /// The cables it passed.
-    cables: BTreeSet<CableId>,
+    /// The cables it passed, and whether each has a figure.
+    cables: BTreeMap<CableId, bool>,
 }
 
 impl Way {
     /// Of two ways that may each be the one: the larger figure, with all that either leaves out.
     fn worst(&mut self, o: &Way) {
         let mut missing = self.sum.missing.clone();
-        missing.add(&o.sum.missing);
+        missing.or(&o.sum.missing);
         if o.sum.percent > self.sum.percent {
             *self = o.clone();
         }
@@ -147,7 +168,7 @@ impl Way {
         self.gaps += by.gaps;
         self.sum.percent += by.sum.percent;
         self.sum.missing.add(&by.sum.missing);
-        self.cables.extend(by.cables.iter().copied());
+        self.cables.extend(&by.cables);
         self
     }
 
@@ -243,6 +264,7 @@ impl FromSupply {
         let mut found = points.into_iter().filter_map(|t| self.at.get(&t));
         let mut worst = found.next()?.clone();
         found.for_each(|w| worst.worst(w));
+        worst.sum.cables = worst.cables.values().filter(|has| **has).count();
         Some(worst.sum)
     }
 }
@@ -280,17 +302,19 @@ impl Known<'_> {
     fn over(&mut self, doc: &Document, way: &Way, w: WireId) -> Way {
         let mut way = way.clone();
         let (cable, own) = self.of(doc, w);
-        let again = cable.is_some_and(|k| !way.cables.insert(k));
+        let has = matches!(own, Own::Drop { .. } | Own::Back);
+        let again = cable.is_some_and(|k| way.cables.insert(k, has).is_some());
         match own {
             Own::Drop { percent, known_only, there_and_back } => {
                 way.sum.percent += if again && there_and_back { percent / 2.0 } else { percent };
                 way.sum.missing.loads |= known_only;
             }
             Own::Back => {}
-            Own::None => {
+            Own::NoLength | Own::None => {
                 way.gaps += 1;
                 match cable {
                     Some(k) => way.sum.missing.name(k),
+                    None if own == Own::NoLength => way.sum.missing.no_length += 1,
                     None => way.sum.missing.wires = true,
                 }
             }
@@ -545,18 +569,17 @@ impl Summing<'_, '_> {
                 joins.entry(a).or_default().extend(to);
             }
             for x in conn.net(n).into_iter().flat_map(|net| net.connection_points.iter().copied()).filter(|x| *x != t) {
-                let cross = match step(self.doc, x) {
-                    Step::Cross(to) => to,
-                    Step::Found(..) | Step::Stop => Vec::new(),
+                let cross = super::incoming::crossed_from(self.doc, x);
+                let on = |x: ConnectionPointId| {
+                    let wires = joins.get(&Node::Point(x)).into_iter().flatten().filter(|(_, w)| w.is_some());
+                    if x == t { 0 } else { wires.count() }
                 };
-                let on = |x: &ConnectionPointId| joins.get(&Node::Point(*x)).into_iter().flatten().filter(|(_, w)| w.is_some()).count();
-                // One wire comes to it, at any of the clamps joined there.
-                let mut end = on(&x) + cross.iter().filter(|y| **y != t).map(on).sum::<usize>() == 1;
+                if super::incoming::is_end(self.doc, n, x, &cross, &on) {
+                    ends.push(x);
+                }
                 for y in cross {
-                    // The other clamp of a terminal, with nothing on it, leads nowhere.
                     let wired = |m: &NetKey| conn.net(*m).is_some_and(|net| !net.wires.is_empty());
                     let Some(m) = conn.net_of(&On::ConnectionPoint(y)).filter(wired) else { continue };
-                    end &= m == n;
                     if !nets.contains(&m) {
                         if nets.len() >= MOST_ABOVE {
                             whole = false;
@@ -566,9 +589,6 @@ impl Summing<'_, '_> {
                         left.push(m);
                     }
                     joins.entry(Node::Point(x)).or_default().push((Node::Point(y), None));
-                }
-                if end && self.supply_can_come_in(x) {
-                    ends.push(x);
                 }
             }
         }
@@ -586,19 +606,12 @@ impl Summing<'_, '_> {
             // Where the supply comes in is not drawn: by an arrow, somewhere along these wires.
             None => {
                 let mut w = Way::default();
-                w.sum.missing.wires = joins.values().flatten().any(|(_, w)| w.is_some());
+                w.sum.missing.way = joins.values().flatten().any(|(_, w)| w.is_some());
                 w
             }
         };
         way.sum.missing.way |= !whole;
         self.above.insert(t, way.clone());
         way
-    }
-
-    /// Whether the supply can come in at point `x`, where the drawing goes no further: not at a load, nor at what is fed there.
-    fn supply_can_come_in(&self, x: ConnectionPointId) -> bool {
-        let Some(c) = self.doc.connection_points().get(&x).and_then(|p| p.device()) else { return true };
-        let protects = matches!(self.doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
-        !(protects || load_tree::is_load(self.doc, c) || load_tree::is_supplied(self.doc, x))
     }
 }

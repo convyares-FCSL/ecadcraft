@@ -20,6 +20,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     let mut joined = if told { Vec::new() } else { wiring::joined_potentials(doc, net) };
     // A potential left out of the checks is read as not named.
     joined.retain(|n| w.potential(n).is_none_or(|p| p.checked));
+    joined.sort_by(|a, b| crate::locations::natural_cmp(a, b));
     if joined.len() < 2 {
         joined.clear();
     }
@@ -95,10 +96,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
             .iter()
             .find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| potentials.contains(&p) && Some(w.potential_name(p)) != main));
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
-        let names = Fill::names(
-            potentials.iter().map(|p| About::Potential(*p)),
-            potentials.iter().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", "),
-        );
+        let names = Fill::names(potentials.iter().map(|p| About::Potential(*p)), names_in_order(doc, &potentials).join(", "));
         // An arrow's name may have said it already.
         if kind != Kind::JoinsPotentials || joined.is_empty() {
             out.push(Check {
@@ -136,6 +134,14 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
     (out, strips.nets)
+}
+
+/// The names of `potentials` in the order a person reads them: `L1, L3`, `24V-2, 24V-10`.
+pub(super) fn names_in_order(doc: &Document, potentials: &BTreeSet<PotentialId>) -> Vec<String> {
+    let mut names: Vec<String> = potentials.iter().map(|p| doc.settings().wiring.potential_name(*p)).collect();
+    names.sort_by(|a, b| crate::locations::natural_cmp(a, b));
+    names.dedup();
+    names
 }
 
 /// Potential `names` as one value: the potentials of the table by id, any other name as it is written.

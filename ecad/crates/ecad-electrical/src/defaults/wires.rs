@@ -43,8 +43,17 @@ const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as eca
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 4] {
-    [crate::defaults::settings::COLOUR_STYLE.key, WIRING_LABEL_RULE.key, WIRING_LABEL_MIN_LENGTH.key, WIRING_LABEL_FORM.key]
+pub fn wire_label_keys() -> [&'static str; 8] {
+    [
+        crate::defaults::settings::COLOUR_STYLE.key,
+        WIRING_LABEL_RULE.key,
+        WIRING_LABEL_MIN_LENGTH.key,
+        WIRING_LABEL_FORM.key,
+        WIRING_LABEL_POTENTIAL.key,
+        WIRING_LABEL_SIZE.key,
+        WIRING_LABEL_COLOUR.key,
+        WIRING_LABEL_ENDS.key,
+    ]
 }
 
 /// The label rule the project chose in `settings.wiring`, as a registered word; `None` when it
@@ -82,6 +91,81 @@ pub static WIRING_LABEL_FORM: Entry = Entry {
 /// The project's label form ([`WIRING_LABEL_FORM`]).
 pub fn label_form(doc: &ecad_model::Document) -> ecad_model::connectivity::wiring::LabelForm {
     ecad_model::registry::resolve(doc, &WIRING_LABEL_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
+/// `wiring.label_potential`: whether a wire label shows the potential its number does not say already.
+pub static WIRING_LABEL_POTENTIAL: Entry = Entry {
+    key: "wiring.label_potential",
+    label: "Potential on the wire label",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.label_size`: whether a wire label shows the cross-section.
+pub static WIRING_LABEL_SIZE: Entry = Entry {
+    key: "wiring.label_size",
+    label: "Size on the wire label",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.label_colour`: whether a wire label shows the colour.
+pub static WIRING_LABEL_COLOUR: Entry = Entry {
+    key: "wiring.label_colour",
+    label: "Colour on the wire label",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.label_ends`: whether each end of a wire shows where its other end goes (point to point).
+pub static WIRING_LABEL_ENDS: Entry = Entry {
+    key: "wiring.label_ends",
+    label: "Destination at each wire end",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// What a wire label shows after the number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LabelShows {
+    pub potential: bool,
+    pub size: bool,
+    pub colour: bool,
+    /// Beside the label: at each end, where the other end goes.
+    pub ends: bool,
+}
+
+impl Default for LabelShows {
+    fn default() -> Self {
+        LabelShows { potential: true, size: true, colour: true, ends: false }
+    }
+}
+
+/// Whether the project shows what the switch `e` is for.
+fn on(doc: &ecad_model::Document, e: &'static Entry) -> bool {
+    ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).flag()
+}
+
+/// What the project's wire labels show.
+pub fn label_shows(doc: &ecad_model::Document) -> LabelShows {
+    LabelShows {
+        potential: on(doc, &WIRING_LABEL_POTENTIAL),
+        size: on(doc, &WIRING_LABEL_SIZE),
+        colour: on(doc, &WIRING_LABEL_COLOUR),
+        ends: on(doc, &WIRING_LABEL_ENDS),
+    }
 }
 
 /// The shortest labelled wire the project chose, `None` when it chose none.
@@ -158,6 +242,38 @@ pub fn slash_length(doc: &ecad_model::Document) -> SlashLength {
     ecad_model::registry::resolve(doc, &CABLE_SLASH_LENGTH, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+/// `wiring.cable_type`: whether a cable's type (else its cores) is under its tag at a slash.
+pub static CABLE_SLASH_TYPE: Entry = Entry {
+    key: "wiring.cable_type",
+    label: "Cable type at the slash",
+    group: "Cables",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.cable_core_size`: whether each core of a cable drawn as text reads its size.
+pub static CABLE_CORE_SIZE: Entry = Entry {
+    key: "wiring.cable_core_size",
+    label: "Core size in a cable's text",
+    group: "Cables",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// Whether a cable's type is under its tag at a slash ([`CABLE_SLASH_TYPE`]).
+pub(crate) fn slash_type(doc: &ecad_model::Document) -> bool {
+    on(doc, &CABLE_SLASH_TYPE)
+}
+
+/// Whether a core of a cable drawn as text reads its size ([`CABLE_CORE_SIZE`]).
+pub(crate) fn core_size_shown(doc: &ecad_model::Document) -> bool {
+    on(doc, &CABLE_CORE_SIZE)
+}
+
 /// `wiring.cable_form`: how a cable with no form of its own is drawn, `slash` or `text` ([`ecad_model::CableForm`]).
 pub static CABLE_FORM: Entry = Entry {
     key: "wiring.cable_form",
@@ -231,6 +347,27 @@ pub static WIRING_NUMBER_ORDER: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.number_pattern`: the project's own wire number as a pattern of fields
+/// ([`ecad_model::connectivity::number_pattern`]); `none`, so the numbering scheme says.
+pub static WIRING_NUMBER_PATTERN: Entry = Entry {
+    key: ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY,
+    label: "Custom wire number",
+    group: "Wire numbers",
+    kind: Kind::Parsed { max_chars: ecad_model::connectivity::number_pattern::MAX_PATTERN_CHARS, parse: is_number_pattern },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// Whether `text` is a wire number pattern, or `none`.
+fn is_number_pattern(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case("none") || ecad_model::connectivity::number_pattern::NumberPattern::parse(text).is_some()
+}
+
+/// What a wire number pattern is, for a person whose own did not read.
+pub(crate) const NUMBER_PATTERN_RULE: &str = "A custom wire number is text with {potential}, {page} and {column} where you want them, and ends in \
+     {n}, the count. Put a mark that is no digit before {n}: {potential}.{page}-{n}. Write none to number by the scheme.";
+
 /// `wire.cable_text.leg_min`: a text cable on a wire prints on each leg at least this long (millimetres); a wire with no
 /// such leg prints it once, on its longest.
 pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
@@ -251,11 +388,18 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,
     &WIRING_LABEL_FORM,
+    &WIRING_LABEL_POTENTIAL,
+    &WIRING_LABEL_SIZE,
+    &WIRING_LABEL_COLOUR,
+    &WIRING_LABEL_ENDS,
     &WIRING_NUMBER_AUTO,
     &WIRING_NUMBER_CORES,
     &WIRING_NUMBER_ORDER,
+    &WIRING_NUMBER_PATTERN,
     &CABLE_FORM,
     &CABLE_DRAIN_LABEL,
     &CABLE_SLASH_LENGTH,
+    &CABLE_SLASH_TYPE,
+    &CABLE_CORE_SIZE,
     &CABLE_TEXT_LEG_MIN,
 ];

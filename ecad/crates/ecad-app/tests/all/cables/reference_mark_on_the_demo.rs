@@ -2,6 +2,7 @@
 //! core it stands for reaches it, and no line runs through its page reference.
 
 use ecad_electrical::cables::layout::{Role, Shape, cable_on_page};
+use ecad_model::look::Look;
 use ecad_model::{CableId, Document, PageId, Pt, RouteEnd, RouteId};
 use serde_json::{Value, json};
 
@@ -63,7 +64,8 @@ fn core_lines(d: &Document, page: PageId, k: CableId) -> Vec<(Pt, Pt, bool)> {
 fn check(d: &Document, page: PageId, k: CableId, what: &str) -> usize {
     let look = &ecad_engine::styles::draw::LOOK;
     let drawn = cable_on_page(d, page, k, false, 1e-6, &ecad_engine::cables::draw::font_width, look);
-    let height = ecad_electrical::cables::words::label_height(d, look);
+    let kind = ecad_model::look::TextKind::Reference;
+    let height = look.text_style(d, kind).height;
     let lines = core_lines(d, page, k);
     let mut n = 0;
     for part in drawn.parts.iter().filter(|p| p.role == Role::Flag) {
@@ -72,7 +74,7 @@ fn check(d: &Document, page: PageId, k: CableId, what: &str) -> usize {
         let edges = segments(flag, *closed);
         let text = drawn.parts.iter().find(|p| p.role == Role::ReferenceText && p.reference == part.reference).unwrap();
         let Shape::Text { at, value, .. } = &text.shape else { panic!("{what}: its text") };
-        let hi = Pt::new(at.x + ecad_engine::cables::draw::font_width(value) * height, at.y + height);
+        let hi = Pt::new(at.x + look.text_width(d, kind, value), at.y + height);
         let carried: Vec<(Pt, Pt)> = drawn
             .parts
             .iter()
@@ -143,5 +145,16 @@ fn every_core_reaches_the_mark_of_a_cable_that_goes_on() {
             let d = doc(&mut h);
             assert_eq!((check(&d, page, k, &what), check(&d, next, k, &what)), (1, 1), "{what}, carried on");
         }
+    }
+}
+
+#[test]
+fn a_mark_is_sized_for_the_height_its_reference_is_drawn_at() {
+    let (_tmp, mut h, _) = demo("cable-mark-height");
+    for height in [1.5, 6.0] {
+        run(&mut h, "textstyle", json!({"kind": "reference", "height": height}));
+        let d = doc(&mut h);
+        let marks: usize = d.page_order().iter().flat_map(|p| d.cables().keys().map(|k| (*p, *k))).map(|(p, k)| check(&d, p, k, "the demo")).sum();
+        assert!(marks >= 2, "the demo's -W01 goes on from one page to another");
     }
 }

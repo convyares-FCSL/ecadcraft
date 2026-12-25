@@ -585,7 +585,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     }
     // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
-    v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
+    v.push(sym("plccpu", "N", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",

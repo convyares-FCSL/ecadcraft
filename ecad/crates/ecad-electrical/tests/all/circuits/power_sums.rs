@@ -192,6 +192,7 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
             numbered: true,
             follows_incoming: false,
             checked: true,
+            name_at_ends: false,
             supply: None,
             kind: None,
             fed_by: Some(DeviceId(10)),

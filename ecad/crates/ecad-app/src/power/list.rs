@@ -163,6 +163,28 @@ fn at_most(c: Cell, may_be_less: bool) -> Cell {
     }
 }
 
+/// A source's load against what it may give, in words: `-G01: 6.2 A of 10 A`; with `over` or `above 80 %` when it is.
+pub(crate) fn load_words(r: &SourceRow) -> String {
+    let words = |c: Cell| match c {
+        Cell::Number(v, unit) => format!("{} {unit}", ecad_model::geometry::units::number_text(v, "")),
+        Cell::Quantity { text, .. } => text,
+        _ => String::new(),
+    };
+    let mut load = words(at_least(amps(Some(r.running)), r.at_least));
+    if let Some(line) = &r.line {
+        load = tr!("power.list.load_on_line", load = load, line = line.clone());
+    }
+    let source = r.source.clone();
+    let mut out = match r.capacity {
+        Some(_) => tr!("power.list.load_of", source = source, load = load, capacity = words(at_most(amps(r.capacity), r.capacity_at_most))),
+        None => tr!("power.list.load_alone", source = source, load = load),
+    };
+    if tone_of(&r.check) != Tone::Neutral {
+        out = format!("{out}, {}", crate::text::label(&r.check));
+    }
+    out
+}
+
 impl TableSource for CurrentSource {
     type Key = usize;
     fn columns(&self) -> &[Column] {

@@ -751,6 +751,8 @@ pub const ACTIONS: &[Action] = &[
     ),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
+    // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
+    tool("cable.mark", "cablemark", "Cable mark (twist or screen)", Icon::Cable, ToolGroup::Cable, 2, &["twisted pair", "twist", "screen", "shield"]),
     tool("draw.line", "line", "Line", Icon::Line, ToolGroup::Draw, 0, &["geometry"]),
     tool("draw.polyline", "pline", "Polyline", Icon::Polyline, ToolGroup::Draw, 1, &["geometry"]),
     tool("draw.rectangle", "rectang", "Rectangle", Icon::Rectangle, ToolGroup::Draw, 2, &["geometry"]),
@@ -1089,15 +1091,6 @@ pub const ACTIONS: &[Action] = &[
         "Update built-in symbols from library",
         Icon::NewSymbol,
         &["update from library", "out of date", "built-in symbols"],
-    ),
-    // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
-    search_only(
-        "cable.mark",
-        "cablemark",
-        Params::Start,
-        "Cable mark (twist or screen)",
-        Icon::Cable,
-        &["twisted pair", "twist", "screen", "shield"],
     ),
     // ---- Found with Ctrl+K only (no slot yet, or not about one object).
     Action {
@@ -1446,7 +1439,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ PLC's card header, Compare and Import tags.
     ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
     ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
-    ("importlist", "File ▸ Import a list…, Devices ▸ Devices: Import and Project ▸ PLC ▸ Import I/O list"),
+    ("importlist", "File ▸ Import a list…, Import on Devices ▸ Devices, Wiring ▸ Wires and Wiring ▸ Cables, and Project ▸ PLC ▸ Import I/O list"),
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("strippaste", "Terminals ▸ Strips: Ctrl+V in the table, and the ribbon's Paste"),

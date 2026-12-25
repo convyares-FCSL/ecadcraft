@@ -31,7 +31,7 @@ fn refused_with_writes_off(command: &str, params: Value) {
 fn rack_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(4571);
     let cpu = by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 200]}));
-    let v = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 200], "rack": "-A01", "slot": 3}));
+    let v = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 200], "rack": "-N01", "slot": 3}));
     assert_eq!((v["rack"].clone(), v["slot"].clone()), (cpu["device"].clone(), json!(3)), "{v}");
     let card = v["device"].as_str().unwrap().to_string();
     by_agent(&mut c, "plcslot", json!({"card": card, "slot": 5}));
@@ -43,8 +43,8 @@ fn rack_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
     assert_eq!(r["racks"][0]["slots"], 12);
     assert_eq!(c.log().len(), n);
 
-    refused_with_writes_off("plcslot", json!({"card": "-A02", "slot": 2}));
-    refused_with_writes_off("place", json!({"symbol": "plcdi", "at": [0, 0], "rack": "-A01", "slot": 1}));
+    refused_with_writes_off("plcslot", json!({"card": "-N01S01", "slot": 2}));
+    refused_with_writes_off("place", json!({"symbol": "plcdi", "at": [0, 0], "rack": "-N01", "slot": 1}));
     refused_with_writes_off("setprop", json!({"device": card, "key": "plc.slot", "value": "2"}));
     refused_with_writes_off("setdefault", json!({"key": "plc.slots", "level": "project", "value": "8"}));
 }
@@ -77,13 +77,13 @@ fn channel_and_address_writes_by_the_agent_and_refused_with_writes_off() {
     assert_eq!(v["channels"], json!([0, 1, 2, 3]), "{v}");
     by_agent(&mut c, "place", json!({"symbol": "chdi", "at": [200, 200], "device": card}));
     by_agent(&mut c, "plcchannel", json!({"card": card, "channel": 1, "text": "Door closed", "address": "I9.9"}));
-    by_agent(&mut c, "plcaddress", json!({"rack": "-A01", "style": "iec"}));
+    by_agent(&mut c, "plcaddress", json!({"rack": "-N01", "style": "iec"}));
     by_agent(&mut c, "plcchannels", json!({"card": card, "rest": true}));
 
     refused_with_writes_off("plcchannels", json!({"type": "DI", "from": [0, 0], "to": [10, 0]}));
-    refused_with_writes_off("plcchannel", json!({"card": "-A02", "channel": 0, "text": "x"}));
-    refused_with_writes_off("plcaddress", json!({"rack": "-A01", "fix": true}));
-    refused_with_writes_off("place", json!({"symbol": "chdi", "at": [0, 0], "device": "-A02", "channel": 3}));
+    refused_with_writes_off("plcchannel", json!({"card": "-N01S01", "channel": 0, "text": "x"}));
+    refused_with_writes_off("plcaddress", json!({"rack": "-N01", "fix": true}));
+    refused_with_writes_off("place", json!({"symbol": "chdi", "at": [0, 0], "device": "-N01S01", "channel": 3}));
 }
 
 #[test]

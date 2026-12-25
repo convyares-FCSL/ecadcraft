@@ -1,4 +1,4 @@
-//! `importlist`: a device list as devices, or an I/O list as PLC channels, in one transaction. Its `dry_run` is the preview: the same plan, not
+//! `importlist`: a device list as devices, an I/O list as PLC channels, a cable list as cables or a wire list on the drawn wires, in one transaction. Its `dry_run` is the preview: the same plan, not
 //! written.
 
 use std::collections::BTreeSet;
@@ -12,15 +12,18 @@ use crate::lists::columns::{Headings, ListColumn, ListField, ListKind, Wanted, m
 use crate::lists::devices::Devices;
 use crate::lists::file::{self, MAX_BYTES, MAX_ROWS};
 use crate::lists::io::{IoRows, Known};
+use crate::lists::wiring::WiringRows;
 
 /// Rows an answer lists when the call does not say.
 const ROWS_SAID: usize = 200;
 
-/// Makes and changes devices (`kind` `devices`) or PLC channels (`io`) from a list a person has as a spreadsheet, one a
+/// Makes and changes devices (`kind` `devices`), PLC channels (`io`), cables (`cables`) or wires (`wires`) from a list a person has as a spreadsheet, one a
 /// row: a `.csv` or `.xlsx` file (`path`), or CSV text (`text`). Each column is matched to a field by its heading, in English, German or French; `columns`
 /// sets any of them. A tag the project has not is a new device, on no page yet; one it has changes only where the row has a
 /// value. An I/O row goes to its node, slot and channel, or to the channel with its address; a slot its node has not is added
-/// when the rows give its PLC type, and a node by a row with its tag and the type CPU. Nothing is deleted. `dry_run` answers the same and writes nothing. One transaction.
+/// when the rows give its PLC type, and a node by a row with its tag and the type CPU. A
+/// cable's tag the project has not is a new cable, not drawn yet. A wire row changes the drawn wire between its From and To
+/// (`-K1:A1`), else the one with its number, and makes none. Nothing is deleted. `dry_run` answers the same and writes nothing. One transaction.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportlistParams {
@@ -301,6 +304,10 @@ impl Generic for Importlist {
             ListKind::Io if !any(&[ListField::Slot, ListField::Address, ListField::PlcType, ListField::Tag]) => {
                 Some("No column is the Slot, the Address or the Tag. Say which one is.".to_string())
             }
+            ListKind::Cables if !any(&[ListField::Tag]) => Some("No column is the Tag. Say which one is.".to_string()),
+            ListKind::Wires if !any(&[ListField::Number]) && !(any(&[ListField::From]) && any(&[ListField::To])) => {
+                Some("No column is the Wire number, or the From and the To. Say which ones are.".to_string())
+            }
             _ => None,
         };
         if let Some(needs) = needs {
@@ -312,18 +319,34 @@ impl Generic for Importlist {
             return Ok(Outcome::answer(reply));
         }
         let left_out: BTreeSet<u32> = p.leave_out.unwrap_or_default().into_iter().collect();
-        let mut devices = Devices::new(cx.doc, cx.ids);
         let below: Vec<&file::Row> = sheet.rows.iter().filter(|r| r.number > at.row).collect();
-        let mut rows = match kind {
+        let (mut rows, ops): (Vec<ListRow>, Vec<ecad_model::Op>) = match kind {
+            ListKind::Cables | ListKind::Wires => {
+                let mut all = WiringRows::new(cx.doc, cx.ids, kind);
+                let names = if kind == ListKind::Cables { ListField::Tag } else { ListField::Number };
+                let name = |r: &file::Row| at.at(names).map(|i| ecad_model::naming::text::clip(r.cell(i), 60)).filter(|n| !n.is_empty());
+                let rows = below
+                    .iter()
+                    .map(|r| match (left_out.contains(&r.number), kind) {
+                        (true, _) => ListRow { row: r.number, state: RowState::LeftOut, name: name(r), ..ListRow::default() },
+                        (_, ListKind::Cables) => all.cable(r, &at, sheet.comma_is_decimal, cx.ledger, cx.tag_high),
+                        _ => all.wire(r, &at, sheet.comma_is_decimal, &cx.plain),
+                    })
+                    .collect();
+                (rows, all.ops())
+            }
             ListKind::Devices => {
+                let mut devices = Devices::new(cx.doc, cx.ids);
                 let name = |r: &file::Row| at.at(ListField::Tag).map(|i| ecad_model::naming::text::clip(r.cell(i), 60)).filter(|n| !n.is_empty());
                 let row = |r: &&file::Row| match left_out.contains(&r.number) {
                     true => ListRow { row: r.number, state: RowState::LeftOut, name: name(r), ..ListRow::default() },
                     false => devices.row(r, &at, sheet.comma_is_decimal),
                 };
-                below.iter().map(row).collect()
+                let rows = below.iter().map(row).collect();
+                (rows, devices.ops())
             }
             ListKind::Io => {
+                let mut devices = Devices::new(cx.doc, cx.ids);
                 let known = Known::of(&cx.derived.reports(cx.doc).plc);
                 cx.tag_high.catch_up(cx.ledger);
                 // A preview uses no tag up: the slots it adds have those tags when they are made.
@@ -333,10 +356,9 @@ impl Generic for Importlist {
                     *cx.tag_high = high;
                 }
                 reply.slots = slots;
-                rows
+                (rows, devices.ops())
             }
         };
-        let ops = devices.ops();
         let written = !dry && !ops.is_empty();
         reply.counts = counted(&rows);
         reply.message = message(&name, &reply, &at, written);
@@ -354,6 +376,8 @@ impl Generic for Importlist {
         let label = match kind {
             ListKind::Devices => "Import a list",
             ListKind::Io => "Import an I/O list",
+            ListKind::Cables => "Import a cable list",
+            ListKind::Wires => "Import a wire list",
         };
         Ok(Outcome::edit_if_any(label, ops, reply).echo_message())
     }

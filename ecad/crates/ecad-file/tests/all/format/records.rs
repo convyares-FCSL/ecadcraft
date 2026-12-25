@@ -182,6 +182,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
             at: ecad_model::Pt::new(0.0, 0.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         })
         .collect();
     let bridged =

@@ -42,6 +42,8 @@ pub struct PowerView {
     by_point: BTreeMap<ConnectionPointId, BTreeSet<SourceKey>>,
     /// The tree as read: the walks with the potentials attached through.
     tree: LoadTree,
+    /// The connection points of the nets above the first protective devices.
+    above: BTreeSet<ConnectionPointId>,
     /// The current through each net, for wire and cable ratings: worked out again when a commit reaches a net a source
     /// or a load is on, or a value the sums read.
     loads: std::sync::Arc<NetLoads>,
@@ -123,6 +125,8 @@ impl PowerView {
         let mut tree = LoadTree { sources: self.base.clone(), ..LoadTree::default() };
         load_tree::attach_through(doc, &mut tree);
         self.reached |= tree != self.tree;
+        let nets: BTreeSet<_> = tree.incoming.iter().flat_map(|w| &w.nets).collect();
+        self.above = nets.into_iter().filter_map(|n| doc.connectivity().net(*n)).flat_map(|net| net.connection_points.iter().copied()).collect();
         self.tree = tree;
     }
 
@@ -131,7 +135,9 @@ impl PowerView {
         self.rewalked = 0;
         // A load on no source draws by what its own net carries.
         let on_net = |t: &ConnectionPointId| {
-            self.by_point.contains_key(t) || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
+            self.by_point.contains_key(t)
+                || self.above.contains(t)
+                || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
         };
         self.reached = scope.values || scope.all || !scope.devices.is_empty() || scope.points.iter().any(on_net);
         self.reached |= !scope.points.is_empty() && self.loads.follow_a_motor();

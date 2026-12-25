@@ -62,6 +62,9 @@ pub fn fix_names(f: Fix) -> Vec<String> {
     if let Some(two) = cp::pair(f) {
         return two.iter().map(|s| (*s).to_string()).collect();
     }
+    if let Fix::Plc(_, p) = f {
+        return cp::plc_buttons(p).into_iter().map(str::to_string).collect();
+    }
     if let Fix::PartTwice(_, _, sum) = f {
         let merge = sum.map(|q| tr!("checks.list.merge_quantity", qty = q.to_string()));
         return merge.into_iter().chain([crate::text::label(cp::REMOVE_REPEAT).to_string()]).collect();
@@ -97,9 +100,8 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::MoveToNewPosition(_) => crate::text::label(cp::MOVE_NEW_POSITION),
             Fix::LevelMissing(..) => crate::text::label(cp::DROP_MISSING_LEVELS),
             Fix::FuseDevices => crate::text::label(cp::MAKE_STRIP_POSITION),
-            // The pairs are in `cp::pair`.
-            Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => crate::text::label(cp::PUT_IN_RACK),
-            Fix::Plc(..) => crate::text::label(cp::MOVE_TO_FREE_SLOT),
+            // Named by `cp::plc_buttons` above.
+            Fix::Plc(..) => "",
             Fix::ConnectorNextPin(_) => crate::text::label(cp::MOVE_NEXT_FREE),
             Fix::SetPins(..) => crate::text::label(cp::SET_PINS),
             Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),

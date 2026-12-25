@@ -8,13 +8,23 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 use super::rating::{H, show};
-use super::volt_drop::{all_supplies, demo, draws, length, run, wire as wire_at};
+use super::volt_drop::{all_supplies, demo, device, draws, length, run, wire as wire_at};
 use super::ways_to_a_load::lamp;
-use crate::cables::worst_line::pin;
+use crate::cables::worst_line::{board_on, lamps, pin};
 use crate::canvas::mouse::Deltas;
+use crate::pages::project_panel::doc;
 
 fn from_supply(h: &mut H, what: Value) -> Value {
     run(h, "ratings", what)["ratings"][0]["from_supply"].clone()
+}
+
+/// The wire on point `at` (`Q90:1`).
+fn above(h: &mut H, at: &str) -> WireId {
+    let (tag, label) = at.split_once(':').unwrap();
+    let c = device(h, tag);
+    let d = doc(h);
+    let point = d.connection_points_of(c).find(|(_, p)| p.label.as_deref() == Some(label)).unwrap().0;
+    *d.wires().iter().find(|(_, w)| w.ends.contains(&point)).unwrap().0
 }
 
 fn close(row: &Value, percent: f64) {
@@ -101,5 +111,64 @@ fn the_drop_starts_again_at_a_power_supply() {
     // 2 × 47.86 Ω/km × 0.5 A × 10 m / 1000 = 0.4786 V; of 24 V, 1.99417 %. The wire from -G01 has no length yet.
     let row = from_supply(&mut h, json!({"wire": control.hex()}));
     close(&row, 1.99417);
-    assert_eq!((&row["shown"], &row["missing"]), (&json!("at least 2.0 %"), &json!(["a wire on the way has no volt drop"])));
+    assert_eq!((&row["shown"], &row["missing"]), (&json!("at least 2.0 %"), &json!(["1 panel wire has no length"])));
+}
+
+/// The lamps' page on a supply of its own, `2L1` to `2L3`: the demo's `L1` comes in at another place.
+fn own_supply(h: &mut H) -> (PageId, CableId) {
+    let mut rows = run(h, "wiresettings", json!({}))["potentials"].clone();
+    for r in rows.as_array_mut().unwrap() {
+        r.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+    }
+    let more = ["2L1", "2L2", "2L3"].map(|name| json!({"name": name, "prefix": "", "kind": "line", "supply": "400/230 V 3~ 50 Hz"}));
+    rows.as_array_mut().unwrap().extend(more);
+    run(h, "wiresettings", json!({"potentials": rows}));
+    board_on(h, false, ["2L1", "2L2", "2L3"])
+}
+
+/// Single-phase lamps of 4, 10 and 1 A on L1, L2 and L3 past -Q91 and -Q90 ([`own_supply`]), with the incoming cable -W89 (10 m) and the
+/// same cable -W90 (20 m) after -Q90. Nothing is typed on -W89 but its length: Power gives it 4, 10 and 1 A and the neutral
+/// √63 = 7.93725 A, so L2 drops (10 + 7.93725) A × 14.358 Ω/km × 10 m / 1000 = 2.57543 V; of 230 V, 1.11975 %. -W90 is twice
+/// as long: 2.23950 %. Together 3.35925 %.
+#[test]
+fn a_cable_above_the_first_breaker_is_worked_out_line_by_line() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, w90) = own_supply(&mut h);
+    lamps(&mut h, ["4", "10", "1"]);
+    let x = pin(&mut h, page, "Q90", "1")[0];
+    let k = run(&mut h, "cableslash", json!({"from": [x - 4.0, 256.0], "to": [x + 24.0, 256.0], "tag": "-W89"}))["cable"].clone();
+    let w89: CableId = serde_json::from_value(k).unwrap();
+    for (key, v) in [("type", "H07RN-F 5G1.5"), ("length", "10 m")] {
+        run(&mut h, "setprop", json!({"cable": w89.hex(), "key": key, "value": v}));
+    }
+    let own = run(&mut h, "ratings", json!({"cable": w89.hex()}))["ratings"][0].clone();
+    assert_eq!((&own["load"]["amps"], &own["load"]["from"]), (&json!(10.0), &json!("power")), "{own}");
+    assert_eq!((&own["voltdrop"]["line"], &own["voltdrop"]["supply"]), (&json!("2L2"), &json!("400/230 V 3~")), "{own}");
+    let row = from_supply(&mut h, json!({"cable": w90.hex()}));
+    close(&row, 3.35925);
+    assert_eq!((&row["shown"], &row["cables"], &row["missing"]), (&json!("3.4 %"), &json!(2), &json!([])));
+}
+
+/// The same feeds as panel wires, from one terminal strip to -Q90. L2's own wire (10 m, 1.5 mm²) drops as the cable's line
+/// did: (10 + 7.93725) A × 0.14358 Ω = 2.57543 V. L1's: (4 + 7.93725) A × 0.14358 Ω = 1.71395 V. With no length on them the sum
+/// says how many panel wires that is, and that the cable is in it.
+#[test]
+fn a_panel_wire_above_the_first_breaker_goes_by_its_own_line() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (_, w90) = own_supply(&mut h);
+    lamps(&mut h, ["4", "10", "1"]);
+    for pole in ["Q90:1", "Q90:3", "Q90:5"] {
+        let w = above(&mut h, pole);
+        run(&mut h, "setprop", json!({"wire": w.hex(), "key": "size", "value": "1.5"}));
+    }
+    let row = from_supply(&mut h, json!({"cable": w90.hex()}));
+    close(&row, 2.23950);
+    assert_eq!((&row["cables"], &row["missing"]), (&json!(1), &json!(["1 panel wire has no length"])), "{row}");
+    for (pole, line, volts) in [("Q90:3", "2L2", 2.57543), ("Q90:1", "2L1", 1.71395)] {
+        let w = above(&mut h, pole);
+        length(&mut h, w, Some("10"));
+        let r = run(&mut h, "ratings", json!({"wire": w.hex()}))["ratings"][0].clone();
+        assert_eq!(r["voltdrop"]["line"], json!(line), "{r}");
+        crate::wires::volt_drop::close(r["voltdrop"]["volts"].as_f64().unwrap(), volts);
+    }
 }

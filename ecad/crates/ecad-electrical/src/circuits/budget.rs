@@ -577,6 +577,29 @@ pub(super) fn peak(running: f64, steps: impl Iterator<Item = f64>, opts: Options
     if opts.all_start { running + steps.filter(|s| *s > 0.0).sum::<f64>() } else { running + steps.fold(0.0, f64::max) }
 }
 
+/// What each load of `walk` draws, in the order of the walk.
+pub(super) fn loads_on(doc: &Document, walk: &super::load_tree::Walk) -> Vec<LoadCurrent> {
+    let load = |(c, nets): (&DeviceId, &BTreeSet<NetKey>)| {
+        let (amps, from) = running_of(doc, *c, supplied_net(doc, nets));
+        let usable = doc.devices().get(c).map(|d| d.datasheet.power.usable()).unwrap_or_default();
+        let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
+        let group = usable.diversity_group.as_ref().map(|g| g.to_string());
+        LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() }
+    };
+    walk.loads.iter().map(load).collect()
+}
+
+/// What source `k` under `walk`, of sums `sb`, draws of it.
+pub(super) fn draw_of(doc: &Document, walk: &super::load_tree::Walk, k: &SourceKey, sb: &SourceBudget) -> BranchDraw {
+    if sb.ty.passes_through() {
+        return BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Branch };
+    }
+    let net = walk.branch_nets.get(k).and_then(|nets| nets.first().copied());
+    let (amps, from) = supply_input(doc, k.device, sb.running, net);
+    let scale = if sb.running > 0.0 { amps / sb.running } else { 0.0 };
+    BranchDraw { key: k.clone(), amps, peak: (sb.peak * scale).max(amps), from }
+}
+
 fn sum<'a>(
     doc: &'a Document, tree: &'a LoadTree, key: &'a SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
     busy: &mut BTreeSet<SourceKey>, flows: &mut Flows<'a>,
@@ -585,15 +608,7 @@ fn sum<'a>(
         return;
     }
     let Some((ty, walk)) = tree.sources.get(key) else { return };
-    let mut loads = Vec::new();
-    for (c, nets) in &walk.loads {
-        let (amps, from) = running_of(doc, *c, supplied_net(doc, nets));
-        let d = doc.devices().get(c);
-        let usable = d.map(|d| d.datasheet.power.usable()).unwrap_or_default();
-        let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
-        let group = usable.diversity_group.as_ref().map(|g| g.to_string());
-        loads.push(LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() });
-    }
+    let loads = loads_on(doc, walk);
     let mut branches = Vec::new();
     let mut left_out = false;
     for k in &walk.branches {
@@ -605,15 +620,7 @@ fn sum<'a>(
             }
             continue;
         };
-        let draw = if sb.ty.passes_through() {
-            BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Branch }
-        } else {
-            let net = walk.branch_nets.get(k).and_then(|nets| nets.first().copied());
-            let (amps, from) = supply_input(doc, k.device, sb.running, net);
-            let scale = if sb.running > 0.0 { amps / sb.running } else { 0.0 };
-            BranchDraw { key: k.clone(), amps, peak: (sb.peak * scale).max(amps), from }
-        };
-        branches.push(draw);
+        branches.push(draw_of(doc, walk, k, sb));
     }
     let (_, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
     let rated = rated_of(doc, key, *ty);

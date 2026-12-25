@@ -114,6 +114,9 @@ pub(crate) fn field_rule(f: &ecad_model::registry::styles::Field) -> String {
         {
             format!("{} is 1 to 200 mm", f.key)
         }
+        Kind::Parsed { .. } if f.key == styles::cable::TYPE_RATED_VOLTAGE => {
+            format!("{} is a voltage, to earth and between cores (300/500 V, 0.6/1 kV) or one (600 V)", f.key)
+        }
         Kind::Text { max_chars } | Kind::Parsed { max_chars, .. } => format!("{} is 1 to {max_chars} characters", f.key),
         Kind::Style(c) => format!("{} is a style of the {} catalogue (its ID or name)", f.key, c.catalogue),
     }
@@ -163,6 +166,7 @@ fn field_value(doc: &Document, f: &ecad_model::registry::styles::Field, v: Field
         ecad_model::registry::Value::Margins(m) => ecad_model::document::sheet::margins_text(&m),
         ecad_model::registry::Value::CoreColours(c) => c.to_string(),
         ecad_model::registry::Value::CoreOffer(c) => c.to_string(),
+        ecad_model::registry::Value::CableVoltage(v) => v.to_string(),
         ecad_model::registry::Value::Packs(p) => p.to_string(),
     }))
 }
@@ -575,6 +579,14 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             }
         }
         copied.extend(fields.iter().cloned());
+        // A cable type whose name says its cores (`H07RN-F 4G1.5`) starts with them.
+        let cores = crate::styles::cable::TYPE_CORES;
+        if cat.catalogue == ecad_model::StyleCatalogue::Cable
+            && !copied.iter().any(|(k, _)| k == cores)
+            && let Some(offer) = crate::cables::cores::type_offer(&name)
+        {
+            copied.push((cores.to_string(), Some(crate::cables::cores::offer_record(&offer))));
+        }
         let (copied, copied_row) = potential_ids(doc, cat, copied)?;
         let rec = styles::with_fields(cat, None, Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;

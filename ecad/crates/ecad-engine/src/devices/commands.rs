@@ -64,7 +64,7 @@ pub struct PlaceParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<DefinitionId>,
     /// The device to add the symbol to: its ID or any tag the app prints for it (`-K01`, a sub-part's `-B07 X01`, a
-    /// PLC slot's `-N01 Slot03`).
+    /// PLC slot's `-N01S03`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
     /// A new device's tag, or the device that has that tag. A terminal strip is one device: placing a terminal
@@ -414,7 +414,9 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             placed.message = Some(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
         }
         if let Some((t, (r, slot))) = card_slot {
-            let message = format!("Placed {} ({}) in {} slot {slot}.", plan.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
+            // In its slot it may be named by it.
+            placed.tag = ecad_electrical::devices::tags::tag_words(doc, plan.component);
+            let message = format!("Placed {} ({}) in {} slot {slot}.", placed.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
             placed.rack = Some(r);
             placed.slot = Some(slot);
             placed.message = Some(message);

@@ -91,7 +91,7 @@ The folder holds:
 
 The check is the project's Checks, grouped for a release: **Errors**, **Open ends**, **Orphans**
 (such as a cable reference with no other end), **Provisional** (provisional tags and wire numbers),
-**? parts** (devices with no manufacturer part number) and **Other**. Each group shows its first rows, with
+**? parts** (devices, connector halves, enclosures, rails and cable glands with no part chosen) and **Other**. Each group shows its first rows, with
 **Show all n in Checks**. A clean project says `Nothing open. Ready to release.`
 
 - **Errors stop a release.** Tick `Release with n (… listed in the folder's checks.csv)` to go on

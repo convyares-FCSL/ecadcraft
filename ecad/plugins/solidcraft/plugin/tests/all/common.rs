@@ -38,7 +38,7 @@ pub(crate) fn plate_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>, turn: u
         "cut_out": null, "description": null, "id": format!("cmp-{n:032x}"), "mounting": if rail { "rail" } else { "plate" },
         "part": {"article_number": null, "manufacturer": null, "part_number": null}, "pitch": null,
         "placement": {"at": at, "face": "plate", "rail": rail_id, "turn": turn},
-        "size": size, "tag": format!("-K{n}"), "type_text": null
+        "size": size, "tag": format!("-K{n}")
     })
 }
 

@@ -50,7 +50,7 @@ fn fixture(seed: u64) -> G {
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
-    h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": cable.hex(), "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     let v = h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     h.run("setlocation", json!({"device": x1.hex(), "value": "+CP1"})).unwrap();
@@ -132,8 +132,7 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     for r in &s.rows {
         assert!(texts(&p).iter().any(|(t, _)| t == &r.shown || t.starts_with(&format!("{} ", r.shown))), "label {} missing", r.shown);
     }
-    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01", "Pump", "+FIELD", "jumper bars \u{25b8}", "bridges \u{25b8}"]
-    {
+    for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "7G1.5", "-M01", "Pump", "+FIELD", "jumper bars \u{25b8}", "bridges \u{25b8}"] {
         assert!(has(&p, want), "{want} not drawn: {:?}", texts(&p));
     }
     // Wire numbers on both clamps, and core labels on -W01's cores.
@@ -280,7 +279,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     assert!(named.expect("pages known").contains(&page));
     g.h.checks_as_built("strip page");
     // The cable's type: only -X01 is marked, the box shows the new type.
-    let (n, _) = counted(&mut g.h, "setprop", json!({"cable": g.cable.hex(), "key": "type", "value": "5G1.5"}));
+    let (n, _) = counted(&mut g.h, "setprop", json!({"cable": g.cable.hex(), "key": "cores", "value": "5G1.5"}));
     assert!((1..=2).contains(&n), "the strip page redraws for its cable's type: {n}");
     assert!(has(&parts(&mut g.h, page), "5G1.5"));
     // The far device's description.

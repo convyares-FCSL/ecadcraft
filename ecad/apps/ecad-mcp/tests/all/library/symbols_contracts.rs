@@ -45,7 +45,7 @@ fn table() -> Vec<(String, &'static str, Vec<String>)> {
         ("valve2".into(), "MB", l(&["A1", "A2", "B1", "B2"])),
         ("tc".into(), "B", l(&["+", "-"])),
         ("heater".into(), "E", l(&["1", "2"])),
-        ("plccpu".into(), "A", l(&["L+", "M"])),
+        ("plccpu".into(), "N", l(&["L+", "M"])),
         ("plcps".into(), "A", l(&["L", "N", "PE", "L+", "M"])),
     ];
     for k in [4, 6, 8, 10, 12] {

@@ -167,8 +167,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => {
             doc.representations().get(&r).and_then(|x| x.items.first()).and_then(|i| map.item(*i)).unwrap_or(h)
         }
-        // A T's dot stands for the line that ends there.
-        Some(Mapped::Tee(r)) => ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i)).unwrap_or(h),
+        // A T's dot, and the name at an open end, stand for the line that ends there.
+        Some(Mapped::Tee(r) | Mapped::EndName(r)) => {
+            ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i)).unwrap_or(h)
+        }
         _ => h,
     };
     // A panel label stands for what it labels.
@@ -193,7 +195,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.name = "drawing".into();
             t.handles = vec![h];
         }
-        Some(Mapped::Frame(_) | Mapped::Tee(_)) => {}
+        Some(Mapped::Frame(_) | Mapped::Tee(_) | Mapped::EndName(_)) => {}
         // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
         // is named as Checks names it. A face has no wheel.
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep))) => {

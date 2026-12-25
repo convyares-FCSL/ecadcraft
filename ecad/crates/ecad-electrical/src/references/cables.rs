@@ -214,9 +214,8 @@ pub fn reference_at_measured(doc: &Document, page: PageId, p: Pt, radius: f64, m
     if let Some((_, r)) = near {
         return Some(r);
     }
-    let h = crate::cables::words::label_height(doc, m);
     let cables: BTreeSet<CableId> = markers.iter().map(|x| x.cable).collect();
-    let boxes = crate::cables::layout::flag_boxes(doc, page, &cables, &|t| m.stroke_width(t, h) / h, m);
+    let boxes = crate::cables::layout::flag_boxes(doc, page, &cables, m);
     let holds = |(lo, hi): &(Pt, Pt)| p.x >= lo.x - radius && p.x <= hi.x + radius && p.y >= lo.y - radius && p.y <= hi.y + radius;
     boxes.into_iter().find(|(_, b)| holds(b)).map(|(r, _)| r)
 }
@@ -228,9 +227,8 @@ pub fn marks_on_page(doc: &Document, page: PageId, m: &dyn Look) -> Vec<(bool, P
     if markers.is_empty() {
         return Vec::new();
     }
-    let h = crate::cables::words::label_height(doc, m);
     let cables: BTreeSet<CableId> = markers.iter().map(|x| x.cable).collect();
-    let places = crate::cables::layout::flag_marks(doc, page, &cables, &|t| m.stroke_width(t, h) / h, m);
+    let places = crate::cables::layout::flag_marks(doc, page, &cables, m);
     markers.iter().map(|x| (x.orphan, places.get(&x.reference).copied().unwrap_or(x.at))).collect()
 }
 
@@ -702,8 +700,9 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
         // A device record (made, removed or changed: its tag, location, function, definition)
         // reaches no cable reference: a reference says only its own cable's other ends' page and
         // column or row (`derive::references_from`), never a device, strip or connector name. A
-        // removed component's connection points and representations go as effects of their own.
-        Effect::Device { .. } => {}
+        // removed component's connection points and representations go as effects of their own. The line saying where a
+        // cable's shield is earthed does name the devices at its ends ([`shields_at`]).
+        Effect::Device { id, .. } => shields_at(doc, *id, out),
         Effect::ConnectionPoint { id, before: None, .. } if !doc.connection_points().contains_key(id) => {}
         // A relabelled connection point reaches only the cables of the wires on it.
         Effect::ConnectionPoint { id, .. } => out.extend(doc.ends_at(*id).into_iter().flat_map(|(w, _)| doc.cables_of(w))),
@@ -711,8 +710,8 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
         // (a reference reads items' points, routes, pages and the settings below).
         Effect::Definition { .. } | Effect::DeviceDefinition { .. } | Effect::DeviceLink { .. } | Effect::Layer { .. } => {}
         // A device's properties (its tag) are drawn beside its symbols only, never
-        // in a cable's drawing or reference texts.
-        Effect::Prop { object: ObjectRef::Device(_), .. } => {}
+        // in a cable's reference texts; a cable names it where its shield is earthed.
+        Effect::Prop { object: ObjectRef::Device(id), .. } => shields_at(doc, *id, out),
         // A page's number or sheet changes what the references on it
         // say about themselves, so their cables (whose other ends show it).
         Effect::Page { id: p, before: Some(b), after: Some(a), index_before: None, index_after: None } => {
@@ -773,6 +772,12 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
     Touch::Cables
 }
 
+/// Adds the cables landing on `device` whose drawing names it, because they say where their shield is earthed.
+fn shields_at(doc: &Document, device: ecad_model::DeviceId, out: &mut BTreeSet<CableId>) {
+    let wires = doc.connection_points_of(device).flat_map(|(p, _)| doc.ends_at(p)).map(|(w, _)| w);
+    out.extend(wires.flat_map(|w| doc.cables_of(w)).filter(|k| crate::cables::shields::says_ends(doc, *k)));
+}
+
 /// The locations, and the functions, of a project, each with the default of every page that sets none.
 type Places<'a> = (&'a [ecad_model::Location], Option<ecad_model::LocationId>, &'a [ecad_model::Function], Option<ecad_model::FunctionId>);
 
@@ -824,6 +829,8 @@ pub struct Snapshot {
     /// Per covered cable with a reference, its members' state (what the drawing at a
     /// reference end reads from other pages). Empty for a whole-document snapshot.
     members: BTreeMap<CableId, MemberState>,
+    /// Per covered cable that says where its shield is earthed: the lines its slashes show, and the pages it is on.
+    shields: BTreeMap<CableId, (Vec<String>, BTreeSet<PageId>)>,
 }
 
 impl Snapshot {
@@ -848,7 +855,13 @@ impl Snapshot {
                 members.insert(k, state);
             }
         }
-        Snapshot { scope: scope.cloned(), references, members }
+        let said = scope.into_iter().flatten().filter(|k| crate::cables::shields::says_ends(doc, **k));
+        let shields = said
+            .map(|k| {
+                (*k, (crate::cables::shields::earthed_lines(doc, *k), doc.representations_of(Subject::Cable(*k)).map(|(_, r)| r.page).collect()))
+            })
+            .collect();
+        Snapshot { scope: scope.cloned(), references, members, shields }
     }
 
     /// The covered references that are linked (have another end), as [`linked`] lists them.
@@ -882,6 +895,10 @@ impl Snapshot {
         for k in scope {
             fn of(s: &Snapshot, k: CableId) -> Vec<&CableReference> {
                 s.references.iter().filter(|r| r.cable == k).collect()
+            }
+            let (was, is) = (self.shields.get(k), after.shields.get(k));
+            if was.map(|s| &s.0) != is.map(|s| &s.0) {
+                pages.extend(was.into_iter().chain(is).flat_map(|s| &s.1));
             }
             let (old, new) = (of(self, *k), of(after, *k));
             if self.members.get(k) != after.members.get(k) {

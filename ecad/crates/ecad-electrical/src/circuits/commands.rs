@@ -103,7 +103,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
         "bundling" => crate::devices::ratings::parse::bundling(v)
             .map(|_| v.to_string())
             .ok_or_else(|| no("bundling is a factor 0.30 to 1.00, or a circuit count 1 to 20 (\"3 bunched\").")),
-        "protected_by" => match circuits::trace::protected_by(doc, v).map(|p| (p.device, p.position.map(|n| n.to_string()))) {
+        "protected_by" => match circuits::trace::protected_by(doc, v).and_then(|_| circuits::trace::named(doc, v)) {
             Some((c, fuse)) => {
                 let tag = circuits::trace::device_words(doc, c, fuse.as_deref());
                 if circuits::trace::amps_of(doc, c, fuse.as_deref()).is_none() {
@@ -112,7 +112,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
                 Ok(tag)
             }
             None => Err(CmdError::refused(format!(
-                "There is no device or fuse {shown:?}; give a tag such as -Q01, or -F01:3 for a fuse of a bank (positions 1 to 255)."
+                "There is no device or fuse {shown:?}; give a tag such as -Q01, -F01:3 for a fuse of a bank or -X01:F2 for a fuse terminal of a strip."
             ))),
         },
         "method" => crate::devices::ratings::dataset::method(v)
@@ -426,6 +426,15 @@ pub enum RatingSubject {
     },
 }
 
+impl RatingSubject {
+    fn of(doc: &Document, s: RatedSubject) -> RatingSubject {
+        match s {
+            RatedSubject::Wire(id) => RatingSubject::Wire { wire: s.words(doc), id },
+            RatedSubject::Cable(id) => RatingSubject::Cable { cable: s.words(doc), id },
+        }
+    }
+}
+
 /// A datasheet rating: the rated current at its reference temperature.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 pub struct RatedAt {
@@ -597,13 +606,15 @@ pub struct FromSupplyRow {
     pub percent: f64,
     /// As shown: `2.1 %`; `at least 2.1 %` when something on the way is missing from it.
     pub shown: String,
-    /// What is missing: `-W12 has no volt drop`.
+    /// How many cables are counted in it.
+    pub cables: usize,
+    /// What is missing: `-W12 has no volt drop`, `3 panel wires have no length`.
     pub missing: Vec<String>,
 }
 
 impl FromSupplyRow {
     pub(super) fn of(doc: &Document, d: &circuits::from_supply::Dropped) -> Self {
-        FromSupplyRow { percent: d.percent, shown: d.shown(), missing: d.why(doc) }
+        FromSupplyRow { percent: d.percent, shown: d.shown(), cables: d.cables, missing: d.why(doc) }
     }
 }
 
@@ -635,14 +646,10 @@ fn rated(doc: &Document, subjects: &[RatedSubject]) -> Vec<RatingRow> {
     subjects.iter().map(row).collect()
 }
 
-/// One result as `rating` and `ratings` return it.
+/// One result as `ratings` returns it.
 pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> RatingRow {
-    let subject = match r.subject {
-        RatedSubject::Wire(conductor) => RatingSubject::Wire { wire: r.subject.words(doc), id: conductor },
-        RatedSubject::Cable(id) => RatingSubject::Cable { cable: r.subject.words(doc), id },
-    };
     RatingRow {
-        subject,
+        subject: RatingSubject::of(doc, r.subject),
         basis: r.basis,
         rated: r.rated.map(|(amps, at)| RatedAt { amps, at }),
         table_value: r.table_value.map(|(amps, size, m)| TableValue { amps, size, method: m.to_string() }),
@@ -734,7 +741,7 @@ pub struct RatingItemParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, or -F01:3 for a fuse of a bank.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
@@ -787,7 +794,7 @@ pub struct RatingParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, or -F01:3 for a fuse of a bank.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
@@ -937,18 +944,19 @@ impl RatingParams {
     }
 }
 
-/// What `rating` answers: the new results of the subjects it set, or a location's panel temperature.
+/// What `rating` answers: the wires and cables it set, or a location's panel temperature. What they are rated at rests on the
+/// whole project's loads: `ratings` works it out.
 ///
-/// Untagged, so each keeps its keys (`ratings` only in `Rated`, `location` only in `Location`).
+/// Untagged, so each keeps its keys (`set` only in `Set`, `location` only in `Location`).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum RatingReply {
-    /// Wires or cables rated.
-    Rated {
+    /// Wires or cables given their inputs.
+    Set {
         /// Whether anything changed.
         changed: bool,
-        /// Their results (the first 200).
-        ratings: Vec<RatingRow>,
+        /// The wires and cables named (the first 200); `ratings` gives their results.
+        set: Vec<RatingSubject>,
     },
     /// A location's panel temperature set.
     Location {
@@ -1000,11 +1008,8 @@ impl Generic for Rating {
         };
         let planned = plan_rating(cx.doc, &items)?;
         let changed = !planned.ops.is_empty();
-        let subjects = planned.subjects;
-        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| RatingReply::Rated {
-            changed,
-            ratings: rated(doc, subjects.get(..PAGE).unwrap_or(&subjects)),
-        }))
+        let set = planned.subjects.iter().take(PAGE).map(|s| RatingSubject::of(cx.doc, *s)).collect();
+        Ok(Outcome::edit_if_any(planned.label, planned.ops, RatingReply::Set { changed, set }))
     }
 }
 
@@ -1142,7 +1147,7 @@ impl Generic for Ratings {
     fn run(p: RatingsParams, cx: &mut Cx<'_>) -> Result<Outcome<RatingsReply>, CmdError> {
         let from = usize::try_from(p.from.unwrap_or(0)).unwrap_or(usize::MAX);
         let doc = cx.doc;
-        let ctx = circuits::circuit::Context::new(doc);
+        let ctx = circuits::circuit::Context::new_without_power(doc);
         let subjects: Vec<RatedSubject> = if p.wire.is_some() || p.cable.is_some() {
             subjects_of(doc, p.wire.as_deref(), p.cable.as_deref())?
         } else {

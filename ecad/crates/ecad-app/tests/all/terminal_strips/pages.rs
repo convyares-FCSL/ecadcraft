@@ -59,7 +59,7 @@ fn fixture_g(h: &mut H) -> DeviceId {
     }
     let v = exec(h, "cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"}));
     let cable = v["cable"].as_str().unwrap().to_string();
-    exec(h, "setprop", json!({"cable": cable, "key": "type", "value": "YSLY-JZ 7G1.5"}));
+    exec(h, "setprop", json!({"cable": cable, "key": "cores", "value": "YSLY-JZ 7G1.5"}));
     let v = exec(h, "terminalblocks", json!({"from": [90, 170], "to": [260, 170]}));
     let x1: DeviceId = hex_id(&v, "strip");
     let terms: Vec<String> = v["connection_points"].as_array().unwrap().iter().map(|t| t["connection_point"].as_str().unwrap().to_string()).collect();

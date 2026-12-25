@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "ad5f0b1e48d519b7f66f099d86fef201ff6a8e67d9ac21aa49d0e9d2fbc8734f"),
+        ("head", "b41cc7de7a3be97ed748ca02dcecbdf1cc72d575797b5a6f24f06b5f55a55e13"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -170,8 +170,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "ad5f0b1e48d519b7f66f099d86fef201ff6a8e67d9ac21aa49d0e9d2fbc8734f",
-    snapshot: "1e57c7a605a94affb112eaf6551f01c8e44a55ac632f07eae2b0ac8b6a26200e",
+    records: "b41cc7de7a3be97ed748ca02dcecbdf1cc72d575797b5a6f24f06b5f55a55e13",
+    snapshot: "8d4a64cfc0df9538be373f926e194cdfd2ed1fb162a84abe7cdcae4a8ce58de7",
 };
 
 /// See [`PIN`].

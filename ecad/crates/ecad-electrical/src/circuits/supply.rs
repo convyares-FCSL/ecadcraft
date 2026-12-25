@@ -32,7 +32,9 @@ use std::collections::BTreeSet;
 use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
-use ecad_model::objects::wire::{CircuitInputs, SupplySystem};
+use ecad_model::geometry::units::Volts;
+use ecad_model::objects::styles::cable::CableVoltage;
+use ecad_model::objects::wire::{CableInputs, SupplySystem};
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node};
 
 use super::circuit::NoDrop;
@@ -119,19 +121,15 @@ pub(crate) fn is_line(doc: &Document, n: NetKey) -> bool {
 }
 
 /// The supply subject `s`'s volt drop uses, or why there is none; `cores` is what its nets' potentials give
-/// ([`of_nets`]), `loads` what the loads past them are connected to.
+/// ([`of_nets`]), `inp` what is typed on a cable (nothing for a wire), `loads` what the loads past them are connected to.
 pub(crate) fn for_drop(
-    doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads,
+    doc: &Document, s: RatedSubject, inp: &CableInputs, cores: &Cores, loads: &NetLoads,
 ) -> Result<(f64, &'static str, SupplyFrom), NoDrop> {
     let given = || {
         let Given { volts, system, names, .. } = potentials_give(doc, s, cores, loads)?;
         volts.map(|v| (v, system, SupplyFrom::Potentials(names)))
     };
-    let (volts, system) = match s {
-        RatedSubject::Wire(_) => (None, None),
-        RatedSubject::Cable(_) => (inp.voltage.map(|v| v.0), inp.system.map(|s| s.word())),
-    };
-    match (volts, system) {
+    match (inp.voltage.map(|v| v.0), inp.system.map(|s| s.word())) {
         (Some(v), Some(system)) => Ok((v, system, SupplyFrom::SetHere)),
         (None, None) => given(),
         (Some(v), None) => given().ok().filter(|g| (g.0 - v).abs() < 1e-9).ok_or(NoDrop::Phases),
@@ -142,7 +140,7 @@ pub(crate) fn for_drop(
 /// How many conductors of subject `s` are loaded: by its own system, else by its supply as its volt drop finds it (three
 /// on three-phase, two on single-phase and DC). A return or an earth alone goes by the supply typed on it, and an earth
 /// with none by the project's incoming supply. Else why it is not known.
-pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads) -> Result<u8, NoDrop> {
+pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CableInputs, cores: &Cores, loads: &NetLoads) -> Result<u8, NoDrop> {
     if let Some(system) = inp.system {
         return Ok(system.loaded());
     }
@@ -189,6 +187,23 @@ fn potentials_give(doc: &Document, s: RatedSubject, cores: &Cores, loads: &NetLo
     if lines.iter().flat_map(|n| fed_from(doc, *n)).any(|n| row_of(doc, n).flatten().is_some_and(|p| p.supply.is_none())) {
         return Err(NoDrop::Supply);
     }
+    // A wire that runs with the other lines of its supply is told apart from them, whatever is past each
+    // ([`super::worst_line`]).
+    if let Some(run) = loads.together(s) {
+        let nets = run.iter().filter_map(|w| doc.connectivity().net_of_conductor(*w));
+        let on = Lines::of(doc, nets.flat_map(|n| fed_from(doc, n)));
+        let cores = on.cores();
+        match cores.supply {
+            Some(Supply::Ac1 { line_to_neutral, .. }) => {
+                return Ok(Given::new(Ok(line_to_neutral.0), SupplySystem::Ac1.word(), on.first_to_last()));
+            }
+            _ => {
+                if let Some(g) = cores.given {
+                    return Ok(g);
+                }
+            }
+        }
+    }
     // One line of a single-phase supply with no neutral core may still feed a load between two such lines.
     let lone = matches!(cores.supply, Some(Supply::Ac1 { .. })) && !nets.iter().any(|n| is_return(doc, *n));
     // On split phase it says nothing by itself: the load may be at either voltage.
@@ -219,8 +234,7 @@ fn potentials_give(doc: &Document, s: RatedSubject, cores: &Cores, loads: &NetLo
         if !matches!(s, RatedSubject::Cable(_)) || !found.iter().all(of_it) {
             return Err(NoDrop::Phases);
         }
-        let names = [on.lines.first(), on.lines.get(1..).and_then(<[_]>::last)].into_iter().flatten().map(|(name, _)| name.as_str());
-        return Ok(Given::new(Ok(line_to_neutral.0), "ac1", names.collect::<Vec<_>>().join("\u{2013}")));
+        return Ok(Given::new(Ok(line_to_neutral.0), "ac1", on.first_to_last()));
     }
     let names: BTreeSet<&str> = found.iter().map(|g| g.names.as_str()).collect();
     Ok(Given::new(first.volts, first.system, names.into_iter().collect::<Vec<_>>().join(", ")))
@@ -247,14 +261,14 @@ pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
 /// The named nets a side of a load on net `n` gets its potential from: itself, else the nearest traced back through
 /// terminals, plugs, contacts, fuses and breakers; none when the trace comes to none.
 fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
-    trace_back(doc, n, &mut |_| ())
+    trace_back(doc, n, &mut |_| (), &mut BTreeSet::new())
 }
 
 /// Whether nothing drawn says what feeds device `c` by its `nets`: the trace back from them comes to no named potential, and
 /// to nothing that gives a supply of its own (a transformer, a power supply, a drive).
 pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool {
     let mut stopped: BTreeSet<DeviceId> = BTreeSet::new();
-    let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d])).is_empty());
+    let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
     let gives = |d: &DeviceId| {
         let ty = doc.devices().get(d).map(|x| &x.device_type);
         *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::General))
@@ -272,8 +286,8 @@ fn contact(doc: &Document, t: ConnectionPointId) -> bool {
     doc.connection_points().get(&t).and_then(ecad_model::ConnectionPoint::device).is_some_and(of)
 }
 
-/// [`fed_from`], telling `stopped` each device the trace does not go through.
-fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> Vec<NetKey> {
+/// [`fed_from`], telling `stopped` each device the trace does not go through and adding the nets it reads to `passed`.
+fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
     use super::trace::{MAX_TRACE_NETS, Step, pair, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
@@ -282,6 +296,7 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> V
     let mut came_by: BTreeSet<ConnectionPointId> = BTreeSet::new();
     while !level.is_empty() && seen.len() <= MAX_TRACE_NETS {
         let named: Vec<NetKey> = level.iter().copied().filter(|n| row_of(doc, *n).is_some()).collect();
+        passed.extend(&level);
         if !named.is_empty() {
             return named;
         }
@@ -363,6 +378,41 @@ pub(crate) fn between_lines(doc: &Document, c: DeviceId) -> Option<Result<f64, N
     of_load(doc, nets).filter(|g| g.between.is_some()).map(|g| g.volts)
 }
 
+/// What gives a cable more voltage than it is made for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fed {
+    /// The voltage typed on the cable.
+    SetHere(f64),
+    /// These line potentials, of one supply.
+    Potentials(Vec<String>, Supply),
+}
+
+/// The first supply cable `k` is on that is above `rated`: the voltage `typed` on the cable, else the supply of each
+/// line potential its cores are on or are traced back to, in the table's order. A potential left out of the checks, or
+/// with no supply typed, says nothing. A direct voltage is compared as the voltage between conductors.
+pub(crate) fn above(doc: &Document, k: CableId, rated: CableVoltage, typed: Option<Volts>) -> Option<Fed> {
+    if let Some(v) = typed {
+        return (!rated.covers(v, None)).then_some(Fed::SetHere(v.0));
+    }
+    let on = Lines::of(doc, core_nets(doc, k).into_iter().flat_map(|n| fed_from(doc, n)));
+    let checked = |name: &str| doc.settings().wiring.potential(name).is_none_or(|p| p.checked);
+    let covers = |s: &Supply| match *s {
+        Supply::Ac3 { line_to_line, line_to_neutral, .. } => rated.covers(line_to_line, line_to_neutral),
+        Supply::Ac1 { line_to_neutral, line_to_line, .. } => rated.covers(line_to_line.unwrap_or(line_to_neutral), Some(line_to_neutral)),
+        Supply::Dc { nominal } => rated.covers(nominal, None),
+    };
+    let (_, over) = on.lines.iter().find(|(name, s)| checked(name) && !covers(s))?;
+    let names = on.lines.iter().filter(|(name, s)| s == over && checked(name)).map(|(name, _)| name.clone()).collect();
+    Some(Fed::Potentials(names, *over))
+}
+
+/// The nets passed on the way back from `n` to the named ones ([`fed_from`]): what a cable's supply is read from.
+pub(crate) fn passed(doc: &Document, n: NetKey) -> BTreeSet<NetKey> {
+    let mut seen = BTreeSet::new();
+    trace_back(doc, n, &mut |_| (), &mut seen);
+    seen
+}
+
 /// Whether the volt drop of subject `s` is checked: no line it is on, or is traced back to, is left out of the checks.
 pub(crate) fn is_checked(doc: &Document, s: RatedSubject) -> bool {
     doc.settings().wiring.potentials.iter().all(|p| p.checked)
@@ -403,6 +453,12 @@ impl Lines {
             .filter_map(|p| p.supply.map(|s| (p.name.to_string(), s)))
             .collect();
         Lines { lines, neutral }
+    }
+
+    /// Their names, `L1–L3`.
+    fn first_to_last(&self) -> String {
+        let names = [self.lines.first(), self.lines.get(1..).and_then(<[_]>::last)].into_iter().flatten().map(|(name, _)| name.as_str());
+        names.collect::<Vec<_>>().join("\u{2013}")
     }
 
     /// What they give together.

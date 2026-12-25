@@ -28,7 +28,7 @@ fn stations_and_modules_round_trip() {
     round_trip(&DeviceType::PlcRack(PlcRack {
         network: Text::new("Line 1").ok(),
         address: NetAddress::parse("10.0.0.7"),
-        head: RackHead::Coupler { protocol: Protocol::Ethercat },
+        head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: None },
         address_style: Some(AddressStyle::ByteBit),
         ..PlcRack::default()
     }));
@@ -51,7 +51,7 @@ fn stations_and_modules_round_trip() {
     m.slot = Some(4);
     m.attributes.safety_rated = true;
     m.attributes.calibration_certificate = true;
-    m.address.start = Some(12);
+    m.address.start.input = Some(12);
     round_trip(&DeviceType::PlcModule(m));
     for t in [
         PlcType::IoLink,
@@ -172,7 +172,7 @@ fn a_slot_can_draw_no_backplane_current() {
 /// The property keys the fields replaced are reserved.
 #[test]
 fn the_replaced_keys_are_reserved() {
-    for k in ["plc.rack", "plc.slot", "plc.channels", "plc.addr.start", "plc.addr.size", "plc.kind", "plc.ch.3.text", "plc.ch.0.tag"] {
+    for k in ["plc.rack", "plc.slot", "plc.channels", "plc.addr.start.input", "plc.addr.size", "plc.kind", "plc.ch.3.text", "plc.ch.0.tag"] {
         assert!(is_reserved_on(Holder::Device, k), "{k}");
     }
     // A rack's own slots became its field too; a display choice stays a value.

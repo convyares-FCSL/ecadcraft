@@ -301,6 +301,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Cables with no cable type (values assumed) | `rating-assumed` | Note |
 | Cables with no load and no device (no volt drop) | `rating-no-current` | Note |
 | Wires and cables with no volt drop (a value is missing) | `voltdrop-missing` | Note |
+| Cable rated below its supply's voltage | `rating-cable-voltage` | Warning |
 | Cable cores on different supplies | `rating-supply-mixed` | Note |
 | Cable supply with no line-to-neutral voltage | `rating-supply-no-voltage` | Note |
 | Rating value ECAD does not read | `rating-bad-value` | Note |
@@ -365,6 +366,22 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | PLC texts wider than their cells | `plc-text-wide` | Note |
 | PLC variable given twice in one PLC | `plc-tag-twice` | Error |
 | PLC variable an export leaves out | `plc-tag-chars` | Warning |
+
+The buttons of these rows:
+
+| Row | Button |
+| --- | --- |
+| Slot number given twice in one node | **Move to free slot**, while its node has one |
+| Slot names a node that is not in the project | **Put in node…**, **Take out of node** |
+| Slot number its node does not have | **Raise slots**, where more slots reach it, and **Move to free slot**, where there is one |
+| PLC slots in no node | **Put in node…** |
+| Channel drawn twice | **Move to free channel** |
+| Channel beyond the slot's count | **Raise channels** |
+| Address blocks overlap | **Move after the others**, **Unpin** |
+| Address block past byte 65535 | **Unpin** |
+| Address given twice | **Clear the typed address** |
+| Used channels with no address | **Set address style** |
+| PLC variable given twice in one PLC, or an export leaves out | **Go to its cell**: opens the channel's PLC variable cell in Project ▸ PLC, ready to type |
 
 ### Connectors
 

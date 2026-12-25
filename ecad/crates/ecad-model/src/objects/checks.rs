@@ -410,6 +410,8 @@ check_kinds! {
     RatingNoCurrent = "rating-no-current", Ratings, Note, "Cables with no load and no device (no volt drop)";
     /// Rated wires and cables whose volt drop cannot be worked out: one row for each thing missing, wires and cables apart.
     VoltdropMissing = "voltdrop-missing", Ratings, Note, "Wires and cables with no volt drop (a value is missing)";
+    /// A cable whose rated voltage is below that of a supply its cores are on, or come from.
+    RatingCableVoltage = "rating-cable-voltage", Ratings, Warning, "Cable rated below its supply's voltage";
     /// A cable whose cores' line potentials are on different supplies.
     RatingSupplyMixed = "rating-supply-mixed", Ratings, Note, "Cable cores on different supplies";
     /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).

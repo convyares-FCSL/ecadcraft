@@ -262,8 +262,28 @@ impl<'a> Devices<'a> {
             Some(PartRefParams { company: set(company), part_number: set(number) })
         };
         let after = match field {
-            // A channel's fields are set on its slot.
-            F::Tag | F::Node | F::Slot | F::PlcType | F::Channel | F::Signal | F::Range | F::Address | F::PlcVariable | F::SafeState => {
+            // A channel's fields are set on its slot; a cable's and a wire's are another list's.
+            F::Tag
+            | F::Node
+            | F::Slot
+            | F::PlcType
+            | F::Channel
+            | F::Signal
+            | F::Range
+            | F::Address
+            | F::PlcVariable
+            | F::SafeState
+            | F::Type
+            | F::Cores
+            | F::Size
+            | F::Length
+            | F::Shield
+            | F::FromLocation
+            | F::ToLocation
+            | F::Number
+            | F::From
+            | F::To
+            | F::Colour => {
                 return Ok(None);
             }
             F::Description => crate::properties::commands::devices::with_text(&device, ecad_model::TextField::Description, Some(text)).map(Some)?,
@@ -320,7 +340,26 @@ impl<'a> Devices<'a> {
         };
         match field {
             F::Tag => d.tag_shown(),
-            F::Node | F::Slot | F::PlcType | F::Channel | F::Signal | F::Range | F::Address | F::PlcVariable | F::SafeState => None,
+            F::Node
+            | F::Slot
+            | F::PlcType
+            | F::Channel
+            | F::Signal
+            | F::Range
+            | F::Address
+            | F::PlcVariable
+            | F::SafeState
+            | F::Type
+            | F::Cores
+            | F::Size
+            | F::Length
+            | F::Shield
+            | F::FromLocation
+            | F::ToLocation
+            | F::Number
+            | F::From
+            | F::To
+            | F::Colour => None,
             F::Description => d.description.as_ref().map(ToString::to_string),
             F::Symbol => d.definition.and_then(|x| self.work.definitions().get(&x)).map(|x| x.name.to_string()),
             F::Function => place(Aspect::Function),

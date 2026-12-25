@@ -408,7 +408,8 @@ breaks a rule here is a read error, naming the field.
   when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID) and `description`, what a person
   says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
-  joins leave it out, else left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
+  joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
+  left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
   lines.
 - `label_rule` is `net` or `each`.
 - The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or
@@ -474,8 +475,9 @@ breaks a rule here is a read error, naming the field.
 
 ### Connection points
 
-- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role, the polarity
-  and `not_used`.
+- `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
+  made from it starts with it; left out, the point's marking says. `ModifyConnectionPoint` changes only the role, the
+  polarity and `not_used`.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
 - `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
   of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
@@ -513,9 +515,13 @@ Each field is left out while empty.
 
 - A station has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
   0 to 65535); a slot (`plc_module`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
-  `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Both have `address_style`
+  `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Its `address` pins it:
+  `{"start": {"input"?, "output"?}, "size"?}`, the first byte of its inputs and of its outputs (0 to 65535) and how many
+  bytes each takes (1 to 4096). Both have `address_style`
   (`byte.bit`, `iec`, `percent`, `slot` or `none`). Each is left out when it follows the project's (a slot's
-  `address_style`, its station's).
+  `address_style`, its station's). A station's `start` left out goes on after the CPU's stations before it.
+- A station's `head` is `{"cpu": {"family"?}}` or `{"coupler": {"protocol", "cpu"?}}`. A coupler's `cpu` is the ID of the
+  station whose CPU it belongs to, left out when it is on its own.
 - A slot's `plc_type` is one value: a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
   `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
@@ -534,20 +540,27 @@ Each field is left out while empty.
   sequence), or left out (written from the plain sequence).
 - A wire's `busbar` (left out when none) is the busbar device it is a run of: no wire number, not a wire to cut. Its
   `length` (left out when not given) is its run length in metres, which a volt drop uses.
+- A wire's `rating` (left out while empty) holds its own `basis` (`datasheet`, `table`, `manual`), `manual` current (A)
+  and `bundling` (`{"factor": 0.8}` or `{"circuits": 3}`). A cable's holds its `basis`, `manual`, `method`, `ambient` (°C),
+  `grouped`, `voltage`, `system` (`ac1`, `ac3`, `dc`) and `vd_limit` (%). One of the other kind's is a read error.
+- `protected_by` (left out when none), on a wire or a cable, is `{"device": "<id>", "fuse": …}`: `fuse` is left out for the
+  device itself, `{"output": 3}` for a fuse of a bank, or `{"terminal": "<id>"}` for a fuse terminal of a strip, by its
+  item's own id, so that it stays the same terminal when it is numbered again.
 - A route's `potential` (left out when none) is chosen for a line with a free end and kept until the wire it becomes takes
   it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
-  its first point: the number is shown at each of them.
+  its first point: the number is shown at each of them. Its `length_at` (left out for the automatic place) is where the
+  length of its cable, drawn as text, sits, measured the same way.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
-- A **core offer** (a cable's `offer` and `type_cores`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
+- A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
   `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
   (`in_use`, `spare` or `drain`).
-- A cable's `type_text` (at most 64 characters) is its type as the person wrote it, shown and never read for meaning;
-  `type_cores` is the core offer that notation names, written by the command that sets the type, and the last source of
-  the cable's offer, after its own and its cable type's.
+- A device's or cable's `properties` hold only how its texts are shown (`text.…`) and a device's own values of the
+  defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
-  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "location", "function"}}`, each left out while empty: a
-  `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it.
+  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function"}}`, each left out while empty: a
+  `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it; `shield_earthed` says
+  which of its shields are earthed at that end (`none`, `overall`, `pairs`, `overall+pairs`), left out while nobody said.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
 - A cable's `form` (`slash` or `text`, left out when it follows the
@@ -556,6 +569,8 @@ Each field is left out while empty.
   lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
+- A cable type may have `rated_voltage` (`{"to_earth": 300.0, "between": 500.0}`; `to_earth` left out when its datasheet gives
+  one voltage), `sheath` and `approval` (texts of up to 64 characters), each left out when not set.
 
 ### Symbols and what is drawn
 

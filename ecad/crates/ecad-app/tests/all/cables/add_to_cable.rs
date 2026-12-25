@@ -30,7 +30,7 @@ fn wires_and_cables(deltas: &Deltas) -> (tempfile::TempDir, H, Vec<WireId>, Cabl
         wires.extend(doc(&mut h).wires().keys().filter(|w| !before.wires().contains_key(w)).copied());
     }
     assert_eq!(wires.len(), 3, "three wires drawn");
-    let made = run(&mut h, "cablenew", json!({"tag": "-W05", "type": "\u{d6}LFLEX CLASSIC 110 5G1.5"}));
+    let made = run(&mut h, "cablenew", json!({"tag": "-W05", "cable_type": "\u{d6}LFLEX CLASSIC 110 5G1.5"}));
     let five: CableId = serde_json::from_value(made["cable"].clone()).unwrap();
     let one = run(&mut h, "cablenew", json!({"tag": "-W06", "cores": "1"}));
     run(&mut h, "cableadd", json!({"cable": one["cable"], "wires": [wires[2].hex()]}));

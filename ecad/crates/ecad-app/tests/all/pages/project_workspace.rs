@@ -64,9 +64,9 @@ pub(crate) fn project(h: &mut H, dir: &std::path::Path) {
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},150],[{x},60]]}}"#));
     }
-    ok(h, r#"plcchannels {"card":"-A02","from":[55,100],"to":[185,100]}"#);
+    ok(h, r#"plcchannels {"card":"-N01S01","from":[55,100],"to":[185,100]}"#);
     for (ch, text) in [(0, "Pump 1 run"), (1, "Pump 2 run"), (2, "Mixer run")] {
-        ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"text":"{text}"}}"#));
     }
 }
 
@@ -137,6 +137,36 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);
     assert!(h.query_by_label(&ferrules).is_some(), "its ends, greyed until the cable manager");
+}
+
+/// A wire's run length is typed in the table, one undo step; what is not a length is refused under its cell.
+#[test]
+fn a_wires_length_is_typed_in_the_wires_table() {
+    use ecad_app::wires::list::LENGTH;
+    let tmp = tempfile::Builder::new().prefix("ecad-wire-length-").tempdir().unwrap();
+    let mut h = harness(std::sync::Arc::default());
+    project(&mut h, tmp.path());
+    show(&mut h, ListsView::Wires);
+    let wires = |h: &H| h.state().dialogs.reports.as_ref().map(|r| r.wires.source.ids.clone()).unwrap();
+    let k = h.state().dialogs.reports.as_ref().unwrap().wires.source.lengths.iter().position(Option::is_some).unwrap();
+    let wire = wires(&h)[k];
+    let kept = |h: &mut H| crate::canvas::mouse::doc(h).wires()[&wire].length.map(|q| q.0);
+    let typed = |h: &mut H, text: &str| {
+        let v = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
+        assert!(v.table.start_edit(&v.source, k, LENGTH), "the length is set here");
+        v.table.edit.as_mut().unwrap().text = text.into();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(20);
+    };
+    typed(&mut h, "2,5");
+    assert_eq!(kept(&mut h), Some(2500));
+    typed(&mut h, "long");
+    assert_eq!(kept(&mut h), Some(2500), "nothing written");
+    let refusal = h.state().dialogs.reports.as_ref().unwrap().wires.table.refusal.as_ref().map(|r| r.message.clone());
+    assert!(refusal.is_some_and(|m| m.contains("is not a length")), "said under its cell");
+    typed(&mut h, "");
+    assert_eq!(kept(&mut h), None);
 }
 
 #[test]

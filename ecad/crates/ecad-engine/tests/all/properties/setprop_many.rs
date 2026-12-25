@@ -34,7 +34,7 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
     // (components, key, refused value, accepted value, stored value)
     let cases: Vec<(Vec<DeviceId>, &str, &str, &str, &str)> = vec![
         (conns.clone(), "pins", "abc", " 6 ", "6"),
-        (cards, "plc.addr.start", "x1", "12", "12"),
+        (cards, "plc.addr.start.input", "x1", "12", "12"),
         (vec![strip], "terminal_block.level.separator", "too-long", ":", ":"),
     ];
     for (cs, key, bad, good, stored) in cases {
@@ -54,17 +54,16 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
 }
 
 /// A PLC card's `channels` is its channel count on several cards as on one (pack re-run, bug 7);
-/// on a connector it stays free text in both paths.
+/// a connector has none, and says so.
 #[test]
-fn channels_on_several_plain_devices_stays_free_text() {
+fn channels_on_several_plain_devices_is_refused() {
     let mut h = H::new(6002);
     let (conns, _) = fixture(&mut h);
     let many: Vec<Value> = conns.iter().map(|c| json!(c.hex())).collect();
-    h.run("setprop", json!({"devices": many, "key": "channels", "value": "8"})).unwrap();
-    let d = h.doc();
-    for c in &conns {
-        assert_eq!(d.devices()[c].properties.get("channels").map(String::as_str), Some("8"));
-    }
+    let head = h.head();
+    let e = h.run("setprop", json!({"devices": many, "key": "channels", "value": "8"})).unwrap_err();
+    assert!(e.contains("no property \"channels\""), "{e}");
+    assert_eq!(h.head(), head, "nothing recorded");
 }
 
 /// The persisted check kinds: JSON name (persisted in files, filters and agents' calls), Show-list

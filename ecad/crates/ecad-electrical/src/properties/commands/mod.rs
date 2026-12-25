@@ -68,8 +68,8 @@ pub struct PropRule {
     pub build: Build,
 }
 
-/// The last row: a key no rule claims stays free text, as typed.
-const FREE_TEXT: PropRule = PropRule { what: "free text", claims: |_, _, _| true, build: Build::Value(free_text) };
+/// The last row: a key no rule claims is no property of the object.
+const NO_SUCH_KEY: PropRule = PropRule { what: "no such property", claims: |_, _, _| true, build: Build::Value(display_value) };
 
 /// Every property rule of `setprop`, in the order they are asked: the first row that claims a
 /// key on an object decides it. Both the one-object and the several-device paths walk it.
@@ -140,13 +140,13 @@ pub static PROP_RULES: &[PropRule] = &[
         claims: |doc, o, k| crate::user_fields::is_named(doc, o, k),
         build: Build::Record(crate::user_fields::setprop),
     },
-    PropRule { what: "free text", claims: |_, o, _| is_component(o), build: Build::Value(free_text) },
-    FREE_TEXT,
+    PropRule { what: "display choices and defaults values", claims: |_, o, _| is_component(o), build: Build::Value(display_value) },
+    NO_SUCH_KEY,
 ];
 
 /// The row of [`PROP_RULES`] that decides `key` on `object`.
 pub fn rule_for(doc: &Document, object: ObjectRef, key: &str) -> &'static PropRule {
-    KIND_RULES.iter().flat_map(|rows| rows.iter()).chain(PROP_RULES).find(|r| (r.claims)(doc, object, key)).unwrap_or(&FREE_TEXT)
+    KIND_RULES.iter().flat_map(|rows| rows.iter()).chain(PROP_RULES).find(|r| (r.claims)(doc, object, key)).unwrap_or(&NO_SUCH_KEY)
 }
 
 /// `setprop` of a `Record` row on one object: its `Modify*` op, `None` when unchanged.
@@ -191,8 +191,28 @@ pub(crate) fn is_device_property(object: ObjectRef, key: &str) -> bool {
     is_component(object) && crate::devices::PROPERTIES.iter().any(|(k, _)| *k == key)
 }
 
-fn free_text(_: &Document, _: &ecad_model::registry::data::Registry, _: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<String>, CmdError> {
-    Ok(value.map(str::to_string))
+/// The refusal of a key the object does not have.
+pub(crate) fn no_such_key(key: &str) -> CmdError {
+    CmdError::refused(format!(
+        "There is no property {:?} here. Keep a value of your own in a user field, or say it in the description.",
+        crate::cables::clip(key)
+    ))
+}
+
+/// An object's display choice or its own value of the defaults registry; any other key is refused, so nothing is kept
+/// that no rule reads.
+///
+/// # Errors
+/// A key the object does not have; a value the entry does not take.
+pub(crate) fn display_value(
+    _: &Document, registry: &ecad_model::registry::data::Registry, _: ObjectRef, key: &str, value: Option<&str>,
+) -> Result<Option<String>, CmdError> {
+    let entry = registry.find(key).filter(|e| e.allows(ecad_model::registry::Level::Object)).ok_or_else(|| no_such_key(key))?;
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(v) if entry.parse(v).is_some() => Ok(Some(v.to_string())),
+        Some(v) => Err(CmdError::refused(format!("{:?} is not a value of {}.", crate::cables::clip(v), entry.label))),
+    }
 }
 
 fn device_value(
@@ -569,6 +589,10 @@ fn taken(doc: &Document, tag_high: &TagHigh, o: ObjectRef, given: &tag::Given, h
         holder: crate::devices::tags::holder_words_of(doc, holder),
         noun: noun(o),
         holder_noun: noun(holder.object()),
+        can_merge: match (o, holder.object()) {
+            (ObjectRef::Device(a), ObjectRef::Device(b)) => crate::devices::merge::of_one_kind(doc, a, b),
+            (a, b) => noun(a) == noun(b),
+        },
         next: next.map(|n| n.to_string()),
     }
 }

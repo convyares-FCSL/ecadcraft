@@ -146,7 +146,7 @@ fn core_line(p: &egui::Painter, points: &[Pos2], solid: Color32, dashes: Option<
 }
 
 /// The row pitch of the drawing, the head over the rows (an end's name) and the foot under them (the
-/// gland's size, an open end's words).
+/// gland's size).
 const HEAD: f32 = 26.0;
 const FOOT: f32 = 32.0;
 const PITCH: f32 = 26.0;
@@ -198,7 +198,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
     let l_bar = Rect::from_min_size(pos2(left.right() + space::L, rows_top - space::XS), vec2(END_BAR_W, bar_h));
     let r_bar = Rect::from_min_size(pos2(right.left() - space::L - END_BAR_W, rows_top - space::XS), vec2(END_BAR_W, bar_h));
     let (l_gland, r_gland) = (&d.glands[0], &d.glands[1]);
-    // The size runs inwards from its bar, away from an open end's words.
+    // The size runs inwards from its bar, away from the end's box.
     for (b, g, at, align) in [(l_bar, l_gland, l_bar.left(), egui::Align2::LEFT_TOP), (r_bar, r_gland, r_bar.right(), egui::Align2::RIGHT_TOP)] {
         p.rect_filled(b, ecad_widgets::style::corner(3.0), ecad_widgets::color(s.line_strong));
         let words = if g.is_empty() { tr!("cables.view.gland").to_string() } else { tr!("cables.view.gland_g", g = g.to_string()) };
@@ -308,15 +308,9 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
             pts.pop();
         }
         core_line(&p, &pts, solid, dashes, 3.0, ecad_widgets::color(s.panel));
-        // An open end's words run outwards from beside its bar, however long they are in the language shown.
-        for (open, at, below, align) in [
-            (l_open, pts.first().copied(), pos2(l_box.right() + space::S, l_box.bottom() + 2.0), egui::Align2::RIGHT_TOP),
-            (r_open, pts.last().copied(), pos2(r_box.left() - space::S, r_box.bottom() + 2.0), egui::Align2::LEFT_TOP),
-        ] {
-            if open && let Some(at) = at {
-                p.circle_filled(at, 4.0, red);
-                p.text(below, align, tr!("cables.list.open_end"), small.clone(), red);
-            }
+        // An open end is marked; its row says `open`.
+        for at in [pts.first().filter(|_| l_open), pts.last().filter(|_| r_open)].into_iter().flatten() {
+            p.circle_filled(*at, 4.0, red);
         }
         // The colour's name where the core leaves the body.
         if let Some(code) = &c.colour {

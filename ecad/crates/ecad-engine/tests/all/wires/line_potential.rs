@@ -139,3 +139,61 @@ fn automatic_wire_numbers_follow_a_renamed_potential() {
     h.run("renamepotential", json!({"from": "24VDC", "to": "Control"})).unwrap();
     assert_eq!(labels(&mut h)[..2], was[..2], "neither the number nor a name beside it");
 }
+
+/// The potentials' names drawn at open ends on `page`: the text, where, and the side it runs to.
+fn end_names(h: &mut H, page: ecad_model::PageId) -> Vec<(String, f64, f64, ecad_canvas::doc::HAlign)> {
+    let ents = h.pv(|p, pg| pg.entities_of(p, page));
+    let map = h.p(|p| p.pages[&page].map.clone());
+    let mut out: Vec<_> = ents
+        .iter()
+        .filter(|e| matches!(map.get(e.handle), Some(ecad_engine::project::Mapped::EndName(_))))
+        .filter_map(|e| match &e.kind {
+            ecad_canvas::doc::EntityKind::Text(t) => Some((t.value.clone(), t.insert.x, t.insert.y, t.halign)),
+            _ => None,
+        })
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out
+}
+
+/// A potential whose row asks for it has its name past each open end of its lines, not at an end that lands on a
+/// connection point; it reads the row, so a rename and the tick show at once.
+#[test]
+fn a_potentials_name_is_drawn_at_the_open_ends_of_its_lines() {
+    use ecad_canvas::doc::HAlign;
+    let mut h = H::new(SEED + 7);
+    let page = h.first_page();
+    h.points_at(&[(0.0, 0.0)]);
+    line(&mut h, &[(0.0, 0.0), (60.0, 0.0)], Some("24V"));
+    line(&mut h, &[(20.0, 40.0), (80.0, 40.0)], Some("24V"));
+    line(&mut h, &[(0.0, 80.0), (60.0, 80.0)], Some("L1"));
+    assert!(end_names(&mut h, page).is_empty(), "nothing until it is asked for");
+    let set = |h: &mut H, on: bool| {
+        let mut rows = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
+        for r in rows.as_array_mut().unwrap() {
+            r["prefix"] = json!(r["prefix"].as_str().unwrap_or_default());
+            r["name_at_ends"] = json!(on && r["name"] == "24V");
+        }
+        h.run("wiresettings", json!({"potentials": rows})).unwrap();
+    };
+    set(&mut h, true);
+    let said = end_names(&mut h, page);
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(said.iter().all(|s| s.0 == "24V"), "{said:?}");
+    // Each is outside its line: left of the first line's start, right of the ends.
+    assert!(said[0].1 < 20.0 && said[0].3 == HAlign::Right, "{said:?}");
+    assert!(said[1].1 > 60.0 && said[2].1 > 80.0 && said[1].3 == HAlign::Left, "{said:?}");
+    h.check();
+    h.run("renamepotential", json!({"from": "24V", "to": "24VDC"})).unwrap();
+    assert!(end_names(&mut h, page).iter().all(|s| s.0 == "24VDC"));
+    // It is worked out: erasing one alone is refused.
+    let map = h.p(|p| p.pages[&page].map.clone());
+    let ents = h.pv(|p, pg| pg.entities_of(p, page));
+    let one = ents.iter().find(|e| matches!(map.get(e.handle), Some(ecad_engine::project::Mapped::EndName(_)))).unwrap().handle;
+    let e = h.run("erase", json!({"handles": [one.hex()]})).unwrap_err();
+    assert!(e.contains("Name at open ends"), "{e}");
+    h.cmdline("u");
+    h.cmdline("u");
+    assert!(end_names(&mut h, page).is_empty(), "undone with the tick");
+    h.check();
+}

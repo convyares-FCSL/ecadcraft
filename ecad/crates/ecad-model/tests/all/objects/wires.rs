@@ -5,7 +5,7 @@
 
 use ecad_model::geometry::units::Amps;
 use ecad_model::naming::text::Text;
-use ecad_model::objects::wire::{Basis, Bundling, CircuitInputs, Colours, InstallMethod, SupplySystem, WireNumber, WireSize};
+use ecad_model::objects::wire::{Basis, Bundling, CableInputs, Colours, InstallMethod, SupplySystem, WireInputs, WireNumber, WireSize};
 use ecad_model::{Author, ConductorId, ConnectionPointId, IdAllocator, Ledger, NetId, Op, Wire, WireId, Word};
 
 #[test]
@@ -71,20 +71,27 @@ fn rating_inputs_are_words_and_bounded_numbers() {
     assert_eq!(Basis::WORDS, ["datasheet", "table", "manual"]);
     assert_eq!(SupplySystem::WORDS, ["ac1", "ac3", "dc"]);
     assert_eq!(InstallMethod::WORDS, ["A1", "A2", "B1", "B2", "C", "D1", "D2", "E", "F", "G"]);
-    let inputs = CircuitInputs {
-        basis: Some(Basis::Manual),
-        manual: Some(Amps(16.0)),
-        bundling: Some(Bundling::Circuits(3)),
-        system: Some(SupplySystem::Ac3),
-        ..CircuitInputs::default()
-    };
-    let text = serde_json::to_string(&inputs).unwrap();
-    assert_eq!(serde_json::from_str::<CircuitInputs>(&text).unwrap(), inputs);
-    let refused = [
+    let (basis, manual) = (Some(Basis::Manual), Some(Amps(16.0)));
+    let wire = WireInputs { basis, manual, bundling: Some(Bundling::Circuits(3)) };
+    let text = serde_json::to_string(&wire).unwrap();
+    assert_eq!(serde_json::from_str::<WireInputs>(&text).unwrap(), wire);
+    let cable = CableInputs { basis, manual, system: Some(SupplySystem::Ac3), ..CableInputs::default() };
+    let text = serde_json::to_string(&cable).unwrap();
+    assert_eq!(serde_json::from_str::<CableInputs>(&text).unwrap(), cable);
+    let refused_of_a_wire = [
         r#"{"manual": 0}"#,
         r#"{"manual": 7000}"#,
         r#"{"bundling": {"factor": 0.2}}"#,
         r#"{"bundling": {"circuits": 21}}"#,
+        r#"{"ambient": 30}"#,
+        r#"{"basis": "guess"}"#,
+    ];
+    for r in refused_of_a_wire {
+        assert!(serde_json::from_str::<WireInputs>(r).is_err(), "{r} is refused on reading");
+    }
+    let refused_of_a_cable = [
+        r#"{"manual": 0}"#,
+        r#"{"bundling": {"circuits": 3}}"#,
         r#"{"ambient": 95}"#,
         r#"{"grouped": 0}"#,
         r#"{"voltage": 0.5}"#,
@@ -93,8 +100,8 @@ fn rating_inputs_are_words_and_bounded_numbers() {
         r#"{"basis": "guess"}"#,
         r#"{"colour": "BU"}"#,
     ];
-    for r in refused {
-        assert!(serde_json::from_str::<CircuitInputs>(r).is_err(), "{r} is refused on reading");
+    for r in refused_of_a_cable {
+        assert!(serde_json::from_str::<CableInputs>(r).is_err(), "{r} is refused on reading");
     }
 }
 

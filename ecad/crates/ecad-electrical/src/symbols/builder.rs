@@ -59,6 +59,10 @@ pub struct PointParam {
     /// Whether it is the + or the - of a DC device: `plus` or `minus`; left out, it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<ecad_model::Polarity>,
+    /// The side of its device it is on, for a power supply or a transformer: `supply` or `output`; left out, the
+    /// point's marking says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<ecad_model::PointRole>,
 }
 
 /// A slot's horizontal alignment.
@@ -133,6 +137,7 @@ impl ContentFields {
             at: p.at.map(|a| a.0),
             wires: p.wires,
             polarity: p.polarity,
+            role: p.role,
         });
         let slots = self.slots.map(|b| b.0).unwrap_or_default().into_iter().map(|s| SlotInput {
             text: s.text,

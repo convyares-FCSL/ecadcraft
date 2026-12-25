@@ -145,7 +145,7 @@ fn undrawn(device: &Device) -> Device {
 
 /// `m` as a slot of node `rack`'s `slot`: what it is stays, what its channels are wired to does not.
 fn slot_copy(m: &PlcModule, rack: Option<DeviceId>, slot: Option<u16>) -> PlcModule {
-    let mut m = PlcModule { rack, slot, address: AddressPin { start: None, ..m.address }, ..m.clone() };
+    let mut m = PlcModule { rack, slot, address: AddressPin { start: IoStart::default(), ..m.address }, ..m.clone() };
     for g in &mut m.groups {
         for x in g.channels.values_mut() {
             *x = Channel { signal: x.signal.clone(), safe: x.safe.clone(), safety: x.safety, ..Channel::default() };
@@ -267,6 +267,22 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
             _ => to.device(*id, (*device).clone(), prefix)?,
         };
         made.push(Copied { made: Made::Device(new), said });
+    }
+    // A node copied with the CPU it names names the copy.
+    let copies: BTreeMap<DeviceId, DeviceId> = list
+        .iter()
+        .zip(&made)
+        .filter_map(|(a, m)| match m.made {
+            Made::Device(d) => Some((a.id, d)),
+            Made::Cable(_) => None,
+        })
+        .collect();
+    for op in &mut to.ops {
+        if let Op::CreateDevice { device: Device { device_type: DeviceType::PlcRack(s), .. }, .. } = op
+            && let Some(cpu) = s.head.cpu().and_then(|c| copies.get(&c))
+        {
+            s.head.set_cpu(Some(*cpu));
+        }
     }
     Ok((to.ops, made))
 }

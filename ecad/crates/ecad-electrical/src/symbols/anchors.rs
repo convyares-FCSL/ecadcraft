@@ -10,7 +10,7 @@ pub enum TextRole {
     Rating,
     /// The rating of a fuse bank's fuse, by its label (`rating.<n>`).
     RatingOf(String),
-    /// A card body's caption (`-A01 slot 2`), under the body.
+    /// A card body's caption (`-N01 slot 2`), under the body.
     Caption,
     /// A channel cell's channel number, address and description.
     ChannelNo,

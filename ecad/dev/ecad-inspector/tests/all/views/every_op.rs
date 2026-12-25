@@ -87,6 +87,7 @@ fn every_op_ledger() -> Ledger {
             at: Pt::new(0.0, 2.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         ..Definition::new("d".parse().unwrap())
     };

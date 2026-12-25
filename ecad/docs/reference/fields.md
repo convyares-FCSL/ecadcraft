@@ -83,7 +83,6 @@ name wherever the field appears.
 | Location, function | typed (entries of the project's lists) | yes |
 | Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
 | Has polarity (it works one way round only) | typed (as its symbol unless set) | no |
-| Type text | typed (a strip's type notation reads it) | no |
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
 | Images | typed (links to the project's images) | no |
@@ -200,6 +199,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | manufacturer and manufacturer part number: yes |
 | Size, cores offered, core colours or scheme | typed | yes |
 | Shield, armoured, outer diameter | typed | no |
+| Rated voltage (`300/500 V`), sheath, approval | typed | no |
 | Rating (material, temperature, conductor class, current, rated at) | typed | no |
 
 ## Gland type

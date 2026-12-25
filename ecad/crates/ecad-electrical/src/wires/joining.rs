@@ -110,7 +110,7 @@ fn merged_route(cv: &[Pt], open: End, add: &[Pt]) -> Vec<Pt> {
 }
 
 /// Whether a route end at `at` is quiet (a cable reference end): never joined.
-fn is_quiet(quiet: &[Pt], at: Pt) -> bool {
+pub(super) fn is_quiet(quiet: &[Pt], at: Pt) -> bool {
     quiet.iter().any(|q| q.near(at, ON_WIRE))
 }
 

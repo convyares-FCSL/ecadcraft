@@ -43,7 +43,12 @@ pub enum Which {
     /// The number shown at several places: this one of them, counted from 0 along the line
     /// ([`ecad_model::Route::label_places`]).
     Place(usize),
+    /// Where the wire goes, at the first (0) or the last (1) point of its line.
+    End(usize),
 }
+
+/// The number an end's label has among its line's ([`Which::number`]), past every leg and place.
+const END_NUMBERS: usize = 58;
 
 impl Which {
     /// Its leg or place number; none for the line's one label.
@@ -51,6 +56,7 @@ impl Which {
         match self {
             Which::Only => None,
             Which::Leg(n) | Which::Place(n) => Some(n),
+            Which::End(n) => Some(END_NUMBERS + n),
         }
     }
 }
@@ -82,8 +88,10 @@ fn shows(doc: &Document, page: PageId, c: WireId, m: &dyn Look, draws: &crate::s
     if draw.label_rule == "none" {
         return Err("The wire type of that wire shows no label");
     }
-    let label = ecad_model::connectivity::wiring::label_with(doc, c, draw.cross_section.map(|x| x.0), draw.colour.map(|x| x.0.to_string()))
-        .ok_or("That wire has no number to show")?;
+    let on = draws.label_shows;
+    let size = draw.cross_section.filter(|_| on.size).map(|x| x.0);
+    let colour = draw.colour.filter(|_| on.colour).map(|x| x.0.to_string());
+    let label = ecad_model::connectivity::wiring::label_with(doc, c, size, colour, on.potential).ok_or("That wire has no number to show")?;
     if hidden {
         return Err(HIDDEN);
     }
@@ -307,6 +315,93 @@ fn candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
     out
 }
 
+/// The segment at end `e` of a line (0 its first point, 1 its last), from that end inwards.
+fn end_segment(v: &[Pt], e: usize) -> Option<(Pt, Pt)> {
+    let mut points: Vec<Pt> = v.to_vec();
+    if e == 1 {
+        points.reverse();
+    }
+    let a = *points.first()?;
+    points.into_iter().find(|p| p.dist(a) > 0.0).map(|b| (a, b))
+}
+
+/// How far, in millimetres, a destination starts from the end of its wire.
+const END_ROOM: f64 = 1.0;
+
+/// Whether the destinations of widths `widths` and height `h` fit on line `v`, clear of the point labels at its ends (one
+/// and a half heights each) and a height apart. The two of one straight line that is too short run
+/// together and read as one, and its ends are beside each other on the page anyway: it shows neither.
+fn room_for_both(v: &[Pt], h: f64, widths: impl ExactSizeIterator<Item = f64>) -> bool {
+    let (Some((a, b)), Some((c, d))) = (end_segment(v, 0), end_segment(v, 1)) else { return true };
+    let one_line = a == d && b == c;
+    !one_line || widths.len() < 2 || widths.sum::<f64>() + 4.0 * h <= a.dist(b)
+}
+
+/// The places tried for a destination of width `w` on the segment `a`-`b`, `a` being the wire's end: beside the line at
+/// that end, then further in along it.
+fn end_candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
+    let theta = reading_angle(a, b);
+    let n = Pt::new(-theta.sin(), theta.cos());
+    let len = a.dist(b);
+    let d = Pt::new((b.x - a.x) / len, (b.y - a.y) / len);
+    let mut out = Vec::new();
+    for step in 0..6 {
+        let s = END_ROOM + w / 2.0 + f64::from(step) * (h + LABEL_CLEARANCE);
+        // Past the segment it would read as the next one's.
+        if step > 0 && s + w / 2.0 > len {
+            break;
+        }
+        for off in [gap(h), -(gap(h) + h)] {
+            out.push(Pt::new(a.x + d.x * s + n.x * off, a.y + d.y * s + n.y * off));
+        }
+    }
+    out
+}
+
+/// What each end of line `r` (of wire `c`) shows of where its wires go: `-X1:3` at the end on `-K1:A1`, both where two
+/// wires share the line there. An end at a T, an open end and a busbar show none, nor does a wire whose label is hidden.
+fn destinations(
+    doc: &Document, page: PageId, r: ecad_model::RouteId, c: WireId, m: &dyn Look, draws: &crate::styles::wire::WireDraws,
+) -> Vec<(usize, String)> {
+    let Some(route) = doc.routes().get(&r) else { return Vec::new() };
+    let target = ecad_model::look::TextTarget::conductor(c, Some(page));
+    if m.shown(doc, target, ecad_model::look::TextKind::WireLabel) == ecad_model::look::Shown::Off || draws.draw(doc, c).label_rule == "none" {
+        return Vec::new();
+    }
+    // The one wire a line from point to point draws; else, at each end, those that end there and have no such line.
+    let own = match route.ends.map(ecad_model::RouteEnd::point) {
+        [Some(a), Some(b)] => wire_between(doc, a, b),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for (e, end) in route.ends.iter().enumerate() {
+        let Some(t) = end.point() else { continue };
+        let straight: std::collections::BTreeSet<_> = doc
+            .routes_at(t)
+            .filter(|o| *o != r)
+            .filter_map(|o| match doc.routes().get(&o)?.ends.map(ecad_model::RouteEnd::point) {
+                [Some(a), Some(b)] => Some(if a == t { b } else { a }),
+                _ => None,
+            })
+            .collect();
+        let wires: Vec<WireId> = match own {
+            Some(w) => vec![w],
+            None => doc.ends_at(t).into_iter().map(|(w, _)| w).collect(),
+        };
+        let far = |w: &WireId| {
+            let x = doc.wires().get(w).filter(|x| x.busbar.is_none())?;
+            let far = if x.ends[0] == t { x.ends[1] } else { x.ends[0] };
+            (far != t && (own.is_some() || !straight.contains(&far)) && doc.connection_points().contains_key(&far))
+                .then(|| super::words::point_words(doc, far))
+        };
+        let to: std::collections::BTreeSet<String> = wires.iter().filter_map(far).collect();
+        if !to.is_empty() {
+            out.push((e, to.into_iter().collect::<Vec<_>>().join(", ")));
+        }
+    }
+    out
+}
+
 /// The rule word of a label placed whatever the label rule: a busbar's tag, a text cable's core line.
 const ALWAYS_RULE: &str = "always";
 
@@ -360,6 +455,7 @@ pub fn labels_measured(
     // Where a person placed each route's label: the segment and the point on it, while that point is still on the route.
     let mut anchors: Vec<Vec<f64>> = Vec::new();
     let mut legs_of: Vec<Vec<(Pt, Pt, f64)>> = Vec::new();
+    let mut drawn: Vec<ecad_model::RouteId> = Vec::new();
     for r in doc.routes_on(page) {
         let (Some(route), Some((rid, item, _))) = (doc.routes().get(&r), route_item(doc, r)) else { continue };
         if hidden.contains(&item) {
@@ -369,6 +465,7 @@ pub fn labels_measured(
             routes.push((rid, c, route.points.clone()));
             anchors.push(route.label_places());
             legs_of.push(route.legs());
+            drawn.push(r);
         }
     }
     // Which routes get a label (the project's rule; a wire whose label the text style's
@@ -383,16 +480,16 @@ pub fn labels_measured(
     // A busbar shows its tag once a page, above the start of its first run (left, then top), whatever the label rule.
     let busbar_tags = busbar_first_runs(doc, &routes);
     let mut always_chosen: Vec<usize> = Vec::new();
+    let plain = |text: &str| ecad_model::connectivity::wiring::Label {
+        text: text.to_string(),
+        number: text.to_string(),
+        size: None,
+        colour: None,
+        error: false,
+        provisional: false,
+    };
     for (i, (rid, c, v)) in routes.iter().enumerate() {
         let Some((a, b)) = longest_segment(v) else { continue };
-        let plain = |text: &str| ecad_model::connectivity::wiring::Label {
-            text: text.to_string(),
-            number: text.to_string(),
-            size: None,
-            colour: None,
-            error: false,
-            provisional: false,
-        };
         match shows(doc, page, *c, m, draws) {
             Err(_) => {}
             Ok(Shows::Busbar(bar)) => {
@@ -457,6 +554,19 @@ pub fn labels_measured(
             _ => chosen.push((*i, label.clone(), *form, *which)),
         }
     }
+    // Where each wire goes, at its ends: placed after the numbers, which they move aside for.
+    if draws.label_shows.ends {
+        for (i, (_, c, v)) in routes.iter().enumerate() {
+            let line = drawn.get(i).copied();
+            let to = line.map(|r| destinations(doc, page, r, *c, m, draws)).unwrap_or_default();
+            if !room_for_both(v, h, to.iter().map(|(_, text)| m.family_width(doc, None, style, text))) {
+                continue;
+            }
+            for (e, text) in to {
+                chosen.push((i, plain(&text), ecad_model::connectivity::wiring::LabelForm::Above, Which::End(e)));
+            }
+        }
+    }
     // The page's line segments and the labels placed so far, by cell: a place tried for a label
     // is checked against what lies near it only.
     let mut segments: Grid<(usize, Pt, Pt)> = Grid::default();
@@ -507,9 +617,11 @@ pub fn labels_measured(
             })
         };
         let h = own.as_ref().map_or(h, |o| o.style.height);
-        let Some((a, b)) = leg.and_then(|k| legs_of.get(i).and_then(|l| l.get(k)).map(|(p, q, _)| (*p, *q))).or_else(|| longest_segment(v)) else {
-            continue;
+        let line = match which {
+            Which::End(e) => end_segment(v, e),
+            _ => leg.and_then(|k| legs_of.get(i).and_then(|l| l.get(k)).map(|(p, q, _)| (*p, *q))).or_else(|| longest_segment(v)),
         };
+        let Some((a, b)) = line else { continue };
         let theta = reading_angle(a, b);
         if !theta.is_finite() {
             continue;
@@ -546,6 +658,7 @@ pub fn labels_measured(
             Which::Leg(k) => v.iter().copied().find(|s| legs_of.get(i).is_some_and(|l| leg_at(l, *s) == Some(k))),
             Which::Place(n) => v.get(n).copied(),
             Which::Only => v.first().copied(),
+            Which::End(_) => None,
         });
         let given = stored.and_then(|s| point_on(legs_of.get(i)?, s)).filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
         let theta = given.map_or(theta, |(sa, sb, _)| reading_angle(sa, sb));
@@ -557,11 +670,15 @@ pub fn labels_measured(
                 vec![(at, text_box(at, theta, w, h))]
             }
             (Some((_, _, p)), LabelShape::Inline(i)) => vec![(p, i.footprint(p, theta))],
-            (None, LabelShape::Above) => if is_bar { busbar_candidates(a, b, w, h) } else { candidates(a, b, w, h) }
-                .into_iter()
-                .filter(|p| p.is_finite())
-                .map(|p| (p, text_box(p, theta, w, h)))
-                .collect(),
+            (None, LabelShape::Above) => match which {
+                Which::End(_) => end_candidates(a, b, w, h),
+                _ if is_bar => busbar_candidates(a, b, w, h),
+                _ => candidates(a, b, w, h),
+            }
+            .into_iter()
+            .filter(|p| p.is_finite())
+            .map(|p| (p, text_box(p, theta, w, h)))
+            .collect(),
             (None, LabelShape::Inline(i)) => {
                 inline_candidates(a, b).into_iter().filter(|p| p.is_finite()).map(|p| (p, i.footprint(p, theta))).collect()
             }

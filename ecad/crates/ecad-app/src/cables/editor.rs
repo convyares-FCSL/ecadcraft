@@ -95,6 +95,10 @@ pub struct GlandCopy {
     /// Why the gland picked does not suit the cable, as Checks says it.
     pub unsuited: Vec<String>,
     pub shield_inside: bool,
+    /// Which of the cable's shields are earthed here; `None` while nobody said.
+    pub shield_earthed: Option<Shield>,
+    /// The words picked from for it, for the shields the cable has; empty with no shield.
+    pub earth_choices: Vec<Shield>,
     /// The cable has a shield a gland could connect, so the tick means something.
     pub shielded: bool,
 }
@@ -118,7 +122,9 @@ fn gland_copy(doc: &Document, k: CableId, side: Side, types: &[(String, String)]
         Some(AtEnd::NotChosen(why)) => why.said().map(|why| tr!("cables.editor.no_gland_chosen_why", why = crate::text::said(&why))),
         _ => None,
     };
-    let inside = doc.cables().get(&k).is_some_and(|c| side.plan(&c.ends).shield_inside);
+    let plan = doc.cables().get(&k).map(|c| side.plan(&c.ends));
+    let inside = plan.is_some_and(|e| e.shield_inside);
+    let has = cables::shield(doc, k).map_or(Shield::None, |(s, _)| s);
     GlandCopy {
         index,
         custom,
@@ -126,6 +132,13 @@ fn gland_copy(doc: &Document, k: CableId, side: Side, types: &[(String, String)]
         why_none,
         unsuited: glands::unsuited(doc, k, side).iter().map(crate::text::said).collect(),
         shield_inside: inside,
+        shield_earthed: plan.and_then(|e| e.shield_earthed),
+        earth_choices: match has {
+            Shield::None => Vec::new(),
+            Shield::Overall => vec![Shield::Overall, Shield::None],
+            Shield::Pairs => vec![Shield::Pairs, Shield::None],
+            Shield::OverallAndPairs => vec![Shield::OverallAndPairs, Shield::Overall, Shield::Pairs, Shield::None],
+        },
         shielded: glands::overall_shield(doc, k),
     }
 }
@@ -138,9 +151,6 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     let mut c = Copy { cable: Some(k), tag: ecad_electrical::cables::cable_title(doc, k), drawn: cables::is_drawn(doc, k), ..Copy::default() };
     c.values.insert(CableField::Tag, (c.tag.clone(), ""));
     c.names = ecad_electrical::required_fields::renamed(doc);
-    if let Some(v) = cables::read(doc, k, CableField::Type) {
-        c.values.insert(CableField::Type, (v, Source::Here.hint()));
-    }
     if let Some((v, s)) = cables::cores_shown(doc, k) {
         c.values.insert(CableField::Cores, (v, s.hint()));
     }
@@ -370,6 +380,32 @@ fn gland(ui: &mut egui::Ui, ed: &mut Editor, side: Side, label: &str, writable: 
             out.push(Ask::edit(field, CablenewParams::one(field, ecad_model::naming::words::flag_word(on))));
         }
     }
+    // Which shield is earthed here: said by a person, nothing while it is not known.
+    if !g.earth_choices.is_empty() || g.shield_earthed.is_some() {
+        let mut choices = g.earth_choices.clone();
+        choices.extend(g.shield_earthed.filter(|s| !g.earth_choices.contains(s)));
+        let words = |s: &Shield| match (s, g.earth_choices.len()) {
+            (Shield::None, _) => tr!("cables.editor.not_earthed"),
+            (Shield::Overall | Shield::Pairs, 2) => tr!("cables.editor.earthed"),
+            (Shield::Overall, _) => tr!("cables.editor.overall_earthed"),
+            (Shield::Pairs, _) => tr!("cables.editor.pairs_earthed"),
+            (Shield::OverallAndPairs, _) => tr!("cables.editor.all_earthed"),
+        };
+        let opts: Vec<&str> = std::iter::once(tr!("cables.editor.earth_not_said")).chain(choices.iter().map(words)).collect();
+        let now = g.shield_earthed.and_then(|s| choices.iter().position(|c| *c == s)).map_or(0, |i| i + 1);
+        let mut at = now;
+        let head = tr!("cables.editor.shield_earth");
+        let id = match side {
+            Side::From => "ecad.project.detail.cable.shield_earthed.from",
+            Side::To => "ecad.project.detail.cable.shield_earthed.to",
+        };
+        control::row(ui, head, |ui| Select::new(&mut at, &opts, head).author_id(id).read_only(!writable).show(ui));
+        if at != now {
+            let field = CableField::ShieldEarthed(side);
+            let word = at.checked_sub(1).and_then(|i| choices.get(i)).map_or("", |s| ecad_model::Word::word(*s));
+            out.push(Ask::edit(field, CablenewParams::one(field, word)));
+        }
+    }
     // Whole sentences, wrapped: what to change is at their end.
     let s = ecad_widgets::SHELL;
     for (words, ink) in g.why_none.iter().map(|w| (w, s.text_2)).chain(g.unsuited.iter().map(|w| (w, s.warning))) {
@@ -377,7 +413,9 @@ fn gland(ui: &mut egui::Ui, ed: &mut Editor, side: Side, label: &str, writable: 
         let r = ui.add(egui::Label::new(text).wrap());
         ecad_widgets::prim::author_id(&r, note);
     }
-    if let Some((_, m)) = ed.error.as_ref().filter(|(f, _)| *f == field || *f == CableField::ShieldInside(side)) {
+    if let Some((_, m)) =
+        ed.error.as_ref().filter(|(f, _)| *f == field || *f == CableField::ShieldInside(side) || *f == CableField::ShieldEarthed(side))
+    {
         panel::status_pill(ui, Tone::Error, m, m);
     }
 }
