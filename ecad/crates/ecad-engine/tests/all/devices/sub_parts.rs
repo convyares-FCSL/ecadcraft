@@ -1,5 +1,6 @@
-//! Sub-parts drawn on another page than their device (docs/user/devices.md, "Sub-parts"), and checks of sub-parts the commands never make but a merge or an import can leave (docs/user/checks.md): a sub-part
-//! whose device is gone or is itself a sub-part, and one name used twice on one device.
+//! Sub-parts drawn on another page than their device (docs/user/devices.md, "Sub-parts"), and checks of sub-parts the
+//! commands never make but a merge or an import can leave (docs/user/checks.md): a sub-part whose device is gone or
+//! belongs to it in turn, and one name used twice on one device.
 
 use crate::common::{H, id};
 use ecad_model::objects::sub_part::{PartOf, sub_name};
@@ -67,10 +68,16 @@ fn a_sub_part_without_its_device_or_named_twice_is_an_error() {
     let y = raw_sub_part(&mut h, b, "x01");
     let twice = rows(&mut h, "subpart-twice");
     assert_eq!(twice.len(), 2, "both carry the row: {twice:?}");
-    // Under a sub-part: an orphan.
-    let z = raw_sub_part(&mut h, x, "P1");
+    // Under a sub-part: well formed, until its device belongs to it in turn.
+    let z = raw_sub_part(&mut h, y, "P1");
+    assert!(rows(&mut h, "subpart-orphan").is_empty(), "a sub-part may have its own");
+    h.cfg(|p| {
+        let before = p.ledger.document().devices()[&y].clone();
+        let after = Device { part_of: Some(Box::new(PartOf { device: z, name: sub_name("X01").unwrap() })), ..before.clone() };
+        p.ledger.commit(Author::User, "raw", vec![Op::ModifyDevice { id: y, before, after }]).unwrap();
+    });
     let orphan = rows(&mut h, "subpart-orphan");
-    assert!(orphan.iter().any(|r| r.to_string().contains("itself a sub-part")), "{orphan:?}");
+    assert_eq!(orphan.iter().filter(|r| r.to_string().contains("which belongs to it")).count(), 2, "{orphan:?}");
     // Its device gone (a raw delete of a device with no symbol leaves its sub-part): an orphan.
     let gone: DeviceId = h.cfg(|p| {
         let g: DeviceId = p.ids.fresh();
@@ -81,5 +88,35 @@ fn a_sub_part_without_its_device_or_named_twice_is_an_error() {
     h.cfg(|p| p.ledger.commit(Author::User, "raw", vec![Op::DeleteDevice { id: gone, device: Device::default() }]).unwrap());
     let orphan = rows(&mut h, "subpart-orphan");
     assert!(orphan.iter().any(|r| r.to_string().contains("no longer exists")), "{orphan:?}");
-    let _ = (y, z);
+    let _ = x;
+}
+
+/// A plug on a sensor and a module in that plug: each prints under its device, has the sensor's function and location until
+/// one is typed on it, is copied and deleted with it.
+#[test]
+fn sub_parts_nest_and_take_their_devices_function_and_location() {
+    let mut h = H::new(5102);
+    let page = plug_elsewhere(&mut h);
+    let a: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [160, 100], "tag": "A09"})).unwrap(), "device");
+    h.run("subpart", json!({"device": "-A09", "of": "-B01 X01", "name": "A1"})).unwrap();
+    assert!(drawn(&mut h, page).iter().any(|t| t == "-B01 X01 A1"), "{:?}", drawn(&mut h, page));
+    let place = |h: &mut H| {
+        let d = h.doc();
+        (ecad_electrical::locations::resolve_function(&d, a).value, ecad_electrical::locations::resolve(&d, a).value)
+    };
+    h.run("setlocation", json!({"device": "-B01", "value": "+SUMP"})).unwrap();
+    h.run("setfunction", json!({"device": "-B01", "value": "=F1"})).unwrap();
+    assert_eq!(place(&mut h), (Some("=F1".into()), Some("+SUMP".into())));
+    assert!(drawn(&mut h, page).iter().any(|t| t == "=F1+SUMP-B01 X01 A1"), "{:?}", drawn(&mut h, page));
+    // Typed on the plug, it is the plug's and the module's, and not the sensor's.
+    h.run("setfunction", json!({"device": "-B01 X01", "value": "=F2"})).unwrap();
+    assert_eq!(place(&mut h).0, Some("=F2".into()));
+
+    let before = h.doc().devices().len();
+    h.run("ecadduplicate", json!({"device": "-B01"})).unwrap();
+    let copies: Vec<String> = h.doc().devices().keys().filter_map(|c| ecad_electrical::devices::tags::tag_shown_of(&h.doc(), *c)).collect();
+    assert_eq!(copies.len(), before + 3);
+    assert_eq!(copies.iter().filter(|t| t.ends_with(" X01 A1")).count(), 2, "{copies:?}");
+    h.run("devicedelete", json!({"device": "-B01"})).unwrap();
+    assert_eq!(h.doc().devices().len(), before, "a device takes every sub-part below it");
 }

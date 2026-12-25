@@ -194,10 +194,10 @@ fn designation_pages(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
     }
 }
 
-/// The pages of device `c`'s sub-parts: each prints its device's tag, after its device's location where the page is
-/// elsewhere.
+/// The pages of every sub-part below device `c`: each prints its device's tag, after its device's function and location
+/// where the page has others.
 fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
-    for s in doc.sub_parts_of(c) {
+    for s in doc.all_sub_parts_of(c) {
         extend(out, subject_pages(doc, Subject::Device(s)));
     }
 }
@@ -290,7 +290,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             if b.tag != a.tag {
                 extend(out, crate::plc::pages_touched(doc, None, *c, ecad_model::naming::tag::TAG_KEY, a.tag()));
             }
-            if b.tag != a.tag || b.location != a.location {
+            if crate::locations::sub_parts_read(b) != crate::locations::sub_parts_read(a) {
                 sub_part_pages(doc, *c, out);
             }
             if crate::plc::is_plc(b) || crate::plc::is_plc(a) {

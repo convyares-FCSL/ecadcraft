@@ -130,10 +130,14 @@ fn duplicate_device(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, 
     let given = high.given(ledger, None, &prefix)?;
     let new: DeviceId = ids.fresh();
     let mut ops = vec![Op::CreateDevice { id: new, device: crate::devices::with_given(undrawn(device), &given)? }];
-    for sub in doc.sub_parts_of(id) {
+    // Each sub-part's copy belongs to the copy of its device, which is made before it.
+    let mut copies = std::collections::BTreeMap::from([(id, new)]);
+    for sub in doc.all_sub_parts_of(id) {
         let Some(d) = doc.devices().get(&sub) else { continue };
-        let part_of = d.part_of.as_ref().map(|p| Box::new(PartOf { device: new, name: p.name.clone() }));
-        ops.push(Op::CreateDevice { id: ids.fresh(), device: Device { part_of, ..undrawn(d) } });
+        let Some((p, device)) = d.part_of.as_ref().and_then(|p| Some((p, *copies.get(&p.device)?))) else { continue };
+        let copy = ids.fresh();
+        copies.insert(sub, copy);
+        ops.push(Op::CreateDevice { id: copy, device: Device { part_of: Some(Box::new(PartOf { device, name: p.name.clone() })), ..undrawn(d) } });
     }
     Ok((Made::Device(new), given.shown(), ops))
 }

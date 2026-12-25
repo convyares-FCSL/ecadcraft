@@ -36,15 +36,15 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
             });
         }
     }
-    // A sub-part whose device is gone or is a sub-part itself; a name its device uses twice.
+    // A sub-part whose device is gone or belongs to it in turn; a name its device uses twice.
     if let Some(p) = doc.devices().get(&c).and_then(|d| d.part_of.as_ref()) {
         let who = crate::devices::tags::tag_words(doc, c);
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         let parent = doc.devices().get(&p.device);
         let orphan = match parent {
             None => Some(Sentence::new("{who} belongs to a device that no longer exists").with("who", Fill::own(who.clone()))),
-            Some(x) if x.part_of.is_some() => Some(
-                Sentence::new("{who} belongs to {parent}, which is itself a sub-part")
+            Some(_) if doc.all_sub_parts_of(c).contains(&p.device) => Some(
+                Sentence::new("{who} belongs to {parent}, which belongs to it")
                     .with("who", Fill::own(who.clone()))
                     .with("parent", Fill::name(About::Device(p.device), crate::devices::tags::tag_words(doc, p.device))),
             ),

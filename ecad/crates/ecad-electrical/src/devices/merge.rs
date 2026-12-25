@@ -49,6 +49,14 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         return Err(CmdError::NotFound(Noun::Device));
     }
     let mut assigned: BTreeSet<String> = BTreeSet::new();
+    if doc.belongs_to(into).contains(&from) {
+        return Err(CmdError::refused(format!(
+            "{} belongs to {}: merge it into {} instead.",
+            tag_words(doc, into),
+            tag_words(doc, from),
+            tag_words(doc, from)
+        )));
+    }
     let mut new_connection_point: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
     let mut ops_add = Vec::new();
     let mut ops_reps = Vec::new();
@@ -258,7 +266,9 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
                 .collect()
         };
         // A device going with its last symbol takes its sub-parts: all their routes end free in one pass.
-        let subs: Vec<DeviceId> = if remaining.is_empty() { doc.sub_parts_of(c).filter(|s| !erasing.contains(s)).collect() } else { Vec::new() };
+        // One below a sub-part this edit erases itself goes with that one.
+        let with_it = |s: &DeviceId| !erasing.contains(s) && doc.belongs_to(*s).into_iter().find(|p| erasing.contains(p)) == Some(c);
+        let subs: Vec<DeviceId> = if remaining.is_empty() { doc.all_sub_parts_of(c).into_iter().filter(with_it).collect() } else { Vec::new() };
         let sub_points: Vec<ConnectionPointId> = subs.iter().flat_map(|s| doc.connection_points_of(*s).map(|(t, _)| t)).collect();
         ops.extend(crate::wires::routes::free_points_ops(doc, drop.iter().copied().chain(sub_points)));
         for t in &drop {

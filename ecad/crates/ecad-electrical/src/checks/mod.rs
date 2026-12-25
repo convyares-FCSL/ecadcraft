@@ -751,17 +751,14 @@ impl Scope {
                     self.tag_holders(doc, device.tag_key());
                 }
                 // A sub-part's rows read its device and its siblings' names; a device gone or made a
-                // sub-part, its own sub-parts' rows.
+                // sub-part, the rows of every sub-part below it.
                 for p in before.iter().chain(after.iter()).filter_map(|d| d.part_of.as_ref()) {
                     self.devices.insert(p.device);
                     self.devices.extend(doc.sub_parts_of(p.device));
                 }
-                // A device moved: its sub-parts with no location of their own move with it.
-                if after.is_none()
-                    || before.map(|b| &b.part_of) != after.map(|a| &a.part_of)
-                    || before.map(|b| b.location) != after.map(|a| a.location)
-                {
-                    self.devices.extend(doc.sub_parts_of(*id));
+                // A device given another place: its sub-parts with none of their own go with it.
+                if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
+                    self.devices.extend(doc.all_sub_parts_of(*id));
                 }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {

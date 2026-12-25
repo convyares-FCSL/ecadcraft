@@ -225,7 +225,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | --- | --- | --- | --- |
 | Two cables share a tag | `duplicate-tag` | Error | Two cables, or a cable and a device, share a tag. |
 | Provisional tag | `provisional-tag` | Warning | |
-| Sub-part without its device | `subpart-orphan` | Error | A sub-part's device no longer exists or is itself a sub-part (left by a merge or an import). |
+| Sub-part without its device | `subpart-orphan` | Error | A sub-part's device no longer exists, or the two belong to each other (left by a merge or an import). |
 | Sub-part name used twice on one device | `subpart-twice` | Error | Two sub-parts of one device have one name. |
 | Location used by none of its symbols | `location-unused` | Warning | |
 | Function used by none of its symbols | `function-unused` | Warning | |

@@ -248,7 +248,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
                 return Err(CmdError::NotFound(ecad_model::Noun::Device));
             }
             // Its sub-parts go with it, in the same transaction.
-            let subs: Vec<DeviceId> = doc.sub_parts_of(c).collect();
+            let subs: Vec<DeviceId> = doc.all_sub_parts_of(c);
             let all: Vec<DeviceId> = std::iter::once(c).chain(subs.iter().copied()).collect();
             let points: Vec<ConnectionPointId> = all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)).collect();
             ops.extend(crate::wires::routes::free_points_ops(doc, points));
@@ -301,7 +301,7 @@ pub struct GoesWith {
 
 /// What deleting device `c` takes with it. Reads the wires once: ask when it is about to be shown.
 pub fn goes_with(doc: &Document, c: DeviceId) -> GoesWith {
-    let subs: Vec<DeviceId> = doc.sub_parts_of(c).collect();
+    let subs: Vec<DeviceId> = doc.all_sub_parts_of(c);
     let all: Vec<DeviceId> = std::iter::once(c).chain(subs.iter().copied()).collect();
     let reps = || all.iter().flat_map(|d| doc.representations_of(Subject::Device(*d))).map(|(_, r)| r);
     let drawn: Vec<PageId> = reps().filter(|r| r.role != ecad_model::Role::Footprint).map(|r| r.page).collect();
