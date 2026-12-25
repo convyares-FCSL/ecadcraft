@@ -17,6 +17,8 @@
 //!   A net whose potential is a `return` or
 //!   `earth` kind is never walked. Any other device stops that branch. At most [`MAX_TREE_NETS`] nets per
 //!   source; each net once.
+//! - What is on the net a source is fed on does not come through the source: a contact round a fuse leads back there, and the
+//!   walk stops ([`Walk::fed_on`]).
 //! - A PLC station's backplane is not walked: its loads are the cards in it.
 //! - **Through a potential:** nets of a potential that no walk reached are attached to its typed `fed
 //!   by` device's source, else to the one topmost source whose walk reached that potential, else they
@@ -130,12 +132,66 @@ pub struct Walk {
     pub left_out: BTreeSet<NetKey>,
     /// The nets on a potential that also feeds what is not reached from them: some of that may come by their wires.
     pub elsewhere: BTreeSet<NetKey>,
+    /// Of an output's net that leads back to the net the output is fed on, that net: what is there comes by it already, so
+    /// no way from the output goes through it.
+    pub fed_on: BTreeMap<NetKey, NetKey>,
 }
 
 impl Walk {
     /// The nets it started on: those of the source's outputs, and those it feeds through a potential only.
     pub fn starts(&self) -> impl Iterator<Item = NetKey> + '_ {
         self.nets.iter().copied().filter(|n| !self.parent.contains_key(n))
+    }
+
+    /// The nets it crosses to from net `n`.
+    fn across(&self, n: NetKey) -> impl Iterator<Item = NetKey> + '_ {
+        self.at.get(&n).into_iter().flatten().filter_map(|(_, to)| if let To::Net(m, _) = to { Some(*m) } else { None })
+    }
+
+    /// The nets reached from net `start` without going through net `shut`, each with the net it was first reached from.
+    fn reached_from(&self, start: NetKey, shut: Option<NetKey>) -> BTreeMap<NetKey, Option<NetKey>> {
+        let mut seen = BTreeMap::from([(start, None)]);
+        let mut left = std::collections::VecDeque::from([start]);
+        while let Some(n) = left.pop_front() {
+            for m in self.across(n).filter(|m| Some(*m) != shut) {
+                if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(m) {
+                    e.insert(Some(n));
+                    left.push_back(m);
+                }
+            }
+        }
+        seen
+    }
+
+    /// Leave out what is reached only through the net an output is fed on, `fed_on` by the output's net: a contact round a
+    /// fuse leads back there, and what is there does not come through the fuse.
+    fn leave_out_what_feeds_it(&mut self, mut fed_on: BTreeMap<NetKey, NetKey>) {
+        fed_on.retain(|_, n| self.nets.contains(n));
+        if self.bounded || fed_on.is_empty() {
+            return;
+        }
+        let mut parent: BTreeMap<NetKey, Option<NetKey>> = BTreeMap::new();
+        let starts: Vec<NetKey> = self.starts().collect();
+        parent.extend(starts.iter().map(|s| (*s, None)));
+        for s in starts {
+            for (n, from) in self.reached_from(s, fed_on.get(&s).copied()) {
+                parent.entry(n).or_insert(from);
+            }
+        }
+        let kept = |n: &NetKey| parent.contains_key(n);
+        self.nets.retain(kept);
+        self.at.retain(|n, _| kept(n));
+        self.at.values_mut().for_each(|at| at.retain(|(_, to)| if let To::Net(m, _) = to { kept(m) } else { true }));
+        for on in self.loads.values_mut().chain(self.branch_nets.values_mut()) {
+            on.retain(kept);
+        }
+        self.loads.retain(|_, on| !on.is_empty());
+        self.branch_nets.retain(|_, on| !on.is_empty());
+        self.branches.retain(|k| self.branch_nets.contains_key(k));
+        self.ends.retain(|_, n| kept(n));
+        self.left_out.retain(kept);
+        self.parent = parent.iter().filter_map(|(n, from)| Some((*n, (*from)?))).collect();
+        self.fed_on = fed_on;
     }
 }
 
@@ -476,6 +532,43 @@ fn own_poles(doc: &Document, key: &SourceKey, ty: SourceType, outs: &[Connection
     supply.flat_map(|(t, l)| out.iter().filter(move |(of, _)| *of == l).map(move |(_, o)| (t, *o))).collect()
 }
 
+/// The net each output net of source `key` is fed on, when it is one: `outs` are its outputs, `poles` its poles.
+fn fed_on(
+    doc: &Document, key: &SourceKey, ty: SourceType, outs: &[ConnectionPointId], poles: &[(ConnectionPointId, ConnectionPointId)],
+) -> BTreeMap<NetKey, NetKey> {
+    let conn = doc.connectivity();
+    let net = |p: &ConnectionPointId| conn.net_of(&Node::ConnectionPoint(*p));
+    // A fuse of a strip or of a bank is fed at the points of its position, or of the bank, that are no output.
+    let common: Vec<ConnectionPointId> = match ty {
+        SourceType::StripFuse => {
+            let of = |t: &ConnectionPointId| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 < 2;
+            let positions = crate::terminal_strips::terminal_blocks::positions(doc, key.device).into_iter();
+            positions.filter(|p| Some(&p.label) == key.output.as_ref()).flat_map(|p| p.levels.into_values().flatten()).filter(of).collect()
+        }
+        SourceType::FuseBankOutput => {
+            let of = doc.connection_points_of(key.device).filter(|(t, x)| {
+                !x.protective_earth && x.polarity != Some(ecad_model::Polarity::Minus) && !load_side(ProtectionKind::FuseBank, &label(doc, *t))
+            });
+            of.map(|(t, _)| t).collect()
+        }
+        _ => Vec::new(),
+    };
+    let mut on: BTreeMap<NetKey, BTreeSet<Option<NetKey>>> = BTreeMap::new();
+    for out in outs {
+        let Some(n) = net(out) else { continue };
+        let of = poles.iter().filter(|(_, o)| o == out).map(|(supply, _)| supply).chain(&common).map(net);
+        let nets = on.entry(n).or_default();
+        let before = nets.len();
+        nets.extend(of);
+        // One with nothing that feeds it is not known to be fed there.
+        if nets.len() == before && before == 0 {
+            nets.insert(None);
+        }
+    }
+    let one = |nets: BTreeSet<Option<NetKey>>| if nets.len() == 1 { nets.into_iter().next().flatten() } else { None };
+    on.into_iter().filter_map(|(n, nets)| Some((n, one(nets).filter(|a| *a != n)?))).collect()
+}
+
 /// Walk from `start` nets, adding to `walk`. Source `key` is never a load or branch of itself, nor is its device: but of a
 /// strip only the fuse terminal itself is the source, and its other terminals lead on. `outs` are the output points current
 /// comes from, `poles` its poles, crossed where their supply side is reached.
@@ -570,15 +663,24 @@ pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
         let net = |p: &ConnectionPointId| conn.net_of(&Node::ConnectionPoint(*p));
         let poles = own_poles(doc, key, ty, &outs);
         walk_from(doc, key, &outs, &poles, outs.iter().filter_map(net), &mut walk);
-        // A pole fed by the source itself, through another of its poles, gives out what that one does.
-        let fed = |walk: &Walk, supply: &ConnectionPointId| net(supply).is_some_and(|n| walk.nets.contains(&n));
-        if poles.iter().any(|(supply, _)| fed(&walk, supply)) {
+        let mut guessed = false;
+        // A pole fed by the source itself, through another of its poles, gives out what that one does. Reached back through
+        // the net that feeds the other pole, it is fed there and not by it.
+        let back = poles.iter().any(|(supply, _)| net(supply).is_some_and(|n| walk.nets.contains(&n)));
+        let by_itself: BTreeSet<ConnectionPointId> = if back && !walk.bounded {
+            let fed_at = |out: &ConnectionPointId| poles.iter().find(|(_, o)| o == out).and_then(|(supply, _)| net(supply));
+            let past = outs.iter().filter_map(|out| Some((fed_at(out), walk.reached_from(net(out)?, fed_at(out))))).collect::<Vec<_>>();
+            let fed = |n: NetKey| past.iter().any(|(on, past)| *on != Some(n) && past.contains_key(&n));
+            poles.iter().filter(|(supply, _)| net(supply).is_some_and(fed)).map(|(supply, _)| *supply).collect()
+        } else {
+            BTreeSet::new()
+        };
+        if !by_itself.is_empty() {
             let own = |out: &&ConnectionPointId| {
                 let mut of = poles.iter().filter(|(_, o)| o == *out).peekable();
-                of.peek().is_none() || of.any(|(supply, _)| !fed(&walk, supply))
+                of.peek().is_none() || of.any(|(supply, _)| !by_itself.contains(supply))
             };
             let mut first: BTreeSet<NetKey> = outs.iter().filter(own).filter_map(net).collect();
-            let mut guessed = false;
             loop {
                 let on: Vec<ConnectionPointId> = outs.iter().copied().filter(|o| net(o).is_some_and(|n| first.contains(&n))).collect();
                 walk = Walk::default();
@@ -595,6 +697,9 @@ pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
                 walk.left_out = walk.nets.clone();
                 walk.elsewhere = walk.nets.clone();
             }
+        }
+        if !guessed {
+            walk.leave_out_what_feeds_it(fed_on(doc, key, ty, &outs, &poles));
         }
     }
     walk
@@ -784,7 +889,8 @@ fn note_left_out(doc: &Document, t: &mut LoadTree) -> BTreeMap<DeviceId, DeviceI
                 continue;
             }
             let on = may_lead_to(doc, *p).into_iter().filter_map(|x| conn.net_of(&Node::ConnectionPoint(x)));
-            let on: BTreeSet<NetKey> = on.filter(|m| !walk.nets.contains(m) && !not_walked(doc, *m)).collect();
+            let on: BTreeSet<NetKey> =
+                on.filter(|m| !walk.nets.contains(m) && !walk.fed_on.values().any(|n| n == m) && !not_walked(doc, *m)).collect();
             if on.into_iter().any(|m| not_counted(c, m)) {
                 found.push((key.clone(), *p, *n, Some(c)));
             }

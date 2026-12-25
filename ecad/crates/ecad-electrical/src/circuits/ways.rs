@@ -3,7 +3,7 @@
 //! # Semantics
 //! - A **way** runs from an output of the source from net to net, across the devices between them, and is in each net once: a
 //!   net's own wires hold all of it at one voltage, so nothing leaves it to come back to it. For the same reason a way
-//!   from one output does not go through the net of another.
+//!   from one output does not go through the net of another, nor through the net the output is fed on.
 //! - Which contacts are closed is not known. A load is **past** a net when some way to it goes through the net, so each of
 //!   two contacts in parallel, and each net between contacts beside another, carries all of the load.
 //! - Each load counts once however many ways lead to it.
@@ -140,10 +140,12 @@ impl<'a> Ways<'a> {
             .map(|((cross, point), net)| (graph.join(Place::Net(net), Place::Cross(cross)), Port { net, point, cross }))
             .collect();
         let starts: Vec<usize> = walk.starts().filter_map(|n| graph.get(Place::Net(n))).collect();
+        let fed_on: BTreeMap<usize, usize> =
+            walk.fed_on.iter().filter_map(|(n, on)| Some((graph.get(Place::Net(*n))?, graph.get(Place::Net(*on))?))).collect();
         let from = starts
             .iter()
             .map(|s| {
-                let shut: BTreeSet<usize> = starts.iter().copied().filter(|x| x != s).collect();
+                let shut: BTreeSet<usize> = starts.iter().copied().filter(|x| x != s).chain(fed_on.get(s).copied()).collect();
                 let found = graph.search(*s, &shut);
                 let mut joins: BTreeMap<usize, Vec<Port>> = BTreeMap::new();
                 for (join, port) in &ports {

@@ -395,11 +395,38 @@ impl Circuit {
         self.crossings.iter().filter(move |(k, ..)| *k == Kind::Pole(q)).map(|(_, a, b)| (*a, *b))
     }
 
-    /// The nets breaker `q` gives out on where what feeds it is not past itself.
+    /// The nets breaker `q` gives out on where what feeds it is not past another output of it. What leads back to the net
+    /// that feeds that other output comes to where it already is.
     fn starts(&self, q: usize) -> BTreeSet<usize> {
-        let all = self.fed_by(Source::Breaker(q));
-        let own = self.poles(q).filter(|(a, _)| !all.contains(&self.points[*a].0)).map(|(_, b)| self.points[b].0);
+        let net = |p: usize| self.points[p].0;
+        let past = self.past_outputs(q);
+        let by_itself = |a: usize| past.iter().any(|(fed, on)| *fed != Some(a) && on.contains(&a));
+        let own = self.poles(q).filter(|(a, _)| !by_itself(net(*a))).map(|(_, b)| net(b));
         own.chain((q == 0).then_some(0)).collect()
+    }
+
+    /// The nets past each output of breaker `q` without the net that feeds the output, which is with it.
+    fn past_outputs(&self, q: usize) -> Vec<(Option<usize>, BTreeSet<usize>)> {
+        let net = |p: usize| self.points[p].0;
+        let mut outs: Vec<(Option<usize>, usize)> = self.poles(q).map(|(a, b)| (Some(net(a)), net(b))).collect();
+        outs.extend((q == 0).then_some((None, 0)));
+        let past = |(fed, out): &(Option<usize>, usize)| {
+            let mut on = BTreeSet::from([*out]);
+            for _ in 0..self.nets {
+                for (kind, a, b) in &self.crossings {
+                    let (a, b) = (net(*a), net(*b));
+                    let both = matches!(kind, Kind::Contact | Kind::Disconnect);
+                    if on.contains(&a) && (both || *kind == Kind::Pole(q)) && Some(b) != *fed {
+                        on.insert(b);
+                    }
+                    if on.contains(&b) && both && Some(a) != *fed {
+                        on.insert(a);
+                    }
+                }
+            }
+            on
+        };
+        outs.iter().map(|o| (o.0, past(o))).collect()
     }
 
     /// Go on from point `at`, fed by `from`, by the output `one` alone when current comes in at one of its outputs: `been` are the points passed in this net, `by` the wires so far, `nets` the nets.
@@ -449,16 +476,20 @@ impl Circuit {
         }
     }
 
-    /// The nets source `s` feeds, with no other source between.
+    /// The nets source `s` feeds, with no other source between. The net that feeds a fuse is not one of them, whatever leads
+    /// back to it.
     fn fed_by(&self, s: Source) -> BTreeSet<usize> {
-        let mut on: BTreeSet<usize> = match s {
-            Source::Breaker(q) | Source::ByOne(q, _) => self.poles(q).map(|(_, b)| self.points[b].0).chain((q == 0).then_some(0)).collect(),
-            Source::Fuse(i) => BTreeSet::from([self.points[self.crossings[i].2].0]),
+        let i = match s {
+            Source::Breaker(q) | Source::ByOne(q, _) => return self.past_outputs(q).into_iter().flat_map(|(_, on)| on).collect(),
+            Source::Fuse(i) => i,
         };
+        let (_, a, b) = self.crossings[i];
+        let feeds_it = self.points[a].0;
+        let mut on = BTreeSet::from([self.points[b].0]);
         for _ in 0..self.nets {
             for (_, a, b) in self.crossings.iter().filter(|(k, ..)| matches!(k, Kind::Contact | Kind::Disconnect)) {
                 let (a, b) = (self.points[*a].0, self.points[*b].0);
-                if on.contains(&a) || on.contains(&b) {
+                if a != feeds_it && b != feeds_it && (on.contains(&a) || on.contains(&b)) {
                     on.extend([a, b]);
                 }
             }
@@ -494,12 +525,6 @@ impl Circuit {
             let (a, b) = (self.points[a].0, self.points[b].0);
             own.contains(&a) && !starts.contains(&b) && others.iter().any(|on| on.contains(&a))
         })
-    }
-
-    /// Whether contacts lead from what a fuse feeds back to what feeds it.
-    fn a_fuse_is_bridged(&self) -> bool {
-        let fuses = self.crossings.iter().enumerate().filter(|(_, (k, ..))| *k == Kind::Fuse);
-        fuses.into_iter().any(|(i, (_, a, _))| self.fed_by(Source::Fuse(i)).contains(&self.points[*a].0))
     }
 
     /// The nets each source feeds.
