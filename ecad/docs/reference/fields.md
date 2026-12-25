@@ -36,6 +36,7 @@ language has a second word for a part's field.
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
+| Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO` | |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
 | Kit | The name of the parts bought together as one kit | |
 | For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
@@ -104,7 +105,8 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
-| Kit, For (the sub-items), half (accessory) | typed | no |
+| Kit, For (the sub-items) (accessory) | typed | no |
+| Connector half (accessory of a connector) | chosen: the socket half or the plug half (blank: the first drawn) | no |
 | Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
 
 #### Part type

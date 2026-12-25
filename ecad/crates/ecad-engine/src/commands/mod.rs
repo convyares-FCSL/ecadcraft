@@ -114,6 +114,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<cable::Cablenew>(),
     Entry::of::<cable::Cableedit>(),
     Entry::of::<cable::Cableremove>(),
+    Entry::of::<ecad_electrical::cables::commands::take_off::Cabletakeoff>(),
     Entry::of::<style::Styles>(),
     Entry::of::<style::Standard>(),
     Entry::of::<style::Setstyle>(),

@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::common::{H, id};
 
 /// The texts of the page window while `page` is shown, and the rightmost x of any of them.
-fn shown(h: &mut H, page: PageId) -> (Vec<String>, f64) {
+pub(crate) fn shown(h: &mut H, page: PageId) -> (Vec<String>, f64) {
     h.pv(|p, pg| {
         let uid = p.pages.get(&page).and_then(|v| v.uid).expect("page shown");
         let d = &pg.doc(uid).expect("its drawing").doc;

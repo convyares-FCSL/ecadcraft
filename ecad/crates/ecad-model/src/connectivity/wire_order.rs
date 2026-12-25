@@ -229,7 +229,9 @@ fn loose_route_at(doc: &Document, ends: [ConnectionPointId; 2]) -> Option<(Route
 /// The wire route `r` carries, once the rewrite has run: the wire between its two connection
 /// points when it runs from one to the other, else the first wire in net order that leaves a
 /// device point the route lands on and ends on a device point reached through the route's other
-/// end (across continuations with the same name, cable references and T-joins). `None` for a
+/// end (across continuations with the same name, cable references and T-joins). A route that lands on
+/// no device point (from an arrow to a T) carries the first wire in net order with one end each way along it, and none
+/// where a loop or a T on the route itself leaves that open. `None` for a
 /// route with a free end (a loose line carries no wire), and for a route whose other end reaches
 /// no device point (a line to a continuation with no partner yet): a wire on the far side of the
 /// point it lands on is not this route's.
@@ -244,8 +246,20 @@ pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
         return Some(w);
     }
     let mut best: Option<(u16, WireId)> = None;
+    let device = |end: &RouteEnd| end.point().filter(|t| doc.named_points(*t).is_none());
+    if route.ends.iter().all(|e| device(e).is_none()) {
+        let (a, b) = (reached_through(doc, r, 0), reached_through(doc, r, 1));
+        let only = |t: &ConnectionPointId, side: &BTreeSet<_>, other: &BTreeSet<_>| side.contains(t) && !other.contains(t);
+        for p in a.difference(&b) {
+            for (w, _) in doc.ends_at(*p) {
+                let Some(x) = doc.wires.get(&w).filter(|x| x.ends.iter().any(|q| only(q, &b, &a))) else { continue };
+                best = best.into_iter().chain([(x.net_order, w)]).min();
+            }
+        }
+        return best.map(|(_, w)| w);
+    }
     for (i, end) in route.ends.iter().enumerate() {
-        let Some(a) = end.point().filter(|t| doc.named_points(*t).is_none()) else { continue };
+        let Some(a) = device(end) else { continue };
         let far = reached_through(doc, r, 1 - i);
         for (w, _) in doc.ends_at(a) {
             let Some(x) = doc.wires.get(&w) else { continue };
@@ -338,16 +352,20 @@ pub fn cores(doc: &Document, ops: &[Op]) -> Vec<Op> {
             routes.insert(*id);
         }
     }
-    // A line joined through a named point may now carry a wire: the lines at its partners too.
-    let partners: Vec<RouteId> = routes
-        .iter()
-        .filter_map(|r| doc.routes.get(r))
-        .flat_map(|r| r.ends)
-        .filter_map(|e| doc.named_points(e.point()?))
-        .flatten()
-        .flat_map(|t| doc.routes_at(t).collect::<Vec<_>>())
-        .collect();
-    routes.extend(partners);
+    // A line joined through a named point or a T may now carry a wire, however many lines on: each line once.
+    let mut todo: Vec<RouteId> = routes.iter().copied().collect();
+    while let Some(r) = todo.pop() {
+        let Some(x) = doc.routes.get(&r) else { continue };
+        let mut next: Vec<RouteId> = doc.tees_of(r).collect();
+        for e in x.ends {
+            next.extend(e.route());
+            for t in e.point().and_then(|t| doc.named_points(t)).into_iter().flatten() {
+                next.extend(doc.routes_at(t));
+            }
+        }
+        todo.extend(next.into_iter().filter(|n| routes.insert(*n)));
+    }
+    routes.retain(|r| !doc.cables_on_route(*r).is_empty());
     // Each cable once, with every core on any of the routes: indices then stay right.
     let after: BTreeMap<RouteId, CorePosition> = routes.iter().map(|r| (*r, core_position(doc, *r))).collect();
     let cables: BTreeSet<crate::naming::id::CableId> = routes.iter().flat_map(|r| doc.cables_on_route(*r)).collect();
@@ -462,7 +480,7 @@ pub(crate) fn slashes<'o>(doc: &Document, ops: impl Iterator<Item = &'o Op>) -> 
         let Some(r) = doc.representations.get(&id) else { continue };
         let (Some(shown), crate::Subject::Cable(k)) = (r.form.slash(), r.subject) else { continue };
         let Some(c) = doc.cables.get(&k) else { continue };
-        let kept: BTreeSet<_> = shown.iter().copied().filter(|x| c.core(*x).is_some_and(|m| is_on_page(doc, m, r.page))).collect();
+        let kept: BTreeSet<_> = c.cores.iter().filter(|m| shown.contains(&m.id) && is_on_page(doc, m, r.page)).map(|m| m.id).collect();
         if kept != *shown {
             let after = crate::Representation { form: crate::Form::Slash { cores: kept }, ..r.clone() };
             out.push(Op::ModifyRepresentation { id, before: r.clone(), after });
@@ -493,7 +511,9 @@ pub fn screen_of_route(doc: &Document, r: RouteId, net: &[WireId]) -> Option<Wir
     let drains: Vec<WireId> = net
         .iter()
         .copied()
-        .filter(|w| doc.cables_of(*w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.cores.iter().any(|m| m.is_drain() && m.wire() == Some(*w))))
+        .filter(|w| {
+            doc.cables_of(*w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.place_of(|m| m.is_drain() && m.wire() == Some(*w)).is_some())
+        })
         .collect();
     if drains.is_empty() {
         return None;
@@ -1028,7 +1048,7 @@ impl<'a> Rewrite<'a> {
                 }
                 for cable in doc.cables_of(*id) {
                     let Some(c) = doc.cables.get(&cable) else { continue };
-                    let Some(index) = c.cores.iter().position(|m| m.wire() == Some(*id)) else { continue };
+                    let Some(index) = c.place_of(|m| m.wire() == Some(*id)) else { continue };
                     let Some(member) = c.cores.get(index).cloned() else { continue };
                     // A split wire's core goes to the piece the cable's slash crosses, else to the
                     // wire made in its place.

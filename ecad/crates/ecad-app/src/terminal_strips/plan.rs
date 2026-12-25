@@ -50,6 +50,8 @@ pub const IN_CABLE: ColumnId = ColumnId(15);
 pub const IN_CORE: ColumnId = ColumnId(16);
 /// The room left, empty.
 pub const REST: ColumnId = ColumnId(17);
+/// What the terminal is bought as: its own part number, else its type's.
+pub const PART: ColumnId = ColumnId(18);
 
 /// The columns, laid out as a terminal plan: clamp 1 (read from the
 /// drawing, right-aligned towards the strip), the strip (what you set), clamp 2 (read, left-aligned
@@ -64,10 +66,11 @@ pub fn columns() -> Vec<Column> {
         Column::read(IN_CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_core")).align(Align::Right),
         Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
         // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its jumper bars;
-        // its part number.
+        // its type and its part number.
         Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
-        Column::read(TYPE.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(160.0)).groupable(),
+        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(160.0)).groupable(),
+        Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
         Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(120.0)),
         Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
         Column::read(CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_core")),
@@ -342,8 +345,7 @@ impl TableSource for TerminalStripPlanSource {
                 if col == POSITION {
                     return Cell::Terminal(term.clone());
                 }
-                if col == TYPE {
-                    // Its part number (the type is in Properties).
+                if col == PART {
                     return Cell::read(part.part_number().unwrap_or_default().to_string());
                 }
                 if col == IN_CABLE || col == IN_CORE {

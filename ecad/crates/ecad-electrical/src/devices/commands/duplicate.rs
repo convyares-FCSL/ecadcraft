@@ -265,9 +265,6 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
                 if copy.renumbered > 0 {
                     said.push(format!("Spares are numbered by type, so {} of them have another number.", copy.renumbered));
                 }
-                if copy.left_out {
-                    said.push("Fuse ratings and level labels are not copied.".into());
-                }
                 to.device(*id, copy.device, prefix)?
             }
             _ => to.device(*id, (*device).clone(), prefix)?,

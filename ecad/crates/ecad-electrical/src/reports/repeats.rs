@@ -55,6 +55,7 @@ pub(crate) enum Differ {
     Supplier(Vec<String>),
     OrderCode(Vec<String>),
     Description(Vec<String>),
+    Contacts(Vec<String>),
 }
 
 impl Differ {
@@ -64,6 +65,7 @@ impl Differ {
             Differ::Supplier(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different suppliers ({values})"), v),
             Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
+            Differ::Contacts(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different contacts ({values})"), v),
         };
         s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
     }
@@ -87,6 +89,8 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
     agreed(lines.iter().map(|l| l.supplier())).map_err(Differ::Supplier)?;
     agreed(lines.iter().map(|l| l.order_code())).map_err(Differ::OrderCode)?;
     agreed(lines.iter().map(|l| l.description.as_ref().map(|t| t.as_str()))).map_err(Differ::Description)?;
+    let contacts: Vec<Option<String>> = lines.iter().map(|l| l.text("contacts")).collect();
+    agreed(contacts.iter().map(Option::as_deref)).map_err(Differ::Contacts)?;
     let mut kept = lines.first().map(|l| (*l).clone()).unwrap_or_default();
     let mut bought = kept.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });
     for l in lines {
@@ -95,6 +99,9 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         bought.part_number = bought.part_number.or_else(|| other.and_then(|r| r.part_number.clone()));
         kept.description = kept.description.or_else(|| l.description.clone());
         kept.on_bom = kept.on_bom.or(l.on_bom);
+        if kept.contacts.is_empty() {
+            kept.contacts.clone_from(&l.contacts);
+        }
         kept.packs.add(&l.packs);
     }
     kept.bought_from = (!bought.is_blank()).then_some(bought);

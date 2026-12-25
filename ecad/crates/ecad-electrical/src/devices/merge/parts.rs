@@ -35,7 +35,7 @@ fn agree(a: Option<&str>, b: Option<&str>) -> bool {
 
 /// Whether two lines name one thing to buy: one manufacturer part number, or one supplier part number where neither has
 /// the other, counted alike and listed in one place. Two lengths to cut are the same only when they are as long.
-fn same(a: &PartLine, b: &PartLine) -> bool {
+pub(super) fn is_same(a: &PartLine, b: &PartLine) -> bool {
     let named = match (a.part_number(), b.part_number()) {
         (Some(x), Some(y)) => low(Some(x)) == low(Some(y)),
         (None, None) => a.order_code().is_some() && low(a.order_code()) == low(b.order_code()) && agree(a.supplier(), b.supplier()),
@@ -50,7 +50,7 @@ fn same(a: &PartLine, b: &PartLine) -> bool {
 
 /// Whether two accessories are one: the same thing to buy, for the same use.
 fn same_use(a: &Accessory, b: &Accessory) -> bool {
-    same(&a.line, &b.line)
+    is_same(&a.line, &b.line)
         && (a.half, &a.kit, &a.applies_to) == (b.half, &b.kit, &b.applies_to)
         && (a.part_type.is_none() || b.part_type.is_none() || a.part_type == b.part_type)
 }
@@ -59,22 +59,29 @@ fn same_use(a: &Accessory, b: &Accessory) -> bool {
 fn one_line(ours: &PartLine, theirs: &PartLine) -> (PartLine, Vec<String>) {
     let mut line = ours.over(theirs);
     line.quantity = Some(ours.count().max(theirs.count()));
+    let lost = not_kept(&line, theirs);
+    (line, lost)
+}
+
+/// What `theirs` gave that `line`, which stands for it, says differently, in words.
+pub(super) fn not_kept(line: &PartLine, theirs: &PartLine) -> Vec<String> {
     let text = |l: &PartLine| l.description.as_ref().map(ToString::to_string);
     let packs = |l: &PartLine| (!l.packs.is_empty()).then(|| l.packs.to_string());
     let length = |l: &PartLine| l.stock_length.map(|q| q.to_string());
     let lost = [
         ("Supplier", line.supplier().map(str::to_string), theirs.supplier().map(str::to_string)),
         ("Supplier Part No", line.order_code().map(str::to_string), theirs.order_code().map(str::to_string)),
-        ("Description", text(&line), text(theirs)),
-        ("Pack size", packs(&line), packs(theirs)),
-        ("Stock length", length(&line), length(theirs)),
+        ("Description", text(line), text(theirs)),
+        ("Pack size", packs(line), packs(theirs)),
+        ("Stock length", length(line), length(theirs)),
+        ("Contacts", line.text("contacts"), theirs.text("contacts")),
     ];
     let lost = lost.into_iter().filter(|(_, kept, had)| !agree(kept.as_deref(), had.as_deref()));
-    (line, lost.filter_map(|(name, _, had)| Some(format!("{name} {}", had?))).collect())
+    lost.filter_map(|(name, _, had)| Some(format!("{name} {}", had?))).collect()
 }
 
 /// What a line is called in the answer: its part number, else its supplier's, else its words.
-fn name(l: &PartLine) -> String {
+pub(super) fn name(l: &PartLine) -> String {
     let description = l.description.as_ref().map(|t| t.as_str());
     l.part_number().or(l.order_code()).or(description).or(l.maker()).or(l.supplier()).unwrap_or("a part with no number").to_string()
 }
@@ -97,11 +104,11 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
     let [our_half, their_half] = halves.unwrap_or_default();
     let mut said = Vec::new();
     let mut bring: Vec<Accessory> = Vec::new();
-    // Their main part. A strip's is a note: its rows are its terminals.
+    // Their main part. A strip's is its feed-through terminals' (`strips`).
     if let Some(line) = main_line(theirs).filter(|_| theirs.device_type.as_strip().is_none()) {
         match main_line(after) {
             Some(ours) if ours.is_bought() => {
-                if same(&ours, &line) {
+                if is_same(&ours, &line) {
                     let (both, lost) = one_line(&ours, &line);
                     said.push(once(&both, from, &lost));
                     after.main = Some(Box::new(both));
@@ -122,8 +129,9 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
                 if line.is_bought() {
                     said.push(format!("{who} had no part and takes {}.", name(&line)));
                 }
-                let description = line.description.clone().or_else(|| ours.and_then(|o| o.description));
-                after.main = Some(Box::new(PartLine { description, ..line }));
+                let words = ours.unwrap_or_default();
+                let contacts = if line.contacts.is_empty() { words.contacts } else { line.contacts.clone() };
+                after.main = Some(Box::new(PartLine { description: line.description.clone().or(words.description), contacts, ..line }));
             }
         }
     }
@@ -132,7 +140,7 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
         for (plug, half) in [(false, Half::Socket), (true, Half::Plug)] {
             let line = x.half(plug).clone();
             let ours = after.device_type.as_connector().filter(|_| halves.is_some()).map(|x| x.half(plug));
-            if line.is_bought() && !ours.is_some_and(|o| same(o, &line)) {
+            if line.is_bought() && !ours.is_some_and(|o| is_same(o, &line)) {
                 said.push(format!("{from}'s {} is now an accessory: delete it if it is not needed.", name(&line)));
                 bring.push(Accessory { half: halves.is_some().then_some(half), ..Accessory::of(line) });
             }
@@ -159,6 +167,7 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
             None => after.accessories.push(a),
         }
     }
+    crate::references::devices::parse::parts_fit(after, who)?;
     if after.accessories.len() > MAX_ACCESSORIES {
         return Err(CmdError::refused(format!(
             "{who} and {from} have {} accessories together; a device holds {MAX_ACCESSORIES}.",

@@ -19,6 +19,7 @@ per line, loopback only.
 - **A request waits 60 s.** Then it is answered `running: true`. `control.cancel` takes it back unless the window
   has begun it, and `control.pending` gives its reply once it has one. A request the window has not begun after 60 s
   never runs, also when its client is gone.
+- **When the window closes**, a request it has not begun is answered `not-run`; one it has done is answered with its reply.
 - **`state: "not-run"`** in a reply means nothing ran, so the request may be sent again.
 
 ## Methods

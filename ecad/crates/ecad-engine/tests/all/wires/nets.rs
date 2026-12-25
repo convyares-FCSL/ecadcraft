@@ -659,3 +659,37 @@ fn the_views_take_a_continuation_rename_to_its_cables() {
     assert_eq!(kept, fresh);
     kept_equals_rebuild(&mut f.h, "the rename");
 }
+
+/// A net cut into two halves of as many wires leaves its number on the half first in drawing order, whatever ids the run
+/// gave the wires.
+#[test]
+fn the_same_half_keeps_the_number_of_a_net_cut_in_two() {
+    let left_keeps = |seed: u64| {
+        let mut h = H::numbered(seed);
+        h.first_page();
+        for x in [100.0, 200.0, 150.0] {
+            h.wire_pp(&[(x, 100.0), (x + 50.0, 100.0)]).unwrap();
+        }
+        let wires_at = |h: &mut H| -> Vec<Option<String>> {
+            let doc = h.doc();
+            let mut at: Vec<(f64, WireId)> =
+                doc.wires().keys().map(|w| (ecad_model::connectivity::derive::wire_start(&doc, *w).unwrap().1.x, *w)).collect();
+            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            at.into_iter().map(|(_, w)| ecad_model::connectivity::wiring::wire_number(&doc, w)).collect()
+        };
+        let whole = wires_at(&mut h);
+        let page = h.p(|p| p.active_page()).unwrap();
+        let doc = h.doc();
+        let middle = doc.representations_on(page).find(|(_, r)| match r.subject {
+            ecad_model::Subject::Route(id) => doc.routes()[&id].points.iter().all(|p| (150.0..=200.0).contains(&p.x)),
+            _ => false,
+        });
+        let handle = h.handle_of(page, middle.unwrap().1.items[0]);
+        h.run("erase", json!({"handles": [handle.hex()]})).unwrap();
+        let halves = wires_at(&mut h);
+        assert_eq!(halves.len(), 2);
+        assert_ne!(halves[0], halves[1]);
+        halves[0] == whole[0]
+    };
+    assert!((1..=8).all(|seed| left_keeps(0x21_00 + seed)));
+}

@@ -131,10 +131,23 @@ fn a_part_typed_in_a_terminals_properties_is_that_terminals_alone() {
     h.query_all_by_label_contains(":2").next().expect("the terminal's row").click();
     h.run_steps(6);
     let number = "ecad.project.detail.part.0.part_number";
+    // Its type and its part number are each a column.
+    let columns = |h: &H, l: &str| {
+        use ecad_widgets::table::TableSource as _;
+        let source = &h.state().dialogs.reports.as_ref().unwrap().connection_points.source;
+        let is = |k: &_| matches!(source.row(*k), Some(PlanRow::Block { row, .. }) if row.label == l);
+        let k = source.keys().iter().copied().find(|k| k.0 == strip && is(k)).unwrap();
+        let words = ecad_widgets::table::Words::default();
+        let of = |name: &str| source.columns().iter().find(|c| c.title == name).map(|c| source.cell(k, c.id).text(&words).into_owned()).unwrap();
+        (of("Terminal type"), of("Manufacturer Part No"))
+    };
     assert_eq!(h.get_by_id(number).accesskit_node().value().as_deref(), Some("TB-2"), "its type's");
     let own = |h: &H, l: &str| row(h, strip, l).part.and_then(|p| p.part_number().map(str::to_string));
     crate::reports::part_lines::type_into(&mut h, number, "TB-4");
     assert_eq!((own(&h, "1"), own(&h, "2")), (None, Some("TB-4".to_string())));
+    let (one, two) = (columns(&h, "1"), columns(&h, "2"));
+    assert_eq!((one.1.as_str(), two.1.as_str()), ("TB-2", "TB-4"));
+    assert!(one.0 == two.0 && !one.0.is_empty() && one.0 != one.1, "both are of one type: {one:?} {two:?}");
     crate::reports::part_lines::type_into(&mut h, number, "");
     assert_eq!(own(&h, "2"), None);
     assert_eq!(h.get_by_id(number).accesskit_node().value().as_deref(), Some("TB-2"));

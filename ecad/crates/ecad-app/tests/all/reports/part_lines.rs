@@ -334,6 +334,7 @@ pub(super) fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
         h.state_mut().shell.state.card_open.close(c);
     }
     h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+    h.set_size(eframe::egui::vec2(1920.0, 1600.0));
     h.run_steps(6);
     k
 }

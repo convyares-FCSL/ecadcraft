@@ -120,6 +120,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   dropped.` The Wire tool's joins, Join Wires and `connectpoints` refuse two different numbers both fixed by hand: change
   one first. Where a join does happen (a line drawn from point to point, a continuation, a jumper bar), both fixed
   numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
+- **A net cut in two**: a number fixed by hand stays on its part, else the part with more wires keeps the number. With as
+  many wires on each, the part that comes first in the drawing order keeps it, every time.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
@@ -197,16 +199,18 @@ not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it,
 `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "kind"?, "fed_by"?, "description"?}` (`fed_by` is a tag such as
 `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
 potential out of the checks.
-A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
-set those wires first.` A wire type naming a row that goes is cleared in the same step.
+A row that wires, or lines with a free end, carry cannot be left out: `L1 is on 38 wires. Rename it into another
+potential, or set those wires first.` A wire type naming a row that goes is cleared in the same step.
 
 `renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
-types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the
+types name a row by its id, so they read the new name. A wire number that starts with the old name follows it: `24V-07`
+becomes `24VDC-07`, or the next free number where that one is taken. A number typed by hand stays as typed. The command
+line says how many wires have a new number, as real ones may carry the old mark. Continuation arrows named after the
 potential take the new name in the same step, on every page; an arrow with another name (a signal) keeps it. When
 arrows of another net have the new name already, the rename is refused, as it would join the two nets: rename those
 arrows first. Renaming to a name already in the table merges the two, and is refused unless `"merge": true`: the
-existing row stays, and the wires, wire type and arrows of the other move to it (the reply says how many wires and
-arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
+existing row stays, and the wires, lines with a free end, wire type and arrows of the other move to it (the reply says how
+many wires and arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
 nets carry different potentials or have different wire numbers fixed by hand. A potential typed that the table has no row for gets its row in
 the same step.
 

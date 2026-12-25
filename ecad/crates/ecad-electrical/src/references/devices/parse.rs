@@ -1,5 +1,7 @@
 //! The grammar of what a part offers and where its contact table goes: `3P+1NO+1NC`, `at 12,-30`.
 
+use std::borrow::Cow;
+
 use crate::CmdError;
 use crate::devices::traits::DeviceKind;
 use ecad_model::objects::devices::PoleKind;
@@ -148,9 +150,49 @@ pub(crate) fn contacts_of(doc: &Document, c: DeviceId) -> Option<&ContactSet> {
     doc.devices().get(&c)?.device_type.as_contacts().map(|x| x.contacts())
 }
 
+/// The contacts device `d` offers: the list typed on it, else what its parts bring together
+/// ([`StoredDevice::part_contacts`]); none for a group with no contacts.
+pub(crate) fn offered(d: &StoredDevice) -> Option<Cow<'_, ContactSet>> {
+    let own = d.device_type.as_contacts()?.contacts();
+    let set = if own.is_empty() { Cow::Owned(d.part_contacts().unwrap_or_default()) } else { Cow::Borrowed(own) };
+    (!set.is_empty()).then_some(set)
+}
+
+/// The contacts the parts of device `c` bring, as written, when no list is typed on it: what its panel shows as the
+/// part's.
+pub fn from_its_parts(doc: &Document, c: DeviceId) -> Option<String> {
+    let d = doc.devices().get(&c)?;
+    d.device_type.as_contacts().filter(|x| x.contacts().is_empty())?;
+    offered(d).map(|s| s.to_string())
+}
+
 /// What component `c` offers, as written and numbered, when it offers any.
 pub fn offer_of(doc: &Document, c: DeviceId) -> Option<(String, Vec<OfferedPole>)> {
-    contacts_of(doc, c).filter(|s| !s.is_empty()).map(|s| (s.to_string(), poles_offered(s)))
+    offered(doc.devices().get(&c)?).map(|s| (s.to_string(), poles_offered(&s)))
+}
+
+/// The contacts typed for a part of device `d` (named `who`); blank clears them.
+///
+/// # Errors
+/// A device whose group has no contacts; as [`parse_set`].
+pub(crate) fn part_contacts(d: &StoredDevice, who: &str, text: Option<&str>) -> Result<ContactSet, CmdError> {
+    match text.map(str::trim).filter(|t| !t.is_empty()) {
+        None => Ok(ContactSet::default()),
+        Some(_) if d.device_type.as_contacts().is_none() => Err(no_contacts(d, who)),
+        Some(t) => parse_set(t),
+    }
+}
+
+/// Refuses device `d` (named `who`) when its parts bring more contacts together than a device has.
+///
+/// # Errors
+/// They do, in words.
+pub(crate) fn parts_fit(d: &StoredDevice, who: &str) -> Result<(), CmdError> {
+    d.part_contacts().map(drop).map_err(|why| CmdError::refused(format!("{who}: {why}.")))
+}
+
+fn no_contacts(d: &StoredDevice, who: &str) -> CmdError {
+    CmdError::refused(format!("{who} is a {}: it has no contacts.", d.device_type.group().label().to_lowercase()))
 }
 
 /// Device `d` (named `who` in refusals) with its contacts set to the typed `text` (`None` or blank
@@ -168,7 +210,7 @@ pub fn with_contacts(d: &StoredDevice, who: &str, text: Option<&str>) -> Result<
         Some(x) => *x.contacts_mut() = set,
         None if set.is_empty() => {}
         None => {
-            return Err(CmdError::refused(format!("{who} is a {}: it has no contacts.", d.device_type.group().label().to_lowercase())));
+            return Err(no_contacts(d, who));
         }
     }
     Ok(out)
