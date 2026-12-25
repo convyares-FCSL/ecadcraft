@@ -52,6 +52,16 @@ pub(crate) fn capture_preview(s: &Session, c: &Capture, aci: u8) -> Vec<Entity> 
     out
 }
 
+/// How far below the cursor the base line of what a tool says there is: under the pointer, as the prompt and its value
+/// boxes stand above it.
+const CURSOR_WORDS_PX: f64 = 28.0;
+
+/// What the running tool says at the cursor: `value`, in red when a click there is refused.
+pub(crate) fn cursor_words(s: &Session, cursor: Pt, px: f64, value: String, refused: bool) -> Entity {
+    let at = Pt::new(cursor.x + 10.0 * px, cursor.y - CURSOR_WORDS_PX * px);
+    preview_text(s, at, px, value, if refused { REFUSE_ACI } else { ATTACHED_ACI })
+}
+
 /// A preview text line (`ecad.preview-text`: 12 px high) at `at`, in ACI colour `aci`.
 pub(crate) fn preview_text(s: &Session, at: Pt, px: f64, value: String, aci: u8) -> Entity {
     let text = Text {
