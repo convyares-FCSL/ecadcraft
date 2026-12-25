@@ -497,6 +497,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
             t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
         }
         Run::Shell(ShellRun::Checks) => t.checks_shown(),
+        Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.shell.lists == crate::shell::ListsView::Devices && t.panel.devices.table.view.group_by().is_some(),
@@ -738,7 +739,12 @@ impl App {
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
-            ShellRun::Fit | ShellRun::SheetSettings | ShellRun::TitleBlocks | ShellRun::Calculations(_) | ShellRun::TableExport => need(open),
+            ShellRun::Fit
+            | ShellRun::Show(_)
+            | ShellRun::SheetSettings
+            | ShellRun::TitleBlocks
+            | ShellRun::Calculations(_)
+            | ShellRun::TableExport => need(open),
             ShellRun::ImportList(_) => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
             ShellRun::TableColumns => need(open),
@@ -870,6 +876,7 @@ impl App {
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
                 ShellRun::Checks => self.show_checks(),
+                ShellRun::Show(what) => self.show_on_page(what),
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }

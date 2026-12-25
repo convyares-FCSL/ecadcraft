@@ -698,3 +698,26 @@ fn an_arrows_head_and_a_symbol_link_are_changed_from_their_wheels() {
     act(&mut h, ObjectKind::SymbolLink, [120.0, y], "device.unlinksymbols", None);
     assert!(doc(&mut h).devices()[&device].symbol_links.is_empty());
 }
+
+/// Draw ▸ Check ▸ Show ▸ Open ends rings them on the page shown, and the button again stops.
+#[test]
+fn show_open_ends_is_switched_on_and_off_from_the_ribbon() {
+    use ecad_app::commands::ribbon::{Run, ShellRun};
+    use ecad_engine::pointer::shown::What;
+    let mut h = shell();
+    h.state_mut().cad.run("place", json!({"symbol": "coil", "at": [100, 200]})).unwrap();
+    h.run_steps(3);
+    let rings = |h: &H| ecad_app::canvas::with_state(&h.ctx, |s| s.page.shown.ends.len());
+    let press = |h: &mut H| {
+        h.state_mut().ribbon_run(Run::Shell(ShellRun::Show(What::OpenEnds)));
+        h.run_steps(3);
+    };
+    assert_eq!(rings(&h), 0);
+    press(&mut h);
+    assert_eq!(rings(&h), 2);
+    h.state_mut().cad.run("place", json!({"symbol": "coil", "at": [150, 200]})).unwrap();
+    h.run_steps(3);
+    assert_eq!(rings(&h), 4, "it follows the edit");
+    press(&mut h);
+    assert_eq!(rings(&h), 0);
+}

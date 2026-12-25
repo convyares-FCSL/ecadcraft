@@ -169,6 +169,24 @@ fn end_word(end: End) -> Fill {
     Fill::Word(if end == End::A { "start" } else { "end" })
 }
 
+/// The ends of `route` that are on nothing.
+pub(super) fn loose_ends(route: &ecad_model::Route) -> Vec<End> {
+    End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect()
+}
+
+/// Whether `route`, whose ends `loose` are on nothing, is a supply's feed: one end free, the other on a connection point
+/// whose wires carry a potential (a terminal's sides are one point: a wire on any side counts). Its open end is where the
+/// supply goes on, not a mistake.
+pub(super) fn is_feed(doc: &Document, route: &ecad_model::Route, loose: &[End]) -> bool {
+    loose.len() == 1 && route.ends.iter().filter_map(|e| e.point()).flat_map(|t| one_point(doc, t)).any(|t| feeds(doc, t))
+}
+
+/// Whether route `r`, whose ends `loose` are on nothing, is a line others hang from: both its ends free and two lines or more
+/// ending on it, so it joins them. It stops where it was drawn to, not by mistake.
+pub(super) fn is_rail(doc: &Document, r: RouteId, loose: &[End]) -> bool {
+    loose.len() == 2 && doc.tees_of(r).nth(1).is_some()
+}
+
 /// The checks of route `r`: an open end (one free end), a loose route (no end
 /// on a connection point or another route), a line with no wire yet (any free end), a free end
 /// that looks connected, an end drawn away from its connection point. A supply's feed (one free end, the other on a
@@ -179,11 +197,10 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     let which = route_sentence(doc, r);
     let page = route.page;
     let v = &route.points;
-    let loose: Vec<End> = End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect();
-    // A supply's feed: one end free, the other on a connection point whose wires carry a potential (a terminal's
-    // sides are one point: a wire on any side counts). Its open end is where the supply goes on, not a mistake.
-    let feed = loose.len() == 1 && route.ends.iter().filter_map(|e| e.point()).flat_map(|t| one_point(doc, t)).any(|t| feeds(doc, t));
+    let loose = loose_ends(route);
+    let feed = is_feed(doc, route, &loose) || is_rail(doc, r, &loose);
     match loose.len() {
+        2 if feed => {}
         2 => {
             let (page, at) = route_place(doc, r, None);
             out.push(Check { kind: Kind::LooseWire, page, at, object: Object::Route(r), said: which.clone(), fix: None });
@@ -288,10 +305,21 @@ pub(super) fn is_quiet_point(doc: &Document, t: ConnectionPointId) -> bool {
     })
 }
 
+/// Whether nothing is on device point `t` and something should be: not one bridged inside its device to a wired point, one
+/// its symbol leaves quiet, or one marked not used. A terminal's point is open once, at the side that stands for it.
+pub(super) fn point_is_open(doc: &Document, t: ConnectionPointId) -> bool {
+    let Some(term) = doc.connection_points().get(&t) else { return false };
+    if term.owner.aid().is_some() || term.not_used || doc.has_ends(t) || doc.routes_at(t).next().is_some() {
+        return false;
+    }
+    let conn = doc.connectivity();
+    let bridged = conn.net_of_connection_point(t).and_then(|id| conn.net(id)).is_some_and(|n| !n.wires.is_empty());
+    !bridged && !is_quiet_point(doc, t) && crate::devices::commands::point_not_used::stands_open(doc, t)
+}
+
 /// The checks of connection point `t`: more wires than it accepts (`-X1:3 takes
 /// 2 conductors; 3 are connected`); a device point with nothing attached.
 pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Check> {
-    let Some(term) = doc.connection_points().get(&t) else { return Vec::new() };
     let mut out = Vec::new();
     let (wired, takes) = (doc.ends_at(t).len(), ecad_model::connectivity::wire_order::accepts(doc, t));
     if wired > takes {
@@ -302,19 +330,7 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
             .with("wired", wired);
         out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
-    if term.owner.aid().is_some() || doc.has_ends(t) || doc.routes_at(t).next().is_some() {
-        return out;
-    }
-    // Bridged inside its device to an attached point: connected.
-    let conn = doc.connectivity();
-    if conn.net_of_connection_point(t).and_then(|id| conn.net(id)).is_some_and(|n| !n.wires.is_empty()) {
-        return out;
-    }
-    if is_quiet_point(doc, t) {
-        return out;
-    }
-    // Marked not used by hand; one row for a terminal's point, by the side that stands for it.
-    if term.not_used || !crate::devices::commands::point_not_used::stands_open(doc, t) {
+    if !point_is_open(doc, t) {
         return out;
     }
     let (page, at) = connection_point_place(doc, t);

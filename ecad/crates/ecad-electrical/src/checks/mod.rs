@@ -61,6 +61,7 @@ mod joined;
 pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
+pub mod open_ends;
 mod reversed;
 mod sentence;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
@@ -909,6 +910,11 @@ impl Scope {
             // their nets as they were lose their rows.
             Effect::Route { id, before, after } => {
                 self.routes.insert(*id);
+                // The lines it ended on, or ends on now: how many hang from each says whether its free ends are open.
+                self.routes.extend(before.iter().chain(after.iter()).flat_map(|r| r.ends).filter_map(|e| match e {
+                    ecad_model::RouteEnd::On { route, .. } => Some(route),
+                    _ => None,
+                }));
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
                 // A slash on its page may meet it, or miss it, now.

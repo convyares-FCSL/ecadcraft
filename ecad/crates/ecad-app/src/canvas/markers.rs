@@ -24,6 +24,11 @@ const DOT_GAP_PX: f32 = 2.0;
 /// The outline's dash and gap, px.
 const DASH_PX: f32 = 5.0;
 const DASH_GAP_PX: f32 = 3.0;
+/// The band along a shown potential's lines, px, and how much of the selection colour it has.
+const BAND_PX: f32 = 7.0;
+const BAND_SHARE: f32 = 0.35;
+/// The ring round a shown open end, px.
+const OPEN_END_PX: f32 = 18.0;
 /// Room between an object and its outline, px.
 const OUTLINE_PAD_PX: f32 = 3.0;
 
@@ -55,9 +60,18 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::She
     for r in page.provisional.iter().filter_map(&bounds) {
         dotted(p, pos2(r.min.x, r.max.y + 1.5), pos2(r.max.x, r.max.y + 1.5), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, provisional));
     }
+    // What Show picks out: a band along each line of the potential, a ring at each open end.
+    let shown = ecad_widgets::color(sheet.selection);
+    let band = Stroke::new(BAND_PX, shown.gamma_multiply(BAND_SHARE));
+    for line in &page.shown.lines {
+        p.add(egui::Shape::line(line.iter().map(|at| screen(xf, *at)).collect(), band));
+    }
+    for at in &page.shown.ends {
+        p.circle_stroke(screen(xf, *at), OPEN_END_PX / 2.0, Stroke::new(2.0, shown));
+    }
     // Other placements of the selected device on this page: one dashed outline each.
     let stroke = Stroke::new(weight(xf, ecad_model::palette::line::SELECTION_MM).min(2.0), ecad_widgets::color(sheet.selection));
-    for group in &page.related.here {
+    for group in page.related.here.iter().chain(&page.shown.symbols) {
         let Some(r) = group.iter().filter_map(&bounds).reduce(|a, b| a.union(b)) else { continue };
         dashed_rect(p, r.expand(OUTLINE_PAD_PX), stroke);
     }

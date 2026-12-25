@@ -22,6 +22,19 @@ report page of several sheets the right sheet is shown.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
 
+## Showing it on the page
+
+**Draw ▸ Check ▸ Show** picks something out over the drawing until you press the button again. It follows your edits and the page
+you turn to, records nothing and never prints. The bottom bar says how many there are and on which pages.
+
+- **Potential**: select a wire first; every line of its potential has a band along it.
+- **Open ends**: a ring at every free line end and at every connection point nothing is on. A point
+  [marked not used](wires.md#draw-a-wire) and a supply's feed have none, as in the list.
+- **Representations**: select a symbol first; every symbol of its device has a dashed outline.
+
+Typed: `showonpage {"what": "potential", "potential": "24V"}`, `{"what": "open_ends"}`,
+`{"what": "symbols", "device": "-K01"}`, `{"what": "nothing"}`.
+
 ## Ignoring a row
 
 A row that is meant can be ignored: press **Ignore** at its end, or pick it and press **Ctrl+I**. Type a reason if it is

@@ -6,5 +6,6 @@ pub(crate) mod line_potential;
 pub(crate) mod loose_lines;
 pub(crate) mod nets;
 pub(crate) mod routes;
+pub(crate) mod shown;
 pub(crate) mod typed_calls;
 pub(crate) mod wiring;

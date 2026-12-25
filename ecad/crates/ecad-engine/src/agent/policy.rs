@@ -55,6 +55,7 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     // Cross-references: going to a reference opens or shows its page and records
     // nothing.
     "refgoto",
+    "showonpage",
     // An issued revision opened read-only is a session view; nothing is recorded.
     "openrevision",
     "closerevision",

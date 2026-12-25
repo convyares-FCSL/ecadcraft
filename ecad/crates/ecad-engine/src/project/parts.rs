@@ -68,6 +68,8 @@ pub struct Display {
     pub(super) sheets: HashMap<PageId, usize>,
     /// The Checks tab's go-to ring: page, point and the row's severity, until the next change.
     pub goto_ring: Option<(PageId, Pt, ecad_electrical::checks::Severity)>,
+    /// What Show has picked out over the pages (`showonpage`), until it is turned off. Display only, never printed.
+    pub shown: Option<crate::pointer::shown::Shown>,
     /// The revision opened read-only.
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
     /// Closing the page window leaves the project open with no active page instead of closing the

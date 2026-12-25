@@ -41,6 +41,24 @@ impl App {
         }
     }
 
+    /// What Show has picked out over the pages, if anything.
+    pub(crate) fn shown_now(&mut self) -> Option<ecad_engine::pointer::shown::Shown> {
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| p.display.shown.clone()).ok()?
+    }
+
+    /// Show ▸ Potential, Open ends or Representations: pick it out over the pages and say which pages it is on; the lit
+    /// button again turns it off.
+    pub(crate) fn show_on_page(&mut self, what: ecad_engine::pointer::shown::What) {
+        use ecad_engine::pointer::shown::{Showonpage, ShowonpageParams, What};
+        let on = self.shown_now().is_some_and(|x| x.what() == what);
+        let what = if on { What::Nothing } else { what };
+        match self.call::<Showonpage>(ShowonpageParams { what, potential: None, device: None }) {
+            Ok(v) => self.ribbon.said = Some(v.message),
+            Err(why) => self.refuse(crate::text::label("Show"), why.to_string(), None),
+        }
+    }
+
     /// The page pictured under the hover description, if one is (tests).
     pub fn hover_page(&self) -> Option<ecad_model::PageId> {
         self.hover.other.as_ref().map(|v| v.page)

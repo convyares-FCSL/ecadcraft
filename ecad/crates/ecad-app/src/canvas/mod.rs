@@ -101,8 +101,8 @@ pub struct State {
     pub leader: Option<leader::Leader>,
 }
 
-/// The cache key: project serial, change count, page, selection, dark sheet.
-type Key = (u64, u64, Option<ecad_model::PageId>, Vec<Handle>, bool);
+/// The cache key: project serial, change count, page, selection, dark sheet, what Show picks out.
+type Key = (u64, u64, Option<ecad_model::PageId>, Vec<Handle>, bool, Option<ecad_engine::pointer::shown::Shown>);
 
 /// The page's painted content, in drawing units.
 #[derive(Debug, Clone, Default)]
@@ -113,6 +113,8 @@ pub struct PageData {
     /// Provisional tag texts: their handles (bounds read from the drawing when painted).
     pub provisional: Vec<Handle>,
     pub related: Related,
+    /// What Show picks out on the page.
+    pub shown: ecad_engine::pointer::shown::OnPage,
     /// The project's tag height, mm (the first-open zoom).
     pub tag_height: f64,
 }
@@ -201,7 +203,7 @@ fn refresh(t: &mut App, st: &mut State) -> bool {
         st.page = PageData::default();
         return false;
     };
-    let key: Key = (serial, count, page, selection.clone(), t.shell.state.sheet.is_dark());
+    let key: Key = (serial, count, page, selection.clone(), t.shell.state.sheet.is_dark(), t.shown_now());
     if st.key.as_ref() == Some(&key) {
         return false;
     }
@@ -218,6 +220,7 @@ fn refresh(t: &mut App, st: &mut State) -> bool {
             painted: ecad_engine::cables::draw::painted_marks(p, uid),
             provisional: ecad_engine::cables::draw::provisional_tag_handles(p, page),
             related: related(p, page, &selection),
+            shown: ecad_engine::pointer::shown::on_page(p, page),
             tag_height: ecad_drawing_style::text::text_style(doc, ecad_model::look::TextKind::Tag).height,
         };
         (data, pick)

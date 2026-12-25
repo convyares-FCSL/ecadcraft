@@ -23,3 +23,4 @@ pub mod kind;
 pub mod marks;
 pub mod pick;
 pub(crate) mod preview;
+pub mod shown;

@@ -81,7 +81,8 @@
     "commands.actions.not_an_arrow": "Only a continuation arrow has a head.",
     "registry.label.arrow_head": "Arrow head",
     "registry.label.open_head": "Open head",
-    "registry.label.solid_head": "Solid head"
+    "registry.label.solid_head": "Solid head",
+    "cmd.showonpage": "Show on the Page"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -152,7 +153,8 @@
     "commands.actions.not_an_arrow": "Seule une flèche de continuation a une pointe.",
     "registry.label.arrow_head": "Pointe de flèche",
     "registry.label.open_head": "Pointe ouverte",
-    "registry.label.solid_head": "Pointe pleine"
+    "registry.label.solid_head": "Pointe pleine",
+    "cmd.showonpage": "Montrer sur la page"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -223,6 +225,7 @@
     "commands.actions.not_an_arrow": "Nur ein Fortsetzungspfeil hat eine Spitze.",
     "registry.label.arrow_head": "Pfeilspitze",
     "registry.label.open_head": "Offene Spitze",
-    "registry.label.solid_head": "Gefüllte Spitze"
+    "registry.label.solid_head": "Gefüllte Spitze",
+    "cmd.showonpage": "Auf der Seite zeigen"
   }
 }

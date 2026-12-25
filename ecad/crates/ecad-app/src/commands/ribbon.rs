@@ -44,6 +44,8 @@ pub enum ShellRun {
     Checks,
     /// Fit the page.
     Fit,
+    /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
+    Show(ecad_engine::pointer::shown::What),
     /// Open or close the companion half beside the page (Reports in Draw).
     Split,
     /// A page after the one shown.
@@ -435,7 +437,6 @@ pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
 pub const WHY_DUPLICATE_PAGE: &str = "Duplicating a page comes later.";
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
-pub const WHY_SHOW: &str = "Showing this on the page comes later.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
 pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
@@ -676,7 +677,11 @@ const CHECK: &[Group] = &[
     g(
         "Show",
         2,
-        &[off("Potential", Icon::Line, WHY_SHOW), off("Open ends", Icon::Eye, WHY_SHOW), off("Representations", Icon::Connect, WHY_SHOW)],
+        &[
+            b("Potential", Icon::Line, None, Run::Shell(ShellRun::Show(ecad_engine::pointer::shown::What::Potential))),
+            b("Open ends", Icon::Eye, None, Run::Shell(ShellRun::Show(ecad_engine::pointer::shown::What::OpenEnds))),
+            b("Representations", Icon::Connect, None, Run::Shell(ShellRun::Show(ecad_engine::pointer::shown::What::Symbols))),
+        ],
         &[],
     ),
     g(
