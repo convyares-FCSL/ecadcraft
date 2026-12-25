@@ -133,6 +133,10 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 A copied device takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol
 copied by itself is a device of its own.
 
+A copy can be pasted onto another page of the project: open the page, then Ctrl+V. Symbols, the wires between them, texts and
+images all come. A device with no location or function of its own takes that page's, as one placed there does; one that has
+another keeps it, and the command line asks whether to move it.
+
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
 `move` in the command window and give a base point and a second point. A wire attached to a moved
 connection point follows it.

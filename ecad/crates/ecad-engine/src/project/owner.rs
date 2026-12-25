@@ -111,7 +111,13 @@ impl DocumentOwner for Project {
             return Verdict::Refuse(m);
         }
         // The moved device symbols' contexts before the move.
-        let moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
+        let mut moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
+        // A symbol pasted from another page is proposed this page's, as one placed here is.
+        moved.extend(t.arrived.iter().map(|(device, rep)| ecad_electrical::symbols::proposals::Moved {
+            device: *device,
+            rep: *rep,
+            before: [None, None],
+        }));
         let pending = self.note_views(&t.ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
         // The passes extend the same transaction.
