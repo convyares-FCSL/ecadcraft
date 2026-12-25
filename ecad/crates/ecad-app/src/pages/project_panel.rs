@@ -234,6 +234,8 @@ pub enum Action {
     /// Terminal strip Checks fixes: the fix's button `0` or `1` (Split jumper bar / Remove partition, Drop missing
     /// positions / Delete jumper bar).
     AccessoryFix(ecad_electrical::checks::Fix, usize),
+    /// The PLC variable cell of this slot's channel (its 0-based index), open for typing.
+    EditPlcVariable(ecad_model::DeviceId, u32),
     /// Place ▸ Connector on this connector's lacking side, pin by pin.
     PlaceMates(ecad_model::DeviceId, ecad_electrical::symbols::Side),
     /// A page row's right-click opens its wheel here (screen point).

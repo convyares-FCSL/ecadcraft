@@ -6,3 +6,4 @@
 - A tag table is imported and exported per CPU. An address on two CPUs is no longer filled on the first one found.
 - A slot has a first input byte and a first output byte, each pinned on its own. Fixing a node's addresses no longer moves an IO-Link slot's outputs.
 - Analogue values and IO-Link ports of one or four bytes are written `IB` and `ID`, and an exported tag table gives each its data type by its width. A table with IO-Link ports comes back the same.
+- The button of each PLC check says what it does. A PLC variable given twice, or one an export leaves out, has **Go to its cell**, which opens the cell to type in.

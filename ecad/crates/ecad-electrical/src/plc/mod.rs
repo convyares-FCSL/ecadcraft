@@ -47,8 +47,9 @@ pub enum PlcFix {
     NextFreeSlot,
     /// `rack-missing`: **Put in rack…**, **Take out of rack**.
     RackMissing,
-    /// `slot-range`: **Raise the rack's slots**, **Move to slot n**.
-    SlotRange,
+    /// `slot-range`: **Raise the rack's slots**, where that reaches the slot (`raise`), and **Move to slot n**, where one is
+    /// free (`free`).
+    SlotRange { raise: bool, free: bool },
     /// `unracked`: **Show** the cards in no rack, each with **Put in rack…**.
     Unracked,
     /// `channel-twice`: **Move to channel n** (the channel's index).
@@ -63,8 +64,8 @@ pub enum PlcFix {
     ClearTyped(u32),
     /// `no-address`: **Show** the racks with style `none`.
     NoAddress,
-    /// `plc-tag-twice`, `plc-tag-chars`: **Rename** (the channel's
-    /// index; the UI focuses its Tag cell).
+    /// `plc-tag-twice`, `plc-tag-chars`: **Rename** (the channel's index). No command: the name is the person's, typed in
+    /// the channel's PLC variable cell, which the button opens.
     Rename(u32),
 }
 

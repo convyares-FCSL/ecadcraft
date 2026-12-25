@@ -148,7 +148,7 @@ fn slot_rows_appear_and_every_fix_works() {
     let rows = checks_of(&mut h, "slot-range");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0]["which"].as_str().unwrap().contains("-N01S40 has slot number 40; -N01 has slots 1–32"), "{rows:?}");
-    let fix = Fix::Plc(cards[1], ecad_electrical::plc::PlcFix::SlotRange);
+    let fix = Fix::Plc(cards[1], ecad_electrical::plc::PlcFix::SlotRange { raise: true, free: true });
     run_fix(&mut h, fix, 0);
     assert_eq!(prop(&mut h, cpu, "plc.slots"), Some("40".into()), "Raise -N01 to 40 slots");
     assert!(checks_of(&mut h, "slot-range").is_empty());

@@ -356,3 +356,52 @@ fn the_rack_sheet_prints_the_new_tile_lines() {
     h.run_steps(6);
     take(&h, &deltas, "056-rack-sheet.png");
 }
+
+/// The button of a PLC variable given twice opens that channel's cell for typing, from another node and from a later
+/// page of the table; the button of any other PLC check carries out the command it names.
+#[test]
+fn a_plc_checks_button_does_what_it_says() {
+    use ecad_electrical::checks::Fix;
+    use ecad_electrical::plc::PlcFix;
+    let mut h = harness(Deltas::default());
+    p56(&mut h);
+    let (one, two) = (tagged(&mut h, "-N01S01"), tagged(&mut h, "-N01S02"));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.ch.7.tag","value":"Fan_On"}}"#, two.hex()));
+    // Two slots in one place.
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.slot","value":"3"}}"#, one.hex()));
+    // Another node is the one shown.
+    ok(&mut h, r#"place {"symbol":"plccpu","at":[330,250]}"#);
+    show_plc(&mut h);
+    act(&mut h, ListAction::Chip(1));
+    assert!(view(&h).tiles.iter().all(|t| t.card() != Some(two)));
+    h.state_mut().show_checks();
+    h.run_steps(4);
+    let rows = h.state().panel.checks.rows().to_vec();
+    let mut seen = 0;
+    for f in rows.iter().filter_map(|r| r.check.fix).filter(|f| matches!(f, Fix::Plc(_, p) if !matches!(p, PlcFix::Rename(_)))) {
+        let p = h.state().project().expect("open").clone();
+        let commands = p
+            .configure(&mut h.state_mut().cad.session, |p| {
+                let d = p.ledger.document();
+                ecad_electrical::reports::accessory_fix_commands(d, p.derived().plc(d), f)
+            })
+            .unwrap();
+        let names = ecad_app::checks::list::fix_names(f);
+        assert_eq!(names.len(), commands.len(), "{names:?} {commands:?}");
+        for (n, c) in names.iter().zip(&commands) {
+            assert_eq!(n.split(' ').next(), c.0.split(' ').next(), "the button names its command");
+        }
+        seen += 1;
+    }
+    assert!(seen > 0, "no PLC check to try");
+    let row = rows.iter().find(|r| matches!(r.check.fix, Some(Fix::Plc(c, PlcFix::Rename(7))) if c == two)).expect("Fan_On twice").clone();
+    h.state_mut().panel.checks.table.query = row.check.which();
+    h.run_steps(3);
+    let name = ecad_app::checks::list::fix_names(row.check.fix.unwrap()).remove(0);
+    h.get_all_by_label(&name).next().unwrap().click();
+    h.run_steps(6);
+    let v = view(&h);
+    let e = v.table.edit.as_ref().expect("its cell is open");
+    assert_eq!((e.key, e.col), ((two, 7), list::TAG));
+    assert!(v.source.keys().contains(&e.key), "and on the page shown");
+}

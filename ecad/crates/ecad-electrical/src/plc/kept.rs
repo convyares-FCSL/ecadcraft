@@ -290,6 +290,18 @@ impl Plc {
         (rack.first..rack.first.saturating_add(rack.slots)).find(|s| !taken.contains(s))
     }
 
+    /// How many slots rack `r` needs for card `card` to be within them: `None` when more would not reach it.
+    fn slots_to_reach(r: &RackData, card: &CardData) -> Option<u32> {
+        let n = card.slot?.checked_sub(r.first)?.saturating_add(1);
+        (n > r.slots && n <= rack::MAX_SLOT).then_some(n)
+    }
+
+    /// The buttons of a card outside its rack's slots: only those that can do something.
+    fn slot_range_fix(&self, r: &RackData, card: &CardData) -> Option<Fix> {
+        let (raise, free) = (Self::slots_to_reach(r, card).is_some(), self.next_free(r.id).is_some());
+        (raise || free).then_some(Fix::Plc(card.id, PlcFix::SlotRange { raise, free }))
+    }
+
     fn group_checks(&self, doc: &Document, g: Group, m: &dyn Look) -> Vec<Check> {
         let mut out = Vec::new();
         if let Some(card) = self.cards.get(&g) {
@@ -327,7 +339,7 @@ impl Plc {
                         .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone()))
                         .with("first", rack.first)
                         .with("last", last),
-                    fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
+                    fix: self.slot_range_fix(rack, card),
                 }),
                 None => out.push(Check {
                     kind: Kind::SlotRange,
@@ -337,13 +349,14 @@ impl Plc {
                     said: Sentence::new("{card} is in {rack} but has no slot number")
                         .with("card", Fill::own(card.tag.clone()))
                         .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone())),
-                    fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
+                    fix: self.slot_range_fix(rack, card),
                 }),
             }
         }
         if rack.cpu == rack.id {
             self.address_checks(doc, rack, &mut out);
         }
+        let free = self.next_free(rack.id);
         for (s, mut cards) in by_slot {
             if cards.len() < 2 {
                 continue;
@@ -362,7 +375,7 @@ impl Plc {
                         .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone()))
                         .with("slot", s)
                         .with("cards", Fill::names(cards.iter().map(|c| About::Device(c.id)), names.join(", "))),
-                    fix: Some(Fix::Plc(later.id, PlcFix::NextFreeSlot)),
+                    fix: free.map(|_| Fix::Plc(later.id, PlcFix::NextFreeSlot)),
                 });
             }
         }
@@ -447,7 +460,7 @@ impl Plc {
                     .with("card", Fill::own(card.tag.clone()))
                     .with("channel", h + first)
                     .with("n", card.channels),
-                fix: Some(Fix::Plc(card.id, PlcFix::ChannelOver(h))),
+                fix: (h < rack::MAX_CHANNELS).then_some(Fix::Plc(card.id, PlcFix::ChannelOver(h))),
             });
         }
     }
@@ -659,20 +672,17 @@ impl Plc {
                 (format!("Put {tag} in node…"), "plcslot", json!({"card": c.hex()})),
                 ("Take out of node".to_string(), "plcslot", json!({"card": c.hex(), "rack": null})),
             ],
-            PlcFix::SlotRange => {
+            PlcFix::SlotRange { .. } => {
                 let Some(card) = self.cards.get(&c) else { return Vec::new() };
                 let RackRef::Rack(r) = card.rack else { return Vec::new() };
                 let Some(rack) = self.racks.get(&r) else { return Vec::new() };
                 let mut out = Vec::new();
-                if let Some(s) = card.slot {
-                    let n = s.saturating_sub(rack.first).saturating_add(1);
-                    if n > rack.slots && n <= rack::MAX_SLOT {
-                        out.push((
-                            format!("Raise {} to {n} slots", rack.tag),
-                            "setprop",
-                            json!({"device": r.hex(), "key": crate::defaults::plc::SLOTS.key, "value": n.to_string()}),
-                        ));
-                    }
+                if let Some(n) = Self::slots_to_reach(rack, card) {
+                    out.push((
+                        format!("Raise {} to {n} slots", rack.tag),
+                        "setprop",
+                        json!({"device": r.hex(), "key": crate::defaults::plc::SLOTS.key, "value": n.to_string()}),
+                    ));
                 }
                 if let Some(s) = self.next_free(r) {
                     out.push((format!("Move to slot {s}"), "plcslot", json!({"card": c.hex(), "slot": s})));

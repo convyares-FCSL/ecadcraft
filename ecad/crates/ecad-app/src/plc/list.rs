@@ -717,6 +717,8 @@ pub struct IoView {
     pending: Option<(IoKey, ColumnId)>,
     /// A row to select once the table shows its card.
     pending_reveal: Option<IoKey>,
+    /// The channel whose PLC variable cell opens at the next sync, wherever its slot is.
+    wanted: Option<IoKey>,
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
     /// its slots draw of what its head supplies (only when the head's supply is stored).
     pub slots_line: String,
@@ -838,6 +840,7 @@ impl Default for IoView {
             all_cards: false,
             pending: None,
             pending_reveal: None,
+            wanted: None,
             slots_line: String::new(),
             backplane_line: String::new(),
             limits: Limits::default(),
@@ -963,7 +966,19 @@ impl IoView {
             self.focus = Focus::Node;
         }
         self.chip = new.clone().or(keep).and_then(|k| self.chips.iter().position(|c| same_chip(c, &k))).unwrap_or(0);
-        let mut card = self.selected_card();
+        let wanted = self.wanted.and_then(|(c, _)| plc.cards.get(&c));
+        if let Some(card) = wanted {
+            let node = match card.rack {
+                ecad_electrical::plc::rack::RackRef::Rack(r) => Some(r),
+                _ => None,
+            };
+            let holds = |c: &Chip| match c {
+                Chip::Rack(r, _) => Some(*r) == node,
+                Chip::NoRack(_) => node.is_none(),
+            };
+            self.chip = self.chips.iter().position(holds).unwrap_or(self.chip);
+        }
+        let mut card = wanted.map(|c| c.id).or_else(|| self.selected_card());
         let tiles = self.chips.get(self.chip).map(|c| overview::chip_tiles(doc, plc, c)).unwrap_or_default();
         if added
             && new.is_none()
@@ -987,6 +1002,14 @@ impl IoView {
     /// The table's scope from the selection: the selected card, or every card.
     fn apply_scope(&mut self, cards: &[DeviceId]) {
         let only = if self.all_cards { None } else { self.selected_card() };
+        // The page of the rows that holds the channel wanted.
+        if let Some(k) = self.wanted
+            && self.source.per_page > 0
+            && let Some(at) = self.source.by_card.get(&k.0).and_then(|keys| keys.iter().position(|x| *x == k))
+        {
+            self.source.page = at / self.source.per_page;
+            self.reorder = true;
+        }
         if only != self.source.only() || self.source.columns().len() != columns(only.is_none()).len() || std::mem::take(&mut self.reorder) {
             self.source.set_scope(only);
             self.source.order(cards);
@@ -999,6 +1022,23 @@ impl IoView {
         if let Some(k) = self.pending_reveal.take() {
             self.table.reveal(&[k]);
         }
+        if let Some(k) = self.wanted.take() {
+            self.table.reveal(&[k]);
+            self.table.start_edit(&self.source, k, TAG);
+        }
+    }
+
+    /// Open the PLC variable cell of channel `i` of slot `c` for typing, at its node and slot.
+    pub fn edit_variable(&mut self, c: DeviceId, i: u32) {
+        self.wanted = Some((c, i));
+        self.all_cards = false;
+        self.source.unfold = true;
+        self.focus = Focus::Channel;
+        self.table.query.clear();
+        if let Some(folded) = self.folded.get_mut(CHANNELS) {
+            *folded = false;
+        }
+        self.built = None;
     }
 
     /// Bring the view up to date with the models (the update map in the module docs). `writable`:
@@ -1773,6 +1813,8 @@ impl IoView {
         let fit = |h: f32| (((h - ecad_widgets::tokens::space::M) / TABLE_ROW_PX).floor() as usize).saturating_sub(1).max(1);
         let per_page = if self.source.total > fit(room) { fit(room - PAGER_PX) } else { 0 };
         if per_page != self.source.per_page {
+            // A cell just opened stays on the page shown.
+            self.wanted = self.table.edit.as_ref().filter(|e| e.col == TAG).map(|e| e.key);
             self.source.per_page = per_page;
             self.reorder = true;
             ui.ctx().request_repaint();
