@@ -564,9 +564,9 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
             || sheet(doc, cat, Some(&id)).rated.is_some()
             || cable::type_text(doc, &id, "size").is_some()
             || cable::type_text(doc, &id, cable::TYPE_RATED_VOLTAGE).is_some()
-            || x.notation_size().is_some();
+            || cable::notation_size(doc, x).is_some();
     }
-    ctx.table.is_some() && x.notation_size().is_some()
+    ctx.table.is_some() && cable::notation_size(doc, x).is_some()
 }
 
 /// The panel temperature of a wire: the hottest of its ends' locations, else
@@ -633,7 +633,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
                 .as_ref()
                 .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, id, "size", None))
                 .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()));
-            let size = from_type.or_else(|| circuit.and_then(|c| c.notation_size()));
+            let size = from_type.or_else(|| cable::notation_size(doc, doc.cables().get(&k)?));
             (sh, size, ty.is_none())
         }
     };

@@ -214,13 +214,15 @@ pub(crate) fn of_cable_types(doc: &Document) -> Blank {
             (F::TypeSupplier, "supplier"),
             (F::TypeOrderCode, "supplier_part_no"),
             (F::TypeDescription, "description"),
-            (F::TypeSize, "size"),
             (F::TypeCores, ct::TYPE_CORES),
             (F::TypeShield, ct::TYPE_SHIELD),
             (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
         ] {
             add(&mut c, f, !has(key));
         }
+        // Cores such as `4G1.5` say the size too.
+        let in_cores = || ct::type_text(doc, id, ct::TYPE_CORES).and_then(|t| crate::cables::cores::notation_size(&t)).is_some();
+        add(&mut c, F::TypeSize, !has("size") && !in_cores());
         add(&mut c, F::TypeColours, !has(ct::CORE_COLOURS) && !has(ct::CORE_SCHEME));
     }
     c

@@ -522,6 +522,11 @@ pub fn open_cores(doc: &Document, k: CableId) -> Vec<OpenCore> {
         .collect()
 }
 
+/// The cross-section the cores of cable `cab` name, in mm² (`7G1.5`): its own, else its cable type's.
+pub(crate) fn notation_size(doc: &Document, cab: &ecad_model::Cable) -> Option<f64> {
+    offer_value(doc, cab).and_then(|(o, _)| o.size()).and_then(WireSize::mm2)
+}
+
 /// A cable's core size: its offer's (`7G1.5` → 1.5), else its cable type's cross-section.
 pub fn size(doc: &Document, k: CableId) -> Option<String> {
     let cab = doc.cables().get(&k)?;

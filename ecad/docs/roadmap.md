@@ -345,6 +345,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-67 ✓ | A continued cable's type, under its tag, keeps clear of the number of its top core | Built | Review |
 | WIR-68 ✓ | The wires above the first breaker have their current and their phases from the loads below them | Built. A panel wire that feeds single- and three-phase loads has its phases when the wires of the other lines run beside it, from device to device | Use |
 | WIR-69 | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Seen in the code, not yet tried: it may be counted twice, so the figure reads too high | Found joining wave 3 |
+| WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
 
 **Checks**
 

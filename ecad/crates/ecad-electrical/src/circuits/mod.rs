@@ -239,9 +239,6 @@ pub trait Circuit {
     fn load(&self) -> Option<f64>;
     /// Its length in metres.
     fn length(&self) -> Option<f64>;
-    /// The cross-section its own cores name, in mm² (`7G1.5` in a cable's [`ecad_model::Cable::offer`]), used when its
-    /// cable type gives none; a wire's size is its own.
-    fn notation_size(&self) -> Option<f64>;
     /// The device it names as its protection, over the trace's.
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy>;
 }
@@ -255,9 +252,6 @@ impl Circuit for ecad_model::objects::wire::Wire {
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
-    }
-    fn notation_size(&self) -> Option<f64> {
-        None
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
@@ -273,9 +267,6 @@ impl Circuit for ecad_model::Cable {
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
-    }
-    fn notation_size(&self) -> Option<f64> {
-        self.offer.as_ref().and_then(ecad_model::objects::styles::cable::CoreOffer::size).and_then(ecad_model::objects::wire::WireSize::mm2)
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
