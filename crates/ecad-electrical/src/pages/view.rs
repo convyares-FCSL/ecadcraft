@@ -10,8 +10,8 @@
 //!   order (its Next box); its folder changed: every page (the book order).
 //! - A property of a page: that page.
 //! - A device changed, its definition switched or a property of it written: the pages of its
-//!   symbols; a rack's tag or a PLC module's place also its cards' pages
-//!   (`crate::plc::pages_touched`, `crate::plc::pages_modified`, walking the station's modules
+//!   symbols; a node's tag or a PLC slot's place also its slots' pages
+//!   (`crate::plc::pages_touched`, `crate::plc::pages_modified`, walking the node's slots
 //!   through the document's index). A continuation made or removed: nothing (its own symbol
 //!   ops and the reference index name its pages). A name or kind written on a device that is
 //!   not a continuation: every page.
@@ -298,13 +298,13 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         // A device's tag is drawn beside each of its symbols.
         Effect::Prop { object: ObjectRef::Device(c), key, after, .. } => {
             extend(out, subject_pages(doc, Subject::Device(*c)));
-            // A rack's tag shows in its cards' captions, and a
-            // card's slot or size moves the addresses of the cards after it.
+            // A node's tag shows in its slots' captions, and a
+            // slot's number or size moves the addresses of the slots after it.
             extend(out, crate::plc::pages_touched(doc, None, *c, key.raw, *after));
         }
         Effect::DeviceDefinition { id, .. } => extend(out, subject_pages(doc, Subject::Device(*id))),
-        // A device's typed fields show beside its symbols; a PLC station's or module's
-        // fields on its station's cards' pages.
+        // A device's typed fields show beside its symbols; a PLC node's or slot's
+        // fields on its node's slots' pages.
         Effect::Device { id: c, before: Some(b), after: Some(a) } => {
             extend(out, subject_pages(doc, Subject::Device(*c)));
             if b.tag != a.tag {

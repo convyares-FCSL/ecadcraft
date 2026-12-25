@@ -26,7 +26,7 @@ it. Adding another symbol to the device never changes the type; changing it is o
 Each symbol has a **part role**, set from its definition when it is placed, never from placement order
 or ID:
 
-- **head**: the device's exclusive symbol (coil, actuator, breaker body, PLC card body);
+- **head**: the device's exclusive symbol (coil, actuator, breaker body, PLC slot body);
 - **contact**: normally open, normally closed, change-over, power poles;
 - **pole**: a further part of a multi-part device (a fuse bank output);
 - **terminal block**: a strip position or level;

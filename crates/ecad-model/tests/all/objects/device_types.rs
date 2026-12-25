@@ -20,8 +20,8 @@ fn device_types_round_trip_as_their_words() -> Result<(), serde_json::Error> {
             "indicator",
             "terminal_strip",
             "connector",
-            "plc_rack",
-            "plc_module",
+            "plc_node",
+            "plc_slot",
             "busbar",
             "general"
         ]

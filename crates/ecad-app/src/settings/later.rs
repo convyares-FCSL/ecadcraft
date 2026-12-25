@@ -200,7 +200,7 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                         if ui.add(Button::new(tr!("shell.placing.change")).kind(Kind::Secondary).small()).clicked() {
                             start = Some(Capture { id: e.id, add: false });
                         }
-                        if ui.add(Button::new(tr!("plc.card_editor.add")).kind(Kind::Quiet).small()).clicked() {
+                        if ui.add(Button::new(tr!("plc.slot_editor.add")).kind(Kind::Quiet).small()).clicked() {
                             start = Some(Capture { id: e.id, add: true });
                         }
                         if keymap::with(|k| k.is_changed(e.id)) && ui.add(Button::new(tr!("inspector.reset")).kind(Kind::Quiet).small()).clicked() {

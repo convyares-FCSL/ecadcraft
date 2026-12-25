@@ -477,7 +477,7 @@ impl Views {
         let slots = &mut self.work.slots;
         let plc = self.plc.read(|| {
             let plc = Plc::read(doc, &*self.inputs.look);
-            *slots += plc.cards.len() as u64;
+            *slots += plc.slots.len() as u64;
             plc
         });
         if let Some(view) = self.checks.get_mut() {

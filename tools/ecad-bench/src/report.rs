@@ -31,7 +31,7 @@ pub struct Row {
     pub text: Option<crate::text::MeasuredText>,
     /// Wire joins, cable continuation and wire labels on that file.
     pub wires: Option<crate::wires_nets::MeasuredWires>,
-    /// PLC racks and cards on that file.
+    /// PLC nodes and slots on that file.
     pub plc: Option<crate::plc::MeasuredPlc>,
     /// One command as an agent and a person give it, on that file.
     pub calls: Option<crate::calls::MeasuredCalls>,
@@ -426,15 +426,15 @@ Wires and nets on {} {}: wmerge {:.2} ms (within 10% of wopen {:.2} ms), jjoin {
         let Some(t) = &r.plc else { continue };
         out.push_str(&format!(
             "
-PLC on {} {} ({} racks, {} cards): plcbuild {:.2} ms (target < 30), slotmove {:.2} ms (< 16),              chfence {:.2} ms (< 16), plcstyle {:.2} ms (< 16), iolist {:.2} ms ({} rows; < 50), iolistupd {:.2} ms (< 5)
+PLC on {} {} ({} nodes, {} slots): plcbuild {:.2} ms (target < 30), slotmove {:.2} ms (< 16),              chfence {:.2} ms (< 16), plcstyle {:.2} ms (< 16), iolist {:.2} ms ({} rows; < 50), iolistupd {:.2} ms (< 5)
 ",
-            r.tier, r.variant, t.racks, t.cards, t.plcbuild_ms, t.slotmove_ms, t.chfence_ms, t.plcstyle_ms, t.iolist_ms, t.rows, t.iolistupd_ms
+            r.tier, r.variant, t.nodes, t.slots, t.plcbuild_ms, t.slotmove_ms, t.chfence_ms, t.plcstyle_ms, t.iolist_ms, t.rows, t.iolistupd_ms
         ));
         // The PLC drawing rows.
         out.push_str(&format!(
-            "PLC look on {} {}: plcframe {:.2} ms (< 8), plcframe upd {:.2} ms (< 4, accepted ~8), plcstrip {:.2} ms (< 10), plcrack {:.2} ms (< 30)
+            "PLC look on {} {}: plcframe {:.2} ms (< 8), plcframe upd {:.2} ms (< 4, accepted ~8), plcstrip {:.2} ms (< 10), plcnodes {:.2} ms (< 30)
 ",
-            r.tier, r.variant, t.plcframe_ms, t.plcframeupd_ms, t.plcstrip_ms, t.plcrack_ms
+            r.tier, r.variant, t.plcframe_ms, t.plcframeupd_ms, t.plcstrip_ms, t.plcnodes_ms
         ));
         // The PLC tag table rows.
         out.push_str(&format!(
@@ -697,10 +697,10 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
             row["wires"] = r.wires.as_ref().map_or(Value::Null, wires_json);
             // The PLC columns (set apart, as the device reference columns).
             row["plc"] = r.plc.as_ref().map_or(Value::Null, |t| {
-                json!({"plcbuild_ms": t.plcbuild_ms, "slotmove_ms": t.slotmove_ms, "racks": t.racks, "cards": t.cards,
+                json!({"plcbuild_ms": t.plcbuild_ms, "slotmove_ms": t.slotmove_ms, "nodes": t.nodes, "slots": t.slots,
                     "chfence_ms": t.chfence_ms, "plcstyle_ms": t.plcstyle_ms,
                     "iolist_ms": t.iolist_ms, "iolistupd_ms": t.iolistupd_ms, "rows": t.rows,
-                    "plcframe_ms": t.plcframe_ms, "plcframeupd_ms": t.plcframeupd_ms, "plcstrip_ms": t.plcstrip_ms, "plcrack_ms": t.plcrack_ms,
+                    "plcframe_ms": t.plcframe_ms, "plcframeupd_ms": t.plcframeupd_ms, "plcstrip_ms": t.plcstrip_ms, "plcnodes_ms": t.plcnodes_ms,
                     "plcimport_ms": t.plcimport_ms,
                     "plcexport_ms": t.plcexport_ms, "drives_ms": t.drives_ms})
             });

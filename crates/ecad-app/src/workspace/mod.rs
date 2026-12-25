@@ -6,7 +6,7 @@
 //! - [`crate::devices::list`]: Devices: tag and description set here, function, location, symbol, pages, part
 //!   and state read.
 //! - [`crate::terminal_strips::plan`]: the terminal manager, mirrored (inside | strip | outside).
-//! - [`crate::plc::list`]: Lists ▸ PLC: rack chips, tiles, the channel table.
+//! - [`crate::plc::list`]: Lists ▸ PLC: node chips, tiles, the channel table.
 //! - [`crate::wires::list`], [`crate::cables::list`]: the Project ▸ Wires and Cables tabs over the report models
 //!   ([`crate::reports::report`]); [`crate::reports::list`]: Project ▸ Reports' list round today's Reports window.
 //! - [`rows`]: the ribbon's Rows and Go to, on the row picked in whichever list is shown.
@@ -56,27 +56,27 @@ pub enum ListAction {
     Chip(usize),
     Scope(bool),
     Reveal(crate::plc::list::IoKey),
-    /// Show this page at the card's first drawing on it.
-    GoToCard(ecad_model::PageId, Option<ecad_model::DeviceId>),
+    /// Show this page at the slot's first drawing on it.
+    GoToSlot(ecad_model::PageId, Option<ecad_model::DeviceId>),
     /// The Checks screen, filtered to this device.
     ChecksOf(ecad_model::DeviceId),
     /// Ask what to add in this free slot.
-    PlaceCard(u32),
+    PlaceSlot(u32),
     /// Add the node or slot asked for as this PLC type.
     AddType(String),
     /// Ask what heads a new node, Import an I/O
     /// list, Export PLC variables, the path row's OK, and unfold the free channels.
-    AddRack,
-    ImportTags,
+    AddNode,
+    ImportVariables,
     /// Make PLC variables for the picked slot's channels, and the page of a slot or node not drawn yet.
-    MakeTags,
+    MakeVariables,
     MakePage,
     /// Show the picked node in Properties, at its addresses.
     NodeAddresses,
     /// Ask what to add in the node's first free place, and go to the picked slot's or node's page.
     AddSlot,
     GoSlotPage,
-    ExportTags,
+    ExportVariables,
     PathOk,
     Unfold,
 }

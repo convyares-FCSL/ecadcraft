@@ -600,7 +600,7 @@ mod tests {
     /// Rule 2 (and 4): dev features are read only in the crate's `dev` module, or on the attribute
     /// line before a one-line hook into it.
     #[test]
-    fn dev_features_are_read_only_in_the_dev_module() {
+    fn dev_features_are_read_only_in_the_dev_slot() {
         let rows: &[(&str, &str, usize)] = &[
             ("crates/c/src/dev.rs", "fn f() -> bool { cfg!(feature = \"verify-invariants\") }", 0),
             ("crates/c/src/dev/oracle.rs", "#[cfg(feature = \"fault-injection\")]\nfn big() {\n}\n", 0),
@@ -1169,7 +1169,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("let v = vec2(2.0 * space::S, w - 1.0);", 0),
             ("let v = my_vec2(4.0);", 0),
             ("// ui.add_space(4.0);", 0),
-            ("const CARD: egui::Vec2 = egui::vec2(400.0, 80.0);", 0),
+            ("const SLOT: egui::Vec2 = egui::vec2(400.0, 80.0);", 0),
             (
                 "pub(crate) const TICK: [egui::Vec2; 2] = [
     egui::vec2(1.0, 0.0),

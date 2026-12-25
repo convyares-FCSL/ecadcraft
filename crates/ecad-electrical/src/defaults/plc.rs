@@ -1,25 +1,25 @@
-//! Defaults (PLC racks and cards): area `plc`, group "PLC". Owned by
+//! Defaults (PLC nodes and slots): area `plc`, group "PLC". Owned by
 //!
 //! # Semantics
-//! - A rack's slots, first slot and first input/output byte, and a card's first channel, pin layout
-//!   and bytes a channel, are project defaults here; a rack or card that sets its own holds it in a
-//!   typed field ([`ecad_model::objects::plc::PlcRack`], [`ecad_model::objects::plc::PlcModule`]),
-//!   never in its property bag. Card display entries (`plc.text.caption.show`) may be overridden on
-//!   the card device (object level).
-//! - `plc.<type>.channels`: how many channels a new card of that type gets; from then on the count
-//!   is the module's own.
+//! - A node's slots, first slot and first input/output byte, and a slot's first channel, pin layout
+//!   and bytes a channel, are project defaults here; a node or slot that sets its own holds it in a
+//!   typed field ([`ecad_model::objects::plc::PlcNode`], [`ecad_model::objects::plc::PlcSlot`]),
+//!   never in its property bag. Slot display entries (`plc.text.caption.show`) may be overridden on
+//!   the slot device (object level).
+//! - `plc.<type>.channels`: how many channels a new slot of that type gets; from then on the count
+//!   is the slot's own.
 //! - `plc.<type>.colour`: the colour a slot of that type is marked with on screen, beside its type's word; never printed.
-//! - `plc.address.style`: the project's; a station may store its own.
-//! - `plc.card.caption`: the caption under a card body when the card is in a rack; `{rack}` is the
-//!   rack's tag, `{slot}` the slot number, `{slot:02}` the slot padded to two digits. Nothing else
+//! - `plc.address.style`: the project's; a node may store its own.
+//! - `plc.slot.caption`: the caption under a slot body when the slot is in a node; `{node}` is the
+//!   node's tag, `{slot_number}` the slot number, `{slot_number:02}` the slot padded to two digits. Nothing else
 //!   in braces is accepted, so a stored pattern can never name something the code does not fill.
-//! - `plc.card.tag`: whether a card in a rack's slot is named by its own tag (`own`) or by its rack's tag and
-//!   `plc.card.slot_name` run together (`slot`: `-N01S02`); a card not in a slot keeps its own tag.
+//! - `plc.slot.tag`: whether a slot in a node is named by its own tag (`own`) or by its node's tag and
+//!   `plc.slot.name` run together (`slot`: `-N01S02`); a slot not in a node keeps its own tag.
 //! - `plc.<key>.prefix`: the tag prefix of the PLC starters (the symbol pattern, project level
 //!   in the project's `tag_prefixes`, keyed by the starter's identity).
 //!
 //! Hostile-input bounds (999 slots, 256 channels) are constants beside the code they guard
-//! ([`crate::plc::rack`]), not entries.
+//! ([`crate::plc::node`]), not entries.
 
 use ecad_model::ProjectSettings;
 
@@ -29,9 +29,9 @@ use ecad_model::registry::{Entry, Kind, Level, ProjectSource, Value};
 use ecad_model::objects::plc::AddressStyle;
 pub use ecad_model::objects::plc::{FirstNumber, PinLayout};
 ecad_model::word_enum! {
-    /// How a card is drawn on its page.
+    /// How a slot is drawn on its page.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum CardRotation {
+    pub enum SlotRotation {
         #[strum(serialize = "90")]
         Quarter,
         #[strum(serialize = "0")]
@@ -48,7 +48,7 @@ ecad_model::word_enum! {
     }
 }
 
-/// The keys of the entries a rack or card may also hold in a typed field of its own.
+/// The keys of the entries a node or slot may also hold in a typed field of its own.
 pub const SLOTS_KEY: &str = "plc.slots";
 pub const SLOT_FIRST_KEY: &str = "plc.slot.first";
 pub const CHANNEL_FIRST_KEY: &str = "plc.channel.first";
@@ -59,7 +59,7 @@ pub const ANALOG_BYTES_KEY: &str = "plc.address.analog.bytes";
 pub const IOL_BYTES_KEY: &str = "plc.address.iol.bytes";
 
 const GROUP: &str = "PLC";
-/// A standard (reserved), the project and the object (rack or card) may override.
+/// A standard (reserved), the project and the object (node or slot) may override.
 const SPO: &[Level] = &[Level::Standard, Level::Project, Level::Object];
 /// A standard (reserved) and the project may override.
 const SP: &[Level] = &[Level::Standard, Level::Project];
@@ -101,7 +101,7 @@ macro_rules! channels {
             };
         )*
 
-        /// The channel-count entry of a card type, by its registry code (`di`, `ai`…).
+        /// The channel-count entry of a slot type, by its registry code (`di`, `ai`…).
         pub fn channels_entry(code: &str) -> Option<&'static Entry> {
             match code {
                 $($code => Some(&$name),)*
@@ -174,8 +174,8 @@ colours! {
     COLOUR_MOD = "mod", "a slot of another type";
 }
 
-/// Whether `t` is a caption pattern: text whose only `{…}` parts are `{rack}`, `{slot}` and
-/// `{slot:02}`, with no stray brace.
+/// Whether `t` is a caption pattern: text whose only `{…}` parts are `{node}`, `{slot_number}` and
+/// `{slot_number:02}`, with no stray brace.
 pub fn caption_ok(t: &str) -> bool {
     let mut rest = t;
     // At most one pass over the (length-capped) text.
@@ -186,7 +186,7 @@ pub fn caption_ok(t: &str) -> bool {
         }
         let Some(end) = after.find('}') else { return false };
         let name = after.get(1..end).unwrap_or_default();
-        if !matches!(name, "rack" | "slot" | "slot:02") {
+        if !matches!(name, "node" | "slot_number" | "slot_number:02") {
             return false;
         }
         rest = after.get(end + 1..).unwrap_or_default();
@@ -195,7 +195,7 @@ pub fn caption_ok(t: &str) -> bool {
 }
 
 pub static CAPTION: Entry = Entry {
-    key: "plc.card.caption",
+    key: "plc.slot.caption",
     label: "Slot caption",
     group: GROUP,
 
@@ -217,37 +217,37 @@ pub static CAPTION_SHOW: Entry = Entry {
 };
 
 ecad_model::word_enum! {
-    /// How a card in a rack's slot is named: by its own tag (`-A01`), or by its rack and slot (`-N01S02`).
+    /// How a slot in a node is named: by its own tag (`-A01`), or by its node and slot number (`-N01S02`).
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum CardTag {
+    pub enum SlotTag {
         Own,
         Slot,
     }
 }
 
-pub static CARD_TAG: Entry = Entry {
-    key: "plc.card.tag",
+pub static SLOT_TAG: Entry = Entry {
+    key: "plc.slot.tag",
     label: "A slot is tagged by",
     group: GROUP,
 
-    kind: Kind::Choice(<CardTag as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<SlotTag as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
 };
 
-/// Whether `t` is a slot-name pattern: 1 to 16 characters with no space, `.` or `:`, whose only
-/// `{…}` parts are `{slot}` and `{slot:02}`.
+/// Whether `t` is a slot-name pattern: 1 to 24 characters with no space, `.` or `:`, whose only
+/// `{…}` parts are `{slot_number}` and `{slot_number:02}`.
 pub fn slot_name_ok(t: &str) -> bool {
-    caption_ok(t) && !t.contains("{rack}") && ecad_model::objects::sub_part::name_ok(&t.replace("{slot:02}", "").replace("{slot}", ""))
+    caption_ok(t) && !t.contains("{node}") && ecad_model::objects::sub_part::name_ok(&t.replace("{slot_number:02}", "").replace("{slot_number}", ""))
 }
 
 pub static SLOT_NAME: Entry = Entry {
-    key: "plc.card.slot_name",
+    key: "plc.slot.name",
     label: "Slot name in its node",
     group: GROUP,
 
-    kind: Kind::Parsed { max_chars: 16, parse: slot_name_ok },
+    kind: Kind::Parsed { max_chars: 24, parse: slot_name_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -419,7 +419,7 @@ pub static ROTATION: Entry = Entry {
     label: "Channel description rotation",
     group: GROUP,
 
-    kind: Kind::Choice(<CardRotation as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<SlotRotation as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SPO,
     project: ProjectSource::Property,
@@ -438,8 +438,8 @@ pub static REFERENCE_TABLE: Entry = Entry {
 
 // ----------------------------------------------------------------
 
-/// Whether `t` is a page-title pattern: text whose only `{…}` parts are `{tag}`, `{type}`,
-/// `{channels}`, `{rack}`, `{slot}` and `{slot:02}`, with no stray brace.
+/// Whether `t` is a page-title pattern: text whose only `{…}` parts are `{tag}`, `{plc_type}`,
+/// `{channels}`, `{node}`, `{slot_number}` and `{slot_number:02}`, with no stray brace.
 pub fn page_title_ok(t: &str) -> bool {
     let mut rest = t;
     while let Some(i) = rest.find(['{', '}']) {
@@ -449,7 +449,7 @@ pub fn page_title_ok(t: &str) -> bool {
         }
         let Some(end) = after.find('}') else { return false };
         let name = after.get(1..end).unwrap_or_default();
-        if !matches!(name, "tag" | "type" | "channels" | "rack" | "slot" | "slot:02") {
+        if !matches!(name, "tag" | "plc_type" | "channels" | "node" | "slot_number" | "slot_number:02") {
             return false;
         }
         rest = after.get(end + 1..).unwrap_or_default();
@@ -514,7 +514,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CHANNELS_IOL,
     &CAPTION,
     &CAPTION_SHOW,
-    &CARD_TAG,
+    &SLOT_TAG,
     &SLOT_NAME,
     &PLCIM,
     &PLCPM,
@@ -560,11 +560,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn caption_patterns_name_only_rack_and_slot() {
-        for ok in ["{rack} slot {slot}", "{rack} Slot{slot:02}", "Card", "{slot}"] {
+    fn caption_patterns_name_only_node_and_slot() {
+        for ok in ["{node} slot {slot_number}", "{node} Slot{slot_number:02}", "Slot", "{slot_number}"] {
             assert!(caption_ok(ok), "{ok}");
         }
-        for bad in ["{rack}{nope}", "{rack", "rack}", "{}", "{{rack}}", "{slot:03}"] {
+        for bad in ["{node}{nope}", "{node", "node}", "{}", "{{node}}", "{slot_number:03}"] {
             assert!(!caption_ok(bad), "{bad}");
         }
         assert!(CAPTION.parse(&"x".repeat(10_000)).is_none());

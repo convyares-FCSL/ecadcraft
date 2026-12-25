@@ -1,4 +1,4 @@
-//! PLC racks and cards through MCP: each write records one
+//! PLC nodes and slots through MCP: each write records one
 //! transaction by `Author::Agent(<client>)` and is refused with writes off; the reads work with
 //! writes off and record nothing.
 
@@ -28,24 +28,24 @@ fn refused_with_writes_off(command: &str, params: Value) {
 }
 
 #[test]
-fn rack_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
+fn node_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(4571);
     let cpu = by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 200]}));
-    let v = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 200], "rack": "-N01", "slot": 3}));
-    assert_eq!((v["rack"].clone(), v["slot"].clone()), (cpu["device"].clone(), json!(3)), "{v}");
-    let card = v["device"].as_str().unwrap().to_string();
-    by_agent(&mut c, "plcslot", json!({"card": card, "slot": 5}));
-    by_agent(&mut c, "setprop", json!({"device": card, "key": "plc.channels", "value": "32"}));
+    let v = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 200], "node": "-N01", "slot_number": 3}));
+    assert_eq!((v["node"].clone(), v["slot_number"].clone()), (cpu["device"].clone(), json!(3)), "{v}");
+    let slot = v["device"].as_str().unwrap().to_string();
+    by_agent(&mut c, "plcslot", json!({"slot": slot, "slot_number": 5}));
+    by_agent(&mut c, "setprop", json!({"device": slot, "key": "plc.channels", "value": "32"}));
     by_agent(&mut c, "setdefault", json!({"key": "plc.slots", "level": "project", "value": "12"}));
     // Reads: no transaction.
     let n = c.log().len();
-    let r = c.exec("plcracks", json!({}));
-    assert_eq!(r["racks"][0]["slots"], 12);
+    let r = c.exec("plcnodes", json!({}));
+    assert_eq!(r["nodes"][0]["slot_count"], 12);
     assert_eq!(c.log().len(), n);
 
-    refused_with_writes_off("plcslot", json!({"card": "-N01S01", "slot": 2}));
-    refused_with_writes_off("place", json!({"symbol": "plcdi", "at": [0, 0], "rack": "-N01", "slot": 1}));
-    refused_with_writes_off("setprop", json!({"device": card, "key": "plc.slot", "value": "2"}));
+    refused_with_writes_off("plcslot", json!({"slot": "-N01S01", "slot_number": 2}));
+    refused_with_writes_off("place", json!({"symbol": "plcdi", "at": [0, 0], "node": "-N01", "slot_number": 1}));
+    refused_with_writes_off("setprop", json!({"device": slot, "key": "plc.slot_number", "value": "2"}));
     refused_with_writes_off("setdefault", json!({"key": "plc.slots", "level": "project", "value": "8"}));
 }
 
@@ -53,11 +53,11 @@ fn rack_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
 fn reads_work_with_writes_off() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
-    let v = r.exec("plcracks", json!({}));
-    assert!(v["racks"].as_array().is_some_and(Vec::is_empty), "{v}");
+    let v = r.exec("plcnodes", json!({}));
+    assert!(v["nodes"].as_array().is_some_and(Vec::is_empty), "{v}");
     let d = r.exec("defaults", json!({"group": "PLC"}));
     let keys: Vec<&str> = d["defaults"].as_array().into_iter().flatten().filter_map(|e| e["key"].as_str()).collect();
-    assert!(keys.contains(&"plc.slots") && keys.contains(&"plc.card.caption"), "{d}");
+    assert!(keys.contains(&"plc.slots") && keys.contains(&"plc.slot.caption"), "{d}");
     r.exec("checks", json!({}));
     assert_eq!(r.log(), log, "reads record nothing");
 }
@@ -66,23 +66,23 @@ fn reads_work_with_writes_off() {
 fn channel_and_address_writes_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(4572);
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
-    let card = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 300]}));
-    let card = card["device"].as_str().unwrap().to_string();
+    let slot = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 300]}));
+    let slot = slot["device"].as_str().unwrap().to_string();
     // The pack's 20 mm pitch.
     for i in 0..4 {
         let x = 100 + 20 * i;
         by_agent(&mut c, "wire", json!({"points": [[x, 250], [x, 150]]}));
     }
-    let v = by_agent(&mut c, "plcchannels", json!({"card": card, "from": [95, 200], "to": [175, 200]}));
+    let v = by_agent(&mut c, "plcchannels", json!({"slot": slot, "from": [95, 200], "to": [175, 200]}));
     assert_eq!(v["channels"], json!([0, 1, 2, 3]), "{v}");
-    by_agent(&mut c, "place", json!({"symbol": "chdi", "at": [200, 200], "device": card}));
-    by_agent(&mut c, "plcchannel", json!({"card": card, "channel": 1, "text": "Door closed", "address": "I9.9"}));
-    by_agent(&mut c, "plcaddress", json!({"rack": "-N01", "style": "iec"}));
-    by_agent(&mut c, "plcchannels", json!({"card": card, "rest": true}));
+    by_agent(&mut c, "place", json!({"symbol": "chdi", "at": [200, 200], "device": slot}));
+    by_agent(&mut c, "plcchannel", json!({"slot": slot, "channel": 1, "text": "Door closed", "address": "I9.9"}));
+    by_agent(&mut c, "plcaddress", json!({"node": "-N01", "style": "iec"}));
+    by_agent(&mut c, "plcchannels", json!({"slot": slot, "rest": true}));
 
-    refused_with_writes_off("plcchannels", json!({"type": "DI", "from": [0, 0], "to": [10, 0]}));
-    refused_with_writes_off("plcchannel", json!({"card": "-N01S01", "channel": 0, "text": "x"}));
-    refused_with_writes_off("plcaddress", json!({"rack": "-N01", "fix": true}));
+    refused_with_writes_off("plcchannels", json!({"plc_type": "DI", "from": [0, 0], "to": [10, 0]}));
+    refused_with_writes_off("plcchannel", json!({"slot": "-N01S01", "channel": 0, "text": "x"}));
+    refused_with_writes_off("plcaddress", json!({"node": "-N01", "fix": true}));
     refused_with_writes_off("place", json!({"symbol": "chdi", "at": [0, 0], "device": "-N01S01", "channel": 3}));
 }
 

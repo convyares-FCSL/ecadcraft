@@ -14,7 +14,7 @@ use serde_json::json;
 /// Slot `c`'s tile: its hue, and what it says it is.
 fn tile(h: &H, c: DeviceId) -> (Option<Hue>, String) {
     let v = view(h);
-    let i = v.tiles.iter().position(|t| t.card() == Some(c)).unwrap();
+    let i = v.tiles.iter().position(|t| t.slot() == Some(c)).unwrap();
     (v.strip[i].hue, v.strip[i].kind.clone())
 }
 

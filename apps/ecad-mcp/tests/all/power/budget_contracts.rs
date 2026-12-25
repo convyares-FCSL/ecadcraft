@@ -1,7 +1,7 @@
 //! Power's sums through `execute`, with made-up values (follows "Current" in `docs/user/power.md`; none
 //! of these values is from a standard or a real datasheet). An MCB `-Q01` of 6 A feeds the supply side of
 //! a power supply `-G01` (output 10 A, peak limit 15 A, input 1.1 A), whose `+` feeds on `24V` (24 V DC)
-//! six valves of 0.5 A (peak 1.2 A), a 2 W lamp and a 24 W load (standing in for a PLC station); its `-`
+//! six valves of 0.5 A (peak 1.2 A), a 2 W lamp and a 24 W load (standing in for a PLC node); its `-`
 //! is on `0V`. `powergroup` records one transaction as the agent, is undone by one undo and is refused
 //! with writes off.
 

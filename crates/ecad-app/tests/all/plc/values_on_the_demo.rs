@@ -40,7 +40,7 @@ fn cells(h: &H, c: DeviceId, title: &str) -> Vec<String> {
 }
 
 fn several(h: &mut H, c: DeviceId, channels: &[u32], what: Value) -> Result<Value, String> {
-    let mut p = json!({"card": c.hex(), "channels": channels});
+    let mut p = json!({"slot": c.hex(), "channels": channels});
     p.as_object_mut().unwrap().extend(what.as_object().unwrap().clone());
     run(h, "plcchannel", p)
 }
@@ -111,11 +111,11 @@ fn a_range_by_command_is_refused_in_words_and_only_one_that_spans_nothing_is_a_c
     assert!(iolist(&mut h, c)[0]["range"].is_null());
 }
 
-/// Two slots: a safety module of four inputs and two outputs, one input and one output of it ordinary; and an analogue
+/// Two slots: a safety slot of four inputs and two outputs, one input and one output of it ordinary; and an analogue
 /// slot with a range on three of its channels.
 fn slots(h: &mut H) -> (DeviceId, DeviceId, DeviceId) {
     let n = node(h, "plccpu", 8);
-    let v = run(h, "plcadd", json!({"plc_type": "mixed", "rack": n.hex(), "channels": "4 DI, 2 DQ"})).unwrap();
+    let v = run(h, "plcadd", json!({"plc_type": "mixed", "node": n.hex(), "channels": "4 DI, 2 DQ"})).unwrap();
     let safe = DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
     run(h, "setprop", json!({"device": safe.hex(), "key": "plc.safety_rated", "value": "yes"})).unwrap();
     let ai = slot(h, &n, "plcai", 4);
@@ -130,7 +130,7 @@ fn slots(h: &mut H) -> (DeviceId, DeviceId, DeviceId) {
         (ai, 1, "Cooling water flow", "Cooling_Water_Flow"),
         (ai, 2, "Oil temperature", "Oil_Temperature"),
     ] {
-        channel(h, c, i, json!({"text": text, "tag": tag})).unwrap();
+        channel(h, c, i, json!({"text": text, "plc_variable": tag})).unwrap();
     }
     several(h, safe, &[3, 5], json!({"safety": "standard"})).unwrap();
     channel(h, ai, 0, json!({"range": "0..250 bar"})).unwrap();
@@ -200,7 +200,7 @@ fn a_drawn_channels_properties_set_its_range_and_its_safety() {
     // Only the Device card open, with room for its rows, and the slot's first channel selected.
     h.set_size(egui::vec2(1920.0, 1500.0));
     let select = |h: &mut H, c: DeviceId| {
-        run(h, "plcpage", json!({"card": c.hex()})).unwrap();
+        run(h, "plcpage", json!({"slot": c.hex()})).unwrap();
         let d = doc(h);
         let first = |r: &ecad_model::Representation| {
             let points = r.connection_points.keys().filter_map(|t| d.connection_points().get(t)?.key.as_ref()?.channel());

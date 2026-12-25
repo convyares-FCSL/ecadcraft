@@ -146,9 +146,9 @@ fn record_and_definition_hashes_are_pinned() {
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (its rail in order: an end stop, terminal blocks of each function with a marker, a
         // numbering of its own and a level label, a partition, an end plate that closes it; jumper bars, parts, terminal-type
-        // parts and offer, sizes) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
+        // parts and offer, sizes) and the project's strip defaults. An AI slot's channel points (U+, U-, Uv, I+).
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
-        // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
+        // settings. A PLC node's own slots, first slot and starts and a slot's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label places (a list, one per leg moved).
         // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "ff8182b41999970f4ae83ad59bf04c9fa74801050f9ee7a8a6437052ad4547b6"),
+        ("head", "14b84ea7c83923fc7f6a10f9bd53325e0abb4aa69e35ef30bd2244f7663e3333"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -170,8 +170,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "ff8182b41999970f4ae83ad59bf04c9fa74801050f9ee7a8a6437052ad4547b6",
-    snapshot: "2497c299422f1acfbdff316492280f2775b48a803f610fe22b9078ae64caa903",
+    records: "14b84ea7c83923fc7f6a10f9bd53325e0abb4aa69e35ef30bd2244f7663e3333",
+    snapshot: "65045b0df0abb89eadcb118bdc0613614f3a969ba321d5d250a62af7e29dc953",
 };
 
 /// See [`PIN`].

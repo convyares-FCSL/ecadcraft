@@ -1,5 +1,5 @@
 # A PLC channel's points, by how the channel is wired: built-in data, read as typed records
-# (`crate::plc::points`), so a misspelt word or role fails the `card_points_data_reads` test
+# (`crate::plc::points`), so a misspelt word or role fails the `slot_points_data_reads` test
 # instead of being ignored.
 #
 # `points` are one channel's points, in the order its cell draws them (left to right, 10 mm apart); each is a

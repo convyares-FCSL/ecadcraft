@@ -27,7 +27,7 @@ const SEED_FILES: &[(&str, &str)] = &[
     ("crates/ecad-electrical/src/plc/channels.rs", "a PLC card made for a channel symbol"),
     ("crates/ecad-electrical/src/connectors/mod.rs", "a connector made from a connector symbol"),
     ("crates/ecad-electrical/src/terminal_strips/terminal_blocks.rs", "a terminal block made from a terminal symbol"),
-    ("crates/ecad-electrical/src/plc/rack.rs", "the card type a card body symbol draws (which drawn piece it is)"),
+    ("crates/ecad-electrical/src/plc/node.rs", "the card type a card body symbol draws (which drawn piece it is)"),
 ];
 
 /// Whether `line` calls `device_type()` (not declares it).

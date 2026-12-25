@@ -77,9 +77,9 @@ fn a_row_names_things_as_they_are_called_now() {
     n.run("place", json!({"symbol": "terminal_block", "at": [450, 0], "tag": "-X05"}));
     n.run("wire", json!({"points": [[450, 0], [500, 0]]}));
     n.run("cableslash", json!({"from": [480, -5], "to": [480, 5], "tag": "-W02"}));
-    // A rack with a card in a slot, a connector, a contactor's sub-part that is asked for a rating.
-    let rack = n.run("plcadd", json!({"symbol": "plccpu"}))["device"].clone();
-    n.run("plcadd", json!({"symbol": "plcdi", "rack": rack}));
+    // A node with a slot in a node, a connector, a contactor's sub-part that is asked for a rating.
+    let node = n.run("plcadd", json!({"symbol": "plccpu"}))["device"].clone();
+    n.run("plcadd", json!({"symbol": "plcdi", "node": node}));
     n.run("place", json!({"symbol": "plcdi", "at": [350, 100]}));
     n.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 200]}));
     n.run("enclosure", json!({"location": "+A2"}));
@@ -118,9 +118,9 @@ fn a_row_names_things_as_they_are_called_now() {
     n.rename("potential", json!({"wire": l2, "value": "L7"}));
     n.rename("setstyle", json!({"catalogue": "wire", "id": style, "rename": "Second phase"}));
     n.rename("pageprops", json!({"number": "77"}));
-    for (key, value) in [("tags.sub.separator", "/"), ("plc.card.tag", "slot"), ("plc.card.slot_name", "Kx{slot}")] {
+    for (key, value) in [("tags.sub.separator", "/"), ("plc.slot.tag", "slot"), ("plc.slot.name", "Kx{slot_number}")] {
         n.rename("setdefault", json!({"key": key, "value": value}));
     }
-    n.rename("setprop", json!({"device": rack, "key": "tag", "value": "-N55"}));
+    n.rename("setprop", json!({"device": node, "key": "tag", "value": "-N55"}));
     assert!(n.faults.is_empty(), "{:#?}", n.faults);
 }

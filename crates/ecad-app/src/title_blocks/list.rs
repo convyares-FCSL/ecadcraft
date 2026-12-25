@@ -295,7 +295,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                         .placeholder("job_no")
                         .width(140.0)
                         .show(ui);
-                    ok = ui.small_button(tr!("plc.card_editor.add")).clicked() || (f.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    ok = ui.small_button(tr!("plc.slot_editor.add")).clicked() || (f.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
                 });
                 let valid = ecad_electrical::title_blocks::bind::is_project_key(key.trim());

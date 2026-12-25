@@ -129,7 +129,7 @@ impl Compass {
 /// - `Level`: clamp `clamp` of terminal level `level` (`.1.2`: level 1, clamp 2); both from 1. A level's clamps are
 ///   numbered 1… in its symbol's order, and a level normally has two.
 /// - `Channel`: a point of PLC channel `index` (`.3.in`).
-/// - `Role`: a channel cell's point before it joins a card (`.in`).
+/// - `Role`: a channel cell's point before it joins a slot (`.in`).
 /// - `Edge`: a terminal's point on one side of its circle (`.edge.n`, `.edge.e`, `.edge.s`, `.edge.w`).
 ///
 /// # Example

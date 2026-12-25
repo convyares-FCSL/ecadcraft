@@ -114,7 +114,7 @@ pub enum Icon {
     Origin,
     /// Book: an open book (the Book panel).
     Book,
-    /// PLC: a rack with three cards (the PLC group).
+    /// PLC: a node with three cards (the PLC group).
     Plc,
     /// Snap: a cross hair on a dot (the Snap toggle).
     Snap,

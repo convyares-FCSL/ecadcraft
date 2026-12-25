@@ -128,7 +128,7 @@ pub struct ListPlace {
     pub node: Option<String>,
     /// The slot's number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<u32>,
+    pub slot_number: Option<u32>,
     /// The channel's number, as its slot counts them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<u32>,
@@ -142,7 +142,7 @@ pub struct MadeSlot {
     /// Its node's tag.
     pub node: String,
     /// Its number in the node.
-    pub slot: u32,
+    pub slot_number: u32,
     /// Its PLC type.
     pub plc_type: String,
     /// How many channels it has.
@@ -260,7 +260,7 @@ fn message(file: &str, r: &ImportlistReply, at: &Headings, written: bool) -> Str
     said.push('.');
     if !r.slots.is_empty() {
         let slots: Vec<String> =
-            r.slots.iter().take(8).map(|s| format!("{} slot {} ({}, {} channels)", s.node, s.slot, s.plc_type, s.channels)).collect();
+            r.slots.iter().take(8).map(|s| format!("{} slot {} ({}, {} channels)", s.node, s.slot_number, s.plc_type, s.channels)).collect();
         let more = if r.slots.len() > 8 { " and more" } else { "" };
         said.push_str(&format!(" Slots added: {}{more}.", slots.join(", ")));
     }

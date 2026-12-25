@@ -297,7 +297,7 @@ pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
 }
 
 /// Whether connection point `t` is one its symbol marks quiet: a
-/// spare connector pin, fuse output or card supply point may stay unwired without an
+/// spare connector pin, fuse output or slot supply point may stay unwired without an
 /// `Unconnected` check. Every other check on it still runs.
 pub(super) fn is_quiet_point(doc: &Document, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return false };

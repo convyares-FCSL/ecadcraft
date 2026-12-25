@@ -260,19 +260,21 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
 /// An object's user fields.
 pub(super) use crate::objects::user::UserValues as UserFields;
 
-/// Merge a device's type: a PLC station's and module's fields one by one, and a terminal strip's items and jumper bars
-/// (`strips`), when all three keep the same group (a station is shown by its tag); otherwise the type whole.
+/// Merge a device's type: a PLC node's and slot's fields one by one, and a terminal strip's items and jumper bars
+/// (`strips`), when all three keep the same group (a node is shown by its tag); otherwise the type whole.
 pub(super) fn merge_device_type(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, docs: &[&Document], a: &crate::DeviceType, t: &crate::DeviceType, s: &crate::DeviceType,
 ) -> crate::DeviceType {
     use crate::DeviceType as T;
     let words = |v: &dyn Fn() -> Option<String>| v().unwrap_or_else(|| "(none)".into());
     match (a, t, s) {
-        (T::PlcModule(a), T::PlcModule(t), T::PlcModule(s)) => {
-            let rack_name = |r: &Option<DeviceId>| r.map_or_else(|| "no node".into(), |r| name_of(docs, Obj::Device(r)));
-            T::PlcModule(crate::objects::plc::PlcModule {
-                rack: field(ctx, obj, "plc.rack", format!("{what} · node"), &a.rack, &t.rack, &s.rack, &rack_name),
-                slot: field(ctx, obj, "plc.slot", format!("{what} · slot"), &a.slot, &t.slot, &s.slot, &|x| words(&|| x.map(|n| n.to_string()))),
+        (T::PlcSlot(a), T::PlcSlot(t), T::PlcSlot(s)) => {
+            let node_name = |r: &Option<DeviceId>| r.map_or_else(|| "no node".into(), |r| name_of(docs, Obj::Device(r)));
+            T::PlcSlot(crate::objects::plc::PlcSlot {
+                node: field(ctx, obj, "plc.node", format!("{what} · node"), &a.node, &t.node, &s.node, &node_name),
+                slot_number: field(ctx, obj, "plc.slot_number", format!("{what} · slot"), &a.slot_number, &t.slot_number, &s.slot_number, &|x| {
+                    words(&|| x.map(|n| n.to_string()))
+                }),
                 plc_type: field(ctx, obj, "plc.type", format!("{what} · PLC type"), &a.plc_type, &t.plc_type, &s.plc_type, &|x| {
                     x.word().replace('_', " ")
                 }),
@@ -324,7 +326,7 @@ pub(super) fn merge_device_type(
                 address_style: field(
                     ctx,
                     obj,
-                    "plc.card.address.style",
+                    "plc.slot.address.style",
                     format!("{what} · address style"),
                     &a.address_style,
                     &t.address_style,
@@ -333,7 +335,7 @@ pub(super) fn merge_device_type(
                 ),
             })
         }
-        (T::PlcRack(a), T::PlcRack(t), T::PlcRack(s)) => T::PlcRack(crate::objects::plc::PlcRack {
+        (T::PlcNode(a), T::PlcNode(t), T::PlcNode(s)) => T::PlcNode(crate::objects::plc::PlcNode {
             network: field(ctx, obj, "plc.network", format!("{what} · network"), &a.network, &t.network, &s.network, &|x| {
                 words(&|| x.as_ref().map(ToString::to_string))
             }),

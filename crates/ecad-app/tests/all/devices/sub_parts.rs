@@ -140,65 +140,65 @@ fn a_sub_part_keeps_to_its_rules() {
 }
 
 #[test]
-fn a_card_named_by_its_slot_prints_as_its_station_and_slot() {
-    let (_tmp, mut h, _) = demo("sub-part-card");
+fn a_slot_named_by_its_slot_prints_as_its_node_and_slot() {
+    let (_tmp, mut h, _) = demo("sub-part-slot");
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
-    let rack = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
+    let node = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]})).unwrap();
-    let card = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
-    let rack_tag = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), rack).unwrap();
+    let slot = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
+    let node_tag = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), node).unwrap();
     let d = doc(&mut h);
-    let slot = d.devices()[&card].device_type.clone();
-    let ecad_model::DeviceType::PlcModule(m) = slot else { panic!("a card") };
-    let want = format!("{rack_tag}S{:02}", m.slot.expect("in a slot"));
-    assert_eq!(ecad_electrical::devices::tags::tag_shown_of(&d, card), Some(want.clone()));
-    run(&mut h, "partset", json!({"device": card.hex(), "manufacturer_part_no": "DI-16"})).unwrap();
+    let stored = d.devices()[&slot].device_type.clone();
+    let ecad_model::DeviceType::PlcSlot(m) = stored else { panic!("a slot") };
+    let want = format!("{node_tag}S{:02}", m.slot_number.expect("in a slot"));
+    assert_eq!(ecad_electrical::devices::tags::tag_shown_of(&d, slot), Some(want.clone()));
+    run(&mut h, "partset", json!({"device": slot.hex(), "manufacturer_part_no": "DI-16"})).unwrap();
     assert!(bom_tags(&mut h).iter().any(|t| t.contains(&want)), "listed so");
-    // The station renamed: its card follows.
-    run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N07"})).unwrap();
-    assert!(bom_tags(&mut h).iter().any(|t| t.contains("-N07S")), "the BOM follows the station's tag");
+    // The node renamed: its slot follows.
+    run(&mut h, "setprop", json!({"device": node.hex(), "key": "tag", "value": "-N07"})).unwrap();
+    assert!(bom_tags(&mut h).iter().any(|t| t.contains("-N07S")), "the BOM follows the node's tag");
 }
 
-/// With cards named by their slot, the Devices lists name a card as the drawing does, find it by that name, and follow
-/// what the name is made of: its slot, its rack's tag, and the project's words.
+/// With slots named by their slot number, the Devices lists name a slot as the drawing does, find it by that name, and follow
+/// what the name is made of: its slot, its node's tag, and the project's words.
 #[test]
-fn the_devices_lists_name_a_card_as_the_drawing_does() {
-    let (_tmp, mut h, _) = demo("card-in-the-lists");
+fn the_devices_lists_name_a_slot_as_the_drawing_does() {
+    let (_tmp, mut h, _) = demo("slot-in-the-lists");
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let place = |h: &mut H, symbol: &str, x: i32| {
         let r = run(h, "place", json!({"symbol": symbol, "at": [x, 200]})).unwrap();
         DeviceId::parse(r["device"].as_str().unwrap()).unwrap()
     };
-    let rack = place(&mut h, "plccpu", 100);
-    let card = place(&mut h, "plcdi", 200);
+    let node = place(&mut h, "plccpu", 100);
+    let slot = place(&mut h, "plcdi", 200);
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.run_steps(6);
     let listed = |h: &mut H, step: &str| {
         use ecad_widgets::table::{TableSource as _, Words};
         h.run_steps(3);
-        let drawn = ecad_electrical::devices::tags::tag_shown_of(&doc(h), card).unwrap();
+        let drawn = ecad_electrical::devices::tags::tag_shown_of(&doc(h), slot).unwrap();
         let s = &h.state().panel.devices.source;
-        assert_eq!(s.cell(card, ecad_app::devices::list::TAG).text(&Words::default()), drawn, "{step}");
-        assert_eq!(s.row(card).unwrap().entry.shown().as_ref(), Some(&drawn), "Draw's list: {step}");
+        assert_eq!(s.cell(slot, ecad_app::devices::list::TAG).text(&Words::default()), drawn, "{step}");
+        assert_eq!(s.row(slot).unwrap().entry.shown().as_ref(), Some(&drawn), "Draw's list: {step}");
         drawn
     };
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "own"})).unwrap();
+    run(&mut h, "setdefault", json!({"key": "plc.slot.tag", "value": "own"})).unwrap();
     let own = listed(&mut h, "its own tag");
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "slot"})).unwrap();
+    run(&mut h, "setdefault", json!({"key": "plc.slot.tag", "value": "slot"})).unwrap();
     let by_slot = listed(&mut h, "named by its slot");
     assert_ne!(own, by_slot);
     let keys = ecad_widgets::table::TableSource::keys(&h.state().panel.devices.source).to_vec();
-    assert_eq!(keys.iter().position(|c| *c == card), keys.iter().position(|c| *c == rack).map(|i| i + 1), "listed after its node");
-    let filter = |h: &H, q: &str| ecad_electrical::devices::device_list::matches(&h.state().panel.devices.source.row(card).unwrap().entry, q);
+    assert_eq!(keys.iter().position(|c| *c == slot), keys.iter().position(|c| *c == node).map(|i| i + 1), "listed after its node");
+    let filter = |h: &H, q: &str| ecad_electrical::devices::device_list::matches(&h.state().panel.devices.source.row(slot).unwrap().entry, q);
     assert!(filter(&h, &by_slot) && filter(&h, &own), "found by the name shown and by its own tag");
-    run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N07"})).unwrap();
-    assert!(listed(&mut h, "its rack renamed").starts_with("-N07"));
-    run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-N07", "slot": 5})).unwrap();
+    run(&mut h, "setprop", json!({"device": node.hex(), "key": "tag", "value": "-N07"})).unwrap();
+    assert!(listed(&mut h, "its node renamed").starts_with("-N07"));
+    run(&mut h, "plcslot", json!({"slot": slot.hex(), "node": "-N07", "slot_number": 5})).unwrap();
     assert!(listed(&mut h, "in another slot").contains("05"));
-    run(&mut h, "setdefault", json!({"key": "plc.card.slot_name", "value": "/M{slot}"})).unwrap();
+    run(&mut h, "setdefault", json!({"key": "plc.slot.name", "value": "/M{slot_number}"})).unwrap();
     assert_eq!(listed(&mut h, "another word for the slot"), "-N07/M5");
-    run(&mut h, "setdefault", json!({"key": "plc.card.tag", "value": "own"})).unwrap();
+    run(&mut h, "setdefault", json!({"key": "plc.slot.tag", "value": "own"})).unwrap();
     assert_eq!(listed(&mut h, "by its own tag again"), own);
 }
 

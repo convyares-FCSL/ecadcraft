@@ -296,7 +296,7 @@ fn look_check_other_tables() {
     }
 }
 
-/// The PLC workspace on a rack of six cards: the output card picked (its channels below, the card in
+/// The PLC workspace on a node of six cards: the output card picked (its channels below, the card in
 /// Properties), then one of its channels picked.
 #[test]
 fn look_check_plc() {

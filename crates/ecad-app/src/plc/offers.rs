@@ -1,11 +1,11 @@
 //! What a slot's type, a channel's type and a channel's signal are picked from: the lists the slots row, a slot's
 //! Properties and the channels table open. The types and signals are the definition's own
-//! (`ecad_electrical::plc::rack::slot_types`, `ChannelKind::signals`); here they get their words, groups and colours, and
+//! (`ecad_electrical::plc::node::slot_types`, `ChannelKind::signals`); here they get their words, groups and colours, and
 //! a last row for one of the person's own.
 
 use ecad_text_macros::tr;
 
-use ecad_electrical::plc::rack::{CardType, OWN_TYPE, SlotType, TypeGroup, drive_name, slot_types};
+use ecad_electrical::plc::node::{OWN_TYPE, SlotKind, SlotType, TypeGroup, drive_name, slot_types};
 use ecad_electrical::plc::signals::{AS_ITS_SLOT, AS_SLOT, kind_code};
 use ecad_model::Word;
 use ecad_model::objects::plc::{AnalogSensor, CUSTOM_SIGNAL, ChannelKind, ChannelSafety, PlcType, Signal};
@@ -24,7 +24,7 @@ pub(crate) fn type_words(t: &PlcType) -> String {
     match t {
         PlcType::Drive(d) => crate::text::label(drive_name(d.kind)).to_string(),
         PlcType::Custom(name) => name.to_string(),
-        t => crate::plc::list::plc_type_words(CardType::of_stated(t)),
+        t => crate::plc::list::plc_type_words(SlotKind::of_stated(t)),
     }
 }
 
@@ -38,12 +38,12 @@ pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
     };
     let items = slot_types()
         .into_iter()
-        .filter(|(_, _, t)| !drawn || CardType::of_stated(t).is_on_io_body())
+        .filter(|(_, _, t)| !drawn || SlotKind::of_stated(t).is_on_io_body())
         .map(|(word, g, t)| PickItem {
             group: group(g).into(),
             text: type_words(&t),
             value: word.into(),
-            swatch: colours.hue(CardType::of_stated(&t)).map(|h| h.shown()),
+            swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| h.shown()),
         })
         .collect();
     PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), typed: None }
@@ -68,13 +68,13 @@ pub(crate) fn kinds(colours: &Colours, now: Option<ChannelKind>) -> PickList {
         .iter()
         .map(|k| {
             let ty = match k {
-                ChannelKind::DigitalIn => CardType::Di,
-                ChannelKind::DigitalOut => CardType::Dq,
-                ChannelKind::AnalogIn => CardType::Ai,
-                ChannelKind::AnalogOut => CardType::Ao,
-                ChannelKind::IoLink => CardType::Iol,
-                ChannelKind::Position => CardType::Position,
-                ChannelKind::Measurement => CardType::Measurement,
+                ChannelKind::DigitalIn => SlotKind::Di,
+                ChannelKind::DigitalOut => SlotKind::Dq,
+                ChannelKind::AnalogIn => SlotKind::Ai,
+                ChannelKind::AnalogOut => SlotKind::Ao,
+                ChannelKind::IoLink => SlotKind::Iol,
+                ChannelKind::Position => SlotKind::Position,
+                ChannelKind::Measurement => SlotKind::Measurement,
             };
             let text = crate::text::label(ecad_electrical::plc::signals::kind_name(*k));
             let code = kind_code(*k);

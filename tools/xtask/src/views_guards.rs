@@ -4,7 +4,7 @@
 //!
 //! Read over `src/` of every product and Dev crate (the bench included), outside `//` comments and
 //! outside a file's trailing `#[cfg(test)]` module. A view's own module may build the view and its
-//! parts ([`OWN_MODULES`]: an update that rebuilds, the report models building their strips), and so
+//! parts ([`OWN_SLOTS`]: an update that rebuilds, the report models building their strips), and so
 //! may `Views` itself (ecad-electrical's `views/`); every own-module file that does, outside `Views`
 //! and the view notes, is listed with its reason ([`OWN_BUILDS`]). Working views out from scratch
 //! (`.detached(`, …) happens only in the files [`FRESH_BUILDS`] lists, and the bench's probes
@@ -25,7 +25,7 @@ const VIEW_TYPES: &[&str] = &["ReportModels", "Checks", "RefIndex", "connectors:
 
 /// The modules where a view may build itself or its parts,
 /// and `Views`. A path ending in `/` is a folder.
-const OWN_MODULES: &[&str] = &[
+const OWN_SLOTS: &[&str] = &[
     "crates/ecad-electrical/src/views/",
     "crates/ecad-electrical/src/checks/view.rs",
     "crates/ecad-electrical/src/connectors/view.rs",
@@ -90,7 +90,7 @@ const DERIVED: &[&str] = &[
 ];
 
 /// Whether `rel` is `Views` or a feature's view module.
-fn is_view_module(rel: &str) -> bool {
+fn is_view_slot(rel: &str) -> bool {
     DERIVED.iter().any(|m| if m.ends_with('/') { rel.starts_with(m) } else { rel == *m })
 }
 
@@ -98,8 +98,8 @@ fn is_view_module(rel: &str) -> bool {
 const EFFECT_CRATE: &str = "crates/ecad-electrical/src/";
 
 /// Whether `rel` is a view's own module, or `Views`.
-fn is_own_module(rel: &str) -> bool {
-    OWN_MODULES.iter().any(|m| if m.ends_with('/') { rel.starts_with(m) } else { rel == *m })
+fn is_own_slot(rel: &str) -> bool {
+    OWN_SLOTS.iter().any(|m| if m.ends_with('/') { rel.starts_with(m) } else { rel == *m })
 }
 
 /// Whether `line` builds a view type directly.
@@ -285,7 +285,7 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             if rel.starts_with(EFFECT_CRATE) {
-                let (wild, prefix) = effect_routing(&rel, &text, is_view_module(&rel));
+                let (wild, prefix) = effect_routing(&rel, &text, is_view_slot(&rel));
                 if !wild.is_empty() {
                     wild_found.push((rel.clone(), wild));
                 }
@@ -293,9 +293,9 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
                     prefix_found.push((rel.clone(), prefix));
                 }
             }
-            if is_own_module(&rel) {
+            if is_own_slot(&rel) {
                 let own = places(&rel, &text);
-                if !is_view_module(&rel) && !own.is_empty() {
+                if !is_view_slot(&rel) && !own.is_empty() {
                     own_found.push((rel, own));
                 }
                 continue;
@@ -396,7 +396,7 @@ mod tests {
     }
 
     #[test]
-    fn a_views_own_module_may_build_it() {
+    fn a_views_own_slot_may_build_it() {
         let rows: &[(&str, bool)] = &[
             ("crates/ecad-electrical/src/reports/kept/mod.rs", true),
             ("crates/ecad-electrical/src/references/devices/index.rs", true),
@@ -406,7 +406,7 @@ mod tests {
             ("crates/ecad-engine/src/releases/release.rs", false),
         ];
         for (rel, want) in rows {
-            assert_eq!(is_own_module(rel), *want, "{rel}");
+            assert_eq!(is_own_slot(rel), *want, "{rel}");
         }
     }
 }

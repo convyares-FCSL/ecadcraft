@@ -464,9 +464,9 @@ output points.
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | Slot number given twice in one node | `slot-twice` | Error |
-| Slot names a node that is not in the project | `rack-missing` | Warning |
+| Slot names a node that is not in the project | `node-missing` | Warning |
 | Slot number its node does not have | `slot-range` | Warning |
-| PLC slots in no node | `unracked` | Note, count |
+| PLC slots in no node | `no-node` | Note, count |
 | Channel drawn twice | `channel-twice` | Error |
 | Channel beyond the slot's count | `channel-over` | Warning |
 | Channel drawn as another PLC type | `channel-type` | Warning |
@@ -475,10 +475,10 @@ output points.
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
 | Used channels with no address | `no-address` | Note |
-| Wire runs through a PLC slot | `wire-through-card` | Warning |
+| Wire runs through a PLC slot | `wire-through-slot` | Warning |
 | PLC texts wider than their cells | `plc-text-wide` | Note |
-| PLC variable given twice in one PLC | `plc-tag-twice` | Error |
-| PLC variable an export leaves out | `plc-tag-chars` | Warning |
+| PLC variable given twice in one PLC | `plc-variable-twice` | Error |
+| PLC variable an export leaves out | `plc-variable-chars` | Warning |
 
 The buttons of these rows:
 

@@ -499,7 +499,7 @@ pub(crate) fn plan_remove(
 /// Whether the transactions after the first `seen` of `ledger`'s log could change the designation
 /// rows (`ecad_engine::commands::designation::rows`): an op on the list, on a `function` /
 /// `location` / `location.<type>` value, or a device, page, enclosure, cable or item created or deleted
-/// (the Settings card's update map).
+/// (the Settings slot's update map).
 pub fn rows_changed_since(ledger: &ecad_model::Ledger, seen: usize) -> bool {
     let log = ledger.log();
     if seen > log.len() {

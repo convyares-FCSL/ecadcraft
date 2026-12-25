@@ -657,9 +657,9 @@ impl App {
         use crate::workspace::ListAction;
         match a {
             ListAction::Say(t) => self.cad.session.echo(t),
-            ListAction::GoToCard(page, card) => {
-                // The card's first drawing on that page, else the page.
-                let at = match (self.project.clone(), card) {
+            ListAction::GoToSlot(page, slot) => {
+                // The slot's first drawing on that page, else the page.
+                let at = match (self.project.clone(), slot) {
                     (Some(p), Some(c)) => {
                         p.read(&mut self.cad.session, |p, _| ecad_electrical::plc::overview::at_on(p.ledger.document(), c, page)).ok().flatten()
                     }
@@ -673,7 +673,7 @@ impl App {
                 }
             }
             ListAction::ChecksOf(c) => {
-                // The card's checks: the Checks screen, filtered to it.
+                // The slot's checks: the Checks screen, filtered to it.
                 let tag = self
                     .project
                     .clone()

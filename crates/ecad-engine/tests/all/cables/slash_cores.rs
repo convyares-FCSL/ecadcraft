@@ -135,7 +135,7 @@ fn a_copied_slash_is_a_plain_line() {
 }
 
 #[test]
-fn the_hover_card_and_the_cable_list_give_each_slashs_own_cores() {
+fn the_hover_slot_and_the_cable_list_give_each_slashs_own_cores() {
     let mut f = fixture();
     let uid = f.h.p(|p| p.pages[&f.page].uid).unwrap();
     let item: ItemId = id(&f.left, "item");

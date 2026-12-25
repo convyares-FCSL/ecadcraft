@@ -378,7 +378,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             if text.is_empty() && !e.has_focus() {
                 e.request_focus();
             }
-            go = ui.add(ecad_widgets::prim::Button::new(tr!("plc.card_editor.add")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
+            go = ui.add(ecad_widgets::prim::Button::new(tr!("plc.slot_editor.add")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
                 || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked()
                 || ui.input(|i| i.key_pressed(egui::Key::Escape));

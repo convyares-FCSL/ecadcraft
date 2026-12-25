@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::address;
-use super::{channels, rack};
+use super::{channels, node};
 
 /// One address of one channel of a node (an IO-Link port has two).
 #[derive(Debug, Clone, PartialEq)]
@@ -38,11 +38,11 @@ pub fn rows(doc: &Document, node: DeviceId) -> Vec<Row> {
     let mut out = Vec::new();
     let mut blocks = BTreeMap::new();
     let slots =
-        rack::nodes_of(doc, rack::cpu_of(doc, node)).into_iter().flat_map(|n| rack::cards_naming(doc, n).into_iter().map(move |(c, _)| (n, c)));
+        node::nodes_of(doc, node::cpu_of(doc, node)).into_iter().flat_map(|n| node::slots_naming(doc, n).into_iter().map(move |(c, _)| (n, c)));
     for (node, c) in slots {
         let tag = crate::devices::tags::tag_words(doc, c);
         let first = channels::first_number(doc, c);
-        for i in 0..rack::channel_count(doc, c) {
+        for i in 0..node::channel_count(doc, c) {
             let (main, second) = address::of_channel(doc, c, i, None, &mut blocks);
             let (address, typed) = address::shown(doc, c, i, main);
             let row = |address, typed| Row { node, slot: c, tag: tag.clone(), channel: i.saturating_add(first), address, typed };
@@ -144,8 +144,8 @@ pub fn compare(before: &[Row], after: &[Row], what: Option<DeviceId>) -> Change 
                 .iter()
                 .take(4)
                 .map(|r| {
-                    if r.typed { Sentence::new("{card} channel {channel} (typed)") } else { Sentence::new("{card} channel {channel}") }
-                        .with("card", r.tag.clone())
+                    if r.typed { Sentence::new("{slot} channel {channel} (typed)") } else { Sentence::new("{slot} channel {channel}") }
+                        .with("slot", r.tag.clone())
                         .with("channel", r.channel)
                 })
                 .collect();

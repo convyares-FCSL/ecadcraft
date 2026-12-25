@@ -14,7 +14,7 @@
 //! ecad-electrical, not here; [`area_of`] still classifies them by their first word.
 //!
 //! This module excludes what a key's value means: [`PropsExt`] reads a value's shape (yes/no,
-//! whole number, text), and the module that owns a key decides what it does.
+//! whole number, text), and the slot that owns a key decides what it does.
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::fmt;
@@ -131,7 +131,7 @@ pub enum ValueSpec {
     Flag,
     /// A whole number of at most `max` ([`words::uint`]).
     Uint { max: u32 },
-    /// Text that the module owning the key reads with its own rule (a tag, a sheet spec, a link
+    /// Text that the slot owning the key reads with its own rule (a tag, a sheet spec, a link
     /// range).
     Ruled,
 }
@@ -267,9 +267,9 @@ pub const RESERVED: &[PropKey] = &[
     // The contacts a part offers and where its table goes.
     PropKey("contacts"),
     PropKey("mirror"),
-    // A PLC module's and station's fields.
-    PropKey("plc.rack"),
-    PropKey("plc.slot"),
+    // A PLC slot's and node's fields.
+    PropKey("plc.node"),
+    PropKey("plc.slot_number"),
     PropKey("plc.channels"),
     PropKey("plc.addr.start.input"),
     PropKey("plc.addr.start.output"),
@@ -292,8 +292,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Project, PropKey("site")),
     (Holder::Project, PropKey("status")),
     (Holder::Project, PropKey("cover.notes")),
-    // A PLC station's own slots, first slot and first bytes, and a module's own first channel, pin layout and
-    // bytes a channel, are `PlcRack` and `PlcModule` fields (the project's defaults keep these keys).
+    // A PLC node's own slots, first slot and first bytes, and a slot's own first channel, pin layout and
+    // bytes a channel, are `PlcNode` and `PlcSlot` fields (the project's defaults keep these keys).
     (Holder::Device, PropKey("plc.slots")),
     (Holder::Device, PropKey("plc.slot.first")),
     (Holder::Device, PropKey("plc.address.start.input")),

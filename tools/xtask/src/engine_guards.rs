@@ -442,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn the_test_module_and_comments_are_skipped() {
+    fn the_test_slot_and_comments_are_skipped() {
         let text = "// fn a(doc: &Document) -> bool {\nfn b(doc: &Document) -> bool {}\n#[cfg(test)]\nmod tests { fn c(doc: &Document) -> bool {} }";
         assert_eq!(places("f.rs", &product_code(text), &names()), vec!["f.rs:2: fn b".to_string()]);
     }

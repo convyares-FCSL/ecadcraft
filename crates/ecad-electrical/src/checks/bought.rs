@@ -511,11 +511,11 @@ impl Scope {
         match effect {
             Effect::Device { id, before, after } => {
                 self.devices.insert(*id);
-                // A sub-part and a card in a slot print their device's tag, and a sub-part with no function or location of
+                // A sub-part and a slot in a node print their device's tag, and a sub-part with no function or location of
                 // its own has its device's.
                 if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
                     self.devices.extend(doc.all_sub_parts_of(*id));
-                    if crate::plc::card_type_of(doc, *id).is_some_and(crate::plc::rack::CardType::is_rack) {
+                    if crate::plc::slot_kind_of(doc, *id).is_some_and(crate::plc::node::SlotKind::is_head) {
                         self.all_devices = true;
                     }
                 }
@@ -592,7 +592,7 @@ impl Scope {
                 use ecad_model::naming::keys::Area;
                 self.all_wires |= [WIRE_TYPE, NUMBER_CORES_KEY].contains(&key.raw);
                 self.all_strips |= key.area == Area::TerminalBlock;
-                // How a connector's halves, a sub-part and a card in a slot are named.
+                // How a connector's halves, a sub-part and a slot in a node are named.
                 self.all_devices |= key.area == Area::Connector || crate::devices::tags::names_by_device(key.raw);
             }
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, .. } => self.all_wires = true,

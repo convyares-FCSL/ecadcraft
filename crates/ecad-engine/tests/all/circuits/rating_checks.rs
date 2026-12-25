@@ -308,7 +308,7 @@ fn no_values_shipped() {
             let p = e.path();
             if p.is_dir() {
                 let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-                if !matches!(name, "tests" | "target" | ".git" | "node_modules") {
+                if !matches!(name, "tests" | "target" | ".git" | "node_slots") {
                     stack.push(p);
                 }
             } else if p.extension().is_some_and(|x| x == "rs") {

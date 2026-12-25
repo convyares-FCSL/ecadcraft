@@ -45,7 +45,7 @@ materials) is answered from stored data, so it is in ecad-model.
 | Object | Stored as | Relates to |
 | --- | --- | --- |
 | Device | `Device`, with a `DeviceType` | its symbols (representations), its connection points, device links |
-| PLC station, module | `DeviceType::PlcRack`, `PlcModule` | a module names its station; channels live inside the module |
+| PLC node, slot | `DeviceType::PlcNode`, `PlcSlot` | a slot names its node; channels live inside the slot |
 | Wire (conductor) | `Wire` | its two connection points, its place in its net's order, its wire type |
 | Route | `Route` | its page and what each end lands on: a connection point, another route, or nothing |
 | Net | derived, never stored | from routes, jumper bars, device bridges and continuations |
@@ -73,8 +73,8 @@ entry), its description and part data, its rating note, its values of its [user 
 and its `DeviceType`.
 
 `DeviceType` has twelve groups, starting from IEC 81346-2's top-level classes: power supply,
-protection, switching, sensor, motor, load, indicator, terminal strip, connector, PLC station, PLC
-module, and general. Each group exists because it has fields and methods no other group has; a
+protection, switching, sensor, motor, load, indicator, terminal strip, connector, PLC node, PLC
+slot, and general. Each group exists because it has fields and methods no other group has; a
 group is added only when a symbol needs fields or a calculation no group has. Catalogue products
 (one sensor model against another) are part data, never new variants.
 
@@ -138,8 +138,8 @@ order is proposed and kept is in [nets.md](nets.md).
 
 ## Relationships at the right level
 
-- Parent to child: a device to its symbols; a terminal strip to its terminal blocks; a PLC station
-  to its modules (the module names its station); a module to its channels.
+- Parent to child: a device to its symbols; a terminal strip to its terminal blocks; a PLC node
+  to its slots (the slot names its node); a slot to its channels.
 - Typed links between siblings sit at project level: `Document.device_links`, each with a kind
   (belong together, mechanical interlock, auxiliary block) and two devices. A link tells the person that the two belong
   together: both devices show it, a click goes to the other, and no rule reads it. A linked device cannot be deleted until

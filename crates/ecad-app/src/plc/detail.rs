@@ -1,5 +1,5 @@
 //! PLC: Properties for a picked node (a group, like a terminal strip) and a picked channel (like a
-//! connection point). A picked slot is a device with its own sections, in `card_editor`.
+//! connection point). A picked slot is a device with its own sections, in `slot_editor`.
 
 use crate::shell::app::App;
 use crate::workspace::detail::*;
@@ -40,7 +40,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
     let page = tile.and_then(|i| io.numbers.get(i)).and_then(|n| n.first()).cloned().unwrap_or_default();
     let go = (!reps.is_empty()).then_some(Go::Symbols(reps));
     let mut symbol = symbol_section(go.iter().map(|g| (pick.kind.clone(), page.clone(), Vec::new(), Some(g.clone()))).collect());
-    symbol.actions = io.node().filter(|_| go.is_none()).and_then(crate::plc::card_editor::make_page).into_iter().collect();
+    symbol.actions = io.node().filter(|_| go.is_none()).and_then(crate::plc::slot_editor::make_page).into_iter().collect();
     Some(Detail {
         title: pick.title.clone(),
         subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
@@ -77,7 +77,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                     .chain(io.node_cpu.clone().map(|value| FieldEdit {
                         label: tr!("checks.word.cpu").into(),
                         on: FieldOn::Device(c),
-                        key: ecad_electrical::plc::rack::CPU_KEY,
+                        key: ecad_electrical::plc::node::CPU_KEY,
                         value,
                         choices: &[],
                         placeholder: tr!("plc.detail.its_own").into(),
@@ -90,8 +90,8 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
             },
             // How its slots' channels are addressed: the node's rule, not each slot's.
             Section {
-                title: tr!("plc.card_editor.addresses"),
-                props: vec![read(tr!("plc.card_editor.rule"), tr!("plc.card_editor.follow_slot_order"))],
+                title: tr!("plc.slot_editor.addresses"),
+                props: vec![read(tr!("plc.slot_editor.rule"), tr!("plc.slot_editor.follow_slot_order"))],
                 addresses: io.node().is_some(),
                 ..Section::default()
             },
@@ -129,7 +129,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
 pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
     let io = &t.dialogs.reports.as_ref()?.io;
     let info = io.slot_info.as_ref()?;
-    let c = info.card?;
+    let c = info.slot?;
     let store = &t.panel.devices.store;
     let lines = part_lines(
         (&info.manufacturer, &info.manufacturer_part_no, &info.description),
@@ -150,7 +150,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
         None => Vec::new(),
     };
     let mut symbol = symbol_section(rows);
-    symbol.actions = crate::plc::card_editor::page_actions(info);
+    symbol.actions = crate::plc::slot_editor::page_actions(info);
     Some(Detail {
         title: info.tag.clone(),
         subtitle: kind_line(tr!("inspector.layout_tab.slot"), &[&info.subtitle]),

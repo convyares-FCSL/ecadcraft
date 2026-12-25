@@ -268,8 +268,8 @@ pub(super) static FIELDS: &[RatingField] = &[
             | DeviceType::Indicator(_)
             | DeviceType::TerminalStrip(_)
             | DeviceType::Connector(_)
-            | DeviceType::PlcRack(_)
-            | DeviceType::PlcModule(_)
+            | DeviceType::PlcNode(_)
+            | DeviceType::PlcSlot(_)
             | DeviceType::Busbar(_)
             | DeviceType::General => Err(FieldError::NotHere),
         },

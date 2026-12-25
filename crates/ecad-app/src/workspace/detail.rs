@@ -34,7 +34,7 @@ pub enum Selected {
     /// A PLC node, as a group: its name, description, location and function, then its network and what it holds.
     Node(DeviceId),
     /// A PLC slot's tile: a device with its own Slot and Addresses sections.
-    Card(usize),
+    Slot(usize),
     Wire(usize),
     Cable(usize),
     Report(usize),
@@ -76,8 +76,8 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
             use ecad_electrical::plc::overview::TileKind;
             let node = r.io.node().map(Selected::Node);
             let slot = match r.io.selected_device() {
-                Some((i, TileKind::Card(_))) => Some(Selected::Card(i)),
-                Some((_, TileKind::Rack(c))) => Some(Selected::Device(c)),
+                Some((i, TileKind::Slot(_))) => Some(Selected::Slot(i)),
+                Some((_, TileKind::Node(c))) => Some(Selected::Device(c)),
                 _ => None,
             };
             match r.io.focus {
@@ -633,7 +633,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         Selected::Strip(c) => crate::terminal_strips::strips::detail(t, c),
         Selected::Node(_) => crate::plc::detail::node(t),
         Selected::ConnectionPoint(k) => crate::terminal_strips::detail::connection_point(t, k),
-        Selected::Card(i) => crate::plc::detail::slot(t, i),
+        Selected::Slot(i) => crate::plc::detail::slot(t, i),
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
         Selected::Report(k) => crate::reports::detail::report(t, k),
@@ -1438,12 +1438,12 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     // What the panel needs read from the project before it is drawn: a picked slot's values, and the part
     // lines of the device or slot shown.
     let slot_info = match key {
-        Some(Selected::Card(i)) => crate::plc::card_editor::info(t, i),
+        Some(Selected::Slot(i)) => crate::plc::slot_editor::info(t, i),
         _ => None,
     };
     let owner = match key {
         Some(Selected::Device(c)) => Some(c),
-        _ => slot_info.as_ref().and_then(|i| i.card),
+        _ => slot_info.as_ref().and_then(|i| i.slot),
     };
     let part_lines = owner
         .zip(t.project.clone())
@@ -1477,8 +1477,8 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     if let Some(r) = t.dialogs.reports.as_mut() {
         r.io.slot_info = slot_info;
         if let Some(info) = r.io.slot_info.clone() {
-            let mut st = std::mem::take(&mut r.io.card_editor);
-            crate::plc::card_editor::begin(&mut st, &info);
+            let mut st = std::mem::take(&mut r.io.slot_editor);
+            crate::plc::slot_editor::begin(&mut st, &info);
             slot_edit = Some((info, st));
         }
     }
@@ -1579,7 +1579,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                 let id = egui::Id::unique("ecad.project.detail.slot");
                 if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
                     let mut lines = Vec::new();
-                    crate::plc::card_editor::identity(ui, info, st, writable, &mut lines);
+                    crate::plc::slot_editor::identity(ui, info, st, writable, &mut lines);
                     out.extend(lines.into_iter().map(|(k, l)| Out::Slot(k, l)));
                 }
                 rule(ui);
@@ -1643,7 +1643,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             Out::Slot(key, line) => {
                 let refusal = t.run_line(&line);
                 if let Some(st) = slot_state.as_mut() {
-                    crate::plc::card_editor::ran(st, key, refusal);
+                    crate::plc::slot_editor::ran(st, key, refusal);
                 }
             }
             Out::Go(Go::Symbols(reps)) => {
@@ -1660,7 +1660,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         }
     }
     if let (Some(st), Some(r)) = (slot_state, t.dialogs.reports.as_mut()) {
-        r.io.card_editor = st;
+        r.io.slot_editor = st;
     }
 }
 

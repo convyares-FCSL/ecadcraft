@@ -12,7 +12,7 @@
 //! - Every connection point stays on the 5 mm point grid ([`super::graphics::POINT_GRID_MM`]). A kind whose half size
 //!   would put a point between grid lines keeps that direction's design size (a change-over contact's width, a fuse
 //!   bank's height) or is moved by a grid step.
-//! - PLC cards and channels, connector bodies and pins are already at the reference's pitch and print as drawn.
+//! - PLC slots and channels, connector bodies and pins are already at the reference's pitch and print as drawn.
 //!
 //! This module excludes the drawings themselves ([`super::graphics`]) and text sizes (the text styles).
 

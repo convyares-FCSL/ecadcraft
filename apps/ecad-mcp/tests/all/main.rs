@@ -1,5 +1,5 @@
 //! Every integration test of this crate in one test executable, filed by feature: a feature's
-//! folder holds its contract tests (`plc::racks_contracts`), so `cargo test -p ecad-mcp plc` runs one
+//! folder holds its contract tests (`plc::nodes_contracts`), so `cargo test -p ecad-mcp plc` runs one
 //! feature's tests. `mcp_contracts` (the server's own tools, with the helpers the others share) and
 //! `generic_commands_contracts` (every generic command's row) cover the whole server. One executable
 //! links the dependencies once instead of once per file.

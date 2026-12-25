@@ -102,7 +102,7 @@ fn closed_word_sets_are_listed() {
         ("projectprops", r#"colour_style?: "code2"|"code3"|"name""#),
         ("projectprops", r#"tag_case?: "upper"|"typed""#),
         ("projectprops", r#"revision_pending?: "star"|"draft"|"off""#),
-        ("newpage", r#"generated?: "cover"|"contents"|"revisions"|"bom-location"|"terminal_blocks"|"cables"|"plcrack"|"iolist""#),
+        ("newpage", r#"generated?: "cover"|"contents"|"revisions"|"bom-location"|"terminal_blocks"|"cables"|"plcnodes"|"iolist""#),
         ("newpage", r#"style?: "table"|"graphic""#),
         ("bom", r#"group?: "location"|"part""#),
         ("printbook", r#"colour?: "mono"|"colour""#),
@@ -117,7 +117,7 @@ fn closed_word_sets_are_listed() {
         ("renumber", r#"kind?: "devices"|"cables"|"wires"|"terminal_blocks"|"all""#),
         ("setprop", r#"conflict?: "swap"|"merge"|"next""#),
         (
-            "plccardtype",
+            "plctype",
             r#"type: "DI"|"DQ"|"AI"|"AO"|"MIXED"|"IOL"|"POSITION"|"MEASUREMENT"|"STEPPER DRIVE"|"SERVO DRIVE"|"DC MOTOR DRIVE"|"PS"|"PM"|"POTENTIAL"|"FUSING"|"CM"|"SAFETY LOGIC"|"custom: <name>""#,
         ),
         ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"IOL""#),
@@ -878,30 +878,30 @@ fn the_typed_terminal_block_commands_still_work() {
 #[test]
 fn the_plc_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
-        ("plcslot", json!({}), "`card` (text) is required"),
-        ("plcslot", json!({"card": "-A1", "swap": "yes"}), "`swap` must be true or false, or null"),
-        ("plcslot", json!({"card": "-A1", "rack": 5}), "`rack` must be text, or null"),
-        ("plcracks", json!({"rack": 1}), "`rack` must be text, or null"),
+        ("plcslot", json!({}), "`slot` (text) is required"),
+        ("plcslot", json!({"slot": "-A1", "swap": "yes"}), "`swap` must be true or false, or null"),
+        ("plcslot", json!({"slot": "-A1", "node": 5}), "`node` must be text, or null"),
+        ("plcnodes", json!({"node": 1}), "`node` must be text, or null"),
         ("plcchannels", json!({"from": "here"}), "`from` must be a point [x, y], or null"),
         ("plcchannels", json!({"rest": 1}), "`rest` must be true or false, or null"),
-        ("plcchannel", json!({"channel": 0}), "`card` (text) is required"),
-        ("plcchannel", json!({"card": "-A1", "channel": 0, "text": 5}), "`text` must be text, or null"),
-        ("plcchannel", json!({"card": "-A1", "channel": 0, "pins": {"in": 4}}), "`pins` must be an object, or null"),
+        ("plcchannel", json!({"channel": 0}), "`slot` (text) is required"),
+        ("plcchannel", json!({"slot": "-A1", "channel": 0, "text": 5}), "`text` must be text, or null"),
+        ("plcchannel", json!({"slot": "-A1", "channel": 0, "pins": {"in": 4}}), "`pins` must be an object, or null"),
         ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", \"not_used\", or null"),
         ("iolist", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
-        ("plcaddress", json!({"card": "-A1", "input_start": true}), "`input_start` must be text, or null"),
-        ("plcpage", json!({}), "`card` (text) is required"),
-        ("plcpage", json!({"card": "-A1", "after": []}), "`after` must be text, or null"),
-        ("plcmaketags", json!({"card": 1}), "`card` must be text, or null"),
+        ("plcaddress", json!({"slot": "-A1", "input_start": true}), "`input_start` must be text, or null"),
+        ("plcpage", json!({}), "`slot` (text) is required"),
+        ("plcpage", json!({"slot": "-A1", "after": []}), "`after` must be text, or null"),
+        ("plcmakevariables", json!({"slot": 1}), "`slot` must be text, or null"),
         ("plcexport", json!({"path": 1}), "`path` must be text, or null"),
-        ("plcimport", json!({"what": "all"}), "`what` must be one of \"both\", \"tags\", \"descriptions\", or null"),
+        ("plcimport", json!({"what": "all"}), "`what` must be one of \"both\", \"plc_variables\", \"descriptions\", or null"),
         ("plcimport", json!({"dry_run": "yes"}), "`dry_run` must be true or false, or null"),
         (
-            "plccardtype",
-            json!({"card": "-A1"}),
-            r#"`type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
+            "plctype",
+            json!({"slot": "-A1"}),
+            r#"`plc_type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
         ),
-        ("plccardtype", json!({"card": "-A1", "type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `card`, `type`"),
+        ("plctype", json!({"slot": "-A1", "plc_type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `plc_type`, `slot`"),
     ];
     let mut h = H::new(7030);
     for (cmd, params, says) in rows {
@@ -915,30 +915,34 @@ fn the_plc_commands_keep_their_rule_words() {
     let mut h = H::new(7031);
     assert!(h.run("place", json!({"symbol": "plcdi", "at": [100, 200]})).is_ok());
     let rows: &[(&str, Value, &str)] = &[
-        ("plcslot", json!({"card": "-A99"}), "No device -A99."),
-        ("plcslot", json!({"card": "-A1", "slot": "x"}), "A slot is a whole number from 0 to 999."),
+        ("plcslot", json!({"slot": "-A99"}), "No device -A99."),
+        ("plcslot", json!({"slot": "-A1", "slot_number": "x"}), "A slot is a whole number from 0 to 999."),
         (
             "plcslot",
-            json!({"card": "-A1", "rack": null, "slot": 2}),
-            "`slot` is the number of a slot in a node; `rack: null` takes the slot out of its node.",
+            json!({"slot": "-A1", "node": null, "slot_number": 2}),
+            "`slot_number` is the number of a slot in a node; `node: null` takes the slot out of its node.",
         ),
-        ("plcslot", json!({"card": "-A1"}), "The project has no node: add one, by its CPU or bus coupler, first."),
-        ("plcracks", json!({"rack": "-A1"}), "-A01 is not a node: a node is headed by a CPU or a bus coupler."),
-        ("plcchannels", json!({"card": "-A1", "rest": true, "at": [1e13, 0]}), "`at` must be a point [x, y] on the sheet"),
-        ("plcchannels", json!({"card": "-A1"}), "`from` [x,y] is required"),
+        ("plcslot", json!({"slot": "-A1"}), "The project has no node: add one, by its CPU or bus coupler, first."),
+        ("plcnodes", json!({"node": "-A1"}), "-A01 is not a node: a node is headed by a CPU or a bus coupler."),
+        ("plcchannels", json!({"slot": "-A1", "rest": true, "at": [1e13, 0]}), "`at` must be a point [x, y] on the sheet"),
+        ("plcchannels", json!({"slot": "-A1"}), "`from` [x,y] is required"),
         ("plcchannels", json!({"first": "x", "from": [0, 0], "to": [9, 9]}), "A channel is a whole number from 0 to 9999."),
-        ("plcchannels", json!({"type": "ZZ", "from": [0, 0], "to": [9, 9]}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "IOL", or null"#),
-        ("plcchannel", json!({"card": "-A1"}), "`channel` (a number as shown) is required"),
-        ("plcchannel", json!({"card": "-A1", "channel": 99}), "-A01 has 16 channels (0–15)."),
-        ("plcchannel", json!({"card": "-A1", "channel": 0, "move_to": null}), "`move_to` is a channel number"),
-        ("plcaddress", json!({}), "`card` (a slot's ID or tag) is required"),
-        ("plcaddress", json!({"card": "-A1", "size": 0}), "`size` is a whole number of bytes from 1 to 4096."),
-        ("plcpage", json!({"card": "-A1", "after": "999"}), "No page 999."),
-        ("plcmaketags", json!({}), "Give `card` or `rack` (an ID or tag)."),
+        (
+            "plcchannels",
+            json!({"plc_type": "ZZ", "from": [0, 0], "to": [9, 9]}),
+            r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "IOL", or null"#,
+        ),
+        ("plcchannel", json!({"slot": "-A1"}), "`channel` (a number as shown) is required"),
+        ("plcchannel", json!({"slot": "-A1", "channel": 99}), "-A01 has 16 channels (0–15)."),
+        ("plcchannel", json!({"slot": "-A1", "channel": 0, "move_to": null}), "`move_to` is a channel number"),
+        ("plcaddress", json!({}), "`slot` (a slot's ID or tag) is required"),
+        ("plcaddress", json!({"slot": "-A1", "size": 0}), "`size` is a whole number of bytes from 1 to 4096."),
+        ("plcpage", json!({"slot": "-A1", "after": "999"}), "No page 999."),
+        ("plcmakevariables", json!({}), "Give `slot` or `node` (an ID or tag)."),
         ("plcexport", json!({"format": "xml"}), "No tag table format \"xml\"; the formats are: csv."),
         ("plcimport", json!({}), "Give `path` (a file) or `text` (the tag table)."),
-        ("plccardtype", json!({"card": "-A1", "type": "XX"}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
-        ("plccardtype", json!({"card": "-A1", "type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `card`, `type`"),
+        ("plctype", json!({"slot": "-A1", "plc_type": "XX"}), r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
+        ("plctype", json!({"slot": "-A1", "plc_type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `plc_type`, `slot`"),
     ];
     for (cmd, params, says) in rows {
         let e = h.run(cmd, params.clone()).err().unwrap_or_default();
@@ -951,34 +955,34 @@ fn the_plc_commands_keep_their_rule_words() {
 fn the_typed_plc_commands_still_work() {
     let mut h = H::new(7032);
     assert!(h.run("place", json!({"symbol": "plccpu", "at": [50, 200]})).is_ok());
-    let card = h.run("place", json!({"symbol": "plcdi", "at": [100, 200]})).unwrap_or_else(|e| json!(e))["device"].clone();
-    let slot = h.run("plcslot", json!({"card": card, "slot": "3"})).unwrap_or_else(|e| json!(e));
-    assert_eq!((&slot["changed"], &slot["slot"]), (&json!(true), &json!(3)), "{slot}");
-    let racks = h.run("plcracks", json!({})).unwrap_or_else(|e| json!(e));
-    assert_eq!(racks["racks"].as_array().map(Vec::len), Some(1), "{racks}");
-    let ch = h.run("plcchannel", json!({"card": card, "channel": 0, "text": "Start", "tag": "START"})).unwrap_or_else(|e| json!(e));
+    let slot = h.run("place", json!({"symbol": "plcdi", "at": [100, 200]})).unwrap_or_else(|e| json!(e))["device"].clone();
+    let slot_number = h.run("plcslot", json!({"slot": slot, "slot_number": "3"})).unwrap_or_else(|e| json!(e));
+    assert_eq!((&slot_number["changed"], &slot_number["slot_number"]), (&json!(true), &json!(3)), "{slot_number}");
+    let nodes = h.run("plcnodes", json!({})).unwrap_or_else(|e| json!(e));
+    assert_eq!(nodes["nodes"].as_array().map(Vec::len), Some(1), "{nodes}");
+    let ch = h.run("plcchannel", json!({"slot": slot, "channel": 0, "text": "Start", "plc_variable": "START"})).unwrap_or_else(|e| json!(e));
     assert_eq!(ch["changed"], json!(true), "{ch}");
-    let pins = h.run("plcchannel", json!({"card": card, "index": 0, "pins": {"in": "4"}})).unwrap_or_else(|e| json!(e));
+    let pins = h.run("plcchannel", json!({"slot": slot, "index": 0, "pins": {"in": "4"}})).unwrap_or_else(|e| json!(e));
     assert_eq!(pins, json!("Channel 0 of -N01S03 has no in point."), "an undrawn channel has no points to relabel");
     let io = h.run("iolist", json!({"state": "used", "limit": 5})).unwrap_or_else(|e| json!(e));
-    assert_eq!(io["cards"].as_array().map(Vec::len), Some(1), "{io}");
-    let addr = h.run("plcaddress", json!({"card": card, "input_start": 8})).unwrap_or_else(|e| json!(e));
+    assert_eq!(io["slots"].as_array().map(Vec::len), Some(1), "{io}");
+    let addr = h.run("plcaddress", json!({"slot": slot, "input_start": 8})).unwrap_or_else(|e| json!(e));
     assert_eq!(addr["changed"], json!(true), "{addr}");
-    let unpin = h.run("plcaddress", json!({"card": card, "input_start": null})).unwrap_or_else(|e| json!(e));
+    let unpin = h.run("plcaddress", json!({"slot": slot, "input_start": null})).unwrap_or_else(|e| json!(e));
     assert_eq!(unpin["changed"], json!(true), "{unpin}");
-    let ty = h.run("plccardtype", json!({"card": card, "type": "di"})).unwrap_or_else(|e| json!(e));
+    let ty = h.run("plctype", json!({"slot": slot, "plc_type": "di"})).unwrap_or_else(|e| json!(e));
     assert_eq!(ty["changed"], json!(false), "{ty}");
-    let tags = h.run("plcmaketags", json!({"card": card})).unwrap_or_else(|e| json!(e));
+    let tags = h.run("plcmakevariables", json!({"slot": slot})).unwrap_or_else(|e| json!(e));
     assert!(tags["made"].is_number(), "{tags}");
     let ex = h.run("plcexport", json!({})).unwrap_or_else(|e| json!(e));
     assert!(ex["text"].as_str().is_some_and(|t| t.contains("START")), "{ex}");
     let text = ex["text"].as_str().unwrap_or_default().to_string();
-    let im = h.run("plcimport", json!({"text": text, "dry_run": true, "what": "tags"})).unwrap_or_else(|e| json!(e));
+    let im = h.run("plcimport", json!({"text": text, "dry_run": true, "what": "plc_variables"})).unwrap_or_else(|e| json!(e));
     assert_eq!(im["written"], json!(false), "{im}");
-    let page = h.run("plcpage", json!({"card": card, "after": 1})).unwrap_or_else(|e| json!(e));
+    let page = h.run("plcpage", json!({"slot": slot, "after": 1})).unwrap_or_else(|e| json!(e));
     assert!(page["message"].as_str().is_some_and(|m| m.starts_with("Made page ")), "{page}");
-    let rest = h.run("plcchannels", json!({"card": card, "rest": true, "at": [100, 100]}));
-    assert!(rest.is_err(), "every channel is drawn on the card's page: {rest:?}");
+    let rest = h.run("plcchannels", json!({"slot": slot, "rest": true, "at": [100, 100]}));
+    assert!(rest.is_err(), "every channel is drawn on the slot's page: {rest:?}");
 }
 
 /// Input refusals of the numbering commands: one wording.
@@ -1882,7 +1886,7 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
     let strip2 = crate::common::place(&mut h, "terminal_block", (100.0, 300.0))["device"].clone();
     let socket = crate::common::place(&mut h, "socket4", (300.0, 200.0))["device"].clone();
     let socket2 = crate::common::place(&mut h, "socket4", (300.0, 300.0))["device"].clone();
-    let card = crate::common::place(&mut h, "plcdi", (400.0, 200.0))["device"].clone();
+    let slot = crate::common::place(&mut h, "plcdi", (400.0, 200.0))["device"].clone();
     let card2 = crate::common::place(&mut h, "plcdi", (400.0, 400.0))["device"].clone();
     let long = "x".repeat(400);
     // (row, the two devices, key, a value its rule refuses)
@@ -1896,7 +1900,7 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
         ("connector fields", [&socket, &socket2], "pins", "99"),
         ("strip terminal defaults", [&strip, &strip2], "terminal_block.level.separator", "abcd"),
         ("strip data", [&strip, &strip2], "block_label.1", &long),
-        ("PLC slot fields", [&card, &card2], "plc.addr.start.input", "x"),
+        ("PLC slot fields", [&slot, &card2], "plc.addr.start.input", "x"),
         ("rating", [&coil, &coil2], "rating.1", "10A"),
         ("parts and items", [&coil, &coil2], "part.1.qty", "lots"),
         ("strip data", [&strip, &strip2], "jumper_bar.1", "zz"),
@@ -1927,7 +1931,7 @@ fn place_refuses_input_uniformly() {
         (json!({"symbol": "coil", "at": [0, 0], "mirror": 1}), "`mirror` must be true or false, or null"),
         (json!({"symbol": "coil", "at": [0, 0], "tag": 5}), "`tag` must be text, or null"),
         (json!({"symbol": "coil", "at": [0, 0], "location": {"x": 1}}), "`location` must be text, or null"),
-        (json!({"symbol": "plcdi", "at": [0, 0], "rack": 5}), "`rack` must be text, or null"),
+        (json!({"symbol": "plcdi", "at": [0, 0], "node": 5}), "`node` must be text, or null"),
         (json!({"at": [0, 0], "definition": "zz"}), "`definition` must be a hex id, or null"),
     ];
     let mut h = H::new(7075);
@@ -1960,8 +1964,8 @@ fn place_keeps_its_rule_words() {
             json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0], "device": coil}),
             "is not a terminal strip. Name a strip (-X01), or leave it out for a new one.",
         ),
-        (json!({"symbol": "di", "at": [0, 0], "device": coil, "tag": "-A9"}), "`tag` is for a new card; `device` joins an existing one"),
-        (json!({"symbol": "plcdi", "at": [0, 0], "rack": "-K99"}), "No device -K99."),
+        (json!({"symbol": "di", "at": [0, 0], "device": coil, "tag": "-A9"}), "`tag` is for a new slot; `device` joins an existing one"),
+        (json!({"symbol": "plcdi", "at": [0, 0], "node": "-K99"}), "No device -K99."),
         (json!({"symbol": "socket4", "at": [0, 0], "device": coil}), "is not a connector"),
         (json!({"at": [0, 0], "definition": "000000000000000000000000000000ab"}), "no such definition"),
     ];

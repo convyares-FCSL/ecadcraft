@@ -6,8 +6,8 @@ use crate::canvas::mouse::{Deltas, doc};
 use crate::common::ById;
 use crate::pages::project_panel::take;
 use ecad_app::workspace::ListAction;
-use ecad_electrical::plc::card_type_of;
-use ecad_electrical::plc::rack::{CardType, channel_count};
+use ecad_electrical::plc::node::{SlotKind, channel_count};
+use ecad_electrical::plc::slot_kind_of;
 use ecad_model::{DeviceId, PageId, Subject};
 use ecad_widgets::table::TableSource;
 use egui_kittest::kittest::Queryable;
@@ -21,14 +21,14 @@ fn click(h: &mut H, id: &str) {
 /// Every PLC node and slot of the project.
 fn plc_devices(h: &mut H) -> Vec<DeviceId> {
     let d = doc(h);
-    d.devices().keys().copied().filter(|c| card_type_of(&d, *c).is_some()).collect()
+    d.devices().keys().copied().filter(|c| slot_kind_of(&d, *c).is_some()).collect()
 }
 
 /// The one node or slot not in `before`, and what it is.
-fn added(h: &mut H, before: &[DeviceId]) -> (DeviceId, CardType) {
+fn added(h: &mut H, before: &[DeviceId]) -> (DeviceId, SlotKind) {
     let new: Vec<DeviceId> = plc_devices(h).into_iter().filter(|c| !before.contains(c)).collect();
     let [c] = new[..] else { panic!("one more, not {new:?}") };
-    (c, card_type_of(&doc(h), c).unwrap())
+    (c, slot_kind_of(&doc(h), c).unwrap())
 }
 
 fn drawn_on(h: &mut H, c: DeviceId) -> Vec<PageId> {
@@ -52,7 +52,7 @@ fn a_node_is_added_by_its_head_and_a_slot_by_its_plc_type_on_screen() {
 
     // Asked first: nothing is added until it is said what it is, and Cancel adds nothing.
     let before = plc_devices(&mut h);
-    ribbon(&mut h, ListAction::AddRack);
+    ribbon(&mut h, ListAction::AddNode);
     assert_eq!(plc_devices(&mut h), before);
     take(&h, &deltas, "add-node.png");
     h.get_by_label("Cancel").click();
@@ -60,10 +60,10 @@ fn a_node_is_added_by_its_head_and_a_slot_by_its_plc_type_on_screen() {
     assert!(h.query_by_id("ecad.plc.add.IM").is_none());
     assert_eq!(plc_devices(&mut h), before);
 
-    ribbon(&mut h, ListAction::AddRack);
+    ribbon(&mut h, ListAction::AddNode);
     click(&mut h, "ecad.plc.add.IM");
     let (coupler, ty) = added(&mut h, &before);
-    assert_eq!(ty, CardType::Im);
+    assert_eq!(ty, SlotKind::Im);
 
     // The new node is the one shown, so the next slot goes in it.
     let before = plc_devices(&mut h);
@@ -71,9 +71,9 @@ fn a_node_is_added_by_its_head_and_a_slot_by_its_plc_type_on_screen() {
     take(&h, &deltas, "add-slot.png");
     click(&mut h, "ecad.plc.add.DQ");
     let (dq, ty) = added(&mut h, &before);
-    assert_eq!(ty, CardType::Dq);
-    let ecad_model::DeviceType::PlcModule(m) = doc(&mut h).devices()[&dq].device_type.clone() else { panic!("a slot") };
-    assert_eq!((m.rack, m.slot), (Some(coupler), Some(1)));
+    assert_eq!(ty, SlotKind::Dq);
+    let ecad_model::DeviceType::PlcSlot(m) = doc(&mut h).devices()[&dq].device_type.clone() else { panic!("a slot") };
+    assert_eq!((m.node, m.slot_number), (Some(coupler), Some(1)));
     // And it is picked: Properties and the channels show it.
     let shown: Vec<DeviceId> = view(&h).source.keys().iter().map(|k| k.0).collect();
     assert!(!shown.is_empty() && shown.iter().all(|c| *c == dq), "{shown:?}");
@@ -85,10 +85,10 @@ fn a_node_and_a_slot_are_added_by_type_by_command() {
     let (_tmp, mut h) = demo(std::sync::Arc::default());
     let id = |v: serde_json::Value| DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
     let n = id(run(&mut h, "plcadd", json!({"plc_type": "coupler"})).unwrap());
-    let ai = id(run(&mut h, "plcadd", json!({"plc_type": "ai", "rack": n.hex(), "channels": 8})).unwrap());
-    let ps = id(run(&mut h, "plcadd", json!({"plc_type": "PS", "rack": n.hex()})).unwrap());
+    let ai = id(run(&mut h, "plcadd", json!({"plc_type": "ai", "node": n.hex(), "channels": 8})).unwrap());
+    let ps = id(run(&mut h, "plcadd", json!({"plc_type": "PS", "node": n.hex()})).unwrap());
     let d = doc(&mut h);
-    assert_eq!([n, ai, ps].map(|c| card_type_of(&d, c).unwrap()), [CardType::Im, CardType::Ai, CardType::Ps]);
+    assert_eq!([n, ai, ps].map(|c| slot_kind_of(&d, c).unwrap()), [SlotKind::Im, SlotKind::Ai, SlotKind::Ps]);
     assert_eq!(channel_count(&d, ai), 8);
     let before = plc_devices(&mut h);
     for p in [json!({}), json!({"plc_type": "DI", "symbol": "plcdi"}), json!({"plc_type": "CPU", "channels": 8}), json!({"plc_type": "lamp"})] {
@@ -103,32 +103,32 @@ fn a_slot_not_drawn_yet_changes_type_and_keeps_its_channels_where_the_new_type_h
     let (_tmp, mut h) = demo(deltas.clone());
     let n = node(&mut h, "plccpu", 8);
     let c = slot(&mut h, &n, "plcdi", 8);
-    run(&mut h, "plcchannel", json!({"card": c.hex(), "channel": 7, "text": "Pump run", "tag": "Pump_Run"})).unwrap();
-    let to = |h: &mut H, ty: &str| run(h, "plccardtype", json!({"card": c.hex(), "type": ty}));
-    let is = |h: &mut H| (card_type_of(&doc(h), c).unwrap(), channel_count(&doc(h), c));
+    run(&mut h, "plcchannel", json!({"slot": c.hex(), "channel": 7, "text": "Pump run", "plc_variable": "Pump_Run"})).unwrap();
+    let to = |h: &mut H, ty: &str| run(h, "plctype", json!({"slot": c.hex(), "plc_type": ty}));
+    let is = |h: &mut H| (slot_kind_of(&doc(h), c).unwrap(), channel_count(&doc(h), c));
 
     // Eight inputs become eight analogue outputs, where a new slot of that type would have four; what was typed stays.
     let v = to(&mut h, "AO").unwrap();
     assert!(v["message"].as_str().unwrap().contains("keeps its 8 channels"), "{v}");
-    assert_eq!(is(&mut h), (CardType::Ao, 8));
+    assert_eq!(is(&mut h), (SlotKind::Ao, 8));
     let r = iolist(&mut h, c)[7].clone();
-    assert_eq!((&r["text"], &r["plc_tag"]), (&json!("Pump run"), &json!("Pump_Run")));
+    assert_eq!((&r["text"], &r["plc_variable"]), (&json!("Pump run"), &json!("Pump_Run")));
     // A type without channels: never a description lost in silence, and with none it says the channels go.
     let e = to(&mut h, "PS").unwrap_err();
     assert!(e.contains("1 signal"), "{e}");
-    assert_eq!(is(&mut h), (CardType::Ao, 8));
-    run(&mut h, "plcchannel", json!({"card": c.hex(), "channel": 7, "text": null, "tag": null})).unwrap();
+    assert_eq!(is(&mut h), (SlotKind::Ao, 8));
+    run(&mut h, "plcchannel", json!({"slot": c.hex(), "channel": 7, "text": null, "plc_variable": null})).unwrap();
     let v = to(&mut h, "PS").unwrap();
     assert!(v["message"].as_str().unwrap().contains("cannot keep its 8 channels"), "{v}");
-    assert_eq!(is(&mut h), (CardType::Ps, 0));
+    assert_eq!(is(&mut h), (SlotKind::Ps, 0));
     to(&mut h, "DQ").unwrap();
     assert!(is(&mut h).1 > 0);
 
     // What Make its page draws is the type it is now, and then it changes only as a drawn slot does.
     pick(&mut h, n);
     take(&h, &deltas, "type-changed.png");
-    run(&mut h, "plcpage", json!({"card": c.hex()})).unwrap();
-    assert!(iolist(&mut h, c).iter().all(|r| r["drawn"] == true && r["type"] == "DQ"));
+    run(&mut h, "plcpage", json!({"slot": c.hex()})).unwrap();
+    assert!(iolist(&mut h, c).iter().all(|r| r["drawn"] == true && r["plc_type"] == "DQ"));
     let kinds = run(&mut h, "checks", json!({"kinds": ["channel-type"]})).unwrap();
     assert_eq!(kinds["checks"].as_array().map(Vec::len), Some(0), "{kinds}");
     let e = to(&mut h, "PS").unwrap_err();
@@ -154,7 +154,7 @@ fn make_its_page_draws_a_node_and_says_where_it_is_when_it_is_drawn() {
         let number = ecad_electrical::references::cables::page_number(&d, pages[0]);
         let title = d.pages()[&pages[0]].title.to_string();
         assert!(title.contains(&ecad_electrical::devices::tags::tag_words(&d, n)), "{title}");
-        let e = run(&mut h, "plcpage", json!({"card": n.hex()})).unwrap_err();
+        let e = run(&mut h, "plcpage", json!({"slot": n.hex()})).unwrap_err();
         assert!(e.contains("is drawn") && e.contains(&number), "{e}");
         take(&h, &deltas, &format!("node-page-{head}.png"));
         if let Some(dir) = crate::pages::project_panel::shots() {

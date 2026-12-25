@@ -715,7 +715,7 @@
     "en": "Place mates",
     "status": "draft"
   },
-  "checks.panel.put_in_rack": {
+  "checks.panel.put_in_node": {
     "en": "Put in node…",
     "status": "draft"
   },
@@ -779,7 +779,7 @@
     "en": "{tab} ({count})",
     "status": "draft"
   },
-  "checks.panel.take_out_of_rack": {
+  "checks.panel.take_out_of_node": {
     "en": "Take out of node",
     "status": "draft"
   },
@@ -991,7 +991,7 @@
     "en": "PLC Addresses",
     "status": "draft"
   },
-  "cmd.plccardtype": {
+  "cmd.plctype": {
     "en": "PLC Type",
     "status": "draft"
   },
@@ -1011,7 +1011,7 @@
     "en": "Import an I/O List",
     "status": "draft"
   },
-  "cmd.plcmaketags": {
+  "cmd.plcmakevariables": {
     "en": "Make PLC Variables",
     "status": "draft"
   },
@@ -1019,7 +1019,7 @@
     "en": "Make Slot Page",
     "status": "draft"
   },
-  "cmd.plcracks": {
+  "cmd.plcnodes": {
     "en": "PLC Nodes",
     "status": "draft"
   },
@@ -1263,15 +1263,15 @@
     "en": "Cable slash",
     "status": "draft"
   },
-  "commands.actions.card": {
+  "commands.actions.slot": {
     "en": "Slot…",
     "status": "draft"
   },
-  "commands.actions.card_page": {
+  "commands.actions.slot_page": {
     "en": "slot page",
     "status": "draft"
   },
-  "commands.actions.card_slot": {
+  "commands.actions.plc_slot": {
     "en": "plc slot",
     "status": "draft"
   },
@@ -1587,7 +1587,7 @@
     "en": "Move",
     "status": "draft"
   },
-  "commands.actions.move_card": {
+  "commands.actions.move_slot": {
     "en": "move slot",
     "status": "draft"
   },
@@ -1735,11 +1735,11 @@
     "en": "Project ▸ PLC ▸ Import an I/O list",
     "status": "draft"
   },
-  "commands.actions.project_plc_the_card_header_s": {
+  "commands.actions.project_plc_the_slot_header_s": {
     "en": "Project ▸ PLC ▸ Make PLC variables",
     "status": "draft"
   },
-  "commands.actions.project_plc_the_card_s_type": {
+  "commands.actions.project_plc_the_slot_s_type": {
     "en": "Project ▸ PLC ▸ the slot's PLC type in Properties",
     "status": "draft"
   },
@@ -1759,11 +1759,11 @@
     "en": "Publish ▸ Release",
     "status": "draft"
   },
-  "commands.actions.rack_overview": {
+  "commands.actions.node_overview": {
     "en": "PLC nodes and slots",
     "status": "draft"
   },
-  "commands.actions.racks_cards_and_their_channels": {
+  "commands.actions.nodes_slots_and_their_channels": {
     "en": "Nodes, slots and their channels",
     "status": "draft"
   },
@@ -3351,7 +3351,7 @@
     "en": "I/O list",
     "status": "draft"
   },
-  "generated.plc_racks": {
+  "generated.plc_nodes": {
     "en": "PLC nodes",
     "status": "draft"
   },
@@ -5503,79 +5503,79 @@
     "en": "Two pages are numbered {number}.",
     "status": "draft"
   },
-  "plc.card_editor.add": {
+  "plc.slot_editor.add": {
     "en": "Add",
     "status": "draft"
   },
-  "plc.card_editor.addresses": {
+  "plc.slot_editor.addresses": {
     "en": "Addresses",
     "status": "draft"
   },
-  "plc.card_editor.change_tag_to_to_to2": {
+  "plc.slot_editor.change_tag_to_to_to2": {
     "en": "Change {tag} to {to}? {to2}",
     "status": "draft"
   },
-  "plc.card_editor.change_type": {
+  "plc.slot_editor.change_type": {
     "en": "Change PLC type",
     "status": "draft"
   },
-  "plc.card_editor.detailed_page": {
+  "plc.slot_editor.detailed_page": {
     "en": "Detailed page",
     "status": "draft"
   },
-  "plc.card_editor.draw_the_missing_channel": {
+  "plc.slot_editor.draw_the_missing_channel": {
     "en": "Draw the missing channel",
     "status": "draft"
   },
-  "plc.card_editor.draw_the_missing_channels": {
+  "plc.slot_editor.draw_the_missing_channels": {
     "en": "Draw the missing channels",
     "status": "draft"
   },
-  "plc.card_editor.follow_slot_order": {
+  "plc.slot_editor.follow_slot_order": {
     "en": "Follow slot order",
     "status": "draft"
   },
-  "plc.card_editor.go_to_page_n": {
+  "plc.slot_editor.go_to_page_n": {
     "en": "→ Go to page {n}",
     "status": "draft"
   },
-  "plc.card_editor.head_d_of_u_channels_drawn": {
+  "plc.slot_editor.head_d_of_u_channels_drawn": {
     "en": "{head} · {d} of {u} channels drawn",
     "status": "draft"
   },
-  "plc.card_editor.make_its_page": {
+  "plc.slot_editor.make_its_page": {
     "en": "Make its page",
     "status": "draft"
   },
-  "plc.card_editor.n1_line_qty": {
+  "plc.slot_editor.n1_line_qty": {
     "en": "1 line · qty",
     "status": "draft"
   },
-  "plc.card_editor.n_lines_qty": {
+  "plc.slot_editor.n_lines_qty": {
     "en": "{n} lines · qty",
     "status": "draft"
   },
-  "plc.card_editor.not_drawn_yet": {
+  "plc.slot_editor.not_drawn_yet": {
     "en": "Not drawn yet.",
     "status": "draft"
   },
-  "plc.card_editor.not_in_the_list": {
+  "plc.slot_editor.not_in_the_list": {
     "en": "not in the list",
     "status": "draft"
   },
-  "plc.card_editor.page_n": {
+  "plc.slot_editor.page_n": {
     "en": "page {n}",
     "status": "draft"
   },
-  "plc.card_editor.rule": {
+  "plc.slot_editor.rule": {
     "en": "Rule",
     "status": "draft"
   },
-  "plc.card_editor.the_part_catalogue_comes_later": {
+  "plc.slot_editor.the_part_catalogue_comes_later": {
     "en": "The part catalogue comes later.",
     "status": "draft"
   },
-  "plc.card_editor.what_the_card_is_for": {
+  "plc.slot_editor.what_the_slot_is_for": {
     "en": "What the slot is for",
     "status": "draft"
   },
@@ -5583,8 +5583,8 @@
     "en": "Address",
     "status": "draft"
   },
-  "plc.detail.card_tag_channel_channel": {
-    "en": "{card_tag} channel {channel}",
+  "plc.detail.slot_tag_channel_channel": {
+    "en": "{slot_tag} channel {channel}",
     "status": "draft"
   },
   "plc.detail.drives": {
@@ -5619,28 +5619,28 @@
     "en": "{a} to {b}",
     "status": "draft"
   },
-  "plc.list.all_cards": {
+  "plc.list.all_slots": {
     "en": "All slots",
     "status": "draft"
   },
-  "plc.list.card": {
+  "plc.list.slot": {
     "en": "Slot tag",
     "status": "draft"
   },
-  "plc.list.cards_totals": {
-    "en": "{cards} · {totals}",
+  "plc.list.slots_totals": {
+    "en": "{slots} · {totals}",
     "status": "draft"
   },
-  "plc.list.cards_totals_2": {
-    "en": "{cards}, {totals}",
+  "plc.list.slots_totals_2": {
+    "en": "{slots}, {totals}",
     "status": "draft"
   },
   "plc.list.ch": {
     "en": "Ch",
     "status": "draft"
   },
-  "plc.list.channel_card_tag_channel": {
-    "en": "Channel {card_tag} {channel}",
+  "plc.list.channel_slot_tag_channel": {
+    "en": "Channel {slot_tag} {channel}",
     "status": "draft"
   },
   "plc.list.channel_n_is_not_drawn_yet": {
@@ -5703,11 +5703,11 @@
     "en": "1 more free channel.",
     "status": "draft"
   },
-  "plc.list.no_plc_cards_with_channels_yet": {
+  "plc.list.no_plc_slots_with_channels_yet": {
     "en": "No PLC slots with channels yet.",
     "status": "draft"
   },
-  "plc.list.no_plc_cards_yet_place_a": {
+  "plc.list.no_plc_slots_yet_place_a": {
     "en": "No PLC slots yet. Add a node, then its slots.",
     "status": "draft"
   },
@@ -5751,7 +5751,7 @@
     "en": "{tag} · {ty}{slot}",
     "status": "draft"
   },
-  "plc.list.this_card": {
+  "plc.list.this_slot": {
     "en": "This slot",
     "status": "draft"
   },
@@ -5767,7 +5767,7 @@
     "en": "Slot",
     "status": "draft"
   },
-  "plc.tag": {
+  "plc.plc_variable": {
     "en": "PLC variable",
     "status": "draft"
   },
@@ -6471,11 +6471,11 @@
     "en": "Parts list",
     "status": "draft"
   },
-  "reports.list.plc_cards_channels": {
+  "reports.list.plc_slots_channels": {
     "en": "PLC slots, channels",
     "status": "draft"
   },
-  "reports.list.plc_rack_overview": {
+  "reports.list.plc_node_overview": {
     "en": "PLC node overview",
     "status": "draft"
   },
@@ -6483,7 +6483,7 @@
     "en": "· preview",
     "status": "draft"
   },
-  "reports.list.rack_then_slot": {
+  "reports.list.node_then_slot": {
     "en": "Node, then slot",
     "status": "draft"
   },
