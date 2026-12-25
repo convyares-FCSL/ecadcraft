@@ -32,8 +32,8 @@ fn aids_come_back_from_the_snapshot_and_the_log() {
 #[test]
 fn loose_parts_come_back_from_the_snapshot_and_the_log() {
     use ecad_model::objects::devices::PartText;
-    use ecad_model::objects::loose_part::LooseDescription as Description;
     use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+    use ecad_model::objects::parts::PartDescription as Description;
     let dir = TempDir::new("072f-loose");
     let mut f = fixture();
     let (a, b, gone): (LoosePartId, LoosePartId, LoosePartId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());

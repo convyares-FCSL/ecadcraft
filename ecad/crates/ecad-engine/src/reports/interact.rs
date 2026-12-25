@@ -40,9 +40,10 @@ impl BomItem {
             // Left blank: the item is stored without one (a Checks row names it).
             (0, None) => {}
             (0, Some(d)) => {
-                use ecad_model::objects::loose_part::{LooseDescription, MAX_DESCRIPTION};
-                LooseDescription::new(&d)
-                    .map_err(|_| other(format!("`description` is one line of at most {MAX_DESCRIPTION} characters, with no hidden characters.")))?;
+                use ecad_model::objects::parts::{MAX_PART_DESCRIPTION, PartDescription};
+                PartDescription::new(&d).map_err(|_| {
+                    other(format!("`description` is one line of at most {MAX_PART_DESCRIPTION} characters, with no hidden characters."))
+                })?;
                 self.fields.insert("description".into(), json!(d));
             }
             (1, Some(q)) => {

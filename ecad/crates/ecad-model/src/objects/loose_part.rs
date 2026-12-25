@@ -25,13 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Device;
 use crate::naming::id::{FunctionId, LocationId};
-
-/// The most characters a loose part's description has.
-pub const MAX_DESCRIPTION: usize = crate::objects::parts::MAX_PART_DESCRIPTION;
-
-/// A loose part's description, when given: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
-/// refused, never cut.
-pub type LooseDescription = crate::naming::text::Text<MAX_DESCRIPTION>;
+use crate::objects::parts::{PartDescription, PartLine};
 
 /// The largest quantity, in thousandths (9 999): keeps sums far from overflow.
 pub const MAX_QTY_MILLI: u64 = 9_999_000;
@@ -155,19 +149,18 @@ pub const MAX_PACK: u32 = 10_000;
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::loose_part::{LooseDescription, LoosePart, Qty};
-/// let p = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(2000));
-/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","part":{"quantity":"2","unit":"pcs"}}"#);
-/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","colour":"red"}"#).is_err());
+/// use ecad_model::objects::loose_part::{LoosePart, Qty};
+/// use ecad_model::objects::parts::PartDescription;
+/// let p = LoosePart::new(PartDescription::new("DIN rail").unwrap(), Qty(2000));
+/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"part":{"description":"DIN rail","quantity":"2","unit":"pcs"}}"#);
+/// assert!(serde_json::from_str::<LoosePart>(r#"{"colour":"red"}"#).is_err());
+/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x"}"#).is_err(), "its description is its part's");
 /// assert!(serde_json::from_str::<LoosePart>("{}").is_ok(), "a blank item is stored");
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoosePart {
-    /// What it is, in words (`None`: not given yet, a Checks row).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<LooseDescription>,
-    /// What is bought and how many ([`crate::objects::parts::PartLine`]): maker and part number, supplier and order
+    /// What it is and what is bought ([`crate::objects::parts::PartLine`]): its description (blank: a Checks row), maker and part number, supplier and order
     /// code, quantity, unit and pack.
     #[serde(default, skip_serializing_if = "crate::objects::parts::PartLine::is_blank")]
     pub part: crate::objects::parts::PartLine,
@@ -181,13 +174,17 @@ pub struct LoosePart {
 
 impl LoosePart {
     /// `qty` pieces of `description`, with no part, location or function.
-    pub fn new(description: LooseDescription, qty: Qty) -> LoosePart {
+    pub fn new(description: PartDescription, qty: Qty) -> LoosePart {
         LoosePart {
-            description: Some(description),
-            part: crate::objects::parts::PartLine { quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..Default::default() },
+            part: PartLine { description: Some(description), quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..PartLine::default() },
             location: None,
             function: None,
         }
+    }
+
+    /// What it is, in words, when given.
+    pub fn description(&self) -> Option<&str> {
+        self.part.description.as_ref().map(|d| d.as_str())
     }
 
     /// How many, for sums (one when blank).
@@ -242,8 +239,8 @@ pub struct BomLine {
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::loose_part::{Bom, LooseDescription, LoosePart, Qty};
-/// let p = LoosePart::new(LooseDescription::new("Cable ties").unwrap(), Qty(100_000));
+/// use ecad_model::objects::loose_part::{Bom, LoosePart, Qty};
+/// let p = LoosePart::new(ecad_model::objects::parts::PartDescription::new("Cable ties").unwrap(), Qty(100_000));
 /// let lines = p.bom_lines();
 /// assert_eq!((lines.len(), lines[0].qty), (1, Qty(100_000)));
 /// ```
@@ -260,7 +257,7 @@ impl Bom for LoosePart {
     fn bom_lines(&self) -> Vec<BomLine> {
         let own = |v: Option<&str>| v.map(str::to_string);
         vec![BomLine {
-            description: text(&self.description),
+            description: own(self.description()),
             part_number: own(self.part.part_number()),
             manufacturer: own(self.part.maker()),
             article_number: own(self.part.order_code()),

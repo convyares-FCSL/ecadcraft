@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use ecad_model::objects::bom::{BomRowId, MAX_ORDER};
-use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
+use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+use ecad_model::objects::parts::{MAX_PART_DESCRIPTION, PartDescription};
 use ecad_model::{DeviceId, Document, FunctionId, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -333,7 +334,7 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
         match key {
             // Blank clears it: an item's identity is its id (a missing description is a Checks row).
             "description" => {
-                p.description = t.map(|t| LooseDescription::new(t).map_err(|e| text_refusal(key, MAX_DESCRIPTION, e))).transpose()?;
+                p.part.description = t.map(|t| PartDescription::new(t).map_err(|e| text_refusal(key, MAX_PART_DESCRIPTION, e))).transpose()?;
             }
             UNIT_KEY => p.part.unit = Some(if parse_unit(t.unwrap_or(""))? { ItemUnit::Metres } else { ItemUnit::Pcs }),
             QTY_KEY => p.part.quantity = Some(t.map_or(Ok(Qty::ONE), |t| parse_qty(t, p.unit() == ItemUnit::Metres).map(|q| Qty(q.0)))?),
@@ -419,7 +420,6 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
                 return Err(CmdError::refused(format!("This project has {items} items, the most a project holds.")));
             }
             let mut part = LoosePart {
-                description: None,
                 part: ecad_model::objects::parts::PartLine { quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..Default::default() },
                 location: None,
                 function: None,

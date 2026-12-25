@@ -148,8 +148,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | Field | Kind | Required |
 | --- | --- | --- |
 | Item id | identity | identity |
-| Description | typed | yes |
-| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
+| Part (as above: description, manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | description, manufacturer, manufacturer part number, quantity, unit: yes |
 | Location, function | typed | no |
 
 ## Enclosure, rail and trunking run

@@ -106,12 +106,7 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     assert_eq!(head(&mut h), n + 1, "one transaction");
     assert!(h.query_by_id(panel::ITEM_ENTRY).is_none(), "the line closes");
     // Its quantity in metres, typed.
-    let item = doc(&mut h)
-        .loose_parts()
-        .iter()
-        .find(|(_, p)| p.description.as_ref().is_some_and(|d| d.as_str() == "DIN rail 35x7.5"))
-        .map(|(id, _)| *id)
-        .expect("the item");
+    let item = doc(&mut h).loose_parts().iter().find(|(_, p)| p.description() == Some("DIN rail 35x7.5")).map(|(id, _)| *id).expect("the item");
     ok(&mut h, &format!(r#"bomitem {{"item":"{}","set":{{"qty":"2","unit":"m"}}}}"#, item.hex()));
     h.run_steps(3);
     let t = table(&h);

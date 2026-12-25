@@ -83,3 +83,32 @@ fn a_connector_halfs_part_is_set_in_the_panel() {
     assert_eq!((plug.supplier(), plug.count().to_string().as_str(), plug.packs.to_string().as_str()), (Some("Shop"), "3", "1, 5"));
     assert!(d.main.is_none() && d.accessories.is_empty(), "nothing else changed");
 }
+
+/// Reports with the row of loose item `id` picked, its part in the panel.
+fn pick_item(h: &mut H, id: ecad_model::LoosePartId) {
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Reports);
+    h.run_steps(8);
+    let r = h.state_mut().dialogs.reports.as_mut().unwrap();
+    let at = r.items.iter().position(|i| *i == Some(id)).expect("the item's row");
+    r.list.parts.table.selection.set([at]);
+    h.run_steps(6);
+}
+
+#[test]
+fn an_items_location_and_function_are_set_in_the_panel() {
+    let (_tmp, mut h, _) = demo("item-function");
+    let made = run(&mut h, "bomitem", json!({"description": "Cable tray", "qty": "3", "unit": "m"}));
+    let id: ecad_model::LoosePartId = serde_json::from_value(made["item"].clone()).unwrap();
+    pick_item(&mut h, id);
+    let field = |key: &str| format!("ecad.project.detail.part.0.{key}");
+    type_into(&mut h, &field("function"), "=TRAY");
+    type_into(&mut h, &field("location"), "+YARD");
+    type_into(&mut h, &field("description"), "Cable tray 200");
+    let d = doc(&mut h);
+    let item = &d.loose_parts()[&id];
+    let code = |a, k: String| ecad_electrical::locations::designations::code_of(&d, a, &k);
+    use ecad_electrical::locations::designations::Aspect;
+    assert_eq!(code(Aspect::Function, item.function.unwrap().hex()).as_deref(), Some("=TRAY"));
+    assert_eq!(code(Aspect::Location, item.location.unwrap().hex()).as_deref(), Some("+YARD"));
+    assert_eq!(item.description(), Some("Cable tray 200"));
+}

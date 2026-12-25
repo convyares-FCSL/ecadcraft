@@ -621,7 +621,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::LoosePart(i) => doc
             .loose_parts()
             .get(&i)
-            .map_or_else(String::new, |p| format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string()),
+            .map_or_else(String::new, |p| format!("loose part {}", p.description().unwrap_or_default()).trim_end().to_string()),
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
         ObjectId::Underlay(i) => doc.underlays().get(&i).map_or_else(String::new, |u| underlay_label(doc, u)),

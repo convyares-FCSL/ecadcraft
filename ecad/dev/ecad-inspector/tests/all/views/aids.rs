@@ -263,8 +263,8 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
 /// snapshot (with the part in its own `model:loose_part:` chunk) reads back.
 #[test]
 fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
-    use ecad_model::objects::loose_part::LooseDescription as Description;
     use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+    use ecad_model::objects::parts::PartDescription as Description;
     use ecad_model::{LocationId, LoosePartId};
     let dir = TempDir::new("072f-loose");
     let mut l = history();

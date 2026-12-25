@@ -193,7 +193,7 @@ fn every_op_ledger() -> Ledger {
     let loose: ecad_model::LoosePartId = ids.fresh();
     let rail = |n: u64| {
         ecad_model::objects::loose_part::LoosePart::new(
-            ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+            ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
             ecad_model::objects::loose_part::Qty(n * 1000),
         )
     };

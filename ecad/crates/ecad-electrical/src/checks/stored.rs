@@ -196,7 +196,7 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
         }
         Holder::LoosePart(l) => {
             let Some(x) = doc.loose_parts().get(&l) else { return out };
-            let whose = x.description.as_ref().map_or_else(|| Fill::own(Fill::Word("A loose part")), |d| Fill::own(d.to_string()));
+            let whose = x.description().map_or_else(|| Fill::own(Fill::Word("A loose part")), |d| Fill::own(d.to_string()));
             let row = Row { whose, page: None, at: None, object: Object::None };
             row.missing(doc, [(Aspect::Location, x.location.map(|x| x.0)), (Aspect::Function, x.function.map(|x| x.0))], &mut out);
         }

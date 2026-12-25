@@ -386,7 +386,7 @@ pub(crate) fn fixture() -> Fixture {
     let supplied: DeviceId = f.ids.fresh();
     let item: ecad_model::LoosePartId = f.ids.fresh();
     let mut packed = ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("Cable ties").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("Cable ties").unwrap(),
         ecad_model::objects::loose_part::Qty(2000),
     );
     packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
@@ -395,7 +395,7 @@ pub(crate) fn fixture() -> Fixture {
     // A rail cut from pieces of 2 m.
     let cut: ecad_model::LoosePartId = f.ids.fresh();
     let mut rail = ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
         ecad_model::objects::loose_part::Qty(1200),
     );
     rail.part.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);

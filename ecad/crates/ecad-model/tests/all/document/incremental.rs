@@ -180,7 +180,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
 /// `qty` pieces of a loose part.
 fn loose_part(qty: u64) -> ecad_model::objects::loose_part::LoosePart {
     ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
         ecad_model::objects::loose_part::Qty(qty * 1000),
     )
 }

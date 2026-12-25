@@ -426,6 +426,7 @@ breaks a rule here is a read error, naming the field.
   `made_by` and `bought_from` (each `{"company", "part_number"}`), `description`, `quantity`, `unit`, `packs` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said) and `stock_length` (metres).
+- A loose item is its `part`, a part line whose `description` says what the item is, with its `location` and `function`.
 - A connector's `socket` and `plug` are each a part line, counted in pieces: `m` or a `stock_length` there is refused.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `packs` and `on_bom` (`true` or
   `false`).
