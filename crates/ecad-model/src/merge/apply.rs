@@ -85,7 +85,7 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
             }),
             Obj::Wire(c) => d.wires.get(&c).map(|x| {
                 let mut p = x.display.clone();
-                p.extend(x.wire_type.as_ref().map(|t| (crate::connectivity::wiring::WIRE_CATEGORY.to_string(), t.text())));
+                p.extend(x.wire_type.as_ref().map(|t| (crate::connectivity::wiring::WIRE_TYPE.to_string(), t.text())));
                 p
             }),
             Obj::Cable(c) => d.cables.get(&c).map(|x| {

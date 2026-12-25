@@ -503,7 +503,7 @@ pub(crate) fn is_panel_wire(doc: &Document, c: WireId) -> bool {
     doc.cables_of(c).is_empty()
 }
 
-/// A wire category's or cable type's datasheet values: rated current, θref, θmax, class.
+/// A wire type's or cable type's datasheet values: rated current, θref, θmax, class.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sheet {
     pub rated: Option<f64>,
@@ -541,14 +541,14 @@ fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
     if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
         return true;
     }
-    let (cat, _) = ctx.draws.category(doc, c);
-    sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
+    let (wire_type, _) = ctx.draws.wire_type(doc, c);
+    sheet(doc, &crate::styles::wire::CATALOGUE, wire_type.as_ref()).rated.is_some()
 }
 
 /// Whether the type the wires of `net` take when they have none of their own gives them a rated current.
 pub(super) fn net_rates_wires(doc: &Document, ctx: &Context, net: &ecad_model::connectivity::NetData) -> bool {
-    let (cat, _) = ctx.draws.category_on(doc, Some(net));
-    sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
+    let (wire_type, _) = ctx.draws.wire_type_on(doc, Some(net));
+    sheet(doc, &crate::styles::wire::CATALOGUE, wire_type.as_ref()).rated.is_some()
 }
 
 /// Whether cable `k` is a rated subject.
@@ -623,7 +623,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let (sh, size, assumed) = match s {
         RatedSubject::Wire(c) => {
             let draw = ctx.draws.draw(doc, c);
-            let sh = sheet(doc, &crate::styles::wire::CATALOGUE, draw.category.as_ref());
+            let sh = sheet(doc, &crate::styles::wire::CATALOGUE, draw.wire_type.as_ref());
             (sh, draw.cross_section.as_ref().and_then(|(t, _)| crate::devices::ratings::parse::cross_section(t)), false)
         }
         RatedSubject::Cable(k) => {

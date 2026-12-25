@@ -32,9 +32,9 @@ pub struct MeasuredStyles {
     pub standard_remove_ms: f64,
     pub open_ms: f64,
     pub open_styled_ms: f64,
-    /// `style` on the `dc24` wire category's colour, and `category` on one net.
-    pub wire_category_ms: f64,
-    pub category_net_ms: f64,
+    /// `style` on the `dc24` wire type's colour, and `wiretype` on one net.
+    pub wire_type_ms: f64,
+    pub wire_type_net_ms: f64,
     pub potential_net_ms: f64,
 }
 
@@ -104,7 +104,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
         out.style_tag_ms = median(&mut style);
         out.textstyle_ms = median(&mut text);
         out.propredraw_ms = median(&mut prop);
-        // The wire category rows.
+        // The wire type rows.
         {
             let (mut cat, mut pot) = (Vec::new(), Vec::new());
             let mut wire = Vec::new();
@@ -112,7 +112,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
                 let colour = if i % 2 == 0 { "RD" } else { "BU" };
                 wire.push(exec(&mut s, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": colour}}))?);
             }
-            out.wire_category_ms = median(&mut wire);
+            out.wire_type_ms = median(&mut wire);
             let net = project
                 .read(&mut s, |p, _| {
                     let doc = p.ledger.document();
@@ -125,11 +125,11 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
             if let Some(w) = net {
                 for i in 0..runs.max(1) {
                     let v = if i % 2 == 0 { "signal" } else { "analogue" };
-                    cat.push(exec(&mut s, "category", json!({"net": w.hex(), "value": v}))?);
+                    cat.push(exec(&mut s, "wiretype", json!({"net": w.hex(), "value": v}))?);
                     let p = if i % 2 == 0 { "L1" } else { "L2" };
                     pot.push(exec(&mut s, "potential", json!({"wire": w.hex(), "value": p}))?);
                 }
-                out.category_net_ms = median(&mut cat);
+                out.wire_type_net_ms = median(&mut cat);
                 out.potential_net_ms = median(&mut pot);
             }
         }

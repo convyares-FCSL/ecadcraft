@@ -1,4 +1,4 @@
-//! Default wire category colours on each sheet, and the two-colour dash. All are
+//! Default wire type colours on each sheet, and the two-colour dash. All are
 //! defaults the user changes in Standards; these are the built-in values.
 
 use crate::palette::Color;
@@ -10,25 +10,27 @@ pub struct WireColors {
     pub dashes: Option<Color>,
 }
 
-/// A wire category's default look on each sheet.
+/// A wire type's default look on each sheet.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Category {
+pub struct WireTypeColors {
     pub paper: WireColors,
     pub dark: WireColors,
 }
 
 /// Power: ink at 0.6 mm ([`crate::palette::line::POWER_WIRE_MM`]).
-pub const POWER: Category = Category {
+pub const POWER: WireTypeColors = WireTypeColors {
     paper: WireColors { solid: crate::palette::sheet::PAPER.ink, dashes: None },
     dark: WireColors { solid: crate::palette::sheet::DARK.ink, dashes: None },
 };
 
 /// 24 V DC and 0 V.
-pub const DC_24V: Category =
-    Category { paper: WireColors { solid: Color::hex(0x23408F), dashes: None }, dark: WireColors { solid: Color::hex(0x8FB0FF), dashes: None } };
+pub const DC_24V: WireTypeColors = WireTypeColors {
+    paper: WireColors { solid: Color::hex(0x23408F), dashes: None },
+    dark: WireColors { solid: Color::hex(0x8FB0FF), dashes: None },
+};
 
 /// PE: green with yellow dashes.
-pub const PE: Category = Category {
+pub const PE: WireTypeColors = WireTypeColors {
     paper: WireColors { solid: Color::hex(0x2F8F3A), dashes: Some(Color::hex(0xE3B800)) },
     dark: WireColors { solid: Color::hex(0x6FD67A), dashes: Some(Color::hex(0xF2D34B)) },
 };

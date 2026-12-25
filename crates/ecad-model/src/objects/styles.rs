@@ -123,11 +123,11 @@ pub fn is_word(w: &str) -> bool {
 }
 
 /// Whether a property `key` is a style choice: `text.<kind>.style`,
-/// `location.style`, `print.frame.style`, `wire.category` or `page.type`. Objects
+/// `location.style`, `print.frame.style`, `wire.type` or `page.type`. Objects
 /// holding one are the style's explicit users, kept in the document's index
 /// ([`crate::Document::style_users`]).
 pub fn is_choice_key(key: &str) -> bool {
-    matches!(key, "location.style" | "print.frame.style" | "wire.category" | "page.type")
+    matches!(key, "location.style" | "print.frame.style" | "wire.type" | "page.type")
         || key.strip_prefix("text.").and_then(|r| r.strip_suffix(".style")).is_some_and(is_word)
 }
 

@@ -484,7 +484,7 @@ enum Fault {
 }
 
 /// A TOML value as a value of `kind`. `empty` allows `""` for a text kind (a style field with no
-/// text, such as a wire category's manufacturer) and for a yes/no nobody has answered.
+/// text, such as a wire type's manufacturer) and for a yes/no nobody has answered.
 fn convert<'a>(kind: Kind, v: &'a DeValue<'_>, empty: bool) -> Result<Value<'a>, Fault> {
     match kind {
         Kind::Length { min, max } | Kind::Number { min, max } => {

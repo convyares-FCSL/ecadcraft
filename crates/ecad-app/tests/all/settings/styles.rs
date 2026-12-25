@@ -134,7 +134,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
 
 /// Screenshots for a person to look at (written when `ECAD_TESTER_SHOTS` names a folder and a
 /// wgpu adapter exists; never committed): Settings ▸ Standards on the text and wire catalogues
-/// with a style's detail, a 24 V wire's Category row in the inspector, and one page printed mono
+/// with a style's detail, a 24 V wire's Wire type row in the inspector, and one page printed mono
 /// and in colour (PDF, beside the PNGs).
 #[test]
 #[ignore = "slow: a 1920×1080 app and two prints; run by name for the screenshots"]
@@ -158,7 +158,7 @@ fn look_check_screenshots() {
         }
     };
 
-    // Settings ▸ Standards: the text styles with Tag's detail, then the wire categories with 24 V DC's.
+    // Settings ▸ Standards: the text styles with Tag's detail, then the wire types with 24 V DC's.
     h.state_mut().open_standards(None);
     h.run_steps(3);
     click(&mut h, standards::CATALOGUE_STYLES);
@@ -176,9 +176,9 @@ fn look_check_screenshots() {
     h.state_mut().close_settings();
     h.run_steps(3);
 
-    // The 24 V wire selected: the inspector's Category row says where its category comes from.
-    assert_category_from_potential(&mut h, "24V", "24 V DC");
-    save(&h, "050-inspector-category.png");
+    // The 24 V wire selected: the inspector's Wire type row says where its wire type comes from.
+    assert_wire_type_from_potential(&mut h, "24V", "24 V DC");
+    save(&h, "050-inspector-wire-type.png");
 
     // One page printed mono and in colour.
     if let Some(dir) = &out {
@@ -214,9 +214,9 @@ fn landed_wire(h: &mut H, y: f64, pot: &str) {
     h.run_steps(1);
 }
 
-/// Select the line of the wire of potential `pot` on the first page: the inspector's Category row
-/// names `category` and says it comes from the potential.
-fn assert_category_from_potential(h: &mut H, pot: &str, category: &str) {
+/// Select the line of the wire of potential `pot` on the first page: the inspector's Wire type row
+/// names `wiretype` and says it comes from the potential.
+fn assert_wire_type_from_potential(h: &mut H, pot: &str, wire_type: &str) {
     let handle = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -239,18 +239,18 @@ fn assert_category_from_potential(h: &mut H, pot: &str, category: &str) {
     let rows = &h.state().settings.inspector.rows;
     let cat = rows
         .iter()
-        .find(|r| r.key == "wire.category")
-        .unwrap_or_else(|| panic!("a Category row in {:?}", rows.iter().map(|r| &r.key).collect::<Vec<_>>()));
-    assert!(cat.value.contains(category) && cat.value.contains("from potential"), "{}", cat.value);
+        .find(|r| r.key == "wire.type")
+        .unwrap_or_else(|| panic!("a Wire type row in {:?}", rows.iter().map(|r| &r.key).collect::<Vec<_>>()));
+    assert!(cat.value.contains(wire_type) && cat.value.contains("from potential"), "{}", cat.value);
 }
 
-/// A selected line shows the wire it carries in the inspector (its category, and where that
+/// A selected line shows the wire it carries in the inspector (its wire type, and where that
 /// comes from).
 #[test]
 fn a_selected_line_shows_its_wire_in_the_inspector() {
     let mut h = harness_with(None);
     landed_wire(&mut h, 120.0, "24V");
-    assert_category_from_potential(&mut h, "24V", "24 V DC");
+    assert_wire_type_from_potential(&mut h, "24V", "24 V DC");
 }
 
 fn counters(h: &H) -> (u64, u64) {
@@ -293,16 +293,16 @@ fn style_changes_patch_the_standards_tables_and_rebuild_none() {
     assert_eq!(counters(&h).0, rebuilds, "undo patches too");
 }
 
-/// A category change patches, rebuilds nothing.
+/// A wire type change patches, rebuilds nothing.
 #[test]
-fn a_wire_category_change_patches_and_rebuilds_none() {
+fn a_wire_type_change_patches_and_rebuilds_none() {
     let mut h = shown_standards();
     let (rebuilds, patches) = counters(&h);
     ok(&mut h, r#"setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}"#);
     h.run_steps(2);
     assert_eq!(counters(&h), (rebuilds, patches + 1));
     let c = crate::canvas::mouse::doc(&mut h).wires().keys().next().copied().unwrap();
-    ok(&mut h, &format!(r#"category {{"wire":"{}","value":"signal"}}"#, c.hex()));
+    ok(&mut h, &format!(r#"wiretype {{"wire":"{}","value":"signal"}}"#, c.hex()));
     h.run_steps(2);
     assert_eq!(counters(&h).0, rebuilds);
 }
@@ -322,9 +322,9 @@ fn the_catalogue_strip_and_the_header_are_named() {
     assert!(missing.is_empty(), "tab names missing: {missing:?}");
 }
 
-/// The Wire categories tab.
+/// The Wire types tab.
 #[test]
-fn the_wire_categories_tab_is_named() {
+fn the_wire_types_tab_is_named() {
     let h = shown_standards();
     assert!(h.query_by_id("ecad.standards.catalogue.wire").is_some());
 }

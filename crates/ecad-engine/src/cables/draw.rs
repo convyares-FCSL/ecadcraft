@@ -113,7 +113,7 @@ pub(crate) const MAX_COLOURED_ROUTES: usize = 20_000;
 /// not drawn (a cable in fan view hides its members) and plain black wires (ink already) are left
 /// out. `map`: the page's handles when it is projected (routes it does not draw are left out).
 /// Display and print only; nothing is stored.
-/// `draws`: the project's wire categories, read once for the page.
+/// `draws`: the project's wire types, read once for the page.
 pub fn coloured_routes(
     doc: &Document, page: PageId, map: Option<&crate::project::HandleMap>, sheet: &ecad_model::palette::Sheet,
     draws: &ecad_electrical::styles::wire::WireDraws,

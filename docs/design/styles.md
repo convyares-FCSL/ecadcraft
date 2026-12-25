@@ -19,7 +19,7 @@ why. How to use the Standards screen, text styles and wire types is in
 - A **style record** is what a standard or a project stores about a style: its name and the fields
   it sets. For a built-in style the record holds only the fields it overrides.
 - A **style choice** is a registry entry whose value is a style ID (`text.<kind>.style`,
-  `location.style`, `print.frame.style`, `wire.category`).
+  `location.style`, `print.frame.style`, `wire.type`).
 
 ## Two questions, answered the same way
 

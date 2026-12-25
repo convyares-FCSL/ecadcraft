@@ -81,15 +81,15 @@ fn the_reads_answer_with_writes_off() {
     assert_eq!(r.log(), log, "nothing recorded with writes off");
 }
 
-/// `category` and `wire {category}` by the agent.
+/// `wiretype` and `wire {wire_type}` by the agent.
 #[test]
-fn category_and_wire_with_a_category_by_the_agent() {
+fn wire_type_and_wire_with_a_wire_type_by_the_agent() {
     let mut c = writer(WRITER_SEED);
     let w = c.wire_pp(json!({"points": [[10, 150], [60, 150]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
-    one_undoable(&mut c, "category", json!({"wire": w, "value": "signal"}), "Category Signal");
+    one_undoable(&mut c, "wiretype", json!({"wire": w, "value": "signal"}), "Wire type Signal");
     c.points_at(&[(10.0, 170.0), (60.0, 170.0)]);
     let n = c.log().len();
-    let v = c.exec("wire", json!({"points": [[10, 170], [60, 170]], "category": "24 V DC"}));
+    let v = c.exec("wire", json!({"points": [[10, 170], [60, 170]], "wire_type": "24 V DC"}));
     assert_eq!(c.log().len(), n + 1, "one transaction");
     assert_eq!(c.log().last().unwrap().author, Author::Agent(AGENT.into()));
     let id = v["wire"].as_str().unwrap();

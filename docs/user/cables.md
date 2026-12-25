@@ -308,7 +308,7 @@ ratings, sheath and approval for a cable (its cores, shield and part have rows o
 Leave blank what you do not know: it gives no result where it would be used, and no check asks for it. **Save as type**
 keeps the values under a name, on the list for the next one; a core count, a shield or a part typed on the cable goes
 with them, and the cable reads as before. Choosing another type drops the values (Undo brings them back). A wire's
-**Category** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
+**Wire type** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
 `customtype {"cable":"-W01","fields":{"size":"1.5","outer_diameter":9.5}}`, `customtype {"cable":"-W01","end":"to","fields":{"size":"M20"}}`,
 `customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 

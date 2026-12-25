@@ -1360,7 +1360,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
     ("setstyle", "Settings ▸ Standards: a style's detail"),
-    ("customtype", "Custom on a cable's type and glands and on a wire's category: the boxes under it"),
+    ("customtype", "Custom on a cable's type and glands and on a wire's type: the boxes under it"),
     ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
     ("promote", "Settings ▸ Standards: Promote to standard"),
     ("styles", "a read; Settings ▸ Standards shows the catalogues"),
@@ -1382,7 +1382,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),
     ("titleblockimport", "Library ▸ Title blocks: Import DXF and the Logo tool"),
-    ("category", "the wire inspector's Category row"),
+    ("wiretype", "the wire inspector's Wire type row"),
     ("canvassheet", "the person's paper or dark sheet choice, display only"),
     ("agentaccess", "Settings ▸ Agent access"),
     ("agentsession", "the Agent panel"),

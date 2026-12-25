@@ -135,7 +135,7 @@ fn levels(s: &mut Session, pages: &[PageId]) -> Result<(), CorpusError> {
     Ok(())
 }
 
-/// Ratings: every power wire category rated, protective devices with ratings, wires and cables
+/// Ratings: every power wire type rated, protective devices with ratings, wires and cables
 /// with their own.
 fn ratings(project: &ProjectHandle, s: &mut Session, pages: &[PageId]) -> Result<(), CorpusError> {
     for cat in ["l", "l1", "l2", "l3", "n"] {

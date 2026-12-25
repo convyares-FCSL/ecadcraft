@@ -222,7 +222,7 @@ fn wired(h: &mut H) -> (Vec<CableId>, Vec<WireId>) {
             let y = 20.0 + 10.0 * f64::from(i);
             h.points_at(&[(20.0, y), (80.0, y)]);
             let w: WireId = id(&h.run("wire", json!({"points": [[20.0, y], [80.0, y]]})).unwrap(), "wire");
-            h.run("category", json!({"wire": w, "value": "Panel wire"})).unwrap();
+            h.run("wiretype", json!({"wire": w, "value": "Panel wire"})).unwrap();
             w
         })
         .collect();

@@ -174,7 +174,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"wires": [f.conductor]})
     }),
     ("customtype", |_, f| json!({"cable": f.cable, "fields": {"size": "1.5"}})),
-    ("category", |_, f| json!({"wire": f.conductor, "value": "signal"})),
+    ("wiretype", |_, f| json!({"wire": f.conductor, "value": "signal"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
     ("connectpoints", |_, f| json!({"from": f.coil_points[1], "to": f.strip_points[0]})),
     ("contcaption", |_, f| json!({"continuations": [f.continuation], "caption": "TO PSU"})),

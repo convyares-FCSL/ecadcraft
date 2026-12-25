@@ -97,8 +97,8 @@ fn fixture() -> Fx {
     Fx { h, q01, l2, core, w01 }
 }
 
-/// Category Power L2 rated 27 A at 30 °C, 70 °C (synthetic); project panel 40 °C.
-fn rate_category(h: &mut H) {
+/// Wire type Power L2 rated 27 A at 30 °C, 70 °C (synthetic); project panel 40 °C.
+fn rate_wire_type(h: &mut H) {
     h.run("setstyle", json!({"catalogue": "wire", "id": "l2", "fields": {"rated_current": "27", "rated_at": "30", "max_temperature": "70"}}))
         .unwrap();
 }
@@ -110,7 +110,7 @@ fn rate_category(h: &mut H) {
 #[test]
 fn datasheet_pass_then_under_then_undo() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     f.h.run("setdefault", json!({"key": "rating.panel_temperature", "level": "project", "value": "40"})).unwrap();
     f.h.run("rating", json!({"wire": f.l2.hex(), "bundling": "0.80"})).unwrap();
     let r = ratings(&mut f.h, json!({"wire": f.l2.hex()}));
@@ -222,7 +222,7 @@ fn manual_basis_and_refusals() {
 #[test]
 fn too_hot_and_the_range() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     f.h.run("rating", json!({"wire": f.l2.hex(), "bundling": "0.80"})).unwrap();
     f.h.run("setdefault", json!({"key": "rating.panel_temperature", "level": "project", "value": "25"})).unwrap();
     let r = ratings(&mut f.h, json!({"wire": f.l2.hex()}));
@@ -237,7 +237,7 @@ fn too_hot_and_the_range() {
 #[test]
 fn protected_by() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     let e = f.h.run("rating", json!({"wire": f.l2.hex(), "protected_by": "-Q09"})).unwrap_err();
     assert!(e.contains("-Q09"), "{e}");
     // `protected_by` stores the device itself, so setprop refuses it too; a dangling one comes only
@@ -251,7 +251,7 @@ fn no_data_no_nagging() {
     let mut f = fixture();
     setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     assert!(rating_rows(&mut f.h).is_empty(), "{:?}", texts(&rating_rows(&mut f.h)));
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     assert!(!rating_rows(&mut f.h).is_empty());
 }
 
@@ -330,7 +330,7 @@ fn no_values_shipped() {
 #[test]
 fn two_devices_and_the_bound() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     // A second MCB feeding the same net as -Q01's load side.
     let q02 = place(&mut f.h, "mcb1", [80.0, 100.0], "-Q02");
     setprop(&mut f.h, "device", q02.hex(), "rating", json!("C10"));
@@ -344,7 +344,7 @@ fn two_devices_and_the_bound() {
 #[test]
 fn update_map_rechecks_only_what_a_device_protects() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     f.h.run("rating", json!({"wire": f.l2.hex(), "bundling": "0.8"})).unwrap();
     let doc = f.h.doc();
     let mut k = circuits::kept::Kept::build(&doc);
@@ -415,7 +415,7 @@ fn cab1(h: &mut H) -> ecad_model::AidId {
 #[test]
 fn a_location_temperature_is_set_by_rating_and_rechecks_only_the_wires_there() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     f.h.run("rating", json!({"wire": f.l2.hex(), "bundling": "0.80"})).unwrap();
     let b = cab1(&mut f.h);
     let r = f.h.run("rating", json!({"location": "+CAB1", "temperature": 44})).unwrap();
@@ -487,10 +487,10 @@ fn protected_wires_with_no_rating_data_are_counted() {
     let mut f = fixture();
     // No rating data anywhere: no rows.
     assert!(checks_of(&mut f.h, "rating-no-data").is_empty());
-    // A second wire on -Q01's load side, of no rated category.
+    // A second wire on -Q01's load side, of no rated wire type.
     let other = wire(&mut f.h, &[(50.0, 95.0), (90.0, 95.0)]);
     let _ = other;
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     let rows = texts(&checks_of(&mut f.h, "rating-no-data"));
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].contains("no rating data"), "{rows:?}");
@@ -502,7 +502,7 @@ fn protected_wires_with_no_rating_data_are_counted() {
 #[test]
 fn the_trace_bound_is_said_in_words() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     let doc = f.h.doc();
     let mut r = circuits::circuit::rating_of(&doc, circuits::RatedSubject::Wire(f.l2));
     r.issues = vec![circuits::Issue::NoDevice(true)];
@@ -547,7 +547,7 @@ fn a_strip_fuse_position_protects_its_out_point_only() {
 #[test]
 fn a_location_temperature_follows_the_entry_when_its_code_is_renamed() {
     let mut f = fixture();
-    rate_category(&mut f.h);
+    rate_wire_type(&mut f.h);
     let _ = cab1(&mut f.h);
     f.h.run("rating", json!({"location": "+CAB1", "temperature": 44})).unwrap();
     let panel = |h: &mut H, w: WireId| {
@@ -712,14 +712,14 @@ fn conductor_at(h: &mut H, component: DeviceId, label: &str) -> WireId {
 
 /// A distribution board's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
 /// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -P01:X1; terminal -X01 on it
-/// at y 250, so the rated wire (-X01 → -P01) is traced through a terminal. Category `Synth power`:
+/// at y 250, so the rated wire (-X01 → -P01) is traced through a terminal. Wire type `Synth power`:
 /// 2.5 mm², rated 33 A at 20 °C, conductor 80 °C (all made up).
 struct R {
     h: H,
     q01: DeviceId,
     cab: ecad_model::AidId,
     wire: WireId,
-    category: String,
+    wire_type: String,
 }
 
 fn fixture_json(seed: u64) -> R {
@@ -732,15 +732,15 @@ fn fixture_json(seed: u64) -> R {
     let x = h.run("place", json!({"symbol": "terminal_block", "at": [100, 250], "tag": "-X01"})).unwrap();
     assert!(x["split"].is_object() || x["joined"] == true, "-X01 lands on the wire: {x}");
     let wire = conductor_at(&mut h, lamp, "X1");
-    let category = own_id(
+    let wire_type = own_id(
         &h.run(
             "setstyle",
             json!({"catalogue": "wire", "new": true, "name": "Synth power", "fields": {"size": 2.5, "rated_current": 33, "rated_at": 20, "max_temperature": 80}}),
         )
         .unwrap(),
     );
-    h.run("category", json!({"wire": wire.hex(), "value": category})).unwrap();
-    R { h, q01, cab, wire, category }
+    h.run("wiretype", json!({"wire": wire.hex(), "value": wire_type})).unwrap();
+    R { h, q01, cab, wire, wire_type }
 }
 
 /// A location box's panel temperature: `setprop {aids, key: panel_temperature}`. A value the
@@ -1011,7 +1011,7 @@ fn a_panel_wire_on_the_table_basis_uses_b1_only() {
     let rows = rows_text(&mut h, "rating-no-table");
     assert!(rows.iter().any(|r| r.contains("B1")), "never a field method on a panel wire: {rows:?}");
     // With a made-up B1 row: 2.5 mm², 2 loaded, 30.0 A; panel 40 °C default on pvc (computed with
-    // θref 30 for a table): the wire's category is 80 °C, not 70/90: looked up as insulation `80`.
+    // θref 30 for a table): the wire's type is 80 °C, not 70/90: looked up as insulation `80`.
     table(&mut h, "capacity,B1,80,2,2.5,30.0\n");
     let r = wire_r(&mut h, wire);
     // k_panel = round2(√((80 − 40)/(80 − 30))) = round2(√0.8) = round2(0.894427) = 0.89; bundling
@@ -1266,12 +1266,12 @@ fn protected_by_a_fuse_terminal_follows_its_terminal() {
 /// Line side, RCD crossed, two devices at one depth.
 #[test]
 fn trace_line_side_rcd_and_two_devices() {
-    let R { mut h, category, .. } = fixture_json(5718);
+    let R { mut h, wire_type, .. } = fixture_json(5718);
     // Line side of -Q01: -Q00 above feeds it; a wire -Q00:2 → -Q01:1 is protected by -Q00.
     let q00 = placed(&mut h, "mcb1", 100.0, 370.0);
     h.run("setprop", json!({"device": q00.hex(), "key": "rating", "value": "C10"})).unwrap();
     let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 365.0), (100.0, 310.0)])})).unwrap(), "wire");
-    h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
+    h.run("wiretype", json!({"wire": w.hex(), "value": wire_type})).unwrap();
     let r = wire_r(&mut h, w);
     assert_eq!(device_in(&r), Some(10.0), "line side of -Q01: its feeder, not -Q01: {r}");
     // RCD -Q10 between -Q02 (6 A) and a lamp: crossed by pole.
@@ -1282,7 +1282,7 @@ fn trace_line_side_rcd_and_two_devices() {
     h.run("wire", json!({"points": pts(&[(200.0, 335.0), (200.0, 300.0)])})).unwrap();
     h.run("wire", json!({"points": pts(&[(200.0, 280.0), (200.0, 225.0)])})).unwrap();
     let w2 = conductor_at(&mut h, lamp, "X1");
-    h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
+    h.run("wiretype", json!({"wire": w2.hex(), "value": wire_type})).unwrap();
     let r = wire_r(&mut h, w2);
     assert_eq!(device_in(&r), Some(6.0), "the RCD is crossed: {r}");
     // Two MCBs on one net: -Q03 6 A and -Q04 10 A, both load sides joined.
@@ -1291,7 +1291,7 @@ fn trace_line_side_rcd_and_two_devices() {
     h.run("setprop", json!({"device": q03.hex(), "key": "rating", "value": "C6"})).unwrap();
     h.run("setprop", json!({"device": q04.hex(), "key": "rating", "value": "C10"})).unwrap();
     let w3 = id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 345.0), (300.0, 300.0), (340.0, 300.0), (340.0, 345.0)])})).unwrap(), "wire");
-    h.run("category", json!({"wire": w3.hex(), "value": category})).unwrap();
+    h.run("wiretype", json!({"wire": w3.hex(), "value": wire_type})).unwrap();
     let r = wire_r(&mut h, w3);
     assert_eq!(device_in(&r), Some(10.0), "the largest In: {r}");
     let rows = rows_text(&mut h, "rating-two-devices");
@@ -1354,7 +1354,7 @@ fn no_rating_data_no_rows_then_rows_only_for_rated_wires() {
     assert_eq!(all_rating_rows(&mut h), 0, "no rating data anywhere: no rows (no nagging)");
     let cat = own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Synth rated", "fields": {"rated_current": 2}})).unwrap());
     let w = conductor_at(&mut h, l1, "X1");
-    h.run("category", json!({"wire": w.hex(), "value": cat})).unwrap();
+    h.run("wiretype", json!({"wire": w.hex(), "value": cat})).unwrap();
     // Rated 2 A × k(40 °C, default 30/70) — whatever the factor, ≤ 2 A < 4 A: under.
     assert_eq!(checks_of(&mut h, "rating-under").len(), 1);
     let nd = rows_text(&mut h, "rating-no-data");
@@ -1495,14 +1495,14 @@ fn no_table_values_are_shipped() {
 /// is read through `ratings {stats: true}` or `checks`' `rechecked` (named in phase 2).
 #[test]
 fn a_device_rating_change_rechecks_only_its_subjects() {
-    let R { mut h, q01, category, .. } = fixture_json(5725);
+    let R { mut h, q01, wire_type, .. } = fixture_json(5725);
     // A second, independent protected wire under -Q02.
     let q02 = placed(&mut h, "mcb1", 200.0, 300.0);
     h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l2 = placed(&mut h, "lamp", 200.0, 200.0);
     h.run("wire", json!({"points": pts(&[(200.0, 295.0), (200.0, 205.0)])})).unwrap();
     let w2 = conductor_at(&mut h, l2, "X1");
-    h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
+    h.run("wiretype", json!({"wire": w2.hex(), "value": wire_type})).unwrap();
     // (evaluated, retraced, re-checked subjects) of the last update.
     let last = |h: &mut H| {
         h.cfg(|p| {
@@ -1518,9 +1518,9 @@ fn a_device_rating_change_rechecks_only_its_subjects() {
     h.run("setprop", json!({"device": l2.hex(), "key": "description", "value": "Lamp"})).unwrap();
     let (ev, re, _) = last(&mut h);
     assert_eq!((ev, re), (0, 0), "an unrelated edit re-checks nothing");
-    h.run("setstyle", json!({"catalogue": "wire", "id": category, "fields": {"rated_current": 34}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": wire_type, "fields": {"rated_current": 34}})).unwrap();
     let (ev, re, _) = last(&mut h);
-    assert_eq!((ev, re), (2, 0), "a category change re-checks its users only, no trace");
+    assert_eq!((ev, re), (2, 0), "a wire type change re-checks its users only, no trace");
     // A project default in area `rating`: every result, no trace.
     h.run("setdefault", json!({"key": "rating.panel_temperature", "level": "project", "value": 45})).unwrap();
     let (_, re, _) = last(&mut h);
@@ -1573,7 +1573,7 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
         box_temp(&mut h, cab, v);
         let _ = h.run("ratings", json!({}));
     }
-    // Wire-category fields out of range are refused when the style is written.
+    // Wire-type fields out of range are refused when the style is written.
     for f in [
         json!({"rated_current": 0}),
         json!({"rated_current": 6301}),
@@ -1626,16 +1626,16 @@ fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
 /// A location's `rating.temperature` re-checks `at[location]` only.
 #[test]
 fn a_location_temperature_rechecks_only_the_wires_there() {
-    let R { mut h, cab, category, .. } = fixture_json(5728);
+    let R { mut h, cab, wire_type, .. } = fixture_json(5728);
     // A second rated wire outside +CAB1 (the box ends at y 150).
     let q = placed(&mut h, "mcb1", 300.0, 120.0);
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l = placed(&mut h, "lamp", 300.0, 40.0);
     h.run("wire", json!({"points": pts(&[(300.0, 115.0), (300.0, 45.0)])})).unwrap();
     let w = conductor_at(&mut h, l, "X1");
-    h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
+    h.run("wiretype", json!({"wire": w.hex(), "value": wire_type})).unwrap();
     // Bring the kept results up to date first: the update is lazy, so a later read would cover the
-    // wire and category commits too.
+    // wire and wire type commits too.
     h.cfg(|p| {
         p.checks();
     });

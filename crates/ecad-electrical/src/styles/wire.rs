@@ -10,7 +10,7 @@
 //!
 //! # A wire's type
 //! Its own `wire_type`, else the type whose `potential` is its net's potential, else the
-//! registry's `wire.category` (project, then standard), else none (today's look of a wire with no
+//! registry's `wire.type` (project, then standard), else none (today's look of a wire with no
 //! potential). Its colours and size are its own when it has them ("overridden"), else the
 //! type's. A cable core takes no type colour: its core is its colour.
 //!
@@ -188,7 +188,7 @@ static BUILTINS: [Builtin; 12] = [
 ];
 
 fn choices() -> Vec<&'static ecad_model::registry::Entry> {
-    vec![&crate::defaults::styles::WIRE_CATEGORY]
+    vec![&crate::defaults::styles::WIRE_TYPE]
 }
 
 /// The wire type catalogue.
@@ -208,7 +208,7 @@ pub static CATALOGUE: Catalogue = Catalogue {
     reach,
 };
 
-/// The value field `key` of a wire style record holds.
+/// The value field `key` of a wire type record holds.
 fn body<'a>(doc: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::StyleBody, key: &str) -> Option<Value<'a>> {
     match b {
         // Its potential by the row's name in this project.
@@ -255,17 +255,17 @@ fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Op
     }
 }
 
-/// Conductors whose resolved category is `id` and that have none of their own.
+/// Conductors whose resolved wire type is `id` and that have none of their own.
 fn implicit(doc: &Document, _: &ecad_model::registry::Entry, id: &StyleRef) -> usize {
     let draws = WireDraws::new(doc);
     doc.wires()
         .iter()
         .filter(|(_, x)| !x.wire_type.as_ref().is_some_and(|t| ecad_model::registry::styles::exists(doc, &CATALOGUE, t)))
-        .filter(|(c, _)| draws.category(doc, **c).0.as_ref() == Some(id))
+        .filter(|(c, _)| draws.wire_type(doc, **c).0.as_ref() == Some(id))
         .count()
 }
 
-/// A category that is (or becomes, or was) a potential's default reaches every net of that
+/// A wire type that is (or becomes, or was) a potential's default reaches every net of that
 /// potential, on any page (there is no potential index): every page.
 fn reach(doc: &Document, op: &ecad_model::Op, id: &StyleRef) -> ecad_model::registry::styles::Reach {
     use ecad_model::registry::styles::Reach;
@@ -458,25 +458,25 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
     Ok(())
 }
 
-/// Where a conductor's category came from (the inspector's badge).
+/// Where a conductor's wire type came from (the inspector's badge).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CategoryFrom {
-    /// The conductor's own `wire.category`.
+pub enum WireTypeFrom {
+    /// The conductor's own `wire.type`.
     Own,
     /// The net's potential (`From potential 24V`).
     Potential(String),
     /// The registry's choice at project or standard level.
     Project,
     Standard,
-    /// No category.
+    /// No wire type.
     None,
 }
 
 /// A conductor's resolved look.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireDraw {
-    pub category: Option<StyleRef>,
-    pub from: CategoryFrom,
+    pub wire_type: Option<StyleRef>,
+    pub from: WireTypeFrom,
     /// Its colours and cross-section, with where they come from (`Object` = the conductor's own).
     pub colour: Option<(Colours, Source)>,
     pub cross_section: Option<(String, Source)>,
@@ -521,19 +521,19 @@ pub fn filled(r: &Resolved<'_>) -> Option<String> {
     (!t.trim().is_empty()).then_some(t)
 }
 
-/// The categories of a project read once, for many conductors (a page, a report).
+/// The wire types of a project read once, for many conductors (a page, a report).
 #[derive(Debug, Clone, Default)]
 pub struct WireDraws {
-    /// Potential (a row of the table) → the category that is its default, the first by ID.
+    /// Potential (a row of the table) → the wire type that is its default, the first by ID.
     by_potential: BTreeMap<ecad_model::PotentialId, StyleRef>,
-    /// Potentials named by two or more categories, with all of them (Checks).
+    /// Potentials named by two or more wire types, with all of them (Checks).
     pub twice: BTreeMap<String, Vec<StyleRef>>,
     /// What the project's wire labels show.
     pub label_shows: crate::defaults::wires::LabelShows,
 }
 
 impl WireDraws {
-    /// Read the categories of `doc`: one pass over them, so a loop over many wires (a page, a
+    /// Read the wire types of `doc`: one pass over them, so a loop over many wires (a page, a
     /// report, the checks) builds this once and asks it per wire.
     pub fn new(doc: &Document) -> Self {
         let mut all: BTreeMap<String, Vec<StyleRef>> = BTreeMap::new();
@@ -557,56 +557,56 @@ impl WireDraws {
         WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc) }
     }
 
-    /// Every category that is a potential's default.
+    /// Every wire type that is a potential's default.
     pub fn by_potential_ids(&self) -> impl Iterator<Item = &StyleRef> {
         self.by_potential.values()
     }
 
-    /// The category that is the default for potential `id`, if any.
+    /// The wire type that is the default for potential `id`, if any.
     pub fn for_potential(&self, id: ecad_model::PotentialId) -> Option<&StyleRef> {
         self.by_potential.get(&id)
     }
 
-    /// The category of conductor `c` and where it came from.
-    pub fn category(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, CategoryFrom) {
+    /// The wire type of conductor `c` and where it came from.
+    pub fn wire_type(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, WireTypeFrom) {
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.clone());
         if let Some(id) = own.filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
-            return (Some(id), CategoryFrom::Own);
+            return (Some(id), WireTypeFrom::Own);
         }
         let conn = doc.connectivity();
-        self.category_on(doc, conn.net_of_conductor(c).and_then(|id| conn.net(id)))
+        self.wire_type_on(doc, conn.net_of_conductor(c).and_then(|id| conn.net(id)))
     }
 
-    /// The category a wire of `net` with none of its own has, and where it came from.
-    pub(crate) fn category_on(&self, doc: &Document, net: Option<&ecad_model::connectivity::NetData>) -> (Option<StyleRef>, CategoryFrom) {
-        let e = &crate::defaults::styles::WIRE_CATEGORY;
+    /// The wire type a wire of `net` with none of its own has, and where it came from.
+    pub(crate) fn wire_type_on(&self, doc: &Document, net: Option<&ecad_model::connectivity::NetData>) -> (Option<StyleRef>, WireTypeFrom) {
+        let e = &crate::defaults::styles::WIRE_TYPE;
         if let Some(net) = net {
             let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
             if let (Some(p), Some(pid)) = (pot.name, pot.id)
                 && let Some(id) = self.for_potential(pid)
             {
-                return (Some(id.clone()), CategoryFrom::Potential(p));
+                return (Some(id.clone()), WireTypeFrom::Potential(p));
             }
         }
         let r = ecad_model::registry::resolve(doc, e, Scope::project());
         let from = match r.from {
-            Source::Project => CategoryFrom::Project,
-            Source::Standard => CategoryFrom::Standard,
-            _ => CategoryFrom::None,
+            Source::Project => WireTypeFrom::Project,
+            Source::Standard => WireTypeFrom::Standard,
+            _ => WireTypeFrom::None,
         };
         match StyleRef::parse(&r.text()).filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
             Some(id) => (Some(id), from),
-            None => (None, CategoryFrom::None),
+            None => (None, WireTypeFrom::None),
         }
     }
 
     /// The look of conductor `c`.
     pub fn draw(&self, doc: &Document, c: WireId) -> WireDraw {
-        let (category, from) = self.category(doc, c);
+        let (wire_type, from) = self.wire_type(doc, c);
         let wire = doc.wires().get(&c);
         let core = !doc.cables_of(c).is_empty();
         let f =
-            |key: &str| category.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, key, None));
+            |key: &str| wire_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, key, None));
         let from_cat = |key: &str| f(key).and_then(|r| text_of(&r).map(|t| (t, r.from)));
         let own_colours = wire.and_then(|w| w.colours.clone()).map(|c| (c, Source::Object));
         let own_size = wire.and_then(|w| w.size).map(|s| (s.to_string(), Source::Object));
@@ -628,11 +628,11 @@ impl WireDraws {
         // The type's form, else (`project`) the project's.
         // The type's form; `project` (or none) takes the project's.
         let label_form = f("label_form").and_then(|r| ecad_model::Word::parse(r.word())).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
-        WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
+        WireDraw { wire_type, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
     }
 }
 
-/// [`WireDraws::draw`] for one conductor (reads the categories once): for a reader of a single
+/// [`WireDraws::draw`] for one conductor (reads the wire types once): for a reader of a single
 /// wire; a loop over wires builds one [`WireDraws`] and asks it.
 pub fn wire_draw(doc: &Document, c: WireId) -> WireDraw {
     WireDraws::new(doc).draw(doc, c)

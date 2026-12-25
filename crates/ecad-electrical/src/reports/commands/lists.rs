@@ -172,7 +172,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                         reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
                         reports::Owner::Gland(cable, side) => BomEntry::Gland { cable, end: side.word().to_string() },
                         reports::Owner::Ferrules(w) => BomEntry::Ferrules {
-                            wire_type: o.wire(w).and_then(|r| r.category.as_ref()).map_or_else(String::new, |(id, _)| id.text()),
+                            wire_type: o.wire(w).and_then(|r| r.wire_type.as_ref()).map_or_else(String::new, |(id, _)| id.text()),
                         },
                     }
                 })

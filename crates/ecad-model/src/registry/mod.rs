@@ -524,7 +524,7 @@ fn page_value<'a>(doc: &Document, entry: &Entry, page: &'a crate::Page) -> Optio
 /// `entry`'s value stored on wire `w`: its display bag, or for the wire type its field. A type that
 /// does not exist reads as absent.
 pub fn wire_value<'a>(doc: &Document, entry: &Entry, w: &'a crate::Wire) -> Option<Value<'a>> {
-    if entry.key == crate::connectivity::wiring::WIRE_CATEGORY
+    if entry.key == crate::connectivity::wiring::WIRE_TYPE
         && let Kind::Style(cat) = entry.kind
     {
         return w.wire_type.as_ref().filter(|id| styles::exists(doc, cat, id)).map(Value::of_style);

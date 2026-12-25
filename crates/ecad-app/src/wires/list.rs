@@ -1,6 +1,6 @@
 //! Wiring ▸ Wires: every wire, grouped by potential (or page, cable, none), as the one table over
 //! the wire report (`ReportModels::wire_table`). Number, potential, from, to, colour (with its bar),
-//! size, category, page and status (a tick when fine) are read from the drawing, and Rating from
+//! size, wire type, page and status (a tick when fine) are read from the drawing, and Rating from
 //! the kept rating results. Length is typed here (`setprop`), as in Properties. Ferrules is the ferrule the wire's
 //! type names, read here and typed on the type; a dash without one. A provisional wire number is marked. The rest is changed on the wire's page.
 //!
@@ -81,7 +81,7 @@ pub const FROM: ColumnId = ColumnId(1);
 pub const TO: ColumnId = ColumnId(2);
 pub const COLOUR: ColumnId = ColumnId(3);
 pub const SIZE: ColumnId = ColumnId(4);
-pub(crate) const CATEGORY: ColumnId = ColumnId(5);
+pub(crate) const WIRE_TYPE: ColumnId = ColumnId(5);
 pub const FERRULES: ColumnId = ColumnId(6);
 pub const LENGTH: ColumnId = ColumnId(7);
 pub const PAGE: ColumnId = ColumnId(8);
@@ -152,7 +152,7 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
     (TO, Shows::Report(WireColumn::To), Width::Initial(260.0), true),
     (COLOUR, Shows::Colour, Width::Initial(110.0), true),
     (SIZE, Shows::Size, Width::Initial(110.0), true),
-    (CATEGORY, Shows::Report(WireColumn::Category), Width::Initial(110.0), true),
+    (WIRE_TYPE, Shows::Report(WireColumn::WireType), Width::Initial(110.0), true),
     (RATING, Shows::Rating, Width::Initial(90.0), true),
     (FERRULES, Shows::Ferrules, Width::Initial(140.0), true),
     (LENGTH, Shows::Length, Width::Initial(90.0), true),
@@ -318,8 +318,8 @@ pub struct WiresView {
     pub group: usize,
     /// Where each row's wire is drawn (its go-to).
     pub gos: Vec<Option<(ecad_model::PageId, ecad_model::Pt)>>,
-    /// Whether each row's colour and cross-section are its own, overriding its category's (the
-    /// right panel's hints: "set here" or "from category").
+    /// Whether each row's colour and cross-section are its own, overriding its wire type's (the
+    /// right panel's hints: "set here" or "from wire type").
     pub own: Vec<(bool, bool)>,
     seen: Option<(u64, u64)>,
     /// How many times the copy was taken (tests: the update map).

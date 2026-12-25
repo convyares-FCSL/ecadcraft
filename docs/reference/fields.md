@@ -57,7 +57,7 @@ language has a second word for a part's field.
 | Location | Where it is, the IEC 81346 `+` aspect | |
 | Custom | The choice, on a list of types, for values typed on that one cable, gland or wire; **Save as type** puts them on the list | Other, Manual, Own |
 | Part type | What a part line is on its device: **Main part**, or what an accessory is ([Part type](#part-type)) | Type, on its own; Accessory type |
-| Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
+| Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Category, Wire style (for a wire type); Card type, Slot type, Card function |
 | Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
 | PLC variable | The name a channel has in the PLC program | PLC tag, Tag |

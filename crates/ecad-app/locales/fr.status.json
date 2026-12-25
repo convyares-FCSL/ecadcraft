@@ -843,8 +843,8 @@
     "en": "Canvas Sheet",
     "status": "draft"
   },
-  "cmd.category": {
-    "en": "Wire Category",
+  "cmd.wiretype": {
+    "en": "Wire Type",
     "status": "draft"
   },
   "cmd.checkpoint": {
@@ -2023,8 +2023,8 @@
     "en": "the Rating section of Project ▸ Wires and Cables",
     "status": "draft"
   },
-  "commands.actions.the_wire_inspector_s_category_row": {
-    "en": "the wire inspector's Category row",
+  "commands.actions.the_wire_inspector_s_wire_type_row": {
+    "en": "the wire inspector's Wire type row",
     "status": "draft"
   },
   "commands.actions.undo": {
@@ -4219,8 +4219,8 @@
     "en": "Not found: drawn as {id}",
     "status": "draft"
   },
-  "inspector.not_found_drawn_without_a_category": {
-    "en": "Not found: drawn without a category",
+  "inspector.not_found_drawn_without_a_wire_type": {
+    "en": "Not found: drawn without a wire type",
     "status": "draft"
   },
   "inspector.objects": {
@@ -9267,12 +9267,12 @@
     "en": "Ferrules",
     "status": "draft"
   },
-  "wires.detail.from_category": {
-    "en": "from category",
+  "wires.detail.from_wire_type": {
+    "en": "from wire type",
     "status": "draft"
   },
-  "wires.detail.from_the_category": {
-    "en": "from the category",
+  "wires.detail.from_the_wire_type": {
+    "en": "from the wire type",
     "status": "draft"
   },
   "wires.detail.from_the_drawing": {
@@ -9416,7 +9416,7 @@
     "status": "draft"
   },
   "wires.rating.no_rating_data_set_rated_in_2": {
-    "en": "No rating data. Set Rated in the category, or choose Manual.",
+    "en": "No rating data. Set Rated in the wire type, or choose Manual.",
     "status": "draft"
   },
   "wires.rating.no_rating_table_chosen_choose_one": {

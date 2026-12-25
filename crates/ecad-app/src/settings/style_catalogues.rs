@@ -2,7 +2,7 @@
 //! table, and the shared style detail on the right.
 //!
 //! One [`CatalogueSource`] serves every catalogue (Text styles, Location boxes, Frames, and
-//! Wire categories): one row per style, built-in first, then the standard's own, then the
+//! Wire types): one row per style, built-in first, then the standard's own, then the
 //! project's own; a column per field with the resolved value; the layer as a badge (a dot after a
 //! built-in with overrides); and **Used by**, filled for the selected row only.
 //!

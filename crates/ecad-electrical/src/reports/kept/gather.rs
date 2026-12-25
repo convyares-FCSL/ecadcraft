@@ -126,17 +126,17 @@ impl ReportModels {
         let conn = doc.connectivity();
         let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
         let pot = net.map(|n| ecad_model::connectivity::wiring::net_potential(doc, n));
-        // The wire's category gives what the wire has none of its own.
+        // The wire's type gives what the wire has none of its own.
         let draw = cx.draws.draw(doc, w);
         let cross_section = draw.cross_section.as_ref().map(|v| v.0.clone());
         let colour = draw.colour.as_ref().map(|v| v.0.to_string());
         let colour_own = draw.colour.as_ref().is_some_and(|v| v.1 == ecad_model::registry::Source::Object);
         let cross_section_own = draw.cross_section.as_ref().is_some_and(|v| v.1 == ecad_model::registry::Source::Object);
-        let category = draw.category.clone().map(|id| {
+        let wire_type = draw.wire_type.clone().map(|id| {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
         });
-        let part = draw.category.as_ref().and_then(|id| crate::reports::supply::WirePart::of(doc, id));
+        let part = draw.wire_type.as_ref().and_then(|id| crate::reports::supply::WirePart::of(doc, id));
         let cores = crate::reports::cores_of_wire(doc, w);
         let cable = cores.iter().map(|(_, tag, core)| format!("{tag} core {core}")).collect::<Vec<_>>().join(", ");
         // A wire between two terminals of one strip is a bridge.
@@ -165,7 +165,7 @@ impl ReportModels {
                 cross_section,
                 colour,
                 potential,
-                category,
+                wire_type,
                 colour_own,
                 cross_section_own,
                 part,
@@ -190,7 +190,7 @@ impl ReportModels {
         }
         let mut types: BTreeMap<ecad_model::StyleRef, Option<Ferrules>> = BTreeMap::new();
         for (w, row) in &mut self.wires {
-            let Some((id, _)) = row.category.as_ref().filter(|_| crate::reports::wire_types::is_cut(doc, *w)) else { continue };
+            let Some((id, _)) = row.wire_type.as_ref().filter(|_| crate::reports::wire_types::is_cut(doc, *w)) else { continue };
             let of_type = types.entry(id.clone()).or_insert_with(|| {
                 let part = Some(crate::styles::wire::ferrule(doc, id)).filter(ecad_model::objects::parts::PartLine::is_bought)?;
                 let words = part.description.as_ref().map(|t| t.as_str());

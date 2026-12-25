@@ -180,7 +180,7 @@ fn a_wire_shows_the_ferrule_its_type_names() {
     project(&mut h, tmp.path());
     show(&mut h, ListsView::Wires);
     let d = crate::canvas::mouse::doc(&mut h);
-    let type_of = |w: ecad_model::WireId| ecad_electrical::styles::wire::wire_draw(&d, w).category;
+    let type_of = |w: ecad_model::WireId| ecad_electrical::styles::wire::wire_draw(&d, w).wire_type;
     let loose = |w: ecad_model::WireId| d.wires()[&w].busbar.is_none() && d.cables_of(w).is_empty();
     let ids = h.state().dialogs.reports.as_ref().unwrap().wires.source.ids.clone();
     let k = ids.iter().position(|w| loose(*w) && type_of(*w).is_some()).expect("a wire with a type");

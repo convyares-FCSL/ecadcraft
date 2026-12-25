@@ -151,13 +151,13 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
         let from = if pot.from_continuation { " (continuation)" } else { "" };
         lines.push(format!("Potential {p}{from}"));
     }
-    // The wire's own values, else its category's (named).
+    // The wire's own values, else its wire type's (named).
     let draw = crate::styles::wire::wire_draw(doc, w);
     let w = &doc.settings().wiring;
-    let cat = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
+    let type_name = draw.wire_type.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let shown = |key: &str, v: &Option<(String, ecad_model::registry::Source)>| {
         let text = |v: &str| if key == ecad_model::connectivity::wiring::COLOUR { w.colour(v) } else { v.to_string() };
-        match (v, &cat) {
+        match (v, &type_name) {
             (Some((v, ecad_model::registry::Source::Object)), _) => Some(text(v)),
             (Some((v, _)), Some(n)) => Some(format!("{} ({n})", text(v))),
             (Some((v, _)), None) => Some(text(v)),
