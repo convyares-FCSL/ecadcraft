@@ -155,6 +155,37 @@ fn a_list_in_the_preview_keeps_its_rows_at_an_edit_and_is_drawn_again_when_the_n
 }
 
 #[test]
+fn a_page_drawn_again_in_the_preview_keeps_its_picture_until_the_next_is_made() {
+    let mut t = new_app();
+    let ctx = egui::Context::default();
+    let (_, list, _) = a_list_behind_the_project(&mut t, &ctx);
+    t.preview_page(list);
+    frame(&mut t, &ctx);
+    let counts = |t: &App| t.dialogs.preview.as_ref().map(|v| (v.projections, v.draws)).unwrap();
+    let edit_and_follow = |t: &mut App, line: &str| {
+        ok(t, line);
+        frame(t, &ctx);
+        frame(t, &ctx);
+        wait(t);
+    };
+    let first = counts(&t);
+    edit_and_follow(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
+    frame(&mut t, &ctx);
+    let followed = counts(&t);
+    assert!(followed.0 > first.0 && followed.1 == first.1, "projected again, the picture not made in that frame: {first:?}, {followed:?}");
+    assert!(t.dialogs.preview.as_mut().unwrap().pictures.wait(WAIT));
+    frame(&mut t, &ctx);
+    assert!(counts(&t).1 > first.1, "and shown when it is made");
+    // A screenshot has no later frame to see it in.
+    let before = counts(&t);
+    edit_and_follow(&mut t, r#"place {"at":[150,0],"rotation":90}"#);
+    t.dialogs.preview.as_mut().unwrap().at_once = true;
+    frame(&mut t, &ctx);
+    let now = counts(&t);
+    assert!(now.0 > before.0 && now.1 > before.1, "made at once: {before:?}, {now:?}");
+}
+
+#[test]
 fn a_list_opened_after_an_edit_shows_its_last_rows_and_follows() {
     let mut t = new_app();
     let ctx = egui::Context::default();

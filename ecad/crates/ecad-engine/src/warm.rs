@@ -3,8 +3,9 @@
 //! is on screen is behind the project.
 //!
 //! # Semantics
-//! - **Read, copy, release.** [`Project::pump_checks`] and [`Project::pump_reports`] run inside the caller's one project
-//!   call: they put in what finished, copy the document when a build is needed, start it on the pool and return.
+//! - **Read, share, release.** [`Project::pump_checks`] and [`Project::pump_reports`] run inside the caller's one project
+//!   call: they put in what finished, start a build on the pool when one is needed and return. The build reads the document
+//!   of that state without a copy ([`ecad_model::Ledger::shared`]): only an edit made while it runs copies it.
 //! - **The Checks list is built once.** What changes while it is built is noted and caught up with when it is put in
 //!   ([`ecad_electrical::views::Views::start_checks`]), so editing never holds it up. The window starts it when a project is
 //!   shown, an agent's session when it opens one; an agent's reply says so while it is not there yet
@@ -76,7 +77,7 @@ impl Project {
         self.warm.checks_asked = Some(asked);
         self.derived.start_checks();
         let (at, epoch) = asked;
-        let (doc, inputs, tol) = (self.ledger.document().clone(), self.derived.inputs().clone(), self.tolerance);
+        let (doc, inputs, tol) = (self.ledger.shared(), self.derived.inputs().clone(), self.tolerance);
         self.warm.checks.spawn(at, move || (epoch, Box::new(ChecksBuild::of(&doc, tol, &inputs))));
         false
     }
@@ -101,7 +102,7 @@ impl Project {
             return false;
         }
         self.warm.reports_asked = Some((now, epoch));
-        let (doc, look) = (self.ledger.document().clone(), self.derived.look());
+        let (doc, look) = (self.ledger.shared(), self.derived.look());
         self.warm.reports.spawn(now, move || (epoch, Box::new(ReportModels::build_with(&doc, &*look))));
         false
     }

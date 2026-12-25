@@ -612,7 +612,10 @@ pub(super) fn from_supply(
     doc: &Document, ctx: &mut circuits::circuit::Context, tree: &circuits::load_tree::LoadTree, to: &std::collections::BTreeSet<ecad_model::NetKey>,
 ) -> circuits::from_supply::FromSupply {
     use circuits::from_supply::{FromSupply, Own};
-    FromSupply::new(doc, tree, to, &mut |s| Own::of(Some(&circuits::circuit::evaluate(doc, ctx, s, &circuits::trace::trace_subject(doc, s)))))
+    FromSupply::new(doc, tree, to, &mut |s| {
+        let found = ctx.traces.of(doc, s);
+        Own::of(Some(&circuits::circuit::evaluate(doc, ctx, s, &found)))
+    })
 }
 
 /// The results of `subjects`, each with its volt drop from the supply.
@@ -623,7 +626,8 @@ fn rated(doc: &Document, subjects: &[RatedSubject]) -> Vec<RatingRow> {
     let to = subjects.iter().flat_map(|s| circuits::supply::nets_of(doc, *s)).collect();
     let sums = from_supply(doc, &mut ctx, &tree, &to);
     let row = |s: &RatedSubject| {
-        let r = circuits::circuit::evaluate(doc, &mut ctx, *s, &circuits::trace::trace_subject(doc, *s));
+        let found = ctx.traces.of(doc, *s);
+        let r = circuits::circuit::evaluate(doc, &mut ctx, *s, &found);
         let mut row = rating_row(doc, &r);
         row.from_supply = r.has_drop().then(|| sums.of(doc, *s)).flatten().map(|d| FromSupplyRow::of(doc, &d));
         row

@@ -17,7 +17,7 @@
 //! A strip's fuse position protects only what reaches its out point (`.no`); its in point
 //! (the supply side) and a one-point drawing stop the trace there.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
@@ -250,30 +250,46 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
     found
 }
 
-/// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
-/// core finds.
-pub(crate) fn trace_subject(doc: &Document, s: RatedSubject) -> Found {
-    let conn = doc.connectivity();
-    match s {
-        RatedSubject::Wire(c) => trace_nets(doc, conn.net_of_conductor(c)),
-        RatedSubject::Cable(k) => {
-            let mut all = Found::default();
-            let Some(cable) = doc.cables().get(&k) else { return all };
-            for w in cable.cores.iter().filter_map(|m| m.wire()) {
-                let f = trace_nets(doc, conn.net_of_conductor(w));
-                all.bounded |= f.bounded;
-                all.path.extend(f.path);
-                for d in f.devices {
-                    if !all.devices.contains(&d) {
-                        all.devices.push(d);
+/// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
+/// wires of a net all have the same one.
+#[derive(Debug, Default)]
+pub(crate) struct Traces(BTreeMap<NetKey, Found>);
+
+impl Traces {
+    /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
+    /// core finds.
+    pub(crate) fn of(&mut self, doc: &Document, s: RatedSubject) -> Found {
+        let conn = doc.connectivity();
+        match s {
+            RatedSubject::Wire(c) => conn.net_of_conductor(c).map(|n| self.net(doc, n).clone()).unwrap_or_default(),
+            RatedSubject::Cable(k) => {
+                let mut all = Found::default();
+                let Some(cable) = doc.cables().get(&k) else { return all };
+                for n in cable.cores.iter().filter_map(|m| conn.net_of_conductor(m.wire()?)) {
+                    let f = self.net(doc, n);
+                    all.bounded |= f.bounded;
+                    all.path.extend(&f.path);
+                    for d in &f.devices {
+                        if !all.devices.contains(d) {
+                            all.devices.push(d.clone());
+                        }
                     }
                 }
+                if !all.devices.is_empty() {
+                    all.bounded = false;
+                }
+                all
             }
-            if !all.devices.is_empty() {
-                all.bounded = false;
-            }
-            all
         }
+    }
+
+    fn net(&mut self, doc: &Document, n: NetKey) -> &Found {
+        self.0.entry(n).or_insert_with(|| trace_nets(doc, [n]))
+    }
+
+    /// How many nets were traced from.
+    pub(crate) fn walked(&self) -> usize {
+        self.0.len()
     }
 }
 
