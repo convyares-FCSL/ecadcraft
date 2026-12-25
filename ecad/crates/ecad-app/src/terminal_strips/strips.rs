@@ -134,6 +134,8 @@ pub struct StripsView {
     pub source: StripsSource,
     pub table: Table<DeviceId>,
     built: Option<(u64, u64, u64)>,
+    /// The strips to pick once the list has them; the first is the one shown until then.
+    wanted: Vec<DeviceId>,
     /// The strip shown last frame (its change moves Properties to the strip).
     shown: Option<DeviceId>,
 }
@@ -142,11 +144,27 @@ impl Default for StripsView {
     fn default() -> Self {
         let mut table = Table::new("ecad.terminal_strips.list", tr!("generated.terminal_strips"));
         table.empty = tr!("reports.panel.no_terminal_strips_yet");
-        Self { source: StripsSource { cols: columns(), ..StripsSource::default() }, table, built: None, shown: None }
+        Self { source: StripsSource { cols: columns(), ..StripsSource::default() }, table, built: None, wanted: Vec::new(), shown: None }
     }
 }
 
 impl StripsView {
+    /// Pick `strips`, now or once the list has them; with none, the list shows its first.
+    pub fn pick(&mut self, strips: Vec<DeviceId>) {
+        self.table.selection.set([]);
+        self.wanted = strips;
+        self.pick_wanted();
+    }
+
+    fn pick_wanted(&mut self) {
+        if !self.wanted.is_empty() && self.wanted.iter().all(|c| self.source.rows.contains_key(c)) {
+            let wanted = std::mem::take(&mut self.wanted);
+            self.table.reveal(&wanted);
+            // Also those a filter hides: their terminals are shown.
+            self.table.selection.set(wanted);
+        }
+    }
+
     /// Bring the list up to date with the models.
     pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels) {
         let key = (serial, o.build_id, o.strips.revision);
@@ -159,11 +177,17 @@ impl StripsView {
         let book = ecad_model::document::book::Book::of(doc);
         self.source.rows = shown.iter().map(|s| (s.component, StripRow::of(s, doc, &book))).collect();
         self.table.update(&self.source, Changed::All);
+        self.wanted.retain(|c| doc.devices().contains_key(c));
+        self.pick_wanted();
     }
 
     /// The selected strip, or the first when none is.
     pub fn selected(&self) -> Option<DeviceId> {
-        self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied()).or_else(|| self.source.keys.first().copied())
+        let wanted = self.wanted.first().copied();
+        wanted
+            .or_else(|| self.table.selection.cursor())
+            .or_else(|| self.table.selection.keys().iter().next().copied())
+            .or_else(|| self.source.keys.first().copied())
     }
 
     /// Draw the list. Returns whether the person picked another strip this frame, and the plan page

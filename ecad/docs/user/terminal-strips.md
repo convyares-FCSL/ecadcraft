@@ -102,7 +102,7 @@ Select a terminal block or its strip:
   terminal and set **This terminal's numbering** (**as_strip** goes back to the strip's), or type
   `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}`. A fuse or disconnect terminal has no such
   row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
-- **Show plan** opens the strip's terminal plan.
+- **Show plan** opens Project ▸ Terminals with the strip picked and its terminal plan under it.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
 and **Accessory**.

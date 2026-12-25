@@ -208,10 +208,7 @@ impl App {
         if let Some(r) = &mut self.dialogs.reports {
             r.tab = crate::reports::panel::Tab::TerminalBlocks;
             // Terminals ▸ Strips shows the strip its list has selected (the first when none is).
-            match strip {
-                Some(c) => r.strip_list.table.selection.set([c]),
-                None => r.strip_list.table.selection.set([]),
-            }
+            r.strip_list.pick(strip.into_iter().collect());
             r.strip = strip;
             r.cores_of = None;
             r.invalidate();

@@ -426,7 +426,7 @@ impl App {
             (ListsView::TerminalBlocks, Some(first)) => {
                 self.show_plan(Some(*first));
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.strip_list.table.selection.set(devices);
+                    r.strip_list.pick(devices);
                     r.strips_focus = true;
                 }
             }
