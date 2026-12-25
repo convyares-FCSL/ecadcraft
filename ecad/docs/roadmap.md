@@ -457,7 +457,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
 | DRW-33 | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | The dots are painted last, so each one makes a gap in a line on the grid and hides the middle of a green wire end dot | Found by the format lane |
 | DRW-34 | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | The typing box covers most of it | Found by the format lane |
-| DRW-35 | A cable's own texts and marks keep clear of each other | On a slash the top core number lies on the cable's type; on a flag pointing right the reference ring, and the error disc of one with no other end, cover the first character | Found by the format lane |
+| DRW-35 W | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 
 **Libraries and symbols**
 

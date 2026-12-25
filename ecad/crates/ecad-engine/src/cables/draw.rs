@@ -163,10 +163,10 @@ pub fn painted_marks(p: &crate::Project, uid: u64) -> Vec<Painted> {
     let Some(page) = p.page_of(uid) else { return Vec::new() };
     let Some(view) = p.pages.get(&page).filter(|v| !v.unavailable) else { return Vec::new() };
     let doc = p.ledger.document();
-    let mut out: Vec<Painted> = ecad_electrical::references::cables::markers_on_page(doc, page, &crate::styles::draw::LOOK)
+    let mut out: Vec<Painted> = ecad_electrical::references::cables::marks_on_page(doc, page, &crate::styles::draw::LOOK)
         .into_iter()
-        .filter(|m| m.orphan)
-        .map(|m| Painted::Error(m.at))
+        .filter(|(orphan, _)| *orphan)
+        .map(|(_, at)| Painted::Error(at))
         .collect();
     out.extend(view.map.looks_connected().iter().map(|at| Painted::Warning(*at)));
     out

@@ -173,6 +173,7 @@ wire leaves the spine, and a thin tail to each wire end with its core label and 
 - Where a cable goes on to another page, its **flag** (the arrow box with the page reference) is as wide as the cable's
   cores on that page, however many there are and whichever way they run. Each core meets the flag, and none runs through its
   text.
+  On screen a ring stands just past the flag's point, or a red disc when the cable has no other end yet; neither prints.
 
 Typed: `cableview {"cable":"<id>"}` switches one cable (`"view":"fan"` or `"traditional"` sets
 it); `cableview {}` lists every cable's view. `cablefan {"cable":"<id>","end":"A","at":[x,y]}`

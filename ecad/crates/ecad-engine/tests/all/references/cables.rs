@@ -327,8 +327,20 @@ fn each_reference_shows_the_other_end_away_from_its_wires() {
     assert_eq!(ends(&mut r.h, r.field, 100.0), 3, "dots at K2");
     let u = uid(&mut r.h, r.supply);
     let rings: Vec<_> = r.h.p(|p| overlay_marks(p, u)).into_iter().filter(|m| m.shape == MarkShape::Ring && m.stroke == 2.0).collect();
-    assert_eq!(rings.len(), 1, "a bold ring on the reference point");
-    assert_eq!(rings[0].at, Vec2::new(65.0, 5.0));
+    assert_eq!(rings.len(), 1, "a bold ring at the reference's flag");
+    assert!(clear_of_reference(&mut r.h, r.supply, rings[0].at), "{:?}", rings[0].at);
+}
+
+/// Whether a mark at `at` on `page` covers no character of the reference drawn there (2 mm, as large as it is at a zoom one
+/// reads the page at).
+fn clear_of_reference(h: &mut H, page: PageId, at: Vec2) -> bool {
+    h.activate(page);
+    let doc = h.doc();
+    let (rep, _) = doc.representations_on(page).find(|(_, r)| ecad_electrical::references::cables::is_reference(r)).unwrap();
+    let text = h.p(|p| p.pages[&page].map.ref_text(rep)).expect("its text");
+    let d = h.s.doc().unwrap();
+    let b = ecad_canvas::doc::extent_bounds(d, d.entity(text).unwrap());
+    at.x < b.min.x - 2.0 || at.x > b.max.x + 2.0 || at.y < b.min.y - 2.0 || at.y > b.max.y + 2.0
 }
 
 /// Moving and renaming pages are one transaction each; the texts follow with none of
@@ -400,9 +412,13 @@ fn erasing_one_drawing_makes_the_other_end_an_orphan_and_undo_restores_it() {
     // Only the active page is drawn: Supply shows the new text once it is active.
     r.h.activate(r.supply);
     let su = uid(&mut r.h, r.supply);
-    assert!(r.h.p(|p| overlay_marks(p, su)).into_iter().all(|m| m.at != Vec2::new(65.0, 5.0)), "no ring mark");
+    assert!(r.h.p(|p| overlay_marks(p, su)).into_iter().all(|m| m.shape != MarkShape::Ring || m.stroke != 2.0), "no ring mark");
     let painted = r.h.p(|p| ecad_engine::cables::draw::painted_marks(p, su));
-    assert!(painted.contains(&ecad_engine::cables::draw::Painted::Error(ecad_model::Pt::new(65.0, 5.0))), "{painted:?}");
+    let disc = painted.iter().find_map(|m| match m {
+        ecad_engine::cables::draw::Painted::Error(at) => Some(Vec2::new(at.x, at.y)),
+        _ => None,
+    });
+    assert!(clear_of_reference(&mut r.h, r.supply, disc.expect("an error disc")), "{painted:?}");
     let srid = reference_on(&mut r.h, r.supply);
     let th = r.h.p(|p| p.pages[&r.supply].map.ref_text(srid)).expect("text drawn");
     let te = r.h.pv(|p, pg| pg.entities_of(p, r.supply)).into_iter().find(|e| e.handle == th).unwrap();

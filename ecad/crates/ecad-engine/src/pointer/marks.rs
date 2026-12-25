@@ -13,8 +13,8 @@ const CROSSING_PX: f32 = 5.0;
 
 /// The marks shown over page drawing `uid`: a ring on every connection point shown (while the display's
 /// `show_points` is on), a dot on every attached wire end, a square on every loose one; a magenta dot
-/// where a cable slash crosses one of its own members; and a bold ring on
-/// every cable reference point, magenta when linked and red for an orphan, with no end mark on a
+/// where a cable slash crosses one of its own members; and a bold ring past the point of
+/// every cable reference's flag, magenta when linked and red for an orphan, with no end mark on a
 /// wire end that leaves toward a reference. Display only.
 pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
     // Colours and sizes from the canvas palette (`ecad_model::palette`) by meaning, on the sheet the
@@ -36,10 +36,10 @@ pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
         .filter(|(t, _, _)| p.display.show_points && doc.named_points(*t).is_none())
         .map(|(_, _, at)| Mark { at: v2(*at), shape: MarkShape::Ring, size: CONNECTION_POINT_PX, stroke: 1.0, color: ring })
         .collect();
-    // Rings at the reference ends; loose-end squares are left out where a cable stops
+    // Rings at the flags of the reference ends; loose-end squares are left out where a cable stops
     // at a reference or a wire leaves for another page
     // (the `quiet` ends).
-    let markers = ecad_electrical::references::cables::markers_on_page(doc, page, &crate::styles::draw::LOOK);
+    let references = ecad_electrical::references::cables::marks_on_page(doc, page, &crate::styles::draw::LOOK);
     let quiet = p.pages.get(&page).map(|v| v.map.quiet_ends()).unwrap_or_default();
     for (r, a, b) in ecad_electrical::wires::routes::route_ends(doc, page) {
         let Some(route) = doc.routes().get(&r) else { continue };
@@ -72,8 +72,8 @@ pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
         stroke: 0.0,
         color: cable,
     }));
-    out.extend(markers.into_iter().filter(|m| !m.orphan).map(|m| Mark {
-        at: v2(m.at),
+    out.extend(references.into_iter().filter(|(orphan, _)| !orphan).map(|(_, at)| Mark {
+        at: v2(at),
         shape: MarkShape::Ring,
         size: ecad_electrical::references::cables::RING_PX,
         stroke: ecad_electrical::references::cables::BOLD_PX,
