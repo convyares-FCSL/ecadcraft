@@ -17,7 +17,9 @@ Three things are kept apart:
 
 A route landing on another (a T) pairs its point with the nearer end of the wire it lands on. A cable's drain core is
 the exception: its wire goes to the device the cable's other cores go to, because a screen is terminated where its
-cable is, not where the line was drawn to meet another.
+cable is, not where the line was drawn to meet another. The page shows the pairing by a stroke across the T's corner, worked out
+from the lines and the wires; where the lines leave the way open it draws none, since a wrong one would send a technician to the
+wrong terminal.
 
 Why: what a person draws (a line with a T in it) and what an electrician installs (wires from point to point,
 each landing on a connection point) are different things. Keeping routes as drawing lets the drawing be tidy

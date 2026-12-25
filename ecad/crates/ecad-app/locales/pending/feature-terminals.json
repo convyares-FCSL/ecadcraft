@@ -75,7 +75,8 @@
     "reports.panel.custom_name": "Its name, then Enter",
     "checks.which.wire_on_clamp": "clamp {clamp}: {wire}",
     "cmd.pointnotused": "Point Not Used",
-    "inspector.points.not_used_of": "{point} not used"
+    "inspector.points.not_used_of": "{point} not used",
+    "registry.label.show_which_way_wires_run": "Show which way the wires run at a T"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -140,7 +141,8 @@
     "reports.panel.custom_name": "Son nom, puis Entrée",
     "checks.which.wire_on_clamp": "serrage {clamp} : {wire}",
     "cmd.pointnotused": "Point non utilisé",
-    "inspector.points.not_used_of": "{point} non utilisé"
+    "inspector.points.not_used_of": "{point} non utilisé",
+    "registry.label.show_which_way_wires_run": "Montrer le sens des fils à un T"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -205,6 +207,7 @@
     "reports.panel.custom_name": "Name, dann Enter",
     "checks.which.wire_on_clamp": "Klemmstelle {clamp}: {wire}",
     "cmd.pointnotused": "Anschluss nicht benutzt",
-    "inspector.points.not_used_of": "{point} nicht benutzt"
+    "inspector.points.not_used_of": "{point} nicht benutzt",
+    "registry.label.show_which_way_wires_run": "Zeigen, wie die Drähte an einem T verlaufen"
   }
 }

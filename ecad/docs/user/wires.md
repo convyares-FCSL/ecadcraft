@@ -39,6 +39,12 @@ screen and in print. The dot is drawn from the lines, never stored: it moves and
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins
 (`End B joins wire 3 (a T).`). Crossing lines never join.
 
+**Which way it goes at a T.** Three ends meet at a T, but a wire runs from one terminal to one other. A short slanted stroke
+across a corner of the T, on screen and in print, says which: follow the T's line and turn where the stroke turns, and the terminal at that
+end is the one with two wires in it. With a stroke on both sides, the wire goes out to the T's end and back. There is
+none where the lines leave it open: lines in a loop, or two T's in one place; the wire list has the answer there. **Settings ▸ Standards ▸
+Wires**, **Show which way the wires run at a T** turns the strokes off (`setdefault {"key": "wiring.tee_direction", "value": "no"}`).
+
 **Across pages.** A continuation arrow (**Wire ▸ Continuation**) joins its net to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
@@ -342,7 +348,6 @@ nets**.
 - A label sits on its wire's longest segment, clear of other labels, wires, the symbols' tags, labels and
   references, and cable slashes with their core numbers. Where no place is clear (a short segment between busy
   symbols) it takes the place that covers the least.
-- The marker showing which way a T's wire order runs is not drawn yet.
 - No built-in symbol accepts more than two wires on a point yet.
 
 ## The Wires table

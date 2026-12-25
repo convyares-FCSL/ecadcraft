@@ -260,6 +260,8 @@ impl Project {
                     amended.extend(prev.label_handles().chain(map.label_handles()));
                     // Contact texts and mirror tables follow their device.
                     amended.extend(prev.device_reference_handles().chain(map.device_reference_handles()));
+                    // The dots and strokes of the T's, which move with the lines that meet there.
+                    amended.extend(prev.tee_handles().chain(map.tee_handles()));
                     // A panel layout is computed: a label moved or deleted moves the others and the lines they cut.
                     amended.extend(prev.all_panel_handles().chain(map.all_panel_handles()));
                     let mismatched = fidelity_mismatches(committed, &d, &amended);

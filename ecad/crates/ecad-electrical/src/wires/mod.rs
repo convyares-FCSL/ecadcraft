@@ -46,6 +46,7 @@ pub mod labels;
 pub mod placing;
 pub mod router;
 pub mod routes;
+pub mod tee_marks;
 pub mod words;
 use self::{joining::*, label_rule::*, placing::*, routes::*};
 use crate::CmdError;
