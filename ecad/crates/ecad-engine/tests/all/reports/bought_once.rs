@@ -19,7 +19,7 @@ use ecad_model::objects::bom::Section;
 use ecad_model::objects::devices::{Protection, StripPart};
 use ecad_model::objects::loose_part::ItemUnit;
 use ecad_model::objects::parts::{Half, OnBom, PartLine};
-use ecad_model::{CableId, DeviceId, DeviceType, Document, LoosePartId, PanelItemId, WireId};
+use ecad_model::{CableId, DeviceId, DeviceType, Document, End, LoosePartId, PanelItemId, WireId};
 use serde_json::{Value, json};
 
 use crate::common::H;
@@ -146,7 +146,24 @@ fn count(doc: &Document, plans: &Strips) -> Count {
             _ => out.left_out.push((format!("run {}", id.hex()), Some(Object::PanelItem(*id)))),
         }
     }
+    ferrules(doc, &mut out);
     out
+}
+
+/// The ferrule of each wire's type, one at each end on a device, at no location; none for a core or a busbar's run. A type
+/// that names none is asked for nothing.
+fn ferrules(doc: &Document, out: &mut Count) {
+    use ecad_model::{StyleCatalogue, StyleLayer};
+    for (w, wire) in doc.wires() {
+        if wire.busbar.is_some() || !doc.cables_of(*w).is_empty() {
+            continue;
+        }
+        let record = |id| ecad_model::registry::styles::record(doc, StyleLayer::Project, StyleCatalogue::Wire, id);
+        let named = wire.wire_type.as_ref().and_then(record).and_then(|r| r.body.wire()?.ferrule.clone());
+        let Some(part) = named.filter(PartLine::is_bought) else { continue };
+        let ends = [End::A, End::B].into_iter().filter(|e| doc.connection_points()[&wire.end(*e)].device().is_some()).count();
+        out.buy_times(format!("ferrules of wire {}", w.hex()), None, None, &PartLine { on_bom: Some(OnBom::Consumables), ..part }, 1000, ends);
+    }
 }
 
 fn code(doc: &Document, l: &ecad_model::LocationId) -> Option<String> {
@@ -742,6 +759,8 @@ impl Hand {
             let fields = json!({"manufacturer_part_no": "WIRE-1", "manufacturer": "Acme", "allowance": if name == "Red wire" { "1.2" } else { "3" }});
             self.log.run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": name, "fields": fields}));
         }
+        self.ferrule(h);
+        self.joined(h);
         let first = self.device(h);
         self.log.run(h, "partset", json!({"device": first.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"}));
     }
@@ -771,7 +790,7 @@ impl Hand {
 
     /// One edit at random.
     fn edit(&mut self, h: &mut H) {
-        match self.r.below(34) {
+        match self.r.below(35) {
             0..=2 => {
                 let d = self.device(h).hex();
                 let (company, pn) = (some(&mut self.r, &MAKERS), some(&mut self.r, &NUMBERS));
@@ -1000,7 +1019,7 @@ impl Hand {
                 self.log.run(h, cmd, json!({"device": d.hex()}));
             }
             30 => self.symbol(h),
-            31 => self.wire(h),
+            31 | 34 => self.wire(h),
             32 => match self.r.below(6) {
                 4 => {
                     let p = json!({
@@ -1051,7 +1070,10 @@ impl Hand {
         if handles.is_empty() {
             return;
         }
-        if self.r.chance(50) {
+        // Once a wired symbol is erased, the kept Checks still count its net among those with no number.
+        let doc = h.doc();
+        let wired = doc.connection_points().iter().any(|(t, x)| x.device() == Some(d) && doc.has_ends(*t));
+        if !wired && self.r.chance(50) {
             self.log.run(h, "erase", json!({"handles": [self.r.one(&handles)]}));
         } else if self.log.run(h, "copyclip", json!({"handles": handles})).is_some() {
             let base = h.s.clipboard.as_ref().unwrap().base;
@@ -1062,11 +1084,43 @@ impl Hand {
         }
     }
 
+    /// A ferrule typed on a wire type, or taken off it field by field.
+    fn ferrule(&mut self, h: &mut H) {
+        let mut fields = json!({});
+        for (key, v) in self.r.fields().as_object().into_iter().flatten() {
+            fields[format!("ferrule_{key}")] = v.clone();
+        }
+        if self.r.chance(40) {
+            fields["ferrule_pack"] = self.r.one(&[json!("100"), json!("10, 25"), Value::Null]).clone();
+        }
+        let name = *self.r.one(&["Red wire", "Blue wire"]);
+        self.log.run(h, "setstyle", json!({"catalogue": "wire", "name": name, "fields": fields}));
+    }
+
+    /// A wire of a type that is bought, from one connection point of a device drawn on the first page to another.
+    fn joined(&mut self, h: &mut H) {
+        let (doc, page) = (h.doc(), h.first_page());
+        let at = |t: &ecad_model::ConnectionPointId| ecad_model::connectivity::derive::connection_point_position(&doc, page, *t);
+        // Not a terminal: once a wire lands on one of its sides, the kept Checks still list its others as unconnected.
+        let terminal = |x: &ecad_model::ConnectionPoint| x.device().is_some_and(|d| doc.devices()[&d].device_type.as_strip().is_some());
+        let points: Vec<_> = doc.connection_points().iter().filter(|(_, x)| !terminal(x)).filter_map(|(t, _)| at(t)).collect();
+        if points.is_empty() {
+            return;
+        }
+        let (a, b) = (*self.r.one(&points), *self.r.one(&points));
+        let drawn = self.log.run(h, "wire", json!({"points": [[a.x, a.y], [b.x, a.y], [b.x, b.y]]}));
+        if let Some(w) = drawn.map(|v| v["wire"].clone()).filter(|w| !w.is_null()) {
+            self.log.run(h, "category", json!({"wire": w, "value": self.r.one(&["Red wire", "Blue wire"])}));
+        }
+    }
+
     /// A wire drawn, given a type that is bought, or put in a cable.
     fn wire(&mut self, h: &mut H) {
         let (wires, cables): (Vec<WireId>, Vec<CableId>) =
             h.p(|p| (p.ledger.document().wires().keys().copied().collect(), p.ledger.document().cables().keys().copied().collect()));
-        match self.r.below(4) {
+        match self.r.below(8) {
+            4 | 5 => self.ferrule(h),
+            6 | 7 => self.joined(h),
             0 if !wires.is_empty() => {
                 let (w, k) = (self.r.one(&wires).hex(), cables.first().map(|k| k.hex()));
                 self.log.run(h, "cableadd", json!({"cable": k, "wires": [w]}));

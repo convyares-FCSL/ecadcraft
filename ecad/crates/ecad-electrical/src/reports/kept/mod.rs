@@ -110,6 +110,7 @@ impl ReportModels {
         for w in doc.wires().keys() {
             o.add_wire(doc, *w, &cx, &mut numbers);
         }
+        o.add_ferrules(doc);
         o.strips = crate::terminal_strips::strip_model::Strips::build(doc, &o, &cx);
         o.plc = crate::plc::kept::Plc::build_with(doc, m);
         o.strip_pages = crate::terminal_strips::pages::StripPages::build(doc, &o.strips);

@@ -6,7 +6,7 @@
 //!
 //! UI only: every view is an existing one (the tables, the PLC list, the reports). What is not built yet is a
 //! placeholder that says so: Import (no importer), the cable
-//! drawing, ferrules, lengths and glands (the cable manager), and the report generator's settings.
+//! drawing, lengths and glands (the cable manager), and the report generator's settings.
 //!
 //! **Update map.** Each tab's view keeps its own (named in its module); the head's counts are
 //! taken with Reports' tab counts, only when the report models' revision changed. The workspace

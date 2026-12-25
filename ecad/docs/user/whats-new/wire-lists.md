@@ -5,3 +5,8 @@
   [Wire list and wire types](../reports.md#wire-list-and-wire-types).
 - The Reports window shows the wire types with **Group** ▸ **By wire type**, and a release has them as `wire types.csv`.
 - On the BOM a cable's core no longer adds wire by the metre, and each wire counts at its own type's allowance.
+
+## Ferrules
+
+- A wire type can name its ferrule (Settings ▸ Standards ▸ Wire types). The BOM buys two for each wire of the type, with the
+  Consumables, and the Wires table shows which. See [Consumables](../reports.md#consumables).

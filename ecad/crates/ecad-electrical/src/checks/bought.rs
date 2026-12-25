@@ -380,6 +380,7 @@ fn object_of(o: Owner) -> Object {
         Owner::PanelItem(i) => Object::PanelItem(i),
         Owner::Enclosure(e) => Object::Enclosure(e),
         Owner::Gland(k, _) => Object::Cable(k),
+        Owner::Ferrules(w) => Object::Wire(w),
         Owner::Loose(_) => Object::None,
     }
 }

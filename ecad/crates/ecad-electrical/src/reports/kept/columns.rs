@@ -407,10 +407,8 @@ impl BomColumn {
             BomColumn::Field(BomField::Item) => Cell::ok(super::rows::runs(&r.items)),
             BomColumn::Field(BomField::Function) => Cell::ok(m.functions_of(r)),
             BomColumn::Field(BomField::PackSize) => Cell::ok(r.pack_size.to_string()),
-            // The wires and cables are the whole project's: no location is missing.
-            BomColumn::Field(BomField::Location | BomField::Locations) if r.section == ecad_model::objects::bom::Section::WiresAndCables => {
-                Cell::ok(r.location.clone().unwrap_or_default())
-            }
+            // The whole project's: no location is missing.
+            BomColumn::Field(BomField::Location | BomField::Locations) if r.nowhere() => Cell::ok(r.location.clone().unwrap_or_default()),
             BomColumn::Field(BomField::Location | BomField::Locations) => Cell::opt(&r.location, || format!("{who} has no location.")),
             BomColumn::Field(BomField::Qty) => {
                 let qty = if r.no_qty() {

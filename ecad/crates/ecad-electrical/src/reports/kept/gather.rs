@@ -170,12 +170,44 @@ impl ReportModels {
                 cross_section_own,
                 part,
                 length: cond.length.map(|l| Qty(l.0)),
+                ferrule: None,
                 cable,
                 busbar,
                 page,
                 go: mid,
             },
         );
+    }
+
+    /// The ferrules on the wires, once every wire is added: of each wire type that names one, one for each end of its wires
+    /// that lands on a point of a device. A cable's core and a busbar's run have none.
+    pub(super) fn add_ferrules(&mut self, doc: &Document) {
+        struct Ferrules {
+            part: ecad_model::objects::parts::PartLine,
+            shown: Option<String>,
+            first: WireId,
+            ends: usize,
+        }
+        let mut types: BTreeMap<ecad_model::StyleRef, Option<Ferrules>> = BTreeMap::new();
+        for (w, row) in &mut self.wires {
+            let Some((id, _)) = row.category.as_ref().filter(|_| crate::reports::wire_types::is_cut(doc, *w)) else { continue };
+            let of_type = types.entry(id.clone()).or_insert_with(|| {
+                let part = Some(crate::styles::wire::ferrule(doc, id)).filter(ecad_model::objects::parts::PartLine::is_bought)?;
+                let words = part.description.as_ref().map(|t| t.as_str());
+                let shown =
+                    part.manufacturer_part_no().or(part.supplier_part_no()).or(words).or(part.manufacturer()).or(part.supplier()).map(str::to_string);
+                Some(Ferrules { shown, part, first: *w, ends: 0 })
+            });
+            let Some(f) = of_type else { continue };
+            f.ends += [&row.from, &row.to].into_iter().filter(|e| e.device.is_some()).count();
+            row.ferrule = f.shown.clone();
+        }
+        for f in types.into_values().flatten().filter(|f| f.ends > 0) {
+            let entry = read::panel_entry(Owner::Ferrules(f.first), None, Sentence::new("Ferrule"), &f.part, Qty::count(f.ends), false);
+            if let Some(e) = entry {
+                self.add_entry(e);
+            }
+        }
     }
 
     pub(super) fn add_cable(&mut self, doc: &Document, k: CableId) {

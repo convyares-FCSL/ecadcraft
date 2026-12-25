@@ -61,7 +61,7 @@ impl ReportModels {
             Owner::Loose(id) => Some((Object::Item, self.item_user.get(id)?)),
             Owner::Enclosure(e) => Some((Object::PanelPart, self.enclosure_user.get(e)?)),
             Owner::Gland(k, _) => Some((Object::Cable, &self.cables.get(k)?.user)),
-            Owner::Device(_) | Owner::PanelItem(_) => None,
+            Owner::Device(_) | Owner::PanelItem(_) | Owner::Ferrules(_) => None,
         });
         let devices = r.devices.iter().filter_map(|c| Some((Object::Device, &self.devices.get(c)?.user)));
         let cables = r.cables.iter().filter_map(|k| Some((Object::Cable, &self.cables.get(k)?.user)));

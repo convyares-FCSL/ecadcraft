@@ -650,6 +650,8 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
         .collect();
     let name = rename.map_or_else(|| ecad_model::registry::styles::name(doc, cat, &id), str::to_string);
     let label = if changes.is_empty() { format!("{} {name}", cat.one) } else { format!("{} {name}: {}", cat.one, changes.join(", ")) };
+    // A whole part typed at once says how many fields changed, where naming each is too long to keep.
+    let label = if label.chars().count() > ecad_model::MAX_TX_LABEL { format!("{} {name}: {} fields", cat.one, changes.len()) } else { label };
     Ok(StylePlan { ops, id, label })
 }
 

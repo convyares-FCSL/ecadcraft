@@ -445,6 +445,12 @@ pub(crate) fn fixture() -> Fixture {
             // On the BOM, and sold in reels.
             pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
+            ferrule: Some(ecad_model::objects::parts::PartLine {
+                manufacturer: Some("Crimp Works".parse().unwrap()),
+                manufacturer_part_no: Some("FE-05".parse().unwrap()),
+                pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
+                ..Default::default()
+            }),
             ..Default::default()
         }),
     );

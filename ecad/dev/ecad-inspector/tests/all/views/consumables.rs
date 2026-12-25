@@ -19,12 +19,16 @@ fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
     rail.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
     rail.part.pack_size = ecad_model::objects::bom::PackSizes::parse("1, 20").unwrap();
     rail.part.stock_length = Some(Qty(2000));
-    // With it, a premade cable, and a wire type that is on the BOM and sold in reels.
+    // With it, a premade cable, and a wire type that is on the BOM, sold in reels, and names its ferrule.
     let premade = ecad_model::objects::styles::cable::Supplied::Premade;
     let cable = ecad_model::Cable { supplied: Some(premade), ..Default::default() };
     let reels = ecad_model::objects::styles::wire::WireType {
         pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
         on_bom: Some(true),
+        ferrule: Some(ecad_model::objects::parts::PartLine {
+            description: Some(PartDescription::new("Ferrule, blue").unwrap()),
+            ..Default::default()
+        }),
         ..Default::default()
     };
     let mut ids = IdAllocator::seeded(0x38);
@@ -57,6 +61,7 @@ fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
         "\"supplied\":\"premade\"",
         "\"pack_size\":[25,100]",
         "\"on_bom\":true",
+        "\"ferrule\":{\"description\":\"Ferrule, blue\"}",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }

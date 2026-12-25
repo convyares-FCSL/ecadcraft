@@ -245,12 +245,15 @@ pub fn with_fields(
 /// The keys of a style's part ([`PartLine`]), in the words the lists use.
 pub(crate) const PART_KEYS: [&str; 5] = ["manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "description"];
 
+/// Pack sizes: `5, 10`.
+pub(crate) const PACK: Kind = Kind::Parsed { max_chars: 120, parse: |s| ecad_model::objects::bom::PackSizes::parse(s).is_some() };
+
 /// The pack sizes a wire or cable type is sold in, in metres (one of `cable`'s premade cables: in pieces).
 pub(crate) const fn pack_field() -> Field {
     Field {
         key: "pack_size",
         label: FieldId::PartPack.label(),
-        kind: Kind::Parsed { max_chars: 120, parse: |s| ecad_model::objects::bom::PackSizes::parse(s).is_some() },
+        kind: PACK,
         slot: ecad_model::registry::data::Slot::new(&crate::defaults::data::DATA),
         over: None,
     }

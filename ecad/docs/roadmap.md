@@ -283,7 +283,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| WIR-1 | A ferrule on each wire end, and wire length, in the Wires table | Length is typed in the table. Ferrules show a dash: what one is kept as is not decided | Design |
+| WIR-1 W | A ferrule on each wire end, and wire length, in the Wires table | Built. Length is typed in the table. A wire type names its ferrule, once; the table and the wire's Properties show it, and the BOM buys two for each wire of the type, with the Consumables | Design |
 | WIR-2 W | A cable referenced across more than two pages, or twice on one page | Built | Use |
 | WIR-3 ✓ | Renumber wires from the Wires table | Built | Design |
 | WIR-4 W | Other wire-numbering styles: point to point, or the customer's own | Built | Owner |
@@ -774,6 +774,8 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | CHK-13 | Checks names each net whose wires were saved with two numbers, so a wire already printed with the other one is found | The net shows one of them and nothing says so | Use |
 | CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
 | CHK-15 | A potential can be a negative line (-24V), so a supply that gives one is not reported as reversed | Reported; ignore the row, or switch **Has polarity** off on the supply | Review |
+| CHK-18 | A terminal drops off **Unconnected** as soon as a wire lands on any side of it | Its other side stays listed until Checks is built again, as when the project is opened | Review |
+| CHK-19 | Erasing a symbol a wire lands on takes its net off the count of nets with no number | The count stays until Checks is built again, as when the project is opened | Review |
 
 **Wires and cables**
 
