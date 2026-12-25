@@ -341,7 +341,8 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         }
         if let Some(row) = find(s, ecad_electrical::references::devices::parse::CONTACTS_KEY) {
             ui.add_space(space::XS);
-            fields::prop(ui, sh, target, "device", row, tr!("inspector.device.contacts_offered"), "");
+            let whose = if row.inherited { tr!("inspector.device.the_parts") } else { "" };
+            fields::prop(ui, sh, target, "device", row, tr!("inspector.device.contacts_offered"), whose);
         }
         insp.show_placements(ui, out);
     });

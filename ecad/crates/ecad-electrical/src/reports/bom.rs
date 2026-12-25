@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
-//!   `part.<n>.part_number | maker | description | article_number | qty | unit | on_bom | stock_length | kit | for`, `<n>`
+//!   `part.<n>.part_number | maker | description | article_number | qty | unit | on_bom | stock_length | contacts | kit | for`, `<n>`
 //!   1…99 with no leading zero. A line exists when any of its keys is set. The
 //!   device's own `part_number`, `maker`, `description` and `article_number` are line 0, its main
 //!   part.
@@ -21,8 +21,11 @@ use crate::CmdError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::devices::traits::DeviceKind;
+use crate::references::devices::parse::CONTACTS_KEY;
 use crate::terminal_strips::parts::Slot;
 use ecad_model::objects::bom::PackSizes;
+use ecad_model::objects::devices::ContactSet;
 use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::objects::parts::{Half, OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
@@ -88,10 +91,12 @@ pub enum Field {
     OnBom,
     /// The length one piece is sold in, in metres.
     StockLength,
+    /// The contacts one of it has (`1NO+1NC`).
+    Contacts,
 }
 
 impl Field {
-    pub const ALL: [Field; 14] = [
+    pub const ALL: [Field; 15] = [
         Field::PartNumber,
         Field::Maker,
         Field::Description,
@@ -106,6 +111,7 @@ impl Field {
         Field::Half,
         Field::OnBom,
         Field::StockLength,
+        Field::Contacts,
     ];
 
     /// The key's last part (`part_number`).
@@ -125,6 +131,7 @@ impl Field {
             Field::Half => "half",
             Field::OnBom => "on_bom",
             Field::StockLength => "stock_length",
+            Field::Contacts => crate::references::devices::parse::CONTACTS_KEY,
         }
     }
 
@@ -506,6 +513,8 @@ pub struct Line {
     pub on_bom: Option<OnBom>,
     /// The length one piece is sold in, in metres.
     pub stock_length: Option<Qty>,
+    /// The contacts one of it has.
+    pub contacts: ContactSet,
     pub kit: Option<String>,
     /// The `for` value as stored, and the names it lists (empty: the device as a whole).
     pub for_text: Option<String>,
@@ -564,6 +573,10 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     },
                     Field::StockLength => match parse_stock_length(v) {
                         Ok(l) => line.stock_length = Some(l),
+                        Err(_) => note(k, &mut bad),
+                    },
+                    Field::Contacts => match crate::references::devices::parse::parse_set(v) {
+                        Ok(set) => line.contacts = set,
                         Err(_) => note(k, &mut bad),
                     },
                     Field::Unit => match parse_unit(v) {
@@ -658,6 +671,9 @@ pub struct PartSetRow {
     pub stock_length: Option<String>,
     /// Whether it is counted in metres, so may have a stock length.
     pub metres: bool,
+    /// The contacts one of it has, `1NO+1NC`, and whether it can have any: a device's main part and its accessories.
+    pub contacts: Option<String>,
+    pub takes_contacts: bool,
     /// Whether it can be made the main part: an accessory of anything but a strip, whose main part is its terminals.
     pub can_be_main: bool,
     /// The kit it belongs to, and the fuses or positions it serves, as typed (`1-3, 5`).
@@ -717,6 +733,8 @@ fn held_row(n: u8, of: PartOf, part: &ecad_model::objects::parts::PartLine, on_b
         on_bom_unset,
         stock_length: None,
         metres: false,
+        contacts: None,
+        takes_contacts: false,
         can_be_main: false,
         kit: None,
         serves: None,
@@ -786,6 +804,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let counted = if strip { Some(&unset) } else { main };
     let qty = Qty(counted.map_or(Qty::ONE.0, |m| m.count().0));
     let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
+    let takes_contacts = comp.device_type.as_contacts().is_some();
     let mut out = vec![PartSetRow {
         n: 0,
         part_type: None,
@@ -805,6 +824,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         on_bom_unset: main_unset(comp),
         stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
         metres,
+        contacts: main.and_then(|m| m.text(CONTACTS_KEY)),
+        takes_contacts,
         can_be_main: false,
         kit: None,
         serves: None,
@@ -843,6 +864,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             on_bom_unset: OnBom::Listed,
             stock_length: l.stock_length.map(|l| l.to_string()),
             metres: l.metres,
+            contacts: (!l.contacts.is_empty()).then(|| l.contacts.to_string()),
+            takes_contacts,
             can_be_main: !strip,
             kit: l.kit,
             serves: l.for_text,
@@ -921,6 +944,11 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
             Some(_) if !metres => Err(CmdError::refused(STOCK_NEEDS_METRES)),
             Some(v) => parse_stock_length(v).map(|l| Some(l.to_string())),
         },
+        Field::Contacts => {
+            let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+            let set = crate::references::devices::parse::part_contacts(d, &crate::devices::tags::tag_words(doc, c), value)?;
+            Ok((!set.is_empty()).then(|| set.to_string()))
+        }
         Field::Kit => plain(key, value, MAX_KIT_CHARS),
         Field::Qty => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),

@@ -216,7 +216,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-40 W | A strip's undrawn terminals and a PLC slot's undrawn channels are placed from the Devices list, as a contact is | Built | Use |
 | DEV-41 W | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Built | Use |
 | DEV-42 ✓ | While a symbol is placed, the Device panel shows the right function and location: the device's own when it joins one, the page's for a new one; and its header names that device | Built | Use |
-| DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
+| DEV-43 W | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Built | Use |
 | DEV-44 ✓ | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | Built | Use |
 | DEV-45 ✓ | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Built | Use |
 | DEV-46 W | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | Built | Owner |

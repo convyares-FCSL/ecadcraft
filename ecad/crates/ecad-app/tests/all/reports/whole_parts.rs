@@ -46,6 +46,28 @@ fn the_panel_makes_an_accessory_the_main_part() {
 }
 
 #[test]
+fn a_parts_contacts_are_typed_in_the_panel_and_shown_as_the_parts() {
+    use ecad_electrical::references::devices::parse::offer_of;
+    let (_tmp, mut h, _) = demo("part-contacts");
+    let page = doc(&mut h).page_order()[0];
+    h.state_mut().show_page(page).unwrap();
+    let made = run(&mut h, "place", json!({"symbol": "coil", "at": [300, 100]}));
+    let (tag, k) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
+    run(&mut h, "partset", json!({"device": tag, "contacts": "3P"}));
+    run(&mut h, "partline", json!({"device": tag, "add": {"part_number": "AB-1NO"}}));
+    accessory(&mut h, k, "AB-1NO");
+    type_into(&mut h, "ecad.project.detail.part.1.contacts", "1NO");
+    assert_eq!(offer_of(&doc(&mut h), k).map(|(text, _)| text).as_deref(), Some("3P+1NO"));
+    let rep = ecad_electrical::symbols::reps::goto(&doc(&mut h), k, None).unwrap();
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.run_steps(6);
+    let view = h.state().props.lock().unwrap().view.clone();
+    let row = view.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == "contacts").unwrap();
+    assert_eq!((row.value.as_str(), row.inherited), ("3P+1NO", true), "the parts' list, not one typed here");
+}
+
+#[test]
 fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
     let (_tmp, mut h, _) = demo("kit-for-unit");
     run(&mut h, "newpage", json!({"title": "Fuse bank"}));

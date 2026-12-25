@@ -866,6 +866,10 @@ impl Document {
         {
             return bad(format!("device {id}: its main part: {why}"));
         }
+        // The contacts its parts bring are as many as one list holds.
+        if let Err(why) = c.part_contacts() {
+            return bad(format!("device {id}: {why}"));
+        }
         // A sub-part is named by its parent: no tag of its own, never its own parent.
         if let Some(p) = &c.part_of {
             if !c.tag.is_none() {

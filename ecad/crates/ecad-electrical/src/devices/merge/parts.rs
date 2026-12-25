@@ -68,6 +68,7 @@ fn one_line(ours: &PartLine, theirs: &PartLine) -> (PartLine, Vec<String>) {
         ("Description", text(&line), text(theirs)),
         ("Pack size", packs(&line), packs(theirs)),
         ("Stock length", length(&line), length(theirs)),
+        ("Contacts", line.text("contacts"), theirs.text("contacts")),
     ];
     let lost = lost.into_iter().filter(|(_, kept, had)| !agree(kept.as_deref(), had.as_deref()));
     (line, lost.filter_map(|(name, _, had)| Some(format!("{name} {}", had?))).collect())
@@ -122,8 +123,9 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
                 if line.is_bought() {
                     said.push(format!("{who} had no part and takes {}.", name(&line)));
                 }
-                let description = line.description.clone().or_else(|| ours.and_then(|o| o.description));
-                after.main = Some(Box::new(PartLine { description, ..line }));
+                let words = ours.unwrap_or_default();
+                let contacts = if line.contacts.is_empty() { words.contacts } else { line.contacts.clone() };
+                after.main = Some(Box::new(PartLine { description: line.description.clone().or(words.description), contacts, ..line }));
             }
         }
     }
@@ -159,6 +161,7 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
             None => after.accessories.push(a),
         }
     }
+    crate::references::devices::parse::parts_fit(after, who)?;
     if after.accessories.len() > MAX_ACCESSORIES {
         return Err(CmdError::refused(format!(
             "{who} and {from} have {} accessories together; a device holds {MAX_ACCESSORIES}.",

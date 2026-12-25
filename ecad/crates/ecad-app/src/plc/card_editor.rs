@@ -250,6 +250,8 @@ pub fn part_rows(
         on_bom: ecad_model::objects::parts::OnBom::Listed,
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,
         stock_length: None,
+        contacts: None,
+        takes_contacts: false,
         metres: false,
         can_be_main: false,
         kit: None,

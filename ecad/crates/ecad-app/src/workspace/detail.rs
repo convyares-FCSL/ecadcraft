@@ -242,6 +242,9 @@ pub(crate) struct PartLine {
     /// and a loose item's only.
     pub(crate) stock_length: String,
     pub(crate) metres: bool,
+    /// The contacts one of it has, and whether it can have any.
+    pub(crate) contacts: String,
+    pub(crate) takes_contacts: bool,
     /// An accessory that can be made the main part.
     pub(crate) can_be_main: bool,
     /// An accessory's kit, the fuses or positions it serves, and whether its device has any to serve.
@@ -859,6 +862,7 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
             "unit" => p.unit = Some(v.to_string()),
             "on_bom" => p.on_bom = Some(ecad_model::Word::parse(v)),
             "stock_length" => p.stock_length = Some(own().map(TextOrNumber::Text)),
+            "contacts" => p.contacts = Some(own()),
             // The part's own words; blank shows the device's.
             _ => p.description = Some(own()),
         }
@@ -874,6 +878,7 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
         "pack" => set.pack = value,
         "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
+        "contacts" => set.contacts = value,
         "kit" => set.kit = value,
         "for" => set.r#for = value,
         "unit" => set.unit = Some(ecad_model::Word::parse(v).map(Said)),
@@ -1006,10 +1011,17 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         }
     };
     let mut names: Vec<String> = fields.iter().map(|f| crate::reports::report::field_name(&store.names, *f)).collect();
-    names.push(tr!("workspace.detail.stock_length").to_string());
-    names.extend([tr!("workspace.detail.kit"), tr!("workspace.detail.for")].map(str::to_string));
+    names.extend(
+        [
+            tr!("workspace.detail.stock_length"),
+            crate::text::label(ecad_model::objects::parts::CONTACTS),
+            tr!("workspace.detail.kit"),
+            tr!("workspace.detail.for"),
+        ]
+        .map(str::to_string),
+    );
     names.extend([F::ItemTag, F::ItemLocation, F::ItemFunction].map(|f| crate::reports::report::field_name(&store.names, f)));
-    let values: [(&'static str, &str); 13] = [
+    let values: [(&'static str, &str); 14] = [
         ("maker", &l.maker),
         ("part_number", &l.part_number),
         ("description", &l.description),
@@ -1018,6 +1030,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         ("article_number", &l.article_number),
         ("pack", &l.pack),
         ("stock_length", &l.stock_length),
+        ("contacts", &l.contacts),
         ("kit", &l.kit),
         ("for", &l.serves),
         ("tag", &l.tag),
@@ -1035,6 +1048,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 // A terminal's is its type's (Settings, or the strip's own).
                 "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_) | PartsOwner::Terminal(..)),
                 "stock_length" | "unit" => listed && !l.pieces,
+                "contacts" => device.is_some() && (l.takes_contacts || !l.contacts.is_empty()),
                 "kit" => device.is_some() && l.n != 0 && l.of == PartOf::Line,
                 // Only an item says these with its part; anything else has them as its own fields.
                 "tag" | "location" | "function" => matches!(parts.owner, PartsOwner::Item(_)),
@@ -1076,6 +1090,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                         r.on_hover_text(tr!("workspace.detail.qty_each_placed"))
                     }
                     "pack" => r.on_hover_text(tr!("workspace.detail.pack_counts")),
+                    "contacts" => r.on_hover_text(tr!("workspace.detail.contacts_hint")),
                     "kit" => r.on_hover_text(tr!("workspace.detail.kit_hint")),
                     "for" => r.on_hover_text(tr!("workspace.detail.for_hint")),
                     _ => r,
@@ -1558,6 +1573,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         pieces: stored.is_some_and(|r| r.pieces),
         stock_length: stored.map(|r| own(&r.stock_length)).unwrap_or_default(),
         metres: stored.is_some_and(|r| r.metres),
+        contacts: stored.map(|r| own(&r.contacts)).unwrap_or_default(),
+        takes_contacts: stored.is_some_and(|r| r.takes_contacts),
         ..PartLine::default()
     };
     std::iter::once(main)
@@ -1584,6 +1601,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             on_bom: Ticks { now: r.on_bom, unset: r.on_bom_unset },
             stock_length: own(&r.stock_length),
             metres: r.metres,
+            contacts: own(&r.contacts),
+            takes_contacts: r.takes_contacts,
             can_be_main: r.can_be_main,
             kit: own(&r.kit),
             serves: own(&r.serves),
