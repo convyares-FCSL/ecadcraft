@@ -9,6 +9,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt
 use super::*;
 use crate::checks::{Fill, Sentence};
 use crate::reports::PageCx;
+use crate::reports::bom::Qty;
 use crate::reports::kept::ReportModels;
 
 /// One conductor on one clamp of a terminal.
@@ -161,6 +162,8 @@ pub struct TypeCount {
     pub ty: &'static crate::terminal_strips::terminal_blocks::BlockType,
     pub drawn: usize,
     pub spare: usize,
+    /// How many of its part each position takes.
+    pub each: Qty,
     pub part_number: Option<String>,
     pub maker: Option<String>,
     /// Read at the level its part number came from.
@@ -178,7 +181,7 @@ pub struct TypeCount {
 }
 
 impl TypeCount {
-    /// BOM quantity: positions, drawn and spare.
+    /// Its positions, drawn and spare: what is bought for each is [`TypeCount::each`].
     pub fn qty(&self) -> usize {
         self.drawn + self.spare
     }
@@ -988,6 +991,7 @@ fn type_parts(
         ty,
         drawn,
         spare,
+        each: Qty(line.count().0),
         part_number,
         maker,
         article_number,

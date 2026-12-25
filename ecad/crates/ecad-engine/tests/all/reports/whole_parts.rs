@@ -122,3 +122,42 @@ fn a_strips_accessory_an_enclosure_and_a_gland_type_are_ticked_as_consumables() 
     h.run("setstyle", ticks(json!("no"), Value::Null)).unwrap();
     assert_eq!(used_up(&mut h, "GL-20"), None);
 }
+
+#[test]
+fn a_strips_part_is_bought_as_many_times_as_typed_and_in_its_packs() {
+    let mut h = H::new(6205);
+    h.run("stripnew", json!({"offer": "6+2PE"})).unwrap();
+    let strip = h.doc().devices().keys().next().unwrap().hex();
+    h.run("partset", json!({"device": strip, "made_by": {"part_number": "FT-4"}, "quantity": "2", "pack": "10"})).unwrap();
+    h.run("strippart", json!({"project": true, "item": "PE", "part_number": "PE-4", "qty": 3, "pack": "5"})).unwrap();
+    for (pn, qty, pack) in [("FT-4", 12, "10"), ("PE-4", 6, "5")] {
+        let r = row(&mut h, pn);
+        assert_eq!((&r["qty"], &r["pack"]), (&json!(qty), &json!(pack)), "{r}");
+    }
+    h.run("strippart", json!({"strip": strip, "item": "PE", "qty": 1})).unwrap();
+    assert_eq!(row(&mut h, "PE-4")["qty"], 2, "the strip's own over the project's");
+    // Another part takes neither the number nor the pack of the project's.
+    h.run("strippart", json!({"strip": strip, "item": "PE", "qty": null, "part_number": "PE-9"})).unwrap();
+    let other = row(&mut h, "PE-9");
+    assert_eq!((&other["qty"], other["pack"].as_str().unwrap_or_default()), (&json!(2), ""), "{other}");
+    for bad in [json!({"device": strip, "unit": "m"}), json!({"device": strip, "quantity": "1.5"})] {
+        assert!(h.run("partset", bad).is_err());
+    }
+}
+
+#[test]
+fn jumper_bars_of_one_part_from_two_suppliers_say_both() {
+    let mut h = H::new(6206);
+    h.run("stripnew", json!({"offer": "8"})).unwrap();
+    let strip = h.doc().devices().keys().next().unwrap().hex();
+    for (n, positions, supplier) in [(1, "1-2", "Shop"), (2, "4-5", "Depot")] {
+        h.run("jumper", json!({"strip": strip, "positions": positions})).unwrap();
+        h.run("strippart", json!({"strip": strip, "jumper_bar": n, "part_number": "JB-10", "supplier": supplier, "pack": "1"})).unwrap();
+    }
+    use super::consumables::bom;
+    use ecad_electrical::reports::{Agreed, Group};
+    let rows: Vec<_> = bom(&mut h, Group::Part).into_iter().filter(|r| r.part_number.as_deref() == Some("JB-10")).collect();
+    let [one] = rows.as_slice() else { panic!("{rows:?}") };
+    let Some(Agreed::Differ(said)) = &one.supplier else { panic!("{one:?}") };
+    assert!(said.contains("Shop (jumper bar 1)") && said.contains("Depot (jumper bar 2)"), "{said}");
+}

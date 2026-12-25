@@ -250,13 +250,14 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if most == 0 {
             return;
         }
-        // A strip's parts are counted in pieces.
-        let line = PartLine { unit: None, quantity: None, stock_length: None, ..line };
+        // Each terminal, accessory, card or bar takes as many of the part as its line says.
+        let each = line.count().0;
+        let line = PartLine { quantity: None, ..line };
         if line.is_bought() {
             let before = out.needs.len();
-            out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, pieces(least));
+            out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, each * least as u64);
             if let Some(n) = out.needs.get_mut(before) {
-                n.most = pieces(most);
+                n.most = each * most as u64;
             }
         } else if line.on_bom != Some(OnBom::LeftOut) {
             out.left_out.push((format!("{tag} {what}"), None));
@@ -850,6 +851,9 @@ impl Hand {
                     o.insert("order_code".into(), code);
                 }
                 p["item"] = json!(item);
+                if self.r.chance(30) {
+                    p["qty"] = self.r.one(&[json!(2), json!(3), Value::Null]).clone();
+                }
                 match self.strip(h).filter(|_| self.r.chance(65)) {
                     Some(s) => p["strip"] = json!(s.hex()),
                     None => p["project"] = json!(true),

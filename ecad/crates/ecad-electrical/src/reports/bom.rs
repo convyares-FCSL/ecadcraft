@@ -754,7 +754,8 @@ fn strip_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let slots = parts::panel_slots(doc, c).into_iter().filter(|s| *s != Slot::Type(terminal_blocks::feedthrough()));
     let row = |(n, slot): (u8, Slot)| {
         let (own, unset) = (parts::own(doc, parts::Owner::Strip(c), slot), parts::own(doc, parts::Owner::Project, slot));
-        PartSetRow { unset: own.over(&unset), ..held_row(n, PartOf::Strip(slot), &own, unset.on_bom.unwrap_or(OnBom::Listed)) }
+        let line = own.over(&unset);
+        PartSetRow { qty: line.count().to_string(), unset: line, ..held_row(n, PartOf::Strip(slot), &own, unset.on_bom.unwrap_or(OnBom::Listed)) }
     };
     (STRIP_LINE..=u8::MAX).zip(slots).map(row).collect()
 }
@@ -777,17 +778,19 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
     let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
     let main = comp.main.as_deref();
-    let qty = Qty(main.map_or(Qty::ONE.0, |m| m.count().0));
-    let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
     let strip = crate::terminal_strips::strip_of(doc, c).is_some();
+    let unset = match strip {
+        true => crate::terminal_strips::parts::resolved(doc, c, Slot::Type(crate::terminal_strips::terminal_blocks::feedthrough())),
+        false => Default::default(),
+    };
+    let counted = if strip { Some(&unset) } else { main };
+    let qty = Qty(counted.map_or(Qty::ONE.0, |m| m.count().0));
+    let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
     let mut out = vec![PartSetRow {
         n: 0,
         part_type: None,
         of: PartOf::Line,
-        unset: match strip {
-            true => crate::terminal_strips::parts::resolved(doc, c, Slot::Type(crate::terminal_strips::terminal_blocks::feedthrough())),
-            false => Default::default(),
-        },
+        unset: unset.clone(),
         pieces: strip,
         qty: if metres { format!("{qty} m") } else { qty.to_string() },
         each: None,

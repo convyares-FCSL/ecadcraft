@@ -953,7 +953,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
     };
     let parts = if lines.1.len() > 1 { lines.1.clone() } else { Vec::new() };
     let main_qty = match what {
-        What::Symbol(c, _) if ecad_electrical::terminal_strips::strip_of(doc, c).is_none() => lines.1.first().map(|r| r.qty.clone()),
+        What::Symbol(..) => lines.1.first().map(|r| r.qty.clone()),
         _ => None,
     };
     let update = match what {

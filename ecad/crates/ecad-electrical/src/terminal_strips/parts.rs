@@ -302,7 +302,8 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         PartField::Description => p.description = Some(v),
         PartField::Pack => p.pack = Some(v),
         PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
-        PartField::Quantity | PartField::Unit | PartField::StockLength => return None,
+        PartField::Quantity => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),
+        PartField::Unit | PartField::StockLength => return None,
     }
     line::<Strippart>(&p).ok()
 }

@@ -18,7 +18,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::objects::loose_part::ItemUnit;
 use crate::objects::parts::PartLine;
 
 crate::word_enum! {
@@ -599,10 +598,7 @@ impl Connector {
             return Some("a rating value of a connector is out of range".to_string());
         }
         for (half, name) in [(&self.socket, "socket"), (&self.plug, "plug")] {
-            if half.counted_in() == ItemUnit::Metres || half.stock_length.is_some() {
-                return Some(format!("a connector's {name} is counted in pieces"));
-            }
-            if let Some(why) = half.problem() {
+            if let Some(why) = half.problem_in_pieces() {
                 return Some(format!("a connector's {name}: {why}"));
             }
         }

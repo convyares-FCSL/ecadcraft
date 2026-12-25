@@ -225,7 +225,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
 | DEV-50 ✓ | Checks names a connector bought as one part whose halves also have parts; the BOM lists them all | Built | Review |
 | DEV-51 ✓ | An accessory just added has no description until one is typed | Built | Review |
-| DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
+| DEV-52 W | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Built | Review |
 | DEV-60 W | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Built | Review |
 | DEV-61 | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Refused with a sentence; paste works on the same page | Found by the devices lane |
 | DEV-62 W | Make an accessory the main part, and the main part an accessory, in one step | Built | Found by the devices lane |

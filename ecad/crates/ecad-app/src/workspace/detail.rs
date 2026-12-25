@@ -1004,8 +1004,6 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 // A cable has a tick of its own ([`cable_bom`]).
                 "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_)),
                 "stock_length" | "unit" => listed && !l.pieces,
-                // How many of a strip's part is counted from the strip.
-                "qty" => !matches!(l.of, PartOf::Strip(_)),
                 "kit" => device.is_some() && l.n != 0 && l.of == PartOf::Line,
                 // Only an item says these with its part; anything else has them as its own fields.
                 "tag" | "location" | "function" => matches!(parts.owner, PartsOwner::Item(_)),
@@ -1043,6 +1041,9 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 };
                 let r = if one { r.on_disabled_hover_text(tr!("workspace.detail.one_piece")) } else { r };
                 let r = match key {
+                    "qty" if device.is_some() && l.pieces && !matches!(l.of, PartOf::Half(..)) => {
+                        r.on_hover_text(tr!("workspace.detail.qty_each_placed"))
+                    }
                     "pack" => r.on_hover_text(tr!("workspace.detail.pack_counts")),
                     "kit" => r.on_hover_text(tr!("workspace.detail.kit_hint")),
                     "for" => r.on_hover_text(tr!("workspace.detail.for_hint")),

@@ -157,6 +157,9 @@ fn part_ref(what: &str, before: Option<&PartRef>, p: Option<&PartRefParams>) -> 
 pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Option<PartLine>, CmdError> {
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     let line = edited(d.main.as_deref().cloned().unwrap_or_default(), p)?;
+    if line.counted_in() == ItemUnit::Metres && d.device_type.as_strip().is_some() {
+        return Err(CmdError::refused(format!("{}'s terminals are counted in pieces.", crate::devices::tags::tag_words(doc, c))));
+    }
     Ok((!line.is_blank()).then_some(line))
 }
 

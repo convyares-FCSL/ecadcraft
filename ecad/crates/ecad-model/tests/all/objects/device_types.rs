@@ -889,3 +889,21 @@ fn device_links_join_two_devices_once() {
     let read: ecad_model::Document = serde_json::from_str(&json).unwrap();
     assert_eq!(read, doc);
 }
+
+/// A strip buys its terminals and accessories in pieces: a part of it in metres does not read.
+#[test]
+fn a_strips_parts_are_counted_in_pieces() {
+    use ecad_model::objects::loose_part::ItemUnit;
+    use ecad_model::objects::parts::PartLine;
+    let metres = PartLine { unit: Some(ItemUnit::Metres), ..PartLine::default() };
+    let strip = |part: Option<PartLine>, main: Option<PartLine>| {
+        let mut s = ecad_model::objects::devices::TerminalStrip::default();
+        s.parts.extend(part.map(|p| (ecad_model::objects::devices::StripPart::EndStop, p)));
+        Device { device_type: DeviceType::TerminalStrip(s), main: main.map(Box::new), ..Device::default() }
+    };
+    let mut ids = IdAllocator::seeded(15);
+    let mut l = Ledger::new(15);
+    let mut made = |device: Device| l.commit(Author::User, "strip", vec![Op::CreateDevice { id: ids.fresh(), device }]).is_ok();
+    assert!(made(strip(Some(PartLine::default()), None)));
+    assert!(!made(strip(Some(metres.clone()), None)) && !made(strip(None, Some(metres))));
+}

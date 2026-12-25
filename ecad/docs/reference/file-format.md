@@ -428,7 +428,8 @@ breaks a rule here is a read error, naming the field.
   when nobody has said) and `stock_length` (metres).
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
-- A connector's `socket` and `plug` are each a part line, counted in pieces: `m` or a `stock_length` there is refused.
+- A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
+  or a `stock_length` there is refused. The `quantity` of a strip's part is what each terminal, accessory, card or bar takes.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `packs` and `on_bom` (`true` or
   `false`).
 

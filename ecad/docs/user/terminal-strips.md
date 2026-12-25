@@ -159,8 +159,10 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
   "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field. The
-  project's supplier, supplier part number and description come with its manufacturer part number only: a strip with a part number of
-  its own takes none of them. An accessory without one is counted in Checks (**strip accessories
+  project's supplier, supplier part number, description, Qty and Pack size come with its manufacturer part number only: a strip with a part number of
+  its own takes none of them. **Qty** is how many each terminal, accessory, marker card or jumper bar takes (one
+  when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
+  part are cut together: where two of them name another supplier, the BOM's Supplier shows `?` and says which bar has which. An accessory without one is counted in Checks (**strip accessories
   have no Manufacturer Part No**) and left off the BOM.
 
 ## Jumper bars

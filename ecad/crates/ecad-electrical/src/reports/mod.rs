@@ -507,6 +507,40 @@ impl Agreed {
         }
     }
 
+    /// The value `values` share, each with whose it is; which have which when they differ, `label` naming the field.
+    pub(crate) fn of<'v>(values: impl Iterator<Item = (Option<&'v str>, String)>, label: &str) -> Option<Agreed> {
+        /// Most names said for one value.
+        const NAMED: usize = 4;
+        let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
+        for (v, who) in values {
+            match groups.iter_mut().find(|(x, _)| *x == v) {
+                Some((_, w)) => {
+                    if !w.contains(&who) {
+                        w.push(who);
+                    }
+                }
+                None => groups.push((v, vec![who])),
+            }
+        }
+        match groups.as_slice() {
+            [] | [(None, _)] => None,
+            [(Some(v), _)] => Some(Agreed::All((*v).to_string())),
+            _ => {
+                let parts: Vec<String> = groups
+                    .iter()
+                    .map(|(v, who)| {
+                        let mut names: Vec<&str> = who.iter().take(NAMED).map(String::as_str).collect();
+                        if who.len() > NAMED {
+                            names.push("…");
+                        }
+                        format!("{} ({})", v.unwrap_or("none"), names.join(", "))
+                    })
+                    .collect();
+                Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
+            }
+        }
+    }
+
     /// The value two rows of one part share, `a` of the devices `a_tags` and `b` of `b_tags`, or which have which.
     fn both(a: Option<Agreed>, a_tags: &[String], b: Option<Agreed>, b_tags: &[String], label: &str) -> Option<Agreed> {
         if a == b && !matches!(a, Some(Agreed::Differ(_))) {

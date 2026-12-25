@@ -268,12 +268,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             }
         }
         if let Some(c) = d.component {
-            // A strip's main part is its feed-through terminals', counted from the strip.
-            let skip: &[&str] = match (picked, insp.main_qty.is_some()) {
-                (0, true) => &["maker", "part_number", "qty"],
-                (0, false) => &["maker", "part_number", "qty"],
-                _ => &[],
-            };
+            let skip: &[&str] = if picked == 0 { &["maker", "part_number", "qty"] } else { &[] };
             let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);
             let asked = crate::workspace::detail::device_part(ui, c, lines, skip, &mut insp.part_store, cx.writable);
             out.extend(asked.into_iter().map(|line| InspectorAction::Part(line.map_err(crate::AppError::from))));

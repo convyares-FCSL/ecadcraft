@@ -17,6 +17,7 @@ use crate::reports::report::Names;
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 
+use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::terminal_strips::commands::strip::{Strip, StripParams, Strippart, StrippartParams};
 use ecad_electrical::terminal_strips::parts::{self, Owner, Slot};
 use ecad_model::naming::words::Word;
@@ -36,12 +37,13 @@ pub const PART: &str = "ecad.strip_defaults.part";
 pub const SIZE: &str = "ecad.strip_defaults.size";
 
 /// The part fields shown, each with its entry's least width.
-const FIELDS: [(PartField, f32); 6] = [
+const FIELDS: [(PartField, f32); 7] = [
     (PartField::Maker, 90.0),
     (PartField::PartNumber, 100.0),
     (PartField::Supplier, 85.0),
     (PartField::OrderCode, 90.0),
     (PartField::Description, 100.0),
+    (PartField::Quantity, 36.0),
     (PartField::Pack, 50.0),
 ];
 /// The most a text entry grows by where the window is wide.
@@ -159,7 +161,8 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::OrderCode => line.order_code(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
         PartField::Pack => return line.packs.to_string(),
-        PartField::Quantity | PartField::Unit | PartField::OnBom | PartField::StockLength => None,
+        PartField::Quantity => return line.quantity.map(|q| q.to_string()).unwrap_or_default(),
+        PartField::Unit | PartField::OnBom | PartField::StockLength => None,
     };
     v.unwrap_or_default().to_string()
 }
@@ -184,6 +187,7 @@ fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams 
         "part_number" => p.part_number = value,
         "supplier" => p.supplier = value,
         "article_number" | "order_code" => p.order_code = value,
+        "qty" | "quantity" => p.qty = Some(value.flatten().map(TextOrNumber::Text)),
         "pack" => p.pack = value,
         "on_bom" => p.on_bom = Some(Word::parse(v)),
         _ => p.description = value,
@@ -247,7 +251,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 *w = w.max(heading(ui, name));
                 room -= *w;
             }
-            let grown = fields.iter_mut().filter(|(f, ..)| !matches!(f, PartField::Pack));
+            let grown = fields.iter_mut().filter(|(f, ..)| !matches!(f, PartField::Quantity | PartField::Pack));
             grown.for_each(|(_, w, _)| *w += (room / 5.0).clamp(0.0, GROWS));
             egui::Grid::new("ecad.strip_defaults.parts").num_columns(2 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
                 ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());

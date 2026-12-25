@@ -17,9 +17,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::reports::Agreed;
+use crate::reports::bom::Qty;
 use ecad_model::connectivity::jumper_bars::{self, BarEnd, Positions};
 use ecad_model::objects::devices::{GapItem, StripDefaults, StripItem, StripItemKind, StripPart, TerminalStrip};
-use ecad_model::objects::parts::{PartField, PartLine};
+use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::parts::{OnBom, PartField, PartLine};
 use ecad_model::{DeviceId, Document, IdAllocator, Op};
 
 use crate::CmdError;
@@ -409,13 +412,17 @@ pub struct AccBom {
     pub described: bool,
     pub part_number: Option<String>,
     pub maker: Option<String>,
-    pub article_number: Option<String>,
-    pub supplier: Option<String>,
+    /// Who it is bought from and its code there: jumper bars cut together may each name their own.
+    pub article_number: Option<Agreed>,
+    pub supplier: Option<Agreed>,
+    /// The accessories, marker cards or bars there are.
     pub qty: usize,
+    /// How many of the part each of them takes.
+    pub each: Qty,
     /// The sizes it is sold in.
     pub packs: ecad_model::objects::bom::PackSizes,
     /// Where the BOM lists it, when that was chosen.
-    pub on_bom: Option<ecad_model::objects::parts::OnBom>,
+    pub on_bom: Option<OnBom>,
 }
 
 /// A strip's accessories and jumper bars.
@@ -538,8 +545,9 @@ struct Part {
     description: Option<String>,
     order_code: Option<String>,
     supplier: Option<String>,
+    each: Qty,
     packs: ecad_model::objects::bom::PackSizes,
-    on_bom: Option<ecad_model::objects::parts::OnBom>,
+    on_bom: Option<OnBom>,
 }
 
 fn shown_part(l: &PartLine) -> Part {
@@ -549,6 +557,7 @@ fn shown_part(l: &PartLine) -> Part {
         description: l.description.as_ref().map(|d| d.as_str().to_string()),
         order_code: l.order_code().map(str::to_string),
         supplier: l.supplier().map(str::to_string),
+        each: Qty(l.count().0),
         packs: l.packs.clone(),
         on_bom: l.on_bom,
     }
@@ -758,9 +767,10 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             description: part.description.unwrap_or_else(|| words.english()),
             part_number: part.number,
             maker: part.maker,
-            article_number: part.order_code,
-            supplier: part.supplier,
+            article_number: part.order_code.map(Agreed::All),
+            supplier: part.supplier.map(Agreed::All),
             qty,
+            each: part.each,
             packs: part.packs,
             on_bom: part.on_bom,
         });
@@ -799,18 +809,19 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     // Jumper bars, bought as whole bars per part: links that meet on one level are one run, cut from bars
     // of `a.bar` positions: a run longer than a bar is a row, bought whole; shorter runs and cross-level jumper bars
     // (a piece one position long) are cut from the rows' offcuts, then from new bars ([`bars_for`]).
-    // Bars with no part number are one part only where they are bought at one place under one code.
-    type PartKey = (Option<String>, Option<String>, Option<(Option<String>, Option<String>)>);
+    // Bars with no part number are one part only where they are bought at one place under one code. Bars listed in
+    // different places, or taking another number of the part each, are cut apart.
+    type PartKey = (Option<String>, Option<String>, Option<(Option<String>, Option<String>)>, Option<OnBom>, Qty);
     let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
     let mut pieces: BTreeMap<PartKey, usize> = BTreeMap::new();
-    let mut shown: BTreeMap<PartKey, Part> = BTreeMap::new();
+    let mut shown: BTreeMap<PartKey, Vec<(u32, Part)>> = BTreeMap::new();
     for l in &a.jumper_bars {
         if l.bars == 0 {
             continue;
         }
         let p = shown_part(&l.part);
-        let key = (p.number.clone(), p.maker.clone(), p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone())));
-        shown.entry(key.clone()).or_insert(p);
+        let key = (p.number.clone(), p.maker.clone(), p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone())), p.on_bom, p.each);
+        shown.entry(key.clone()).or_default().push((l.n, p));
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;
         } else {
@@ -835,7 +846,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     }
     let mut jumpers: Vec<AccBom> = Vec::new();
     a.bar_count = 0;
-    for (key, part) in shown {
+    for (key, of) in shown {
+        let Some((_, part)) = of.first().cloned() else { continue };
         let qty = bars_for(spans.get(&key).map_or(&[][..], Vec::as_slice), a.bar);
         if qty == 0 {
             continue;
@@ -848,6 +860,12 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         if !bought {
             continue;
         }
+        // Each bar's own supplier and code are said when they differ.
+        let said = |v: fn(&Part) -> Option<&str>, name: FieldId| Agreed::of(of.iter().map(|(n, p)| (v(p), format!("jumper bar {n}"))), name.label());
+        let mut packs = ecad_model::objects::bom::PackSizes::default();
+        for (_, p) in &of {
+            packs.add(&p.packs);
+        }
         let words = Sentence::new("Jumper bar \u{d7}{positions}").with("positions", a.bar);
         jumpers.push(AccBom {
             accessory: "jumper",
@@ -856,10 +874,11 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             description: part.description.unwrap_or_else(|| words.english()),
             part_number: part.number,
             maker: part.maker,
-            article_number: part.order_code,
-            supplier: part.supplier,
+            article_number: said(|p| p.order_code.as_deref(), FieldId::PartOrderCode),
+            supplier: said(|p| p.supplier.as_deref(), FieldId::PartSupplier),
             qty,
-            packs: part.packs,
+            each: part.each,
+            packs,
             on_bom: part.on_bom,
         });
     }
