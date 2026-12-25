@@ -662,8 +662,9 @@ pub enum AddParam {
 }
 
 /// Adds part lines to each device (`{component | devices, add, kit?}`, at most 20 lines), sets a line's fields
-/// (`{component, line, set}`), removes a line (`{component, line, remove: true}`), or makes the lines that repeat one
-/// part one line (`{component, line, repeats}`). One transaction. With the devices alone it answers their lines and
+/// (`{component, line, set}`), removes a line (`{component, line, remove: true}`), makes a line the main part and the main
+/// part that line (`{component, line, main: true}`), or makes the lines that repeat one part one line (`{component, line,
+/// repeats}`). One transaction. With the devices alone it answers their lines and
 /// the type of each, changing nothing.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -680,7 +681,7 @@ pub struct PartlineParams {
     /// With `add`: the kit the lines belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<String>,
-    /// With `set`, `remove` or `repeats`: the line's number (1 to 99; with `repeats`, 0 is the main part).
+    /// With `set`, `remove`, `main` or `repeats`: the line's number (1 to 99; with `repeats`, 0 is the main part).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
     /// The line's fields to set (null clears a field).
@@ -689,6 +690,9 @@ pub struct PartlineParams {
     /// True removes the line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove: Option<bool>,
+    /// True makes the line the device's main part, and its main part that line. Given again, it puts them back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<bool>,
     /// With `line` (0: the main part): the lines that give the same part to the same place become one, the main part
     /// when it is one of them, else the first. `merge` adds their quantities up, `remove` keeps that line's own.
     /// Blanks are filled from the others; refused while the lines disagree on a field.
@@ -867,6 +871,24 @@ fn one_line(doc: &Document, cs: &[DeviceId], line: Option<u64>, what: Repeats) -
     Ok(echoed(Outcome::edit_then(label, ops, move |doc: &Document| partline_reply(doc, &rows, Some(&said)))))
 }
 
+/// `partline {line, main}`: that line of each device its main part, and its main part that line.
+fn main_part(doc: &Document, cs: &[DeviceId], line: Option<u64>) -> Result<Outcome<PartlineReply>, CmdError> {
+    let line = line.and_then(|n| u8::try_from(n).ok()).ok_or_else(|| CmdError::input("`line` (1 for the first) is required with `main`."))?;
+    let (mut ops, mut rows, mut said) = (Vec::new(), Vec::new(), Vec::new());
+    for c in cs {
+        let before = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+        let swapped = crate::reports::main_part::planned(doc, *c, line)?;
+        let tag = crate::devices::tags::tag_words(doc, *c);
+        let old = if swapped.kept { format!("; the part it was is part line {line}") } else { String::new() };
+        let lost = if swapped.lost.is_empty() { String::new() } else { format!(" A main part has no {}.", swapped.lost.join(", ")) };
+        said.push(format!("Part line {line} of {tag} is its main part{old}.{lost}"));
+        ops.push(Op::ModifyDevice { id: *c, before: before.clone(), after: swapped.after });
+        rows.push((*c, if swapped.kept { vec![0, line] } else { vec![0] }));
+    }
+    let said = said.join(" ");
+    Ok(echoed(Outcome::edit_then("Make main part", ops, move |doc: &Document| partline_reply(doc, &rows, Some(&said)))))
+}
+
 /// `partline`: a device's part lines.
 pub enum Partline {}
 impl Request for Partline {
@@ -880,11 +902,18 @@ impl Generic for Partline {
 
     fn run(p: PartlineParams, cx: &mut Cx<'_>) -> Result<Outcome<PartlineReply>, CmdError> {
         if let Some(what) = p.repeats {
-            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() {
+            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() || p.main.is_some() {
                 return Err(CmdError::input("Give `repeats` with `device` and `line` alone."));
             }
             let cs = partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?;
             return one_line(cx.doc, &whole(&cs), p.line, what);
+        }
+        if p.main == Some(true) {
+            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() {
+                return Err(CmdError::input("Give `main` with `device` and `line` alone."));
+            }
+            let cs = partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?;
+            return main_part(cx.doc, &whole(&cs), p.line);
         }
         let change = match p.add {
             Some(add) => {

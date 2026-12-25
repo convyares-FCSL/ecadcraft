@@ -235,6 +235,8 @@ pub(crate) struct PartLine {
     /// and a loose item's only.
     pub(crate) stock_length: String,
     pub(crate) metres: bool,
+    /// An accessory that can be made the main part.
+    pub(crate) can_be_main: bool,
     /// A cable: how it is supplied when it says so itself, and how as its type says.
     pub(crate) supplied: (Option<ecad_model::objects::styles::cable::Supplied>, ecad_model::objects::styles::cable::Supplied),
 }
@@ -784,6 +786,11 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
                 let pack = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
                 ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), pack, ..Default::default() })
             }
+            // The part's own words; blank shows the device's.
+            "description" => {
+                let description = Some((!v.trim().is_empty()).then(|| v.trim().to_string()));
+                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), description, ..Default::default() })
+            }
             "on_bom" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
                 device: c.hex(),
                 on_bom: Some(ecad_model::Word::parse(v)),
@@ -946,7 +953,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     for (key, label, value) in rows.filter(|(key, ..)| shown(key)) {
         let name = format!("{ids}.{}.{key}", l.n);
         match parts.owner.fields() {
-            // Every value is a field typed here. The main part's description is the device's own.
+            // Every value is a field typed here.
             Some(o) => {
                 // An enclosure and a cable are one piece each.
                 let one = !listed && key == "qty";
@@ -1070,6 +1077,14 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
             store.pick(lines.len());
         }
         ui.add(prim::Button::new(catalogue).small().disabled(why));
+        if let Some(l) = lines.get(store.picked).filter(|l| l.can_be_main) {
+            let r = ui.add_enabled(can, prim::Button::new(tr!("workspace.detail.make_main_part")).small());
+            prim::author_id(&r, "ecad.project.detail.part.make_main");
+            if r.on_hover_text(tr!("workspace.detail.make_main_part_hint")).clicked() {
+                out.push(run(&bom::PartlineParams { device: Some(c.into()), line: Some(u64::from(l.n)), main: Some(true), ..Default::default() }));
+                store.pick(0);
+            }
+        }
         // The picked accessory can be taken off; the main part is the device's own.
         if let Some(l) = lines.get(store.picked).filter(|l| l.n != 0)
             && ui.add_enabled(can, prim::Button::new(tr!("cables.editor.remove")).small()).clicked()
@@ -1383,8 +1398,8 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     }
 }
 
-/// The lines of a part list: the main part from the device's own maker, part number and description, then
-/// its further part lines as read from the project.
+/// The lines of a part list: the main part from the device's own maker and part number, with the device's description as
+/// the hint while the part has no words of its own, then its further part lines as read from the project.
 pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
     let (maker, part_number, description) = main;
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
@@ -1392,8 +1407,8 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
     let main = PartLine {
         n: 0,
         qty: stored.map_or_else(|| "1".to_string(), |r| r.qty.clone()),
-        description: description.into(),
-        described: String::new(),
+        description: stored.map(|r| own(&r.description)).unwrap_or_default(),
+        described: stored.and_then(|r| r.described.clone()).unwrap_or_else(|| description.into()),
         maker: maker.into(),
         part_number: part_number.into(),
         supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
@@ -1421,6 +1436,7 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             on_bom: Ticks { now: r.on_bom, unset: r.on_bom_unset },
             stock_length: own(&r.stock_length),
             metres: r.metres,
+            can_be_main: r.can_be_main,
             ..PartLine::default()
         }))
         .collect()

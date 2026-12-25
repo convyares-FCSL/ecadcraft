@@ -157,7 +157,9 @@ supplier part number, pack sizes, quantity, unit, stock length, the ticks **Incl
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
 Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Project ▸ Devices' right panel
-(**+ Blank**; the list at the top of Parts picks the line). **Qty** is the line's own quantity (per fuse for a `for`
+(**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
+bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
+device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
 line; `2.5 m` counts metres, and a bare number keeps the unit), and the total the BOM buys is shown under it when the
 two differ (`1 each, 3 in all`).
 **Part type** says what an accessory is: Contact block, Suppressor, Operator or handle, Fuse, Memory card, Plug or connector, Marker
@@ -171,7 +173,7 @@ A terminal given another number, typed or by Renumber, keeps its place in a part
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
 makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
-line 0 is the main part. `"type"` in `add` or `set` is the part type: `contact_block`, `"custom:Brake"`, a saved one's name, `null` for
+line 0 is the main part. `partline {"device":"<id>","line":1,"main":true}` makes line 1 the main part. `"type"` in `add` or `set` is the part type: `contact_block`, `"custom:Brake"`, a saved one's name, `null` for
 none; `partline {"device":"-K01"}` answers the lines and the type of each, and `customtype {"device":"-K01","line":1,"save_as":"Brake"}` saves one. `repeats` is what the two buttons of the Checks row **Same part listed twice on one device** run.
 
 ### Items

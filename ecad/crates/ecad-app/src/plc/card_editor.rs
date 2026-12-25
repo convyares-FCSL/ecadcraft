@@ -240,6 +240,7 @@ pub fn part_rows(
         maker,
         part_number,
         description: Some(what),
+        described: None,
         article_number: None,
         supplier: None,
         pack: None,
@@ -247,6 +248,7 @@ pub fn part_rows(
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,
         stock_length: None,
         metres: false,
+        can_be_main: false,
         note: Some(crate::text::label(MAIN_PART).into()),
     };
     std::iter::once(main)

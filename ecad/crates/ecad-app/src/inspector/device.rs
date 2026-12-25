@@ -260,7 +260,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         if let Some(c) = d.component {
             // A terminal strip is bought by its terminals: its own part has no supplier or pack here.
             let skip: &[&str] = match (picked, insp.main_qty.is_some()) {
-                (0, true) => &["maker", "part_number", "description", "qty"],
+                (0, true) => &["maker", "part_number", "qty"],
                 (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack", "on_bom", "stock_length"],
                 _ => &[],
             };
@@ -371,7 +371,8 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::click());
-    let title = p.description.clone().or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
+    let title =
+        p.description.clone().or_else(|| p.described.clone()).or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &title));
     ecad_widgets::prim::author_id(&resp, &format!("{}.row.{}", crate::inspector::PARTS, p.n));
     let painter = ui.painter();

@@ -44,6 +44,7 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+mod main_part;
 pub mod repeats;
 pub mod supply;
 pub mod wire_types;

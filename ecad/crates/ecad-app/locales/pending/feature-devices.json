@@ -1,5 +1,7 @@
 {
   "en": {
+    "workspace.detail.make_main_part": "Make main part",
+    "workspace.detail.make_main_part_hint": "This part becomes the device's main part, and the main part takes its place as an accessory.",
     "inspector.images.x": "Middle from the left",
     "inspector.images.y": "Middle from the bottom",
     "inspector.images.turned": "Turned",

@@ -625,6 +625,8 @@ pub struct PartSetRow {
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub description: Option<String>,
+    /// The main part's words while it has none of its own: the device's description.
+    pub described: Option<String>,
     pub article_number: Option<String>,
     pub supplier: Option<String>,
     /// The sizes it is sold in, `1, 5, 10`.
@@ -637,6 +639,8 @@ pub struct PartSetRow {
     pub stock_length: Option<String>,
     /// Whether it is counted in metres, so may have a stock length.
     pub metres: bool,
+    /// Whether it can be made the main part: an accessory of anything but a strip, whose main part is its terminals.
+    pub can_be_main: bool,
     /// `kit Starter set`, `for 1,2,4`.
     pub note: Option<String>,
 }
@@ -678,6 +682,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let main = comp.main.as_deref();
     let qty = Qty(main.map_or(Qty::ONE.0, |m| m.count().0));
     let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
+    let strip = crate::terminal_strips::strip_of(doc, c).is_some();
     let mut out = vec![PartSetRow {
         n: 0,
         part_type: None,
@@ -685,7 +690,8 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         each: None,
         maker: clean(comp.manufacturer()),
         part_number: clean(comp.part_number()),
-        description: clean(comp.description.as_ref()),
+        description: clean(main.and_then(|m| m.description.as_ref())),
+        described: clean(comp.description.as_ref()),
         article_number: clean(comp.article_number()),
         supplier: clean(main.and_then(|m| m.supplier())),
         pack: main.map(|m| &m.packs).filter(|p| !p.is_empty()).map(ToString::to_string),
@@ -693,6 +699,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         on_bom_unset: main_unset(comp),
         stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
         metres,
+        can_be_main: false,
         note: None,
     }];
     for l in lines {
@@ -713,6 +720,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             maker: l.maker,
             part_number: l.part_number,
             description: l.description,
+            described: None,
             article_number: l.article_number,
             supplier: l.supplier,
             pack: (!l.packs.is_empty()).then(|| l.packs.to_string()),
@@ -720,6 +728,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             on_bom_unset: OnBom::Listed,
             stock_length: l.stock_length.map(|l| l.to_string()),
             metres: l.metres,
+            can_be_main: !strip,
             note,
         });
     }
