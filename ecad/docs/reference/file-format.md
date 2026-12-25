@@ -459,6 +459,8 @@ breaks a rule here is a read error, naming the field.
   or `{"custom": "<1 to 32 characters>"}`; `output` is `contact`, `pnp`, `npn`, `thermocouple` or `signal`. Left out when not
   known: `signal`, a PLC channel's `{"analog_in": …}` or `"io_link"` and no other; `range`, `{min, max, unit}` as a channel's,
   never empty; `safety`, `safety` or `standard`. A `supply` is refused on a contact or a thermocouple.
+- **Device links.** `{"kind": …, "a": "<device id>", "b": "<device id>"}`, the kind `belong_together`,
+  `mechanical_interlock` or `auxiliary_block`.
 - **Busbar.** `{"busbar": {"poles": "3p", "rated_current": 63.0}}`, each field left out when not set: a bought bar joining
   terminals as one conductor.
 

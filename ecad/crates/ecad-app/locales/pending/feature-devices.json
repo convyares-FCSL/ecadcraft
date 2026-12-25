@@ -241,7 +241,12 @@
     "inspector.sensor.output_signal": "Output signal",
     "inspector.sensor.measuring_range": "Measuring range",
     "inspector.sensor.thermocouple": "thermocouple",
-    "inspector.sensor.signal": "signal"
+    "inspector.sensor.signal": "signal",
+    "inspector.device.linked_devices": "Linked devices",
+    "inspector.device.link_to": "Link to",
+    "inspector.device.unlink": "Unlink {tag}",
+    "inspector.device.mechanical_interlock": "mechanical interlock",
+    "inspector.device.auxiliary_block": "auxiliary block"
   },
   "fr": {
     "inspector.images.x": "Milieu depuis la gauche",
@@ -485,7 +490,12 @@
     "inspector.sensor.output_signal": "Signal de sortie",
     "inspector.sensor.measuring_range": "Plage de mesure",
     "inspector.sensor.thermocouple": "thermocouple",
-    "inspector.sensor.signal": "signal"
+    "inspector.sensor.signal": "signal",
+    "inspector.device.linked_devices": "Appareils associés",
+    "inspector.device.link_to": "Associer à",
+    "inspector.device.unlink": "Dissocier {tag}",
+    "inspector.device.mechanical_interlock": "verrouillage mécanique",
+    "inspector.device.auxiliary_block": "bloc auxiliaire"
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -729,6 +739,11 @@
     "inspector.sensor.output_signal": "Ausgangssignal",
     "inspector.sensor.measuring_range": "Messbereich",
     "inspector.sensor.thermocouple": "Thermoelement",
-    "inspector.sensor.signal": "Signal"
+    "inspector.sensor.signal": "Signal",
+    "inspector.device.linked_devices": "Verknüpfte Betriebsmittel",
+    "inspector.device.link_to": "Verknüpfen mit",
+    "inspector.device.unlink": "Verknüpfung mit {tag} lösen",
+    "inspector.device.mechanical_interlock": "mechanische Verriegelung",
+    "inspector.device.auxiliary_block": "Hilfsschalterblock"
   }
 }

@@ -725,6 +725,11 @@ fn devices_are_linked_and_deleting_one_removes_its_links() {
     assert!(h.run("linkdevices", json!({"kind": "mechanical_interlock", "devices": [b.hex(), a.hex()]})).is_err(), "once");
     assert!(h.run("linkdevices", json!({"kind": "auxiliary_block", "devices": [a.hex(), a.hex()]})).is_err(), "not to itself");
     assert!(h.run("linkdevices", json!({"kind": "glued", "devices": [a.hex(), b.hex()]})).is_err(), "an unknown kind");
+    // By tag, with no kind: they belong together.
+    let v = h.run("linkdevices", json!({"devices": ["-K01", "-K02"]})).unwrap();
+    let by_tag = id::<LinkId>(&v, "link");
+    assert_eq!(h.doc().device_links()[&by_tag].kind, LinkKind::BelongTogether);
+    h.run("unlinkdevices", json!({"link": by_tag.hex()})).unwrap();
     h.run("ecaddelete", json!({"device": a.hex()})).unwrap();
     assert!(h.doc().device_links().is_empty());
     h.run("undo", json!({})).unwrap();

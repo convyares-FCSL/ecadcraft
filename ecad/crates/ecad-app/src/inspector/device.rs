@@ -5,6 +5,7 @@
 //! nothing selected it says so in one line. The Page level's own fields are drawn here too ([`page_fields`]).
 
 use ecad_electrical::checks::Object;
+use ecad_electrical::devices::commands::device_links::{KindParam, Link, LinkParams, Unlink, UnlinkParams};
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{Button, DevicePlace, Section, SectionKind};
 use ecad_electrical::reports::bom::PartOf;
@@ -25,6 +26,8 @@ const ROW_H: f32 = 26.0;
 /// Connections (`<id>.<n>`).
 pub const CONNECTIONS_LINK: &str = "ecad.inspector.connections.link";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
+pub const LINK_ROW: &str = "ecad.inspector.link.row";
+pub const LINK_TO: &str = "ecad.inspector.link.to";
 pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
 /// What a button that has nothing behind it yet says.
 pub(crate) const NOT_YET: &str = "Not available yet";
@@ -346,6 +349,26 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         }
         insp.show_placements(ui, out);
     });
+    // The devices it belongs together with: a breaker and its motor, a drive and its brake resistor.
+    let summary = if d.links.is_empty() { "none".to_string() } else { d.links.iter().map(|l| l.tag.as_str()).collect::<Vec<_>>().join(", ") };
+    w::section(ui, &mut folded, full, "links", tr!("inspector.device.linked_devices"), &summary, true, |ui| {
+        for (i, l) in d.links.iter().enumerate() {
+            out.extend(link_row(ui, l, i, cx.writable));
+        }
+        if let Some(c) = d.component.filter(|_| cx.writable) {
+            let label = tr!("inspector.device.link_to");
+            let refused = insp.errors.get(LINK_TO);
+            let empty = Row::rw("link", label, String::new());
+            let asked = fields::typed(ui, &empty, label, "", LINK_TO, &c.hex(), refused.is_some());
+            if let Some(e) = refused {
+                fields::refusal(ui, e);
+            }
+            if let Some(tag) = asked.commit.filter(|t| !t.trim().is_empty()) {
+                let params = LinkParams { kind: KindParam::default(), devices: [c.hex(), tag] };
+                out.push(InspectorAction::Run(LINK_TO, ecad_engine::commands::line::<Link>(&params).map_err(crate::AppError::from)));
+            }
+        }
+    });
     // Which texts every symbol shows (folded until opened).
     let every: Vec<&Row> = s
         .rows
@@ -437,6 +460,38 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
 
 /// The go-to mark's side on a "Where it is drawn" row.
 const GO_ICON: f32 = 14.0;
+
+/// A row of "Linked devices": a click on its device goes to it, the cross takes the link off.
+fn link_row(ui: &mut egui::Ui, l: &crate::inspector::details::LinkRow, i: usize, writable: bool) -> Option<InspectorAction> {
+    let mut asked = None;
+    ui.horizontal(|ui| {
+        let words = [l.tag.as_str(), l.description.as_str(), l.kind].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if writable {
+                let label = tr!("inspector.device.unlink", tag = l.tag.clone());
+                let r = ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Close, &label));
+                ecad_widgets::prim::author_id(&r, &format!("{LINK_ROW}.{i}.unlink"));
+                if r.on_hover_text(&label).clicked() {
+                    let line = ecad_engine::commands::line::<Unlink>(&UnlinkParams { link: l.link });
+                    asked = Some(InspectorAction::RunLine(line.map_err(crate::AppError::from)));
+                }
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let ink = if l.rep.is_some() { w::accent_text() } else { w::text_2() };
+                let sense = if l.rep.is_some() { Sense::click() } else { Sense::hover() };
+                let r = ui.add(egui::Label::new(w::rich(ui, &words, ui_type::BODY, ink)).truncate().sense(sense));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, l.rep.is_some(), &words));
+                ecad_widgets::prim::author_id(&r, &format!("{LINK_ROW}.{i}"));
+                if let Some(rep) = l.rep
+                    && r.on_hover_text(tr!("inspector.checks_tab.go_to_it")).clicked()
+                {
+                    asked = Some(InspectorAction::Placements(vec![rep]));
+                }
+            });
+        });
+    });
+    asked
+}
 
 /// A row of "Where it is drawn": a click goes to its symbol; a contact that is not drawn is placed by a click or a drag
 /// onto the page, or is greyed with the reason.

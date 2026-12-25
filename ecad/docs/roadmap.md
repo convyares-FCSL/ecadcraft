@@ -185,7 +185,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-10 ✓ | Import a device list or I/O list from CSV or Excel and draw from it | Built | Owner |
 | DEV-11 W | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Built | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
-| DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
+| DEV-13 W | Linked devices seen, edited and used | Built: Linked devices in the Device panel, on both devices, clickable; no rule reads a link | Design |
 | DEV-15 ✓ | Set the contacts while placing a device | Built | Use |
 | DEV-14 ✓ | A breaker's own rated current in the Devices list | Built | Design |
 | DEV-16 W | Merge two connectors that each hold one half | Built | Owner |
@@ -236,6 +236,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-69 W | A device merged into a terminal strip keeps its part as an accessory | Built; a strip does not join a device that is no strip | Found by the devices lane |
 | DEV-70 W | The tests of refusal words say what `ecaddelete` and `bomitem` answer now | Built | Found by the devices lane |
 | DEV-71 W | Contacts that come from several parts read added up: `3P+2NO+1NC`, not `3P+1NO+1NO+1NC` | Built | Use |
+| DEV-72 | A device merged into a strip does not turn its own points (A1, A2) into terminals the BOM then buys | Fault | Found by the devices lane |
 | DEV-65 W | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 
 **Terminals**
@@ -353,6 +354,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-10 W | Checks say Note, not Info, and their words match the settled names | Built, in the lists, the commands' answers and the release files | Review |
 | CHK-11 W | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | Built: an error, or a warning where they may be one supply | Use |
 | CHK-12 W | The Release button's error and warning counts are those of the Checks screen | Built: one list keeps both, the PLC rows and the arrows' rows with them | Review |
+| CHK-16 | The release window's **? parts** line counts devices with no part: it asks for a check kind that does not exist, so it always reads none | Fault | Found by the devices lane |
 
 **Project and tests**
 

@@ -2,7 +2,7 @@
 //! `setprop`'s `user.<name>` row.
 //!
 //! # Semantics
-//! - A link joins two different devices with a kind; the same two devices with the same kind are
+//! - A link says two different devices belong together, with a kind; the same two devices with the same kind are
 //!   linked once. Deleting a device removes its links in the same transaction ([`unlink_ops`]),
 //!   so undo restores them.
 //! - A user field is added to the project's list with a name unique ignoring case. Removing one
@@ -16,7 +16,7 @@
 
 use ecad_model::naming::id::{LinkId, UserFieldId};
 use ecad_model::objects::user::{Choice, DeviceLink, FieldName, FieldUnit, LinkKind, UserFieldDef, UserFieldKind, UserValue};
-use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, Word};
+use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -41,12 +41,12 @@ pub(crate) fn plan_link(doc: &Document, ids: &mut IdAllocator, kind: LinkKind, a
         return Err(CmdError::refused("A device cannot be linked to itself."));
     }
     let link = DeviceLink { kind, a, b };
-    if doc.device_links().values().any(|l| l.same_as(&link)) {
+    if doc.links_of(a).any(|(_, l)| l.same_as(&link)) {
         return Err(CmdError::refused(format!(
-            "{} and {} already have a {} link.",
+            "{} and {} are already linked ({}).",
             crate::devices::tags::tag_words(doc, a),
             crate::devices::tags::tag_words(doc, b),
-            kind.word()
+            kind.label()
         )));
     }
     let id: LinkId = ids.fresh();
@@ -166,9 +166,12 @@ pub fn shown_value(doc: &Document, d: DeviceId, name: &str) -> Option<String> {
 // The commands (generic: crate::commands::run)
 
 /// What joins the two devices.
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, JsonSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum KindParam {
+    /// They belong together: a breaker and the motor it protects, a drive and its brake resistor.
+    #[default]
+    BelongTogether,
     /// Two contactors that must not close together.
     MechanicalInterlock,
     /// An auxiliary contact block fitted to a device.
@@ -178,6 +181,7 @@ pub enum KindParam {
 impl From<KindParam> for LinkKind {
     fn from(k: KindParam) -> Self {
         match k {
+            KindParam::BelongTogether => LinkKind::BelongTogether,
             KindParam::MechanicalInterlock => LinkKind::MechanicalInterlock,
             KindParam::AuxiliaryBlock => LinkKind::AuxiliaryBlock,
         }
@@ -188,10 +192,11 @@ impl From<KindParam> for LinkKind {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LinkParams {
-    /// What joins them.
+    /// What joins them; left out, they belong together.
+    #[serde(default)]
     pub kind: KindParam,
-    /// The two devices.
-    pub devices: [DeviceId; 2],
+    /// The two devices, each by tag or ID (`-Q01`).
+    pub devices: [String; 2],
 }
 
 /// `linkdevices`' answer.
@@ -215,6 +220,7 @@ impl Generic for Link {
 
     fn run(p: LinkParams, cx: &mut Cx<'_>) -> Result<Outcome<LinkReply>, CmdError> {
         let [a, b] = p.devices;
+        let (a, b) = (crate::devices::tags::device_named(cx.doc, &a)?, crate::devices::tags::device_named(cx.doc, &b)?);
         let (link, ops) = plan_link(cx.doc, cx.ids, p.kind.into(), a, b)?;
         Ok(Outcome::edit("Link Devices", ops, LinkReply { link }))
     }

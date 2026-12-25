@@ -537,12 +537,12 @@ impl Document {
     }
 
     fn check_device_links(&self) -> Result<()> {
-        let links: Vec<_> = self.device_links.iter().collect();
-        for (i, (id, l)) in links.iter().enumerate() {
+        let mut seen = BTreeSet::new();
+        for (id, l) in &self.device_links {
             if l.a == l.b || !self.devices.contains_key(&l.a) || !self.devices.contains_key(&l.b) {
                 return bad(format!("device link {id} does not join two different devices that exist"));
             }
-            if links.get(..i).unwrap_or_default().iter().any(|(_, k)| k.same_as(l)) {
+            if !seen.insert((l.kind, l.a.min(l.b), l.a.max(l.b))) {
                 return bad(format!("device link {id} repeats another link"));
             }
         }
