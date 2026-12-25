@@ -92,8 +92,9 @@ Select a terminal block or its strip:
   by type, `12+4x3`. Text that does not read is refused under the field. **Terminals** then reads, for
   example, `3 drawn, 6 spare`. Drawing more than the offer gives the Checks row **More terminals than
   the strip offers**, with **Offer drawn**.
-- **PE terminal: Manufacturer Part No**, **PE terminal: Manufacturer**, **Accessories placed**, and the same two fields, named by the item, for each kind of
-  accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
+- **Parts (BOM)** has a line for the strip's terminals of each type, each kind of accessory and its jumper bars, each under its own
+  name with every field a part has ([Accessories](#accessories)).
+- **Accessories placed**, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
   Terminals and connectors) shows faint.
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
   the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
@@ -111,7 +112,7 @@ and **Accessory**.
 
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
-(**Terminal**, **Label**, **Level**, **Type and part**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
+(**Terminal**, **Label**, **Level**, **Terminal type**, **Manufacturer Part No**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 

@@ -285,6 +285,10 @@ impl ReportModels {
                     .collect();
                 let bridges: Vec<String> =
                     r.bridge_clamps().map(|(g, clamps)| clamps.map_or(g.to_string(), |c| format!("{g} (clamp {c})"))).collect();
+                // What it is bought as: its own part, else its type's.
+                let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
+                let (maker, part_number) = part.map(|p| (p.maker(), p.part_number())).unwrap_or_default();
+                let (maker, part_number) = (maker.unwrap_or_default(), part_number.unwrap_or_default());
                 let lines = r.lines();
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
@@ -312,8 +316,8 @@ impl ReportModels {
                         Cell::word("terminal"),
                         Cell::default(),
                         Cell::default(),
-                        Cell::default(),
-                        Cell::default(),
+                        Cell::ok(maker.to_string()),
+                        Cell::ok(part_number.to_string()),
                         Cell::word(marker),
                         Cell::ok(jumper_bars.join("; ")),
                     ]);
