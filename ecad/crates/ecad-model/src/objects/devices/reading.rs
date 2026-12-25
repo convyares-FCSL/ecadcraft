@@ -466,7 +466,7 @@ mod tests {
             "manual" => DeviceType::Switching(OperatorKind::Manual.empty()),
             "load" => DeviceType::Load(Load::default()),
             "lamp" => DeviceType::Indicator(Indicator::empty(SignalType::Steady)),
-            "pnp" => DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Pnp)),
+            "pnp" => DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Pnp))),
             other => panic!("no kind {other}"),
         }
     }

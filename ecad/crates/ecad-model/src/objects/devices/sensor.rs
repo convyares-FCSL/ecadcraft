@@ -89,7 +89,9 @@ pub struct Sensor {
 
 crate::objects::plc::signals! {
     /// What a sensor senses, as a word and as a person reads it.
+    #[derive(Default)]
     pub enum Sensing {
+        #[default]
         Proximity = "proximity", "proximity switch";
         /// A liquid's level (a float switch).
         Float = "float", "float switch";
@@ -105,12 +107,6 @@ crate::objects::plc::signals! {
         /// Light, or something that breaks a beam (a photoelectric sensor).
         Light = "light", "light sensor";
         Gas = "gas", "gas sensor";
-    }
-}
-
-impl Default for Sensing {
-    fn default() -> Sensing {
-        Sensing::Proximity
     }
 }
 
@@ -213,7 +209,7 @@ impl Sensor {
 
 impl fmt::Display for Sensor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&super::join_parts(&DeviceType::Sensor(self.clone()).rating_parts()))
+        f.write_str(&super::join_parts(&DeviceType::Sensor(Box::new(self.clone())).rating_parts()))
     }
 }
 

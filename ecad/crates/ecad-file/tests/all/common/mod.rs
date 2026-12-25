@@ -1035,7 +1035,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::Sensor(Sensor {
+            DeviceType::Sensor(Box::new(Sensor {
                 sensing: Sensing::Proximity,
                 output: Output::Pnp,
                 signal: Some(ecad_model::objects::plc::Signal::AnalogIn(ecad_model::objects::plc::AnalogSignal::Current4To20)),
@@ -1046,7 +1046,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 output_current: None,
                 no_load_current: None,
                 ip_rating: None,
-            }),
+            })),
         ),
         (
             f.ids.fresh(),

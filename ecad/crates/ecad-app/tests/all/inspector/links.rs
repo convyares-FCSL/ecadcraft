@@ -5,7 +5,7 @@ use ecad_app::inspector::{LINK_ROW, LINK_TO};
 use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::RightTab;
 use eframe::egui::{Key, vec2};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::NodeT;
 use serde_json::json;
 
 use crate::common::ById;

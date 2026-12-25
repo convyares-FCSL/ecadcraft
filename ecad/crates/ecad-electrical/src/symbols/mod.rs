@@ -840,7 +840,7 @@ impl Starter {
                 (&[K::Gastx][..], S::Gas, O::Signal),
             ];
             if let Some((_, sensing, output)) = known.iter().find(|(keys, _, _)| keys.contains(&self.key)) {
-                return DeviceType::Sensor(Sensor::empty(sensing.clone(), *output));
+                return DeviceType::Sensor(Box::new(Sensor::empty(sensing.clone(), *output)));
             }
             return t;
         }

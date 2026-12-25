@@ -392,7 +392,7 @@ fn a_sensor_s_rating_is_typed() {
     use ecad_model::objects::devices::{Output, RatingNote, Sensing, Sensor};
     let v24 = RatedVoltage { volts: Volts(24.0), current: Current::Dc };
     let b = Sensor { sensing: Sensing::Proximity, output: Output::Pnp, supply: Some(v24), ..Sensor::default() };
-    let d = Device { device_type: DeviceType::Sensor(b), ..Device::default() };
+    let d = Device { device_type: DeviceType::Sensor(Box::new(b)), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(json, serde_json::json!({"sensor": {"sensing": "proximity", "output": "pnp", "supply": {"volts": 24.0, "current": "dc"}}}));
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
@@ -408,16 +408,17 @@ fn a_sensor_s_rating_is_typed() {
     }
     // An unrated PNP sensor has no rating, also with a note; an unrated contact is not warned about.
     let prox = Device {
-        device_type: DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Npn)),
+        device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Npn))),
         rating_note: Some(RatingNote::new("see datasheet").unwrap()),
         ..Device::default()
     };
     assert!(prox.has_no_rating());
     assert_eq!(prox.value("rating").as_deref(), Some("see datasheet"));
-    let float = Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Float, Output::Contact)), ..Device::default() };
+    let float = Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Float, Output::Contact))), ..Device::default() };
     assert!(!float.has_no_rating());
     assert!(
-        !Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Temperature, Output::Thermocouple)), ..Device::default() }.has_no_rating()
+        !Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Temperature, Output::Thermocouple))), ..Device::default() }
+            .has_no_rating()
     );
     // The invariant: a supply on a contact, or out of range, is refused.
     let mut ids = IdAllocator::seeded(17);
@@ -427,7 +428,7 @@ fn a_sensor_s_rating_is_typed() {
         Sensor { supply: Some(RatedVoltage { volts: Volts(f64::NAN), current: Current::Dc }), ..Sensor::empty(Sensing::Proximity, Output::Pnp) },
     ] {
         let c: DeviceId = ids.fresh();
-        let bad = Device { device_type: DeviceType::Sensor(wild), ..Device::default() };
+        let bad = Device { device_type: DeviceType::Sensor(Box::new(wild)), ..Device::default() };
         assert!(l.commit(Author::User, "wild", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     }
     let c: DeviceId = ids.fresh();

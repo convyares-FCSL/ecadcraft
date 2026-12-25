@@ -230,14 +230,14 @@ fn a_switching_rating_is_shown_raw_and_readable() {
 fn a_sensor_rating_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
     use ecad_model::objects::devices::{Output, Sensing, Sensor};
-    let before = Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Pnp)), ..Device::default() };
+    let before = Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Pnp))), ..Device::default() };
     let b = Sensor {
         supply: Some(RatedVoltage { volts: Volts(24.0), current: Current::Dc }),
         signal: Some(ecad_model::objects::plc::Signal::IoLink),
         range: ecad_model::objects::signal_range::SignalRange::parse("0..10 bar").ok(),
         ..Sensor::empty(Sensing::Proximity, Output::Pnp)
     };
-    let after = Device { device_type: DeviceType::Sensor(b), ..before.clone() };
+    let after = Device { device_type: DeviceType::Sensor(Box::new(b)), ..before.clone() };
     shown_raw_and_readable(
         "072b-sensor",
         78,

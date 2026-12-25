@@ -321,12 +321,12 @@ fn a_switching_rating_is_read_into_typed_fields() {
 /// no list is the person's. None of it is asked for, and retyping the supply keeps it.
 #[test]
 fn a_sensor_has_a_signal_a_range_and_safety_as_typed_values() {
-    use ecad_model::objects::devices::{DeviceType, Output, Sensing};
+    use ecad_model::objects::devices::{DeviceType, Output, Sensing, Sensor};
     use ecad_model::objects::plc::{AnalogSignal, ChannelSafety, Signal};
     let mut h = H::new(7209);
     let c: DeviceId = id(&crate::common::place(&mut h, "pressuretx", (100.0, 100.0)), "device");
     let sensor = |h: &mut H| match &h.doc().devices()[&c].device_type {
-        DeviceType::Sensor(s) => s.clone(),
+        DeviceType::Sensor(s) => Sensor::clone(s),
         other => panic!("{other:?}"),
     };
     let s = sensor(&mut h);

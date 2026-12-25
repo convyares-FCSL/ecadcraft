@@ -212,7 +212,7 @@ pub enum DeviceType {
     /// K and S: relays, contactors, SSRs, timers, push buttons, selectors, switch-disconnectors.
     Switching(Switching),
     /// B: proximity, float, limit and interlock switches, temperature sensors.
-    Sensor(Sensor),
+    Sensor(Box<Sensor>),
     /// M: motors.
     Motor(Motor),
     /// E and MB: heaters, valves, solenoids and other consumers.
@@ -261,7 +261,7 @@ impl DeviceType {
             DeviceGroup::PowerSupply => DeviceType::PowerSupply(PowerSupply::default()),
             DeviceGroup::Protection => DeviceType::Protection(Protection::default()),
             DeviceGroup::Switching => DeviceType::Switching(Switching::default()),
-            DeviceGroup::Sensor => DeviceType::Sensor(Sensor::default()),
+            DeviceGroup::Sensor => DeviceType::Sensor(Box::default()),
             DeviceGroup::Motor => DeviceType::Motor(Motor::default()),
             DeviceGroup::Load => DeviceType::Load(Load::default()),
             DeviceGroup::Indicator => DeviceType::Indicator(Indicator::default()),
@@ -316,7 +316,7 @@ impl DeviceType {
         match self {
             DeviceType::Protection(p) => DeviceType::Protection(p.unrated()),
             DeviceType::Switching(s) => DeviceType::Switching(s.unrated()),
-            DeviceType::Sensor(s) => DeviceType::Sensor(s.unrated()),
+            DeviceType::Sensor(s) => DeviceType::Sensor(Box::new(s.unrated())),
             DeviceType::Motor(m) => DeviceType::Motor(m.unrated()),
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
