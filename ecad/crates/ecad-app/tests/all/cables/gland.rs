@@ -382,7 +382,8 @@ fn glands_are_one_row_per_part_and_those_without_one_are_named_at_the_end() {
     assert_eq!(rows.iter().map(|r| r["qty"].to_string()).collect::<Vec<_>>(), [ends.to_string()]);
 }
 
-/// Under Cables' Detail drawing, -W01's gland sizes and its open ends' words stay apart, however long either is.
+/// Under Cables' Detail drawing, -W01's gland sizes and its open core's words stay apart, however long either is, and the
+/// core is said to be open once at each end, by its row.
 #[test]
 fn a_gland_size_never_touches_the_open_end_beside_it() {
     let (_tmp, mut h, _) = demo("gland-words");
@@ -392,7 +393,7 @@ fn a_gland_size_never_touches_the_open_end_beside_it() {
     let r = h.state_mut().dialogs.reports.as_mut().unwrap();
     let i = r.cables.ids.iter().position(|c| *c == k).unwrap();
     r.cables.table.selection.set([i]);
-    for (language, open) in [("en", "open end"), ("fr", "extrémité libre"), ("de", "offenes Ende")] {
+    for (language, open, again) in [("en", "open", "open end"), ("fr", "ouverte", "extrémité libre"), ("de", "offen", "offenes Ende")] {
         h.state_mut().language_command(&format!("ui.language {language}"));
         for g in ["M20", "M63x1.5", "PG 13.5 long nut"] {
             if g != "M20" && language == "en" {
@@ -400,8 +401,9 @@ fn a_gland_size_never_touches_the_open_end_beside_it() {
             }
             run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": g}, "to": {"gland": g}}}));
             h.run_steps(4);
-            let ends = painted(&h, &[open]);
+            let ends: Vec<_> = painted(&h, &[open]).into_iter().filter(|(t, _)| t == open).collect();
             assert!(ends.len() >= 2, "{language}: the open ends of the PE core: {ends:?}");
+            assert!(painted(&h, &[again]).is_empty(), "{language}: said again");
             // The drawing's gland words, not the table's cell: on the open ends' level.
             let glands: Vec<_> = painted(&h, &[g]).into_iter().filter(|(_, r)| (r.top() - ends[0].1.top()).abs() < 40.0).collect();
             assert_eq!(glands.len(), 2, "{language} {g}: {glands:?} beside {ends:?}");
