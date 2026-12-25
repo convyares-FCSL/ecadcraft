@@ -58,7 +58,7 @@ pub(crate) fn lamp(h: &mut H, page: PageId, tag: &str, at: [f64; 2], amps: &str)
 }
 
 /// The two clamps of the terminal of symbol `symbol` placed at `at` on strip -X92, the fed one first, and its position.
-fn clamps(h: &mut H, page: PageId, symbol: &str, at: [f64; 2]) -> ([[f64; 2]; 2], String) {
+pub(super) fn clamps(h: &mut H, page: PageId, symbol: &str, at: [f64; 2]) -> ([[f64; 2]; 2], String) {
     let before = doc(h);
     run(h, "place", json!({"symbol": symbol, "at": at, "tag": "X92"}));
     let d = doc(h);

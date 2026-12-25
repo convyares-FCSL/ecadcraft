@@ -359,7 +359,7 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
     }
 }
 
-/// The points a protective device or fuse position is fed at.
+/// The points a protective device or fuse position is fed at; a fuse bank at its own feed, not at its minus or its earth.
 pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<ConnectionPointId> {
     if ty == SourceType::StripFuse {
         let position =
@@ -368,7 +368,22 @@ pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Ve
         return points.filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 < 2).collect();
     }
     let Some(kind) = protective_kind(doc, key.device) else { return Vec::new() };
-    doc.connection_points_of(key.device).filter(|(t, _)| !load_side(kind, &label(doc, *t))).map(|(t, _)| t).collect()
+    let feeds =
+        |x: &ecad_model::ConnectionPoint| ty != SourceType::FuseBankOutput || !x.protective_earth && x.polarity != Some(ecad_model::Polarity::Minus);
+    let points = doc.connection_points_of(key.device).filter(|(t, x)| !load_side(kind, &label(doc, *t)) && feeds(x));
+    points.map(|(t, _)| t).collect()
+}
+
+/// The points output `t` of a source is fed at: those of the position `output` of strip or fuse bank `device`, else the other
+/// point of its pole.
+pub(super) fn fed_at(doc: &Document, t: ConnectionPointId, device: DeviceId, output: Option<String>) -> Vec<ConnectionPointId> {
+    if output.is_some() {
+        let strip = matches!(doc.devices().get(&device).map(|d| &d.device_type), Some(DeviceType::TerminalStrip(_)));
+        let ty = if strip { SourceType::StripFuse } else { SourceType::FuseBankOutput };
+        return supply_side(doc, &SourceKey { device, output }, ty);
+    }
+    let Some(other) = pair(&label(doc, t)) else { return Vec::new() };
+    doc.connection_points_of(device).filter(|(x, _)| label(doc, *x) == other).map(|(x, _)| x).collect()
 }
 
 /// The nets source `key` feeds, by its walk `walk`, through the poles that are fed at its points `at`: the other point of each
@@ -606,17 +621,7 @@ fn fed_on(
     let net = |p: &ConnectionPointId| conn.net_of(&Node::ConnectionPoint(*p));
     // A fuse of a strip or of a bank is fed at the points of its position, or of the bank, that are no output.
     let common: Vec<ConnectionPointId> = match ty {
-        SourceType::StripFuse => {
-            let of = |t: &ConnectionPointId| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 < 2;
-            let positions = crate::terminal_strips::terminal_blocks::positions(doc, key.device).into_iter();
-            positions.filter(|p| Some(&p.label) == key.output.as_ref()).flat_map(|p| p.levels.into_values().flatten()).filter(of).collect()
-        }
-        SourceType::FuseBankOutput => {
-            let of = doc.connection_points_of(key.device).filter(|(t, x)| {
-                !x.protective_earth && x.polarity != Some(ecad_model::Polarity::Minus) && !load_side(ProtectionKind::FuseBank, &label(doc, *t))
-            });
-            of.map(|(t, _)| t).collect()
-        }
+        SourceType::StripFuse | SourceType::FuseBankOutput => supply_side(doc, key, ty),
         _ => Vec::new(),
     };
     let mut on: BTreeMap<NetKey, BTreeSet<Option<NetKey>>> = BTreeMap::new();
