@@ -162,7 +162,7 @@ and the cables for each missing value:
 | no rating table, no resistance in the rating table | choose a table with a resistance for the size |
 | above 16 mm²: not worked out | the reactance counts too above that size |
 | no potential, no supply typed for the potential, no line-to-neutral voltage typed, no voltage between two lines typed | pick the project's **Incoming supply**, or complete the potential, in **Wiring ▸ Potentials** |
-| single- or three-phase not known | the loads past it say it, by what they are connected to (below). Loads of both kinds, or none found, give no figure. For a cable, type its voltage and system |
+| single- or three-phase not known | the loads past it say it, by what they are connected to (below). Loads of both kinds, or none found, give no figure, but for a cable on split phase. For a cable, type its voltage and system |
 | no supply voltage | the cable has a system typed and no voltage: type both |
 | cores on different supplies | split the cable, or type its voltage and system |
 
@@ -202,6 +202,12 @@ The Rating section names it: **Worst line** `L2`, `10 A, neutral 7.94 A`. A load
 device's rating, does not say which line it is in: when single-phase loads are fed it is counted with as much again in
 the neutral, and reads high. `at least` leaves the neutral out, as another load can make its current smaller.
 
+**A cable on the two lines of split phase** (`120/240 V 1~`) goes by its worst line in the same way. The two lines are 180°
+apart, so the neutral carries the difference of their currents. With 10 A from `L1` and 4 A from `L2` to the neutral and 6 A
+between the lines, `L1` carries 16 A, `L2` 10 A and the neutral 10 − 4 = 6 A: `L1` is the worst, (16 + 6) A × R × L / 1000 of
+120 V. The two lines together drop (16 + 10) A × R × L / 1000 of 240 V. With the same in both lines nothing comes back, and
+each drops its own current of 120 V.
+
 What this assumes: every load has the same power factor, the neutral is of the lines' size and length, and there are no
 harmonics. Adding the neutral's current in full makes an uneven load read a little high. Third harmonics (LED drivers,
 power supplies, drives) add up in the neutral and are not counted, so with many of them the figure can read low.
@@ -213,7 +219,7 @@ counted as long as the cable and of its size, so type the length with that in mi
 
 On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
 two lines has no figure and says `no voltage between two lines typed`. A cable that feeds loads of both kinds, some to the
-neutral and some between the lines, has no figure: type its voltage and system. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
+neutral and some between the lines, is worked out line by line, as above; a wire that does has no figure. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
 A **voltage** and a **system** typed on a cable (`rating`) win; type both. One alone counts only when the cores'
 potentials agree with it.

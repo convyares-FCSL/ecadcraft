@@ -12,4 +12,4 @@ pub(crate) mod same_build;
 mod series_poles;
 pub(crate) mod teed_leads_on_the_demo;
 pub(crate) mod volt_drop;
-mod ways_to_a_load;
+pub(crate) mod ways_to_a_load;

@@ -16,7 +16,8 @@
 //!   load reaches, traced back to a named potential ([`of_load`]): a line and the neutral, wherever the neutral runs,
 //!   single-phase at the line-to-neutral voltage; three lines, three-phase at the line-to-line voltage; two lines,
 //!   single-phase at the line-to-line voltage, that of a single-phase supply (split phase) too, when it is typed.
-//!   Loads that differ, or that do not say, give nothing.
+//!   Loads that differ, or that do not say, give nothing; but a cable with loads at both voltages of one split-phase supply
+//!   is on that supply, line by line ([`super::worst_line`]).
 //! - Three switched lines traced back to three lines of a three-phase supply are three-phase, whatever is on each. What
 //!   each line of such a cable drops is [`super::worst_line`]'s.
 //! - Line potentials on different supplies give nothing and are reported (`rating-supply-mixed`).
@@ -123,7 +124,7 @@ pub(crate) fn for_drop(
     doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads,
 ) -> Result<(f64, &'static str, SupplyFrom), NoDrop> {
     let given = || {
-        let Given { volts, system, names, .. } = potentials_give(doc, &nets_of(doc, s), cores, loads)?;
+        let Given { volts, system, names, .. } = potentials_give(doc, s, cores, loads)?;
         volts.map(|v| (v, system, SupplyFrom::Potentials(names)))
     };
     let (volts, system) = match s {
@@ -146,7 +147,7 @@ pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores
         return Ok(system.loaded());
     }
     let nets = nets_of(doc, s);
-    match potentials_give(doc, &nets, cores, loads) {
+    match potentials_give(doc, s, cores, loads) {
         Ok(Given { system, .. }) => Ok(if system == SupplySystem::Ac3.word() { 3 } else { 2 }),
         Err(why @ (NoDrop::Return | NoDrop::Earth)) => {
             let typed = nets.iter().find_map(|n| row_of(doc, *n).flatten()?.supply);
@@ -158,8 +159,11 @@ pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores
     }
 }
 
-/// What the potentials of `nets` give, and where they do not settle the phases, the loads past them.
-fn potentials_give(doc: &Document, nets: &[NetKey], cores: &Cores, loads: &NetLoads) -> Result<Given, NoDrop> {
+/// What the potentials of `s` give, and where they do not settle the phases, the loads past them. A cable that feeds loads
+/// at both voltages of one split-phase supply is on that supply, at its line-to-neutral voltage: its lines are told apart
+/// ([`super::worst_line`]).
+fn potentials_give(doc: &Document, s: RatedSubject, cores: &Cores, loads: &NetLoads) -> Result<Given, NoDrop> {
+    let nets = &nets_of(doc, s);
     if !cores.mixed.is_empty() {
         return Err(NoDrop::Mixed);
     }
@@ -201,15 +205,22 @@ fn potentials_give(doc: &Document, nets: &[NetKey], cores: &Cores, loads: &NetLo
         return Ok(g);
     }
     let mut found: Vec<&Given> = Vec::new();
-    for n in lines {
-        match loads.supplies(n) {
+    for n in &lines {
+        match loads.supplies(*n) {
             [] => return Err(NoDrop::Phases),
             all => all.iter().try_for_each(|g| g.as_ref().map(|g| found.push(g)).ok_or(NoDrop::Phases))?,
         }
     }
     let (first, rest) = found.split_first().ok_or(NoDrop::Phases)?;
     if rest.iter().any(|g| (g.volts, g.system) != (first.volts, first.system)) {
-        return Err(NoDrop::Phases);
+        let on = Lines::of(doc, lines.iter().flat_map(|n| fed_from(doc, *n)));
+        let Some(Supply::Ac1 { line_to_neutral, line_to_line: Some(line_to_line), .. }) = on.cores().supply else { return Err(NoDrop::Phases) };
+        let of_it = |g: &&Given| g.system == "ac1" && g.volts == Ok(if g.between.is_some() { line_to_line.0 } else { line_to_neutral.0 });
+        if !matches!(s, RatedSubject::Cable(_)) || !found.iter().all(of_it) {
+            return Err(NoDrop::Phases);
+        }
+        let names = [on.lines.first(), on.lines.get(1..).and_then(<[_]>::last)].into_iter().flatten().map(|(name, _)| name.as_str());
+        return Ok(Given::new(Ok(line_to_neutral.0), "ac1", names.collect::<Vec<_>>().join("\u{2013}")));
     }
     let names: BTreeSet<&str> = found.iter().map(|g| g.names.as_str()).collect();
     Ok(Given::new(first.volts, first.system, names.into_iter().collect::<Vec<_>>().join(", ")))
@@ -223,9 +234,9 @@ pub(crate) fn line_of(doc: &Document, n: NetKey) -> Option<String> {
     }
 }
 
-/// The one three-phase supply the lines among `nets` are on, their own or the one they are traced back to.
-pub(crate) fn three_phase_of(doc: &Document, nets: &[NetKey]) -> Option<Supply> {
-    Lines::of(doc, nets.iter().flat_map(|n| fed_from(doc, *n))).cores().supply.filter(|s| matches!(s, Supply::Ac3 { .. }))
+/// The one supply the lines among `nets` are on, their own or the one they are traced back to.
+pub(crate) fn one_supply_of(doc: &Document, nets: &[NetKey]) -> Option<Supply> {
+    Lines::of(doc, nets.iter().flat_map(|n| fed_from(doc, *n))).cores().supply
 }
 
 /// Whether net `n` is on a return potential (`N`, `0V`).

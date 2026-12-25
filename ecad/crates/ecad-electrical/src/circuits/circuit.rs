@@ -912,13 +912,16 @@ fn volt_drop_of(
         return Err(vec![why]);
     }
     let currents = currents(s, load, device, issues);
-    // Each current with its way out and back. A cable on three lines goes by its worst one, but for a voltage and system
+    // Each current with its way out and back. A cable on several lines goes by its worst one, but for a voltage and system
     // typed on it, which say how it is fed.
     let nets = super::supply::nets_of(doc, s);
     let lines = match &supply {
-        Ok((_, system, SupplyFrom::Potentials(_))) if *system == "ac3" && matches!(s, RatedSubject::Cable(_)) => {
-            super::supply::three_phase_of(doc, &nets).and_then(|on| super::worst_line::Lines::of(doc, s, power, on))
-        }
+        Ok((_, system, SupplyFrom::Potentials(_))) if matches!(s, RatedSubject::Cable(_)) => super::supply::one_supply_of(doc, &nets)
+            .filter(|on| {
+                use ecad_model::connectivity::supply::Supply;
+                matches!((on, *system), (Supply::Ac3 { .. }, "ac3") | (Supply::Ac1 { .. }, "ac1"))
+            })
+            .and_then(|on| super::worst_line::Lines::of(doc, s, power, on)),
         _ => None,
     };
     let ways = supply.and_then(|(volts, system, from)| {
