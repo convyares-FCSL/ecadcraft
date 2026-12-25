@@ -260,6 +260,18 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
     assert_eq!(held(&mut f), None, "erased from the page");
 }
 
+/// The printed terminal plan says which terminal is another part, so its number never reads as a quantity.
+#[test]
+fn the_terminal_plan_says_terminal_before_the_number_of_another_part() {
+    let mut f = fixture(0x0360_0c06);
+    let s = f.strip.hex();
+    f.h.run("strippart", json!({"strip": s, "at": "1", "part_number": "TB-10"})).unwrap();
+    let page = f.h.run("newpage", json!({"generated": "terminal_blocks", "strip": s})).unwrap();
+    let page = serde_json::from_value(page["page"].clone()).unwrap();
+    let (texts, _) = crate::pages::shown_sheet::shown(&mut f.h, page);
+    assert!(texts.iter().any(|t| t.contains("terminal 1 (part: TB-10)")), "{texts:?}");
+}
+
 /// Several positions in one edit come out as one after another would, in one transaction.
 #[test]
 fn several_positions_are_deleted_and_inserted_in_one_edit() {

@@ -177,7 +177,7 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
 - **One terminal that is another part**: pick it in Project ▸ Terminals and type its part in Properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
   A part number of its own takes no supplier part number from the type. The BOM counts it as its own part and one fewer of
-  the type's, and the printed terminal plan names it in the strip's heading (`5 (part: WDU 4)`). The part stays with the terminal
+  the type's, and the printed terminal plan names it in the strip's heading (`terminal 5 (part: WDU 4)`). The part stays with the terminal
   when its number changes, and goes when you change its type. On the page, select the terminal: its part number and
   manufacturer are in the Device panel.
 
