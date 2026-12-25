@@ -1,6 +1,7 @@
 //! A text cable on a wire with several long legs prints its text on each of them; a wire with no long leg prints it once, on
 //! its longest. `textplace` places or resets each by its leg.
 
+use ecad_electrical::wires::labels::Which;
 use ecad_model::{PageId, Pt, RouteId};
 use serde_json::json;
 
@@ -39,7 +40,7 @@ fn a_text_cable_prints_on_each_long_leg_and_once_when_none_is_long() {
     let (page, _) = text_cable(&mut h, &[(0.0, 0.0), (0.0, 40.0), (50.0, 40.0), (50.0, 0.0)]);
     let once = texts_of(&mut h, page);
     assert_eq!(once.len(), 1, "{once:?}");
-    assert!(once[0].leg.is_none());
+    assert!(once[0].which == Which::Only);
 }
 
 #[test]
@@ -51,18 +52,18 @@ fn textplace_moves_and_resets_each_leg_by_its_number() {
         d.representations_on(page).find(|(_, r)| r.subject == ecad_model::Subject::Route(route)).map(|(k, _)| k).unwrap()
     };
     let before = texts_of(&mut h, page);
-    let leg0 = before.iter().find(|l| l.leg == Some(0)).unwrap().at;
-    let leg2 = before.iter().find(|l| l.leg == Some(2)).unwrap().at;
+    let leg0 = before.iter().find(|l| l.which == Which::Leg(0)).unwrap().at;
+    let leg2 = before.iter().find(|l| l.which == Which::Leg(2)).unwrap().at;
     // Move leg 2's text 30 mm down its leg; leg 0's stays.
     h.run("textplace", json!({"representation": rep.hex(), "kind": "wire_label", "leg": 2, "at": [30.0, 30.0]})).unwrap();
     let after = texts_of(&mut h, page);
-    let (n0, n2) = (after.iter().find(|l| l.leg == Some(0)).unwrap().at, after.iter().find(|l| l.leg == Some(2)).unwrap().at);
+    let (n0, n2) = (after.iter().find(|l| l.which == Which::Leg(0)).unwrap().at, after.iter().find(|l| l.which == Which::Leg(2)).unwrap().at);
     assert!(n0.dist(leg0) < 1e-6, "the other leg's text stays");
     assert!(n2.dist(leg2) > 5.0 && (n2.y - 30.0).abs() < 10.0, "leg 2's text moved to where it was asked: {leg2:?} -> {n2:?}");
     // Reset that leg: back to the automatic place; a leg with no such number is refused.
     h.run("textplace", json!({"representation": rep.hex(), "kind": "wire_label", "leg": 2, "reset": true})).unwrap();
     let back = texts_of(&mut h, page);
-    assert!(back.iter().find(|l| l.leg == Some(2)).unwrap().at.dist(leg2) < 1e-6);
+    assert!(back.iter().find(|l| l.which == Which::Leg(2)).unwrap().at.dist(leg2) < 1e-6);
     let said = h.run("textplace", json!({"representation": rep.hex(), "kind": "wire_label", "leg": 9, "at": [0.0, 0.0]})).unwrap_err();
     assert!(said.contains("no such leg"), "{said}");
     let _ = Pt::new(0.0, 0.0);

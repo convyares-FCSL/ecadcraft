@@ -282,7 +282,7 @@ fn dragged_text(
 }
 
 /// A wire label dragged on its own: every changed handle is a part of one label, all moved by the same distance. The
-/// line's representation and that distance.
+/// line's representation, the label's number on it and that distance.
 fn dragged_wire_label(
     cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
 ) -> Option<(RepresentationId, Option<usize>, Pt)> {
@@ -294,12 +294,12 @@ fn dragged_wire_label(
     };
     let mut found: Option<(RepresentationId, Option<usize>, Pt)> = None;
     for h in changed {
-        let (rid, leg) = cx.map.label_rep(*h)?;
+        let (rid, number) = cx.map.label_rep(*h)?;
         let (a, b) = (at(before, h)?, at(after, h)?);
         let by = Pt::new(b.x - a.x, b.y - a.y);
         match found {
-            None => found = Some((rid, leg, by)),
-            Some((r0, l0, b0)) if r0 == rid && l0 == leg && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            None => found = Some((rid, number, by)),
+            Some((r0, n0, b0)) if r0 == rid && n0 == number && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
             Some(_) => return None,
         }
     }
@@ -424,15 +424,15 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // that place while the wire is drawn again.
     if removed.is_empty()
         && added_handles.is_empty()
-        && let Some((rid, leg, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
+        && let Some((rid, number, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
     {
         let doc = cx.ledger.document();
         let label = crate::wires::draw::labels_on_page(doc, cx.page)
             .into_iter()
-            .find(|l| l.rep == rid && l.leg == leg)
+            .find(|l| l.rep == rid && l.which.number() == number)
             .ok_or(ProjectError::refused("That wire label is not drawn."))?;
         let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
-        if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, leg, Some(to))
+        if let Some(op) = ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, label.which, Some(to))
             .map_err(|e| ProjectError::refused(e.to_string()))?
         {
             t.ops.push(op);

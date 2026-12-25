@@ -14,7 +14,8 @@ use crate::styles::commands::{ShowLevelWord, Showtext, ShowtextParams};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::styles::commands::text::ShownAt;
-use ecad_electrical::styles::commands::text_places::{Textplace, TextplaceParams};
+use ecad_electrical::styles::commands::text_places::{PlacedText, Textplace, TextplaceParams};
+use ecad_electrical::wires::labels::Which;
 use ecad_model::look::TextKind;
 
 const PICK_A_TEXT: &str = "Pick a tag, a label or a symbol.";
@@ -163,6 +164,7 @@ impl Interactive for ShowText {
 // ---------------------------------------------------------------- Move Text
 
 const PICK_TO_MOVE: &str = "Pick a tag or label to move.";
+const CLICK_A_WIRE: &str = "Click a wire.";
 const FREE_TEXT_MOVE: &str = "That is free text; use MOVE.";
 const SHOW_FIRST: &str = "Show it first (Show/Hide Text, or Show Hidden Text).";
 
@@ -177,6 +179,10 @@ struct TextPlace {
     /// Reset (keyword before the pick): the next pick removes the stored place.
     reset: bool,
     picked: Option<(RepresentationId, TextOf, String)>,
+    /// Another (keyword before the pick): each wire clicked shows its number there too.
+    another: bool,
+    /// A wire label picked: its line, and which of the line's labels it is.
+    wire_label: Option<(RepresentationId, Which)>,
     /// A justification typed after **Justify**.
     justify: Option<ecad_model::Justify>,
     asking_justify: bool,
@@ -217,11 +223,81 @@ impl TextPlace {
         })
     }
 
+    /// The wire label drawn as `h`.
+    fn wire_label_of(s: &Session, h: Handle) -> Option<(RepresentationId, Which)> {
+        read(s, |p, page| {
+            let named = p.pages.get(&page).and_then(|v| v.map.label_rep(h));
+            Ok(named.and_then(|(rep, number)| {
+                let labels = crate::wires::draw::labels_on_page(p.ledger.document(), page);
+                labels.into_iter().find(|l| l.rep == rep && l.which.number() == number).map(|l| (rep, l.which))
+            }))
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// The wire drawn as `h` shows its number at `at` too; the next click may be another.
+    fn number_there_too(s: &mut Session, h: Handle, at: ecad_model::Pt) -> R<Step> {
+        let line = read(s, |p, page| {
+            let item = p.pages.get(&page).and_then(|v| v.map.get(h));
+            let Some(Mapped::Item(i)) = item else { return Ok(None) };
+            Ok(p.ledger.document().representation_of_item(i).filter(|(_, r)| matches!(r.subject, Subject::Route(_))).map(|(rep, _)| rep))
+        });
+        let rep = line.map_err(other)?.ok_or_else(|| other(CLICK_A_WIRE))?;
+        let params = TextplaceParams {
+            kind: Some(PlacedText::WireLabel),
+            at: Some(ecad_electrical::commands::input::Point(at)),
+            another: Some(true),
+            ..TextplaceParams::of(rep, TextOf::Tag)
+        };
+        crate::commands::call::<Textplace>(s, params).map_err(|e| other(e.to_string()))?;
+        s.echo("The number is shown there too.");
+        Ok(Step::Continue)
+    }
+
+    /// Wire label `which` of line `rep` goes to the place on its wire nearest `at`, or back to the program (none).
+    fn place_wire_label(s: &mut Session, rep: RepresentationId, which: Which, at: Option<ecad_model::Pt>) -> R<Step> {
+        let (leg, place) = match which {
+            Which::Only => (None, None),
+            Which::Leg(l) => (Some(l), None),
+            Which::Place(n) => (None, Some(n)),
+        };
+        let params = TextplaceParams {
+            kind: Some(PlacedText::WireLabel),
+            leg,
+            place,
+            at: at.map(ecad_electrical::commands::input::Point),
+            reset: at.is_none().then_some(true),
+            ..TextplaceParams::of(rep, TextOf::Tag)
+        };
+        crate::commands::call::<Textplace>(s, params).map_err(|e| other(e.to_string()))?;
+        s.echo(match (at, which) {
+            (Some(_), _) => "Wire label moved along its wire. Reset puts it back.",
+            (None, Which::Place(_)) => "The number is no longer shown there.",
+            (None, _) => "The wire label is placed automatically again.",
+        });
+        Ok(Step::Done)
+    }
+
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
         match (i, self.picked.clone()) {
             (Input::Point(p), _) if !in_range(p) => Err(other(OUT_OF_RANGE)),
             (Input::Point(p), None) => {
-                let h = pick(s, p).ok_or_else(|| other(PICK_TO_MOVE))?;
+                let at = ecad_model::Pt::new(p.x, p.y);
+                if let Some((rep, which)) = self.wire_label {
+                    return Self::place_wire_label(s, rep, which, Some(at));
+                }
+                let h = pick(s, p).ok_or_else(|| other(if self.another { CLICK_A_WIRE } else { PICK_TO_MOVE }))?;
+                if self.another {
+                    return Self::number_there_too(s, h, at);
+                }
+                if let Some((rep, which)) = Self::wire_label_of(s, h) {
+                    if self.reset {
+                        return Self::place_wire_label(s, rep, which, None);
+                    }
+                    self.wire_label = Some((rep, which));
+                    return Ok(Step::Continue);
+                }
                 let (rep, of, what) = Self::pick_text(s, h).map_err(other)?;
                 if self.reset {
                     let q = TextplaceParams { reset: Some(true), ..TextplaceParams::of(rep, of) };
@@ -284,6 +360,10 @@ impl TextPlace {
                         self.reset = true;
                         Ok(Step::Continue)
                     }
+                    ("a" | "another", false) if self.wire_label.is_none() => {
+                        self.another = true;
+                        Ok(Step::Continue)
+                    }
                     ("j" | "justify", true) => {
                         self.asking_justify = true;
                         Ok(Step::Continue)
@@ -304,8 +384,10 @@ impl Interactive for TextPlace {
     fn prompt(&self, _s: &Session) -> Prompt {
         match (&self.picked, self.asking_justify) {
             (_, true) => Prompt::new("Justify (two letters: L, C or R, then T, M or B)", Accept::TEXT),
+            (None, _) if self.wire_label.is_some() => Prompt::new("Click the place on its wire", Accept::POINT),
+            (None, _) if self.another => Prompt::new("Click a wire where its number is to show too", Accept::POINT),
             (None, _) if self.reset => Prompt::new("Pick a tag or label to place automatically again", Accept::POINT),
-            (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset"]),
+            (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset", "Another"]),
             (Some(_), _) => Prompt::new("Place the text (it snaps beside the symbol; Shift: free)", Accept::POINT).kw(&["Justify"]),
         }
     }

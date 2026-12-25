@@ -625,6 +625,8 @@ fn place_line(
         wire: None,
         route: None,
         leg: None,
+        place: None,
+        another: None,
         kind: Some(if row.connection_point.is_some() { PlacedText::PointLabel } else { PlacedText::Tag }),
         connection_point: row.connection_point,
         anchor,

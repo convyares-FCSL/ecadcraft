@@ -291,7 +291,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-13 | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Set on each device in Properties; a new copy takes it from the point's marking. Agreed: a new field on a symbol's stored point, made with the other file changes. | Design |
 | WIR-15 | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Each cable and each wire on its own. Above the first breaker Power gives no current, so those wires need a typed load | Use |
 | WIR-18 ✓ | Joining two numbered wires keeps the same number every time, and says which | Built | Use |
-| WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
+| WIR-19 W | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Built | Use |
 | WIR-20 ✓ | A cable screen drawn as a tee listed with its own two ends in the wire list | Built | Use |
 | WIR-21 W | A net split into two equal halves gives the same half its old number every time | Built | Use |
 | WIR-22 W | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | Built | Use |
