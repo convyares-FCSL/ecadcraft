@@ -236,6 +236,23 @@ pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
 /// The named nets a side of a load on net `n` gets its potential from: itself, else the nearest traced back through
 /// terminals, plugs, contacts, fuses and breakers; none when the trace comes to none.
 fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
+    trace_back(doc, n, &mut |_| ())
+}
+
+/// Whether nothing drawn says what feeds device `c` by its `nets`: the trace back from them comes to no named potential, and
+/// to nothing that gives a supply of its own (a transformer, a power supply, a drive).
+pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool {
+    let mut stopped: BTreeSet<DeviceId> = BTreeSet::new();
+    let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d])).is_empty());
+    let gives = |d: &DeviceId| {
+        let ty = doc.devices().get(d).map(|x| &x.device_type);
+        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::General))
+    };
+    !named && !stopped.iter().any(gives)
+}
+
+/// [`fed_from`], telling `stopped` each device the trace does not go through.
+fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> Vec<NetKey> {
     use super::trace::{MAX_TRACE_NETS, Step, pair, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
@@ -254,7 +271,12 @@ fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
                     let other = doc.connection_points().get(t).and_then(|x| pair(x.label.as_deref()?));
                     doc.connection_points_of(c).filter(|(_, x)| other.is_some() && x.label.as_deref() == other.as_deref()).map(|(t, _)| t).collect()
                 }
-                Step::Stop => Vec::new(),
+                Step::Stop => {
+                    if let Some(d) = doc.connection_points().get(t).and_then(ecad_model::ConnectionPoint::device) {
+                        stopped(d);
+                    }
+                    Vec::new()
+                }
             };
             next.extend(across.into_iter().filter_map(|t| conn.net_of(&Node::ConnectionPoint(t))).filter(|m| seen.insert(*m)));
         }

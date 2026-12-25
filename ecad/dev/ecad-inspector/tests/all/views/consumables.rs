@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, Qty};
+use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+use ecad_model::objects::parts::PartDescription;
 use ecad_model::{Author, IdAllocator, Op};
 
 use crate::common::*;
@@ -13,7 +14,7 @@ use crate::common::*;
 fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
     let dir = TempDir::new("consumables");
     let mut l = history();
-    let mut rail = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(1200));
+    let mut rail = LoosePart::new(PartDescription::new("DIN rail").unwrap(), Qty(1200));
     rail.part.unit = Some(ItemUnit::Metres);
     rail.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
     rail.part.packs = ecad_model::objects::bom::PackSizes::parse("1, 20").unwrap();

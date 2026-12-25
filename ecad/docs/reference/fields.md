@@ -28,7 +28,7 @@ language has a second word for a part's field.
 
 | Shown name | What it is | Never shown as |
 | --- | --- | --- |
-| Tag | The designation of a device, cable, strip or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
+| Tag | The designation of a device, cable, strip, loose BOM item or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
 | Description | What it is, in words | |
 | Manufacturer | Who makes the part | Maker |
 | Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
@@ -37,6 +37,8 @@ language has a second word for a part's field.
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
+| Kit | The name of the parts bought together as one kit | |
+| For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
 | Pack size | The sizes a part is sold in: `1, 5, 10`, or a reel's metres | Pack |
 | Include in BOM | Whether the BOM lists it | Exclude from BOM |
 | Supplied | Whether a cable is bought premade or cut from a reel | |
@@ -97,12 +99,12 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Supplier Part No | typed | no |
 | Description | typed (a main part may use the device's) | no (yes for an accessory) |
 | Qty | typed | yes |
-| Unit (pcs, m) | typed | yes |
+| Unit (each, m) | typed | yes |
 | Pack size (one or several) | typed | no |
 | Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
-| Kit, sub-items, half (accessory) | typed | no |
+| Kit, For (the sub-items), half (accessory) | typed | no |
 | Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
 
 #### Part type
@@ -146,16 +148,15 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | Field | Kind | Required |
 | --- | --- | --- |
 | Item id | identity | identity |
-| Description | typed | yes |
-| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
-| Location, function | typed | no |
+| Part (as above: description, manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | description, manufacturer, manufacturer part number, quantity, unit: yes |
+| Tag, location, function | typed | no |
 
 ## Enclosure, rail and trunking run
 
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM; an enclosure: pack sizes; a run: consumable, stock length) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable; an enclosure: pack sizes; a run: stock length) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
@@ -204,7 +205,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Gland size | typed | no |
 | Cable diameter from, to (mm) | typed | no |
 | For shielded cable, for armoured cable | typed | no |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
 
 ## Part type
 
@@ -230,6 +231,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Tag | typed (identity) | identity |
 | Halves, pins and their names | typed | identity |
 | Family, size, location per half | typed | no |
+| Part per half | typed (as Device, in pieces) | no |
 | Main part, accessories | typed (as Device) | as Device |
 
 ## PLC node, slot and channel

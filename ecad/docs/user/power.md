@@ -71,7 +71,9 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
 A load's running current is, in order: its typed current; its power over the supply of its potential
 (`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
 over its voltage; a PLC node's power over its supply; its datasheet supply current. A motor's power
-is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
+is mechanical, so with no rated current typed its current is
+[worked out](devices.md#a-motors-figures) from the power, the voltage, the power factor and the efficiency; with one of
+those not known it counts as no current. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
 its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
 (`its loads`); a power supply under a source with neither input current nor efficiency counts as no

@@ -57,9 +57,6 @@ impl NextSymbol {
     }
 }
 
-/// The symbol the library lacks for fewer than three main contacts, in the refusals.
-const NO_FEW_POLE_SYMBOL: &str = "The symbol library has no 1-pole or 2-pole power contacts";
-
 /// Why a device has no symbol to place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoneLeft {
@@ -67,8 +64,6 @@ pub enum NoneLeft {
     Drawn,
     /// Every symbol it is known to have is drawn, and it is a relay or contactor whose contacts nobody has listed.
     NoContactsListed,
-    /// Only main contacts are left, too few for the symbols there are ([`NoSymbol::FewMain`]).
-    FewMain,
     /// A terminal strip whose offered terminals are all drawn: more are placed one by one.
     Strip,
     /// A busbar: it is drawn on the terminals it joins.
@@ -82,9 +77,6 @@ impl NoneLeft {
             NoneLeft::Drawn => format!("{tag} is fully drawn: it has no symbol left to place."),
             NoneLeft::NoContactsListed => {
                 format!("{tag} is fully drawn: it lists no contacts. List them with setprop `contacts`, or name a symbol with `symbol`.")
-            }
-            NoneLeft::FewMain => {
-                format!("{tag} has main contacts left to draw, fewer than the three or four that are drawn together. {NO_FEW_POLE_SYMBOL}.")
             }
             NoneLeft::Strip => {
                 format!("Every terminal {tag} offers is drawn: place one more with `symbol` (`terminal_block`), or raise its offer.")
@@ -256,7 +248,7 @@ fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
     let counts = table::counts(&classify::device(doc, c), &offer);
     let left = |power: bool, kind: PoleKind| counts.get(&(power, kind)).map_or(0, |(drawn, offered)| offered.saturating_sub(*drawn));
     let used = labels_of(doc, c);
-    let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3] };
+    let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3, K::Power2, K::Power1] };
     let main = sets.iter().copied().find(|k| {
         let poles = symbols::catalogue::starter(*k).poles;
         poles.iter().all(|&(kind, power)| left(power, kind) >= poles.iter().filter(|p| **p == (kind, power)).count())
@@ -268,17 +260,12 @@ fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
         .chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k))
         .filter_map(|k| joining(doc, c, k))
         .collect();
-    if found.is_empty() && !solid_state && (1..3).contains(&left(true, PoleKind::No)) {
-        return Next::None(NoneLeft::FewMain);
-    }
     list(found)
 }
 
 /// Why a contact of a device's list that no page draws cannot be placed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoSymbol {
-    /// Main contacts are drawn three or four together, and fewer than three are left.
-    FewMain,
     /// No built-in symbol draws a contact of its kind (a main contact that opens).
     Kind,
     /// Another connection point of the device has this number.
@@ -289,9 +276,6 @@ impl NoSymbol {
     /// The refusal in words, for the contact `contact` of device `tag`.
     fn words(&self, tag: &str, contact: &str) -> String {
         match self {
-            NoSymbol::FewMain => {
-                format!("{tag}'s {contact} is a main contact: they are drawn three or four together, and fewer are left. {NO_FEW_POLE_SYMBOL}.")
-            }
             NoSymbol::Kind => format!("No symbol draws {tag}'s contact {contact}."),
             NoSymbol::Taken(l) => format!("{tag} already has connection point {l}, so its contact {contact} cannot be placed."),
         }
@@ -330,12 +314,13 @@ pub fn undrawn(doc: &Document, c: DeviceId) -> Vec<Undrawn> {
             (true, PoleKind::No) if solid_state => (K::Ssrout, row.labels.clone()),
             (true, PoleKind::No) => {
                 let (key, n) = match main.len() {
-                    0..=2 => return Err(NoSymbol::FewMain),
+                    0 | 1 => (K::Power1, 1),
+                    2 => (K::Power2, 2),
                     3 => (K::Power3, 3),
                     _ => (K::Power4, 4),
                 };
                 let at = main.iter().position(|r| std::ptr::eq(*r, row)).unwrap_or(0);
-                let first = (at / n * n).min(main.len() - n);
+                let first = (at / n * n).min(main.len().saturating_sub(n));
                 (key, main.iter().skip(first).take(n).flat_map(|r| r.labels.iter().cloned()).collect())
             }
             (true, _) => return Err(NoSymbol::Kind),

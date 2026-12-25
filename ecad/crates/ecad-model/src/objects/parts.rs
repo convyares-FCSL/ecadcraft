@@ -153,6 +153,26 @@ impl PartLine {
         self.bought_from.as_ref().and_then(|m| m.part_number.as_ref()).map(|t| t.as_str())
     }
 
+    /// The value of the field a command calls `key`, as text (`maker`, `article_number`, `pack` …).
+    pub fn text(&self, key: &str) -> Option<String> {
+        use crate::naming::words::Word;
+        use crate::objects::devices::{ARTICLE_KEY, DESCRIPTION_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        let own = |v: Option<&str>| v.map(str::to_string);
+        match key {
+            MAKER_KEY => own(self.maker()),
+            PART_NUMBER_KEY => own(self.part_number()),
+            SUPPLIER_KEY => own(self.supplier()),
+            ARTICLE_KEY => own(self.order_code()),
+            DESCRIPTION_KEY => self.description.as_ref().map(ToString::to_string),
+            "qty" => self.quantity.map(|q| q.to_string()),
+            "unit" => self.unit.map(|u| u.word().to_string()),
+            "pack" => (!self.packs.is_empty()).then(|| self.packs.to_string()),
+            "on_bom" => self.on_bom.map(|on| on.word().to_string()),
+            "stock_length" => self.stock_length.map(|l| l.to_string()),
+            _ => None,
+        }
+    }
+
     /// Whether it names something to buy: a maker, a part number, a supplier or an order code. A description,
     /// quantity or pack alone names nothing a buyer can order, so a BOM leaves such a part out.
     pub fn is_bought(&self) -> bool {
@@ -177,7 +197,7 @@ impl PartLine {
     /// let line = own.over(&project);
     /// assert_eq!((line.maker(), line.part_number()), (Some("Maker"), Some("ES-1")));
     /// assert_eq!(own.inherits(&project), vec![PartField::Maker]);
-    /// // Another part number takes no order code from the default.
+    /// // Another part number takes no order code from the default, nor how that part is sold.
     /// let coded = PartLine { bought_from: Some(PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }), ..project.clone() };
     /// assert_eq!(own.over(&coded).order_code(), None);
     /// // A blank part number takes the default's supplier even when the default has no part number either.
@@ -186,7 +206,7 @@ impl PartLine {
     /// ```
     pub fn over(&self, default: &PartLine) -> PartLine {
         // A blank part number takes every blank field; a part number of its own takes the default's supplier, order
-        // code and description only when the default has the same one.
+        // code, description, quantity and pack only when the default has the same one.
         let same = match (self.part_number(), default.part_number()) {
             (None, _) => true,
             (Some(a), Some(b)) => a == b,
@@ -205,9 +225,9 @@ impl PartLine {
             made_by: side(&self.made_by, &default.made_by),
             bought_from: side(&self.bought_from, &named.bought_from),
             description: self.description.clone().or_else(|| named.description.clone()),
-            quantity: self.quantity.or(default.quantity),
+            quantity: self.quantity.or(named.quantity),
             unit: self.unit.or(default.unit),
-            packs: if self.packs.is_empty() { default.packs.clone() } else { self.packs.clone() },
+            packs: if self.packs.is_empty() { named.packs.clone() } else { self.packs.clone() },
             on_bom: self.on_bom.or(default.on_bom),
             stock_length: self.stock_length.or(named.stock_length),
         }
@@ -251,6 +271,15 @@ impl PartLine {
             return Some(format!("a stock length of {l} m is out of range (more than 0, at most 9999)"));
         }
         self.packs.problem()
+    }
+
+    /// [`PartLine::problem`] of a part counted in pieces and no other way (a connector's half, a strip's terminals and
+    /// accessories): metres and a stock length are one too.
+    pub fn problem_in_pieces(&self) -> Option<String> {
+        if self.counted_in() == ItemUnit::Metres || self.stock_length.is_some() {
+            return Some("it is counted in pieces".to_string());
+        }
+        self.problem()
     }
 }
 

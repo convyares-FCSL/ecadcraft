@@ -198,7 +198,8 @@ fn a_connector_half_named_by_its_tag_is_that_half_alone() {
     run(&mut h, "setprop", json!({"device": plug, "key": "maker", "value": "Example Ltd"})).unwrap();
     run(&mut h, "setprop", json!({"devices": [plug], "key": "description", "value": "Field plug"})).unwrap();
     run(&mut h, "partset", json!({"device": plug, "made_by": {"part_number": "EX-2P"}})).unwrap();
-    for (field, value) in [("maker", "Example Ltd"), ("description", "Field plug"), ("part_number", "EX-2P")] {
+    run(&mut h, "setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})).unwrap();
+    for (field, value) in [("maker", "Example Ltd"), ("description", "Field plug"), ("part_number", "EX-2P"), ("supplier", "Example Supplies")] {
         assert_eq!(part(&mut h, Side::Plug, field), Some(value.into()), "{field}");
         assert_eq!(part(&mut h, Side::Socket, field), None, "{field}");
     }
@@ -217,8 +218,7 @@ fn a_connector_half_named_by_its_tag_is_that_half_alone() {
     // What a half does not have is refused, and so is a half other than the one named; nothing changes.
     let before = doc(&mut h).devices().clone();
     for (id, p) in [
-        ("partset", json!({"device": plug, "bought_from": {"company": "Example Supplies"}})),
-        ("setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})),
+        ("partset", json!({"device": plug, "quantity": "2", "unit": "m"})),
         ("setlocation", json!({"device": plug, "type": "socket", "value": "+CP1"})),
         ("setprop", json!({"device": plug, "key": "half.s.maker", "value": "Example Ltd"})),
     ] {

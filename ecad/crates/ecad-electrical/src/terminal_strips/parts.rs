@@ -268,6 +268,11 @@ pub fn part_row(slot: Slot<'_>, field: PartField) -> String {
     format!("{PART_ROW}{item}.{}", field.word())
 }
 
+/// Whether a panel row is a field of a slot's part ([`part_row`]).
+pub fn is_part_row(key: &str) -> bool {
+    key.starts_with(PART_ROW)
+}
+
 /// The panel row of jumper bar `n`'s positions (written by `jumper {jumper_bar, positions}`).
 pub fn jumper_row(n: u32) -> String {
     format!("{JUMPER_ROW}{n}")
@@ -334,7 +339,8 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         PartField::Description => p.description = Some(v),
         PartField::Pack => p.pack = Some(v),
         PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
-        PartField::Quantity | PartField::Unit | PartField::StockLength => return None,
+        PartField::Quantity => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),
+        PartField::Unit | PartField::StockLength => return None,
     }
     line::<Strippart>(&p).ok()
 }

@@ -85,9 +85,8 @@ impl ReportModels {
         self.devices.len()
     }
 
-    /// A strip's BOM rows: one row per terminal type, Qty
-    /// in positions (a three-level terminal is one part), in catalogue order; then one per part some terminals have of
-    /// their own.
+    /// A strip's BOM rows: one row per terminal type, Qty in positions (a three-level terminal is one part) times what each
+    /// takes, in catalogue order; then one per part some terminals have of their own.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
         let tags = if s.tagged { vec![s.tag.clone()] } else { Vec::new() };
@@ -97,7 +96,7 @@ impl ReportModels {
                 location: location.clone(),
                 section,
                 packs: t.packs.clone(),
-                qty: Qty::count(t.bought()),
+                qty: times(t.each, t.bought()),
                 tags: tags.clone(),
                 devices: vec![s.component],
                 roles: BTreeSet::from([Role::Main]),
@@ -118,7 +117,7 @@ impl ReportModels {
                 location: location.clone(),
                 section,
                 packs: a.packs.clone(),
-                qty: Qty::count(a.qty),
+                qty: times(a.each, a.qty),
                 tags: tags.clone(),
                 devices: vec![s.component],
                 roles: BTreeSet::from([Role::Accessory(None)]),
@@ -127,8 +126,8 @@ impl ReportModels {
                 described: a.described,
                 maker: a.maker.clone(),
                 part_number: a.part_number.clone(),
-                article: a.article_number.clone().map(Agreed::All),
-                supplier: a.supplier.clone().map(Agreed::All),
+                article: a.article_number.clone(),
+                supplier: a.supplier.clone(),
                 accessory: Some(a.accessory),
                 ..BomRow::default()
             });
@@ -613,43 +612,16 @@ fn rating_cells<'e>(es: &[&'e Entry]) -> Vec<(&'static str, Agreed)> {
         .collect()
 }
 
-/// The most entries [`agreed`] names under one value before `…`.
-const NAMED: usize = 4;
-
 /// The value `of` gives every entry of `es`, or, when two differ (an entry with none counts),
 /// `what` and each value with the entries that have it, in first-seen order. `None` when no
 /// entry has a value.
 fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label: &str) -> Option<Agreed> {
-    let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
-    for e in es {
-        let v = of(e);
-        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.device_words() };
-        match groups.iter_mut().find(|(x, _)| *x == v) {
-            Some((_, w)) => {
-                if !w.contains(&who) {
-                    w.push(who);
-                }
-            }
-            None => groups.push((v, vec![who])),
-        }
-    }
-    match groups.as_slice() {
-        [] | [(None, _)] => None,
-        [(Some(v), _)] => Some(Agreed::All((*v).to_string())),
-        _ => {
-            let parts: Vec<String> = groups
-                .iter()
-                .map(|(v, who)| {
-                    let mut names: Vec<&str> = who.iter().take(NAMED).map(String::as_str).collect();
-                    if who.len() > NAMED {
-                        names.push("…");
-                    }
-                    format!("{} ({})", v.unwrap_or("none"), names.join(", "))
-                })
-                .collect();
-            Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
-        }
-    }
+    let who = |e: &Entry| match (e.is_item(), e.owner) {
+        (false, _) => e.device_words(),
+        (true, Owner::Loose(_)) if !e.spans.is_empty() => e.spans.join(", "),
+        (true, _) => e.description.clone().unwrap_or_else(|| "an item".into()),
+    };
+    Agreed::of(es.iter().map(|e| (of(e), who(e))), label)
 }
 
 /// `7, 9`, and three or more in a row as `7–10`.
@@ -667,4 +639,9 @@ pub(super) fn runs(n: &[usize]) -> String {
         _ => format!("{a}\u{2013}{b}"),
     };
     out.into_iter().map(words).collect::<Vec<_>>().join(", ")
+}
+
+/// `n` things that take `each` of a part (at most 9 999 each, of at most a strip's positions: never near an overflow).
+fn times(each: Qty, n: usize) -> Qty {
+    each.checked_mul(n).unwrap_or(each)
 }

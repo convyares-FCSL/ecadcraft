@@ -860,6 +860,12 @@ impl Document {
         if let Some(p) = c.device_type.problem() {
             return bad(format!("device {id}: {p}"));
         }
+        // A strip's main part is its feed-through terminals', counted from the strip.
+        if c.device_type.as_strip().is_some()
+            && let Some(why) = c.main.as_deref().and_then(crate::objects::parts::PartLine::problem_in_pieces)
+        {
+            return bad(format!("device {id}: its main part: {why}"));
+        }
         // A sub-part is named by its parent: no tag of its own, never its own parent.
         if let Some(p) = &c.part_of {
             if !c.tag.is_none() {

@@ -268,7 +268,8 @@ size its part and diameters. With no diameters on a gland type, whether the cabl
   diameter, or no gland type suits. Only the second is
   a Checks row, for an end that is drawn. A gland picked for a cable with no diameter is not judged on size.
 
-A gland with a part is on the BOM, one for each end that has one, under the cable's tag; one with no part is listed in
+A gland with a part is on the BOM, one for each end that has one, under the cable's tag (its type's **Include in BOM** takes it off, and
+**Consumable** lists it with the consumables); one with no part is listed in
 Checks under **No part chosen**. Typed:
 `setstyle {"catalogue":"gland","new":true,"name":"Stock M20","fields":{"size":"M20","diameter_from":7,"diameter_to":13,"for_shielded":true}}`,
 `cableedit {"cable":"-W01","set":{"to":{"gland":"Stock M20","shield_inside":true}}}`; `"gland":"none"` is no gland and

@@ -215,18 +215,19 @@ fn a_connector_s_data_is_its_type_s() {
     let mut x = Connector::of_family(ConnectorFamily::Dsub);
     x.pins = PinCount::new(9);
     x.pin_names = ["L", "N", "PE"].map(|n| PinName::new(n).unwrap()).to_vec();
-    x.plug.part_number = Some(ecad_model::objects::devices::PartText::new("PLG-9").unwrap());
+    x.plug.made_by = Some(ecad_model::objects::parts::PartRef { company: None, part_number: "PLG-9".parse().ok() });
     let d = Device { device_type: DeviceType::Connector(Box::new(x.clone())), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(
         json,
-        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"part_number": "PLG-9"}}})
+        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"made_by": {"part_number": "PLG-9"}}}})
     );
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
     for bad in [
         serde_json::json!({"connector": {"family": "dsub9"}}),
         serde_json::json!({"connector": {"family": "plain", "colour": "red"}}),
         serde_json::json!({"connector": {"family": "plain", "pins": 0}}),
+        serde_json::json!({"connector": {"family": "plain", "plug": {"colour": "red"}}}),
     ] {
         assert!(serde_json::from_value::<DeviceType>(bad.clone()).is_err(), "{bad}");
     }
@@ -234,7 +235,7 @@ fn a_connector_s_data_is_its_type_s() {
     assert_eq!(d.value("pin_names").as_deref(), Some("L,N,PE"));
     assert_eq!(d.value("half.p.part_number").as_deref(), Some("PLG-9"));
     assert_eq!(d.value("half.s.part_number"), None);
-    // The invariant: a name twice is refused; the keys never sit in a bag.
+    // The invariant: a half in metres and a name twice are refused; the keys never sit in a bag.
     let mut ids = IdAllocator::seeded(14);
     let mut l = Ledger::new(14);
     let c: DeviceId = ids.fresh();
@@ -242,6 +243,10 @@ fn a_connector_s_data_is_its_type_s() {
     twice.pin_names.push(PinName::new("pe").unwrap());
     let bad = Device { device_type: DeviceType::Connector(Box::new(twice)), ..Device::default() };
     assert!(l.commit(Author::User, "twice", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
+    let mut metres = x.clone();
+    metres.plug.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
+    let bad = Device { device_type: DeviceType::Connector(Box::new(metres)), ..Device::default() };
+    assert!(l.commit(Author::User, "metres", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     for key in ["pins", "pin_names", "half.s.maker"] {
         let mut bagged = Device::default();
         bagged.properties.insert(key.into(), "1".into());
@@ -883,4 +888,22 @@ fn device_links_join_two_devices_once() {
     assert!(json.contains("\"device_links\"") && json.contains("mechanical_interlock"), "{json}");
     let read: ecad_model::Document = serde_json::from_str(&json).unwrap();
     assert_eq!(read, doc);
+}
+
+/// A strip buys its terminals and accessories in pieces: a part of it in metres does not read.
+#[test]
+fn a_strips_parts_are_counted_in_pieces() {
+    use ecad_model::objects::loose_part::ItemUnit;
+    use ecad_model::objects::parts::PartLine;
+    let metres = PartLine { unit: Some(ItemUnit::Metres), ..PartLine::default() };
+    let strip = |part: Option<PartLine>, main: Option<PartLine>| {
+        let mut s = ecad_model::objects::devices::TerminalStrip::default();
+        s.parts.extend(part.map(|p| (ecad_model::objects::devices::StripPart::EndStop, p)));
+        Device { device_type: DeviceType::TerminalStrip(s), main: main.map(Box::new), ..Device::default() }
+    };
+    let mut ids = IdAllocator::seeded(15);
+    let mut l = Ledger::new(15);
+    let mut made = |device: Device| l.commit(Author::User, "strip", vec![Op::CreateDevice { id: ids.fresh(), device }]).is_ok();
+    assert!(made(strip(Some(PartLine::default()), None)));
+    assert!(!made(strip(Some(metres.clone()), None)) && !made(strip(None, Some(metres))));
 }

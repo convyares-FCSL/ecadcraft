@@ -235,11 +235,15 @@ pub fn part_rows(
     let main = ecad_electrical::reports::bom::PartSetRow {
         n: 0,
         part_type: None,
+        of: ecad_electrical::reports::bom::PartOf::Line,
+        unset: Default::default(),
+        pieces: false,
         qty: "1".into(),
         each: None,
         maker,
         part_number,
         description: Some(what),
+        described: None,
         article_number: None,
         supplier: None,
         pack: None,
@@ -247,6 +251,10 @@ pub fn part_rows(
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,
         stock_length: None,
         metres: false,
+        can_be_main: false,
+        kit: None,
+        serves: None,
+        can_serve: false,
         note: Some(crate::text::label(MAIN_PART).into()),
     };
     std::iter::once(main)

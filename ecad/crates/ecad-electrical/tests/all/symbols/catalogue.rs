@@ -49,6 +49,8 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("continuation_filled", 0x0000_ecad_0018_5ea1_0000_0000_0001_0016),
     ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
     ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
+    ("power1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0113),
+    ("power2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0114),
     ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
     ("rcbo2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0104),
     ("rcd2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0105),
@@ -204,9 +206,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
+    // 20 + 11 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
+    assert_eq!(STARTERS.len(), 21 + 20 + 11 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -225,6 +227,8 @@ fn every_starter_is_valid_and_on_the_grid() {
 const NEW: &[(&str, f64, f64, &str)] = &[
     ("co", 5.0, 10.0, "11/12/14"),
     ("swco", 13.0, 10.0, "11/12/14"),
+    ("power1", 2.0, 10.0, "1/2"),
+    ("power2", 7.0, 10.0, "1/2/3/4"),
     ("power4", 17.0, 10.0, "1/2/3/4/5/6/7/8"),
     ("rcbo2", 11.5, 20.0, "1/2/N1/N2"),
     ("rcd2", 11.5, 20.0, "1/2/N1/N2"),
@@ -446,7 +450,7 @@ fn search_table() {
             "chao", "chrtd", "chtc", "chiol"
         ]
     );
-    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);
+    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);
     assert_eq!(
         keys("fuse"),
         ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]

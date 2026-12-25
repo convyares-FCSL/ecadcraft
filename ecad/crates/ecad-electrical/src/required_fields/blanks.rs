@@ -107,6 +107,11 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
         line(&mut c, &a.line, acc);
     }
     if let Some(k) = d.device_type.as_connector() {
+        // A half with nothing to buy is not asked for the rest; its words and count have defaults.
+        for half in [&k.socket, &k.plug].into_iter().filter(|h| h.is_bought()) {
+            let own = [Some(F::PartMaker), Some(F::PartNumber), Some(F::PartSupplier), Some(F::PartOrderCode), None, None, None, Some(F::PartPack)];
+            line(&mut c, half, own);
+        }
         add(&mut c, F::ConnectorSize, k.pins.is_none());
         let own = |p: ecad_model::PartPlace| d.part_locations.contains_key(&p);
         let halves = own(ecad_model::PartPlace::Socket) && own(ecad_model::PartPlace::Plug);
@@ -119,7 +124,7 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
 pub(crate) fn of_item(i: &ecad_model::objects::loose_part::LoosePart) -> Blank {
     use FieldId as F;
     let mut c = Blank::new();
-    add(&mut c, F::ItemDescription, i.description.is_none());
+    add(&mut c, F::ItemTag, i.tag.is_none());
     add(&mut c, F::ItemLocation, i.location.is_none());
     add(&mut c, F::ItemFunction, i.function.is_none());
     line(
@@ -130,7 +135,7 @@ pub(crate) fn of_item(i: &ecad_model::objects::loose_part::LoosePart) -> Blank {
             Some(F::ItemNumber),
             Some(F::ItemSupplier),
             Some(F::ItemOrderCode),
-            None,
+            Some(F::ItemDescription),
             Some(F::ItemQuantity),
             Some(F::ItemUnit),
             Some(F::ItemPack),

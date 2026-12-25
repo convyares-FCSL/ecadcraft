@@ -28,7 +28,7 @@ use ecad_model::{
 
 use ecad_model::Noun;
 use ecad_model::Word;
-use ecad_model::objects::devices::{Connector, DeviceType, HalfPart};
+use ecad_model::objects::devices::{Connector, DeviceType};
 
 use crate::CmdError;
 use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
@@ -54,13 +54,9 @@ pub const PINS_KEY: &str = "pins";
 pub(crate) const PIN_NAMES_KEY: &str = "pin_names";
 /// The start of the per-half property keys.
 pub(crate) const HALF_PREFIX: &str = "half.";
-/// The per-half fields the BOM reads. A half's location is the connector's override
+/// The fields of a half's part. A half's location is the connector's override
 /// `location.socket` / `location.plug` (`half.<s>.location` is retired).
-pub(crate) const HALF_FIELDS: [&str; 3] = ["description", "maker", "part_number"];
-
-/// Why a half takes no other field of a part.
-pub(crate) const HALF_HAS_NO: &str =
-    "a half's part has a description, a manufacturer and a manufacturer part number only. Name the connector to give it the rest.";
+pub(crate) const HALF_FIELDS: [&str; 8] = ["description", "maker", "part_number", "supplier", "article_number", "qty", "pack", "on_bom"];
 
 /// Connector `c`'s own data (its type's), when it is a connector.
 pub fn connector_of(doc: &Document, c: DeviceId) -> Option<&Connector> {
@@ -812,26 +808,15 @@ pub fn half_prop(doc: &Document, c: DeviceId, side: Side, field: &str) -> Option
         Side::Plug => true,
         Side::Both => return None,
     };
-    half_field(connector_of(doc, c)?.half(plug), field).map(str::to_string)
-}
-
-/// The value of `field` (`description`, `maker`, `part_number`) of half part `h`.
-pub(crate) fn half_field<'a>(h: &'a HalfPart, field: &str) -> Option<&'a str> {
-    match field {
-        "description" => h.description.as_ref().map(|t| t.as_str()),
-        "maker" => h.manufacturer.as_ref().map(|t| t.as_str()),
-        "part_number" => h.part_number.as_ref().map(|t| t.as_str()),
-        _ => None,
-    }
+    connector_of(doc, c)?.half(plug).text(field)
 }
 
 /// The property `key` of what a command names: on a connector's half, the half's own where it has one (its location and
 /// the [`HALF_FIELDS`]); any other key is the device's.
 ///
 /// # Errors
-/// A key of the other half, or a field of a part that a half's part does not have.
+/// A key of the other half.
 pub(crate) fn key_of(doc: &Document, of: crate::commands::names::DeviceOrHalf, key: &str) -> Result<String, CmdError> {
-    use ecad_model::objects::devices::{ARTICLE_KEY, SUPPLIER_KEY};
     let Some(half) = of.half.map(Side::from) else { return Ok(key.to_string()) };
     let (word, letter) = (half.word(), half.letter().unwrap_or_default());
     let other = half.other();
@@ -842,7 +827,6 @@ pub(crate) fn key_of(doc: &Document, of: crate::commands::names::DeviceOrHalf, k
     Ok(match key.trim() {
         "location" => format!("location.{word}"),
         k if HALF_FIELDS.contains(&k) => format!("{HALF_PREFIX}{letter}.{k}"),
-        SUPPLIER_KEY | ARTICLE_KEY => return refused(format!(": {HALF_HAS_NO}")),
         k if k == format!("location.{}", other.word()) || other.letter().is_some_and(|o| k.starts_with(&format!("{HALF_PREFIX}{o}."))) => {
             return refused(format!("; `{k}` is the {} half's.", other.word()));
         }
@@ -904,16 +888,11 @@ pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Resu
                 return Err(CmdError::refused(format!("{tag} has no half \"{shown}\". Use half.s.* or half.p.*.")));
             }
         };
-        let h = x.half_mut(plug);
-        let text = |max: usize| CmdError::refused(format!("`{key}` is one line of at most {max} characters, with no control or hidden characters."));
-        match field {
-            "description" => h.description = value.map(ecad_model::objects::devices::Description::new).transpose().map_err(|_| text(256))?,
-            "maker" => h.manufacturer = value.map(ecad_model::objects::devices::PartText::new).transpose().map_err(|_| text(64))?,
-            "part_number" => h.part_number = value.map(ecad_model::objects::devices::PartText::new).transpose().map_err(|_| text(64))?,
-            _ => {
-                return Err(CmdError::refused(format!("A half's field is one of {}: half.{letter}.description.", HALF_FIELDS.join(", "))));
-            }
+        if !HALF_FIELDS.contains(&field) {
+            return Err(CmdError::refused(format!("A half's field is one of {}: half.{letter}.description.", HALF_FIELDS.join(", "))));
         }
+        let h = x.half_mut(plug);
+        *h = crate::reports::commands::parts::with_field(h, field, value)?;
     } else {
         return Err(CmdError::refused(format!("`{key}` is not a connector's field.")));
     }
@@ -932,8 +911,8 @@ pub struct HalfRow {
     pub worked: Option<Sentence>,
     /// Whether `description` is the half's own words, not a default.
     pub described: bool,
-    pub maker: Option<String>,
-    pub part_number: Option<String>,
+    /// Its own part.
+    pub part: ecad_model::objects::parts::PartLine,
     pub location: Located,
     /// Where its go-to lands ([`half_goto`]) and that symbol's page; `None` for a half not drawn.
     pub goto: Option<(RepresentationId, PageId)>,
@@ -954,6 +933,11 @@ pub(crate) fn default_description(doc: &Document, family: ConnectorFamily, side:
     crate::language::setting(doc, e, |t| Sentence::new(t).with("n", n), |t| Sentence::subject(t.replace("{n}", &n.to_string())))
 }
 
+/// What half `side` of connector `c` is called while its part has no words of its own.
+pub(crate) fn half_words(doc: &Document, c: DeviceId, side: Side, d: &Drawn) -> Option<Sentence> {
+    Some(default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, d))).filter(|w| !w.is_empty())
+}
+
 /// One row per drawn half of connector `c`: its half tag, own fields or the
 /// registry's description, and its location. Empty for a connector with nothing drawn.
 pub fn half_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<HalfRow> {
@@ -962,24 +946,21 @@ pub fn half_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<HalfR
     rows
 }
 
-/// The halves of connector `c` the BOM reads: each half drawn, and each with a manufacturer or a part number whether or
-/// not it is on a page. Those drawn come first: a part line that names no half goes with the first.
+/// The halves of connector `c` the BOM reads: each half drawn, and each with a part to buy whether or not it is on a
+/// page. Those drawn come first: a part line that names no half goes with the first.
 pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<HalfRow> {
-    if !connector_of(doc, c).is_some_and(|x| x.mating) {
-        return Vec::new();
-    }
+    let Some(x) = connector_of(doc, c).filter(|x| x.mating) else { return Vec::new() };
     let d = drawn(doc, c);
     let halves = [Side::Socket, Side::Plug].map(|side| (side, half_goto(doc, c, side)));
     let mut out = Vec::new();
     for (side, main) in halves {
-        let (maker, part_number) = (half_prop(doc, c, side, "maker"), half_prop(doc, c, side, "part_number"));
-        if main.is_none() && maker.is_none() && part_number.is_none() {
+        let part = x.half(side == Side::Plug);
+        if main.is_none() && !part.is_bought() {
             continue;
         }
-        let own = half_prop(doc, c, side, "description");
+        let own = part.text("description");
         let described = own.is_some();
-        let worked = (!described).then(|| default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, &d)));
-        let worked = worked.filter(|w| !w.is_empty());
+        let worked = (!described).then(|| half_words(doc, c, side, &d)).flatten();
         let description = own.or_else(|| worked.as_ref().map(Sentence::english));
         // The half's override, else the connector's stored location.
         let location = crate::locations::half_location(doc, c, side);
@@ -989,8 +970,7 @@ pub fn bom_halves(doc: &Document, c: DeviceId, _cache: &mut BoxCache) -> Vec<Hal
             description,
             worked,
             described,
-            maker,
-            part_number,
+            part: part.clone(),
             location,
             goto: main.and_then(|rid| doc.representations().get(&rid).map(|r| (rid, r.page))),
         });

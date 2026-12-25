@@ -386,7 +386,7 @@ pub(crate) fn fixture() -> Fixture {
     let supplied: DeviceId = f.ids.fresh();
     let item: ecad_model::LoosePartId = f.ids.fresh();
     let mut packed = ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("Cable ties").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("Cable ties").unwrap(),
         ecad_model::objects::loose_part::Qty(2000),
     );
     packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
@@ -395,9 +395,10 @@ pub(crate) fn fixture() -> Fixture {
     // A rail cut from pieces of 2 m.
     let cut: ecad_model::LoosePartId = f.ids.fresh();
     let mut rail = ecad_model::objects::loose_part::LoosePart::new(
-        ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+        ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
         ecad_model::objects::loose_part::Qty(1200),
     );
+    rail.tag = "-WD1".parse().ok();
     rail.part.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
     rail.part.stock_length = Some(ecad_model::objects::loose_part::Qty(2000));
     f.commit(
@@ -1084,15 +1085,29 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 family: ConnectorFamily::Dsub,
                 pins: Some(std::num::NonZeroU8::new(9).unwrap()),
                 pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
-                socket: HalfPart {
-                    description: Some(Description::new("socket").unwrap()),
-                    manufacturer: Some(PartText::new("maker").unwrap()),
-                    part_number: Some(PartText::new("S-9").unwrap()),
+                socket: ecad_model::objects::parts::PartLine {
+                    bought_from: Some(ecad_model::objects::parts::PartRef {
+                        company: Some("Shop".parse().unwrap()),
+                        part_number: Some("S-9-X".parse().unwrap()),
+                    }),
+                    description: Some("socket".parse().unwrap()),
+                    packs: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                        company: Some("maker".parse().unwrap()),
+                        part_number: Some("S-9".parse().unwrap()),
+                    })
                 },
-                plug: HalfPart {
-                    description: Some(Description::new("plug").unwrap()),
-                    manufacturer: Some(PartText::new("maker").unwrap()),
-                    part_number: Some(PartText::new("P-9").unwrap()),
+                plug: ecad_model::objects::parts::PartLine {
+                    bought_from: Some(ecad_model::objects::parts::PartRef {
+                        company: Some("Shop".parse().unwrap()),
+                        part_number: Some("P-9-X".parse().unwrap()),
+                    }),
+                    description: Some("plug".parse().unwrap()),
+                    packs: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                        company: Some("maker".parse().unwrap()),
+                        part_number: Some("P-9".parse().unwrap()),
+                    })
                 },
                 mating: true,
                 rated_current: None,

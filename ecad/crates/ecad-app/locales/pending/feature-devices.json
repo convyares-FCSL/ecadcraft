@@ -1,5 +1,11 @@
 {
   "en": {
+    "workspace.detail.kit": "Kit",
+    "workspace.detail.kit_hint": "The name of the parts bought together as one kit.",
+    "workspace.detail.for": "For",
+    "workspace.detail.for_hint": "The fuses or terminals it is for, such as 1-3, 5. Qty is then how many each one takes.",
+    "workspace.detail.make_main_part": "Make main part",
+    "workspace.detail.make_main_part_hint": "This part becomes the device's main part, and the main part takes its place as an accessory.",
     "inspector.images.x": "Middle from the left",
     "inspector.images.y": "Middle from the bottom",
     "inspector.images.turned": "Turned",
@@ -95,7 +101,6 @@
     "devices.place.any_symbol": "any symbol",
     "devices.panel.click_one_then_the_page": "Click one, then the page, or drag it there.",
     "devices.list.to_draw": "To draw",
-    "devices.place.few_main": "Main contacts are drawn three or four together, and fewer are left. The symbol library has no 1-pole or 2-pole power contacts.",
     "devices.place.no_symbol_draws_it": "No symbol draws this kind of contact.",
     "devices.place.number_taken": "Another connection point of this device already has the number {n}.",
     "devices.list.current_drawn": "Current drawn",
@@ -103,7 +108,7 @@
     "devices.list.worked_out_from_power": "Worked out from {watts} W at {volts} V.",
     "devices.list.worked_out_from_input": "Worked out: its input current at {percent} % load.",
     "devices.list.from_the_backplane": "Taken from its node's backplane.",
-    "devices.list.no_motor_current": "Its rated current is not typed. A motor's current is not worked out from its power.",
+    "devices.list.no_motor_current": "Its rated current is not typed, nor all it is worked out from: power, voltage, power factor and efficiency.",
     "devices.list.no_voltage": "Its power is typed, but not the voltage it is on.",
     "devices.list.no_input_current": "Its input current is not typed, nor all it is worked out from: output voltage, input voltage and efficiency.",
     "devices.list.no_current": "No current or power is typed.",
@@ -203,7 +208,8 @@
     "workspace.part_type.column": "Part type column",
     "workspace.part_type.none": "No part types in this standard yet.",
     "workspace.part_type.name": "Name of the type",
-    "settings.style_catalogues.delete_name_kept": "Delete {name}? Its accessories keep the name."
+    "settings.style_catalogues.delete_name_kept": "Delete {name}? Its accessories keep the name.",
+    "workspace.detail.qty_each_placed": "How many each terminal, accessory, marker card or jumper bar takes. The BOM counts them for the strip."
   },
   "fr": {
     "inspector.images.x": "Milieu depuis la gauche",
@@ -300,7 +306,6 @@
     "devices.place.any_symbol": "un symbole au choix",
     "devices.panel.click_one_then_the_page": "Cliquez sur l'un, puis sur la page, ou faites-l'y glisser.",
     "devices.list.to_draw": "À dessiner",
-    "devices.place.few_main": "Les contacts principaux se dessinent par trois ou quatre, et il en reste moins. La bibliothèque de symboles n'a pas de contacts de puissance à 1 ou 2 pôles.",
     "devices.place.no_symbol_draws_it": "Aucun symbole ne dessine ce type de contact.",
     "devices.place.number_taken": "Un autre point de connexion de cet appareil porte déjà le numéro {n}.",
     "devices.list.current_drawn": "Courant absorbé",
@@ -308,7 +313,7 @@
     "devices.list.worked_out_from_power": "Calculé à partir de {watts} W sous {volts} V.",
     "devices.list.worked_out_from_input": "Calculé : son courant d'entrée à {percent} % de charge.",
     "devices.list.from_the_backplane": "Pris sur le fond de panier de son nœud.",
-    "devices.list.no_motor_current": "Son courant assigné n'est pas saisi. Le courant d'un moteur n'est pas calculé à partir de sa puissance.",
+    "devices.list.no_motor_current": "Son courant assigné n'est pas saisi, ni tout ce qui permet de le calculer : puissance, tension, facteur de puissance et rendement.",
     "devices.list.no_voltage": "Sa puissance est saisie, mais pas sa tension d'alimentation.",
     "devices.list.no_input_current": "Son courant d'entrée n'est pas saisi, ni tout ce qui permet de le calculer : tension de sortie, tension d'entrée et rendement.",
     "devices.list.no_current": "Aucun courant ni aucune puissance n'est saisi.",
@@ -408,7 +413,15 @@
     "workspace.part_type.column": "Colonne Type de pièce",
     "workspace.part_type.none": "Pas encore de types de pièce dans ce standard.",
     "workspace.part_type.name": "Nom du type",
-    "settings.style_catalogues.delete_name_kept": "Supprimer {name} ? Ses accessoires gardent ce nom."
+    "settings.style_catalogues.delete_name_kept": "Supprimer {name} ? Ses accessoires gardent ce nom.",
+    "workspace.detail.kit": "Lot",
+    "workspace.detail.kit_hint": "Le nom des pièces achetées ensemble en un lot.",
+    "workspace.detail.for": "Pour",
+    "workspace.detail.for_hint": "Les fusibles ou les bornes concernés, par exemple 1-3, 5. La Qté vaut alors pour chacun.",
+    "workspace.detail.make_main_part": "En faire la pièce principale",
+    "workspace.detail.make_main_part_hint": "Cette pièce devient la pièce principale de l'appareil, et la pièce principale prend sa place comme accessoire.",
+    "workspace.detail.one_piece": "C'est une seule pièce.",
+    "workspace.detail.qty_each_placed": "Combien en prend chaque borne, accessoire, carte de repères ou barrette de pontage. La nomenclature les compte pour le bornier."
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -505,7 +518,6 @@
     "devices.place.any_symbol": "beliebiges Symbol",
     "devices.panel.click_one_then_the_page": "Eines anklicken, dann die Seite, oder dorthin ziehen.",
     "devices.list.to_draw": "Zu zeichnen",
-    "devices.place.few_main": "Hauptkontakte werden zu dritt oder zu viert gezeichnet, und es sind weniger übrig. Die Symbolbibliothek hat keine 1- oder 2-poligen Leistungskontakte.",
     "devices.place.no_symbol_draws_it": "Kein Symbol zeichnet diese Art von Kontakt.",
     "devices.place.number_taken": "Ein anderer Anschlusspunkt dieses Betriebsmittels hat bereits die Nummer {n}.",
     "devices.list.current_drawn": "Stromaufnahme",
@@ -513,7 +525,7 @@
     "devices.list.worked_out_from_power": "Berechnet aus {watts} W bei {volts} V.",
     "devices.list.worked_out_from_input": "Berechnet: sein Eingangsstrom bei {percent} % Last.",
     "devices.list.from_the_backplane": "Vom Rückwandbus seines Knotens.",
-    "devices.list.no_motor_current": "Sein Bemessungsstrom ist nicht eingegeben. Der Strom eines Motors wird nicht aus seiner Leistung berechnet.",
+    "devices.list.no_motor_current": "Sein Bemessungsstrom ist nicht eingegeben, auch nicht alles, woraus er berechnet wird: Leistung, Spannung, Leistungsfaktor und Wirkungsgrad.",
     "devices.list.no_voltage": "Seine Leistung ist eingegeben, aber nicht die Spannung, an der es liegt.",
     "devices.list.no_input_current": "Sein Eingangsstrom ist nicht eingegeben, auch nicht alles, woraus er berechnet wird: Ausgangsspannung, Eingangsspannung und Wirkungsgrad.",
     "devices.list.no_current": "Weder Strom noch Leistung ist eingegeben.",
@@ -613,6 +625,14 @@
     "workspace.part_type.column": "Spalte Teileart",
     "workspace.part_type.none": "Noch keine Teilearten in diesem Standard.",
     "workspace.part_type.name": "Name der Art",
-    "settings.style_catalogues.delete_name_kept": "{name} löschen? Das Zubehör behält den Namen."
+    "settings.style_catalogues.delete_name_kept": "{name} löschen? Das Zubehör behält den Namen.",
+    "workspace.detail.kit": "Satz",
+    "workspace.detail.kit_hint": "Der Name der Teile, die zusammen als ein Satz gekauft werden.",
+    "workspace.detail.for": "Für",
+    "workspace.detail.for_hint": "Die Sicherungen oder Klemmen, für die es ist, etwa 1-3, 5. Die Menge gilt dann für jede davon.",
+    "workspace.detail.make_main_part": "Zum Hauptteil machen",
+    "workspace.detail.make_main_part_hint": "Dieses Teil wird das Hauptteil des Geräts, und das Hauptteil nimmt seinen Platz als Zubehör ein.",
+    "workspace.detail.one_piece": "Es ist ein Stück.",
+    "workspace.detail.qty_each_placed": "Wie viele jede Klemme, jedes Zubehörteil, jede Beschriftungskarte oder Brücke braucht. Die Stückliste zählt sie für die Leiste."
   }
 }

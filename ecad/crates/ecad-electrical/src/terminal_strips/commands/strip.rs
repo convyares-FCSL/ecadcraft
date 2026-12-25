@@ -2,9 +2,11 @@
 //! marker card size), on a strip or as the project's default. The slots are [`crate::terminal_strips::parts`]; each
 //! command is generic ([`crate::commands::run`]).
 
+use crate::commands::input::TextOrNumber;
 use ecad_model::naming::text::Text;
 use ecad_model::objects::devices::{BAR_LENGTHS, CARD_SIZES, TerminalStrip};
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::loose_part::Qty;
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
@@ -54,6 +56,9 @@ pub struct StrippartParams {
     /// What it is, in words.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
+    /// How many of it each terminal, accessory, marker card or bar takes, 1 when none is given (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub qty: Option<Option<TextOrNumber>>,
     /// The sizes it is sold in, `10` or `1, 5, 10` (null: none of its own).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: Option<Option<String>>,
@@ -84,6 +89,9 @@ pub struct StrippartReply {
     pub supplier: Option<String>,
     pub order_code: Option<String>,
     pub description: Option<String>,
+    /// How many of it each terminal, accessory, marker card or bar takes, when that was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qty: Option<String>,
     /// The sizes it is sold in.
     pub pack: Option<String>,
     /// Where the BOM lists it, when that was chosen.
@@ -160,6 +168,10 @@ fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
     line.made_by = (!made.is_blank()).then_some(made);
     line.bought_from = (!bought.is_blank()).then_some(bought);
     line.description = text("description", p.description.clone(), line.description)?;
+    if let Some(v) = &p.qty {
+        let typed = v.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+        line.quantity = typed.map(|t| crate::reports::bom::parse_qty(&t, false)).transpose()?.map(|q| Qty(q.0));
+    }
     if let Some(v) = &p.pack {
         line.packs = crate::reports::bom::parse_packs(v.as_deref().unwrap_or_default())?;
     }
@@ -205,6 +217,7 @@ fn reply(doc: &Document, owner: Owner, slot: Slot<'_>, changed: bool) -> Strippa
         supplier: s(line.supplier()),
         order_code: s(line.order_code()),
         description: line.description.as_ref().map(|d| d.as_str().to_string()),
+        qty: line.quantity.map(|q| q.to_string()),
         pack: (!line.packs.is_empty()).then(|| line.packs.to_string()),
         on_bom: line.on_bom,
         inherited,

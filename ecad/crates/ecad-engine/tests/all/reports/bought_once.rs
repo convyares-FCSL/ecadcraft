@@ -181,26 +181,23 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
             let mut bare = false;
             for side in [Side::Socket, Side::Plug] {
                 let half = x.half(side == Side::Plug);
-                let part = PartLine {
-                    made_by: Some(ecad_model::objects::parts::PartRef { company: half.manufacturer.clone(), part_number: half.part_number.clone() }),
-                    on_bom,
-                    ..PartLine::default()
-                };
+                let part = PartLine { on_bom: half.on_bom.or(on_bom), ..half.clone() };
                 let tag = connectors::half_tag(doc, c, side);
                 // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
                 if part.is_bought() {
                     halves.push(side);
-                    if off {
+                    // A half that says where it is listed is there, whatever its connector says.
+                    if off && half.on_bom.is_none() {
                         continue;
                     }
-                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, 1000);
+                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, part.count().0);
                 } else if drawn(&side) {
                     halves.push(side);
-                    bare = true;
+                    bare |= half.on_bom != Some(OnBom::LeftOut);
                 }
             }
             // Left out, neither is bought.
-            if !off && main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+            if !off && main.is_some() && [&x.socket, &x.plug].iter().any(|h| h.is_bought()) {
                 out.whole_and_halves.push(c);
             }
             // A line that names no half goes with one that is drawn.
@@ -257,13 +254,14 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if most == 0 {
             return;
         }
-        // A strip's parts are counted in pieces.
-        let line = PartLine { unit: None, quantity: None, stock_length: None, ..line };
+        // Each terminal, accessory, card or bar takes as many of the part as its line says.
+        let each = line.count().0;
+        let line = PartLine { quantity: None, ..line };
         if line.is_bought() {
             let before = out.needs.len();
-            out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, pieces(least));
+            out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, each * least as u64);
             if let Some(n) = out.needs.get_mut(before) {
-                n.most = pieces(most);
+                n.most = each * most as u64;
             }
         } else if line.on_bom != Some(OnBom::LeftOut) {
             out.left_out.push((format!("{tag} {what}"), None));
@@ -857,6 +855,9 @@ impl Hand {
                     o.insert("order_code".into(), code);
                 }
                 p["item"] = json!(item);
+                if self.r.chance(30) {
+                    p["qty"] = self.r.one(&[json!(2), json!(3), Value::Null]).clone();
+                }
                 match self.strip(h).filter(|_| self.r.chance(65)) {
                     Some(s) => p["strip"] = json!(s.hex()),
                     None => p["project"] = json!(true),

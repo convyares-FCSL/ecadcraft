@@ -195,12 +195,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
 | DEV-21 ✓ | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Built | Use |
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
-| DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
-| DEV-24 | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Command only | Use |
+| DEV-23 W | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | Built | Use |
+| DEV-24 W | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Built | Use |
 | DEV-25 W | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: whole packs of the one size you pick or the part comes in, worked out again when the count changes, or an Order qty you type | Built | Review |
-| DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
+| DEV-26 W | Each connector half has a full part: supplier, quantity and pack included | Built | Review |
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
-| DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
+| DEV-28 W | A loose BOM item has one description, and its function can be set | Built | Review |
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
@@ -214,23 +214,23 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-38 ✓ | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Built | Owner |
 | DEV-39 ✓ | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | Built | Use |
 | DEV-40 W | A strip's undrawn terminals and a PLC slot's undrawn channels are placed from the Devices list, as a contact is | Built | Use |
-| DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
+| DEV-41 W | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Built | Use |
 | DEV-42 ✓ | While a symbol is placed, the Device panel shows the right function and location: the device's own when it joins one, the page's for a new one; and its header names that device | Built | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 | DEV-44 ✓ | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | Built | Use |
 | DEV-45 ✓ | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Built | Use |
-| DEV-46 | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | A dash: a motor needs its rated current typed | Owner |
+| DEV-46 W | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | Built | Owner |
 | DEV-47 ✓ | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
 | DEV-48 ✓ | The parts of a device with no tag (a sub-part taken off its device) are on the BOM, under no tag | Built | Review |
 | DEV-49 W | A sub-part drawn where its device is not shows its device's new location at once | Built | Review |
 | DEV-50 ✓ | Checks names a connector bought as one part whose halves also have parts; the BOM lists them all | Built | Review |
 | DEV-51 ✓ | An accessory just added has no description until one is typed | Built | Review |
-| DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
-| DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
+| DEV-52 W | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Built | Review |
+| DEV-60 W | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Built | Review |
 | DEV-61 W | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Built | Found by the devices lane |
-| DEV-62 | Make an accessory the main part, and the main part an accessory, in one step | Type both again | Found by the devices lane |
-| DEV-64 | The reference to a connector's other half stands clear of the half's pin numbers | On a plug with its pins below, it is printed over them | Found by the format lane |
-| DEV-65 | Merging two devices keeps the parts of the one merged away, or says they go | Its parts leave the BOM without a word; a connector half's own part is kept | Found by the format lane |
+| DEV-62 W | Make an accessory the main part, and the main part an accessory, in one step | Built | Found by the devices lane |
+| DEV-64 W | The reference to a connector's other half stands clear of the half's pin numbers | Built: beside the half where its pins are below, and none on two halves drawn together | Found by the format lane |
+| DEV-65 W | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 
 **Terminals**
 

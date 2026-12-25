@@ -18,6 +18,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::objects::parts::PartLine;
+
 crate::word_enum! {
     /// The group of a [`DeviceType`], without its data: for lists, filters and messages.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -502,7 +504,7 @@ pub use terminal_strip::{
 ///   symbols'.
 /// - `pin_names` is a typed list of pin names in pin order (each 1 to [`MAX_PIN_NAME`]
 ///   characters, all different ignoring case, at most [`MAX_PINS`]); names not drawn yet are kept.
-/// - `socket` and `plug` are each half's own part (the BOM lists a half with a part number).
+/// - `socket` and `plug` are each half's own part, whole ([`PartLine`]): counted in pieces, so with no stock length.
 /// - `mating` is whether it has mating halves (a socket and a plug): set by its
 ///   starter (a half or pin) or the `connector` command, never worked out from its symbol. A
 ///   one-piece connector (a bulkhead, `rj45`) is Connector-typed with `mating` false.
@@ -515,10 +517,10 @@ pub struct Connector {
     pub pins: Option<PinCount>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pin_names: Vec<PinName>,
-    #[serde(default, skip_serializing_if = "HalfPart::is_empty")]
-    pub socket: HalfPart,
-    #[serde(default, skip_serializing_if = "HalfPart::is_empty")]
-    pub plug: HalfPart,
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub socket: PartLine,
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub plug: PartLine,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mating: bool,
     /// Its rated current per contact, from its datasheet.
@@ -542,12 +544,12 @@ impl Connector {
     }
 
     /// The part of half `plug` (`false`: the socket).
-    pub fn half(&self, plug: bool) -> &HalfPart {
+    pub fn half(&self, plug: bool) -> &PartLine {
         if plug { &self.plug } else { &self.socket }
     }
 
     /// The part of half `plug`, to change.
-    pub fn half_mut(&mut self, plug: bool) -> &mut HalfPart {
+    pub fn half_mut(&mut self, plug: bool) -> &mut PartLine {
         if plug { &mut self.plug } else { &mut self.socket }
     }
 
@@ -557,7 +559,7 @@ impl Connector {
     }
 
     /// The value `setprop`'s `key` names, as text: the pin count, the pin names joined by commas, or a
-    /// half's `description`, `maker` or `part_number`.
+    /// field of a half's part ([`PartLine::text`]).
     pub fn value(&self, key: &str) -> Option<String> {
         if key == "pins" {
             return self.pins.map(|n| n.get().to_string());
@@ -572,13 +574,7 @@ impl Connector {
                 "p" => &self.plug,
                 _ => return None,
             };
-            let t = match field {
-                "description" => h.description.as_ref().map(|t| t.as_str()),
-                "maker" => h.manufacturer.as_ref().map(|t| t.as_str()),
-                "part_number" => h.part_number.as_ref().map(|t| t.as_str()),
-                _ => None,
-            };
-            return t.map(str::to_string);
+            return h.text(field);
         }
         None
     }
@@ -600,6 +596,11 @@ impl Connector {
             || self.cross_section_max.is_some_and(|s| !within(s.0, CONNECTOR_MAX_MM2))
         {
             return Some("a rating value of a connector is out of range".to_string());
+        }
+        for (half, name) in [(&self.socket, "socket"), (&self.plug, "plug")] {
+            if let Some(why) = half.problem_in_pieces() {
+                return Some(format!("a connector's {name}: {why}"));
+            }
         }
         let mut seen = std::collections::BTreeSet::new();
         for n in &self.pin_names {
@@ -715,25 +716,6 @@ impl ConnectorFamily {
             "subd" => Some(ConnectorFamily::Dsub),
             other => <ConnectorFamily as crate::naming::words::Word>::parse(other),
         }
-    }
-}
-
-/// One half's own part: what the BOM lists for it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct HalfPart {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<Description>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-}
-
-impl HalfPart {
-    /// Whether nothing is set.
-    pub fn is_empty(&self) -> bool {
-        *self == HalfPart::default()
     }
 }
 

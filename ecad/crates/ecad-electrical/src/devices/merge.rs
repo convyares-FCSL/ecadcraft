@@ -1,6 +1,17 @@
 //! Merging devices and erasing their symbols.
 
+mod parts;
+
 use super::*;
+use ecad_model::objects::parts::Half;
+
+/// A planned merge.
+#[derive(Debug)]
+pub struct Merged {
+    pub ops: Vec<Op>,
+    /// What became of the parts of the device merged away, in sentences; empty when it had none.
+    pub parts: String,
+}
 
 /// The terminals a representation shows, each with where it sits: in the definition's local frame
 /// for a symbol, on the page for a drawn representation; in definition order for a symbol.
@@ -36,19 +47,18 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
 /// Plan merging device `from` into device `into`: every
 /// representation and terminal of `from` moves to `into` (contacts, terminals and PLC channels
 /// are renumbered as when joining), wires stay attached, and `from` is deleted. `into` keeps its
-/// tag and properties. Two connectors become one that mates: each pin keeps its half and its name, and the halves of
-/// `from` keep their part and their place ([`merged_connector`]).
+/// tag and properties, and has the parts of both ([`parts`]). Two connectors become one that mates: each pin keeps its half
+/// and its name, and the halves of `from` keep their part and their place ([`connector_halves`]).
 ///
 /// # Errors
-/// A label or exclusive symbol `into` already has; a pin both connectors draw on the same half.
-pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Vec<Op>, CmdError> {
+/// A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
+/// device holds.
+pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Merged, CmdError> {
     if from == into {
         return Err(CmdError::refused("A device cannot be merged with itself."));
     }
     let from_c = doc.devices().get(&from).ok_or(CmdError::NotFound(Noun::Device))?.clone();
-    if !doc.devices().contains_key(&into) {
-        return Err(CmdError::NotFound(Noun::Device));
-    }
+    let into_c = doc.devices().get(&into).ok_or(CmdError::NotFound(Noun::Device))?;
     if doc.belongs_to(into).contains(&from) {
         return Err(CmdError::refused(format!(
             "{} belongs to {}: merge it into {} instead.",
@@ -205,7 +215,21 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         assigned.insert(named.0.clone());
         add(t, named, &mut ops_add, ids, &mut new_connection_point);
     }
-    let mut ops: Vec<Op> = merged_connector(doc, from, into).filter(|_| connectors).into_iter().collect();
+    let mut after = into_c.clone();
+    let one_half = |c: DeviceId| {
+        let drawn = crate::connectors::drawn_sides(doc, c);
+        let half = drawn.first().map(|s| if *s == crate::symbols::Side::Plug { Half::Plug } else { Half::Socket });
+        half.filter(|_| drawn.len() == 1)
+    };
+    if connectors {
+        connector_halves(doc, from, into, &mut after);
+    }
+    let halves = connectors.then(|| [one_half(into), one_half(from)]);
+    let said = parts::take(&mut after, &parts::Sides { theirs: &from_c, from: from_words, who, halves })?;
+    let mut ops: Vec<Op> = Vec::new();
+    if after != *into_c {
+        ops.push(Op::ModifyDevice { id: into, before: into_c.clone(), after });
+    }
     ops.extend(ops_add);
     let (unlinks, links): (Vec<Op>, Vec<Op>) = ops_reps.into_iter().unzip();
     ops.extend(unlinks);
@@ -214,11 +238,10 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     for (t, term) in doc.connection_points_of(from) {
         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
     }
-    let into_props = doc.devices().get(&into).map(|c| &c.properties);
     for (old, new) in renamed {
         for (key, value) in crate::devices::text_place::symbol_text_keys(&from_c.properties, old) {
             let moved = crate::devices::text_place::rename_symbol_key(&key, old, new);
-            let before = into_props.and_then(|p| p.get(&moved)).cloned();
+            let before = into_c.properties.get(&moved).cloned();
             if before.as_ref() != Some(&value) {
                 ops.push(Op::SetProperty { object: ecad_model::ObjectRef::Device(into), key: moved, before, after: Some(value) });
             }
@@ -239,16 +262,15 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         }
     }
     ops.push(Op::DeleteDevice { id: from, device: from_c });
-    Ok(ops)
+    Ok(Merged { ops, parts: said.join(" ") })
 }
 
-/// The op giving connector `into` what the halves `from` draws bring: each half's own part and, when it is elsewhere, its
-/// place, where `into` has none for that half; and the pins, their names and the ratings `into` leaves blank. `None` when
-/// nothing changes, or one of them is no connector.
-fn merged_connector(doc: &Document, from: DeviceId, into: DeviceId) -> Option<Op> {
+/// Gives connector `after` (`into` as it was) what the halves `from` draws bring: each half's own part and, when it is
+/// elsewhere, its place, where `into` has none for that half; and the pins, their names and the ratings `into` leaves blank.
+fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut Device) {
     use crate::symbols::Side;
-    let (theirs, before) = (doc.devices().get(&from)?, doc.devices().get(&into)?);
-    let (their_type, ours) = (theirs.device_type.as_connector()?, before.device_type.as_connector()?);
+    let Some(theirs) = doc.devices().get(&from) else { return };
+    let (Some(their_type), Some(ours)) = (theirs.device_type.as_connector(), after.device_type.as_connector()) else { return };
     let mut own = ours.clone();
     own.pins = own.pins.or(their_type.pins);
     if own.pin_names.is_empty() {
@@ -258,12 +280,11 @@ fn merged_connector(doc: &Document, from: DeviceId, into: DeviceId) -> Option<Op
     own.rated_voltage = own.rated_voltage.or(their_type.rated_voltage);
     own.ip_rating = own.ip_rating.or(their_type.ip_rating);
     own.cross_section_max = own.cross_section_max.or(their_type.cross_section_max);
-    let mut after = before.clone();
     let place = crate::locations::location_id(doc, into);
     let drawn = crate::connectors::drawn_sides(doc, from);
     for (side, part) in [(Side::Socket, ecad_model::PartPlace::Socket), (Side::Plug, ecad_model::PartPlace::Plug)] {
         let plug = side == Side::Plug;
-        if own.half(plug).is_empty() {
+        if own.half(plug).is_blank() {
             *own.half_mut(plug) = their_type.half(plug).clone();
         }
         let theirs_at = theirs.part_locations.get(&part).copied().or_else(|| crate::locations::location_id(doc, from));
@@ -272,7 +293,6 @@ fn merged_connector(doc: &Document, from: DeviceId, into: DeviceId) -> Option<Op
         }
     }
     after.device_type = ecad_model::objects::devices::DeviceType::Connector(own.into());
-    (after != *before).then(|| Op::ModifyDevice { id: into, before: before.clone(), after })
 }
 
 /// Most `<name>2`, `<name>3`… tried for an unlabelled point a merge renames.

@@ -661,10 +661,16 @@ pub fn device_section(
     }
 }
 
+/// After a figure of a motor that is worked out from the others.
+pub const WORKED_OUT: &str = " (worked out)";
+/// After a motor's voltage that is not typed: its supply's.
+pub const SUPPLIED: &str = " (its supply)";
+
 /// A row per rating field of device `c`'s group (`rating.<word>`), the nameplate and design fields
 /// first, then the datasheet's: a field this kind of device does not have is left out, and one
 /// written only through the whole rating is read only and shown when set. A motor's empty Rated voltage offers its
-/// supply's voltage as **Use 400 V**, which the person takes (never written by itself).
+/// supply's voltage as **Use 400 V**, which the person takes (never written by itself), and a figure it lacks that the
+/// others give is shown faint, as inherited.
 fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
     use ecad_model::objects::devices::fields::FieldError;
     use ecad_model::objects::devices::{DeviceGroup, FieldSource, RATING_OF_PREFIX};
@@ -672,6 +678,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
     let group = d.device_type.group();
     let mut fields: Vec<_> = group.rating_fields().iter().collect();
     fields.sort_by_key(|f| f.source == FieldSource::Datasheet);
+    // What a motor lacks and the rest of its plate gives.
+    let figures = crate::circuits::motor_figures::of(doc, c);
+    let filled = figures.as_ref().map(|f| ecad_model::DeviceType::Motor(f.motor.clone()));
     for f in fields {
         // A kind without the field refuses to clear it.
         if (f.set)(&mut d.device_type.clone(), None) == Err(FieldError::NotHere) {
@@ -685,6 +694,13 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             unit => format!("{} ({unit})", f.label),
         };
         let mut r = Row::rw(&key, &label, value);
+        if r.value.is_empty()
+            && let Some(v) = filled.as_ref().and_then(|t| (f.get)(t))
+        {
+            let from = if f.word == "voltage" && figures.as_ref().is_some_and(|x| x.supplied) { SUPPLIED } else { WORKED_OUT };
+            r.value = format!("{v}{from}");
+            r.inherited = true;
+        }
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)

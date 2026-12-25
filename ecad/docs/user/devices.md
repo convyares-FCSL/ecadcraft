@@ -60,9 +60,10 @@ Select a symbol of the device: the Device panel's **Symbols** section lists ever
   Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
   still free before it.
 - A click on a contact that is drawn goes to its symbol.
-- Main contacts are drawn three or four together, so picking one places its whole symbol. With one or two left (a two-pole
-  contactor, or the fourth pole beside a 3-pole symbol) they cannot be placed yet: the symbol library has no 1-pole or
-  2-pole power contacts.
+- Main contacts are drawn together, up to four in one symbol, so picking one places the symbol that draws all that are left:
+  a two-pole contactor's as **Power contacts, 2-pole**, the fourth pole beside a 3-pole symbol as **Power contact, 1-pole**.
+  To draw them apart (one pole on each page), place the 1-pole or 2-pole symbol on the device from the symbol picker, as
+  often as needed: each takes the next main contacts the device has left.
 - A greyed row cannot be placed; rest the pointer on it to read why.
 
 At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
@@ -166,11 +167,20 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
+**The parts when two devices become one.** Nothing bought is lost, and nothing is bought twice:
+
+- The device that stays keeps its main part. With none, it takes the other's.
+- A part both have, main part or accessory, is listed once, with the larger quantity.
+- Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
+- Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
+
+The answer on the command line says which of these happened, and names what was given differently and not kept (a supplier,
+a pack size).
+
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
 any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01 Slot03`, as
 `plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
-(`-X10.P`) names that half where a half has a value of its own (its location, its description, manufacturer and
-manufacturer part number, a part line, the pins you add), and the whole connector everywhere else. A connection point
+(`-X10.P`) names that half where a half has a value of its own (its location, its part, a part line, the pins you add), and the whole connector everywhere else. A connection point
 goes the same way: `-K01:A1`, a terminal `-X01:3`, a connector pin `-X10.P:3` or `-B07 X01.P:3`. A terminal's sides
 share one name, which gives its first side; give the ID for another side. Case and the leading `-` do not matter. A
 name the project does not have, or one that two points share, is refused and nothing changes. The rule that a tag has
@@ -230,6 +240,19 @@ description: its symbol's name is not typed data. Until one is typed, the device
 show its symbol's name, and nothing is drawn for it on the page. A device with no part keeps its BOM row and is
 counted by the Checks row **No part chosen**.
 
+### A motor's figures
+
+Rated power, rated voltage, rated current, power factor and efficiency belong together. Type four of them, in any
+mix, and ECAD works out the fifth. It is shown faint in its field, `14.7 A (worked out)`, and used where the current is
+needed: **Current drawn**, Power, and the loads of wires and cables.
+
+- What you type always wins, and typing over a figure worked out replaces it.
+- No power factor and no efficiency is assumed. With two figures missing nothing is worked out.
+- The voltage need not be typed. It is that of the potentials the motor's wires come from, through terminals, plugs,
+  contactors and breakers, and is shown as `400 V (its supply)`. A motor that is not wired up takes the project's incoming
+  supply. Behind a transformer or a drive, name the potential after it and give it a supply, or type the voltage.
+- Figures that cannot go together (a power factor over 1) give nothing.
+
 ## Find and list devices
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
@@ -247,7 +270,7 @@ counted by the Checks row **No part chosen**.
 - **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
   as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
   (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
-  motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
+  motor needs its rated current or [what it is worked out from](#a-motors-figures), and a lamp or coil with only a power needs the voltage of the potential it is
   on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,

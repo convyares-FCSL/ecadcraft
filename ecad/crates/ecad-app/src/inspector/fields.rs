@@ -151,13 +151,19 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
 }
 
 /// A value Core words in English, in the language shown: the project's sheet (`Project (A3, 8×6)`) and a value
-/// the page takes from the project (`+CP1 (project)`). Any other value is shown as it is.
+/// the page takes from the project (`+CP1 (project)`), a motor's figure worked out from the others. Any other value is shown as it is.
 pub(crate) fn shown_value(v: &str) -> String {
     if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
         return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
     }
-    match v.strip_suffix(" (project)") {
-        Some(code) => tr!("inspector.fields.from_project", value = code.to_string()),
+    if let Some(code) = v.strip_suffix(" (project)") {
+        return tr!("inspector.fields.from_project", value = code.to_string());
+    }
+    if let Some(figure) = v.strip_suffix(ecad_electrical::properties::WORKED_OUT) {
+        return tr!("inspector.fields.worked_out", value = figure.to_string());
+    }
+    match v.strip_suffix(ecad_electrical::properties::SUPPLIED) {
+        Some(volts) => tr!("inspector.fields.its_supply", value = volts.to_string()),
         None => v.to_string(),
     }
 }

@@ -5,7 +5,7 @@
 //!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
 //!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `U` the voltage between two
 //!   lines for a load connected to two; `P / (√3 × U_LL)` for a three-phase load; power factor 1; never a motor's,
-//!   whose power is mechanical); a coil's or SSR input's control power over its voltage; a PLC node's power over its supply; a slot's backplane
+//!   whose power is mechanical: its current is worked out by [`super::motor_figures`]); a coil's or SSR input's control power over its voltage; a PLC node's power over its supply; a slot's backplane
 //!   current (on its node's backplane, and nothing else there); its datasheet supply current; else 0 A, counted as no data.
 //! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
 //!   how loaded its output is; with none, its output power over its efficiency and input voltage.
@@ -74,7 +74,9 @@ pub enum CurrentFrom {
     SupplyCurrent,
     /// A downstream source's draw: the sum of its own loads.
     Branch,
-    /// A motor with power and no rated current.
+    /// A motor's, worked out from the power at its shaft (`watts`), its voltage, power factor and efficiency.
+    Motor { watts: f64, volts: f64 },
+    /// A motor with power, no rated current, and not all it is worked out from.
     MotorNoCurrent,
     /// No current, power or supply current.
     NoData,
@@ -91,6 +93,7 @@ impl CurrentFrom {
             CurrentFrom::SupplyInput { share } => format!("input at {} % load", (share * 100.0).round()),
             CurrentFrom::SupplyCurrent => "supply current".into(),
             CurrentFrom::Branch => "its loads".into(),
+            CurrentFrom::Motor { watts, volts } => format!("from {} W at the shaft and {} V", trim(*watts), trim(*volts)),
             CurrentFrom::MotorNoCurrent => "no rated current".into(),
             CurrentFrom::NoData => "no data".into(),
         }
@@ -98,7 +101,10 @@ impl CurrentFrom {
 
     /// Whether it is worked out from other values, not typed as a current.
     pub fn is_worked_out(&self) -> bool {
-        matches!(self, CurrentFrom::Power { .. } | CurrentFrom::Coil { .. } | CurrentFrom::SupplyInput { .. } | CurrentFrom::Branch)
+        matches!(
+            self,
+            CurrentFrom::Power { .. } | CurrentFrom::Motor { .. } | CurrentFrom::Coil { .. } | CurrentFrom::SupplyInput { .. } | CurrentFrom::Branch
+        )
     }
 
     /// Whether it gave no number.
@@ -301,7 +307,7 @@ pub(crate) fn running_alone(doc: &Document, c: DeviceId, out: Option<f64>) -> (f
 /// Why nothing says what a device draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotKnown {
-    /// A motor with its power and no rated current: its power is what the shaft gives.
+    /// A motor with its power, no rated current, and not all it is worked out from.
     MotorCurrent,
     /// Its power is typed, and neither it nor the potential it is on gives a voltage.
     Voltage,
@@ -371,7 +377,12 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
             l.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(|| l.rated_power.and_then(|w| power(w.0, three)))
         }
         DeviceType::Motor(m) => {
-            m.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(|| m.rated_power.map(|_| (0.0, CurrentFrom::MotorNoCurrent)))
+            let worked = || {
+                let f = super::motor_figures::of(doc, c)?.motor;
+                Some((f.rated_current?.0, CurrentFrom::Motor { watts: f.rated_power?.0, volts: f.rated_voltage?.0 }))
+            };
+            let missing = || m.rated_power.map(|_| (0.0, CurrentFrom::MotorNoCurrent));
+            m.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(worked).or_else(missing)
         }
         DeviceType::Indicator(i) => i.rated_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)).or_else(|| i.power.and_then(|w| power(w.0, false))),
         DeviceType::Sensor(s) => s.no_load_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)),

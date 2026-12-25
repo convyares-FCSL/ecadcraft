@@ -54,10 +54,12 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
     let mut whole_and_halves = false;
     let mut halves = None;
     if connector {
-        let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
-            connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
-        // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing.
-        unbought = (!none.is_empty() || rows.is_empty()) && !bought;
+        let drawn = crate::connectors::bom_halves(doc, c, cache);
+        // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing. A half
+        // left out buys nothing on purpose.
+        let nothing = |h: &crate::connectors::HalfRow| !h.part.is_bought() && h.part.on_bom != Some(OnBom::LeftOut);
+        unbought = (drawn.is_empty() || drawn.iter().any(nothing)) && !bought;
+        let rows = connector_rows(drawn, c, named, on);
         whole_and_halves = bought && !rows.is_empty();
         halves = Some(rows);
     }
@@ -179,7 +181,7 @@ pub(crate) fn loose(doc: &Document, id: LoosePartId) -> Vec<Entry> {
             owner: Owner::Loose(id),
             line: 0,
             tag: String::new(),
-            spans: Vec::new(),
+            spans: p.tag.iter().map(ToString::to_string).collect(),
             location: location.clone(),
             described: line.description.is_some(),
             description: clean(line.description),
@@ -282,7 +284,8 @@ pub(crate) fn runs_by_enclosure(doc: &Document) -> BTreeMap<ecad_model::Enclosur
 /// What the gland at each end of cable `k` buys.
 pub(crate) struct GlandRead {
     pub(crate) side: crate::cables::Side,
-    /// Its size, when its type has no part (values typed for this one gland, Custom, are left blank as the person likes).
+    /// Its size, when its type has no part and is not left out of the BOM (values typed for this one gland, Custom, are
+    /// left blank as the person likes).
     pub(crate) unbought: Option<String>,
     part: Option<(ecad_model::StyleRef, ecad_model::objects::parts::PartLine)>,
 }
@@ -296,7 +299,8 @@ pub(crate) fn glands(doc: &Document, k: CableId) -> impl Iterator<Item = GlandRe
             return Some(GlandRead { side, unbought: None, part: Some((id, part)) });
         }
         let custom = ecad_model::registry::styles::is_custom(doc, &crate::styles::gland::CATALOGUE, &id);
-        (!custom).then(|| GlandRead { side, unbought: Some(glands::size(doc, &id)), part: None })
+        let asked = !custom && part.on_bom != Some(OnBom::LeftOut);
+        asked.then(|| GlandRead { side, unbought: Some(glands::size(doc, &id)), part: None })
     })
 }
 

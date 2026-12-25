@@ -45,6 +45,7 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+mod main_part;
 pub mod repeats;
 pub mod supply;
 pub mod wire_types;
@@ -222,7 +223,7 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item, and for a device that has none).
     pub tag: String,
-    /// An item's tags: the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
+    /// An item's tags: a loose item's own, the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,
@@ -530,6 +531,40 @@ impl Agreed {
         match self {
             Agreed::All(v) => v,
             Agreed::Differ(_) => "?",
+        }
+    }
+
+    /// The value `values` share, each with whose it is; which have which when they differ, `label` naming the field.
+    pub(crate) fn of<'v>(values: impl Iterator<Item = (Option<&'v str>, String)>, label: &str) -> Option<Agreed> {
+        /// Most names said for one value.
+        const NAMED: usize = 4;
+        let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
+        for (v, who) in values {
+            match groups.iter_mut().find(|(x, _)| *x == v) {
+                Some((_, w)) => {
+                    if !w.contains(&who) {
+                        w.push(who);
+                    }
+                }
+                None => groups.push((v, vec![who])),
+            }
+        }
+        match groups.as_slice() {
+            [] | [(None, _)] => None,
+            [(Some(v), _)] => Some(Agreed::All((*v).to_string())),
+            _ => {
+                let parts: Vec<String> = groups
+                    .iter()
+                    .map(|(v, who)| {
+                        let mut names: Vec<&str> = who.iter().take(NAMED).map(String::as_str).collect();
+                        if who.len() > NAMED {
+                            names.push("…");
+                        }
+                        format!("{} ({})", v.unwrap_or("none"), names.join(", "))
+                    })
+                    .collect();
+                Some(Agreed::Differ(format!("{label} differs: {}.", parts.join(", "))))
+            }
         }
     }
 
@@ -1058,31 +1093,30 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
     }
 }
 
-/// Connector `c`'s BOM rows, one per half it has ([`crate::connectors::bom_halves`]), each at its half's stored
-/// location.
-fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
-    // A connector left out is, with both its halves.
-    let on = doc.devices().get(&c).and_then(|d| d.main.as_deref()).and_then(|m| m.on_bom).unwrap_or(OnBom::Listed);
-    let Some(section) = section_of(on) else { return Vec::new() };
-    let halves = crate::connectors::bom_halves(doc, c, cache);
-    let named = locations::is_device(doc, c);
-    halves
-        .into_iter()
-        .map(|h| BomRow {
+/// The BOM rows of connector `c` (`devices`' only one), one per half that is bought and listed, each at its half's stored
+/// location. A half is listed where it says, else where the connector's own part is (`on`).
+fn connector_rows(halves: Vec<crate::connectors::HalfRow>, c: DeviceId, named: bool, on: OnBom) -> Vec<BomRow> {
+    let row = |h: crate::connectors::HalfRow| {
+        let section = section_of(h.part.on_bom.unwrap_or(on))?;
+        Some(BomRow {
             location: h.location.value,
             section,
-            qty: Qty::ONE,
+            qty: Qty(h.part.count().0),
             tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],
             roles: BTreeSet::from([Role::Main]),
             description: h.description,
             worked: h.worked,
             described: h.described,
-            maker: h.maker,
-            part_number: h.part_number,
+            maker: clean(h.part.maker()),
+            part_number: clean(h.part.part_number()),
+            article: clean(h.part.order_code()).map(Agreed::All),
+            supplier: clean(h.part.supplier()).map(Agreed::All),
+            packs: h.part.packs,
             ..BomRow::default()
         })
-        .collect()
+    };
+    halves.into_iter().filter(|h| h.part.is_bought()).filter_map(row).collect()
 }
 
 /// A BOM row still to be put with the others that buy its part: the group it is listed in (a location, a function, …)

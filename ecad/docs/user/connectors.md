@@ -40,7 +40,8 @@ To draw the second half on another page, run **Connector** again there and type 
 
 Two halves drawn as two connectors (the socket as `-X10`, the plug as `-X11`) are made one by giving the second the
 first's tag and choosing **Merge** (`setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}`): pin 3
-of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location. When both draw
+of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location; a second part typed
+on the whole connector becomes an accessory of the half ([devices](devices.md#tags)). When both draw
 the same pin of the same half, it is refused with that pin named.
 
 Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,
@@ -49,9 +50,10 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 ## Read and change it
 
 - Hovering a pin shows its name with its half: `-X10.S:1`.
-- Each half's tag shows where the other half is drawn, as a reference in the project's style (see
-  [References](references.md)).
-- The inspector shows the pin count and, for each half, its description, manufacturer and manufacturer part number, and its
+- Each half shows where the other half is drawn, as a reference in the project's style (see
+  [References](references.md)): under it, or right of it when its pins and wires leave it downwards. Two halves drawn
+  together show none.
+- The inspector shows the pin count and, for each half, its
   own location: **Location (socket)** and **Location (plug)**. An unset half shows the device's location
   faint.
 - From the datasheet, a connector takes **Rated current per contact**, **Rated voltage**, **IP rating
@@ -62,7 +64,8 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
   9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself
   (**Parts (BOM)** in the inspector, or `partset`): it is one row under the connector's own tag, and its halves then need
-  no part of their own. A half that has one keeps its row too:
+  no part of their own. Each half is a line of its own under **Parts (BOM)**, named by its tag (`-X10.S`, `-X10.P`), with the fields
+  every part has: supplier, Qty, pack sizes and the two ticks included. A half left out of the BOM is not asked for a part. A half that has one keeps its row too:
   everything typed is listed, and Checks says so (**Part on a whole connector and on its halves**), since the connector may
   then be bought twice. A half that is
   not drawn is listed once it has a part; without one it is what the connector plugs into, and nobody is asked for it.
@@ -109,8 +112,8 @@ setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 
 `connector` also takes `rotation` (0, 90, 180 or 270; pins on wires lie along their wire, so 0 or 180, which turns
 them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
-`page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part's description, manufacturer and
-manufacturer part number; a supplier, a quantity or a pack size is refused there. Each call is one transaction.
+`page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part, whole (`partset {"device":"-X10.P","bought_from":{"company":"Example Supplies"},"quantity":"2","pack":"1, 5"}`); a half is counted in
+pieces. Each call is one transaction.
 
 ## Limits
 

@@ -1,0 +1,132 @@
+//! What a part line has, set in the device's panel (docs/user/reports.md, "Part lines").
+
+use serde_json::json;
+
+use super::part_lines::{run, type_into};
+use crate::common::{ById as _, has_key};
+use crate::pages::project_panel::doc;
+use crate::shell::on_the_demo::{H, demo};
+use ecad_model::DeviceId;
+
+/// Project ▸ Devices with `c` picked, and its accessory `part` in the panel.
+fn accessory(h: &mut H, c: DeviceId, part: &str) {
+    picked(h, c, &format!("Accessory \u{b7} {part}"));
+}
+
+/// Project ▸ Devices with `c` picked, and the part its list calls `name`.
+fn picked(h: &mut H, c: DeviceId, name: &str) {
+    use egui_kittest::kittest::Queryable as _;
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(4);
+    h.state_mut().show_device_row(c);
+    h.run_steps(6);
+    h.get_by_id("ecad.project.detail.part").click();
+    h.run_steps(4);
+    h.get_by_label(name).click();
+    h.run_steps(4);
+}
+
+#[test]
+fn the_panel_makes_an_accessory_the_main_part() {
+    let (_tmp, mut h, _) = demo("make-main-part");
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "partset", json!({"device": k.hex(), "made_by": {"part_number": "CT-9A"}}));
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "AB-1NO"}}));
+    accessory(&mut h, k, "AB-1NO");
+    h.get_by_id("ecad.project.detail.part.make_main").click();
+    h.run_steps(6);
+    let d = doc(&mut h).devices().get(&k).cloned().unwrap();
+    assert_eq!((d.part_number(), d.accessories[0].line.part_number()), (Some("AB-1NO"), Some("CT-9A")));
+    assert!(!has_key(&h, "ecad.project.detail.part.make_main"), "the main part is shown, which is one already");
+    // Its words are the part's own, over the device's.
+    type_into(&mut h, "ecad.project.detail.part.0.description", "Aux block");
+    let after = doc(&mut h).devices().get(&k).cloned().unwrap();
+    assert_eq!(after.description, d.description);
+    assert_eq!(after.main.unwrap().description.unwrap().as_str(), "Aux block");
+}
+
+#[test]
+fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
+    let (_tmp, mut h, _) = demo("kit-for-unit");
+    run(&mut h, "newpage", json!({"title": "Fuse bank"}));
+    run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
+    let bank = doc(&mut h).components_tagged("-F20")[0];
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "INS-5", "qty": "2", "unit": "m"}}));
+    accessory(&mut h, bank, "INS-5");
+    type_into(&mut h, "ecad.project.detail.part.1.kit", "Starter set");
+    type_into(&mut h, "ecad.project.detail.part.1.for", "1-3");
+    super::part_types::pick(&mut h, "ecad.project.detail.part.1.unit", "each");
+    let line = doc(&mut h).devices()[&bank].accessories[0].clone();
+    assert_eq!(line.kit.map(|k| k.to_string()).as_deref(), Some("Starter set"));
+    assert_eq!(line.applies_to.len(), 3);
+    assert_eq!(line.line.counted_in(), ecad_model::objects::loose_part::ItemUnit::Pcs);
+    // The main part serves the whole device and is in no kit.
+    h.get_by_id("ecad.project.detail.part.make_main").click();
+    h.run_steps(6);
+    assert!(!has_key(&h, "ecad.project.detail.part.0.for") && !has_key(&h, "ecad.project.detail.part.0.kit"));
+    assert_eq!(doc(&mut h).devices()[&bank].main.as_deref().unwrap().count().to_string(), "6", "two for each of three fuses");
+}
+
+#[test]
+fn a_connector_halfs_part_is_set_in_the_panel() {
+    let (_tmp, mut h, _) = demo("half-part");
+    let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [300, 100]}));
+    let (tag, x) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
+    run(&mut h, "partset", json!({"device": format!("{tag}.P"), "made_by": {"part_number": "PLG-4"}}));
+    picked(&mut h, x, &format!("{tag}.P \u{b7} PLG-4"));
+    let field = |key: &str| format!("ecad.project.detail.part.101.{key}");
+    type_into(&mut h, &field("supplier"), "Shop");
+    type_into(&mut h, &field("qty"), "3");
+    type_into(&mut h, &field("pack"), "1, 5");
+    let d = doc(&mut h).devices()[&x].clone();
+    let plug = &d.device_type.as_connector().unwrap().plug;
+    assert_eq!((plug.supplier(), plug.count().to_string().as_str(), plug.packs.to_string().as_str()), (Some("Shop"), "3", "1, 5"));
+    assert!(d.main.is_none() && d.accessories.is_empty(), "nothing else changed");
+}
+
+/// Reports with the row of loose item `id` picked, its part in the panel.
+fn pick_item(h: &mut H, id: ecad_model::LoosePartId) {
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Reports);
+    h.run_steps(8);
+    let r = h.state_mut().dialogs.reports.as_mut().unwrap();
+    let at = r.items.iter().position(|i| *i == Some(id)).expect("the item's row");
+    r.list.parts.table.selection.set([at]);
+    h.run_steps(6);
+}
+
+#[test]
+fn an_items_tag_location_and_function_are_set_in_the_panel() {
+    let (_tmp, mut h, _) = demo("item-function");
+    let made = run(&mut h, "bomitem", json!({"description": "Cable tray", "qty": "3", "unit": "m"}));
+    let id: ecad_model::LoosePartId = serde_json::from_value(made["item"].clone()).unwrap();
+    pick_item(&mut h, id);
+    let field = |key: &str| format!("ecad.project.detail.part.0.{key}");
+    type_into(&mut h, &field("tag"), "wd1");
+    type_into(&mut h, &field("function"), "=TRAY");
+    type_into(&mut h, &field("location"), "+YARD");
+    type_into(&mut h, &field("description"), "Cable tray 200");
+    let d = doc(&mut h);
+    let item = &d.loose_parts()[&id];
+    let code = |a, k: String| ecad_electrical::locations::designations::code_of(&d, a, &k);
+    use ecad_electrical::locations::designations::Aspect;
+    assert_eq!(code(Aspect::Function, item.function.unwrap().hex()).as_deref(), Some("=TRAY"));
+    assert_eq!(code(Aspect::Location, item.location.unwrap().hex()).as_deref(), Some("+YARD"));
+    assert_eq!((item.tag.as_ref().unwrap().as_str(), item.description()), ("-WD01", Some("Cable tray 200")));
+}
+
+#[test]
+fn a_strips_accessory_is_ticked_in_the_panel_and_its_blanks_show_the_projects() {
+    let (_tmp, mut h, _) = demo("strip-parts");
+    let x = doc(&mut h).components_tagged("-X01")[0];
+    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"}));
+    picked(&mut h, x, "End stop \u{b7} ES-1");
+    let slot = |h: &mut H| ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.part_number() == Some("ES-1")).unwrap();
+    let id = |n: u8, key: &str| format!("ecad.project.detail.part.{n}.{key}");
+    let n = slot(&mut h).n;
+    h.get_by_id(&id(n, "consumable")).click();
+    h.run_steps(6);
+    type_into(&mut h, &id(n, "supplier"), "Shop");
+    let r = slot(&mut h);
+    assert_eq!((r.on_bom, r.supplier.as_deref(), r.part_number), (ecad_model::objects::parts::OnBom::Consumables, Some("Shop"), None));
+    assert!(!has_key(&h, &id(n, "unit")) && !has_key(&h, &id(n, "type")), "a piece of the strip, of no other kind");
+}

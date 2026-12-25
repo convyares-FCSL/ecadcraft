@@ -388,7 +388,7 @@ fn sizes_problem(bar_length: Option<u32>, marker_card: Option<u32>) -> Option<St
 }
 
 fn parts_problem(parts: &BTreeMap<StripPart, PartLine>) -> Option<String> {
-    parts.iter().find_map(|(k, p)| p.problem().map(|m| format!("part {}: {m}", crate::naming::words::Word::word(*k))))
+    parts.iter().find_map(|(k, p)| p.problem_in_pieces().map(|m| format!("part {}: {m}", crate::naming::words::Word::word(*k))))
 }
 
 fn type_parts_problem(parts: &[TypePart]) -> Option<String> {
@@ -397,7 +397,7 @@ fn type_parts_problem(parts: &[TypePart]) -> Option<String> {
         if !seen.insert(p.terminal_type) {
             return Some(format!("terminal type {} has two parts", p.terminal_type.0));
         }
-        if let Some(m) = p.part.problem() {
+        if let Some(m) = p.part.problem_in_pieces() {
             return Some(format!("terminal type {}: {m}", p.terminal_type.0));
         }
     }
@@ -567,7 +567,7 @@ impl TerminalStrip {
             }
             let lost =
                 j.ends.iter().find(|e| !blocks.contains(&e.item)).map(|e| format!("joins {}, which is no terminal block of the strip", e.item));
-            let m = j.problem().or(lost).or_else(|| j.part.as_ref().and_then(PartLine::problem))?;
+            let m = j.problem().or(lost).or_else(|| j.part.as_ref().and_then(PartLine::problem_in_pieces))?;
             Some(format!("jumper bar {n}: {m}"))
         })
     }

@@ -157,9 +157,12 @@ supplier part number, pack sizes, quantity, unit, stock length, the ticks **Incl
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
 Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Project ▸ Devices' right panel
-(**+ Blank**; the list at the top of Parts picks the line). **Qty** is the line's own quantity (per fuse for a `for`
-line; `2.5 m` counts metres, and a bare number keeps the unit), and the total the BOM buys is shown under it when the
-two differ (`1 each, 3 in all`).
+(**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
+bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
+device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
+line; `2.5 m` counts metres, and a bare number keeps the unit), **Unit** makes a length pieces again (`each`) or pieces a length (`m`), and the total the BOM buys is shown under it when the
+two differ (`1 each, 3 in all`). **Kit** names the kit an accessory belongs to, and **For**, on a fuse bank or a strip, the fuses or
+terminals it serves (`1-3, 5`).
 **Part type** says what an accessory is: Contact block, Suppressor, Operator or handle, Fuse, Memory card, Plug or connector, Marker
 or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
 the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
@@ -171,18 +174,20 @@ A terminal given another number, typed or by Renumber, keeps its place in a part
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
 makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
-line 0 is the main part. `"type"` in `add` or `set` is the part type: `contact_block`, `"custom:Brake"`, a saved one's name, `null` for
+line 0 is the main part. `partline {"device":"<id>","line":1,"main":true}` makes line 1 the main part. `"type"` in `add` or `set` is the part type: `contact_block`, `"custom:Brake"`, a saved one's name, `null` for
 none; `partline {"device":"-K01"}` answers the lines and the type of each, and `customtype {"device":"-K01","line":1,"save_as":"Brake"}` saves one. `repeats` is what the two buttons of the Checks row **Same part listed twice on one device** run.
 
 ### Items
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres), a location (its own, else the
-project's) and, when it has one, a function (what it is for). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
+project's) and, when it has them, a function (what it is for) and a tag. It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. A row
 that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the ticks
-**Include in BOM** and **Consumable**. Its location and function are set typed (`bomitem {"item":…, "set":{"function":"=PUMP"}}`). A row's right-click **Delete item** removes
+**Include in BOM** and **Consumable**, and its Tag, Location and Function. The last two are typed as their codes (`=PUMP`); a new code joins the
+project's list. A tag (`-WD1` on a trunking) is optional: the BOM lists the item under it, two items may have the same one,
+and numbering never changes it. A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
 
@@ -211,8 +216,9 @@ stand together (`Consumables, +CP1` on the page).
 
 - **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
   that run is listed with the devices.
-- **Anything else** is there when somebody ticks **Consumable**: on a device's part line or on an item (ferrules, labels, cable
-  ties). It is off until then.
+- **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (ferrules, labels, cable
+  ties), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
+  connectors) or a gland type (Settings ▸ Standards). It is off until then.
 - A part that is ticked in one place and not in another has a row in each group.
 - On screen a **Consumable** column shows as soon as a row has one, and a **Cut lengths** column as soon as a part is cut from stock. The CSV always has both (`yes` or empty), so a buyer can
   filter on it.
@@ -436,7 +442,7 @@ another way than the page, a row lists every number its part has there (`7, 19`)
   [Consumables](#consumables) follow in a group of their own, then what has no part, whatever the grouping.
 - **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
 
-The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers and packs](#suppliers-and-packs)). Typed:
+The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers](#suppliers)). Typed:
 `setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
 
 ## Limits
@@ -444,6 +450,5 @@ The BOM table and its CSV keep their own columns, with Supplier beside Supplier 
 - The report generator is not built: each report has one built-in table layout; its layout, place
   in the book and settings show a dash or are greyed in Project ▸ Reports.
 - No XLSX export.
-- A part line's kit and `for` have no field yet, nor has a length's way back to pieces: they are the `partline`
-  command; the parts catalogue comes later.
+- The parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.

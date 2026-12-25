@@ -249,7 +249,7 @@ A motor's rated voltage and frequency are checked against the supply of the pote
 differs from its supply** when the voltage is further off than the **Motor voltage tolerance** (5 %: a
 motor is built to run within about ±5 % of its rated voltage), the frequency differs, or the phases do
 not fit. An empty **Rated voltage** on a supplied net offers **Use 400 V**; nothing is filled in until
-you click it.
+you click it. The [motor's other figures](devices.md#a-motors-figures) are worked out at that voltage all the same.
 
 ## Command window
 

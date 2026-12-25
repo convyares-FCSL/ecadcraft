@@ -236,7 +236,7 @@ fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
     // Blank clears it again; the item stays.
     run(&mut h, "bomitem", json!({"item": item, "set": {"description": ""}})).unwrap();
     assert_eq!(items_undescribed(&mut h).len(), 1);
-    assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description.is_none()).count(), 1);
+    assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description().is_none()).count(), 1);
 }
 
 #[test]

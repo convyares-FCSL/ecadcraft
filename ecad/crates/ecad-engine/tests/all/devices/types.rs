@@ -152,11 +152,11 @@ fn text_fields_are_written_as_modify_device() {
     assert_eq!(h.doc().devices()[&c].article_number(), Some("A-77"));
     // An item keeps its texts as fields; its description clears like any other field.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
-    assert_eq!(h.doc().loose_parts()[&item].description.as_ref().map(|d| d.as_str()), Some("Trunking"));
+    assert_eq!(h.doc().loose_parts()[&item].description(), Some("Trunking"));
     h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
     assert_eq!(h.doc().loose_parts()[&item].part.maker(), Some("Lapp"));
     h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).unwrap();
-    assert!(h.doc().loose_parts()[&item].description.is_none());
+    assert!(h.doc().loose_parts()[&item].description().is_none());
     // Too long for the field: refused with its bound.
     let e = h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "9".repeat(65)}})).unwrap_err();
     assert!(e.contains("at most 64"), "{e}");
