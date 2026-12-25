@@ -119,6 +119,23 @@ fn a_copied_and_a_pasted_picture_is_the_same_image_placed_again() {
 }
 
 #[test]
+fn a_picture_copied_on_one_page_pastes_onto_another() {
+    let (_d, mut h, _, first, p) = with_photo("image-other-page", 5106);
+    let start = placed(&mut h, p);
+    let hd = handle(&mut h);
+    h.run("copyclip", json!({"handles": [hd.hex()]})).unwrap();
+    let second: PageId = id(&h.run("newpage", Value::Null).unwrap(), "page");
+    h.activate(second);
+    h.run("pasteclip", json!({"at": [100, 100]})).unwrap();
+    let doc = h.doc();
+    assert_eq!(doc.images().len(), 1, "the same image, not a second copy of it");
+    let on = |page: PageId| doc.placed_images().values().filter(|x| x.page == page).cloned().collect::<Vec<_>>();
+    assert_eq!(on(first), std::slice::from_ref(&start), "the page copied from keeps its own");
+    let [copy] = &on(second)[..] else { panic!("one picture on the page pasted onto") };
+    assert_eq!((copy.image, copy.size, copy.turn), (start.image, start.size, start.turn));
+}
+
+#[test]
 fn a_lost_picture_is_a_frame_with_its_name() {
     for (seed, damaged) in [(5104, false), (5105, true)] {
         let (_d, mut h, path, page, p) = with_photo("image-frame", seed);
