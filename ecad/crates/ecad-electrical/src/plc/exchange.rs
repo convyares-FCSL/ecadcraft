@@ -1,5 +1,5 @@
 //! Tag tables in and out:
-//! **Export PLC variables** writes a rack's (or every rack's) tagged channels as a tag table;
+//! **Export PLC variables** writes the tagged channels of a CPU (or of every CPU) as a tag table;
 //! **Import PLC variables** fills channels' tags and descriptions from one, one way.
 //!
 //! # Semantics
@@ -8,7 +8,8 @@
 //! - Import matches a table's rows to channels by normalised address
 //!   ([`crate::plc::tagtable::normalise`]); each matched channel takes the row's name as its tag and,
 //!   when the row has a comment, the comment as its description. Rows at an address no channel has
-//!   are counted, never placed. Import never adds cards, channels or addresses.
+//!   are counted, never placed. Import never adds cards, channels or addresses. A row at an address more than one
+//!   CPU has is refused until the CPU is named.
 //! - Tags stay unique per PLC (without case): an import that would give two channels of one PLC
 //!   the same tag is refused whole, in words.
 //! - One import is one transaction, `Import PLC variables`; `dry_run` says what it would do and
@@ -70,13 +71,13 @@ impl Export {
     }
 }
 
-/// The export rows of rack `rack` (all racks and unracked cards when `None`):
+/// The export rows of the CPU of node `cpu` (every CPU and the unracked cards when `None`):
 /// used and reserved channels with a tag and an address, one row each (IO-Link: one per
 /// direction).
-pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: &dyn TagFormat) -> Export {
+pub(crate) fn export_rows(doc: &Document, plc: &Plc, cpu: Option<DeviceId>, f: &dyn TagFormat) -> Export {
     let mut out = Export::default();
     for card in iolist::cards_in_order(plc) {
-        if rack.is_some_and(|r| card.rack != crate::plc::rack::RackRef::Rack(r)) {
+        if cpu.is_some() && plc.cpu_of(card) != cpu {
             continue;
         }
         for row in iolist::rows_of(doc, plc, card) {
@@ -180,20 +181,41 @@ impl Fill {
     }
 }
 
-/// Plan the import of `rows` into the project (`what`: set tags, descriptions, or both).
+/// Plan the import of `rows` into the project, or into the CPU of node `cpu` alone (`tags`, `texts`: what is set).
 ///
 /// # Errors
-/// Two channels of one PLC would share a tag; in words, naming both.
-pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, texts: bool) -> Result<Fill, CmdError> {
-    // Every channel by its normalised address, per card in list order.
+/// A row's address is one of more than one CPU, or two channels of one PLC would share a tag; in words, naming both.
+pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], cpu: Option<DeviceId>, tags: bool, texts: bool) -> Result<Fill, CmdError> {
+    // Every channel by its normalised address, per card in list order, and the CPU of another channel at it.
     let mut at: BTreeMap<String, (DeviceId, u32)> = BTreeMap::new();
+    let mut shared: BTreeMap<String, [DeviceId; 2]> = BTreeMap::new();
     for card in iolist::cards_in_order(plc) {
+        let of = plc.cpu_of(card);
+        if cpu.is_some() && of != cpu {
+            continue;
+        }
         let idx = iolist::indexes(card);
         for (i, a) in idx.iter().zip(card_addresses(plc, card, &idx)) {
             if let Some(a) = a {
-                at.entry(a).or_insert((card.id, *i));
+                match at.get(&a).and_then(|(c, _)| plc.cards.get(c)).and_then(|c| plc.cpu_of(c)).zip(of) {
+                    Some((x, y)) if x != y => {
+                        shared.entry(a).or_insert([x, y]);
+                    }
+                    _ => {
+                        at.entry(a).or_insert((card.id, *i));
+                    }
+                }
             }
         }
+    }
+    if let Some((a, [x, y])) = rows.iter().find_map(|r| shared.get_key_value(&r.address)) {
+        let tag = |c: &DeviceId| crate::devices::tags::tag_words(doc, *c);
+        return Err(CmdError::refused(format!(
+            "{} is an address on {} and on {}: say which one the table is for (`cpu`).",
+            tagtable::percent(a),
+            tag(x),
+            tag(y)
+        )));
     }
     let mut fill = Fill::default();
     // The tag each changed channel gets.
@@ -233,17 +255,14 @@ pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, 
     if !new_tags.is_empty() {
         let mut seen: BTreeMap<(Option<DeviceId>, String), (DeviceId, u32)> = BTreeMap::new();
         for card in iolist::cards_in_order(plc) {
-            let rack = match card.rack {
-                crate::plc::rack::RackRef::Rack(r) => Some(r),
-                _ => None,
-            };
+            let of = plc.cpu_of(card);
             for i in iolist::indexes(card) {
                 let tag = match new_tags.get(&(card.id, i)) {
                     Some(t) => Some(t.clone()),
                     None => card.chans.get(&i).and_then(|x| x.tag.clone()),
                 };
                 let Some(tag) = tag else { continue };
-                if let Some(first) = seen.insert((rack, signals::name_key(&tag)), (card.id, i)) {
+                if let Some(first) = seen.insert((of, signals::name_key(&tag)), (card.id, i)) {
                     let words = |(c, j): (DeviceId, u32)| {
                         let (auto, _) = crate::plc::address::of_channel(doc, c, j, Some(plc), &mut BTreeMap::new());
                         let (a, _) = crate::plc::address::shown(doc, c, j, auto);

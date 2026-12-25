@@ -870,14 +870,15 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     };
     let fuse =
         || Fuse { rated_current: Some(Amps(10.0)), class: Some(FuseClass::Gg), size: None, breaking: Some(KiloAmps(50.0)), rated_voltage: None };
-    let rack: DeviceId = f.ids.fresh();
+    let (rack, cpu): (DeviceId, DeviceId) = (f.ids.fresh(), f.ids.fresh());
     let types = vec![
+        (cpu, DeviceType::PlcRack(PlcRack::default())),
         (
             rack,
             DeviceType::PlcRack(PlcRack {
                 network: Some(Text::new("plant").unwrap()),
                 address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: RackHead::Coupler { protocol: Protocol::Profinet },
+                head: RackHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
                 address_style: Some(AddressStyle::ByteBit),
                 supply: None,
                 backplane_budget: None,

@@ -271,6 +271,22 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
         };
         made.push(Copied { made: Made::Device(new), said });
     }
+    // A node copied with the CPU it names names the copy.
+    let copies: BTreeMap<DeviceId, DeviceId> = list
+        .iter()
+        .zip(&made)
+        .filter_map(|(a, m)| match m.made {
+            Made::Device(d) => Some((a.id, d)),
+            Made::Cable(_) => None,
+        })
+        .collect();
+    for op in &mut to.ops {
+        if let Op::CreateDevice { device: Device { device_type: DeviceType::PlcRack(s), .. }, .. } = op
+            && let Some(cpu) = s.head.cpu().and_then(|c| copies.get(&c))
+        {
+            s.head.set_cpu(Some(*cpu));
+        }
+    }
     Ok((to.ops, made))
 }
 

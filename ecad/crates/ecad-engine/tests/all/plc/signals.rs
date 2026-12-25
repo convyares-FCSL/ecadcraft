@@ -186,7 +186,7 @@ fn export_then_import_round_trips_and_counts_untagged() {
     let F { mut h, a03 } = p56(5608);
     h.run("plcchannel", json!({"card": "-N01S02", "channel": 10, "text": "Reserved, no tag"})).unwrap();
     let head = h.head();
-    let v = h.run("plcexport", json!({"rack": "-N01"})).unwrap();
+    let v = h.run("plcexport", json!({"cpu": "-N01"})).unwrap();
     assert_eq!(h.head(), head, "export records nothing");
     assert_eq!(v["rows"], 9);
     assert_eq!(v["left_out"]["no_tag"], 1, "{v}");

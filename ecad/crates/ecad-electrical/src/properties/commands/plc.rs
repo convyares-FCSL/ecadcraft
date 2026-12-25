@@ -16,6 +16,7 @@
 //! | `plc.protocol` | station with a coupler, communication module | its protocol |
 //! | `plc.network`, `plc.network.address` | station | its network and address there |
 //! | `plc.cpu.family` | station with a CPU | the CPU's family |
+//! | `plc.cpu` | station with a coupler | the station whose CPU its slots belong to (a tag or ID, or none) |
 //! | `plc.address.style` | station | its own address style (none: the project's) |
 //! | `plc.slots`, `plc.slot.first` | station | its slot count and first slot (none: the project's) |
 //! | `plc.address.start.input`, `.output` | station | its first input and output byte (none: the project's) |
@@ -72,8 +73,18 @@ const MODULE_KEYS: [&str; 14] = [
     d::IOL_BYTES_KEY,
 ];
 /// The PLC station keys `setprop` sets here.
-const STATION_KEYS: [&str; 9] =
-    [NETWORK, NETWORK_ADDRESS, CPU_FAMILY, ADDRESS_STYLE, PROTOCOL, d::SLOTS_KEY, d::SLOT_FIRST_KEY, d::START_INPUT_KEY, d::START_OUTPUT_KEY];
+const STATION_KEYS: [&str; 10] = [
+    NETWORK,
+    NETWORK_ADDRESS,
+    rack::CPU_KEY,
+    CPU_FAMILY,
+    ADDRESS_STYLE,
+    PROTOCOL,
+    d::SLOTS_KEY,
+    d::SLOT_FIRST_KEY,
+    d::START_INPUT_KEY,
+    d::START_OUTPUT_KEY,
+];
 
 /// Whether `key` is a PLC default a rack or card holds its own of in a typed field (set with
 /// `setprop`, never as an object-level registry value).
@@ -334,8 +345,18 @@ fn plan_station(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) ->
             RackHead::Cpu { family } => *family = text::<32>(key, v)?,
             RackHead::Coupler { .. } => return Err(CmdError::refused(format!("{who} has a coupler at its head; only a CPU has a family."))),
         },
+        rack::CPU_KEY => {
+            let cpu = v.filter(|t| !t.eq_ignore_ascii_case("none")).map(|t| rack::rack_named(doc, t)).transpose()?;
+            if s.head.is_cpu() {
+                return Err(CmdError::refused(format!("{who} has a CPU of its own: only a node with a coupler names another's.")));
+            }
+            if let Some(r) = cpu.filter(|r| !edit::station_of(doc, *r).is_some_and(|s| s.head.is_cpu())) {
+                return Err(CmdError::refused(format!("{} has no CPU of its own.", crate::devices::tags::tag_words(doc, r))));
+            }
+            s.head.set_cpu(cpu);
+        }
         PROTOCOL => match &mut s.head {
-            RackHead::Coupler { protocol } => {
+            RackHead::Coupler { protocol, .. } => {
                 *protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?
             }
             RackHead::Cpu { .. } => return Err(CmdError::refused(format!("{who} has a CPU at its head; only a coupler has a protocol."))),

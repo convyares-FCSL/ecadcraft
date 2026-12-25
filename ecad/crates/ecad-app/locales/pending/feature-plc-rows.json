@@ -1,0 +1,14 @@
+{
+  "en": {
+    "plc.list.every_cpu": "Every CPU",
+    "plc.detail.its_own": "On its own"
+  },
+  "de": {
+    "plc.list.every_cpu": "Jede CPU",
+    "plc.detail.its_own": "Eigenständig"
+  },
+  "fr": {
+    "plc.list.every_cpu": "Chaque CPU",
+    "plc.detail.its_own": "Autonome"
+  }
+}

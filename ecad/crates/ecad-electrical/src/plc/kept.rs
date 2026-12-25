@@ -94,7 +94,9 @@ pub struct Plc {
     checks: BTreeMap<Group, Vec<Check>>,
     /// Cards in no rack (the `unracked` count row).
     unracked: BTreeSet<DeviceId>,
-    /// Each racked card's address block, worked out per rack.
+    /// The nodes of each CPU, its own first; a node with no CPU is alone.
+    pub nodes: BTreeMap<DeviceId, Vec<DeviceId>>,
+    /// Each racked card's address block, worked out per CPU.
     pub blocks: BTreeMap<DeviceId, address::Block>,
     /// Used channels without an address, by rack (the `no-address` count row).
     no_address: BTreeMap<Group, usize>,
@@ -109,6 +111,7 @@ impl PartialEq for Plc {
             && self.naming == o.naming
             && self.checks == o.checks
             && self.unracked == o.unracked
+            && self.nodes == o.nodes
             && self.blocks == o.blocks
             && self.no_address == o.no_address
             && self.lines == o.lines
@@ -131,6 +134,12 @@ impl Plc {
         for c in all {
             p.set(doc, c, &mut groups);
         }
+        // A node's addresses follow those of its CPU's other nodes, so every block is there before any is checked.
+        let cpus: BTreeSet<DeviceId> = p.racks.values().map(|r| r.cpu).collect();
+        for cpu in cpus {
+            p.nodes.insert(cpu, rack::nodes_of(doc, cpu));
+            p.blocks.extend(address::blocks(doc, cpu));
+        }
         for g in groups {
             p.set_checks(doc, g, m);
         }
@@ -152,6 +161,7 @@ impl Plc {
                 c,
                 RackData {
                     id: c,
+                    cpu: rack::cpu_of(doc, c),
                     tag,
                     ty,
                     first,
@@ -218,11 +228,14 @@ impl Plc {
         }
     }
 
-    /// Work out group `g`'s address blocks and Checks rows.
+    /// The node whose CPU card `card`'s channels belong to; `None` for a card in no node.
+    pub fn cpu_of(&self, card: &CardData) -> Option<DeviceId> {
+        self.node_of(card).map(|r| r.cpu)
+    }
+
+    /// Work out group `g`'s Checks rows.
     fn set_checks(&mut self, doc: &Document, g: Group, m: &dyn Look) {
         if self.racks.contains_key(&g) {
-            let members: Vec<address::Member> = self.cards_of(g).into_iter().filter_map(|c| Some((c.id, c.slot?))).collect();
-            self.blocks.extend(address::blocks(doc, g, &members));
             let n = self.no_address_of(g);
             if n > 0 {
                 self.no_address.insert(g, n);
@@ -328,7 +341,9 @@ impl Plc {
                 }),
             }
         }
-        self.address_checks(doc, rack, &mut out);
+        if rack.cpu == rack.id {
+            self.address_checks(doc, rack, &mut out);
+        }
         for (s, mut cards) in by_slot {
             if cards.len() < 2 {
                 continue;
@@ -437,11 +452,10 @@ impl Plc {
         }
     }
 
-    /// Rows of one rack: blocks that overlap or overflow, an address
+    /// Rows of the nodes of one CPU, the one of node `rack`: blocks that overlap or overflow, an address
     /// given twice.
     fn address_checks(&self, doc: &Document, rack: &RackData, out: &mut Vec<Check>) {
-        let style = address::Style::of(doc, rack.id);
-        let cards = self.cards_of(rack.id);
+        let cards: Vec<&CardData> = self.nodes.get(&rack.id).into_iter().flatten().flat_map(|n| self.cards_of(*n)).collect();
         for card in &cards {
             if self.blocks.get(&card.id).is_some_and(|b| b.overflow) {
                 out.push(Check {
@@ -464,12 +478,20 @@ impl Plc {
                     Some((*c, if output { b.output? } else { b.input? }))
                 })
                 .collect();
-            // The row goes on the later card in slot order, naming the first earlier one it overlaps.
+            let free = spans.iter().map(|(_, (a, b))| a.saturating_add(*b)).max().unwrap_or(0);
+            // The row goes on the later card in node and slot order, naming the first earlier one it overlaps. One that
+            // starts after all before it end overlaps none.
+            let mut end = 0;
             for (k, (later, (s, n))) in spans.iter().enumerate() {
+                let clear = *s >= end;
+                end = end.max(s.saturating_add(*n));
+                if clear {
+                    continue;
+                }
+                let style = later.style.unwrap_or(address::Style::None);
                 let earlier = spans.iter().take(k).find(|(_, (s2, n2))| s2.saturating_add(*n2) > *s && *s2 < s.saturating_add(*n));
                 if let Some((e, span)) = earlier {
                     let dir = Fill::Word(if output { "outputs" } else { "inputs" });
-                    let free = spans.iter().map(|(_, (a, b))| a.saturating_add(*b)).max().unwrap_or(0);
                     out.push(Check {
                         kind: Kind::AddressOverlap,
                         page: later.page,
@@ -487,7 +509,7 @@ impl Plc {
                 }
             }
         }
-        // An address given twice in this rack (at least one of them typed).
+        // An address given twice on this CPU (at least one of them typed).
         // One address however it is written: `%I2.0` and `I2.0`.
         let mut seen: BTreeMap<String, (String, Vec<(&CardData, u32, bool)>)> = BTreeMap::new();
         for card in &cards {
@@ -576,10 +598,7 @@ impl Plc {
         let format: &dyn tagtable::TagFormat = &tagtable::GenericCsv;
         let mut by_plc: BTreeMap<Option<DeviceId>, BTreeMap<String, Vec<(&CardData, u32)>>> = BTreeMap::new();
         for card in self.cards.values().filter(|c| c.has_channels) {
-            let plc = match card.rack {
-                RackRef::Rack(r) => Some(r),
-                _ => None,
-            };
+            let plc = self.cpu_of(card);
             for (i, ch) in card.chans.iter().filter(|(_, ch)| !ch.not_used) {
                 let Some(t) = &ch.tag else { continue };
                 by_plc.entry(plc).or_default().entry(signals::name_key(t)).or_default().push((card, *i));
@@ -712,16 +731,18 @@ impl Plc {
         sheets::io_pack(self, per).len().max(1)
     }
 
-    /// The Checks rows about device `c` (a card or a rack), from its own group and its
-    /// rack's group (slot rows sit there).
+    /// The Checks rows about device `c` (a card or a rack), from its own group, its rack's (slot rows sit there) and its
+    /// CPU's (address rows).
     pub(crate) fn checks_naming(&self, c: DeviceId) -> impl Iterator<Item = &Check> {
         let rack = self.cards.get(&c).and_then(|x| match x.rack {
             RackRef::Rack(r) | RackRef::Missing(r) => Some(r),
             _ => None,
         });
         let own = self.checks.get(&c).into_iter().flatten();
+        let cpu = self.racks.get(&rack.unwrap_or(c)).map(|r| r.cpu);
         let more = rack.filter(|r| *r != c).and_then(|r| self.checks.get(&r)).into_iter().flatten();
-        own.chain(more).filter(move |k| overview::names(&k.object, c))
+        let of_cpu = cpu.filter(|r| *r != c && Some(*r) != rack).and_then(|r| self.checks.get(&r)).into_iter().flatten();
+        own.chain(more).chain(of_cpu).filter(move |k| overview::names(&k.object, c))
     }
 
     /// The racks by tag.

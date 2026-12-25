@@ -11,7 +11,8 @@ Words used here are in the [glossary](../reference/glossary.md). A command's nam
 ## Nodes and slots
 
 1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It is a node (`-N01`). A bus coupler
-   (`plcim`) makes a remote I/O node of its own, with a coupler head. No page is added by itself:
+   (`plcim`) makes a remote I/O node of its own, with a coupler head. While the project has one CPU, a new coupler
+   belongs to it: see [The CPU of a node](#the-cpu-of-a-node). No page is added by itself:
    while the book has no **PLC nodes** page, the place line says where to add it (**Project ▸ PLC ▸
    Add to project**, see [Pages](pages.md#generated-pages)).
    To draw a CPU as your part looks, use **Edit symbol** on the built-in one in the Library, label its connection
@@ -171,7 +172,7 @@ placed at the end of the cells it closes the box.
 
 ## Addresses
 
-Addresses are automatic by slot and channel, per node, in the project's **Address style**:
+Addresses are automatic by slot and channel, over all the nodes of a CPU, in the project's **Address style**:
 
 | Style | Example |
 | --- | --- |
@@ -187,10 +188,10 @@ A slot can have its own style over its node's, so one slot prints its addresses 
 A slot's style is also in its Properties, **Address style** (its node's first, then each style by an address it writes).
 
 A whole node is addressed in one go in its Properties, under **Addresses** (the ribbon's **Addresses** goes there):
-**Address style**, **First input byte** and **First output byte**; the project's apply where the node sets none. What would change is
-listed before it does, slot by slot (`-N01S01: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
+**Address style**, **First input byte** and **First output byte**; where the node sets none, it goes on after the CPU's nodes before it, and
+the first counts from the project's. What would change is listed before it does, slot by slot (`-N01S01: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
 **Cancel** leaves everything as it is. An address typed by hand stays, and the list says how many do; tick **Replace
-them too** to have them follow like the rest. A slot with a typed **Start** stays where it is. An address that two channels of the node would share is named in the list, and
+them too** to have them follow like the rest. A slot with a typed **Start** stays where it is. An address that two channels of the CPU would share is named in the list, and
 is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and `I2.0` are the same address.
 `plcaddress` does the same: `dry_run` says what would change (`slots`, `typed`, `twice`) and writes nothing, and
 `clear_typed` takes the typed addresses off too.
@@ -198,6 +199,22 @@ is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and
 A typed address wins and shows `*` in lists. Fixing a whole node's addresses keeps them where they are
 when slots move. The first input and output byte, bytes per analogue channel and per IO-Link port are
 project defaults (Settings ▸ Standards ▸ **PLC**).
+
+### The CPU of a node
+
+A node with a CPU belongs to it. A node with a bus coupler names the CPU it belongs to: its **CPU**, in its Properties
+beside **Network** and **Address**, is that CPU's node (`-N01`). A new coupler names the project's CPU while there is
+only one. Left blank, the node is on its own.
+
+The nodes of one CPU are one PLC:
+
+- Their automatic addresses follow one another: the CPU's own slots first, then the other nodes by tag. A node with a
+  **First input byte** or **First output byte** of its own counts from there.
+- Checks finds blocks that overlap, an address given twice and a PLC variable given twice between any of them.
+- A tag table goes out and in for the CPU with all its nodes.
+
+Deleting a CPU leaves its other nodes on their own. `setprop {"device": "-N02", "key": "plc.cpu", "value": "-N01"}` says
+the same; `none` leaves it blank.
 
 ## The PLC workspace
 
@@ -229,8 +246,8 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 **Properties** follows the level picked last:
 
-- A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
-  here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
+- A **node** shows its tag, description, location and function, its **Network**, **Address** and, with a bus coupler,
+  **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
   from the head's datasheet: see [Datasheet fields](#datasheet-fields).
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
   **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
@@ -295,13 +312,15 @@ out in [Importing a list](../design/lists.md).
 
 ## PLC variables in and out
 
-- **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`; **All nodes** for every node). The
+- **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`) of the CPU of the node in view, with all its
+  nodes; **Every CPU** for all of them. The
   echo counts channels left out (those without a PLC variable). Values a spreadsheet would run as a formula
   (starting `=`, `+`, `-` or `@`, as device tags do) are written with a leading `'`. Export changes
   nothing.
 - **Import PLC variables** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
-  found by address, takes the row's name as its PLC variable and its comment as its description, in one step. Rows at an
-  address no slot has are named in the echo. If the result would give two channels of one PLC the same PLC variable,
+  found by address, takes the row's name as its PLC variable and its comment as its description, in one step. It fills
+  the CPU of the node in view; **Every CPU** fills all of them, and is refused when an address of the table is on two of
+  them. Rows at an address no slot has are named in the echo. If the result would give two channels of one PLC the same PLC variable,
   nothing is imported.
 
 This is a one-way exchange: nothing of an imported table is kept, and nothing is compared afterwards.
@@ -383,7 +402,7 @@ plccardtype {"card": "<id>", "type": "dq"}
 plccardtype {"card": "<id>", "type": "safety logic"}
 plcchannel {"card": "-N01S01", "channels": [4, 5], "not_used": true}
 plcmaketags {"card": "<id>"}
-plcexport {"rack": "-N01", "path": "C:/tmp/tags.csv"}
+plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"card": "<id>"}
 plcpage {"card": "-N01"}
@@ -409,7 +428,7 @@ node's starts too (`input_start`, `output_start`). They are typed values of the 
 `setdefault` at object level refuses them and names `setprop`.
 
 `plcracks`, `iolist`, `plcexport`, and `plcaddress` and `plcimport` with `dry_run`, only read. `plcimport` also takes
-`text` instead of `path` and `what` (`both`, `tags` or `descriptions`).
+`text` instead of `path` and `what` (`both`, `tags` or `descriptions`). Both take `cpu`: the CPU's node, or any other node of it.
 
 What each answers is its reply in `describe_command`. In `plcracks`, each entry of a node's `cards` says
 what it is in `entry`: `free` (an empty slot), `card` (a slot) or `outside` (a slot of the node

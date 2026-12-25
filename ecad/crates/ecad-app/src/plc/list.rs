@@ -761,6 +761,8 @@ pub struct IoView {
     pub slot_info: Option<crate::plc::card_editor::Info>,
     /// The shown node's network and its address there (empty: not set).
     pub node_net: (String, String),
+    /// The CPU the picked node with a coupler names, by its tag; `None` for a node with a CPU of its own.
+    pub node_cpu: Option<String>,
     /// The panels from the top down, each one's height as last drawn, and where each was drawn.
     pub order: [usize; 3],
     /// The Network view's two panels from the top down.
@@ -787,12 +789,22 @@ pub struct CardHead {
 /// What the path row does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PathKind {
-    Import,
-    /// Export the rack of the selected card, or every rack.
-    Export {
-        rack: Option<DeviceId>,
-        all: bool,
-    },
+    Import(OfCpu),
+    Export(OfCpu),
+}
+
+/// Which CPU a tag table is of: that of the node in view, or every one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OfCpu {
+    pub node: Option<DeviceId>,
+    pub all: bool,
+}
+
+impl OfCpu {
+    /// The node as the commands name it; `None` for every CPU.
+    fn named(self) -> Option<String> {
+        self.node.filter(|_| !self.all).map(|r| r.hex())
+    }
 }
 
 /// The app's path row: the file and its refusal.
@@ -849,6 +861,7 @@ impl Default for IoView {
             focus: Focus::default(),
             slot_info: None,
             node_net: Default::default(),
+            node_cpu: None,
             order: [NODE, SLOTS, CHANNELS],
             net_order: [TOPOLOGY, NODES_TABLE],
             heights: [0.0; 5],
@@ -1130,6 +1143,12 @@ impl IoView {
                 (s.network.as_ref().map(ToString::to_string).unwrap_or_default(), s.address.as_ref().map(ToString::to_string).unwrap_or_default())
             })
             .unwrap_or_default();
+        self.node_cpu = self.node().filter(|r| ecad_electrical::plc::edit::station_of(doc, *r).is_some_and(|s| !s.head.is_cpu())).map(|r| {
+            match ecad_electrical::plc::rack::cpu_ref(doc, r) {
+                ecad_electrical::plc::rack::RackRef::None => String::new(),
+                _ => ecad_electrical::plc::cpu_words(doc, r),
+            }
+        });
         self.slots_line.clear();
         self.backplane_line.clear();
         self.limits = Limits::default();
@@ -1170,6 +1189,12 @@ impl IoView {
             .iter()
             .find(|p| ecad_electrical::pages::generated::kind_of(doc, **p) == Some(ecad_model::GenKind::PlcRack))
             .map(|p| (*p, ecad_electrical::references::cables::page_number(doc, *p)));
+    }
+
+    /// Whose tag table is offered: the CPU's of the node in view, else every one's.
+    fn of_cpu(&self) -> OfCpu {
+        let node = self.head.as_ref().and_then(|h| h.rack);
+        OfCpu { node, all: node.is_none() }
     }
 
     /// The file name offered for a tag table: `<project> PLC tags.csv` in the
@@ -1701,14 +1726,14 @@ impl IoView {
             let mut close = false;
             ui.horizontal(|ui| {
                 let label = match row.kind {
-                    PathKind::Import => tr!("plc.list.fill_tags_and_descriptions_from"),
-                    PathKind::Export { .. } => tr!("plc.list.save_the_tag_table_as"),
+                    PathKind::Import(_) => tr!("plc.list.fill_tags_and_descriptions_from"),
+                    PathKind::Export(_) => tr!("plc.list.save_the_tag_table_as"),
                 };
                 ui.label(egui::RichText::new(label).size(ty.size).color(ecad_widgets::color(s.text_2)));
                 // Three label columns wide: room for a path, in the components' sizes.
                 let spec = match row.kind {
-                    PathKind::Import => crate::shell::pick::PathSpec::open(crate::shell::pick::TABLES, None),
-                    PathKind::Export { .. } => crate::shell::pick::PathSpec::save(crate::shell::pick::OUTPUTS, None),
+                    PathKind::Import(_) => crate::shell::pick::PathSpec::open(crate::shell::pick::TABLES, None),
+                    PathKind::Export(_) => crate::shell::pick::PathSpec::save(crate::shell::pick::OUTPUTS, None),
                 };
                 crate::shell::pick::path_field(
                     ui,
@@ -1717,14 +1742,15 @@ impl IoView {
                     spec,
                     Some(3.0 * ecad_widgets::tokens::size::LABEL_COLUMN),
                 );
-                let ok = match &mut row.kind {
-                    PathKind::Import => ecad_widgets::prim::button(ui, tr!("plc.list.import"), ecad_widgets::prim::Kind::Primary).clicked(),
-                    PathKind::Export { all, .. } => {
-                        ecad_widgets::control::Toggle::new(all, tr!("plc.list.all_racks")).show(ui);
-                        ui.label(egui::RichText::new(tr!("plc.list.all_racks")).size(ty.size).color(ecad_widgets::color(s.text_2)));
-                        ecad_widgets::prim::button(ui, tr!("plc.list.export"), ecad_widgets::prim::Kind::Primary).clicked()
-                    }
+                let (of, go) = match &mut row.kind {
+                    PathKind::Import(of) => (of, tr!("plc.list.import")),
+                    PathKind::Export(of) => (of, tr!("plc.list.export")),
                 };
+                if of.node.is_some() {
+                    ecad_widgets::control::Toggle::new(&mut of.all, tr!("plc.list.every_cpu")).show(ui);
+                    ui.label(egui::RichText::new(tr!("plc.list.every_cpu")).size(ty.size).color(ecad_widgets::color(s.text_2)));
+                }
+                let ok = ecad_widgets::prim::button(ui, go, ecad_widgets::prim::Kind::Primary).clicked();
                 if ecad_widgets::prim::button(ui, tr!("agent.undo_session.cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
                     || crate::shell::keys::escape_pressed(ui.ctx())
                 {
@@ -1884,12 +1910,11 @@ impl IoView {
             }
             ListAction::ImportTags => {
                 let path = if self.folder.is_empty() { String::new() } else { format!("{}{}", self.folder, std::path::MAIN_SEPARATOR) };
-                self.path_row = Some(PathRow { kind: PathKind::Import, path, error: None });
+                self.path_row = Some(PathRow { kind: PathKind::Import(self.of_cpu()), path, error: None });
                 None
             }
             ListAction::ExportTags => {
-                let rack = self.head.as_ref().and_then(|h| h.rack);
-                self.path_row = Some(PathRow { kind: PathKind::Export { rack, all: rack.is_none() }, path: self.offered_path(), error: None });
+                self.path_row = Some(PathRow { kind: PathKind::Export(self.of_cpu()), path: self.offered_path(), error: None });
                 None
             }
             ListAction::PathOk => {
@@ -1898,17 +1923,16 @@ impl IoView {
                 self.remember(&path);
                 match row.kind {
                     // One way, one transaction; `u` undoes it.
-                    PathKind::Import => {
+                    PathKind::Import(of) => {
                         self.importing = true;
                         if let Some(r) = self.path_row.as_mut() {
                             r.error = None;
                         }
-                        run(command_line::<Plcimport>(&PlcimportParams { path: Some(path), ..PlcimportParams::default() }))
+                        run(command_line::<Plcimport>(&PlcimportParams { path: Some(path), cpu: of.named(), ..PlcimportParams::default() }))
                     }
-                    PathKind::Export { rack, all } => {
+                    PathKind::Export(of) => {
                         self.path_row = None;
-                        let rack = if all { None } else { rack.map(|r| r.hex()) };
-                        run(command_line::<Plcexport>(&PlcexportParams { path: Some(path), rack, format: None }))
+                        run(command_line::<Plcexport>(&PlcexportParams { path: Some(path), cpu: of.named(), format: None }))
                     }
                 }
             }

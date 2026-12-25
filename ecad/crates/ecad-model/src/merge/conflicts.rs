@@ -340,7 +340,17 @@ pub(super) fn merge_device_type(
             address: field(ctx, obj, "plc.network.address", format!("{what} · network address"), &a.address, &t.address, &s.address, &|x| {
                 words(&|| x.map(|v| v.to_string()))
             }),
-            head: field(ctx, obj, "plc.head", format!("{what} · head"), &a.head, &t.head, &s.head, &|h| format!("{h:?}")),
+            head: {
+                let cpu = [a, t, s].map(|r| r.head.cpu());
+                let [ha, ht, hs] = [a, t, s].map(|r| {
+                    let mut h = r.head.clone();
+                    h.set_cpu(None);
+                    h
+                });
+                let mut head = field(ctx, obj, "plc.head", format!("{what} · head"), &ha, &ht, &hs, &|h| format!("{h:?}"));
+                head.set_cpu(field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &cpu[0], &cpu[1], &cpu[2], &|x| words(&|| x.map(|d| d.hex()))));
+                head
+            },
             address_style: field(
                 ctx,
                 obj,

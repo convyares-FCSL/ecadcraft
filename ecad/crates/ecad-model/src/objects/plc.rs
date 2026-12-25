@@ -68,7 +68,7 @@ pub type PlcTag = Text<128>;
 /// # Example
 /// ```
 /// use ecad_model::objects::plc::{PlcRack, RackHead, Protocol};
-/// let s = PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat }, ..PlcRack::default() };
+/// let s = PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: None }, ..PlcRack::default() };
 /// assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"head":{"coupler":{"protocol":"ethercat"}}}"#);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -175,8 +175,13 @@ pub enum RackHead {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         family: Option<Text<32>>,
     },
-    /// A fieldbus coupler.
-    Coupler { protocol: Protocol },
+    /// A fieldbus coupler, and the node whose CPU reads and sets its slots' channels. With none it is addressed on
+    /// its own. A node with a CPU of its own names no other.
+    Coupler {
+        protocol: Protocol,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cpu: Option<DeviceId>,
+    },
 }
 
 impl Default for RackHead {
@@ -191,6 +196,21 @@ impl RackHead {
         match self {
             RackHead::Cpu { .. } => true,
             RackHead::Coupler { .. } => false,
+        }
+    }
+
+    /// The node whose CPU a coupler names.
+    pub fn cpu(&self) -> Option<DeviceId> {
+        match self {
+            RackHead::Cpu { .. } => None,
+            RackHead::Coupler { cpu, .. } => *cpu,
+        }
+    }
+
+    /// Name node `to`'s CPU, or none. Nothing on a CPU.
+    pub fn set_cpu(&mut self, to: Option<DeviceId>) {
+        if let RackHead::Coupler { cpu, .. } = self {
+            *cpu = to;
         }
     }
 }
@@ -1043,6 +1063,11 @@ impl crate::Document {
     /// index's station → modules map, never a walk of the project.
     pub fn plc_modules(&self, rack: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
         crate::document::index::referrers(&self.index.station_modules, &rack)
+    }
+
+    /// The nodes whose coupler names `cpu` as its CPU, in ID order, from the index.
+    pub fn plc_nodes(&self, cpu: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
+        crate::document::index::referrers(&self.index.cpu_stations, &cpu)
     }
 }
 

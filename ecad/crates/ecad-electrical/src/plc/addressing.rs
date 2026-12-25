@@ -17,6 +17,7 @@ use super::{channels, rack};
 /// One address of one channel of a node (an IO-Link port has two).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
+    pub node: DeviceId,
     pub slot: DeviceId,
     /// The slot's tag.
     pub tag: String,
@@ -32,17 +33,19 @@ pub fn same_address(a: &str) -> String {
     super::tagtable::key_of(a).unwrap_or_else(|| a.trim().to_uppercase())
 }
 
-/// Every address of the channels of node `node`'s slots, in slot order.
+/// Every address of the channels of node `node`'s CPU: node after node, each in slot order.
 pub fn rows(doc: &Document, node: DeviceId) -> Vec<Row> {
     let mut out = Vec::new();
     let mut blocks = BTreeMap::new();
-    for (c, _) in rack::cards_naming(doc, node) {
+    let slots =
+        rack::nodes_of(doc, rack::cpu_of(doc, node)).into_iter().flat_map(|n| rack::cards_naming(doc, n).into_iter().map(move |(c, _)| (n, c)));
+    for (node, c) in slots {
         let tag = crate::devices::tags::tag_words(doc, c);
         let first = channels::first_number(doc, c);
         for i in 0..rack::channel_count(doc, c) {
             let (main, second) = address::of_channel(doc, c, i, None, &mut blocks);
             let (address, typed) = address::shown(doc, c, i, main);
-            let row = |address, typed| Row { slot: c, tag: tag.clone(), channel: i.saturating_add(first), address, typed };
+            let row = |address, typed| Row { node, slot: c, tag: tag.clone(), channel: i.saturating_add(first), address, typed };
             out.push(row(address, typed));
             if second.is_some() {
                 out.push(row(second, false));
@@ -83,7 +86,7 @@ pub struct Change {
     pub slots: Vec<SlotChange>,
     /// How many channels of what is addressed keep an address typed by hand.
     pub typed: usize,
-    /// The addresses more than one channel of the node then has.
+    /// The addresses more than one channel of the CPU then has.
     pub twice: Vec<Sentence>,
 }
 
@@ -98,9 +101,9 @@ impl Change {
     }
 }
 
-/// What changed from `before` to `after`, the same node's [`rows`].
-/// Typed addresses are counted on `slot`, when one slot is addressed.
-pub fn compare(before: &[Row], after: &[Row], slot: Option<DeviceId>) -> Change {
+/// What changed from `before` to `after`, the same CPU's [`rows`].
+/// Typed addresses are counted on `what`, the node or slot that is addressed.
+pub fn compare(before: &[Row], after: &[Row], what: Option<DeviceId>) -> Change {
     let mut slots: Vec<(DeviceId, SlotChange)> = Vec::new();
     let mut nth: BTreeMap<(DeviceId, u32), Vec<&Row>> = BTreeMap::new();
     for r in before {
@@ -151,7 +154,7 @@ pub fn compare(before: &[Row], after: &[Row], slot: Option<DeviceId>) -> Change 
         .collect();
     Change {
         slots: slots.into_iter().map(|(_, s)| s).collect(),
-        typed: after.iter().filter(|r| r.typed && slot.is_none_or(|s| s == r.slot)).count(),
+        typed: after.iter().filter(|r| r.typed && what.is_none_or(|w| w == r.slot || w == r.node)).count(),
         twice,
     }
 }

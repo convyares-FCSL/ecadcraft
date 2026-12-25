@@ -28,6 +28,8 @@ use ecad_model::registry::Scope;
 
 /// The `setprop` name of a module's station.
 pub(crate) const RACK_KEY: &str = "plc.rack";
+/// The `setprop` name of the station whose CPU a station with a coupler belongs to.
+pub const CPU_KEY: &str = "plc.cpu";
 /// The `setprop` name of a module's slot.
 pub(crate) const SLOT_KEY: &str = "plc.slot";
 /// The `setprop` name of a module's channel count.
@@ -302,6 +304,46 @@ pub fn rack_ref(doc: &Document, c: DeviceId) -> RackRef {
     }
 }
 
+/// Whether node `r` has a CPU at its head.
+fn has_cpu(doc: &Document, r: DeviceId) -> bool {
+    edit::station_of(doc, r).is_some_and(|s| s.head.is_cpu())
+}
+
+/// What node `r` names as its CPU: `Missing` when it is not a node with a CPU.
+pub fn cpu_ref(doc: &Document, r: DeviceId) -> RackRef {
+    match edit::station_of(doc, r).and_then(|s| s.head.cpu()) {
+        None => RackRef::None,
+        Some(c) if has_cpu(doc, c) => RackRef::Rack(c),
+        Some(c) => RackRef::Missing(c),
+    }
+}
+
+/// The node whose CPU node `r`'s channels belong to: the one it names, else itself.
+pub fn cpu_of(doc: &Document, r: DeviceId) -> DeviceId {
+    match cpu_ref(doc, r) {
+        RackRef::Rack(c) => c,
+        RackRef::None | RackRef::Missing(_) => r,
+    }
+}
+
+/// The nodes of the CPU of node `cpu`, itself first and the others by tag.
+pub fn nodes_of(doc: &Document, cpu: DeviceId) -> Vec<DeviceId> {
+    let mut v: Vec<(String, DeviceId)> = if has_cpu(doc, cpu) {
+        doc.plc_nodes(cpu).filter(|n| *n != cpu).map(|n| (crate::devices::tags::tag_words(doc, n), n)).collect()
+    } else {
+        Vec::new()
+    };
+    v.sort();
+    std::iter::once(cpu).chain(v.into_iter().map(|(_, n)| n)).collect()
+}
+
+/// The project's node with a CPU, when it has exactly one.
+pub(crate) fn only_cpu(doc: &Document) -> Option<DeviceId> {
+    let mut cpus = doc.devices().iter().filter(|(_, d)| matches!(&d.device_type, ecad_model::DeviceType::PlcRack(s) if s.head.is_cpu()));
+    let (first, _) = cpus.next()?;
+    cpus.next().is_none().then_some(*first)
+}
+
 /// Card `c`'s slot, when it has one.
 pub(crate) fn slot_of(doc: &Document, c: DeviceId) -> Option<u32> {
     edit::module_of(doc, c).and_then(|m| m.slot).map(u32::from)
@@ -338,6 +380,11 @@ pub fn racks(doc: &Document) -> Vec<DeviceId> {
     v.sort();
     v.dedup_by_key(|x| x.1);
     v.into_iter().map(|(_, c)| c).collect()
+}
+
+/// The nodes with a CPU of their own, by tag.
+pub fn cpus(doc: &Document) -> Vec<DeviceId> {
+    racks(doc).into_iter().filter(|r| has_cpu(doc, *r)).collect()
 }
 
 /// The cards whose module names `rack` (a station or not), with their slots, by slot then tag:
@@ -470,13 +517,16 @@ pub(crate) fn slot_ops(doc: &Document, card: DeviceId, to: Option<(DeviceId, u32
 }
 
 /// What deleting rack `rack` adds: every card naming it
-/// taken out of its slot, and how many cards that is. Nothing when `rack` is not named by any card.
+/// taken out of its slot, and how many cards that is; every node naming it as its CPU names none.
 pub(crate) fn release_cards(doc: &Document, rack: DeviceId, except: &BTreeSet<DeviceId>) -> (Vec<Op>, usize) {
     let mut ops = Vec::new();
     let mut n = 0;
     for c in doc.plc_modules(rack).filter(|c| !except.contains(c)) {
         ops.extend(slot_ops(doc, c, None));
         n += 1;
+    }
+    for c in doc.plc_nodes(rack).filter(|c| !except.contains(c)) {
+        edit::station(doc, &mut ops, c, |s| s.head.set_cpu(None));
     }
     (ops, n)
 }
@@ -661,6 +711,9 @@ pub(crate) fn merge_into(doc: &Document, ops: &mut Vec<Op>, from: DeviceId, into
         if c != into {
             edit::module(doc, ops, c, |m| m.rack = Some(into));
         }
+    }
+    for c in doc.plc_nodes(from) {
+        edit::station(doc, ops, c, |s| s.head.set_cpu(Some(into).filter(|x| *x != c)));
     }
 }
 

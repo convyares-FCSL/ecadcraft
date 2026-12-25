@@ -392,10 +392,10 @@ pub(crate) fn safe_in(lang: Language, v: &str) -> String {
     if words == v { words } else { lang.say(&words).to_string() }
 }
 
-/// The PLC a card belongs to: its rack, or `None` for the cards in no rack (one PLC together).
+/// The PLC a card belongs to: its node's CPU, or `None` for the cards in no rack (one PLC together).
 pub(crate) fn plc_of(doc: &Document, c: DeviceId) -> Option<DeviceId> {
     match rack::rack_ref(doc, c) {
-        RackRef::Rack(r) => Some(r),
+        RackRef::Rack(r) => Some(rack::cpu_of(doc, r)),
         _ => None,
     }
 }
@@ -405,7 +405,7 @@ pub fn name_key(tag: &str) -> String {
     tag.trim().to_lowercase()
 }
 
-/// The tags of every channel in the PLC `plc` (a rack, or `None`: the cards in no rack), as (card,
+/// The tags of every channel in the PLC `plc` (a CPU's node, or `None`: the cards in no rack), as (card,
 /// index, tag). One walk over the project's devices.
 pub(crate) fn tags_of_plc(doc: &Document, plc: Option<DeviceId>) -> Vec<(DeviceId, u32, String)> {
     let mut out = Vec::new();

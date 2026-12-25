@@ -28,7 +28,7 @@ fn stations_and_modules_round_trip() {
     round_trip(&DeviceType::PlcRack(PlcRack {
         network: Text::new("Line 1").ok(),
         address: NetAddress::parse("10.0.0.7"),
-        head: RackHead::Coupler { protocol: Protocol::Ethercat },
+        head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: None },
         address_style: Some(AddressStyle::ByteBit),
         ..PlcRack::default()
     }));

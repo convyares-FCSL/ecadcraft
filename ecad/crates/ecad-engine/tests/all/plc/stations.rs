@@ -37,7 +37,7 @@ fn cpu_and_head_module_cards_are_stations() {
     let im = placed(&mut h, "plcim", [140.0, 40.0]);
     let doc = h.doc();
     assert!(station(&doc, cpu).head.is_cpu());
-    assert_eq!(station(&doc, im).head, RackHead::Coupler { protocol: Protocol::Profinet });
+    assert_eq!(station(&doc, im).head, RackHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) }, "the project has one CPU");
     assert_eq!(ecad_electrical::plc::rack::racks(&doc).len(), 2);
 }
 
@@ -201,4 +201,88 @@ fn address_blocks_and_station_reads_are_methods() {
     let mods: Vec<DeviceId> = s.modules(&doc, cpu).into_iter().map(|(c, _)| c).collect();
     assert_eq!(mods, [di, dq, ai], "by slot");
     assert_eq!(s.io_count(&doc, cpu), (20, 16), "16 DI + 4 AI in, 16 DQ out");
+}
+
+/// The nodes of one CPU are one PLC: their addresses follow one another, a PLC variable is given once among them and an
+/// overlap between two of them is found. A node that names no CPU, or whose CPU is deleted, is on its own.
+#[test]
+fn the_nodes_of_one_cpu_share_its_addresses_and_plc_variables() {
+    use super::contracts::{checks_of, same_as_built};
+    let mut h = H::new(0x72_c9);
+    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let near = placed(&mut h, "plcdi", [140.0, 40.0]);
+    let im = placed(&mut h, "plcim", [40.0, 200.0]);
+    let far = h.run("place", json!({"symbol": "plcdi", "at": [140.0, 200.0], "rack": im.hex()})).unwrap();
+    let far = id::<DeviceId>(&far, "device");
+    let start = |h: &mut H, c: DeviceId| {
+        let d = h.doc();
+        ecad_electrical::plc::address::snapshot(&d, module(&d, c).rack.unwrap())[&c].input.unwrap()
+    };
+    let set = |h: &mut H, key: &str, v: serde_json::Value| h.run("setprop", json!({"device": im.hex(), "key": key, "value": v}));
+    let (first, n) = start(&mut h, near);
+    assert_eq!(start(&mut h, far).0, first + n, "after the CPU's own slot");
+    h.run("plcchannel", json!({"card": near.hex(), "channel": 0, "tag": "Start"})).unwrap();
+    let twice = json!({"card": far.hex(), "channel": 0, "tag": "start"});
+    let e = h.run("plcchannel", twice.clone()).unwrap_err();
+    assert!(e.contains("-N01S01"), "{e}");
+    assert!(checks_of(&mut h, "address-overlap").is_empty());
+    set(&mut h, "plc.address.start.input", json!(first.to_string())).unwrap();
+    assert_eq!(checks_of(&mut h, "address-overlap").len(), 1, "both nodes now start at the same byte");
+    set(&mut h, "plc.address.start.input", json!(null)).unwrap();
+
+    // On its own it counts from the start again, and may have the same variable.
+    set(&mut h, "plc.cpu", json!("none")).unwrap();
+    assert_eq!(start(&mut h, far).0, first);
+    h.run("plcchannel", twice).unwrap();
+    same_as_built(&mut h);
+    // Named again, the variable the two share is a row in Checks.
+    set(&mut h, "plc.cpu", json!("-N01")).unwrap();
+    assert_eq!(checks_of(&mut h, "plc-tag-twice").len(), 2);
+    let e = set(&mut h, "plc.cpu", json!(im.hex())).unwrap_err();
+    assert!(e.contains("no CPU"), "{e}");
+    same_as_built(&mut h);
+
+    h.run("devicedelete", json!({"device": cpu.hex()})).unwrap();
+    assert_eq!(station(&h.doc(), im).head.cpu(), None);
+    assert_eq!(start(&mut h, far).0, first);
+    same_as_built(&mut h);
+    h.run("u", json!({})).unwrap();
+    assert_eq!(station(&h.doc(), im).head.cpu(), Some(cpu));
+}
+
+/// A tag table is of one CPU with all its nodes. An address two CPUs both have is never filled on a guess.
+#[test]
+fn a_tag_table_goes_in_and_out_per_cpu() {
+    let mut h = H::new(0x72_ca);
+    let mut cards = Vec::new();
+    for y in [40.0, 200.0] {
+        let cpu = placed(&mut h, "plccpu", [40.0, y]);
+        let v = h.run("place", json!({"symbol": "plcdi", "at": [140.0, y], "rack": cpu.hex()})).unwrap();
+        cards.push(id::<DeviceId>(&v, "device"));
+    }
+    let table = "name,address,comment\r\nPump,%I0.0,Pump runs\r\n";
+    let e = h.run("plcimport", json!({"text": table})).unwrap_err();
+    assert!(e.contains("-N01") && e.contains("-N02"), "{e}");
+    h.run("plcimport", json!({"text": table, "cpu": "-N02"})).unwrap();
+    let tag = |h: &mut H, c| module(&h.doc(), c).channel(0).and_then(|x| x.tag.as_ref()).map(ToString::to_string);
+    assert_eq!((tag(&mut h, cards[0]), tag(&mut h, cards[1])), (None, Some("Pump".into())));
+    // A node with a coupler goes out with its CPU, whichever of the two is named.
+    let im = placed(&mut h, "plcim", [40.0, 360.0]);
+    h.run("setprop", json!({"device": im.hex(), "key": "plc.cpu", "value": "-N02"})).unwrap();
+    let rows = |h: &mut H, cpu: &str| h.run("plcexport", json!({"cpu": cpu})).unwrap()["rows"].as_u64();
+    let im = super::contracts::tag(&mut h, im);
+    assert_eq!([rows(&mut h, "-N01"), rows(&mut h, "-N02"), rows(&mut h, &im)], [Some(0), Some(1), Some(1)]);
+}
+
+/// A node copied together with the CPU it names names the copy of that CPU.
+#[test]
+fn a_cpu_copied_with_its_nodes_keeps_them_together() {
+    let mut h = H::new(0x72_cb);
+    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let im = placed(&mut h, "plcim", [40.0, 200.0]);
+    h.run("ecadduplicate", json!({"devices": [im.hex(), cpu.hex()]})).unwrap();
+    let d = h.doc();
+    let new: Vec<DeviceId> = ecad_electrical::plc::rack::racks(&d).into_iter().filter(|r| ![cpu, im].contains(r)).collect();
+    let (heads, others): (Vec<DeviceId>, Vec<DeviceId>) = new.into_iter().partition(|r| station(&d, *r).head.is_cpu());
+    assert_eq!(station(&d, others[0]).head.cpu(), Some(heads[0]));
 }

@@ -364,7 +364,7 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
         }
         let mut pinned_n = 0;
         if input.fix || input.clear {
-            for (c, b) in &before {
+            for (c, b) in before.iter().filter(|(c, _)| rack::rack_ref(doc, **c) == RackRef::Rack(r)) {
                 let start = b.input.or(b.output).map(|x| x.0);
                 let after = if input.fix { start } else { None };
                 if crate::plc::address::pinned(doc, *c) != after {
