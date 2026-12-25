@@ -713,7 +713,12 @@ fn wires(d: &Document) -> Vec<Value> {
 /// that is not there.
 fn protected_name(d: &Document, p: ecad_model::objects::wire::ProtectedBy) -> String {
     let device = if d.devices().contains_key(&p.device) { device_name(d, p.device) } else { format!("{} (not in the project)", p.device.short()) };
-    p.position.map_or_else(|| device.clone(), |n| format!("{device}:{n}"))
+    let Some(fuse) = p.fuse else { return device };
+    let label = d.devices().get(&p.device).and_then(|x| fuse.label(x)).unwrap_or_else(|| match fuse {
+        ecad_model::objects::wire::FuseOf::Output(n) => n.to_string(),
+        ecad_model::objects::wire::FuseOf::Terminal(id) => format!("{} (not on the strip)", id.short()),
+    });
+    format!("{device}:{label}")
 }
 
 /// Where a cable core is, in words: its wire, or the line it waits on with its landed end, or unplaced.

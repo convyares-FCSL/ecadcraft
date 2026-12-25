@@ -136,8 +136,8 @@ bank, or a fuse position of a terminal strip. It passes through terminal blocks,
 pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
 any other device stops it. A motor circuit breaker's In is the top of its setting range. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set
-**Protected by** by hand then (`-Q01`, or `-F01:3` for one fuse of a bank). A typed **Protected by**
-always wins.
+**Protected by** by hand then (`-Q01`, `-F01:3` for one fuse of a bank, or `-X01:F2` for one fuse terminal of a strip).
+A typed **Protected by** always wins. It stays with the terminal when that is numbered again or moved to another strip.
 
 A protective device's rating is typed fields read from what you type: `B16` on an MCB reads as **curve
 B, 16 A**. Ambiguous text is asked about, never guessed (a bare `16` on an MCB asks for the curve).

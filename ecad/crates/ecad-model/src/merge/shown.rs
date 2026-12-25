@@ -13,7 +13,7 @@ use crate::objects::panel::{CutOutShape, DeviceSize, Mounting};
 use crate::objects::power::{Climate, Derating, HeatTransfer, HeaterNeed, Installation};
 use crate::objects::route::RouteEnd;
 use crate::objects::styles::StyleRef;
-use crate::objects::wire::{CircuitInputs, Colours, ProtectedBy, WireNumber, WireSize};
+use crate::objects::wire::{CableInputs, Colours, FuseOf, ProtectedBy, WireInputs, WireNumber, WireSize};
 
 /// A value shown as written.
 macro_rules! as_written {
@@ -117,16 +117,32 @@ impl Shown for WireNumber {
     }
 }
 
-impl Shown for CircuitInputs {
+impl Shown for WireInputs {
     fn shown(&self, _: &[&Document]) -> String {
-        format!("{self:?}")
+        in_words(&self.values())
     }
 }
 
+impl Shown for CableInputs {
+    fn shown(&self, _: &[&Document]) -> String {
+        in_words(&self.values())
+    }
+}
+
+/// Values with their names: `rating basis manual, rating manual 10 A`.
+fn in_words(values: &[(&'static str, String)]) -> String {
+    values.iter().map(|(name, v)| format!("{name} {v}")).collect::<Vec<_>>().join(", ")
+}
+
 impl Shown for ProtectedBy {
-    /// The protecting device's tag.
+    /// The protecting device's tag, and its fuse: `-F01:3`.
     fn shown(&self, docs: &[&Document]) -> String {
-        name_of(docs, Obj::Device(self.device))
+        let device = name_of(docs, Obj::Device(self.device));
+        let fuse = self.fuse.map(|f| match f {
+            FuseOf::Output(n) => n.to_string(),
+            FuseOf::Terminal(_) => docs.iter().find_map(|d| f.label(d.devices().get(&self.device)?)).unwrap_or_else(|| "?".into()),
+        });
+        fuse.map_or_else(|| device.clone(), |f| format!("{device}:{f}"))
     }
 }
 

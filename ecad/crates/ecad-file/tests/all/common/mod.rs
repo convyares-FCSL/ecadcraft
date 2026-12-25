@@ -827,6 +827,8 @@ pub(crate) fn fixture() -> Fixture {
     // The language its pages print in, not the default.
     let german = Op::SetProperty { object: ObjectRef::Project, key: "print.language".into(), before: None, after: Some("german".into()) };
     f.commit("Drawing language", vec![german]);
+    let ops = ratings(f.ledger.document());
+    f.commit("Rating", ops);
     let at = f.ledger.head();
     f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;
@@ -1550,6 +1552,41 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             },
         },
     ]);
+    ops
+}
+
+/// A wire with every rating input of its own, protected by a strip's fuse terminal, and a cable with its own, protected by
+/// a fuse of a bank.
+fn ratings(doc: &Document) -> Vec<Op> {
+    use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};
+    use ecad_model::objects::devices::ProtectionKind;
+    use ecad_model::objects::wire::{Basis, Bundling, CableInputs, FuseOf, InstallMethod, ProtectedBy, SupplySystem, WireInputs};
+    let the = |is: &dyn Fn(&DeviceType) -> bool| *doc.devices().iter().find(|(_, d)| is(&d.device_type)).unwrap().0;
+    let strip = the(&|t| t.as_strip().is_some_and(|s| s.block("3").is_some()));
+    let bank = the(&|t| matches!(t, DeviceType::Protection(p) if p.kind() == ProtectionKind::FuseBank));
+    let (wire, before) = doc.wires().first_key_value().unwrap();
+    let after = Wire {
+        rating: WireInputs { basis: Some(Basis::Manual), manual: Some(Amps(16.0)), bundling: Some(Bundling::Circuits(3)) },
+        protected_by: Some(ProtectedBy { device: strip, fuse: Some(FuseOf::Terminal(ecad_model::StripItemId(3))) }),
+        ..before.clone()
+    };
+    let mut ops = vec![Op::ModifyWire { id: *wire, before: before.clone(), after }];
+    let (cable, before) = doc.cables().first_key_value().unwrap();
+    let after = Cable {
+        rating: CableInputs {
+            basis: Some(Basis::Table),
+            manual: Some(Amps(20.0)),
+            method: Some(InstallMethod::E),
+            ambient: Some(Celsius(35.0)),
+            grouped: Some(3),
+            voltage: Some(Volts(400.0)),
+            system: Some(SupplySystem::Ac3),
+            vd_limit: Some(Percent(4.0)),
+        },
+        protected_by: Some(ProtectedBy { device: bank, fuse: Some(FuseOf::Output(3.try_into().unwrap())) }),
+        ..before.clone()
+    };
+    ops.extend(Op::modify_cable(*cable, before, after));
     ops
 }
 

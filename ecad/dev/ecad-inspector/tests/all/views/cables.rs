@@ -64,7 +64,7 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
     assert_eq!(cables["ok"]["rows"][0]["shield"], "overall+pairs", "{cables}");
 }
 
-/// A cable's `protected_by` (a device and its position) is in the Readable view
+/// A cable's `protected_by` (a device and its fuse) is in the Readable view
 /// of the `ModifyCable` that sets it, and on the cable row; one naming no device says so.
 #[test]
 fn a_protected_by_is_shown_readable_and_on_the_cable_row() {
@@ -74,7 +74,13 @@ fn a_protected_by_is_shown_readable_and_on_the_cable_row() {
     let (k, gone): (CableId, ecad_model::DeviceId) = (ids.fresh(), ids.fresh());
     let made = Cable::default();
     l.commit(Author::User, "new", vec![Op::CreateCable { id: k, cable: made.clone() }]).unwrap();
-    let after = Cable { protected_by: Some(ecad_model::objects::wire::ProtectedBy { device: gone, position: Some(3) }), ..made.clone() };
+    let after = Cable {
+        protected_by: Some(ecad_model::objects::wire::ProtectedBy {
+            device: gone,
+            fuse: Some(ecad_model::objects::wire::FuseOf::Output(3.try_into().unwrap())),
+        }),
+        ..made.clone()
+    };
     l.commit(Author::User, "protect", Op::modify_cable(k, &made, after).into_iter().collect()).unwrap();
     let path = written(&dir, &l);
     let f = FileSource::from_path(&path);
@@ -85,7 +91,7 @@ fn a_protected_by_is_shown_readable_and_on_the_cable_row() {
     let key = rows.last().and_then(|r| r["key"].as_str().map(str::to_string)).unwrap();
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["ModifyCable", "protected_by", "position", gone.hex().as_str()] {
+    for want in ["ModifyCable", "protected_by", "output", gone.hex().as_str()] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));

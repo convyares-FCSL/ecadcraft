@@ -216,9 +216,9 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<crate::objects::styles::cable::Shield>,
     /// The cable's own rating inputs; each overrides the project's.
-    #[serde(default, skip_serializing_if = "crate::objects::wire::CircuitInputs::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::objects::wire::CableInputs::is_empty")]
     #[merge(label = "rating inputs")]
-    pub rating: crate::objects::wire::CircuitInputs,
+    pub rating: crate::objects::wire::CableInputs,
     /// The design current typed for the cable (`load`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load: Option<crate::geometry::units::Amps>,

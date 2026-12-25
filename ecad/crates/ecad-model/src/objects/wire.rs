@@ -3,10 +3,10 @@
 //! # Semantics
 //! - [`Wire`] holds what a wire is in fields: its two ends, its size, its colours (an ordered list
 //!   of [`ConductorColour`]s, `GN/YE`), its wire number with its fixed flag, its potential, its
-//!   rating inputs ([`CircuitInputs`]), its load, its own wire type ([`StyleRef`]) and the busbar it is a run of. Only display
+//!   rating inputs ([`WireInputs`]), its load, its own wire type ([`StyleRef`]) and the busbar it is a run of. Only display
 //!   choices (its label's text choices) stay in [`Wire::display`].
 //! - Every value is checked when it is made ([`WireSize::parse`], [`Colours::parse`],
-//!   [`CircuitInputs`]'s bounds) and again when it is read from a file: a stored value out of its
+//!   [`WireInputs`]'s bounds) and again when it is read from a file: a stored value out of its
 //!   bounds, in another form than the stored one, or an unknown word is a read error.
 //! - The rating inputs are shared with cables: one struct, one set of bounds.
 //!
@@ -87,9 +87,9 @@ pub struct Wire {
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
     /// Its rating inputs.
-    #[serde(default, skip_serializing_if = "CircuitInputs::is_empty")]
+    #[serde(default, skip_serializing_if = "WireInputs::is_empty")]
     #[merge(label = "rating inputs")]
-    pub rating: CircuitInputs,
+    pub rating: WireInputs,
     /// The current it carries, as typed (Ib).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load: Option<Amps>,
@@ -123,7 +123,7 @@ impl Wire {
             colours: None,
             number: None,
             potential: None,
-            rating: CircuitInputs::default(),
+            rating: WireInputs::default(),
             load: None,
             protected_by: None,
             busbar: None,
@@ -471,7 +471,7 @@ crate::word_enum! {
         Datasheet,
         /// The project's rating table.
         Table,
-        /// A value typed on the wire or cable ([`CircuitInputs::manual`]).
+        /// A value typed on the wire or cable ([`WireInputs::manual`]).
         Manual,
     }
 }
@@ -568,112 +568,174 @@ impl Bundling {
     }
 }
 
-/// The protective device a wire or a cable names: a device, and the fuse or
-/// pole of a multi-way device (`-F01:3` is position 3). Deleting the device clears every
-/// `protected_by` that names it in the same transaction; one read from a file that names nothing
+/// The protective device a wire or a cable names, and which of its fuses when it has several. Deleting the device, or the
+/// terminal, clears every `protected_by` that names it in the same transaction; one read from a file that names nothing
 /// is a check row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtectedBy {
     pub device: DeviceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub position: Option<u8>,
+    pub fuse: Option<FuseOf>,
 }
 
-/// The rating inputs a wire or a cable holds of its own:
-/// each overrides the project default.
+/// One fuse of a device that has several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FuseOf {
+    /// A fuse bank's, by the number of its output (`-F01:3`).
+    Output(std::num::NonZeroU8),
+    /// A strip's fuse terminal, which it stays when the terminal is numbered again.
+    Terminal(crate::naming::id::StripItemId),
+}
+
+impl FuseOf {
+    /// The fuse of `device` that `label` names: a bank's output by its number, a strip's fuse terminal by its label.
+    pub fn named(device: &crate::Device, label: &str) -> Option<FuseOf> {
+        let Some(strip) = device.device_type.as_strip() else { return label.parse().ok().map(FuseOf::Output) };
+        let is_it = |b: &crate::objects::devices::TerminalBlock| {
+            b.label.as_str() == label && matches!(b.function, crate::objects::devices::BlockFunction::Fuse(_))
+        };
+        strip.blocks().find(|(_, b)| is_it(b)).map(|(id, _)| FuseOf::Terminal(id))
+    }
+
+    /// What it is called on `device`; none when it has no such fuse.
+    pub fn label(self, device: &crate::Device) -> Option<String> {
+        match (self, &device.device_type) {
+            (FuseOf::Terminal(id), crate::DeviceType::TerminalStrip(s)) => s.blocks().find(|(i, _)| *i == id).map(|(_, b)| b.label.to_string()),
+            (FuseOf::Output(n), crate::DeviceType::Protection(_)) => Some(n.to_string()),
+            _ => None,
+        }
+    }
+}
+
+/// The first of `of` that is out of its bounds.
+fn first_out(of: &[(&'static str, bool)]) -> Result<(), OutOfBounds> {
+    of.iter().find(|(_, ok)| !ok).map_or(Ok(()), |(name, _)| Err(OutOfBounds(name)))
+}
+
+/// Whether `x`, when given, is within `r`.
+fn within(x: Option<f64>, r: &std::ops::RangeInclusive<f64>) -> bool {
+    x.is_none_or(|x| x.is_finite() && r.contains(&x))
+}
+
+/// The rating inputs a panel wire holds of its own: each overrides the project default.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, try_from = "RawInputs")]
-pub struct CircuitInputs {
+#[serde(deny_unknown_fields, try_from = "RawWireInputs")]
+pub struct WireInputs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basis: Option<Basis>,
     /// Iz typed by hand, for [`Basis::Manual`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manual: Option<Amps>,
-    /// A wire's bundling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundling: Option<Bundling>,
-    /// A cable's installation method.
+}
+
+impl WireInputs {
+    /// Whether it sets nothing.
+    pub fn is_empty(&self) -> bool {
+        *self == WireInputs::default()
+    }
+
+    /// The inputs it sets, in words (`("rating basis", "manual")`), in a fixed order.
+    pub fn values(&self) -> Vec<(&'static str, String)> {
+        use crate::naming::words::Word;
+        let bundling = |b| match b {
+            Bundling::Factor(f) => format!("{f:.2}"),
+            Bundling::Circuits(n) => format!("{n} circuits"),
+        };
+        let all = [
+            ("rating basis", self.basis.map(|b| b.word().to_string())),
+            ("rating manual", self.manual.map(|a| a.to_string())),
+            ("rating bundling", self.bundling.map(bundling)),
+        ];
+        all.into_iter().filter_map(|(name, v)| Some((name, v?))).collect()
+    }
+
+    fn in_bounds(&self) -> Result<(), OutOfBounds> {
+        first_out(&[("manual", self.manual.is_none_or(amps_ok)), ("bundling", self.bundling.is_none_or(Bundling::ok))])
+    }
+}
+
+/// The rating inputs a cable holds of its own: each overrides the project default.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, try_from = "RawCableInputs")]
+pub struct CableInputs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<Basis>,
+    /// Iz typed by hand, for [`Basis::Manual`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual: Option<Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<InstallMethod>,
-    /// A cable's ambient temperature.
+    /// The temperature around it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambient: Option<Celsius>,
-    /// A cable's grouped circuit count.
+    /// How many circuits are grouped, itself among them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grouped: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voltage: Option<Volts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<SupplySystem>,
-    /// A cable's volt-drop limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vd_limit: Option<Percent>,
 }
 
-impl CircuitInputs {
+impl CableInputs {
     /// Whether it sets nothing.
     pub fn is_empty(&self) -> bool {
-        *self == CircuitInputs::default()
+        *self == CableInputs::default()
     }
 
-    /// The inputs it sets, in words (`("rating basis", "manual")`), in a fixed order.
+    /// The inputs it sets, in words, in a fixed order.
     pub fn values(&self) -> Vec<(&'static str, String)> {
         use crate::naming::words::Word;
-        let mut out = Vec::new();
-        out.extend(self.basis.map(|b| ("rating basis", b.word().to_string())));
-        out.extend(self.manual.map(|a| ("rating manual", a.to_string())));
-        out.extend(self.bundling.map(|b| {
-            let t = match b {
-                Bundling::Factor(f) => format!("{f:.2}"),
-                Bundling::Circuits(n) => format!("{n} circuits"),
-            };
-            ("rating bundling", t)
-        }));
-        out.extend(self.method.map(|m| ("rating method", m.word().to_string())));
-        out.extend(self.ambient.map(|c| ("rating ambient", c.to_string())));
-        out.extend(self.grouped.map(|n| ("rating grouped", n.to_string())));
-        out.extend(self.voltage.map(|v| ("rating voltage", v.to_string())));
-        out.extend(self.system.map(|s| ("rating system", s.word().to_string())));
-        out.extend(self.vd_limit.map(|p| ("rating volt-drop limit", p.to_string())));
-        out
+        let all = [
+            ("rating basis", self.basis.map(|b| b.word().to_string())),
+            ("rating manual", self.manual.map(|a| a.to_string())),
+            ("rating method", self.method.map(|m| m.word().to_string())),
+            ("rating ambient", self.ambient.map(|c| c.to_string())),
+            ("rating grouped", self.grouped.map(|n| n.to_string())),
+            ("rating voltage", self.voltage.map(|v| v.to_string())),
+            ("rating system", self.system.map(|s| s.word().to_string())),
+            ("rating volt-drop limit", self.vd_limit.map(|p| p.to_string())),
+        ];
+        all.into_iter().filter_map(|(name, v)| Some((name, v?))).collect()
     }
 
-    /// The first input out of its bounds, in words, or `None`.
-    pub(crate) fn out_of_bounds(&self) -> Option<&'static str> {
-        let within = |x: Option<f64>, r: &std::ops::RangeInclusive<f64>| x.is_none_or(|x| x.is_finite() && r.contains(&x));
-        if !self.manual.is_none_or(amps_ok) {
-            return Some("manual");
-        }
-        if !self.bundling.is_none_or(Bundling::ok) {
-            return Some("bundling");
-        }
-        if !within(self.ambient.map(|c| c.0), &bounds::AMBIENT) {
-            return Some("ambient");
-        }
-        if !self.grouped.is_none_or(|n| bounds::CIRCUITS.contains(&n)) {
-            return Some("grouped");
-        }
-        if !within(self.voltage.map(|v| v.0), &bounds::VOLTS) {
-            return Some("voltage");
-        }
-        if !within(self.vd_limit.map(|p| p.0), &bounds::VD_LIMIT) {
-            return Some("vd_limit");
-        }
-        None
+    fn in_bounds(&self) -> Result<(), OutOfBounds> {
+        first_out(&[
+            ("manual", self.manual.is_none_or(amps_ok)),
+            ("ambient", within(self.ambient.map(|c| c.0), &bounds::AMBIENT)),
+            ("grouped", self.grouped.is_none_or(|n| bounds::CIRCUITS.contains(&n))),
+            ("voltage", within(self.voltage.map(|v| v.0), &bounds::VOLTS)),
+            ("vd_limit", within(self.vd_limit.map(|p| p.0), &bounds::VD_LIMIT)),
+        ])
     }
 }
 
-/// [`CircuitInputs`] as written, checked against the bounds on reading.
+/// [`WireInputs`] as written, checked against the bounds on reading.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawInputs {
+struct RawWireInputs {
     #[serde(default)]
     basis: Option<Basis>,
     #[serde(default)]
     manual: Option<Amps>,
     #[serde(default)]
     bundling: Option<Bundling>,
+}
+
+/// [`CableInputs`] as written, checked against the bounds on reading.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCableInputs {
+    #[serde(default)]
+    basis: Option<Basis>,
+    #[serde(default)]
+    manual: Option<Amps>,
     #[serde(default)]
     method: Option<InstallMethod>,
     #[serde(default)]
@@ -693,24 +755,22 @@ struct RawInputs {
 #[error("rating input `{0}` is out of its bounds")]
 pub(crate) struct OutOfBounds(pub &'static str);
 
-impl TryFrom<RawInputs> for CircuitInputs {
+impl TryFrom<RawWireInputs> for WireInputs {
     type Error = OutOfBounds;
 
-    fn try_from(r: RawInputs) -> Result<Self, OutOfBounds> {
-        let c = CircuitInputs {
-            basis: r.basis,
-            manual: r.manual,
-            bundling: r.bundling,
-            method: r.method,
-            ambient: r.ambient,
-            grouped: r.grouped,
-            voltage: r.voltage,
-            system: r.system,
-            vd_limit: r.vd_limit,
-        };
-        match c.out_of_bounds() {
-            Some(field) => Err(OutOfBounds(field)),
-            None => Ok(c),
-        }
+    fn try_from(r: RawWireInputs) -> Result<Self, OutOfBounds> {
+        let RawWireInputs { basis, manual, bundling } = r;
+        let c = WireInputs { basis, manual, bundling };
+        c.in_bounds().map(|()| c)
+    }
+}
+
+impl TryFrom<RawCableInputs> for CableInputs {
+    type Error = OutOfBounds;
+
+    fn try_from(r: RawCableInputs) -> Result<Self, OutOfBounds> {
+        let RawCableInputs { basis, manual, method, ambient, grouped, voltage, system, vd_limit } = r;
+        let c = CableInputs { basis, manual, method, ambient, grouped, voltage, system, vd_limit };
+        c.in_bounds().map(|()| c)
     }
 }

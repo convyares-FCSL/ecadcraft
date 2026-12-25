@@ -313,7 +313,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-30 ✓ | Wires and cables on the BOM as a group of their own: premade cables, all or none, and wire in metres when you turn it on, by typed length with the allowance for the rest; replaces WIR-17 | Built. An order length apart from the run length is the row's Order qty (DEV-25). | Review |
 | WIR-31 ✓ | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Built | Owner |
 | WIR-32 | Rated voltage, sheath and approval on a cable type, checked against the supply | Not kept | Review |
-| WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
+| WIR-33 W | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | Built | Review |
 | WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
 | WIR-35 | A potential's kind is asked for when it is made, and its supply has one name; with WIR-11 | A blank kind is treated as a line, unsaid | Review |
 | WIR-36 W | Take one wire off its cable, from the wire's wheel and by command | Built | Use |

@@ -1230,6 +1230,37 @@ fn protected_by_a_fuse_of_a_bank_and_by_hand() {
     assert_eq!(device_in(&wire_r(&mut h, wire)), Some(2.0), "the fuse found by hand stays");
 }
 
+/// A fuse terminal of a strip whose label is no number (`-X01:F2`): named by hand, it gives its own rating, and it is
+/// the same terminal once it is labelled again. Taken away, nothing names it.
+#[test]
+fn protected_by_a_fuse_terminal_follows_its_terminal() {
+    let R { mut h, wire, .. } = fixture_json(5718);
+    for x in [410.0, 420.0] {
+        h.wire_pp(&[(x, 300.0), (x, 340.0)]).unwrap();
+    }
+    let made = h.run("terminalblocks", json!({"type": "FUSE", "level": "1", "from": [400, 320], "to": [430, 320]})).unwrap();
+    let strip: DeviceId = serde_json::from_value(made["strip"].clone()).unwrap();
+    let point = made["connection_points"][1]["connection_point"].clone();
+    h.run("terminalblocklabel", json!({"connection_point": point, "position": "F2"})).unwrap();
+    h.run("setprop", json!({"device": strip.hex(), "key": "rating.F2", "value": "4 A"})).unwrap();
+    let tag = crate::plc::contracts::tag(&mut h, strip);
+    h.run("rating", json!({"wire": wire.hex(), "protected_by": format!("{tag}:F2")})).unwrap();
+    assert_eq!(device_in(&wire_r(&mut h, wire)), Some(4.0));
+
+    h.run("terminalblocklabel", json!({"connection_point": point, "position": "F7"})).unwrap();
+    let r = wire_r(&mut h, wire);
+    assert!(device_in(&r) == Some(4.0) && r.to_string().contains(&format!("{tag}:F7")), "{r}");
+
+    let e = refused(&mut h, "rating", json!({"wire": wire.hex(), "protected_by": format!("{tag}:F2")}));
+    assert!(e.contains(":F2"), "{e}");
+    let block: ecad_model::ConnectionPointId = serde_json::from_value(point.clone()).unwrap();
+    let doc = h.doc();
+    let drawn = doc.representations_showing(block).next().unwrap().1;
+    let item = h.cfg(|p| p.pages[&drawn.page].map.item(drawn.items[0]).unwrap().hex());
+    h.run("erase", json!({"handles": [item]})).unwrap();
+    assert_eq!(h.doc().wires()[&wire].protected_by, None);
+}
+
 // ---------------------------------------------------------------- trace
 
 /// Line side, RCD crossed, two devices at one depth.
@@ -1557,7 +1588,7 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
 
 // ---------------------------------------------------------------- no rating data
 
-/// The golden project (written with no rating data) opens with no new transaction, no rating rows, no
+/// The golden project, saved with its rating data taken out, opens with no new transaction, no rating rows, no
 /// rated subjects, `rating.table` none, and saves back to a file that reopens equal.
 #[test]
 fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
@@ -1566,8 +1597,20 @@ fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("golden project.ecad");
     std::fs::copy(&src, &path).unwrap();
-    let before = std::fs::read(&path).unwrap();
     let mut h = reopen(&path.display().to_string(), 5727);
+    let doc = h.doc();
+    let mut out = Vec::new();
+    for (id, w) in doc.wires().iter().filter(|(_, w)| w.protected_by.is_some() || !w.rating.is_empty()) {
+        let after = ecad_model::Wire { rating: Default::default(), protected_by: None, ..w.clone() };
+        out.push(ecad_model::Op::ModifyWire { id: *id, before: w.clone(), after });
+    }
+    for (id, c) in doc.cables() {
+        out.extend(ecad_model::Op::modify_cable(*id, c, ecad_model::Cable { rating: Default::default(), protected_by: None, ..c.clone() }));
+    }
+    h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "no rating data", out).map(|_| ()).unwrap());
+    let path = dir.join("no rating data.ecad");
+    h.run("saveas", json!({"path": path})).unwrap();
+    let mut h = reopen(&path.display().to_string(), 5728);
     let head = h.head();
     let doc = h.doc();
     assert_eq!(all_rating_rows(&mut h), 0, "no rating rows");
@@ -1577,7 +1620,6 @@ fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
     assert!(d.contains("rating.table"), "the key exists");
     assert_eq!(h.head(), head, "opening and reading record nothing");
     assert!(h.doc() == doc);
-    let _ = before;
     let _ = std::fs::remove_dir_all(&dir);
 }
 

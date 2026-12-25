@@ -103,7 +103,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
         "bundling" => crate::devices::ratings::parse::bundling(v)
             .map(|_| v.to_string())
             .ok_or_else(|| no("bundling is a factor 0.30 to 1.00, or a circuit count 1 to 20 (\"3 bunched\").")),
-        "protected_by" => match circuits::trace::protected_by(doc, v).map(|p| (p.device, p.position.map(|n| n.to_string()))) {
+        "protected_by" => match circuits::trace::protected_by(doc, v).and_then(|_| circuits::trace::named(doc, v)) {
             Some((c, fuse)) => {
                 let tag = circuits::trace::device_words(doc, c, fuse.as_deref());
                 if circuits::trace::amps_of(doc, c, fuse.as_deref()).is_none() {
@@ -112,7 +112,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
                 Ok(tag)
             }
             None => Err(CmdError::refused(format!(
-                "There is no device or fuse {shown:?}; give a tag such as -Q01, or -F01:3 for a fuse of a bank (positions 1 to 255)."
+                "There is no device or fuse {shown:?}; give a tag such as -Q01, -F01:3 for a fuse of a bank or -X01:F2 for a fuse terminal of a strip."
             ))),
         },
         "method" => crate::devices::ratings::dataset::method(v)
@@ -741,7 +741,7 @@ pub struct RatingItemParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, or -F01:3 for a fuse of a bank.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
@@ -794,7 +794,7 @@ pub struct RatingParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, or -F01:3 for a fuse of a bank.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.

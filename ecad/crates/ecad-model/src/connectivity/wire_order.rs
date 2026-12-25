@@ -1380,28 +1380,50 @@ impl<'a> Rewrite<'a> {
     }
 }
 
-/// The ops clearing every `protected_by` that names a device `ops` deleted, on `doc` as `ops`
-/// left it: the same transaction, so one undo
-/// brings them back. Nothing unless `ops` delete a device.
+/// The ops clearing every `protected_by` that names a device, or a strip's terminal, that `ops` deleted, on `doc` as `ops`
+/// left it: the same transaction, so one undo brings them back. A terminal moved to another strip is followed there. Nothing
+/// unless `ops` delete a device or take a terminal off a strip.
 pub(crate) fn unprotect(doc: &Document, ops: &[Op]) -> Vec<Op> {
+    use crate::objects::wire::{FuseOf, ProtectedBy};
     let gone: BTreeSet<crate::naming::id::DeviceId> = ops
         .iter()
         .filter_map(|o| if let Op::DeleteDevice { id, .. } = o { Some(*id) } else { None })
         .filter(|d| !doc.devices.contains_key(d))
         .collect();
-    if gone.is_empty() {
+    let terminals = |d: &crate::Device| -> BTreeSet<crate::naming::id::StripItemId> {
+        if let crate::DeviceType::TerminalStrip(s) = &d.device_type { s.blocks().map(|(id, _)| id).collect() } else { BTreeSet::new() }
+    };
+    let mut off: BTreeSet<crate::naming::id::StripItemId> = BTreeSet::new();
+    for o in ops {
+        if let Op::ModifyDevice { before, after, .. } = o {
+            off.extend(terminals(before).difference(&terminals(after)));
+        }
+    }
+    if gone.is_empty() && off.is_empty() {
         return Vec::new();
     }
-    let hit = |p: Option<crate::objects::wire::ProtectedBy>| p.is_some_and(|p| gone.contains(&p.device));
+    // Where each terminal taken off a strip is now.
+    let now: BTreeMap<crate::naming::id::StripItemId, crate::naming::id::DeviceId> = if off.is_empty() {
+        BTreeMap::new()
+    } else {
+        doc.devices.iter().flat_map(|(c, d)| terminals(d).into_iter().map(|id| (id, *c))).filter(|(id, _)| off.contains(id)).collect()
+    };
+    let after = |p: Option<ProtectedBy>| {
+        let p = p?;
+        match p.fuse {
+            Some(FuseOf::Terminal(id)) if off.contains(&id) => now.get(&id).map(|device| ProtectedBy { device: *device, ..p }),
+            _ => (!gone.contains(&p.device)).then_some(p),
+        }
+    };
     let mut out = Vec::new();
     for (id, w) in &doc.wires {
-        if hit(w.protected_by) {
-            out.push(Op::ModifyWire { id: *id, before: w.clone(), after: Wire { protected_by: None, ..w.clone() } });
+        if after(w.protected_by) != w.protected_by {
+            out.push(Op::ModifyWire { id: *id, before: w.clone(), after: Wire { protected_by: after(w.protected_by), ..w.clone() } });
         }
     }
     for (id, c) in &doc.cables {
-        if hit(c.protected_by) {
-            out.extend(Op::modify_cable(*id, c, Cable { protected_by: None, ..c.clone() }));
+        if after(c.protected_by) != c.protected_by {
+            out.extend(Op::modify_cable(*id, c, Cable { protected_by: after(c.protected_by), ..c.clone() }));
         }
     }
     out

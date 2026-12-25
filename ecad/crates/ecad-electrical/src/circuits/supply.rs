@@ -32,7 +32,7 @@ use std::collections::BTreeSet;
 use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
-use ecad_model::objects::wire::{CircuitInputs, SupplySystem};
+use ecad_model::objects::wire::{CableInputs, SupplySystem};
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node};
 
 use super::circuit::NoDrop;
@@ -119,19 +119,15 @@ pub(crate) fn is_line(doc: &Document, n: NetKey) -> bool {
 }
 
 /// The supply subject `s`'s volt drop uses, or why there is none; `cores` is what its nets' potentials give
-/// ([`of_nets`]), `loads` what the loads past them are connected to.
+/// ([`of_nets`]), `inp` what is typed on a cable (nothing for a wire), `loads` what the loads past them are connected to.
 pub(crate) fn for_drop(
-    doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads,
+    doc: &Document, s: RatedSubject, inp: &CableInputs, cores: &Cores, loads: &NetLoads,
 ) -> Result<(f64, &'static str, SupplyFrom), NoDrop> {
     let given = || {
         let Given { volts, system, names, .. } = potentials_give(doc, s, cores, loads)?;
         volts.map(|v| (v, system, SupplyFrom::Potentials(names)))
     };
-    let (volts, system) = match s {
-        RatedSubject::Wire(_) => (None, None),
-        RatedSubject::Cable(_) => (inp.voltage.map(|v| v.0), inp.system.map(|s| s.word())),
-    };
-    match (volts, system) {
+    match (inp.voltage.map(|v| v.0), inp.system.map(|s| s.word())) {
         (Some(v), Some(system)) => Ok((v, system, SupplyFrom::SetHere)),
         (None, None) => given(),
         (Some(v), None) => given().ok().filter(|g| (g.0 - v).abs() < 1e-9).ok_or(NoDrop::Phases),
@@ -142,7 +138,7 @@ pub(crate) fn for_drop(
 /// How many conductors of subject `s` are loaded: by its own system, else by its supply as its volt drop finds it (three
 /// on three-phase, two on single-phase and DC). A return or an earth alone goes by the supply typed on it, and an earth
 /// with none by the project's incoming supply. Else why it is not known.
-pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CircuitInputs, cores: &Cores, loads: &NetLoads) -> Result<u8, NoDrop> {
+pub(crate) fn loaded(doc: &Document, s: RatedSubject, inp: &CableInputs, cores: &Cores, loads: &NetLoads) -> Result<u8, NoDrop> {
     if let Some(system) = inp.system {
         return Ok(system.loaded());
     }

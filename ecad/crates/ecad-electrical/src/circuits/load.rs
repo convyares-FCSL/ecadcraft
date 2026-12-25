@@ -66,8 +66,7 @@ pub(crate) struct TypedLoads;
 
 impl LoadSource for TypedLoads {
     fn load(&self, doc: &Document, s: RatedSubject) -> Option<Load> {
-        let (_, load) = s.inputs(doc);
-        load.map(|amps| Load { amps, from: LoadFrom::Typed, whole: true, all_of: None })
+        s.circuit(doc)?.load().map(|amps| Load { amps, from: LoadFrom::Typed, whole: true, all_of: None })
     }
 }
 

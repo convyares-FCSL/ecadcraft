@@ -18,9 +18,14 @@ pub struct Device {
 /// The device of subject `s`: its `protected_by`, else the trace's.
 pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: &mut Vec<Issue>) -> Option<Device> {
     if let Some(named) = s.circuit(doc).and_then(|c| c.protected_by()) {
-        let fuse = named.position.map(|n| n.to_string());
-        return match doc.devices().contains_key(&named.device).then_some((named.device, fuse)) {
-            Some((c, fuse)) => {
+        // The device, and its fuse when it names one: none when either is not there.
+        let there = doc.devices().get(&named.device).and_then(|d| match named.fuse {
+            None => Some(None),
+            Some(f) => f.label(d).map(Some),
+        });
+        return match there {
+            Some(fuse) => {
+                let c = named.device;
                 let amps = trace::amps_of(doc, c, fuse.as_deref());
                 let tag = trace::device_words(doc, c, fuse.as_deref());
                 if amps.is_none() {
@@ -68,7 +73,7 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
 mod tests {
     use super::*;
     use ecad_model::IdAllocator;
-    use ecad_model::objects::wire::{ProtectedBy, Wire};
+    use ecad_model::objects::wire::{FuseOf, ProtectedBy, Wire};
 
     /// A `protected_by` read from a file that names no device: a device-missing row, no device.
     #[test]
@@ -76,7 +81,7 @@ mod tests {
         let mut ids = IdAllocator::seeded(72);
         let (c, gone): (WireId, DeviceId) = (ids.fresh(), ids.fresh());
         let mut w = Wire::new(ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
-        w.protected_by = Some(ProtectedBy { device: gone, position: Some(3) });
+        w.protected_by = Some(ProtectedBy { device: gone, fuse: Some(FuseOf::Output(std::num::NonZeroU8::MIN)) });
         let mut doc = Document::default();
         doc.edit_parts(|parts| {
             parts.wires.insert(c, w);

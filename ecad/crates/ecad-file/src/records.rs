@@ -351,8 +351,8 @@ pub struct Wire {
     pub number: Option<m::objects::wire::WireNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
-    #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
-    pub rating: m::objects::wire::CircuitInputs,
+    #[serde(default, skip_serializing_if = "m::objects::wire::WireInputs::is_empty")]
+    pub rating: m::objects::wire::WireInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -466,8 +466,8 @@ pub struct Cable {
     pub supplied: Option<m::objects::styles::cable::Supplied>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<m::objects::styles::cable::Shield>,
-    #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
-    pub rating: m::objects::wire::CircuitInputs,
+    #[serde(default, skip_serializing_if = "m::objects::wire::CableInputs::is_empty")]
+    pub rating: m::objects::wire::CableInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

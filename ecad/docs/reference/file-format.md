@@ -531,6 +531,12 @@ Each field is left out while empty.
   sequence), or left out (written from the plain sequence).
 - A wire's `busbar` (left out when none) is the busbar device it is a run of: no wire number, not a wire to cut. Its
   `length` (left out when not given) is its run length in metres, which a volt drop uses.
+- A wire's `rating` (left out while empty) holds its own `basis` (`datasheet`, `table`, `manual`), `manual` current (A)
+  and `bundling` (`{"factor": 0.8}` or `{"circuits": 3}`). A cable's holds its `basis`, `manual`, `method`, `ambient` (°C),
+  `grouped`, `voltage`, `system` (`ac1`, `ac3`, `dc`) and `vd_limit` (%). One of the other kind's is a read error.
+- `protected_by` (left out when none), on a wire or a cable, is `{"device": "<id>", "fuse": …}`: `fuse` is left out for the
+  device itself, `{"output": 3}` for a fuse of a bank, or `{"terminal": "<id>"}` for a fuse terminal of a strip, by its
+  item's own id, so that it stays the same terminal when it is numbered again.
 - A route's `potential` (left out when none) is chosen for a line with a free end and kept until the wire it becomes takes
   it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
   its first point: the number is shown at each of them.

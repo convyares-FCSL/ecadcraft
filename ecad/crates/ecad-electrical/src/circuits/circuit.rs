@@ -610,8 +610,11 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let mut factors = Vec::new();
     let is_cable = matches!(s, RatedSubject::Cable(_));
     // Basis.
-    let inp = circuit.map(|c| *c.inputs()).unwrap_or_default();
-    let own_basis = inp.basis;
+    let inputs = circuit.map(|c| c.inputs());
+    let (own_basis, by_hand) = inputs.map(|i| i.basis()).unwrap_or_default();
+    let own_bundling = if let Some(Inputs::Wire(w)) = inputs { w.bundling } else { None };
+    // What only a cable has: nothing set for a wire.
+    let inp = if let Some(Inputs::Cable(c)) = inputs { c } else { CableInputs::default() };
     let default_basis = Basis::parse(project_word(doc, if is_cable { &defaults::rating::CABLE_BASIS } else { &defaults::rating::WIRE_BASIS }))
         .unwrap_or(if is_cable { Basis::Table } else { Basis::Datasheet });
     let basis = own_basis.unwrap_or(default_basis);
@@ -672,7 +675,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let bundling = if is_cable {
         inp.grouped.map(|n| (ecad_model::objects::wire::Bundling::Circuits(n), FactorSource::SetHere))
     } else {
-        match inp.bundling {
+        match own_bundling {
             Some(b) => Some((b, FactorSource::SetHere)),
             None => {
                 let r = ecad_model::registry::resolve(doc, &defaults::rating::BUNDLING, Scope::project());
@@ -731,7 +734,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         }
     };
     let iz = match basis {
-        Basis::Manual => match inp.manual.map(|a| a.0) {
+        Basis::Manual => match by_hand {
             Some(x) => Some(x),
             None => {
                 issues.push(Issue::NoData);
@@ -949,7 +952,7 @@ fn currents(s: RatedSubject, load: Option<Load>, device: Option<&Device>, issues
 /// issue of its own; the rest are counted ([`super::kept::Kept`]'s tally).
 #[allow(clippy::too_many_arguments)]
 fn volt_drop_of(
-    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CircuitInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
+    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
     sh: &Sheet, size: Option<f64>, (load, device): (Option<Load>, Option<&Device>), issues: &mut Vec<Issue>,
 ) -> Result<VoltDrop, Vec<NoDrop>> {
     let power = &ctx.loads.power.0;
