@@ -400,16 +400,21 @@ pub fn plan_continue(
             if list.len() > crate::cables::slash::MAX_CABLE_MEMBERS {
                 return Err(CmdError::refused(too_many_members()));
             }
+            // The first core of a wire that has several.
+            let mut place_of: BTreeMap<&str, usize> = BTreeMap::new();
+            for (i, h) in &placed {
+                place_of.entry(h).or_insert(*i);
+            }
             let mut seen = BTreeSet::new();
             let mut out = Vec::with_capacity(list.len());
-            for w in list {
-                let Some(found) = placed.iter().find(|(_, h)| *h == w.hex()) else {
-                    return Err(CmdError::refused(format!("conductor {} is not a member of cable {}", w.hex(), cable.hex())));
+            for w in list.iter().map(|w| w.hex()) {
+                let Some(place) = place_of.get(w.as_str()) else {
+                    return Err(CmdError::refused(format!("conductor {w} is not a member of cable {}", cable.hex())));
                 };
-                if !seen.insert(w.hex()) {
-                    return Err(CmdError::refused(format!("conductor {} is listed twice", w.hex())));
+                if !seen.insert(w.clone()) {
+                    return Err(CmdError::refused(format!("conductor {w} is listed twice")));
                 }
-                out.push(found.clone());
+                out.push((*place, w));
             }
             out
         }

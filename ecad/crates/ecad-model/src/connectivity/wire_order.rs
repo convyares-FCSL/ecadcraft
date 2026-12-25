@@ -462,7 +462,7 @@ pub(crate) fn slashes<'o>(doc: &Document, ops: impl Iterator<Item = &'o Op>) -> 
         let Some(r) = doc.representations.get(&id) else { continue };
         let (Some(shown), crate::Subject::Cable(k)) = (r.form.slash(), r.subject) else { continue };
         let Some(c) = doc.cables.get(&k) else { continue };
-        let kept: BTreeSet<_> = shown.iter().copied().filter(|x| c.core(*x).is_some_and(|m| is_on_page(doc, m, r.page))).collect();
+        let kept: BTreeSet<_> = c.cores.iter().filter(|m| shown.contains(&m.id) && is_on_page(doc, m, r.page)).map(|m| m.id).collect();
         if kept != *shown {
             let after = crate::Representation { form: crate::Form::Slash { cores: kept }, ..r.clone() };
             out.push(Op::ModifyRepresentation { id, before: r.clone(), after });
@@ -493,7 +493,9 @@ pub fn screen_of_route(doc: &Document, r: RouteId, net: &[WireId]) -> Option<Wir
     let drains: Vec<WireId> = net
         .iter()
         .copied()
-        .filter(|w| doc.cables_of(*w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.cores.iter().any(|m| m.is_drain() && m.wire() == Some(*w))))
+        .filter(|w| {
+            doc.cables_of(*w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.place_of(|m| m.is_drain() && m.wire() == Some(*w)).is_some())
+        })
         .collect();
     if drains.is_empty() {
         return None;
@@ -1028,7 +1030,7 @@ impl<'a> Rewrite<'a> {
                 }
                 for cable in doc.cables_of(*id) {
                     let Some(c) = doc.cables.get(&cable) else { continue };
-                    let Some(index) = c.cores.iter().position(|m| m.wire() == Some(*id)) else { continue };
+                    let Some(index) = c.place_of(|m| m.wire() == Some(*id)) else { continue };
                     let Some(member) = c.cores.get(index).cloned() else { continue };
                     // A split wire's core goes to the piece the cable's slash crosses, else to the
                     // wire made in its place.
