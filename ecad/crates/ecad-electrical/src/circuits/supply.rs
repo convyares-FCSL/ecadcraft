@@ -251,12 +251,24 @@ pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool
     !named && !stopped.iter().any(gives)
 }
 
+/// Whether connection point `t` is a contact's.
+fn contact(doc: &Document, t: ConnectionPointId) -> bool {
+    let of = |c: DeviceId| {
+        doc.devices()
+            .get(&c)
+            .is_some_and(|d| !matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_) | ecad_model::DeviceType::Connector(_)))
+    };
+    doc.connection_points().get(&t).and_then(ecad_model::ConnectionPoint::device).is_some_and(of)
+}
+
 /// [`fed_from`], telling `stopped` each device the trace does not go through.
 fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> Vec<NetKey> {
     use super::trace::{MAX_TRACE_NETS, Step, pair, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
     let mut level = vec![n];
+    // Not from one way out of a change-over to the other.
+    let mut came_by: BTreeSet<ConnectionPointId> = BTreeSet::new();
     while !level.is_empty() && seen.len() <= MAX_TRACE_NETS {
         let named: Vec<NetKey> = level.iter().copied().filter(|n| row_of(doc, *n).is_some()).collect();
         if !named.is_empty() {
@@ -264,7 +276,19 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> V
         }
         let mut next = Vec::new();
         for t in level.iter().filter_map(|n| conn.net(*n)).flat_map(|net| &net.connection_points) {
+            if came_by.contains(t) {
+                continue;
+            }
             let across: Vec<ConnectionPointId> = match step(doc, *t) {
+                // Of a change-over's two ways out one feeds it at a time: the first that is wired tells its potential.
+                Step::Cross(ts) if contact(doc, *t) => {
+                    let wired = |x: &ConnectionPointId| {
+                        conn.net_of(&Node::ConnectionPoint(*x)).and_then(|m| conn.net(m)).is_some_and(|net| !net.wires.is_empty())
+                    };
+                    let label = |x: &ConnectionPointId| doc.connection_points().get(x).and_then(|x| x.label.clone());
+                    let first = ts.iter().find(|x| wired(x)).and_then(label);
+                    ts.into_iter().filter(|x| label(x) == first).collect()
+                }
                 Step::Cross(ts) => ts,
                 // A fuse or breaker is reached on its load side: its line side is the pole's other point.
                 Step::Found(c, _) => {
@@ -278,7 +302,12 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> V
                     Vec::new()
                 }
             };
-            next.extend(across.into_iter().filter_map(|t| conn.net_of(&Node::ConnectionPoint(t))).filter(|m| seen.insert(*m)));
+            for x in across {
+                if let Some(m) = conn.net_of(&Node::ConnectionPoint(x)).filter(|m| seen.insert(*m)) {
+                    came_by.insert(x);
+                    next.push(m);
+                }
+            }
         }
         level = next;
     }

@@ -255,9 +255,19 @@ fn crossings(walk: &Walk) -> BTreeMap<(ConnectionPointId, ConnectionPointId), Ne
     }
     let mut of: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
     let mut net: BTreeMap<ConnectionPointId, NetKey> = BTreeMap::new();
+    // A device that gives out at several points, a PLC slot at its channels, does not lead from one of them to another: each
+    // point that leads nowhere is a crossing of its own.
+    let back: BTreeSet<ConnectionPointId> =
+        walk.at.values().flatten().filter_map(|(t, to)| if let To::Net(..) = to { Some(*t) } else { None }).collect();
+    let mut out: BTreeMap<(ConnectionPointId, ConnectionPointId), NetKey> = BTreeMap::new();
     for (n, at) in &walk.at {
         for (t, to) in at {
             let To::Net(m, x) = to else { continue };
+            if !back.contains(x) {
+                out.insert((*x, *t), *n);
+                out.insert((*x, *x), *m);
+                continue;
+            }
             net.insert(*t, *n);
             net.insert(*x, *m);
             let (a, b) = (first(&of, *t), first(&of, *x));
@@ -266,5 +276,6 @@ fn crossings(walk: &Walk) -> BTreeMap<(ConnectionPointId, ConnectionPointId), Ne
             }
         }
     }
-    net.into_iter().map(|(t, n)| ((first(&of, t), t), n)).collect()
+    out.extend(net.into_iter().map(|(t, n)| ((first(&of, t), t), n)));
+    out
 }
