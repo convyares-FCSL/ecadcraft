@@ -306,6 +306,18 @@ pub static INCOMING_SUPPLY: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.incoming_protected_at`: what the protective device ahead of the incoming supply is rated (`32 A`), or `none`
+/// ([`crate::wires::incoming`]); not known until it is typed.
+pub static INCOMING_PROTECTED_AT: Entry = Entry {
+    key: "wiring.incoming_protected_at",
+    label: "Incoming supply protected at",
+    group: "Wires",
+    kind: Kind::Parsed { max_chars: 16, parse: |s| crate::wires::incoming::read_amps(s).is_ok() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The project only: the numbering pass in `ecad_model` reads these three from the project
 /// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
 const PROJECT: &[Level] = &[Level::Project];
@@ -385,6 +397,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
     &WIRING_TEE_DIRECTION,
     &INCOMING_SUPPLY,
+    &INCOMING_PROTECTED_AT,
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,
     &WIRING_LABEL_FORM,

@@ -136,7 +136,8 @@ reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, motor 
 bank, or a fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
 pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
 any other device stops it. With no protective device between, a wire on the + of a power supply is judged by the supply's own
-**Output current**: `24V-01 carries 3 A; -G01 is 20 A`, and a wire from a transformer by its rated secondary current. Wires from
+**Output current**: `24V-01 carries 3 A; -G01 is 20 A`, and a wire from a transformer by its rated secondary current.
+One from the incoming supply is judged by what that is **Protected at**, when typed ([Wires](wires.md#what-a-supply-is-protected-at)). Wires from
 a DC supply that feed breakers only count those breakers, and wires in parallel share the current: the rule and its exceptions
 are in [checks.md](checks.md#wire-or-cable-rated-below-its-protective-device). A motor circuit breaker's In is the top of its setting range. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set

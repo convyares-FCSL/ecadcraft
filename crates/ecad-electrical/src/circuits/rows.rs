@@ -48,7 +48,10 @@ fn line_fill(doc: &Document, line: &str) -> Fill {
 
 /// The device upstream as a row names it.
 fn upstream_fill(d: &Device) -> Fill {
-    Fill::names(d.of.device().map(About::Device), d.tag.clone())
+    match d.of {
+        Upstream::Incoming => Fill::Word(super::upstream::INCOMING),
+        of => Fill::names(of.device().map(About::Device), d.tag.clone()),
+    }
 }
 
 /// That a conductor carries `iz` and is sized for more, `amps`: by `limit`, with `d` upstream.
@@ -59,6 +62,7 @@ fn under(d: &Device, limit: &Limit) -> Sentence {
         return match &limit.breakers {
             Some(b) => Sentence::new("{who} carries {iz} A; the breakers it feeds from {device} are {amps} A together: {breakers}")
                 .with("breakers", breakers(b)),
+            None if d.of.device().is_none() => Sentence::new("{who} carries {iz} A; {device} is protected at {amps} A"),
             None => Sentence::new("{who} carries {iz} A; {device} is {amps} A"),
         }
         .with("device", upstream_fill(d));

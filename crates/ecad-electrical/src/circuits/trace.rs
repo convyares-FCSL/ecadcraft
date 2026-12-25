@@ -16,6 +16,8 @@
 //!   does not: what comes back to it is fed through a device on the + side.
 //! - **A transformer** is found in the same way by its secondary, but for a net on a return or earth potential. It limits
 //!   nothing: what comes from it is sized for its whole secondary current ([`super::upstream`]).
+//! - **A supply on no page** ([`Found::supply`]) is found when no device is, on a net of a line potential fed by the
+//!   incoming supply, or by one of its own, whose **Protected at** is typed.
 //! - Bounded: at most [`MAX_TRACE_NETS`] nets per subject; each net once (cycles end).
 //! - Devices found at the same depth are all returned; the caller uses the largest In.
 //!
@@ -58,6 +60,33 @@ pub struct Found {
     pub devices: Vec<(DeviceId, Option<String>)>,
     pub path: BTreeSet<NetKey>,
     pub bounded: bool,
+    /// The supply on no page that feeds it with no device between, when what that is protected at is typed; of several the
+    /// one protected at most.
+    pub supply: Option<Upstream>,
+}
+
+/// What the supply `from`, on no page, is protected at (A); 0 when that is not typed.
+pub(super) fn protected_at(doc: &Document, from: Upstream) -> f64 {
+    match from {
+        Upstream::Incoming => crate::wires::incoming::protected_at(doc).0.map_or(0.0, |a| a.0),
+        Upstream::Potential(id) => {
+            let p = doc.settings().wiring.potentials.iter().find(|p| p.id == id);
+            p.and_then(|p| p.protected_at).map_or(0.0, |a| a.0)
+        }
+        Upstream::Device(_) | Upstream::PowerSupply(_) | Upstream::Transformer(_) => 0.0,
+    }
+}
+
+/// The supply on no page that feeds one of `nets`, and what it is protected at: of several the largest.
+pub(super) fn supply_of(doc: &Document, nets: impl IntoIterator<Item = NetKey>) -> Option<(Upstream, f64)> {
+    let conn = doc.connectivity();
+    let of = |n: NetKey| {
+        let id = ecad_model::connectivity::wiring::net_potential(doc, conn.net(n)?).id?;
+        let p = doc.settings().wiring.potentials.iter().find(|p| p.id == id)?;
+        let (from, amps) = crate::wires::incoming::protected(doc, p)?;
+        (!super::load_tree::not_walked(doc, n)).then_some((from, amps.0))
+    };
+    nets.into_iter().filter_map(of).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// The load-side pins of an overcurrent protective device, by its stored kind
@@ -103,7 +132,7 @@ fn supply_output(doc: &Document, t: ConnectionPointId, line: impl FnOnce() -> bo
     let gives = match Upstream::of(doc, c) {
         Upstream::PowerSupply(_) => point.polarity == Some(ecad_model::Polarity::Plus),
         Upstream::Transformer(_) => !point.protective_earth && line(),
-        Upstream::Device(_) => false,
+        Upstream::Device(_) | Upstream::Incoming | Upstream::Potential(_) => false,
     };
     gives.then_some(c)
 }
@@ -289,6 +318,7 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
         }
         level = next;
     }
+    found.supply = supply_of(doc, found.path.iter().copied()).map(|(from, _)| from);
     found
 }
 
@@ -306,11 +336,13 @@ impl Traces {
             RatedSubject::Wire(c) => conn.net_of_conductor(c).map(|n| self.net(doc, n).clone()).unwrap_or_default(),
             RatedSubject::Cable(k) => {
                 let mut all = Found::default();
+                let mut supplies: Vec<Upstream> = Vec::new();
                 let Some(cable) = doc.cables().get(&k) else { return all };
                 for n in cable.cores.iter().filter_map(|m| conn.net_of_conductor(m.wire()?)) {
                     let f = self.net(doc, n);
                     all.bounded |= f.bounded;
                     all.path.extend(&f.path);
+                    supplies.extend(f.supply);
                     for d in &f.devices {
                         if !all.devices.contains(d) {
                             all.devices.push(d.clone());
@@ -320,6 +352,7 @@ impl Traces {
                 if !all.devices.is_empty() {
                     all.bounded = false;
                 }
+                all.supply = supplies.into_iter().max_by(|a, b| protected_at(doc, *a).total_cmp(&protected_at(doc, *b)));
                 // Its supply is read beyond its protective device.
                 for n in super::supply::nets_of(doc, s) {
                     all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
@@ -337,7 +370,11 @@ impl Traces {
     pub(super) fn comes_from(&mut self, doc: &Document, n: NetKey, device: &super::protection::Device) -> bool {
         match device.how {
             How::Named => !super::load_tree::not_walked(doc, n),
-            How::Traced => self.net(doc, n).devices.iter().any(|(c, fuse)| Some(*c) == device.of.device() && *fuse == device.fuse),
+            How::Traced => {
+                let f = self.net(doc, n);
+                let found = f.devices.iter().any(|(c, fuse)| Some(*c) == device.of.device() && *fuse == device.fuse);
+                found || f.supply == Some(device.of)
+            }
         }
     }
 

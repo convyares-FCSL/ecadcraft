@@ -234,25 +234,27 @@ fn carries(r: &Rating) -> Row {
     let mut x = row(tr!("wires.rating.carries"), iz, tr!("wires.rating.no_protective_device"));
     x.strong = true;
     if let Some(d) = &r.device {
+        // A device's tag, or the supply on no page in the language shown.
+        let tag = if d.of == circuits::upstream::Upstream::Incoming { crate::text::label(&d.tag).to_string() } else { d.tag.to_string() };
         // What it is sized for, when that is less than all of the device upstream.
         let counted = r.sized_for().filter(|a| Some(*a) != d.amps);
         let of = |a: f64| match counted {
             Some(counted) => tr!(
                 "wires.rating.tag_amps_counted_of_it",
-                tag = d.tag.to_string(),
+                tag = tag.clone(),
                 amps = dataset::fmt_num(a),
                 counted = circuits::circuit::fmt_amps(counted, None)
             ),
-            None => format!("{} {} A", d.tag, dataset::fmt_num(a)),
+            None => format!("{} {} A", tag, dataset::fmt_num(a)),
         };
         match (d.amps, r.iz) {
             (Some(a), Some(iz)) => {
                 let ok = iz >= counted.unwrap_or(a);
                 x.note = format!("{} {}", of(a), if ok { "\u{2713}" } else { "\u{d7}" });
                 x.tone = Some(if ok { Tone::Ok } else { Tone::Error });
-                x.tip = tr!("wires.rating.tag_how_ib_in_iz_for", tag = d.tag.to_string(), how = d.how.word().to_string());
+                x.tip = tr!("wires.rating.tag_how_ib_in_iz_for", tag = tag.clone(), how = d.how.word().to_string());
             }
-            (None, _) => x.note = tr!("wires.rating.tag_rating_has_no_current", tag = d.tag.to_string()),
+            (None, _) => x.note = tr!("wires.rating.tag_rating_has_no_current", tag = tag.clone()),
             (Some(a), None) => x.note = of(a),
         }
         if let Some(l) = &r.limit {

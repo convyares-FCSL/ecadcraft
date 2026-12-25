@@ -13,7 +13,12 @@
     "wires.rating.sized_for_breakers": "Sized for the breakers it feeds, {amps} A together: {breakers}",
     "wires.rating.shared_equally": "{n} in parallel, taken as equal: a size or a length is not known",
     "wires.rating.shared_by_size_and_length": "{n} in parallel, shared by size and length",
-    "checks.kind.rating_fed_breakers": "Wires sized for the breakers they feed, not for the power supply"
+    "checks.kind.rating_fed_breakers": "Wires sized for the breakers they feed, not for the power supply",
+    "checks.which.who_carries_iz_device_is_protected_at": "{who} carries {iz} A; {device} is protected at {amps} A",
+    "checks.word.the_incoming_supply": "the incoming supply",
+    "settings.potentials.protected_at": "Protected at",
+    "settings.potentials.incoming_protected_at": "Incoming supply protected at",
+    "settings.potentials.protected_at_tip": "The rating of the breaker or fuse ahead of the incoming supply. Wires and cables up to the first one drawn are sized for it."
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -29,7 +34,12 @@
     "wires.rating.sized_for_breakers": "Dimensionné pour les disjoncteurs qu'il alimente, {amps} A au total : {breakers}",
     "wires.rating.shared_equally": "{n} en parallèle, considérés égaux : une section ou une longueur n'est pas connue",
     "wires.rating.shared_by_size_and_length": "{n} en parallèle, répartis selon la section et la longueur",
-    "checks.kind.rating_fed_breakers": "Fils dimensionnés pour les disjoncteurs alimentés, et non pour l'alimentation"
+    "checks.kind.rating_fed_breakers": "Fils dimensionnés pour les disjoncteurs alimentés, et non pour l'alimentation",
+    "checks.which.who_carries_iz_device_is_protected_at": "{who} supporte {iz} A ; {device} est protégé à {amps} A",
+    "checks.word.the_incoming_supply": "l'arrivée",
+    "settings.potentials.protected_at": "Protégé à",
+    "settings.potentials.incoming_protected_at": "Arrivée protégée à",
+    "settings.potentials.protected_at_tip": "Le calibre du disjoncteur ou fusible en amont de l'arrivée. Les fils et câbles jusqu'au premier dessiné sont dimensionnés pour lui."
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -45,6 +55,11 @@
     "wires.rating.sized_for_breakers": "Bemessen für die gespeisten Schutzgeräte, zusammen {amps} A: {breakers}",
     "wires.rating.shared_equally": "{n} parallel, als gleich angenommen: ein Querschnitt oder eine Länge ist nicht bekannt",
     "wires.rating.shared_by_size_and_length": "{n} parallel, nach Querschnitt und Länge geteilt",
-    "checks.kind.rating_fed_breakers": "Drähte für die gespeisten Schutzgeräte bemessen, nicht für das Netzteil"
+    "checks.kind.rating_fed_breakers": "Drähte für die gespeisten Schutzgeräte bemessen, nicht für das Netzteil",
+    "checks.which.who_carries_iz_device_is_protected_at": "{who} trägt {iz} A; {device} ist mit {amps} A abgesichert",
+    "checks.word.the_incoming_supply": "die Einspeisung",
+    "settings.potentials.protected_at": "Abgesichert mit",
+    "settings.potentials.incoming_protected_at": "Einspeisung abgesichert mit",
+    "settings.potentials.protected_at_tip": "Der Nennstrom der Sicherung vor der Einspeisung. Drähte und Kabel bis zur ersten gezeichneten werden danach bemessen."
   }
 }

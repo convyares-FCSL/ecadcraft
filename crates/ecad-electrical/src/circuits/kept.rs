@@ -127,6 +127,10 @@ impl Touch {
                 }
                 // An earth alone goes by it.
                 self.all_results |= key.raw == defaults::wires::INCOMING_SUPPLY.key;
+                // Every wire up to the first protective device goes by it.
+                let protected_at = key.raw == defaults::wires::INCOMING_PROTECTED_AT.key;
+                self.all_results |= protected_at;
+                self.all_traces |= protected_at;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
@@ -151,6 +155,7 @@ impl Touch {
             Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
+                self.all_traces = true;
                 self.table = true;
             }
             Effect::Settings { before, after } => {

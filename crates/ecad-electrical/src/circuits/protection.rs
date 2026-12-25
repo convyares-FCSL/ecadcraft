@@ -1,5 +1,5 @@
 //! The protection side of the rating checks: the protective device (or, with none between, the power supply or the
-//! transformer) a rated subject is checked against, named by `protected_by` or found by the trace, with its In.
+//! transformer, or a supply on no page that says what it is protected at) a rated subject is checked against, named by `protected_by` or found by the trace, with its In.
 
 use crate::circuits::*;
 
@@ -56,6 +56,14 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
             how: How::Traced,
         })
         .collect();
+    if let Some(of) = found.supply {
+        let name = |id| doc.settings().wiring.potentials.iter().find(|p| p.id == id).map(|p| p.name.to_string());
+        let tag = match of {
+            Upstream::Potential(id) => name(id).unwrap_or_default(),
+            _ => super::upstream::INCOMING.to_string(),
+        };
+        devs.push(Device { of, fuse: None, tag, amps: Some(trace::protected_at(doc, of)), how: How::Traced });
+    }
     for (c, d) in devs.iter().filter_map(|d| Some((d.of.device()?, d))) {
         if d.amps.is_none() {
             issues.push(Issue::DeviceUnread(c, trace::rating_text(doc, c, d.fuse.as_deref())));

@@ -483,7 +483,8 @@ pub struct FactorRow {
 /// The device a result is checked against.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProtectingDevice {
-    /// Its tag (`-Q01`, `-F01:3`).
+    /// Its tag (`-Q01`, `-F01:3`); `the incoming supply`, or a potential's name, for a supply on no page that says what it is
+    /// protected at.
     pub tag: String,
     /// Its In (A), when its rating reads.
     #[serde(rename = "in", deserialize_with = "Option::deserialize")]

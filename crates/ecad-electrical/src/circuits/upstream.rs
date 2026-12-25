@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ecad_model::objects::devices::ProtectionKind;
-use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, Polarity, WireId};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, Polarity, PotentialId, WireId};
 
 use super::circuit::is_panel_wire;
 use super::graph::Graph;
@@ -45,16 +45,21 @@ pub enum Upstream {
     PowerSupply(DeviceId),
     /// A transformer, which limits nothing.
     Transformer(DeviceId),
+    /// The project's incoming supply, by what it is protected at.
+    Incoming,
+    /// The supply of a potential's own, by what it is protected at.
+    Potential(PotentialId),
 }
 
 impl Upstream {
     pub fn device(self) -> Option<DeviceId> {
         match self {
             Upstream::Device(c) | Upstream::PowerSupply(c) | Upstream::Transformer(c) => Some(c),
+            Upstream::Incoming | Upstream::Potential(_) => None,
         }
     }
 
-    /// Whether it limits the current: a load is checked against its rating, and its rating may stand for a load.
+    /// Whether it is a drawn device that limits the current: a load is checked against its rating, and its rating may stand for a load.
     pub fn protects(self) -> bool {
         matches!(self, Upstream::Device(_) | Upstream::PowerSupply(_))
     }
@@ -69,6 +74,9 @@ impl Upstream {
         }
     }
 }
+
+/// The project's incoming supply in a row.
+pub const INCOMING: &str = "the incoming supply";
 
 /// The most protective devices a row names.
 const NAMED: usize = 6;

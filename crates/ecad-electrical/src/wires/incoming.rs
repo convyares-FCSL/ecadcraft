@@ -9,6 +9,10 @@
 //! - Whenever an edit changes it, the rows that follow it change in the same transaction ([`follow`]), and the mains
 //!   potentials ([`MAINS`]) with no supply start following it. A row with a supply of its own keeps it. With none chosen
 //!   any more, the rows that follow it have none, and follow the next one chosen.
+//! - What it is **protected at** is a default of its own ([`INCOMING_PROTECTED_AT`]), blank until typed: the rating of the
+//!   protective device ahead of it, which is on no page. Wires and cables from it, up to the first protective device drawn,
+//!   are sized for that in full ([`protected`]). A potential with a supply of its own has its own
+//!   (`PotentialDef::protected_at`).
 //! - An earth ([`is_earth`]) is at 0 V: it is never given the supply and never follows it. What is typed on it is kept.
 //!
 //! Excludes: reading the typed text ([`crate::devices::supply::read`]), and what a supply means for a wire
@@ -17,14 +21,16 @@
 use std::sync::OnceLock;
 
 use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::{PotentialKind, PotentialName};
-use ecad_model::geometry::units::{Hertz, Volts};
+use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, PotentialName};
+use ecad_model::geometry::units::{Amps, Hertz, Volts};
 use ecad_model::registry::{Scope, Source};
 use ecad_model::{Document, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::defaults::wires::INCOMING_SUPPLY;
+use crate::circuits::upstream::Upstream;
+use crate::defaults::wires::{INCOMING_PROTECTED_AT, INCOMING_SUPPLY};
+use crate::devices::ratings::{dataset, parse};
 use crate::error::CmdError;
 
 /// The protective earth that is the neutral too (IEC 60445): on the supply as a neutral is.
@@ -108,6 +114,51 @@ pub(crate) fn chosen(doc: &Document) -> (Option<Supply>, Source) {
     (read(&r.text()).ok().flatten(), r.from)
 }
 
+/// A typed current that a supply is protected at: `none` is not known.
+///
+/// # Errors
+/// It is no current, in words.
+pub(crate) fn read_amps(text: &str) -> Result<Option<Amps>, CmdError> {
+    if text.trim().eq_ignore_ascii_case(NONE) {
+        return Ok(None);
+    }
+    let amps = parse::current(text).ok_or_else(|| {
+        CmdError::refused(format!("Protected at is a current above 0 A and at most {} A, such as `32 A`.", dataset::fmt_num(parse::MAX_AMPS)))
+    })?;
+    Ok(Some(Amps(amps)))
+}
+
+/// The text a typed current that a supply is protected at is stored as.
+///
+/// # Errors
+/// As [`read_amps`].
+pub(crate) fn stored_amps(text: &str) -> Result<String, CmdError> {
+    Ok(read_amps(text)?.map_or_else(|| NONE.to_string(), |a| dataset::amps_text(a.0)))
+}
+
+/// What the project's incoming supply is protected at, and the level that says so.
+pub(crate) fn protected_at(doc: &Document) -> (Option<Amps>, Source) {
+    let r = ecad_model::registry::resolve(doc, &INCOMING_PROTECTED_AT, Scope::project());
+    (read_amps(&r.text()).ok().flatten(), r.from)
+}
+
+/// Whether `p` is fed by the incoming supply: it follows it, or would start to once one is chosen.
+fn on_incoming(p: &PotentialDef) -> bool {
+    let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
+    !is_earth(&p.name, p.kind) && (p.follows_incoming || (mains && p.supply.is_none()))
+}
+
+/// What the supply of potential `p` is protected at, and which supply that is; none when it is not typed. One that a device
+/// drawn feeds is not fed by the incoming supply.
+pub(crate) fn protected(doc: &Document, p: &PotentialDef) -> Option<(Upstream, Amps)> {
+    if on_incoming(p) {
+        let drawn = p.fed_by.is_some_and(|c| doc.devices().contains_key(&c));
+        return protected_at(doc).0.filter(|_| !drawn).map(|a| (Upstream::Incoming, a));
+    }
+    let own = p.protected_at.filter(|a| p.supply.is_some() && a.0 > 0.0 && a.0 <= parse::MAX_AMPS)?;
+    Some((Upstream::Potential(p.id), own))
+}
+
 /// Whether the potential named `name` of `kind` is an earth that carries no load current: every one but the [`PEN`].
 pub fn is_earth(name: &PotentialName, kind: Option<PotentialKind>) -> bool {
     kind == Some(PotentialKind::Earth) && !name.as_str().eq_ignore_ascii_case(PEN)
@@ -147,8 +198,7 @@ pub(crate) fn follow(doc: &Document, ops: &mut Vec<Op>) -> Result<(), CmdError> 
     let before = then.settings().clone();
     let mut after = before.clone();
     for p in &mut after.wiring.potentials {
-        let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
-        if !is_earth(&p.name, p.kind) && (p.follows_incoming || (mains && p.supply.is_none())) {
+        if on_incoming(p) {
             p.follows_incoming = true;
             p.supply = now;
         }
@@ -168,6 +218,12 @@ pub struct IncomingSetting {
     pub from_standard: bool,
     /// The potentials that follow it, in the table's order; any other with a supply has its own.
     pub followed_by: Vec<PotentialName>,
+    /// What it is protected at, in amperes (none: not typed).
+    #[serde(default)]
+    pub protected_at: Option<Amps>,
+    /// Whether that is the standard's rather than the project's own.
+    #[serde(default)]
+    pub protected_at_from_standard: bool,
     /// The usual ones to pick from; any other can be typed.
     pub usual: Vec<UsualSupply>,
 }
@@ -175,11 +231,14 @@ pub struct IncomingSetting {
 /// The project's incoming supply as `wiresettings` shows it.
 pub(crate) fn setting(doc: &Document) -> IncomingSetting {
     let (supply, from) = chosen(doc);
+    let (amps, amps_from) = protected_at(doc);
     let rows = doc.settings().wiring.potentials.iter();
     IncomingSetting {
         supply,
         from_standard: supply.is_some() && from == Source::Standard,
         followed_by: rows.filter(|p| supply.is_some() && p.follows_incoming).map(|p| p.name.clone()).collect(),
+        protected_at: amps,
+        protected_at_from_standard: amps.is_some() && amps_from == Source::Standard,
         usual: usual().to_vec(),
     }
 }

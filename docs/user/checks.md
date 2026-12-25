@@ -322,9 +322,15 @@ first of these found from the wire counts, in full:
 | A protective device: a breaker, a fuse, a fuse of a bank or a strip | Its In |
 | A DC power supply, with no protective device between | Its **Output current** |
 | A transformer, with no protective device between | Its rated secondary current: **Output current** when typed, else its power over its secondary voltage, or for `3~` over 1.732 times that voltage |
+| The incoming supply, with no protective device drawn between | What it is **Protected at** ([Wires](wires.md#what-a-supply-is-protected-at)), when typed |
+| A potential with a supply of its own, with none drawn between | Its own **Protected at**, when typed |
 
 A transformer can feed a short circuit with many times its rating. So what follows it never makes its wires smaller, and the
 note **Rated wires and cables with no protective device** stays beside this row.
+
+What the incoming supply is protected at counts in full on every wire and cable from it up to the first breaker or fuse drawn;
+nothing after them makes it less. A main breaker, once drawn, takes over from there on. With **Protected at** blank those
+wires are not judged.
 
 **Exceptions.**
 
@@ -343,19 +349,22 @@ note **Rated wires and cables with no protective device** stays beside this row.
 
 **What it leaves out.** The way back (0V, N) of a supply or a transformer is not judged by it. Nor is a wire with no size or no
 rating table, or one whose upstream device has no rating: those have rows of their own. A transformer with more than two
-output points and no **Phases** typed gives no result.
+output points and no **Phases** typed gives no result. A load is not compared with what a supply is protected at, only the
+wires are.
 
 **Fine.** A 40 A supply feeds a terminal, and from there two 6 A breakers in the same enclosure. The wire to the terminal
 counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A.
 
 **Not fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A. A wire from it that carries 8 A is an error, though only a
-2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`.
+2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`. With the incoming supply protected at 32 A, a 24 A wire from it to
+a main breaker of 16 A is one too: `L1-01 carries 24 A; the incoming supply is protected at 32 A`. One that carries 36 A passes.
 
 **To put it right.** Use a larger size (the row offers it when the table has one), or put a protective device with a smaller
 In nearer the supply. For a supply that feeds breakers, type the rating of each and set the locations.
 
 **Settings.** The rating table, installation method and temperatures set what a wire carries ([circuits.md](circuits.md)).
-**Protected by** on the wire names the device by hand; a supply named so counts its whole output current.
+**Protected by** on the wire names the device by hand; a supply named so counts its whole output current. **Protected at** is
+in **Wiring ▸ Potentials**.
 
 #### Wires sized for the breakers they feed, not for the power supply
 
@@ -391,9 +400,10 @@ too.
 **Fine.** A 2 A fuse straight after the transformer: the wires past the fuse are not counted. **Not fine.** A transformer that
 feeds a coil straight: 1 is counted, whatever the wire's size.
 
-**To put it right.** Draw the breaker or fuse, or name it in **Protected by** when it is on no page.
+**To put it right.** Draw the breaker or fuse, or name it in **Protected by**. When it is ahead of the incoming supply and on no
+page, type its rating under **Protected at**.
 
-**Settings.** None of its own.
+**Settings.** **Protected at** in **Wiring ▸ Potentials**: once typed, what comes from that supply is no longer counted.
 
 #### Device rating has no readable current
 
