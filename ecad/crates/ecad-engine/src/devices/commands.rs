@@ -475,6 +475,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     accepts: td.accepts,
                     polarity: td.polarity,
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
+                    not_used: false,
                     role: None,
                 },
             });

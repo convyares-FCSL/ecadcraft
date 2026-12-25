@@ -60,6 +60,7 @@ fn every_op_inverts_to_the_previous_state() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -72,6 +73,7 @@ fn every_op_inverts_to_the_previous_state() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -174,6 +176,7 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, terminal_block2);

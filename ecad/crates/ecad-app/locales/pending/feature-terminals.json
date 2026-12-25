@@ -73,7 +73,9 @@
     "reports.panel.after_custom": "After {at}: custom",
     "reports.panel.at_end_custom": "At end: custom",
     "reports.panel.custom_name": "Its name, then Enter",
-    "checks.which.wire_on_clamp": "clamp {clamp}: {wire}"
+    "checks.which.wire_on_clamp": "clamp {clamp}: {wire}",
+    "cmd.pointnotused": "Point Not Used",
+    "inspector.points.not_used_of": "{point} not used"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -136,7 +138,9 @@
     "reports.panel.after_custom": "Après {at} : personnalisé",
     "reports.panel.at_end_custom": "À la fin : personnalisé",
     "reports.panel.custom_name": "Son nom, puis Entrée",
-    "checks.which.wire_on_clamp": "serrage {clamp} : {wire}"
+    "checks.which.wire_on_clamp": "serrage {clamp} : {wire}",
+    "cmd.pointnotused": "Point non utilisé",
+    "inspector.points.not_used_of": "{point} non utilisé"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -199,6 +203,8 @@
     "reports.panel.after_custom": "Nach {at}: benutzerdefiniert",
     "reports.panel.at_end_custom": "Am Ende: benutzerdefiniert",
     "reports.panel.custom_name": "Name, dann Enter",
-    "checks.which.wire_on_clamp": "Klemmstelle {clamp}: {wire}"
+    "checks.which.wire_on_clamp": "Klemmstelle {clamp}: {wire}",
+    "cmd.pointnotused": "Anschluss nicht benutzt",
+    "inspector.points.not_used_of": "{point} nicht benutzt"
   }
 }

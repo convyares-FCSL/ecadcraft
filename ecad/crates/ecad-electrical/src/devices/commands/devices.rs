@@ -419,6 +419,7 @@ pub fn plan_addconnectionpoint(
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },

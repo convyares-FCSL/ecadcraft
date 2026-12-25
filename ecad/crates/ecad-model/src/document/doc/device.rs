@@ -465,6 +465,10 @@ pub struct ConnectionPoint {
     /// device by [`crate::Op::ModifyConnectionPoint`]. `None` when it has none or it is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<Polarity>,
+    /// Whether a person marked it not used, so that it is not listed as unconnected. The mark counts only while nothing is
+    /// connected to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_used: bool,
 }
 
 impl ConnectionPoint {
@@ -474,9 +478,9 @@ impl ConnectionPoint {
     }
 
     /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
-    /// (its role and polarity) different.
+    /// (its role, its polarity and whether it is marked not used) different.
     pub fn same_point(&self, other: &ConnectionPoint) -> bool {
-        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, ..p.clone() };
+        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, ..p.clone() };
         rest(self) == rest(other)
     }
 }

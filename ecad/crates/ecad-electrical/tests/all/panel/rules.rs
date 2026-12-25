@@ -104,6 +104,7 @@ fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         };
         let (ta, tb) = (ConnectionPointId(w * 2), ConnectionPointId(w * 2 + 1));

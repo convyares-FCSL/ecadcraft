@@ -1090,6 +1090,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),
     search_only("wire.connecttool", "connect", Params::Start, "Connect", Icon::Connect, &["attach"]),
     search_only("wire.disconnecttool", "disconnect", Params::Start, "Disconnect", Icon::Disconnect, &["detach"]),
+    search_only("point.notused", "pointnotused", Params::Start, "Not used", Icon::Close, &["connection point", "spare", "unused", "no connection"]),
     search_only("wire.numbertool", "wirenumber", Params::Start, "Fix wire number", Icon::Number, &["number"]),
     // The terminal wheel holds strip terminals only (its jumper, plan
     // and accessory slots do not apply to a connector pin), so Rename pin is a Ctrl+K action.

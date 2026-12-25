@@ -443,6 +443,7 @@ impl H {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 });
@@ -590,6 +591,7 @@ pub(crate) fn wired_lines(
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             });
@@ -643,6 +645,7 @@ pub(crate) fn loose_lines(
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });

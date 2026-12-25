@@ -607,8 +607,12 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                         .or_else(|| term.key.as_ref().map(ToString::to_string))
                         .unwrap_or_else(|| t.short());
                     let wires: Vec<String> = attached.get(&t).into_iter().flatten().map(|w| wire_name(d, *w)).collect();
-                    // How many conductors it accepts.
-                    json!({"name": name, "wires": wires, "accepts": term.accepts.get()})
+                    // How many conductors it accepts, and whether it is marked not used.
+                    let mut point = json!({"name": name, "wires": wires, "accepts": term.accepts.get()});
+                    if term.not_used {
+                        point["not_used"] = json!(true);
+                    }
+                    point
                 })
                 .collect();
             let pages: Vec<String> =

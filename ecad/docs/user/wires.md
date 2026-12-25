@@ -50,6 +50,13 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), o
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
+**A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Draw ▸
+Not used**, then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
+**Properties ▸ Symbol ▸ Connection points**, or type `pointnotused {"device": "-K01", "point": "14"}` (`"not_used": false` takes it
+off). The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
+lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
+comes back when the wire goes.
+
 ### Which points are + and -
 
 Some devices work one way round only: a power supply, a sensor, a coil with a diode or an LED. Two things say so:

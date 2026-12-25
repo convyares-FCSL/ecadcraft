@@ -254,6 +254,7 @@ mod tests {
             accepts: Default::default(),
             polarity: None,
             protective_earth: false,
+            not_used: false,
             role: None,
         };
         let number = |n: &str| {

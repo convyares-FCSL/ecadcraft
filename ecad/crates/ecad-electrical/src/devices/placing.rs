@@ -272,6 +272,7 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                        not_used: false,
                         role: crate::symbols::seeds_role(device_type, label),
                     },
                 });
@@ -418,6 +419,7 @@ fn new_device_ops(
                 accepts: td.accepts,
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                not_used: false,
                 role: crate::symbols::seeds_role(Some(&device_type), &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string)),
             },
         });

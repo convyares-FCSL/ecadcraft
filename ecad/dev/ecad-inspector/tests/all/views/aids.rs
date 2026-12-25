@@ -65,6 +65,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     l.commit(
@@ -126,6 +127,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },

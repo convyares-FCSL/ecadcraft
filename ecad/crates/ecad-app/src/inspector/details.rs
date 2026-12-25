@@ -38,6 +38,10 @@ pub struct PointRow {
     pub takes: usize,
     pub role: Option<ecad_model::PointRole>,
     pub polarity: Option<ecad_model::Polarity>,
+    /// Marked not used.
+    pub not_used: bool,
+    /// Whether a line ends on it: a wired point is not marked.
+    pub wired: bool,
 }
 
 /// One row of "Linked devices": the device at the other end of a link.
@@ -201,7 +205,9 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
             let name = ecad_electrical::devices::merge::label_of(doc, t);
             // A terminal shows one point on several sides.
             if let Some(x) = doc.connection_points().get(&t).filter(|_| !d.points.iter().any(|p| p.name == name)) {
-                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role, polarity: x.polarity });
+                let wired = ecad_electrical::devices::commands::point_not_used::wired;
+                let wired = doc.connection_points_of(c).any(|(o, _)| wired(doc, o) && ecad_electrical::devices::merge::label_of(doc, o) == name);
+                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role, polarity: x.polarity, not_used: x.not_used, wired });
             }
         }
         let Some(net) = net else {

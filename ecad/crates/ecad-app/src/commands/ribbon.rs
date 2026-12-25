@@ -433,7 +433,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 pub const WHY_POTENTIAL: &str = "Draw a potential: set it from a wire's wheel instead.";
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
-pub const WHY_NOT_USED: &str = "Marking a connection point not used comes later.";
 pub const WHY_DUPLICATE_PAGE: &str = "Duplicating a page comes later.";
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
 pub const WHY_SHOW: &str = "Showing this on the page comes later.";
@@ -508,7 +507,12 @@ const SCHEMATIC: &[Group] = &[
         &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
     MODIFY,
-    g("Number", 1, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)), off("Not used", Icon::Close, WHY_NOT_USED)], &[]),
+    g(
+        "Number",
+        1,
+        &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)), b("Not used", Icon::Close, None, Run::Action("point.notused"))],
+        &[],
+    ),
 ];
 
 /// Draw ▸ Single-line: drawn like a schematic page until single-line comes.

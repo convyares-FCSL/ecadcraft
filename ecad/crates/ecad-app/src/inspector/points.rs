@@ -1,8 +1,10 @@
 //! The Symbol level's Connection points: whether the device has a polarity; and for each point drawn on the selected
-//! symbol, its name and its sign (+ or -, to read: it is the symbol's), how many wires it takes and, on a power supply
-//! or a transformer, the side it is on. Each change is one `setprop`, `pointwires` or `pointrole`. The entry for the
+//! symbol, its name and its sign (+ or -, to read: it is the symbol's), how many wires it takes, whether it is marked not
+//! used and, on a power supply or a transformer, the side it is on. Each change is one `setprop`, `pointwires`,
+//! `pointnotused` or `pointrole`. The entry for the
 //! number of wires is the symbol builder's too, and the list of a point's polarity is only the builder's.
 
+use ecad_electrical::devices::commands::point_not_used::{Pointnotused, PointnotusedParams};
 use ecad_electrical::devices::commands::point_role::{Pointrole, PointroleParams, RoleWord};
 use ecad_electrical::devices::commands::point_wires::{Pointwires, PointwiresParams};
 use ecad_model::{PointRole, Polarity};
@@ -16,12 +18,13 @@ use crate::inspector::widgets as w;
 use crate::inspector::{DeviceDetails, Inspector, InspectorAction};
 
 /// The stable ids: a point's wires entry is `<POINTS>.<its name>.wires`, its polarity
-/// `<POINTS>.<its name>.polarity`, its side `<POINTS>.<its name>.side`, the
+/// `<POINTS>.<its name>.polarity`, its Not used `<POINTS>.<its name>.not_used`, its side `<POINTS>.<its name>.side`, the
 /// refusal under them `<POINTS>.refusal`. Also the key of the refusal.
 pub const POINTS: &str = "ecad.inspector.points";
 /// The columns: the point's name and sign, and how many wires it takes; the side has the room left.
 const NAME_WIDTH: f32 = 56.0;
 const TAKES_WIDTH: f32 = 80.0;
+const NOT_USED_WIDTH: f32 = 52.0;
 /// The width of a polarity's list.
 pub(crate) const POLARITY_WIDTH: f32 = 66.0;
 const HEAD_H: f32 = 18.0;
@@ -103,7 +106,7 @@ impl Inspector {
     /// The rows of `d`'s points, and why the last thing typed there was refused.
     pub(super) fn show_points(&mut self, ui: &mut egui::Ui, d: &DeviceDetails, writable: bool, out: &mut Vec<InspectorAction>) {
         let Some(c) = d.component else { return };
-        let side_w = (ui.available_width() - NAME_WIDTH - TAKES_WIDTH - 2.0 * space::S).max(NAME_WIDTH);
+        let side_w = (ui.available_width() - NAME_WIDTH - TAKES_WIDTH - NOT_USED_WIDTH - 3.0 * space::S).max(NAME_WIDTH);
         let head = |ui: &mut egui::Ui, words: &str, width: f32| {
             let (r, _) = ui.allocate_exact_size(vec2(width, HEAD_H), Sense::hover());
             ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, words, w::font(ui, ui_type::SMALL), w::text_3());
@@ -112,6 +115,7 @@ impl Inspector {
             ui.spacing_mut().item_spacing.x = space::S;
             head(ui, tr!("library.builder.point"), NAME_WIDTH);
             head(ui, tr!("inspector.points.takes"), TAKES_WIDTH);
+            head(ui, tr!("cables.list.not_used"), NOT_USED_WIDTH);
             if d.has_sides {
                 head(ui, tr!("inspector.points.side"), side_w);
             }
@@ -137,6 +141,21 @@ impl Inspector {
                     });
                     out.push(InspectorAction::Run(POINTS, line));
                 }
+                ui.allocate_ui_with_layout(vec2(NOT_USED_WIDTH, w::FIELD_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_width(NOT_USED_WIDTH);
+                    // A point with a wire on it is used.
+                    if p.wired && !p.not_used {
+                        return;
+                    }
+                    let mut on = p.not_used;
+                    let label = tr!("inspector.points.not_used_of", point = p.name.clone());
+                    let id = format!("{POINTS}.{}.not_used", p.name);
+                    Toggle::new(&mut on, &label).author_id(&id).read_only(!writable).show(ui);
+                    if on != p.not_used {
+                        let params = PointnotusedParams { device: c.hex(), point: p.name.clone(), not_used: on };
+                        out.push(InspectorAction::Run(POINTS, ecad_engine::commands::line::<Pointnotused>(&params).map_err(AppError::from)));
+                    }
+                });
                 if d.has_sides {
                     let names = SIDES.map(side_words);
                     let now = SIDES.iter().position(|s| *s == p.role).unwrap_or(0);

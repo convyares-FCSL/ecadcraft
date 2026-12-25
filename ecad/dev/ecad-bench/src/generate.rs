@@ -422,6 +422,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 });

@@ -209,6 +209,7 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     l.commit(

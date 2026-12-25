@@ -187,7 +187,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Looks connected | `looks-connected` | Warning | Two ends meet on the page but are not joined (fix: **Join**). |
 | End drawn away from its connection point | `drawn-away` | Warning | A wire's drawn end no longer sits on its connection point. |
 | Net with a single connection point | `single-point` | Warning | A net reaches only one connection point. |
-| Connection point not connected | `unconnected` | Note | A device's connection point has no wire. |
+| Connection point not connected | `unconnected` | Note | A device's connection point has no wire and is not [marked not used](wires.md#nets-and-potentials). |
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |

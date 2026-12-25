@@ -641,6 +641,7 @@ pub fn symbol_ops(
                 accepts: td.accepts,
                 polarity: td.polarity,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });

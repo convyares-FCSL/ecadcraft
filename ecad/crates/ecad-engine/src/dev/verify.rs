@@ -174,6 +174,10 @@ pub fn verify_page_pending(
     for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
+    // The crosses on points marked not used, derived the same way.
+    for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
+        *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
+    }
     // Jumper bar lines, derived the same way.
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::jumper_bar_entity(&part, Handle(0)))).or_default() += 1;

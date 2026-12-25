@@ -53,6 +53,7 @@ pub fn plan_tagless(
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });

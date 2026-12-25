@@ -101,6 +101,7 @@ fn every_op_ledger() -> Ledger {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -113,6 +114,7 @@ fn every_op_ledger() -> Ledger {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
@@ -345,6 +347,7 @@ EOF
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -352,7 +355,7 @@ EOF
         Op::ModifyConnectionPoint {
             id: term,
             before: point_v.clone(),
-            after: ConnectionPoint { role: Some(ecad_model::PointRole::Supply), ..point_v.clone() },
+            after: ConnectionPoint { role: Some(ecad_model::PointRole::Supply), not_used: true, ..point_v.clone() },
         },
         Op::LinkRepresentation { id: ids.fresh(), rep: rep_wire_v.clone() },
         Op::ModifyRepresentation { id: rep_wire, before: rep_wire_v.clone(), after: rep_after },

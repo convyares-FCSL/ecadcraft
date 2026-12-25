@@ -474,7 +474,9 @@ breaks a rule here is a read error, naming the field.
 
 ### Connection points
 
-- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role and the polarity.
+- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role, the polarity
+  and `not_used`.
+- `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
 - `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
   of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
   definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a

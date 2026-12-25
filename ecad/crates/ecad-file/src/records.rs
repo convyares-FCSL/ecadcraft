@@ -264,6 +264,9 @@ pub struct ConnectionPoint {
     /// The + or the − of a DC device (`plus`, `minus`); left out when it has none or it is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<m::Polarity>,
+    /// Whether it is marked not used; left out when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_used: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1376,6 +1379,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             accepts: t.accepts,
             polarity: t.polarity,
             protective_earth: t.protective_earth,
+            not_used: t.not_used,
             role: t.role,
         }
     }
@@ -1821,6 +1825,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             accepts: t.accepts,
             polarity: t.polarity,
             protective_earth: t.protective_earth,
+            not_used: t.not_used,
             role: t.role,
         }
     }

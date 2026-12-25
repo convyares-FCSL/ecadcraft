@@ -7,6 +7,7 @@ pub mod devices;
 pub mod duplicate;
 pub mod main_symbol;
 pub mod place;
+pub mod point_not_used;
 pub mod point_role;
 pub mod point_wires;
 pub mod sub_part;
