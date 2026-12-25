@@ -23,7 +23,7 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, Ta
 use crate::reports::report::{From, ReportColumns, ReportRows};
 
 pub const CABLE: ColumnId = ColumnId(0);
-pub(crate) const TYPE: ColumnId = ColumnId(1);
+pub const TYPE: ColumnId = ColumnId(1);
 pub const CORES: ColumnId = ColumnId(2);
 pub const LENGTH: ColumnId = ColumnId(3);
 pub const FROM: ColumnId = ColumnId(4);
@@ -1031,7 +1031,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     if let Some((k, n, value)) = own {
         t.run_line(&crate::workspace::detail::FieldOn::Cable(k).line(ecad_electrical::user_fields::key(n), &value));
     }
-    if let Some((k, field, value)) = typed {
+    if let Some((k, CableField::CableType, value)) = &typed {
+        t.cable_type_typed(*k, value);
+    } else if let Some((k, field, value)) = typed {
         let set = ecad_electrical::cables::commands::cables::CablenewParams::one(field, &value);
         t.cable_ask(k, crate::cables::editor::Ask::Edit(field, Box::new(set)));
     }

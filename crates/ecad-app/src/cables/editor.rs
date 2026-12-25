@@ -226,7 +226,7 @@ pub struct Editor {
     pub refused: Option<(String, Vec<(PageId, String)>)>,
     /// Put focus in the Tag box (after Add cable).
     pub focus_tag: bool,
-    /// The name being typed for a new cable type (after **New type…**).
+    /// The name being typed for a new cable type (after **New type…**, or a name no type has typed in the Cables table).
     pub new_type: Option<String>,
     /// What is being typed under each **Custom**: the cable's type, then its two glands, cabinet first.
     pub custom: [custom_type::State; 3],
@@ -238,6 +238,7 @@ impl Editor {
         if c.cable != self.copy.cable {
             self.error = None;
             self.refused = None;
+            self.new_type = None;
             self.custom = Default::default();
         } else if c != self.copy {
             // The cable changed since: an older refusal no longer applies.
@@ -478,11 +479,18 @@ pub fn show(
         let buf = ed.new_type.get_or_insert_with(String::new);
         let mut done = None;
         control::row(ui, tr!("cables.editor.new_type_name"), |ui| {
-            let r = TextEntry::new(buf, "ecad.project.detail.cable.new_type").hint("H07RN-F 4G1.5").show(ui);
+            let label = tr!("cables.editor.new_type_name");
+            let r = TextEntry::new(buf, label).author_id("ecad.project.detail.cable.new_type").hint("H07RN-F 4G1.5").show(ui);
             if r.lost_focus() {
-                done = Some(!crate::shell::keys::escape_pressed(ui.ctx()) && !buf.trim().is_empty());
+                // Only Enter makes it: a click elsewhere leaves the cable as it was.
+                done = Some(ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty());
+            } else if !r.has_focus() {
+                r.request_focus();
             }
         });
+        let how = tr!("cables.editor.enter_makes_the_type");
+        ecad_widgets::live::announce_new(ui.ctx(), "ecad.cables.new_type", how);
+        ecad_widgets::prim::note(ui, how, ecad_widgets::prim::Tone::Neutral);
         match done {
             Some(true) => {
                 let name = ed.new_type.take().unwrap_or_default();
@@ -499,6 +507,9 @@ pub fn show(
             let id = "ecad.project.detail.cable.cable_type";
             out.extend(custom_type::show(ui, id, values, state, writable).map(|(on, c)| Ask::Custom(on, c)));
         }
+    }
+    if let Some((CableField::CableType, why)) = &ed.error {
+        ecad_widgets::prim::note(ui, why, ecad_widgets::prim::Tone::Error);
     }
     // Its cores as typed (`7G1.5`, `4x2x0.25`, `BN, BK`), else its type's, shown with where they come from.
     entry(ui, ed, CableField::Cores, &named(FieldId::CableCores, tr!("cables.editor.cores")), "ecad.project.detail.cable.cores", writable, &mut out);
@@ -664,6 +675,25 @@ impl crate::shell::app::App {
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
             r.invalidate();
+        }
+    }
+
+    /// `name` typed as cable `k`'s type in the Cables table: a type it has is set, and for any other name its Properties
+    /// offer to make it.
+    pub(crate) fn cable_type_typed(&mut self, k: CableId, name: &str) {
+        use ecad_electrical::styles;
+        let known = name.trim().is_empty()
+            || styles::custom::is_word(name)
+            || self
+                .project
+                .clone()
+                .is_some_and(|p| p.read(&mut self.cad.session, |p, _| styles::cable::named(p.ledger.document(), name).is_ok()).unwrap_or(false));
+        if known {
+            self.cable_ask(k, Ask::edit(CableField::CableType, CablenewParams::one(CableField::CableType, name)));
+        } else if let Some(r) = self.dialogs.reports.as_mut().filter(|r| r.cables.edit.copy.cable == Some(k)) {
+            r.cables.details = true;
+            r.cables.edit.error = None;
+            r.cables.edit.new_type = Some(name.trim().to_string());
         }
     }
 

@@ -229,7 +229,7 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
     let mut put = |o: ObjectRef, key: &str| {
         // A wire's own type is its field.
         if let ObjectRef::Wire(w) = o
-            && key == ecad_model::connectivity::wiring::WIRE_CATEGORY
+            && key == ecad_model::connectivity::wiring::WIRE_TYPE
         {
             if let Some(before) = doc.wires().get(&w).filter(|x| x.wire_type.as_ref() == Some(id)) {
                 let mut after = before.clone();

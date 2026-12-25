@@ -303,7 +303,7 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Device, PropKey("plc.address.analog.bytes")),
     (Holder::Device, PropKey("plc.address.iol.bytes")),
     // A wire's own type is `Wire.wire_type`.
-    (Holder::Wire, PropKey(crate::connectivity::wiring::WIRE_CATEGORY)),
+    (Holder::Wire, PropKey(crate::connectivity::wiring::WIRE_TYPE)),
     // A cable's type is `Cable.cable_type`.
     (Holder::Cable, PropKey(crate::document::doc::cable::CABLE_TYPE_KEY)),
     // A cable's own shield.

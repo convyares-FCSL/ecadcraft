@@ -330,7 +330,7 @@ impl Index {
             bump(&mut self.busbar_runs, bar, id, delta);
         }
         if let Some(t) = &c.wire_type {
-            self.style_choice(ObjectRef::Wire(id), crate::connectivity::wiring::WIRE_CATEGORY, &t.text(), delta);
+            self.style_choice(ObjectRef::Wire(id), crate::connectivity::wiring::WIRE_TYPE, &t.text(), delta);
         }
         self.style_choices(ObjectRef::Wire(id), &c.display, delta);
     }

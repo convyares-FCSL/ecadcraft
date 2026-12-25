@@ -1105,7 +1105,7 @@ impl Hand {
         let (a, b) = (*self.r.one(&points), *self.r.one(&points));
         let drawn = self.log.run(h, "wire", json!({"points": [[a.x, a.y], [b.x, a.y], [b.x, b.y]]}));
         if let Some(w) = drawn.map(|v| v["wire"].clone()).filter(|w| !w.is_null()) {
-            self.log.run(h, "category", json!({"wire": w, "value": self.r.one(&["Red wire", "Blue wire"])}));
+            self.log.run(h, "wiretype", json!({"wire": w, "value": self.r.one(&["Red wire", "Blue wire"])}));
         }
     }
 
@@ -1122,7 +1122,7 @@ impl Hand {
             }
             1 | 2 if !wires.is_empty() => {
                 let (w, value) = (self.r.one(&wires).hex(), *self.r.one(&["Red wire", "Blue wire"]));
-                self.log.run(h, "category", json!({"wire": w, "value": value}));
+                self.log.run(h, "wiretype", json!({"wire": w, "value": value}));
             }
             _ => {
                 let y = 260.0 + 2.0 * wires.len() as f64;

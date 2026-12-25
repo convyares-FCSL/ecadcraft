@@ -479,7 +479,7 @@ pub fn labels_measured(
     let conn = doc.connectivity();
     let mut routes_in: Vec<LabelCandidate> = Vec::new();
     let mut texts: Vec<(usize, ecad_model::connectivity::wiring::Label, Which)> = Vec::new();
-    // Each wire's category gives its label's cross-section and
+    // Each wire's type gives its label's cross-section and
     // colour and its label rule.
     let mut rules: Vec<String> = Vec::new();
     let mut forms: Vec<ecad_model::connectivity::wiring::LabelForm> = Vec::new();

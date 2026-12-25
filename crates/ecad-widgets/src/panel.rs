@@ -4,7 +4,7 @@
 //! - [`section_header`]: a fold chevron, the title, and a right-aligned summary ("18.8 A ≥ 4 A").
 //! - [`label`]: the grey label in the label column ([`size::LABEL_COLUMN`]).
 //! - [`field_box`]: the input box a value set here sits in, with its hint at the right ("auto",
-//!   "from category").
+//!   "from wire type").
 //! - [`value_row`]: a whole row: label, then the value boxed when it is set on the object, plain
 //!   grey when it is read from the drawing, a dim box when it is not built yet.
 //! - [`state_pill`]: a state with its status mark (the Agent panel's header).

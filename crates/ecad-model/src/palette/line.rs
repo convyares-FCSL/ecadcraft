@@ -49,7 +49,7 @@ pub const MM: [(&str, f32); 14] = [
     ("line.agent_write", AGENT_WRITE_MM),
 ];
 
-/// ECAD's dashed linetype, one pattern in fine mm for every dashed line ECAD draws by a `dashed` line type (a wire style, a
+/// ECAD's dashed linetype, one pattern in fine mm for every dashed line ECAD draws by a `dashed` line type (a wire type, a
 /// location box style), so a repeat reads on a short run of the printed page; the CAD library's dashes are inch-based and
 /// several times longer.
 pub const DASHED: &str = "ECAD_DASHED";
@@ -57,7 +57,7 @@ pub const DASHED: &str = "ECAD_DASHED";
 pub const DASHED_ON_MM: f64 = 2.0;
 /// [`DASHED`]'s gap, in mm.
 pub const DASHED_OFF_MM: f64 = 0.8;
-/// ECAD's dash-dot linetype: a short dash, a gap, a dot and a gap, for every `dashdot` line type (a wire style, a location
+/// ECAD's dash-dot linetype: a short dash, a gap, a dot and a gap, for every `dashdot` line type (a wire type, a location
 /// box style and its default, a box that carries a function).
 pub const DASHDOT: &str = "ECAD_DASHDOT";
 /// [`DASHDOT`]'s dash, in mm.

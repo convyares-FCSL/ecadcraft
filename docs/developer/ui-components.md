@@ -80,7 +80,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Segmented choice | One of two to six short choices, all visible: basis, scope, a text size | Every choice should be seen at once | `prim::Segmented` |
 | Toggle | On or off, applied at once: label shown, bold, sample, snap | The setting is a yes or no that takes effect without a Save | `control::Toggle` |
 | Colour | A wire or core colour: a swatch before the code (`▬ BK`) | The value is a colour code | `ValueBox`, `TextEntry` or `Select` with the `Decor` swatch |
-| Value with hint | A value set on this object but edited elsewhere (the table, the page, a dialog), with where it comes from: `auto`, `from the drawing`, `from category` (a wire's value from its wire type), `set by hand` | The panel shows it but its editor is elsewhere. It still looks editable and takes a click | `control::ValueBox` (the `Decor` hint) |
+| Value with hint | A value set on this object but edited elsewhere (the table, the page, a dialog), with where it comes from: `auto`, `from the drawing`, `from wire type` (a wire's value from its wire type), `set by hand` | The panel shows it but its editor is elsewhere. It still looks editable and takes a click | `control::ValueBox` (the `Decor` hint) |
 | Read value | A value read from the drawing: from, to, cores used | The person can't change it here or anywhere but its page | `control::read_text`, or `prim::read_value` when it goes to its page |
 | Link value | A go-to that names its target: `→ 2/C1` | The value is somewhere to go | `control::link` |
 | Status pill | One line of status: `✓ No checks on L2-03`, `1 warning` | The status of the object shown, in its tone | `panel::status_pill` |

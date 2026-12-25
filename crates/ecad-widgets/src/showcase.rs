@@ -26,7 +26,7 @@ pub struct Showcase {
     pub workspace: usize,
     pub chip: bool,
     /// The gallery's selector and segmented choice.
-    pub category: usize,
+    pub wire_type: usize,
     pub basis: usize,
     /// The checkbox, radio choice and folding section.
     pub checked: bool,
@@ -50,7 +50,7 @@ impl Default for Showcase {
             read_only: "+CAB1".into(),
             workspace: 0,
             chip: true,
-            category: 0,
+            wire_type: 0,
             basis: 0,
             checked: true,
             radio: 0,
@@ -325,12 +325,12 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
     line(ui, crate::i18n::t(ui.ctx(), "Number + unit"), &mut |ui, i| {
         let mut t = if i == 5 { String::new() } else { state.number.clone() };
         let e =
-            TextEntry::new(&mut t, crate::i18n::t(ui.ctx(), "Number with unit")).number("mm\u{b2}").hint(crate::i18n::t(ui.ctx(), "from category"));
+            TextEntry::new(&mut t, crate::i18n::t(ui.ctx(), "Number with unit")).number("mm\u{b2}").hint(crate::i18n::t(ui.ctx(), "from wire type"));
         match i {
             0 => {
                 TextEntry::new(&mut state.number, crate::i18n::t(ui.ctx(), "Number with unit"))
                     .number("mm\u{b2}")
-                    .hint(crate::i18n::t(ui.ctx(), "from category"))
+                    .hint(crate::i18n::t(ui.ctx(), "from wire type"))
                     .show(ui);
             }
             1 | 2 => {
@@ -351,13 +351,13 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
     let selector = crate::i18n::t(ui.ctx(), "Selector");
     let choose = crate::i18n::t(ui.ctx(), "Choose…");
     line(ui, selector, &mut |ui, i| {
-        let mut k = if i == 5 { usize::MAX } else { state.category };
+        let mut k = if i == 5 { usize::MAX } else { state.wire_type };
         fn sel<'a>(k: &'a mut usize, options: &'a [&'a str], label: &'a str, placeholder: &'a str) -> Select<'a> {
             Select::new(k, options, label).placeholder(placeholder)
         }
         match i {
             0 => {
-                Select::new(&mut state.category, &options, crate::i18n::t(ui.ctx(), "Selector")).show(ui);
+                Select::new(&mut state.wire_type, &options, crate::i18n::t(ui.ctx(), "Selector")).show(ui);
             }
             1 | 2 => {
                 sel(&mut k, &options, selector, choose).look(looks.get(i).copied().unwrap_or_default()).show(ui);
@@ -375,7 +375,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
     });
     line(ui, crate::i18n::t(ui.ctx(), "Colour"), &mut |ui, i| {
         let text = if i == 5 { "" } else { "BK" };
-        let d = Decor { hint: crate::i18n::t(ui.ctx(), "from category"), swatch: if i == 5 { None } else { swatch }, ..Decor::default() };
+        let d = Decor { hint: crate::i18n::t(ui.ctx(), "from wire type"), swatch: if i == 5 { None } else { swatch }, ..Decor::default() };
         match i {
             3 => {
                 read_text(ui, text, d, crate::i18n::t(ui.ctx(), "Colour"));

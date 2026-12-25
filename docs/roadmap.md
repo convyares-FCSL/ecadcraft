@@ -303,8 +303,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-25 ✓ | A cable's drain core listed as its drain in the core table and the cable list | Built | Use |
 | WIR-26 ✓ | A cable slashed only on the line between an arrow and a T gives its core both ends | Built | Use |
 | WIR-27 ✓ | Renaming a potential renames the wire numbers made from its name: `24V-07` becomes `24VDC-07`; a typed number stays | Built | Review |
-| WIR-28 | Wire type said everywhere: on the screens, in lists, checks and CSV, in the commands and in the file. How its line and label look stays part of it | "Category" in many places | Review |
-| WIR-29 | A cable has one type, picked or made from what you type: a name the Cables table does not know offers to make the type | Built, but the Cables table refuses a name it does not know | Review |
+| WIR-28 W | Wire type said everywhere: on the screens, in lists, checks and CSV, in the commands and in the file. How its line and label look stays part of it | Built | Review |
+| WIR-29 W | A cable has one type, picked or made from what you type: a name the Cables table does not know offers to make the type | Built | Review |
 | WIR-30 ✓ | Wires and cables on the BOM as a group of their own: premade cables, all or none, and wire in metres when you turn it on, by typed length with the allowance for the rest; replaces WIR-17 | Built. An order length apart from the run length is the row's Order qty (DEV-25). | Review |
 | WIR-31 ✓ | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Built | Owner |
 | WIR-32 ✓ | Rated voltage, sheath and approval on a cable type, checked against the supply | Built. A warning when the supply is above a cable type's rated voltage, traced back through breakers and contacts | Review |
@@ -341,12 +341,17 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-66 ✓ | The next core a wire takes is never one marked **Spare** | Built | Use |
 | WIR-67 ✓ | A continued cable's type, under its tag, keeps clear of the number of its top core | Built | Review |
 | WIR-68 ✓ | The wires above the first breaker have their current and their phases from the loads below them | Built. A panel wire that feeds single- and three-phase loads has its phases when the wires of the other lines run beside it, from device to device | Use |
-| WIR-69 | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Seen in the code, not yet tried: it may be counted twice, so the figure reads too high | Found joining wave 3 |
+| WIR-69 W | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Built | Found joining wave 3 |
 | WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
 | WIR-71 | Continuing a cable onto another page takes time that grows with its cores, not with their square | About the square from 250 cores on | Use |
 | WIR-72 W | An edit on a page with a large net (0V, PE) takes time that grows with the net, not with its square: the net is read once for each redraw, not once for each wire | Built: one wire on a page of 300 landed terminals takes 17 ms, 107 ms before | Use |
 | WIR-73 | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Four coils fed from one 24V line: drawn in one order each terminal has two at most, in another one has three and an error that names only the terminal | A panel drawn on the PC |
-| CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
+| WIR-74 W | A line that goes out in one cable and comes back in another counts one way of each in the drop from the supply | Built, where the devices at the ends say it: the same device or the same location | Found building WIR-69 |
+| WIR-75 | The order a net is wired in is seen and changed: **Show wire order** on the ribbon numbers the run at each device on the page, and Properties lists it (`-G1 → -K1 → -K2`); drag a device up or down the list, or press **Turn** on the ribbon and click a T, to wire it another way. An order somebody chose stays when things move, until **Automatic** puts it back. A terminal that then has too many wires is a warning, never a refusal | The strokes at a T and the two ends in the Wires list say it; it changes only by drawing the lines again | Owner |
+| WIR-76 | A T is drawn as a **Dot** or as an **Angle** that says which way the wire turns: a project setting, dots in a new project, with a button on the ribbon to change over | Always a dot, with a slanted stroke that a setting turns off | Owner |
+| WIR-77 | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | A potential sets a default size only | Owner |
+| WIR-78 | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Each line of a net is checked against each screen on it (12 ms for 200 terminals, a fifth of them screens); the texts are worked out twice where a page shows wire labels | Found building WIR-72 |
+| CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
 
@@ -472,6 +477,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-2 | A door and plate drawing at true size, so its holes measure right | Page scale | Review |
 | PAN-3 | Size and Mounting columns in the Devices list ([brief](briefs/panel-layout-remaining.md)) | Not built | Design |
 | PAN-4 | Trunking fill shown on the run, and a way to the wires inside it ([brief](briefs/panel-layout-remaining.md)) | Right panel only | Design |
+| PAN-33 | A cabinet has all its faces: the plate, the door, both sides, the top and the bottom. A device goes on any of them, such as a connector panel on the side or the glands underneath, each face has a view on the page with its cut-outs, and the 3D link carries it | Plate and door only | Owner |
 | PAN-5 | Delete an enclosure from the app, with a question first ([brief](briefs/panel-layout-remaining.md)) | Command only | Design |
 | PAN-6 | Busbars and notes on a panel from a button. A busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once | Commands only; two objects, each with a part | Use |
 | PAN-7 | Dimensions edited in the right panel | Not built | Design |
@@ -483,7 +489,11 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
-| CHK-21 | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | No line at all; naming the supply as its protection is refused with the wrong reason | A panel drawn on the PC |
+| CHK-21 W | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | Built | A panel drawn on the PC |
+| CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
+| CHK-23 | A wire is sized for what is upstream of it, whatever feeds it: a transformer on the page by its rated secondary current, a DC power supply by its output current. One exception, always said in a note: short wires inside the panel from a DC power supply to breakers or electronic circuit protectors and nothing else are judged by those added up. Wires in parallel share the current | A transformer's wires are not judged; a wire from a 20 A supply to a 6 A breaker is an error with no exception | Owner |
+| CHK-24 | The incoming supply says what it is protected at (`32 A`), and every wire and cable from it up to the first protective device drawn is sized for that, in full | Nowhere to say it: those wires have no protective device upstream unless the main breaker is drawn | Owner |
+| CHK-25 | Every check has a topic in Help: what it means and why it matters, the rule it goes by, its exceptions and what it leaves out, an example that is fine and one that is not with the figures worked, how to put it right, and the settings that change it. A **?** on a row in Checks opens it, and a check with no topic fails the build | One line each in a table: its name, severity and fix | Owner |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
 
 ## Release 0.2.13: reports, issue and share
@@ -580,6 +590,7 @@ in order. The website, the videos and the icon grow as the app does; the owner i
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-32 | In the 3D program, three steps: **Pull** the devices and tags from ECAD into a design that may already hold the panel, again whenever ECAD changes, without moving what is laid out; **Assign** a tag to a 3D component, one of your own or from its library; **Push** the drawing, with which component each tag was given, where it stands, its size and its part, for ECAD's **Update from 3D** (PAN-31) | A first import only, into an empty design, as boxes; no assigning; the drawing written as files | Owner |
+| PAN-34 | Cabinets bolted together, in one 3D design: each keeps its own location and layout page, and the design is pulled and pushed as one | A design holds one cabinet | Owner |
 | PAN-31 | **Update from 3D**, one button in place of Update drawing: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Update drawing reads the picture and lists the changes (PAN-1); nothing is brought across | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Files only | Owner |
 | PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
@@ -601,6 +612,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 - every item of the 0.2.x releases above has its `✓`, or was moved by the owner;
 - the owner has done a real job in it from start to finish;
 - the reference pack is redrawn once more, and the full test gate passes;
+- every step still slower than its [recorded figure](reference/benchmarks.md) has been reviewed with the owner (TOOL-18);
 - the branch that leaves CADCraft is merged, and the repository is reorganised once: no seam, ECAD at the root, without the CADCraft
   workspace or its documents, licence and copyright notices kept. Full testing follows;
 - [the format freezes](#the-format-freeze), with room for what 0.4.0 and 0.5.0 add.
@@ -609,13 +621,15 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-3 | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Partly: CADCraft is out, the repository is still to be reorganised | Owner |
+| TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
 | TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
 | TOOL-6 | A licence check on every dependency | Not built | Design |
 | TOOL-13 | The field reference lists every stored field and the settled words, and a test keeps the two together | Ten objects missing, four lines wrong | Review |
 | TOOL-14 | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Told apart by the label (`writes_a_difference`) | Design |
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
+| TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more. The first page, the Devices list and the redraw did not show it when timed again, so the two versions are timed once more before anything is changed | Owner |
+| TOOL-19 | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | On a busy Windows machine some give up; the group takes about five times as long there as on Linux, cause unknown | Use |
 
 **Files, history and format**
 

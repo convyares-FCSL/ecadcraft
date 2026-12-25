@@ -16,7 +16,8 @@ For each rated wire or cable: **Ib ≤ In ≤ Iz**.
 
 - **Ib**, the design current: the subject's own **Load** (typed, in A), else the current from Power (see
   "Current from Power").
-- **In**, the rated current of the protective device that feeds it (see below).
+- **In**, the rated current of the protective device that feeds it, or the output current of a power supply with no
+  protective device between (see below).
 - **Iz**, what the conductor carries here: its rating times the correction factors.
 
 Checks rows:
@@ -134,9 +135,11 @@ ECAD traces from the subject's net (each core's net, for a cable) through the co
 reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, motor circuit breaker, a fuse of a fuse
 bank, or a fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
 pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
-any other device stops it. A motor circuit breaker's In is the top of its setting range. If two devices are found
+any other device stops it. With no protective device between, a wire on the + of a power supply is judged by the supply's own
+**Output current**: `24V-01 carries 3 A; -G01 is 20 A`. A motor circuit breaker's In is the top of its setting range. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set
 **Protected by** by hand then (`-Q01`, `-F01:3` for one fuse of a bank, or `-X01:F2` for one fuse terminal of a strip).
+A power supply can be named too (`-G01`), once its **Output current** is typed.
 A typed **Protected by** always wins. It stays with the terminal when that is numbered again or moved to another strip.
 
 A protective device's rating is typed fields read from what you type: `B16` on an MCB reads as **curve
@@ -231,7 +234,8 @@ power supplies, drives) add up in the neutral and are not counted, so with many 
 
 Three line cores, or one line and a neutral core, say it themselves. For anything else (one line with no neutral core,
 two lines, a switched line) ECAD follows the wiring to the loads, and from each load's other side back through
-terminals, plugs, contacts, fuses and breakers. The neutral does not have to run in the cable: the way back is then
+terminals, plugs, contacts, fuses and breakers: from any way of a fuse bank to the bank's own feed, and through a fuse
+terminal to its own other side. The neutral does not have to run in the cable: the way back is then
 counted as long as the cable and of its size, so type the length with that in mind when the return runs elsewhere.
 
 On a split-phase supply type both voltages on each line, `120/240 V 1~`. With only `120 V 1~` typed, a load between the
@@ -255,8 +259,12 @@ agent gets it as `from_supply` in `ratings`, and for each load of one source in 
 - Percents are added, each of the voltage its own figure is of. A three-phase cable counts by its worst line, so a load on
   another line reads a little high.
 - Where contacts give several ways, any of them can be the closed one: the worst way counts.
-- A cable passed a second time (out to a button and back in the same cable) adds half its two-wire figure, which already is
-  there and back; a three-phase one adds all of it.
+- A cable that goes out to a button and comes back in the same cable counts once: its two-wire figure already is there and
+  back. If the line then goes out again in that cable to a load at its far end, the cable counts twice: once for the button and
+  once for the load. A three-phase cable counts each time it is passed.
+- A line that goes out in one cable and comes back in another counts one way of each, half of its two-wire figure. ECAD knows
+  that it comes back when both cables end on the same device there, such as a terminal strip, or on devices with the same
+  **Location**. Where neither says so each cable counts in full, and the figure reads high: give the devices their locations.
 - Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
   terminals or cable.
 - A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.

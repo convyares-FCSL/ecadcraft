@@ -262,7 +262,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
 }
 
 /// The checks of conductor `c`: a colour code the app cannot draw. `draws`: the project's wire
-/// categories, read once by the caller's loop over conductors.
+/// wire types, read once by the caller's loop over conductors.
 pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {

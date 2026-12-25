@@ -526,11 +526,11 @@ pub(crate) fn project_page_kept(
         ents.push(e);
         map.insert_item(id, h);
     }
-    // The project's wire categories, read once for every wire of the page.
+    // The project's wire types, read once for every wire of the page.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
     // Wires and cores in their colours, two-colour ones with dashes (wires.rs).
     crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
-    // Wire routes in their category's line type and weight.
+    // Wire routes in their wire type's line type and weight.
     crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
     crate::locations::draw::style_boxes(doc, page, &mut ents, |i| map.item(i), colours);

@@ -15,18 +15,18 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let (from, to, page) = (rows.text(k, WireColumn::From.header()), rows.text(k, WireColumn::To.header()), rows.text(k, WireColumn::Page.header()));
     let checks = rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Warning)).collect()).unwrap_or_default();
     // The hints: a number is given by the numbering ("auto") unless it is provisional; a
-    // colour or size is the category's ("from category") unless the wire sets its own ("set
+    // colour or size is the wire type's ("from wire type") unless the wire sets its own ("set
     // here"), as the wire report records it.
     let number_hint = match (v.source.provisional(k), number.trim().is_empty()) {
         (true, _) => "provisional",
         (false, false) => "auto",
         (false, true) => "",
     };
-    let has_category = !rows.text(k, WireColumn::Category.header()).trim().is_empty();
+    let has_wire_type = !rows.text(k, WireColumn::WireType.header()).trim().is_empty();
     let (colour_own, size_own) = v.own.get(k).copied().unwrap_or_default();
-    let source = |own: bool, value: &str| match (own, has_category && !value.trim().is_empty()) {
+    let source = |own: bool, value: &str| match (own, has_wire_type && !value.trim().is_empty()) {
         (true, _) => tr!("cables.editor.set_here"),
-        (false, true) => tr!("wires.detail.from_category"),
+        (false, true) => tr!("wires.detail.from_wire_type"),
         (false, false) => "",
     };
     Some(Detail {
@@ -53,9 +53,9 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
             },
             Section {
                 title: tr!("wires.detail.made_as"),
-                hint: tr!("wires.detail.from_the_category").into(),
+                hint: tr!("wires.detail.from_the_wire_type").into(),
                 props: vec![
-                    set(tr!("library.browser.category"), nonempty(&rows.text(k, WireColumn::Category.header())), "").choice(),
+                    set(tr!("settings.potentials.wire_type"), nonempty(&rows.text(k, WireColumn::WireType.header())), "").choice(),
                     set(
                         tr!("cables.list.colour"),
                         nonempty(&rows.text(k, WireColumn::Colour.header())),

@@ -675,7 +675,7 @@ fn on_potentials(doc: &ecad_model::Document, r: &crate::reports::panel::Reports,
             sources.iter().filter_map(|l| r.power.budget.sources.get(&l.key)).flat_map(|b| b.branches.iter().map(|x| &x.key)).collect();
         OnIt {
             wires: mine.len(),
-            wire_type: first(WireColumn::Category),
+            wire_type: first(WireColumn::WireType),
             colour: first(WireColumn::Colour),
             size: first(WireColumn::CrossSection),
             line: mine.first().and_then(|k| wires.ids.get(*k)).map(|w| draws.draw(doc, *w).line_type).unwrap_or_default(),

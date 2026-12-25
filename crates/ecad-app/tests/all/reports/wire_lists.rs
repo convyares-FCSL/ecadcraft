@@ -43,7 +43,7 @@ fn types_used(d: &Document) -> BTreeSet<StyleRef> {
     o.wires()
         .iter()
         .filter(|w| w.busbar.is_none() && d.cables_of(w.conductor).is_empty())
-        .filter_map(|w| Some(w.category.as_ref()?.0.clone()))
+        .filter_map(|w| Some(w.wire_type.as_ref()?.0.clone()))
         .collect()
 }
 

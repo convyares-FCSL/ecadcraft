@@ -1,0 +1,14 @@
+{
+  "en": {
+    "checks.which.tag_has_no_output_current": "{tag} has no output current",
+    "cables.editor.enter_makes_the_type": "Enter makes the type and sets it on this cable. Esc leaves the cable as it was."
+  },
+  "fr": {
+    "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
+    "cables.editor.enter_makes_the_type": "Entrée crée le type et l'affecte à ce câble. Échap laisse le câble tel quel."
+  },
+  "de": {
+    "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
+    "cables.editor.enter_makes_the_type": "Eingabe legt den Typ an und weist ihn diesem Kabel zu. Esc lässt das Kabel unverändert."
+  }
+}

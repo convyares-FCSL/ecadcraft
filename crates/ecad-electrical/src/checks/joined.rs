@@ -26,6 +26,7 @@ use super::miswired::{net_of, on_twice, poles};
 use super::nets::names_in_order;
 use super::places::connection_point_place;
 use super::*;
+use crate::circuits::load_tree::fed_at;
 use crate::circuits::trace::{MAX_TRACE_NETS, Step, step};
 use crate::terminal_strips::{bridge_of, strip_of_connection_point, terminal_blocks};
 
@@ -298,8 +299,8 @@ fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<Dev
             Step::Found(..) | Step::Stop => Vec::new(),
         },
         Some(DeviceType::Protection(p)) if p.kind() == ProtectionKind::FuseBank => {
-            let output = |x: ConnectionPointId| matches!(step(doc, x), Step::Found(..));
-            if output(t) { doc.connection_points_of(c).map(|(x, _)| x).filter(|x| !output(*x)).collect() } else { Vec::new() }
+            // At its own feed, not at its minus, which banks of different supplies share.
+            if let Step::Found(c, output) = step(doc, t) { fed_at(doc, t, c, output) } else { Vec::new() }
         }
         d => {
             let from: Vec<ConnectionPointId> = poles(doc, c).into_iter().filter(|p| p.others.contains(&t)).map(|p| p.a).collect();

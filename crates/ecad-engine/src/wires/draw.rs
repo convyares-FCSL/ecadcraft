@@ -15,7 +15,7 @@ use {
 /// [`labels_on_page`] without the routes whose items are `hidden` (a cable drawn as a fan: its
 /// members' routes and their labels are not shown), measured with
 /// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines` and `draws`: the wires of the
-/// page's lines and the project's wire categories, read once for the page.
+/// page's lines and the project's wire types, read once for the page.
 pub fn labels_on_page_with(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
     draws: &ecad_electrical::styles::wire::WireDraws,
@@ -65,7 +65,7 @@ pub(crate) fn colour_routes(
     ents.extend(dashes);
 }
 
-/// Draw `page`'s wire routes in their category's line type and
+/// Draw `page`'s wire routes in their wire type's line type and
 /// weight where these differ from the built-in (continuous, 0.25 mm), on screen and in print (a
 /// mono print keeps them: they are not colour). `item_handle` finds a route item's entity.
 pub(crate) fn style_routes(

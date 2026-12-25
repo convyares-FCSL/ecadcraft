@@ -1,7 +1,7 @@
-//! Style model and wire categories through MCP. On a project saved at a
+//! Style model and wire types through MCP. On a project saved at a
 //! path with spaces and non-ASCII letters, each new or changed writing command (`standard` new,
 //! name, from, remove; `style`; `deletestyle`; `promote`; `setdefault` at `standard`;
-//! `category` and `wire {category}`) records one transaction by `Author::Agent(<client>)`, and one
+//! `wiretype` and `wire {wire_type}`) records one transaction by `Author::Agent(<client>)`, and one
 //! `u` restores the document; `styles` and `standard {}` record nothing; with writes off every
 //! write is refused and reads are unchanged. Branches: the same style changed differently on two
 //! branches is one conflict worded with the style's name; different styles, different standard
@@ -180,7 +180,7 @@ fn the_new_commands_are_listed() {
     let mut c = crate::mcp_contracts::reader();
     let catalog = c.ok("list_commands", json!({}));
     let catalog = catalog.as_array().cloned().unwrap_or_default();
-    for id in ["standard", "setstyle", "deletestyle", "promote", "styles", "category"] {
+    for id in ["standard", "setstyle", "deletestyle", "promote", "styles", "wiretype"] {
         let info = catalog.iter().find(|i| i["id"] == id).unwrap_or_else(|| panic!("{id} not listed"));
         assert!(info["params"].as_str().is_some_and(|p| !p.is_empty()), "{id} has parameter docs");
     }
@@ -311,36 +311,36 @@ fn the_standard_header_is_one_unit() {
     assert!(c.doc().standard().cloned() == want, "header, values and records arrive together");
 }
 
-// ---------------------------------------------------------------------------- categories
+// ---------------------------------------------------------------------------- wire types
 
-/// `category` and `wire {category}` by the agent, one transaction each, one undo; refused with
+/// `wiretype` and `wire {wire_type}` by the agent, one transaction each, one undo; refused with
 /// writes off.
 #[test]
-fn category_writes_by_the_agent_then_refused_with_writes_off() {
-    let dir = TempDir::new("t050b Kategorien \u{e4}");
+fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
+    let dir = TempDir::new("t050b Drahttypen \u{e4}");
     let path = dir.file("Leitungen (B).ecad");
     let (w, before) = {
         let mut c = create(&path);
         let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
         assert_eq!(styles(&mut c, "wire").len(), 12);
-        let (_, ops) = one_by_agent_then_undo(&mut c, "category", json!({"wire": w, "value": "signal"}));
+        let (_, ops) = one_by_agent_then_undo(&mut c, "wiretype", json!({"wire": w, "value": "signal"}));
         assert!(matches!(ops.as_slice(), [Op::ModifyWire { after, .. }] if after.wire_type.is_some()), "{ops:?}");
-        one_by_agent_then_undo(&mut c, "wire", json!({"points": [[0, 60], [60, 60]], "category": "dc24"}));
+        one_by_agent_then_undo(&mut c, "wire", json!({"points": [[0, 60], [60, 60]], "wire_type": "dc24"}));
         one_by_agent_then_undo(
             &mut c,
             "setstyle",
             json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "manufacturer_part_no": "W-05", "allowance": 1.5}}),
         );
-        one_by_agent_then_undo(&mut c, "category", json!({"net": w, "value": "analogue"}));
+        one_by_agent_then_undo(&mut c, "wiretype", json!({"net": w, "value": "analogue"}));
         let n = c.log().len();
         for params in [json!({"wire": w, "value": "nope"}), json!({"wire": w, "value": "x".repeat(10_000)}), json!({"value": "dc24"})] {
-            c.refused("execute", json!({"command": "category", "params": params}));
+            c.refused("execute", json!({"command": "wiretype", "params": params}));
         }
         let m = c.refused(
             "execute",
             json!({"command": "wiresettings", "params": {"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true, "colour": "RD"}]}}),
         );
-        assert!(m.contains("set on wire categories now"), "{m}");
+        assert!(m.contains("set on wire types now"), "{m}");
         assert_eq!(c.log().len(), n);
         let before = json!({
             "wirelist": c.exec("wirelist", json!({"limit": 5000})),
@@ -348,7 +348,7 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
             "nets": c.exec("nets", json!({})),
             "styles": c.exec("styles", json!({"catalogue": "wire", "users": true})),
         });
-        assert!(before["wirelist"].to_string().contains("category"), "{}", before["wirelist"]);
+        assert!(before["wirelist"].to_string().contains("wire_type"), "{}", before["wirelist"]);
         c.ok("save", json!({}));
         (w, before)
     };
@@ -356,8 +356,8 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
     let mut c = Client::new(sess);
     let log = c.log();
     for (cmd, params) in [
-        ("category", json!({"wire": w, "value": "signal"})),
-        ("wire", json!({"points": [[0, 90], [60, 90]], "category": "dc24"})),
+        ("wiretype", json!({"wire": w, "value": "signal"})),
+        ("wire", json!({"points": [[0, 90], [60, 90]], "wire_type": "dc24"})),
         ("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}})),
     ] {
         assert_eq!(c.refused("execute", json!({"command": cmd, "params": params})), policy::WRITES_OFF, "{cmd}");
@@ -372,18 +372,18 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
     assert_eq!(c.log(), log);
 }
 
-/// Merge across `wire.category` and category records: a category record changed differently on both
-/// branches is one conflict named by the category; a conductor's category on one branch and the
-/// category's colour on the other merge cleanly.
+/// Merge across `wire.type` and wire type records: a wire type record changed differently on both
+/// branches is one conflict named by the wire type; a conductor's wire type on one branch and the
+/// wire type's colour on the other merge cleanly.
 #[test]
-fn category_merges() {
+fn wire_type_merges() {
     let dir = TempDir::new("t050b-merge");
     let path = dir.file("cat.ecad");
     let mut c = create(&path);
     let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option B"}));
-    c.exec("category", json!({"wire": w, "value": "signal"}));
+    c.exec("wiretype", json!({"wire": w, "value": "signal"}));
     c.exec("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "VT"}}));
     to_main(&mut c);
     c.exec("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}}));
@@ -397,7 +397,7 @@ fn category_merges() {
     assert_eq!(r["merged"], json!(true), "{r}");
     let d = c.doc();
     let cond = d.wires().iter().find(|(k, _)| k.hex() == w).map(|(_, x)| x.clone()).unwrap();
-    assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("signal"), "the branch's category came");
+    assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("signal"), "the branch's wire type came");
     assert!(field(&mut c, "wire", "dc24", "colours").contains("RD"));
     assert!(field(&mut c, "wire", "pe", "line_weight").starts_with("0.5"));
     c.ok("save", json!({}));

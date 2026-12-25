@@ -1082,11 +1082,11 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         potential.inherited = true;
     }
     top.push(potential);
-    // What the wire has none of its own comes from its category.
+    // What the wire has none of its own comes from its wire type.
     let draw = crate::styles::wire::wire_draw(doc, w);
     let cat_value =
         |v: &Option<(String, ecad_model::registry::Source)>| v.as_ref().filter(|x| x.1 != ecad_model::registry::Source::Object).map(|x| x.0.clone());
-    let cat_name = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
+    let type_name = draw.wire_type.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let (cs_default, colour_default) = (cat_value(&draw.cross_section), cat_value(&draw.colour_text()));
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
@@ -1104,7 +1104,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
                 .collect();
         }
         if stored.is_none()
-            && let (Some(d), Some(n)) = (default, &cat_name)
+            && let (Some(d), Some(n)) = (default, &type_name)
         {
             row.value = format!("{} ({n})", shown(d));
             row.inherited = true;

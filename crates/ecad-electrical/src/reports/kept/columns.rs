@@ -25,7 +25,7 @@ ecad_model::word_enum! {
         CrossSection,
         Colour,
         Potential,
-        Category,
+        WireType,
         Cable,
         Page,
     }
@@ -43,7 +43,7 @@ impl WireColumn {
             WireColumn::CrossSection => FieldId::WireSize.label(),
             WireColumn::Colour => "Colour",
             WireColumn::Potential => "Potential",
-            WireColumn::Category => FieldId::WireType.label(),
+            WireColumn::WireType => FieldId::WireType.label(),
             WireColumn::Cable => "Cable",
             WireColumn::Page => "Page",
         }
@@ -58,7 +58,7 @@ impl WireColumn {
             (None, None) => Cell::default(),
         };
         // A busbar run is not a wire to cut: no number, size or colour is asked of it.
-        if r.busbar.is_some() && matches!(self, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::Category) {
+        if r.busbar.is_some() && matches!(self, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::WireType) {
             return Cell::default();
         }
         match self {
@@ -69,14 +69,14 @@ impl WireColumn {
             WireColumn::FromLocation => end_loc(&r.from),
             WireColumn::To => Cell::opt(&r.to.text(style), || "Loose end.".into()),
             WireColumn::ToLocation => end_loc(&r.to),
-            // The wire's own value or its category's.
-            WireColumn::CrossSection => Cell::opt(&r.cross_section, || "No cross-section, and its category gives none.".into()),
+            // The wire's own value or its wire type's.
+            WireColumn::CrossSection => Cell::opt(&r.cross_section, || "No cross-section, and its wire type gives none.".into()),
             WireColumn::Colour => match &r.colour {
                 Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
-                None => Cell::unknown("No colour, and its category gives none.".into()),
+                None => Cell::unknown("No colour, and its wire type gives none.".into()),
             },
             WireColumn::Potential => Cell::ok(r.potential.clone().unwrap_or_default()),
-            WireColumn::Category => r.category.as_ref().map(|(id, name)| Cell::said(crate::language::wire_type(id, name))).unwrap_or_default(),
+            WireColumn::WireType => r.wire_type.as_ref().map(|(id, name)| Cell::said(crate::language::wire_type(id, name))).unwrap_or_default(),
             WireColumn::Cable => Cell::ok(r.cable.clone()),
             WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
         }
@@ -93,7 +93,7 @@ impl ReportColumn for WireColumn {
             WireColumn::CrossSection => Some(FieldId::WireSize),
             WireColumn::Colour => Some(FieldId::WireColours),
             WireColumn::Potential => Some(FieldId::WirePotential),
-            WireColumn::Category => Some(FieldId::WireType),
+            WireColumn::WireType => Some(FieldId::WireType),
             _ => None,
         }
     }

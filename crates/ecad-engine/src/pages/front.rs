@@ -265,7 +265,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
                 d.text((x + 17.0 * s, yy), small, &w.text(lang), HAlign::Left, None, Some(half - 21.0 * s));
                 yy -= line_h;
             }
-            outline(&mut d, rect, DERIVED_ACI, lang.say("from wire categories"), caption);
+            outline(&mut d, rect, DERIVED_ACI, lang.say("from wire types"), caption);
         }
         y = bottom - gap;
     }

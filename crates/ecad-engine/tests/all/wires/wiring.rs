@@ -480,7 +480,7 @@ fn a_wires_properties_show_and_edit_its_net() {
     let pot = row(&v, "potential");
     assert!(pot.value == "24V (continuation)" && pot.inherited, "{pot:?}");
     let cs = row(&v, "size");
-    // The defaults are the 24 V DC category's.
+    // The defaults are the 24 V DC wire type's.
     assert!(cs.value == "0.5 (24 V DC)" && cs.inherited, "{cs:?}");
     assert_eq!(row(&v, "colours").value, "BU (24 V DC)");
     assert!(row(&v, "net").value.starts_with("1 wire"), "{v:?}");

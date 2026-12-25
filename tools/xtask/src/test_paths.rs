@@ -202,7 +202,7 @@ mod tests {
     fn names_that_say_what_a_test_checks_pass() {
         for name in [
             "a_page_takes_its_types_sheet",
-            "an_unknown_category_draws_without_one",
+            "an_unknown_wire_type_draws_without_one",
             "fence_across_300_wires_is_refused",
             "a_card_at_180_keeps_its_name_block_upright",
             "a_999_terminal_strip_builds_quickly",

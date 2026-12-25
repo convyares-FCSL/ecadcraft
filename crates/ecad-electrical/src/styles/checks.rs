@@ -34,7 +34,7 @@ fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
         Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
-        // A potential's name is shown in the category-potential-twice row.
+        // A potential's name is shown in the wire-type-potential-twice row.
         Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
         // The BOM's setup says which wire types it buys.
         Effect::Prop { key, .. } => is_choice_key(key.raw) || key.raw == crate::defaults::bom::WIRES.key,
@@ -85,7 +85,7 @@ fn touches_own(effect: &Effect<'_>) -> bool {
 }
 
 /// The catalogue a choice key names a style of, for the keys this check covers: a cable's type and glands,
-/// and the text, location and frame choices (the wire style's `wire.category` has its own check,
+/// and the text, location and frame choices (a wire's `wire.type` has its own check,
 /// a page's type its own rows).
 fn catalogue_of(registry: &Registry, key: &str) -> Option<&'static Catalogue> {
     if key == crate::styles::cable::CABLE_TYPE {
@@ -162,12 +162,12 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             fix: None,
         });
     }
-    // Two categories default for one potential.
+    // Two wire types default for one potential.
     for (pot, ids) in &crate::styles::wire::WireDraws::new(doc).twice {
         let names: Vec<String> = ids.iter().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id)).collect();
         let shown = doc.settings().wiring.potential(pot).map_or_else(|| pot.clone(), |p| p.name.to_string());
         out.push(Check {
-            kind: Kind::CategoryPotentialTwice,
+            kind: Kind::WireTypePotentialTwice,
             page: None,
             at: None,
             object: Object::None,
@@ -178,7 +178,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
         });
     }
-    // A category on the BOM (a part number, and listed) with no allowance.
+    // A wire type on the BOM (a part number, and listed) with no allowance.
     let setup = crate::reports::bom::Setup::of(doc);
     for row in ecad_model::registry::styles::rows(doc, &crate::styles::wire::CATALOGUE) {
         let f = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, &row.id, k, None);
@@ -189,8 +189,8 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
                 page: None,
                 at: None,
                 object: Object::None,
-                said: Sentence::new("Wire length not set for {category} (set an allowance in Standards)")
-                    .with("category", Fill::own(row.name.to_string()))
+                said: Sentence::new("Wire length not set for {wire_type} (set an allowance in Standards)")
+                    .with("wire_type", Fill::own(row.name.to_string()))
                     .also(row.id.text()),
                 fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
             });
@@ -198,12 +198,12 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
     }
     // Dangling choices held by objects (through the index).
     for (value, key, o) in doc.style_choices() {
-        if key == ecad_model::connectivity::wiring::WIRE_CATEGORY {
+        if key == ecad_model::connectivity::wiring::WIRE_TYPE {
             if let ObjectRef::Wire(c) = o
                 && dangling(doc, &crate::styles::wire::CATALOGUE, value)
             {
                 let page = ecad_model::naming::numbering::rep_anchor_in(&mut places, ecad_model::Subject::Wire(c)).map(|(p, _)| p);
-                out.push(Check { kind: Kind::CategoryUnknown, page, at: None, object: Object::Wire(c), said: Sentence::none(), fix: None });
+                out.push(Check { kind: Kind::WireTypeUnknown, page, at: None, object: Object::Wire(c), said: Sentence::none(), fix: None });
             }
             continue;
         }

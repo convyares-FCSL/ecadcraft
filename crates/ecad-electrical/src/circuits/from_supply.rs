@@ -5,7 +5,11 @@
 //!   percent. It starts again at 0 at the output of a power supply or transformer: that makes a voltage of its own.
 //! - Inside a net the drop between two points is the same by every way, so the shortest that has all its figures is taken.
 //!   Between nets the contacts can be open or closed, so of several ways the worst is.
-//! - A cable passed again (out to a button and back) adds its two-wire drop by half: that already counts there and back.
+//! - A cable's two-wire drop already counts there and back, so a cable passed again on the way back (out to a button and back)
+//!   adds nothing. Passed once more, on to a load at its far end, it adds it again: that load's own way back is in it.
+//! - A line that goes out in one cable and comes back in another to the place it left counts half of each, and of every
+//!   cable between. Two points are at one place when they are on one device or their devices have the same location
+//!   ([`Place`]); where neither says so, each cable counts in full.
 //! - Above the first protective device the way is followed back to where the drawing ends. Where it can end at several places
 //!   by different cables, the least is taken.
 //! - **At least**, with what is missing ([`Missing`]), whenever something on the way has no figure or rests on the known loads
@@ -17,7 +21,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node as On, WireId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, LocationId, NetKey, Node as On, WireId};
 
 use super::RatedSubject;
 use super::circuit::{NoDrop, Rating, RestsOn, fmt_percent};
@@ -34,6 +38,8 @@ const MOST_STEPS: usize = 512;
 const MOST_ENTRIES: usize = 16;
 /// The most nets followed back above the first protective device.
 const MOST_ABOVE: usize = 64;
+/// The most cables a way is followed back over to find where it left from.
+const MOST_BACK: usize = 64;
 
 /// What a figure leaves out.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -151,6 +157,44 @@ struct Way {
     sum: Dropped,
     /// The cables it passed, and whether each has a figure.
     cables: BTreeMap<CableId, bool>,
+    /// The cables it has gone out by and not come back, in order.
+    out: Vec<Pass>,
+}
+
+/// Where a connection point is, as far as the project says.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Place {
+    device: DeviceId,
+    location: Option<LocationId>,
+}
+
+impl Place {
+    fn of(doc: &Document, at: Node) -> Option<Place> {
+        let Node::Point(t) = at else { return None };
+        let device = doc.connection_points().get(&t)?.device()?;
+        Some(Place { device, location: crate::locations::location_id(doc, device) })
+    }
+
+    fn same(self, o: Place) -> bool {
+        self.device == o.device || (self.location.is_some() && self.location == o.location)
+    }
+}
+
+/// Going once through a cable.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Pass {
+    cable: CableId,
+    /// The way back in its figure, in percent: half of a two-wire figure, nothing of a three-phase one.
+    back: f64,
+    /// Where it leaves from and comes to, when it goes from one place to another.
+    between: Option<[Place; 2]>,
+}
+
+impl Pass {
+    /// Whether this pass comes to where `o` left from.
+    fn returns_to_start_of(&self, o: &Pass) -> bool {
+        matches!((self.between, o.between), (Some([_, to]), Some([from, _])) if to.same(from))
+    }
 }
 
 impl Way {
@@ -168,7 +212,31 @@ impl Way {
         self.gaps += by.gaps;
         self.sum.percent += by.sum.percent;
         self.sum.missing.add(&by.sum.missing);
-        self.cables.extend(&by.cables);
+        by.cables.iter().for_each(|(k, has)| *self.cables.entry(*k).or_default() |= has);
+        by.out.iter().for_each(|p| self.pass(*p));
+        self
+    }
+
+    /// Gone on by `p`, whose figure is in the sum: where it comes back, the ways back that are not there are taken off.
+    fn pass(&mut self, p: Pass) {
+        let first = self.out.len().saturating_sub(MOST_BACK);
+        let find = |is: &dyn Fn(&Pass) -> bool| self.out.iter().skip(first).rposition(is).map(|i| first + i);
+        let (back_by_place, back_by_cable) = (find(&|o| p.returns_to_start_of(o)), find(&|o| o.cable == p.cable));
+        let not_there: f64 = match (back_by_place, back_by_cable) {
+            (Some(i), _) => self.out.drain(i..).map(|o| o.back).sum(),
+            (None, Some(i)) => self.out.remove(i).back,
+            (None, None) => {
+                self.out.push(p);
+                return;
+            }
+        };
+        self.sum.percent -= not_there + p.back;
+    }
+
+    /// The same way gone the other way round.
+    fn turned(mut self) -> Way {
+        self.out.reverse();
+        self.out.iter_mut().filter_map(|p| p.between.as_mut()).for_each(|b| b.reverse());
         self
     }
 
@@ -298,15 +366,13 @@ impl Known<'_> {
         (cable, own)
     }
 
-    /// `way` gone on over wire `w`.
-    fn over(&mut self, doc: &Document, way: &Way, w: WireId) -> Way {
+    /// `way` gone on over wire `w`, from its end `from` to its end `to`.
+    fn over(&mut self, doc: &Document, way: &Way, w: WireId, [from, to]: [Node; 2]) -> Way {
         let mut way = way.clone();
         let (cable, own) = self.of(doc, w);
-        let has = matches!(own, Own::Drop { .. } | Own::Back);
-        let again = cable.is_some_and(|k| way.cables.insert(k, has).is_some());
         match own {
-            Own::Drop { percent, known_only, there_and_back } => {
-                way.sum.percent += if again && there_and_back { percent / 2.0 } else { percent };
+            Own::Drop { percent, known_only, .. } => {
+                way.sum.percent += percent;
                 way.sum.missing.loads |= known_only;
             }
             Own::Back => {}
@@ -318,6 +384,15 @@ impl Known<'_> {
                     None => way.sum.missing.wires = true,
                 }
             }
+        }
+        if let Some(cable) = cable {
+            *way.cables.entry(cable).or_default() |= matches!(own, Own::Drop { .. } | Own::Back);
+            let back = match own {
+                Own::Drop { percent, there_and_back: true, .. } => percent / 2.0,
+                _ => 0.0,
+            };
+            let between = Place::of(doc, from).zip(Place::of(doc, to)).filter(|(a, b)| !a.same(*b)).map(|(a, b)| [a, b]);
+            way.pass(Pass { cable, back, between });
         }
         way
     }
@@ -521,7 +596,7 @@ impl Summing<'_, '_> {
             }
             for (to, w) in joins.get(&at).into_iter().flatten().filter(|(to, _)| !out.contains_key(to)) {
                 self.out.steps += 1;
-                let on = w.map_or_else(|| way.clone(), |w| self.known.over(self.doc, &way, w));
+                let on = w.map_or_else(|| way.clone(), |w| self.known.over(self.doc, &way, w, [at, *to]));
                 left.push(Next(on, *to));
             }
             out.insert(at, way);
@@ -594,7 +669,7 @@ impl Summing<'_, '_> {
         }
         let from = self.search(&joins, t);
         let ways: Vec<&Way> = ends.iter().filter_map(|x| from.get(&Node::Point(*x))).collect();
-        let same = ways.windows(2).all(|w| matches!(w, [a, b] if a.cables == b.cables));
+        let same = ways.windows(2).all(|w| matches!(w, [a, b] if a.cables.keys().eq(b.cables.keys())));
         let least = ways.iter().min_by(|a, b| a.sum.percent.total_cmp(&b.sum.percent));
         let mut way = match least {
             // By the same cables: the worst of them.
@@ -611,6 +686,8 @@ impl Summing<'_, '_> {
             }
         };
         way.sum.missing.way |= !whole;
+        // It was followed back from `t`: the current comes the other way.
+        let way = way.turned();
         self.above.insert(t, way.clone());
         way
     }

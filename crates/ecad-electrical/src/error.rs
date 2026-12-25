@@ -149,7 +149,7 @@ pub mod msg {
     /// `setprop` of a potential on one conductor.
     pub const USE_POTENTIAL: &str = "use potential: a potential belongs to the whole net";
     /// A potential's colour or cross-section.
-    pub const CATEGORY_COLOURS: &str = "Colour and cross-section are set on wire categories now (setstyle {catalogue: \"wire\"}).";
+    pub const WIRE_TYPE_COLOURS: &str = "Colour and cross-section are set on wire types now (setstyle {catalogue: \"wire\"}).";
     /// `joinwires` where nothing meets.
     pub const NO_ENDS_TO_JOIN: &str = "There are no wire ends to join here.";
     /// A wire-number command on a net without a wire.

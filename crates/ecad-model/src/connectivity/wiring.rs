@@ -170,7 +170,7 @@ crate::word_enum! {
 
 /// The defaults-registry key choosing the wire type for the project or the
 /// standard. A wire's own type is its field [`crate::objects::wire::Wire::wire_type`].
-pub const WIRE_CATEGORY: &str = "wire.category";
+pub const WIRE_TYPE: &str = "wire.type";
 
 /// A colour as labels write it in `words`: a known colour (any form, any case) in those words;
 /// anything else (free text) as typed.
@@ -347,7 +347,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
-/// built-in wire categories'.
+/// built-in wire types'.
 pub fn default_potentials() -> Vec<PotentialDef> {
     vec![
         row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true, PotentialKind::Line),
@@ -1247,14 +1247,14 @@ pub struct Label {
 /// potential only. A busbar run has no label. With automatic numbering off ([`Numbering`]) a wire with no number shows
 /// no number part (no `?`): its size and colour only, and no label when it has neither. A core when cores are not
 /// numbered shows no number part either, so no label. The app labels with [`label_with`] and the wire's
-/// category (its colour and cross-section when the conductor has none of its own).
+/// wire type (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
     label_with(doc, c, w.size.map(|s| s.to_string()), w.colours.as_ref().map(ToString::to_string), true)
 }
 
 /// [`label`] with the cross-section and colour (a colour code, written in the project's colour
-/// style) given by the caller, which resolves them (the wire category's); `potential`: whether it shows the potential.
+/// style) given by the caller, which resolves them (the wire type's); `potential`: whether it shows the potential.
 pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>, potential: bool) -> Option<Label> {
     label_numbered(doc, c, wire_number(doc, c), cross_section, colour, potential)
 }

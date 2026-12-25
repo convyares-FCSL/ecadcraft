@@ -257,7 +257,7 @@ pub(crate) fn of_wire(
         None => {
             let mut c = Blank::new();
             let draw = draws.draw(doc, w);
-            add(&mut c, F::WireType, draw.category.is_none());
+            add(&mut c, F::WireType, draw.wire_type.is_none());
             add(&mut c, F::WireSize, draw.cross_section.is_none());
             add(&mut c, F::WireColours, draw.colour.is_none());
             c

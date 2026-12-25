@@ -108,13 +108,13 @@ pub fn code_drawn(index: usize, sheet: &ecad_model::palette::Sheet) -> Option<ec
 }
 
 /// The colour code a conductor's route is drawn in: its wire
-/// category's line colour (`wire`: the insulation colour, its own or the category's; `ink`: none;
+/// wire type's line colour (`wire`: the insulation colour, its own or the wire type's; `ink`: none;
 /// or a code). `None` when it is drawn in ink.
 pub fn conductor_colour(doc: &Document, c: WireId) -> Option<Colours> {
     crate::styles::wire::wire_draw(doc, c).route_code()
 }
 
-/// [`conductor_colour`] with the project's categories read once (`draws`).
+/// [`conductor_colour`] with the project's wire types read once (`draws`).
 pub fn conductor_colour_in(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Option<Colours> {
     draws.draw(doc, c).route_code()
 }
@@ -192,7 +192,7 @@ pub struct DashBudget {
     pub left_out: Vec<WireId>,
 }
 
-/// The [`DashBudget`] of `page`, with the project's wire categories `draws` and the wires of its `lines` read once for the
+/// The [`DashBudget`] of `page`, with the project's wire types `draws` and the wires of its `lines` read once for the
 /// page.
 pub fn dash_budget(doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, draws: &crate::styles::wire::WireDraws) -> DashBudget {
     let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));

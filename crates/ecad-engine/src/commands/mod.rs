@@ -220,7 +220,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
     Entry::of::<net::Potential>(),
-    Entry::of::<net::Category>(),
+    Entry::of::<net::Wiretype>(),
     Entry::of::<net::Wiresettings>(),
     Entry::of::<potentials::Renamepotential>(),
     Entry::of::<power::Power>(),

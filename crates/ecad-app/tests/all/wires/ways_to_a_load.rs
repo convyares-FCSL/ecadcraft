@@ -58,7 +58,7 @@ pub(crate) fn lamp(h: &mut H, page: PageId, tag: &str, at: [f64; 2], amps: &str)
 }
 
 /// The two clamps of the terminal of symbol `symbol` placed at `at` on strip -X92, the fed one first, and its position.
-fn clamps(h: &mut H, page: PageId, symbol: &str, at: [f64; 2]) -> ([[f64; 2]; 2], String) {
+pub(super) fn clamps(h: &mut H, page: PageId, symbol: &str, at: [f64; 2]) -> ([[f64; 2]; 2], String) {
     let before = doc(h);
     run(h, "place", json!({"symbol": symbol, "at": at, "tag": "X92"}));
     let d = doc(h);
@@ -110,7 +110,7 @@ fn a_fuse_terminal_counts_what_is_past_the_other_terminals_of_its_strip() {
 }
 
 /// A normally open contact at `at`: its upper and its lower point.
-fn contact(h: &mut H, page: PageId, tag: &str, at: [f64; 2]) -> [[f64; 2]; 2] {
+pub(super) fn contact(h: &mut H, page: PageId, tag: &str, at: [f64; 2]) -> [[f64; 2]; 2] {
     run(h, "place", json!({"symbol": "no", "at": at, "tag": tag}));
     let (d, c) = (doc(h), device(h, tag));
     let mut points: Vec<[f64; 2]> = d

@@ -59,9 +59,9 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// Each page's position in the book and shown number, and the project's wire categories, worked
-/// out once per build or update (O(pages + categories)), so a wire's row never reads the book
-/// order or the category table again.
+/// Each page's position in the book and shown number, and the project's wire types, worked
+/// out once per build or update (O(pages + wire types)), so a wire's row never reads the book
+/// order or the wire type table again.
 pub struct PageCx {
     pages: std::collections::HashMap<PageId, (usize, String)>,
     pub(crate) draws: crate::styles::wire::WireDraws,
@@ -415,9 +415,9 @@ pub struct WireRow {
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
     pub potential: Option<String>,
-    /// Its wire category (ID and name), and whether its colour and cross-section are
-    /// its own (overriding the category's).
-    pub category: Option<(ecad_model::StyleRef, String)>,
+    /// Its wire type (ID and name), and whether its colour and cross-section are
+    /// its own (overriding the wire type's).
+    pub wire_type: Option<(ecad_model::StyleRef, String)>,
     pub colour_own: bool,
     pub cross_section_own: bool,
     /// What its wire type buys, when the type has a part number; none for a cable's core.

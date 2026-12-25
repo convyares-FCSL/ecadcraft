@@ -25,7 +25,7 @@ fn points(p: &[(f64, f64)]) -> Bounded<Point, 2, 4096> {
 fn the_wire_commands_answer_as_their_types() {
     let mut h = H::new(5);
     let drawn =
-        call::<Wire>(&mut h.s, WireParams { points: points(&[(0.0, 0.0), (40.0, 0.0)]), potential: None, join: None, category: None }).unwrap();
+        call::<Wire>(&mut h.s, WireParams { points: points(&[(0.0, 0.0), (40.0, 0.0)]), potential: None, join: None, wire_type: None }).unwrap();
     assert!(drawn.created);
     assert!(drawn.attached.is_empty() && drawn.joined.is_empty());
 
@@ -45,7 +45,7 @@ fn the_wire_commands_answer_as_their_types() {
     h.run("place", json!({"symbol": "terminal_block", "at": [40, -40], "tag": "X2"})).unwrap();
     let w = call::<Wire>(
         &mut h.s,
-        WireParams { points: points(&[(0.0, -40.0), (40.0, -40.0)]), potential: Some("24V".into()), join: None, category: None },
+        WireParams { points: points(&[(0.0, -40.0), (40.0, -40.0)]), potential: Some("24V".into()), join: None, wire_type: None },
     )
     .unwrap();
     let conductor = w.wire.expect("a wire between two points");
@@ -75,8 +75,9 @@ fn a_refused_call_is_a_cmd_error() {
 #[test]
 fn joinwires_answers_merged_or_tee() {
     let mut h = H::new(7);
-    call::<Wire>(&mut h.s, WireParams { points: points(&[(0.0, 0.0), (50.0, 0.0)]), potential: None, join: None, category: None }).unwrap();
-    call::<Wire>(&mut h.s, WireParams { points: points(&[(50.0, 0.0), (50.0, -20.0)]), potential: None, join: Some(false), category: None }).unwrap();
+    call::<Wire>(&mut h.s, WireParams { points: points(&[(0.0, 0.0), (50.0, 0.0)]), potential: None, join: None, wire_type: None }).unwrap();
+    call::<Wire>(&mut h.s, WireParams { points: points(&[(50.0, 0.0), (50.0, -20.0)]), potential: None, join: Some(false), wire_type: None })
+        .unwrap();
     let r = call::<ecad_engine::wires::commands::Joinwires>(&mut h.s, JoinwiresParams { at: Point(Pt::new(50.0, 0.0)) }).unwrap();
     assert!(matches!(r, JoinwiresReply::Merged { ref removed, .. } if removed.len() == 1), "{r:?}");
 }
@@ -91,7 +92,7 @@ fn every_wire_command_has_both_schemas() {
         "net",
         "wirenumber",
         "potential",
-        "category",
+        "wiretype",
         "wiresettings",
         "renumberwires",
         "checks",
