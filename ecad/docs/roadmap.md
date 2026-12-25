@@ -191,7 +191,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
 | DEV-17 ✓ | Printed names accepted everywhere, a connector on its device and a pin included | Built | Use |
 | DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
-| DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
+| DEV-19 W | A connector's own location, and its plug direction taken from the drawing | Built: each half has its own location, else the connector's; which half a wire is on is where its pin is drawn, and nothing else states it | Use |
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
 | DEV-21 ✓ | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Built | Use |
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
