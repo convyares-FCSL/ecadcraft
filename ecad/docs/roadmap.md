@@ -261,7 +261,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-40 | Every terminal type's part in one list on the strip, so its main part can be a strip bought ready made | The strip's main part means the feed-through terminal's part | Review |
-| TER-41 | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | It takes the lowest free number, so a pasted row past a gap or with a name is left out | Use |
+| TER-41 W | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 W | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |

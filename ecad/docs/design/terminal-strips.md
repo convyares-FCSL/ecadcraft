@@ -38,7 +38,7 @@ clips onto the rail, with an id of its own that never changes, and it says what 
 
 **Drawn, spare, named.** A terminal block is in the list when it is drawn, when the strip offers it and nothing draws it yet
 (a **spare**), or when a jumper bar joins it. The offer says how many of each type there are; a spare's own item says which
-type is at its number, so spares of several types stand in any order. A spare is numbered with the lowest free number. Placing the symbol of a spare position takes the item that is there, with what it holds.
+number or name and type it has, so spares of several types stand in any order and with gaps between. A new spare takes the lowest free number. Placing the symbol of a spare position takes the item that is there, with what it holds.
 
 **Connection points stay the strip's**, and each says which terminal block (its label) and which level and clamp (its key)
 it is. The item does not list them again: the same fact in two places would have to be kept equal by every edit, undo and merge.

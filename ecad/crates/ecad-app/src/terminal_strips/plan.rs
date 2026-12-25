@@ -228,8 +228,8 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                             last: at == last_row,
                             joins_next: r.level < n,
                             faint: r.connection_point.is_none(),
-                            // The position's number is typed on its first level, once it is drawn.
-                            editable: s.first_of_position(i) && r.connection_point.is_some(),
+                            // The position's number or name is typed on its first level.
+                            editable: s.first_of_position(i),
                         }
                     },
                     row: Box::new(r.clone()),

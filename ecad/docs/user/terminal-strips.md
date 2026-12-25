@@ -114,8 +114,8 @@ and **Accessory**. The Terminal group's list has **Swap top and bottom**, for th
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
 (**Terminal**, **Label**, **Level**, **Terminal type**, **Manufacturer Part No**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
-**Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
-one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
+**Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** gives a position another number or name (`N`, `PE1`, `20`), drawn or
+spare, and **Label** renames one level; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
 **Join it** stands under **From** or **To** where a line is drawn from that clamp and its other end is on nothing. If the end
 lies on another line, the two are joined at once. Otherwise the page opens at the open end: click the connection point it goes
@@ -132,8 +132,7 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
   the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
   ratings, level labels, markers, accessories, jumper bars and parts. Each keeps
-  its number and its type. One with a name, or a number past a gap, takes the first free number, and the message says how
-  many do; what it holds goes with it.
+  its number or name and its type.
 - **Its page** and **On panel** go to where the picked terminal is drawn and to its strip on the panel.
 - **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
   off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
@@ -165,9 +164,10 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 A terminal keeps its rating, marker, the accessory after it and its jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.
 
-Spares take the lowest free numbers, and each keeps the type it was inserted or pasted as. Where only the offer says how many
-there are of a type, feed-through comes first and then type by type. ECAD refuses an insert or a move that would leave a spare
-somewhere else, and says why.
+A spare keeps the number or name and the type it was inserted, typed or pasted as, also when there is a gap before it. A new one
+takes the lowest free number. Where only the offer says how many there are of a type, feed-through comes first and then type by
+type. A terminal placed with no number given is the next spare of its type. When the offer is made smaller, the last spares on the
+rail go.
 
 Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
 **Show jumper bar** (see [Jumper bars](#jumper-bars)), **Start a new sheet of the plan here** (see
@@ -182,17 +182,16 @@ the **Accessory ▾** menu for a strip's ends and markers.
 Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctrl+V or **Paste**
 (`strippaste {"strip": "<id>", "text": "1\tPE\n2\tFUSE"}`). It is one undo step.
 
-- The first row may be headings: **Terminal** (the number), **Type**, **Manufacturer**, **Manufacturer Part No**,
+- The first row may be headings: **Terminal** (the number or name), **Type**, **Manufacturer**, **Manufacturer Part No**,
   **Supplier** and **Supplier Part No**, in any order, in English, German or French. With no headings the first column is the
   number and the second the type.
 - A type is written as the strip's offer writes it (`PE`, `x2`, `x3`, `DIS`, `FUSE`, …) or by its name. A new terminal with no
   type is a feed-through terminal.
-- A number the strip does not have makes a new spare terminal. One it has takes what the row gives: the type of a spare,
+- A number or name the strip does not have (`20`, `N`, `PE1`) makes a new spare terminal. One it has takes what the row gives: the type of a spare,
   and the terminal's own part. A blank cell changes nothing.
 - The bottom bar says what was added and changed, which rows were left out and why, and which columns were not read. A row
   is left out when it gives a drawn terminal another type (its type is its symbol's), when its type or number does not
-  read, when the number was in an earlier row, or when the number is past a gap: a terminal that is not drawn
-  takes the lowest free number.
+  read, or when the number was in an earlier row.
 
 ### One strip out of two
 
@@ -430,7 +429,6 @@ with accessories, the default). Each edit is one transaction.
 ## Limits
 
 - There are no test plugs or rail parts, and marker text is not printed.
-- A terminal that is not drawn yet has the lowest free number, never a name (`N`) or a number past a gap.
 - A multi-level terminal drawn as one symbol with every level on it cannot be demoted or promoted; draw it level by level.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

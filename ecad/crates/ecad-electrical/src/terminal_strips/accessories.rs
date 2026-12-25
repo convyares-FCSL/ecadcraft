@@ -322,7 +322,7 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<String> {
     if let Some((s, o)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?))) {
         let listed = crate::terminal_strips::strip_model::listed(s);
         let at: Vec<(&str, &'static tt::BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
-        labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at, &listed).into_iter().map(|(n, _)| n.to_string()));
+        labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at, &listed).into_iter().map(|(l, _)| l));
     }
     let rail = items::rail(doc, c);
     let mut out: Vec<String> = labels.into_iter().collect();

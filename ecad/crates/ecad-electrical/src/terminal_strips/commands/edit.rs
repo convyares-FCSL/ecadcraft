@@ -15,9 +15,8 @@
 //! - **Demote** and **promote** ([`super::levels_apart`]) make a terminal a level of the one before it, and a level a terminal.
 //! - **New sheet** and **same sheet** choose where the strip's terminal plan, table or picture, goes on to a new sheet. The
 //!   choice goes with its terminal too.
-//! - Spare positions are the offer's lowest numbers no terminal has, and each keeps the type it has on the rail
-//!   ([`crate::terminal_strips::strip_model::spare_positions`]). An edit whose spares would not come out where the
-//!   person put them is refused.
+//! - A spare keeps the number or name and the type it has on the rail; a new one takes the lowest free number
+//!   ([`crate::terminal_strips::strip_model::spare_positions`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -186,8 +185,24 @@ fn borrowed<'a>(drawn: &'a [(String, &'static BlockType)]) -> Vec<(&'a str, &'st
 
 /// The spares `offer` gives `strip`, whose drawn positions are `drawn`.
 pub(super) fn spares_on(strip: &TerminalStrip, offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
-    let given = offer.map(|o| spare_positions(o, &borrowed(drawn), &listed(strip))).unwrap_or_default();
-    given.into_iter().map(|(n, t)| (n.to_string(), t)).collect()
+    offer.map(|o| spare_positions(o, &borrowed(drawn), &listed(strip))).unwrap_or_default()
+}
+
+/// Whether `strip`, as an edit leaves it, has the spares `spares` beside its positions `drawn`. A terminal that only a jumper
+/// bar keeps on the rail would take the place of one of them.
+///
+/// # Errors
+/// It would, in words.
+pub(super) fn only_these_spares(
+    tag: &str, strip: &TerminalStrip, drawn: &[(String, &'static BlockType)], spares: &BTreeMap<String, &'static BlockType>,
+) -> Result<(), CmdError> {
+    let come = spares_on(strip, Offer::of_entries(&strip.offer).as_ref(), drawn);
+    match come.into_iter().find(|(l, _)| !spares.contains_key(l)) {
+        Some((l, _)) => {
+            Err(CmdError::refused(format!("A jumper bar joins {tag}:{l}, and the strip has no such terminal. Take it off the bar first.")))
+        }
+        None => Ok(()),
+    }
 }
 
 /// The labels that change when the positions `at` (in rail order) go together to the place of `to`: after it when they
@@ -251,7 +266,7 @@ pub(super) struct Change {
 /// position following them. `held` is the strip's positions as the change leaves them, under the labels before it.
 ///
 /// # Errors
-/// Spares that would not come out where asked, a part line only for what goes, or a gap left with too many accessories.
+/// A part line only for what goes, or a gap left with too many accessories.
 pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Change) -> Result<Plan, CmdError> {
     let Change { map, gone, joins, counts, mut ops, was, mut strip, wanted, made, label, message, position } = change;
     let device = doc.devices().get(&c).ok_or(CmdError::NotFound(Noun::Strip))?;
@@ -266,21 +281,11 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     let stay = |v: &[(String, &'static BlockType)]| -> Vec<(String, &'static BlockType)> {
         v.iter().filter(|(l, _)| !gone.contains(l)).map(|(l, t)| (moved(l), *t)).collect()
     };
-    // Where the spares come out, by number and by type.
+    // The terminals drawn and the spares after it.
     let mut drawn = stay(&held.drawn);
     drawn.extend(made.iter().filter(|m| m.drawn).map(|m| (m.label.clone(), m.ty)));
-    let mut expect: Vec<_> = stay(&held.spare).into_iter().chain(wanted).collect();
-    expect.extend(made.iter().filter(|m| !m.drawn).map(|m| (m.label.clone(), m.ty)));
-    let expect: BTreeMap<u32, &'static BlockType> = expect.into_iter().filter_map(|(l, t)| Some((number(&l)?, t))).collect();
-    let now: BTreeMap<u32, &'static BlockType> = match Offer::of_entries(&strip.offer) {
-        Some(o) => spare_positions(&o, &borrowed(&drawn), &expect).into_iter().collect(),
-        None => BTreeMap::new(),
-    };
-    if now != expect {
-        return Err(CmdError::refused(format!(
-            "{tag}'s spare positions take the lowest free numbers, so they would not come out where you put them. Renumber the strip first."
-        )));
-    }
+    let mut spares: BTreeMap<String, &'static BlockType> = stay(&held.spare).into_iter().chain(wanted).collect();
+    spares.extend(made.iter().filter(|m| !m.drawn).map(|m| (m.label.clone(), m.ty)));
     // The terminals relabelled.
     for p in tt::positions(doc, c) {
         if let Some(to) = map.get(&p.label) {
@@ -311,7 +316,8 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     if let Some(m) = &made {
         m.put_on(&mut strip, c)?;
     }
-    items::hold_all(&mut strip, c, &expect);
+    items::hold_all(&mut strip, c, &spares);
+    only_these_spares(tag, &strip, &drawn, &spares)?;
     let left: Vec<String> = order.iter().filter(|l| !gone.contains(*l)).map(moved).collect();
     for (i, _) in order.iter().enumerate().filter(|(_, l)| gone.contains(*l)) {
         let before = order.iter().take(i).rev().find(|l| !gone.contains(*l));
@@ -326,6 +332,30 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
         ops.push(Op::ModifyDevice { id: c, before: device.clone(), after });
     }
     Ok(Plan { ops, label, message, position, lines })
+}
+
+/// The plan that gives spare `was` of strip `c` the number or name `now`, which no other terminal has.
+///
+/// # Errors
+/// Not a strip.
+pub(super) fn spare_named(doc: &Document, c: DeviceId, held: &Held, was: &str, now: &str) -> Result<Plan, CmdError> {
+    let strip = strip_of(doc, c).ok_or(CmdError::NotFound(Noun::Strip))?;
+    let tag = &held.tag;
+    let change = Change {
+        map: BTreeMap::from([(was.to_string(), now.to_string())]),
+        gone: BTreeSet::new(),
+        joins: None,
+        counts: None,
+        ops: Vec::new(),
+        was: strip.clone(),
+        strip: strip.clone(),
+        wanted: Vec::new(),
+        made: None,
+        label: "Relabel position".into(),
+        message: format!("{tag}:{was} is now {tag}:{now}."),
+        position: Some(now.to_string()),
+    };
+    numbered_on(doc, c, held, change)
 }
 
 /// Start a new sheet of the terminal plan at position `a` of strip `c` (`on`), or no longer.
@@ -346,7 +376,7 @@ fn plan_sheet(device: &Device, c: DeviceId, typed: &TerminalStrip, held: &Held, 
 /// Plan `stripposition`.
 ///
 /// # Errors
-/// Not a strip, no such position, no neighbour to change places with, or spares that would not come out where asked.
+/// Not a strip, no such position, or no neighbour to change places with.
 #[allow(clippy::too_many_arguments)]
 fn plan_position(
     doc: &Document, ids: &mut IdAllocator, c: DeviceId, edit: PositionEdit, at: &[String], to: Option<&str>, level: Option<u32>,
@@ -405,7 +435,7 @@ fn plan_position(
             }
             if let Some(a) = at.iter().find(|a| number(a).is_none()) {
                 return Err(CmdError::refused(format!(
-                    "{tag}:{a} is not a plain number, so a spare cannot be numbered after it. Place a terminal there with the position you want."
+                    "{tag}:{a} is not a plain number, so a spare cannot be numbered after it. Insert one after a number, then type the name you want."
                 )));
             }
             for (n, a) in from_the_last(&at) {

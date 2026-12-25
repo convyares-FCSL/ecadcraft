@@ -561,17 +561,18 @@ fn pasted_rows_make_and_change_terminals() {
         "L1",
         "11\tnonsense",
         "2\tfeed-through",
+        "L 2",
     ];
     let head = f.h.head();
     let v = f.h.run("strippaste", json!({"strip": s, "text": rows.join("\r\n")})).unwrap();
     assert_eq!(f.h.head(), head + 1, "one transaction");
-    assert_eq!((&v["made"], &v["changed"], &v["same"]), (&json!(["9", "10"]), &json!(["1", "7"]), &json!(1)), "{v}");
+    assert_eq!((&v["made"], &v["changed"], &v["same"]), (&json!(["9", "10", "12", "L1"]), &json!(["1", "7"]), &json!(1)), "{v}");
     let left: Vec<(u64, &str)> = v["left_out"].as_array().unwrap().iter().map(|l| (l["row"].as_u64().unwrap(), l["why"].as_str().unwrap())).collect();
-    let why = [(3, "is drawn as feed-through"), (7, "has no 11"), (8, "in row 4 already"), (9, "plain number"), (10, "no type of terminal")];
+    let why = [(3, "is drawn as feed-through"), (8, "in row 4 already"), (10, "no type of terminal"), (12, "no terminal number or name")];
     assert!(left.len() == why.len() && left.iter().zip(why).all(|(l, w)| l.0 == w.0 && l.1.contains(w.1)), "{left:?}");
     assert!(v["message"].as_str().unwrap().contains("Not read: column D (Note)"), "{v}");
     f.same_as_built();
-    assert_eq!(rail(&mut f.h, f.strip)[6..], ["7 pe", "8 feed-through", "9 x2", "10 fuse"]);
+    assert_eq!(rail(&mut f.h, f.strip)[6..], ["7 pe", "8 feed-through", "9 x2", "10 fuse", "12 feed-through", "L1 feed-through"]);
     let part = ecad_electrical::terminal_strips::parts::own(
         &f.h.doc(),
         ecad_electrical::terminal_strips::parts::Owner::Strip(f.strip),
@@ -580,6 +581,48 @@ fn pasted_rows_make_and_change_terminals() {
     assert_eq!(part.part_number(), Some("WDU-6"));
     f.h.run("undo", json!({})).unwrap();
     assert!(f.h.doc() == before, "one undo takes it all back");
+}
+
+/// A terminal that is not drawn has any number or name, typed or pasted, and keeps it: through other edits, on a copy, when
+/// others are drawn, and until it is drawn itself.
+#[test]
+fn a_spare_keeps_the_number_or_name_it_is_given() {
+    let mut f = fixture(0x5e_37);
+    let s = f.strip.hex();
+    let name = |f: &mut F, at: &str, to: &str| f.h.run("terminalblocklabel", json!({"strip": s, "at": at, "position": to}));
+    f.h.run("strippart", json!({"strip": s, "at": "7", "part_number": "TB-BU"})).unwrap();
+    let v = name(&mut f, "7", "N").unwrap();
+    assert_eq!(v["message"], "-X01:7 is now -X01:N.");
+    name(&mut f, "8", "20").unwrap();
+    f.h.run("strippaste", json!({"strip": s, "text": "PE1\tPE\nF9\tFUSE"})).unwrap();
+    f.same_as_built();
+    let spares = |h: &mut H, c: DeviceId| rail(h, c).into_iter().filter(|r| !r.starts_with(['1', '3', '4', '5', '6'])).collect::<Vec<_>>();
+    let named = ["2 feed-through", "20 feed-through", "F9 fuse", "N feed-through", "PE1 pe"];
+    assert_eq!(spares(&mut f.h, f.strip), named);
+    let e = name(&mut f, "20", "N").unwrap_err();
+    assert!(e.contains("already has a position N"), "{e}");
+    // Another inserted and taken off, and a copy.
+    f.edit("insert", "2");
+    f.edit("delete", "3");
+    assert_eq!(spares(&mut f.h, f.strip), named);
+    let v = f.h.run("ecadduplicate", json!({"device": s})).unwrap();
+    let copy: DeviceId = serde_json::from_value(v["made"][0]["device"].clone()).unwrap();
+    assert_eq!(rail(&mut f.h, copy), rail(&mut f.h, f.strip));
+    // A terminal drawn with no number given is the next spare of its type.
+    for (i, (ty, takes)) in [("PE", "PE1"), ("FUSE", "F9"), ("1", "20"), ("1", "N")].into_iter().enumerate() {
+        let x = 400.0 + 40.0 * i as f64;
+        f.h.wire_pp(&[(x, 220.0), (x, 100.0)]).unwrap();
+        let mut ask = json!({"strip": s, "from": [x - 10.0, 160], "to": [x + 10.0, 160]});
+        if ty != "1" {
+            ask["type"] = json!(ty);
+        }
+        let v = f.h.run("terminalblocks", ask).unwrap();
+        assert_eq!(v["connection_points"][0]["position"], takes, "{v}");
+    }
+    f.same_as_built();
+    assert_eq!(spares(&mut f.h, f.strip), named);
+    let strip = f.h.doc().devices()[&f.strip].device_type.as_strip().unwrap().clone();
+    assert_eq!(strip.block("N").unwrap().part.as_ref().unwrap().part_number(), Some("TB-BU"));
 }
 
 /// With no headings the columns are the number and the type, on a strip with nothing drawn and on one with a terminal that
