@@ -21,9 +21,10 @@ use ecad_electrical::terminal_strips::commands::strip::{Strip, StripParams, Stri
 use ecad_electrical::terminal_strips::parts::{self, Owner, Slot};
 use ecad_model::naming::words::Word;
 use ecad_model::objects::devices::StripPart;
-use ecad_model::objects::parts::{PartField, PartLine};
+use ecad_model::objects::parts::{OnBom, PartField, PartLine};
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
+use ecad_widgets::prim::{Checkbox, author_id};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -34,17 +35,19 @@ pub const PART: &str = "ecad.strip_defaults.part";
 /// The jumper bar length's entry and the markers per card's: followed by `.bar_length` or `.marker_card`.
 pub const SIZE: &str = "ecad.strip_defaults.size";
 
-/// The part fields shown, each with its entry's width.
+/// The part fields shown, each with its entry's least width.
 const FIELDS: [(PartField, f32); 6] = [
-    (PartField::Maker, 120.0),
-    (PartField::PartNumber, 130.0),
-    (PartField::Supplier, 110.0),
-    (PartField::OrderCode, 120.0),
-    (PartField::Description, 140.0),
-    (PartField::Pack, 80.0),
+    (PartField::Maker, 90.0),
+    (PartField::PartNumber, 100.0),
+    (PartField::Supplier, 85.0),
+    (PartField::OrderCode, 90.0),
+    (PartField::Description, 100.0),
+    (PartField::Pack, 50.0),
 ];
+/// The most a text entry grows by where the window is wide.
+const GROWS: f32 = 60.0;
 /// The item name column.
-const ITEM_W: f32 = 170.0;
+const ITEM_W: f32 = 120.0;
 /// A size entry's width.
 const SIZE_W: f32 = 80.0;
 
@@ -113,7 +116,7 @@ fn part_name(p: StripPart) -> &'static str {
 }
 
 /// A slot's name, in the language shown (a terminal type by its catalogue name).
-fn slot_name(s: Slot) -> &'static str {
+pub(crate) fn slot_name(s: Slot) -> &'static str {
     match s {
         Slot::Part(p) => part_name(p),
         Slot::Type(b) => crate::text::label(b.name),
@@ -161,6 +164,33 @@ fn field_of(line: &PartLine, f: PartField) -> String {
     v.unwrap_or_default().to_string()
 }
 
+/// The `strippart` that sets field `key` (a part field's word) of `slot` at `owner` to `v` (blank: none of its own).
+///
+/// # Errors
+/// Never expected: the call does not serialise.
+pub(crate) fn part_line(owner: Owner, slot: Slot, key: &str, v: &str) -> Result<String, ecad_electrical::CmdError> {
+    ecad_engine::commands::line::<Strippart>(&part_params(owner, slot, key, v))
+}
+
+fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams {
+    let value = Some(Some(v.trim().to_string()).filter(|v| !v.is_empty()));
+    let mut p = StrippartParams { item: item_word(slot).map(str::to_string), ..StrippartParams::default() };
+    match owner {
+        Owner::Strip(c) => p.strip = Some(c),
+        Owner::Project => p.project = Some(true),
+    }
+    match key {
+        "maker" => p.maker = value,
+        "part_number" => p.part_number = value,
+        "supplier" => p.supplier = value,
+        "article_number" | "order_code" => p.order_code = value,
+        "pack" => p.pack = value,
+        "on_bom" => p.on_bom = Some(Word::parse(v)),
+        _ => p.description = value,
+    }
+    p
+}
+
 /// What an entry asked for this frame.
 enum Do {
     Part(Slot, PartField, String),
@@ -205,11 +235,27 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         tr!("settings.strip_defaults.strip_parts"),
         |ui| note(ui, tr!("settings.strip_defaults.strip_parts_note")),
         |ui| {
-            egui::Grid::new("ecad.strip_defaults.parts").num_columns(1 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
+            let consumable = tr!("workspace.detail.consumable");
+            // Each column is as wide as its heading or its entry; the text entries share what room is left.
+            let heading = |ui: &egui::Ui, text: &str| {
+                let font = egui::TextStyle::Small.resolve(ui.style());
+                ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x
+            };
+            let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
+            let mut room = ui.available_width() - ITEM_W - heading(ui, consumable) - space::M * (FIELDS.len() + 1) as f32;
+            for (_, w, name) in &mut fields {
+                *w = w.max(heading(ui, name));
+                room -= *w;
+            }
+            let grown = fields.iter_mut().filter(|(f, ..)| !matches!(f, PartField::Pack));
+            grown.for_each(|(_, w, _)| *w += (room / 5.0).clamp(0.0, GROWS));
+            egui::Grid::new("ecad.strip_defaults.parts").num_columns(2 + FIELDS.len()).spacing([space::M, space::S]).show(ui, |ui| {
                 ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
-                for (f, _) in FIELDS {
-                    ui.label(egui::RichText::new(field_name(&snap.names, f)).small().color(ecad_widgets::color(s.text_2)));
+                let small = |text: String| egui::RichText::new(text).small().color(ecad_widgets::color(s.text_2));
+                for (_, _, name) in &fields {
+                    ui.add(egui::Label::new(small(name.clone())).extend());
                 }
+                ui.add(egui::Label::new(small(consumable.to_string())).extend());
                 ui.end_row();
                 for (slot, line) in &snap.rows {
                     let Some(item) = item_word(*slot) else { continue };
@@ -222,13 +268,22 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         ITEM_W,
                     );
                     ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
-                    for (f, w) in FIELDS {
+                    for (f, w, field) in &fields {
+                        let (f, w) = (*f, *w);
                         let id = format!("{PART}.{item}.{}", f.word());
-                        let field = field_name(&snap.names, f);
                         let label = format!("{name}: {field}");
-                        if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, &field, w, on) {
+                        if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, field, w, on) {
                             todo = Some((id, Do::Part(*slot, f, v)));
                         }
+                    }
+                    let id = format!("{PART}.{item}.consumable");
+                    let mut used_up = line.on_bom == Some(OnBom::Consumables);
+                    let r = ui.add_enabled_ui(on, |ui| Checkbox::new(&mut used_up, "").show(ui)).inner;
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, on, used_up, format!("{name}: {consumable}")));
+                    author_id(&r, &id);
+                    if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
+                        let v = if used_up { OnBom::Consumables.word() } else { "" };
+                        todo = Some((id, Do::Part(*slot, PartField::OnBom, v.to_string())));
                     }
                     ui.end_row();
                 }
@@ -292,21 +347,8 @@ fn sizes(view: &mut StripDefaultsView, ui: &mut egui::Ui, snap: &Snapshot, on: b
 
 /// Run what an entry asked for: one `strippart` or `strip` on the project; its typing is dropped unless refused.
 fn write(t: &mut App, id: String, todo: Do) {
-    let value = |v: String| Some((!v.is_empty()).then_some(v));
     let refusal = match todo {
-        Do::Part(slot, f, v) => {
-            let mut p = StrippartParams { project: Some(true), item: item_word(slot).map(str::to_string), ..StrippartParams::default() };
-            match f {
-                PartField::Maker => p.maker = value(v),
-                PartField::PartNumber => p.part_number = value(v),
-                PartField::Supplier => p.supplier = value(v),
-                PartField::OrderCode => p.order_code = value(v),
-                PartField::Description => p.description = value(v),
-                PartField::Pack => p.pack = value(v),
-                PartField::Quantity | PartField::Unit | PartField::OnBom | PartField::StockLength => return,
-            }
-            t.run_typed::<Strippart>(&p)
-        }
+        Do::Part(slot, f, v) => t.run_typed::<Strippart>(&part_params(Owner::Project, slot, f.word(), &v)),
         Do::Size(size, v) => {
             let n = match v.as_str() {
                 "" => Ok(None),

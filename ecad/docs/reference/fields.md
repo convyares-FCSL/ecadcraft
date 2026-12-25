@@ -156,7 +156,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM; an enclosure: pack sizes; a run: consumable, stock length) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable; an enclosure: pack sizes; a run: stock length) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
@@ -205,7 +205,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Gland size | typed | no |
 | Cable diameter from, to (mm) | typed | no |
 | For shielded cable, for armoured cable | typed | no |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
 
 ## Part type
 

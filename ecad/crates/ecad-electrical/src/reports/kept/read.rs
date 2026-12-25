@@ -284,7 +284,8 @@ pub(crate) fn runs_by_enclosure(doc: &Document) -> BTreeMap<ecad_model::Enclosur
 /// What the gland at each end of cable `k` buys.
 pub(crate) struct GlandRead {
     pub(crate) side: crate::cables::Side,
-    /// Its size, when its type has no part (values typed for this one gland, Custom, are left blank as the person likes).
+    /// Its size, when its type has no part and is not left out of the BOM (values typed for this one gland, Custom, are
+    /// left blank as the person likes).
     pub(crate) unbought: Option<String>,
     part: Option<(ecad_model::StyleRef, ecad_model::objects::parts::PartLine)>,
 }
@@ -298,7 +299,8 @@ pub(crate) fn glands(doc: &Document, k: CableId) -> impl Iterator<Item = GlandRe
             return Some(GlandRead { side, unbought: None, part: Some((id, part)) });
         }
         let custom = ecad_model::registry::styles::is_custom(doc, &crate::styles::gland::CATALOGUE, &id);
-        (!custom).then(|| GlandRead { side, unbought: Some(glands::size(doc, &id)), part: None })
+        let asked = !custom && part.on_bom != Some(OnBom::LeftOut);
+        asked.then(|| GlandRead { side, unbought: Some(glands::size(doc, &id)), part: None })
     })
 }
 

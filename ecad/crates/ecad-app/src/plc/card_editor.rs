@@ -235,7 +235,9 @@ pub fn part_rows(
     let main = ecad_electrical::reports::bom::PartSetRow {
         n: 0,
         part_type: None,
-        half: None,
+        of: ecad_electrical::reports::bom::PartOf::Line,
+        unset: Default::default(),
+        pieces: false,
         qty: "1".into(),
         each: None,
         maker,

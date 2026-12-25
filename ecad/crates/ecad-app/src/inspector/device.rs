@@ -7,6 +7,7 @@
 use ecad_electrical::checks::Object;
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{Button, DevicePlace, Section, SectionKind};
+use ecad_electrical::reports::bom::PartOf;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{radius, space, ui_type};
 use eframe::egui::{self, Rect, Sense, pos2, vec2};
@@ -235,7 +236,16 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = parts_summary(parts.len(), find(s, "maker").map(|r| r.value.as_str()), find(s, "part_number").map(|r| r.value.as_str()));
     w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts_bom"), &summary, false, |ui| {
         let picked = d.component.map_or(0, |c| insp.part_store.picked_of(c, parts.len().max(1)));
-        if !parts.is_empty() {
+        if parts.iter().any(|p| matches!(p.of, PartOf::Strip(_))) {
+            // A strip's accessories and terminal types are a list to pick from: a card each would fill the panel.
+            let names = crate::workspace::detail::part_names(&crate::workspace::detail::part_lines(("", "", ""), &parts));
+            let options: Vec<&str> = names.iter().map(String::as_str).collect();
+            let mut at = picked;
+            let id = format!("{}.pick", crate::inspector::PARTS);
+            if ecad_widgets::control::Select::new(&mut at, &options, tr!("devices.detail.parts_bom")).author_id(&id).show(ui).changed() {
+                insp.part_store.pick(at);
+            }
+        } else if !parts.is_empty() {
             let group = ui
                 .scope(|ui| {
                     for (i, p) in parts.iter().enumerate() {
@@ -258,10 +268,10 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             }
         }
         if let Some(c) = d.component {
-            // A terminal strip is bought by its terminals: its own part has no supplier or pack here.
+            // A strip's main part is its feed-through terminals', counted from the strip.
             let skip: &[&str] = match (picked, insp.main_qty.is_some()) {
                 (0, true) => &["maker", "part_number", "qty"],
-                (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack", "on_bom", "stock_length", "unit"],
+                (0, false) => &["maker", "part_number", "qty"],
                 _ => &[],
             };
             let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);
@@ -283,7 +293,11 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         });
     }
     // Notes and attributes: everything else about the device.
-    let rest: Vec<&Row> = s.rows.iter().filter(|r| r.place == DevicePlace::Notes && !on_layout_tab(r)).collect();
+    let rest: Vec<&Row> = s
+        .rows
+        .iter()
+        .filter(|r| r.place == DevicePlace::Notes && !on_layout_tab(r) && !ecad_electrical::terminal_strips::parts::is_part_row(&r.key))
+        .collect();
     let buttons: Vec<Button> = s.buttons.iter().filter(|b| !matches!(b, Button::RefGoto { .. })).cloned().collect();
     let n = rest.len() + insp.connector.len();
     let summary = if n == 0 { "none".to_string() } else { n.to_string() };
@@ -371,8 +385,13 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::click());
-    let title =
-        p.description.clone().or_else(|| p.described.clone()).or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
+    let title = p
+        .description
+        .clone()
+        .or_else(|| p.described.clone())
+        .or_else(|| p.part_number.clone())
+        .or_else(|| (p.of != PartOf::Line).then(|| crate::workspace::detail::part_kind(p.n, &p.of, None)))
+        .unwrap_or_else(|| tr!("cables.editor.part").into());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &title));
     ecad_widgets::prim::author_id(&resp, &format!("{}.row.{}", crate::inspector::PARTS, p.n));
     let painter = ui.painter();
@@ -392,15 +411,10 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
         w::text(),
     );
     let mut second = Vec::new();
-    if let Some((_, tag)) = &p.half {
-        second.push(tag.clone());
+    if p.part_type.is_some() || p.of != PartOf::Line {
+        second.push(crate::workspace::detail::part_kind(p.n, &p.of, p.part_type.as_ref()));
     }
-    if p.part_type.is_some() {
-        second.push(crate::workspace::part_type::words(p.n, p.part_type.as_ref()));
-    }
-    if let Some(m) = &p.maker {
-        second.push(m.clone());
-    }
+    second.extend(p.maker.clone());
     second.push(p.part_number.clone().unwrap_or_else(|| "?".into()));
     if let Some(n) = &p.note {
         second.push(n.clone());

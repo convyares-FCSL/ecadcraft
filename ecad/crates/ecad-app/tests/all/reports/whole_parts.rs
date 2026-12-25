@@ -113,3 +113,20 @@ fn an_items_tag_location_and_function_are_set_in_the_panel() {
     assert_eq!(code(Aspect::Location, item.location.unwrap().hex()).as_deref(), Some("+YARD"));
     assert_eq!((item.tag.as_ref().unwrap().as_str(), item.description()), ("-WD01", Some("Cable tray 200")));
 }
+
+#[test]
+fn a_strips_accessory_is_ticked_in_the_panel_and_its_blanks_show_the_projects() {
+    let (_tmp, mut h, _) = demo("strip-parts");
+    let x = doc(&mut h).components_tagged("-X01")[0];
+    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"}));
+    picked(&mut h, x, "End stop \u{b7} ES-1");
+    let slot = |h: &mut H| ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.part_number() == Some("ES-1")).unwrap();
+    let id = |n: u8, key: &str| format!("ecad.project.detail.part.{n}.{key}");
+    let n = slot(&mut h).n;
+    h.get_by_id(&id(n, "consumable")).click();
+    h.run_steps(6);
+    type_into(&mut h, &id(n, "supplier"), "Shop");
+    let r = slot(&mut h);
+    assert_eq!((r.on_bom, r.supplier.as_deref(), r.part_number), (ecad_model::objects::parts::OnBom::Consumables, Some("Shop"), None));
+    assert!(!has_key(&h, &id(n, "unit")) && !has_key(&h, &id(n, "type")), "a piece of the strip, of no other kind");
+}

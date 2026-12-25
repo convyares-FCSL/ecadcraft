@@ -234,6 +234,11 @@ pub fn part_row(slot: Slot, field: PartField) -> String {
     format!("{PART_ROW}{item}.{}", field.word())
 }
 
+/// Whether a panel row is a field of a slot's part ([`part_row`]).
+pub fn is_part_row(key: &str) -> bool {
+    key.starts_with(PART_ROW)
+}
+
 /// The panel row of jumper bar `n`'s positions (written by `jumper {jumper_bar, positions}`).
 pub fn jumper_row(n: u32) -> String {
     format!("{JUMPER_ROW}{n}")

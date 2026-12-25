@@ -95,3 +95,30 @@ fn an_items_tag_is_on_its_bom_row_and_two_items_may_share_it() {
     let items = h.cfg(|p| p.ledger.document().loose_parts().values().filter(|p| p.tag.is_none()).count());
     assert_eq!(items, 1);
 }
+
+#[test]
+fn a_strips_accessory_an_enclosure_and_a_gland_type_are_ticked_as_consumables() {
+    use super::consumables::bom;
+    use ecad_electrical::reports::Group;
+    let mut h = H::new(6204);
+    h.run("place", json!({"symbol": "terminal_block", "at": [40, 40], "tag": "X01"})).unwrap();
+    let strip = h.doc().devices().keys().next().unwrap().hex();
+    h.run("accessory", json!({"strip": strip, "at": "start", "add": ["end_stop"]})).unwrap();
+    h.run("strippart", json!({"strip": strip, "item": "end_stop", "part_number": "ES-1", "on_bom": "consumables"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "code": "CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "code": "FIELD"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1", "part_number": "ENC-1", "on_bom": "consumables"})).unwrap();
+    let ticks =
+        |on: Value, used: Value| json!({"catalogue": "gland", "name": "M20", "fields": {"part_number": "GL-20", "on_bom": on, "consumable": used}});
+    h.run("setstyle", ticks(Value::Null, json!("yes"))).unwrap();
+    h.run("cablenew", json!({"cores": "4G", "length": 5, "to": {"location": "+FIELD", "gland": "M20"}})).unwrap();
+    let used_up = |h: &mut H, pn: &str| bom(h, Group::Part).iter().find(|r| r.part_number.as_deref() == Some(pn)).map(|r| r.consumable());
+    for pn in ["ES-1", "ENC-1", "GL-20"] {
+        assert_eq!(used_up(&mut h, pn), Some(true), "{pn}");
+    }
+    // Included and not a consumable, then not included.
+    h.run("setstyle", ticks(json!("yes"), json!("no"))).unwrap();
+    assert_eq!(used_up(&mut h, "GL-20"), Some(false));
+    h.run("setstyle", ticks(json!("no"), Value::Null)).unwrap();
+    assert_eq!(used_up(&mut h, "GL-20"), None);
+}

@@ -1,6 +1,5 @@
 {
   "en": {
-    "workspace.detail.each": "each",
     "workspace.detail.kit": "Kit",
     "workspace.detail.kit_hint": "The name of the parts bought together as one kit.",
     "workspace.detail.for": "For",
@@ -421,7 +420,14 @@
     "workspace.part_type.column": "Colonne Type de pièce",
     "workspace.part_type.none": "Pas encore de types de pièce dans ce standard.",
     "workspace.part_type.name": "Nom du type",
-    "settings.style_catalogues.delete_name_kept": "Supprimer {name} ? Ses accessoires gardent ce nom."
+    "settings.style_catalogues.delete_name_kept": "Supprimer {name} ? Ses accessoires gardent ce nom.",
+    "workspace.detail.kit": "Lot",
+    "workspace.detail.kit_hint": "Le nom des pièces achetées ensemble en un lot.",
+    "workspace.detail.for": "Pour",
+    "workspace.detail.for_hint": "Les fusibles ou les bornes concernés, par exemple 1-3, 5. La quantité vaut alors pour chacun.",
+    "workspace.detail.make_main_part": "En faire la pièce principale",
+    "workspace.detail.make_main_part_hint": "Cette pièce devient la pièce principale de l'appareil, et la pièce principale prend sa place comme accessoire.",
+    "workspace.detail.one_piece": "C'est une seule pièce."
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -629,6 +635,13 @@
     "workspace.part_type.column": "Spalte Teileart",
     "workspace.part_type.none": "Noch keine Teilearten in diesem Standard.",
     "workspace.part_type.name": "Name der Art",
-    "settings.style_catalogues.delete_name_kept": "{name} löschen? Das Zubehör behält den Namen."
+    "settings.style_catalogues.delete_name_kept": "{name} löschen? Das Zubehör behält den Namen.",
+    "workspace.detail.kit": "Satz",
+    "workspace.detail.kit_hint": "Der Name der Teile, die zusammen als ein Satz gekauft werden.",
+    "workspace.detail.for": "Für",
+    "workspace.detail.for_hint": "Die Sicherungen oder Klemmen, für die es ist, etwa 1-3, 5. Die Menge gilt dann für jede davon.",
+    "workspace.detail.make_main_part": "Zum Hauptteil machen",
+    "workspace.detail.make_main_part_hint": "Dieses Teil wird das Hauptteil des Geräts, und das Hauptteil nimmt seinen Platz als Zubehör ein.",
+    "workspace.detail.one_piece": "Es ist ein Stück."
   }
 }

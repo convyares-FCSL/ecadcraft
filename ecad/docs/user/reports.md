@@ -216,8 +216,9 @@ stand together (`Consumables, +CP1` on the page).
 
 - **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
   that run is listed with the devices.
-- **Anything else** is there when somebody ticks **Consumable**: on a device's part line or on an item (ferrules, labels, cable
-  ties). It is off until then.
+- **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (ferrules, labels, cable
+  ties), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
+  connectors) or a gland type (Settings ▸ Standards). It is off until then.
 - A part that is ticked in one place and not in another has a row in each group.
 - On screen a **Consumable** column shows as soon as a row has one, and a **Cut lengths** column as soon as a part is cut from stock. The CSV always has both (`yes` or empty), so a buyer can
   filter on it.
