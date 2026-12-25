@@ -280,6 +280,11 @@ pub(super) fn open(view: Option<(Reader, Arc<Store>)>, again: Again<'_>, seed: u
                 (lost_active && open.len() > 1).then_some(LostBranch { name: None })
             },
         });
+        for i in l.ledger.document().images().values() {
+            if !r.has_asset(&i.hash.0)? {
+                l.report.lost_pictures.push(i.name.to_string());
+            }
+        }
         let why = format!("the file is damaged ({})", found.detail);
         l.damage = Some(why.clone());
         l.report.damage = Some(found);

@@ -5,6 +5,8 @@
 //! - A name is looked for among the program's own faces, then among the installed fonts (`craft-font-catalog`), by family,
 //!   full name, or the name of its file, as a drawing from another CAD may give it. A name none of them has may be an SHX
 //!   font's, looked for in the folders given with [`Fonts::look_in`].
+//! - Another style of a family the program carries is an installed font's only when a font file is named after the
+//!   family; without one, nothing waits for the list of installed fonts.
 //! - Every measure of a face is in thousandths of its em, whatever units the font file uses.
 //! - A text's height is the height of the face's capitals.
 //! - A character a face lacks is drawn as one that reads the same, else from another installed font
@@ -13,12 +15,14 @@
 //!
 //! Excluded: choosing which font stands in.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
-use craft_font_catalog::{Catalog, FaceData, FaceInfo, FontOutline, GlyphPen, SubsetEmbedding, subset_embedding};
+use craft_font_catalog::{
+    Catalog, FaceData, FaceInfo, FontOutline, GlyphPen, SubsetEmbedding, font_dirs, font_store_dir, is_font_file, subset_embedding,
+};
 use skrifa::MetadataProvider;
 use skrifa::instance::{LocationRef, Size};
 
@@ -303,6 +307,8 @@ pub struct Fonts {
     installed: Arc<Catalog>,
     own: OnceLock<Vec<(OwnFace, Face)>>,
     names: Kept<String, Option<Face>>,
+    /// Whether the computer has a file of a family the program carries.
+    files: Kept<String, bool>,
     faces: Kept<FaceKey, Option<Face>>,
     stand_ins: Kept<char, Option<Face>>,
     shx: RwLock<ShxFonts>,
@@ -323,7 +329,15 @@ fn plain(name: &str) -> String {
 impl Fonts {
     /// The fonts `installed` lists.
     pub fn new(installed: Arc<Catalog>) -> Fonts {
-        Fonts { installed, own: OnceLock::new(), names: Kept::default(), faces: Kept::default(), stand_ins: Kept::default(), shx: RwLock::default() }
+        Fonts {
+            installed,
+            own: OnceLock::new(),
+            names: Kept::default(),
+            files: Kept::default(),
+            faces: Kept::default(),
+            stand_ins: Kept::default(),
+            shx: RwLock::default(),
+        }
     }
 
     /// The fonts everything the program draws uses.
@@ -371,7 +385,43 @@ impl Fonts {
                 let family = plain(f.family);
                 want == format!("{family}{}", plain(f.style)) || (f.style.eq_ignore_ascii_case("regular") && want == family)
             });
-            own.map(|(_, face)| face.clone()).or_else(|| self.installed(name))
+            if let Some((_, face)) = own {
+                return Some(face.clone());
+            }
+            // Another style of a family the program carries. Asked for by every sheet, and seldom installed: the
+            // names of the font files say so at once, where the list of installed fonts reads every file.
+            let carried = self.own.get().into_iter().flatten().map(|(f, _)| plain(f.family)).find(|f| want.starts_with(f.as_str()));
+            if carried.is_some_and(|family| !self.has_file_of(family)) {
+                return None;
+            }
+            self.installed(name)
+        })
+    }
+
+    /// Whether a font file whose name starts with `family` ([`plain`]) lies in the computer's font folders.
+    fn has_file_of(&self, family: String) -> bool {
+        /// How deep the folders are read.
+        const DEPTH: usize = 8;
+        let env = self.installed.env();
+        self.files.get(family, |family| {
+            let (mut seen, mut folders) = (HashSet::new(), Vec::new());
+            folders.extend(font_dirs(env).into_iter().chain(font_store_dir(env)).map(|f| (f, 0)));
+            while let Some((folder, depth)) = folders.pop() {
+                // A folder reached twice, also through a link, is read once.
+                if depth > DEPTH || !seen.insert(folder.canonicalize().unwrap_or_else(|_| folder.clone())) {
+                    continue;
+                }
+                for path in std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()) {
+                    if is_font_file(&path) {
+                        if path.file_stem().is_some_and(|s| plain(&s.to_string_lossy()).starts_with(family.as_str())) {
+                            return true;
+                        }
+                    } else if path.is_dir() {
+                        folders.push((path, depth + 1));
+                    }
+                }
+            }
+            false
         })
     }
 

@@ -27,6 +27,7 @@ pub(crate) mod backend;
 pub mod db;
 pub mod dev;
 pub mod disk;
+pub(crate) mod dry_run;
 pub mod guard;
 pub use backend::MemoryBackend;
 pub use disk::{FileIdentity, LockAttempt, WriterLock};

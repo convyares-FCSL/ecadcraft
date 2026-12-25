@@ -32,7 +32,9 @@
     "checks.word.a_line": "A line",
     "checks.word.an_enclosure": "An enclosure",
     "checks.word.a_loose_part": "A loose part",
-    "checks.word.company_standard": "Company standard"
+    "checks.word.company_standard": "Company standard",
+    "shell.dialogs.saving_name": "Saving {name}…",
+    "shell.dialogs.closes_once_the_file_has_everything": "It closes as soon as the file has your last changes."
   },
   "fr": {
     "shell.files.line_its_file_is_path": "{line} Son fichier est {path}.",
@@ -67,7 +69,9 @@
     "checks.word.a_line": "Une ligne",
     "checks.word.an_enclosure": "Une armoire",
     "checks.word.a_loose_part": "Une pièce sans appareil",
-    "checks.word.company_standard": "Standard de l'entreprise"
+    "checks.word.company_standard": "Standard de l'entreprise",
+    "shell.dialogs.saving_name": "Enregistrement de {name}…",
+    "shell.dialogs.closes_once_the_file_has_everything": "La fermeture se fait dès que le fichier contient vos dernières modifications."
   },
   "de": {
     "shell.files.line_its_file_is_path": "{line} Seine Datei ist {path}.",
@@ -102,6 +106,8 @@
     "checks.word.a_line": "Eine Linie",
     "checks.word.an_enclosure": "Ein Schaltschrank",
     "checks.word.a_loose_part": "Ein loses Teil",
-    "checks.word.company_standard": "Firmenstandard"
+    "checks.word.company_standard": "Firmenstandard",
+    "shell.dialogs.saving_name": "{name} wird gespeichert…",
+    "shell.dialogs.closes_once_the_file_has_everything": "Es wird geschlossen, sobald die Datei Ihre letzten Änderungen enthält."
   }
 }

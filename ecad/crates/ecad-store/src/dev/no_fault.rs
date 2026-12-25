@@ -20,6 +20,8 @@ impl Handle {
 
     pub(crate) fn flushes(&self) {}
 
+    pub(crate) fn writes(&self) {}
+
     pub(crate) fn locks(&self, _: &File) {}
 }
 

@@ -354,6 +354,26 @@ impl Document {
     /// this crate does: nothing else needs to rebuild them.
     #[must_use]
     pub fn from_parts(parts: DocumentParts) -> Document {
+        let mut doc = Self::unindexed(parts);
+        doc.rebuild_index();
+        doc
+    }
+
+    /// [`Document::from_parts`] of a state that must be sound, with every invariant checked ([`Document::check`]) beside
+    /// the building of the nets, which the check does not read.
+    ///
+    /// # Errors
+    /// The first violation, as [`Document::check`] says it.
+    pub fn from_parts_checked(parts: DocumentParts) -> crate::error::Result<Document> {
+        let mut doc = Self::unindexed(parts);
+        doc.index = Index::build(&doc);
+        let (nets, sound) = rayon::join(|| crate::connectivity::Connectivity::build(&doc), || doc.check());
+        sound?;
+        doc.conn = nets;
+        Ok(doc)
+    }
+
+    fn unindexed(parts: DocumentParts) -> Document {
         let DocumentParts {
             pages,
             page_order,
@@ -385,7 +405,7 @@ impl Document {
             standard,
             styles,
         } = parts;
-        let mut doc = Document {
+        Document {
             pages,
             page_order,
             layers,
@@ -417,9 +437,7 @@ impl Document {
             styles,
             index: Index::default(),
             conn: crate::connectivity::Connectivity::default(),
-        };
-        doc.rebuild_index();
-        doc
+        }
     }
 
     /// Take the document apart into its stored objects.

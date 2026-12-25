@@ -119,3 +119,32 @@ fn damaged_shx_fonts_are_no_font_or_draw_without_harm() {
         assert!(s.width.is_finite() && s.strokes.iter().flatten().all(|p| p.is_finite()));
     }
 }
+
+/// Listing the installed fonts reads every font file: opening a project must not wait for it to learn that nobody
+/// installed another style of the program's own font.
+#[test]
+fn the_installed_fonts_are_listed_for_a_carried_family_only_when_a_file_is_named_after_it() {
+    use craft_font_catalog::{Catalog, FontEnv, Os};
+    let face = super::fonts::OwnFace {
+        family: "Barlow Semi Condensed",
+        style: "Regular",
+        bytes: include_bytes!("../../../../../assets/fonts/barlow-semi-condensed/BarlowSemiCondensed-Regular.ttf"),
+    };
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".fonts/deeper");
+    std::fs::create_dir_all(&folder).unwrap();
+    let listed = |name: &str| {
+        let env = FontEnv { os: Os::Unix, root: home.path().into(), home: Some(home.path().into()), ..FontEnv::default() };
+        let catalog = std::sync::Arc::new(Catalog::new(env).with_font_service(false));
+        let fonts = Fonts::new(catalog.clone());
+        fonts.carry(&[face]);
+        assert!(fonts.find("Barlow Semi Condensed").is_some());
+        fonts.find(name);
+        catalog.is_ready()
+    };
+    std::fs::write(folder.join("Another.ttf"), face.bytes).unwrap();
+    assert!(!listed("Barlow Semi Condensed Bold"));
+    assert!(listed("Another"), "any other font is looked for in the list");
+    std::fs::write(folder.join("BarlowSemiCondensed-Bold.ttf"), face.bytes).unwrap();
+    assert!(listed("Barlow Semi Condensed Bold"), "an installed style is still found");
+}

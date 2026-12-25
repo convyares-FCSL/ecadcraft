@@ -616,7 +616,7 @@ pub fn next_line(used: &BTreeSet<u8>) -> Option<u8> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartSetRow {
     pub n: u8,
-    /// What an accessory is, when that was chosen.
+    /// What an accessory is, when that was chosen; a listed type by its name.
     pub part_type: Option<PartType>,
     /// `1`, `3`, `2.5 m`; a `for` line's total (per sub-item × names).
     pub qty: String,
@@ -707,7 +707,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         };
         out.push(PartSetRow {
             n: l.n,
-            part_type: l.part_type,
+            part_type: l.part_type.as_ref().and_then(|t| crate::styles::parttype::shown(doc, t)),
             qty: words(total),
             each: (total != l.qty).then(|| words(l.qty)),
             maker: l.maker,

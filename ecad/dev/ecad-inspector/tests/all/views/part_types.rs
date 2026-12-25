@@ -1,4 +1,4 @@
-//! What an accessory is, a built-in kind and a name of one's own, is shown in the inspector's Readable view; the Raw
+//! What an accessory is, a built-in kind, a name of one's own and a type on the list, is shown in the inspector's Readable view; the Raw
 //! view is the stored bytes.
 
 use std::time::Duration;
@@ -18,8 +18,12 @@ fn an_accessorys_type_is_shown_raw_and_readable() {
         part_type,
         ..Accessory::of(PartLine::one(PartRef { company: None, part_number: Some(part_number.parse().unwrap()) }))
     };
-    let accessories =
-        vec![accessory("AB-1", Some(PartType::ContactBlock)), accessory("BR-1", Some(PartType::named("Brake").unwrap())), accessory("XX-1", None)];
+    let accessories = vec![
+        accessory("AB-1", Some(PartType::ContactBlock)),
+        accessory("BR-1", Some(PartType::named("Brake").unwrap())),
+        accessory("LB-1", Some(PartType::Listed(StyleRef::Own(0x93)))),
+        accessory("XX-1", None),
+    ];
     let device = Op::CreateDevice { id: IdAllocator::seeded(0x93).fresh(), device: Device { accessories, ..Device::default() } };
     let listed = Op::SetStyle {
         layer: StyleLayer::Project,
@@ -38,11 +42,17 @@ fn an_accessorys_type_is_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["\"type\":\"contact_block\"", "\"type\":{\"custom\":\"Brake\"}", "Listed brake", "\"parttype\""] {
+    for want in [
+        "\"type\":\"contact_block\"",
+        "\"type\":{\"custom\":\"Brake\"}",
+        "\"type\":{\"listed\":\"#00000000000000000000000000000093\"}",
+        "Listed brake",
+        "\"parttype\"",
+    ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let device = readable["ok"]["decoded"]["record"]["ops"][0]["device"].to_string();
-    assert_eq!(device.matches("\"type\":").count(), 2, "a blank type is not stored: {device}");
+    assert_eq!(device.matches("\"type\":").count(), 3, "a blank type is not stored: {device}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     assert_eq!(raw["ok"]["truncated"], false);

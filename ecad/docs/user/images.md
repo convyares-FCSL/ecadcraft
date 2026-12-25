@@ -72,6 +72,9 @@ A project whose file has lost a picture opens as usual. The page shows a plain f
 place, and [Checks](checks.md) names the image. **Replace** with the
 picture puts it right.
 
+When the damage would keep ECAD from writing to the file at all, the project opens read-only and the message names the picture
+([A damaged file](projects.md#a-damaged-file)): **Save As** first, then **Replace** in the new file.
+
 ## Typed
 
 `images` · `addimage {"path":"logo.png"}` · `renameimage` · `replaceimage` · `removeimage` · `cleanupimages`.

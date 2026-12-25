@@ -165,6 +165,7 @@ impl Project {
     /// `None` when nothing waits.
     pub(crate) fn autosave(&mut self, pg: &mut Pages<'_>, now: Instant) -> Option<Duration> {
         self.take_history_check(pg);
+        self.notice_damage(pg);
         let checking = self.storage.history_check.running().then_some(LOOK_AGAIN);
         if !self.writes_itself() {
             return checking;
@@ -230,10 +231,9 @@ impl Project {
             if !a.at_once && now < *a.held.get_or_insert(now) + CHECK_HOLDS {
                 return false;
             }
-            a.check_again = true;
-            self.storage.history_check.make_way();
+            self.make_way_for_write();
         }
-        a.held = None;
+        self.storage.autosave.held = None;
         true
     }
 
@@ -249,6 +249,7 @@ impl Project {
     /// Start writing everything the file does not have, unless a write is under way or there is nothing to write. After
     /// a write that failed the file is opened again first, and written by the call after that.
     pub(crate) fn start_write(&mut self, pg: &mut Pages<'_>, now: Instant) {
+        self.notice_damage(pg);
         if self.storage.autosave.job.is_some() || !self.writes_itself() || !self.waits_for_file() {
             return;
         }
@@ -307,6 +308,7 @@ impl Project {
 
     /// Write the project's own file now, opening it again first when a write of it failed.
     pub(super) fn save_own_file(&mut self) -> Result<(), BindingError> {
+        self.make_way_for_write();
         if self.storage.autosave.trouble.is_none() {
             let r = self.storage.file.save(&mut self.ledger);
             if self.storage.file.again().is_none() || r.is_ok() {
@@ -393,6 +395,54 @@ impl Project {
             self.save_to_file(pg, None, false).map_err(|e| ProjectError::refused(e.to_string()))?;
         }
         Ok(())
+    }
+
+    /// Start putting everything in the file, as closing does, without waiting for it; [`Project::still_writing`] follows
+    /// it. A file that could not be written is tried once more.
+    pub(crate) fn start_rest(&mut self, pg: &mut Pages<'_>) {
+        self.make_way_for_write();
+        self.start_write(pg, Instant::now());
+    }
+
+    /// Whether what [`Project::start_rest`] began is still under way: the write, one of what was changed meanwhile, or,
+    /// when the file cannot be written, the flush of the journal. Waits at most `wait` for it.
+    pub(crate) fn still_writing(&mut self, pg: &mut Pages<'_>, wait: Duration) -> bool {
+        let until = Instant::now() + wait;
+        loop {
+            if let Some(j) = self.storage.autosave.job.take_if(|j| j.is_finished()) {
+                self.take_job(pg, j, Instant::now());
+            }
+            if self.storage.autosave.trouble.as_ref().is_none_or(|t| t.opened) {
+                self.start_write(pg, Instant::now());
+            }
+            self.journal_tend();
+            let waits = self.storage.autosave.job.is_some() || (self.storage.autosave.failed() && self.keeping() == super::journal::Keeping::Coming);
+            if !waits || Instant::now() >= until {
+                return waits;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// [`Project::write_rest`] at the end of a close: a file that was tried a moment ago and could not be written is not
+    /// tried again, since each try may wait for a drive that is away.
+    ///
+    /// # Errors
+    /// The file could not be written, now or a moment ago; the changes stay in the journal.
+    pub(crate) fn write_last(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
+        self.settle_write(pg);
+        match &self.storage.autosave.trouble {
+            Some(t) if !t.opened && Instant::now() < t.retry => Err(ProjectError::refused(t.why.clone())),
+            _ => self.write_rest(pg),
+        }
+    }
+
+    /// A write that waits for nothing: a check of the file's history lets go of the file, and starts again later.
+    pub(super) fn make_way_for_write(&mut self) {
+        if self.storage.history_check.running() {
+            self.storage.autosave.check_again = true;
+            self.storage.history_check.make_way();
+        }
     }
 
     /// Write the step just made and the bytes it brought (a picture, a drawing from 3D) now: the journal holds steps and no

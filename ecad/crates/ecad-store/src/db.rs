@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
+use crate::dry_run::{DryRun, Reads};
 use crate::guard::{Halt, Halted};
 use redb::{Builder, ConcurrencyMode, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, StorageBackend, WriteTransaction};
 
@@ -160,6 +161,16 @@ fn open_read_only(b: &Builder, path: &std::path::Path) -> Result<ReadOnlyDatabas
         Err(file) => file,
     };
     b.open_read_only_with_backend(redb::backends::FileBackend::new(file)?)
+}
+
+/// The file at `path` to be read by redb, and nothing of it to be written ([`DryRun`]).
+fn dry_run(path: &std::path::Path, reads: Reads) -> Result<DryRun, redb::DatabaseError> {
+    let file = crate::disk::open_read_only(path)?;
+    let under: Box<dyn StorageBackend> = match crate::dev::fault::storage(path, file)? {
+        Ok(on_a_drive) => Box::new(on_a_drive),
+        Err(file) => Box::new(redb::backends::FileBackend::new(file)?),
+    };
+    Ok(DryRun::new(under, reads)?)
 }
 
 /// redb's open for writing of the file at `path`, which must exist.
@@ -371,6 +382,43 @@ impl Database {
             })
         })??;
         Ok(Self::new(db, Self::reopen_path(path, writable), flag.load(Ordering::SeqCst), halt))
+    }
+
+    /// The database at `path` to try a write on: redb opens it for writing and writes as it always does, but what it
+    /// writes stays in memory and goes with the handle. The file is only read, and no lock is taken on it. `None` when
+    /// redb would repair it first, which reads all of it, unless `repair` says to do that too.
+    ///
+    /// # Errors
+    /// redb could not open the file for writing.
+    pub fn open_dry(path: &std::path::Path, repair: bool) -> Result<Option<Self>, DbError> {
+        let halt = Halt::new();
+        let db = halt.run(|| {
+            let mut b = redb::Database::builder();
+            b.set_repair_callback(move |r| {
+                if !repair {
+                    r.abort();
+                }
+            });
+            match dry_run(path, Reads::Whole).and_then(|d| b.create_with_backend(d)) {
+                Err(redb::DatabaseError::RepairAborted) => Ok(None),
+                db => db.map(Some).map_err(open_err),
+            }
+        })??;
+        let reopen: Reopen = Box::new(|| Err(DbError::Engine("a write that is only tried is not tried again".into())));
+        Ok(db.map(|db| Self::new(Db::Writable(db), reopen, false, halt)))
+    }
+
+    /// The database at `path` for reading where its rows are and not what they hold: of a row too large for a page only
+    /// the first page is read, which has its key and its length, and the rest of it reads as zeros.
+    ///
+    /// # Errors
+    /// As [`Database::open`].
+    pub fn open_places(path: &std::path::Path) -> Result<Self, DbError> {
+        let halt = Halt::new();
+        let flag = Arc::new(AtomicBool::new(false));
+        let db = halt.run(|| dry_run(path, Reads::FirstPages).and_then(|d| builder(&flag).open_read_only_with_backend(d)).map_err(open_err))??;
+        let reopen: Reopen = Box::new(|| Err(DbError::Engine("a file read for its places is not opened again".into())));
+        Ok(Self::new(Db::ReadOnly(db), reopen, false, halt))
     }
 
     /// Open (or create, when empty) a database over `backend`: memory, or a fault-injecting

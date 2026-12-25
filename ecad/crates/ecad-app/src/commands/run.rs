@@ -422,7 +422,7 @@ impl App {
             A::NewProject => self.close_then(AfterClose::New),
             A::OpenProject => self.open_project_dialog(),
             A::SaveAs => self.request_save_as(),
-            A::CloseProject => self.close_project(),
+            A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);

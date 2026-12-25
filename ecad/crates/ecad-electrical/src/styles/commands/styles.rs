@@ -277,6 +277,10 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
             put(ObjectRef::Standard, e.key);
         }
     }
+    // An accessory's part type is its field.
+    if cat.catalogue == ecad_model::StyleCatalogue::PartType {
+        out.extend(styles::parttype::move_users(doc, id, to));
+    }
     // A location box's own style is its field.
     for a in styles::box_users(doc, cat.catalogue, id) {
         out.extend(crate::continuations::commands::box_op(doc, a, |b| b.style = Some(to.clone())));
@@ -652,7 +656,8 @@ pub(crate) struct DeletePlan {
     pub moved: usize,
 }
 
-/// Delete own style `id`; its users move to `replace_with`.
+/// Delete own style `id`; its users move to `replace_with`. The accessories of a part type may be left without: they keep
+/// its name ([`styles::parttype::follow`]).
 ///
 /// # Errors
 /// A built-in style, or a used style with no (or the same) replacement.
@@ -664,7 +669,8 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
     let users = styles::explicit_users(doc, cat, &id);
     let boxes = styles::box_users(doc, cat.catalogue, &id).len();
     let mut ops = Vec::new();
-    if !users.is_empty() || boxes > 0 || chosen_by_levels(doc, cat, &id) {
+    let keeps_name = cat.catalogue == ecad_model::StyleCatalogue::PartType && replace_with.is_none();
+    if !keeps_name && (!users.is_empty() || boxes > 0 || chosen_by_levels(doc, cat, &id)) {
         let Some(w) = replace_with.map(str::trim) else {
             // A cable type in use names its cables.
             if cat.catalogue == ecad_model::StyleCatalogue::Cable {
@@ -684,7 +690,7 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
             ops.push(Op::SetStyle { layer: l, catalogue: cat.catalogue, id: id.clone(), before: Some(r.clone()), after: None });
         }
     }
-    Ok(DeletePlan { ops, id, name, moved: users.len() + boxes })
+    Ok(DeletePlan { ops, id, name, moved: if keeps_name { 0 } else { users.len() + boxes } })
 }
 
 // ---------------------------------------------------------------------------------------------

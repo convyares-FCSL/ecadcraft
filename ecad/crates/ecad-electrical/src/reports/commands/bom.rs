@@ -109,7 +109,10 @@ impl Reply for PartlineReply {}
 pub(crate) fn partline_reply(doc: &Document, rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
     let types = |c: &DeviceId, ns: &[u8]| {
         let accessories = doc.devices().get(c).map(|d| d.accessories.as_slice()).unwrap_or_default();
-        let typed = |n: &u8| Some((*n, accessories.get(usize::from(*n).checked_sub(1)?)?.part_type.as_ref()?.to_string()));
+        let typed = |n: &u8| {
+            let t = accessories.get(usize::from(*n).checked_sub(1)?)?.part_type.as_ref()?;
+            Some((*n, crate::styles::parttype::shown(doc, t)?.to_string()))
+        };
         ns.iter().filter_map(typed).collect()
     };
     let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone(), types: types(c, ns) }).collect();

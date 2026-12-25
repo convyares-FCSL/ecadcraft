@@ -157,8 +157,7 @@ impl Ledger {
     /// brings both sides' wires as they are.
     ///
     /// The nets are compared with a fresh build afterwards, in every build of the program, and built again if the
-    /// kept ones are wrong ([`Ledger::nets_renewed`]): a merge joins in one step what was drawn apart, and the build
-    /// costs a fraction of it.
+    /// kept ones are wrong ([`Ledger::nets_renewed`]): a merge joins in one step what was drawn apart.
     ///
     /// # Errors
     /// As [`Ledger::commit`].
@@ -176,8 +175,19 @@ impl Ledger {
 
     /// Compare the kept nets with a fresh build after `what`, and keep the fresh ones when they differ
     /// ([`Ledger::nets_renewed`]). For a step that writes the difference of two states, not one edit: a merge does it
-    /// itself, a Restore's caller and that of an undo or redo of either ask for it.
+    /// itself, a Restore's caller and that of an undo or redo of either ask for it. Nothing is built when the last step
+    /// changed nothing the nets are built from.
     pub fn renew_nets(&mut self, what: &str) {
+        self.renew_nets_after(what, self.log.len().saturating_sub(1));
+    }
+
+    /// [`Ledger::renew_nets`] after the steps of the log from place `from` on.
+    pub(super) fn renew_nets_after(&mut self, what: &str, from: usize) {
+        let steps = self.log.get(from..).unwrap_or_default();
+        if !steps.iter().flat_map(|t| &t.ops).any(crate::connectivity::Connectivity::reads) {
+            return;
+        }
+        self.health.nets_compared = self.health.nets_compared.saturating_add(1);
         if self.doc.renew_nets() {
             self.health.nets_renewed = self.health.nets_renewed.saturating_add(1);
             self.health.diagnostics.push(format!("the kept nets were wrong after {what} (step {}); they were built again", self.head()));

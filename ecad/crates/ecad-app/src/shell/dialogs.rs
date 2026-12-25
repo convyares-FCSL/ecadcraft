@@ -209,7 +209,9 @@ impl App {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
-        if let Some(h) = &self.files.held {
+        if self.files.leaving.is_some() {
+            self.saving_dialog(ctx);
+        } else if let Some(h) = &self.files.held {
             self.close_dialog(ctx, h.title.clone());
         } else if self.files.dialog.is_some() {
             self.file_dialog(ctx);
@@ -225,6 +227,25 @@ impl App {
             if ok {
                 self.dialogs.notice = None;
             }
+        }
+    }
+
+    /// A close waits for the file: that it is saving, and a way back to the project.
+    fn saving_dialog(&mut self, ctx: &egui::Context) {
+        let name = self.status().map(|s| s.name).unwrap_or_default();
+        let heading = tr!("shell.dialogs.saving_name", name = name);
+        ecad_widgets::live::announce_new(ctx, "ecad.saving.said", &heading);
+        let shown = Dialog::new(egui::Id::unique("ecad_app_saving"), &heading, "ecad.saving").small().show(
+            ctx,
+            |ui| prim::body(ui, tr!("shell.dialogs.closes_once_the_file_has_everything"), false),
+            |ui| {
+                let stay = tr!("agent.undo_session.cancel");
+                action(ui, stay, Kind::Secondary, "ecad.saving.cancel", None).clicked()
+            },
+        );
+        if shown.footer || shown.closed {
+            self.files.leaving = None;
+            self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
         }
     }
 

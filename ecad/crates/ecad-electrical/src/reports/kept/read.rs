@@ -129,7 +129,7 @@ fn lines(doc: &Document, c: DeviceId, comp: &ecad_model::Device, row: &DeviceRow
         inserts += usize::from(l.for_text.is_some() || fuse_terminal_block);
         let half = halves.iter().find(|h| Some(h.side) == l.half).or(halves.first());
         entries.push(Entry {
-            role: Some(Role::Accessory(l.part_type.clone())),
+            role: Some(Role::Accessory(l.part_type.as_ref().and_then(|t| crate::styles::parttype::shown(doc, t)))),
             owner: Owner::Device(c),
             line: l.n,
             tag: half.filter(|_| !tag.is_empty()).map_or_else(|| tag.clone(), |h| h.tag.clone()),

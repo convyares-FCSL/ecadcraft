@@ -241,8 +241,8 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
     Ok(rows)
 }
 
-/// Measure one group of rows (`measure`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`, `underlay`,
-/// `release`, `calls` or `window`) on the written project at `path`, and return them as text.
+/// Measure one group of rows (`measure`, `container`, `history`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`,
+/// `underlay`, `release`, `calls` or `window`) on the written project at `path`, and return them as text.
 ///
 /// # Errors
 /// An unknown group, or the measurement failed.
@@ -251,6 +251,8 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
     let runs = measure::RUNS;
     let r = match part {
         "measure" => measure::measure(path, runs, &scratch).map(|(m, _)| format!("{m:#?}")),
+        "container" => container::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "history" => history::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "reports" => reports::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "strips" => strips::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "text" => text::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),

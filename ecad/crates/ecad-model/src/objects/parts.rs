@@ -25,7 +25,8 @@
 //!   as its type and the BOM's setup say, anything else is listed).
 //! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
 //!   pieces. It means nothing for a part counted in pieces.
-//! - An accessory may say what it is ([`PartType`]): a built-in kind, or a name somebody typed. It is told apart from
+//! - An accessory may say what it is ([`PartType`]): a built-in kind, a type on the project's list, or
+//!   a name typed for it alone. It is told apart from
 //!   the main part by where it is stored, never by its type, and the type changes no quantity, tick or purchase.
 //!   Blank shows as **Accessory** and nothing asks for it.
 //! - `company` is text; a typed company list may replace it later, in this one place.
@@ -35,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::objects::bom::PackSizes;
 use crate::objects::devices::PartText;
 use crate::objects::loose_part::{ItemUnit, MAX_QTY_MILLI, Qty};
+use crate::objects::styles::StyleRef;
 
 /// The most characters a part's description has: room for a full catalogue description.
 pub const MAX_PART_DESCRIPTION: usize = 255;
@@ -293,12 +295,16 @@ crate::word_enum! {
     }
 }
 
+/// The key of an accessory's listed part type in the document's index of style users; never a property.
+pub const PART_TYPE_KEY: &str = "part_type";
+
 /// The name typed for a part type of one's own.
 pub type PartTypeName = crate::objects::styles::StyleName;
 
-/// What an accessory is on its device: a built-in kind, or a named one of one's own.
+/// What an accessory is on its device: a built-in kind, a type on the project's list, or a name typed for it alone.
 ///
-/// Its text form, for a command: a built-in word (`contact_block`) or `custom:` and the name.
+/// Its text form, for a command: a built-in word (`contact_block`), the listed type's id (`#` and 32 hex digits), or
+/// `custom:` and the name.
 ///
 /// # Example
 /// ```
@@ -323,7 +329,9 @@ pub enum PartType {
     Cover,
     Mounting,
     Spare,
-    /// One of the project's own, by the name typed for it.
+    /// One on the project's list of part types: its name is the list's.
+    Listed(StyleRef),
+    /// A name typed for this accessory alone.
     Custom(PartTypeName),
 }
 
@@ -372,11 +380,12 @@ impl PartType {
         let t = text.trim();
         match t.get(..Self::CUSTOM.len()).filter(|p| p.eq_ignore_ascii_case(Self::CUSTOM)) {
             Some(p) => PartType::named(t.get(p.len()..)?).ok(),
+            None if t.starts_with('#') => StyleRef::parse(t).map(PartType::Listed),
             None => PartType::built_in(t),
         }
     }
 
-    /// A built-in kind's name (an English key); `None` for one of one's own.
+    /// A built-in kind's name (an English key); `None` for one of the project's or one's own.
     pub fn label(&self) -> Option<&'static str> {
         PartType::BUILT_IN.iter().find(|(kind, ..)| kind == self).map(|(.., name)| *name)
     }
@@ -385,6 +394,7 @@ impl PartType {
 impl std::fmt::Display for PartType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            PartType::Listed(id) => write!(f, "{id}"),
             PartType::Custom(name) => write!(f, "{}{name}", Self::CUSTOM),
             built_in => f.write_str(PartType::BUILT_IN.iter().find(|(kind, ..)| kind == built_in).map_or("", |(_, word, _)| word)),
         }
@@ -401,7 +411,7 @@ impl std::fmt::Display for PartType {
 #[serde(deny_unknown_fields)]
 pub struct Accessory {
     pub line: PartLine,
-    /// What it is; blank: an accessory, nothing more said.
+    /// What it is; blank: an accessory, nothing more said. A listed type names its entry on the project's list.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub part_type: Option<PartType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -416,6 +426,14 @@ impl Accessory {
     /// `line`, with no type, kit, sub-items or half.
     pub fn of(line: PartLine) -> Accessory {
         Accessory { line, part_type: None, kit: None, applies_to: Vec::new(), half: None }
+    }
+
+    /// The entry of the project's list its type is, if it is one.
+    pub fn listed_type(&self) -> Option<&StyleRef> {
+        match &self.part_type {
+            Some(PartType::Listed(id)) => Some(id),
+            _ => None,
+        }
     }
 }
 

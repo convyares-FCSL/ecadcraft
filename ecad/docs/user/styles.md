@@ -54,7 +54,7 @@ limit, starts) are under **All defaults**, area Power. (Page types are in **Sett
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
 **New style from this** makes your own copy; your own styles can be renamed and deleted
-(**Delete…** asks for a replacement when the style is in use); **Promote to standard** moves a
+(**Delete…** asks for a replacement when the style is in use; the accessories of a part type keep its name instead); **Promote to standard** moves a
 project style into the standard.
 
 An object may choose its own style: a device a text style per kind, a location box its box style, a

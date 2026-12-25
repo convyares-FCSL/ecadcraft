@@ -61,6 +61,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rayon::prelude::*;
+
 use crate::document::effect::{Effect, Effects};
 use crate::document::index::referrers;
 use crate::document::op::{ObjectRef, Op};
@@ -269,48 +271,39 @@ fn bad(m: String) -> Result<()> {
     Err(ModelError::Invariant(m))
 }
 
+/// Run `check` on every object of `map`, side by side when there are many; the first violation in the map's order.
+fn every<K: Copy + Ord + Sync, V: Sync>(map: &BTreeMap<K, V>, check: impl Fn(K, &V) -> Result<()> + Sync) -> Result<()> {
+    /// Fewer objects than this are not worth a thread of their own.
+    const SIDE_BY_SIDE: usize = 1024;
+    if map.len() <= SIDE_BY_SIDE {
+        return map.iter().try_for_each(|(id, v)| check(*id, v));
+    }
+    let all: Vec<(&K, &V)> = map.iter().collect();
+    match all.into_par_iter().with_min_len(SIDE_BY_SIDE).find_map_first(|(id, v)| check(*id, v).err()) {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
 impl Document {
-    /// Verify every invariant (I1 to I18 in [`crate::document::invariant`]).
+    /// Verify every invariant (I1 to I18 in [`crate::document::invariant`]). Each object is checked by reading the
+    /// document alone, so those of a kind are checked side by side; the violation named is the same on any computer.
     ///
     /// # Errors
     /// [`ModelError::Invariant`] naming the first violation found.
     pub fn check(&self) -> Result<()> {
         self.check_page_order()?;
-        for (id, item) in &self.items {
-            self.check_item(*id, item)?;
-        }
-        for (id, d) in &self.definitions {
-            check_definition(*id, d)?;
-        }
-        for (id, t) in &self.connection_points {
-            self.check_connection_point(*id, t)?;
-        }
-        for (id, c) in &self.devices {
-            self.check_component(*id, c)?;
-        }
-        let mut owner: BTreeMap<ItemId, RepresentationId> = BTreeMap::new();
-        for (id, r) in &self.representations {
-            let id = *id;
-            self.check_representation(id, r, |item| match owner.insert(item, id) {
-                Some(other) => bad(format!("item {item} belongs to representations {other} and {id}")),
-                None => Ok(()),
-            })?;
-        }
-        for (id, c) in &self.wires {
-            self.check_conductor(*id, c)?;
-        }
-        for (id, c) in &self.cables {
-            self.check_cable(*id, c)?;
-        }
-        for (id, r) in &self.routes {
-            self.check_route(*id, r)?;
-        }
-        for (id, a) in &self.aids {
-            self.check_aid(*id, a)?;
-        }
-        for (id, p) in &self.loose_parts {
-            self.check_loose_part(*id, p)?;
-        }
+        every(&self.items, |id, item| self.check_item(id, item))?;
+        every(&self.definitions, check_definition)?;
+        every(&self.connection_points, |id, t| self.check_connection_point(id, t))?;
+        every(&self.devices, |id, c| self.check_component(id, c))?;
+        every(&self.representations, |id, r| self.check_representation(id, r, |_| Ok(())))?;
+        self.check_owners()?;
+        every(&self.wires, |id, c| self.check_conductor(id, c))?;
+        every(&self.cables, |id, c| self.check_cable(id, c))?;
+        every(&self.routes, |id, r| self.check_route(id, r))?;
+        every(&self.aids, |id, a| self.check_aid(id, a))?;
+        every(&self.loose_parts, |id, p| self.check_loose_part(id, p))?;
         self.check_panel()?;
         self.check_underlays()?;
         self.check_images()?;
@@ -324,6 +317,17 @@ impl Document {
         self.check_styles()?;
         self.check_project()?;
         Ok(())
+    }
+
+    /// An item belongs to one representation at most.
+    fn check_owners(&self) -> Result<()> {
+        let mut owned: Vec<(ItemId, RepresentationId)> =
+            self.representations.iter().flat_map(|(id, r)| r.items.iter().map(|item| (*item, *id))).collect();
+        owned.par_sort_unstable();
+        match owned.windows(2).find_map(|w| if let [(a, x), (b, y)] = w { (a == b).then_some((a, x, y)) } else { None }) {
+            Some((item, one, other)) => bad(format!("item {item} belongs to representations {one} and {other}")),
+            None => Ok(()),
+        }
     }
 
     /// I22: the location and function lists are well formed
