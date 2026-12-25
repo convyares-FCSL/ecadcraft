@@ -388,6 +388,24 @@ impl Checks {
         sort(doc, self.rows().cloned().collect())
     }
 
+    /// What is read through `nets`, the nets a change reached: whatever lies on one is named by it, and is open or not by
+    /// what else lies on it, so its rows may change when nothing landed on it itself.
+    /// - Added to `scope`: a line with a free end, a line or a wire with a row; also those of the nets of the wires in
+    ///   `scope`, whose cable may name them.
+    /// - Returned: a connection point with a row; with none, only on a net with no wire can it have come to stand open.
+    fn read_through(&self, doc: &Document, nets: &BTreeSet<NetKey>, scope: &mut Scope) -> BTreeSet<ConnectionPointId> {
+        let conn = doc.connectivity();
+        let named: BTreeSet<NetKey> = nets.iter().copied().chain(scope.wires.iter().filter_map(|w| conn.net_of_conductor(*w))).collect();
+        let has_row = |k: Key| self.by_key.contains_key(&k);
+        for net in named.iter().filter_map(|id| conn.net(*id)) {
+            let open = |r: &RouteId| doc.routes().get(r).is_some_and(|x| x.ends.contains(&RouteEnd::Free));
+            scope.routes.extend(net.routes.iter().filter(|r| open(r) || has_row(Key::Route(**r))));
+            scope.wires.extend(net.wires.iter().filter(|w| has_row(Key::Wire(**w))));
+        }
+        let open = |net: &&NetData, t: &ConnectionPointId| net.wires.is_empty() || has_row(Key::ConnectionPoint(*t));
+        nets.iter().filter_map(|id| conn.net(*id)).flat_map(|net| net.connection_points.iter().copied().filter(move |t| open(&net, t))).collect()
+    }
+
     /// Re-check the subjects in `scope` on `doc`, the state after the commit. `scope` holds what
     /// each of the commit's effects names on the state before and on the state after
     /// ([`Scope::note`]; `crate::views::ChecksView` notes them). The rating rows follow `rating`,
@@ -423,6 +441,22 @@ impl Checks {
             naming.extend(self.by_key.iter().filter(|(_, rows)| rows.iter().any(|c| c.said.holds(&scope.renamed))).map(|(k, _)| *k));
             naming.iter().for_each(|k| scope.reread(*k));
         }
+        let conn = doc.connectivity();
+        // Nets: those named, before and after, and those sharing their numbers.
+        let mut nets: BTreeSet<NetKey> = scope.nodes.iter().filter_map(|n| conn.net_of(n)).collect();
+        nets.extend(scope.old_nets.iter().filter(|id| conn.net(**id).is_some()));
+        let mut numbers = std::mem::take(&mut scope.numbers);
+        for net in nets.iter().filter_map(|id| conn.net(*id)) {
+            numbers.extend(net.numbers.keys().cloned());
+        }
+        // An unnumbered potential's shared number (`PE`) is never a shared-number error, so the
+        // other nets carrying it have nothing to re-check (otherwise every PE edit would re-check
+        // every PE net in the project).
+        let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(n));
+        for n in numbers.iter().filter(|n| !exempt(n)) {
+            nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
+        }
+        let read_through = self.read_through(doc, &nets, &mut scope);
         // Geometry first: the grid must hold the new routes before any route is re-checked.
         let mut routes = scope.routes.clone();
         for r in &scope.routes {
@@ -431,27 +465,6 @@ impl Checks {
             let new = self.grid.cells(*r);
             let near: BTreeSet<Cell> = old.union(&new).copied().collect();
             routes.extend(self.grid.loose_near(&near));
-        }
-        let conn = doc.connectivity();
-        // Nets: those named, and those sharing their numbers.
-        let mut nets: BTreeSet<NetKey> = BTreeSet::new();
-        let mut numbers = std::mem::take(&mut scope.numbers);
-        for n in &scope.nodes {
-            if let Some(id) = conn.net_of(n) {
-                nets.insert(id);
-            }
-        }
-        for id in &nets {
-            if let Some(net) = conn.net(*id) {
-                numbers.extend(net.numbers.keys().cloned());
-            }
-        }
-        // An unnumbered potential's shared number (`PE`) is never a shared-number error, so the
-        // other nets carrying it have nothing to re-check (otherwise every PE edit would re-check
-        // every PE net in the project).
-        let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(n));
-        for n in numbers.iter().filter(|n| !exempt(n)) {
-            nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
         }
         // Nets that no longer exist lose their rows; those that do are checked again.
         for id in scope.old_nets.iter().chain(nets.iter()) {
@@ -491,6 +504,7 @@ impl Checks {
                     .map(|(id, _)| id),
             );
         }
+        points.extend(read_through);
         for t in &points {
             self.set(Key::ConnectionPoint(*t), connection_point_checks(doc, *t));
         }

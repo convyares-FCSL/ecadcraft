@@ -1738,3 +1738,83 @@ fn renumbering_takes_the_potentials_in_table_order_before_the_place() {
     h.run("renumberwires", json!({"scope": "all"})).unwrap();
     assert!(seq(&mut h, beta) < seq(&mut h, alpha), "BETA first once the table says so");
 }
+
+/// The kept Checks list, built once before `edit`, says after it what one built afresh says; the rows of `kind` before and after.
+fn rows_through(h: &mut H, kind: Kind, edit: impl FnOnce(&mut H)) -> [Vec<String>; 2] {
+    let said =
+        |h: &mut H| -> Vec<String> { h.cfg(|p| p.checks().rows().filter(|c| c.kind == kind).map(ecad_electrical::checks::Check::which).collect()) };
+    let before = said(h);
+    edit(h);
+    let after = said(h);
+    h.checks_as_built("after the edit");
+    [before, after]
+}
+
+/// A terminal comes off Unconnected as soon as a wire lands on any side of it, and so do those a jumper bar joins to it;
+/// they are back once the wire is gone.
+#[test]
+fn a_wire_on_any_side_of_a_terminal_connects_it_and_those_joined_to_it() {
+    let mut h = H::new(0x22_10);
+    let landed = connection_point(&mut h, (0.0, 0.0), "X1");
+    connection_point(&mut h, (20.0, 0.0), "X1");
+    let other = connection_point(&mut h, (80.0, 40.0), "X2");
+    let (page, doc) = (h.first_page(), h.doc());
+    let strip = doc.connection_points()[&landed].device().unwrap();
+    h.run("jumperbar", json!({"strip": strip.hex(), "positions": "1-2"})).unwrap();
+    let to = h.connection_point_pos(page, other);
+    let sides = crate::common::sides_of(&doc, landed);
+    assert!(sides.len() > 1, "a terminal with several sides");
+    for side in sides {
+        let from = h.connection_point_pos(page, side);
+        let [before, after] = rows_through(&mut h, Kind::Unconnected, |h| {
+            h.run("wire", json!({"points": [[from.x, from.y], [from.x, to.y], [to.x, to.y]]})).unwrap();
+        });
+        assert_eq!((before.len(), after.len()), (3, 0), "{before:?} {after:?}");
+        h.cmdline("u");
+        h.checks_as_built("undone");
+    }
+}
+
+/// A symbol erased with a wire on it takes the wire's net off the nets with no number: where the wire goes to another
+/// symbol, and where it goes back to its own.
+#[test]
+fn erasing_a_wired_symbol_takes_its_net_off_the_count() {
+    for own in [false, true] {
+        let mut h = H::new(0x22_11);
+        let lamp: DeviceId = id(&h.run("place", json!({"symbol": "lamp", "at": [0, 0]})).unwrap(), "device");
+        connection_point(&mut h, (60.0, 0.0), "X1");
+        let (page, doc) = (h.first_page(), h.doc());
+        let points: Vec<Pt> =
+            doc.connection_points_of(lamp).map(|(t, _)| t).collect::<Vec<_>>().into_iter().map(|t| h.connection_point_pos(page, t)).collect();
+        let (a, b) = (points[0], if own { points[1] } else { Pt::new(60.0, 0.0) });
+        h.run("wire", json!({"points": [[a.x, a.y], [a.x + 30.0, a.y], [a.x + 30.0, b.y], [b.x, b.y]]})).unwrap();
+        let handles = h.rep_handles(page, lamp);
+        let [before, after] = rows_through(&mut h, Kind::Unnumbered, |h| {
+            h.run("erase", json!({"handles": handles})).unwrap();
+        });
+        assert_eq!((before.len(), after.len()), (1, 0), "{own}: {before:?} {after:?}");
+    }
+}
+
+/// An open line is named by the wire it comes to stand for when another line lands where it starts, or on a line it hangs
+/// from.
+#[test]
+fn an_open_line_is_named_by_the_wire_landed_where_it_starts() {
+    let mut h = H::new(0x22_12);
+    let coil = |h: &mut H, x: f64| -> (DeviceId, Pt) {
+        let d: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [x, 0]})).unwrap(), "device");
+        let (page, t) = (h.first_page(), h.doc().connection_points_of(d).next().unwrap().0);
+        (d, h.connection_point_pos(page, t))
+    };
+    let ((first, a), (_, b)) = (coil(&mut h, 0.0), coil(&mut h, 60.0));
+    line(&mut h, &[(a.x, a.y), (a.x, a.y + 40.0)], json!({}));
+    line(&mut h, &[(a.x, a.y + 20.0), (a.x - 30.0, a.y + 20.0)], json!({}));
+    let [before, after] = rows_through(&mut h, Kind::OpenEnd, |h| {
+        h.run("wire", json!({"points": [[a.x, a.y], [b.x, b.y]]})).unwrap();
+    });
+    assert_eq!((before.len(), after.len()), (2, 2));
+    assert!(after.iter().all(|r| !before.contains(r)), "{before:?} {after:?}");
+    // The device gone, the lines are on no wire again.
+    h.run("devicedelete", json!({"device": first.hex()})).unwrap();
+    h.checks_as_built("the device deleted");
+}

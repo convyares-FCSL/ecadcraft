@@ -774,8 +774,8 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | CHK-13 | Checks names each net whose wires were saved with two numbers, so a wire already printed with the other one is found | The net shows one of them and nothing says so | Use |
 | CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
 | CHK-15 | A potential can be a negative line (-24V), so a supply that gives one is not reported as reversed | Reported; ignore the row, or switch **Has polarity** off on the supply | Review |
-| CHK-18 | A terminal drops off **Unconnected** as soon as a wire lands on any side of it | Its other side stays listed until Checks is built again, as when the project is opened | Review |
-| CHK-19 | Erasing a symbol a wire lands on takes its net off the count of nets with no number | The count stays until Checks is built again, as when the project is opened | Review |
+| CHK-18 ✓ | A terminal drops off **Unconnected** as soon as a wire lands on any side of it | Built, with those a jumper bar joins to it, and an open line takes the name of a wire landed where it starts | Review |
+| CHK-19 ✓ | Erasing a symbol a wire lands on takes its net off the count of nets with no number | Built: an edit tried and taken back leaves the nets as they were kept, so Checks still knows them | Review |
 
 **Wires and cables**
 

@@ -14,7 +14,8 @@
 //! | Op | Re-checked |
 //! | --- | --- |
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
-//! | any op that changes a net | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
+//! | any op that changes a net | the open lines and the wires with a row on it, named by it; its connection points with a row, or with nothing on them when it has no wire |
+//! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
@@ -24,7 +25,7 @@
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
-//! | the same of a component symbol | routes landing on its points ("drawn away"); continuations with its name |
+//! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
 //! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table) | every net (rare and explicit) |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
@@ -765,16 +766,6 @@ impl Scope {
     /// Whether the PLC model is among it is told apart, once for all the effects ([`Scope::note_plc`]).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use ecad_model::Node;
-        let conn = doc.connectivity();
-        let node = |s: &mut Scope, n: Node| {
-            if let Some(id) = conn.net_of(&n) {
-                s.old_nets.insert(id);
-                if let Some(net) = conn.net(id) {
-                    s.numbers.extend(net.numbers.keys().cloned());
-                }
-            }
-            s.nodes.insert(n);
-        };
         self.styles |= crate::styles::checks::touches(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
@@ -786,7 +777,7 @@ impl Scope {
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
         match effect {
             Effect::Wire { id, before: Some(before), after: Some(after) } => {
-                node(self, Node::Wire(*id));
+                self.node(doc, Node::Wire(*id));
                 self.wires.insert(*id);
                 // A busbar's "not drawn" row follows its runs.
                 self.devices.extend([before.busbar, after.busbar].into_iter().flatten());
@@ -798,10 +789,10 @@ impl Scope {
                 // A member's ends decide its cable's open cores.
                 self.cables.extend(doc.cables_of(*id));
                 self.wires.insert(*id);
-                node(self, Node::Wire(*id));
+                self.node(doc, Node::Wire(*id));
                 for t in before.iter().chain(after.iter()).flat_map(|w| w.ends.iter()) {
                     self.connection_points.insert(*t);
-                    node(self, Node::ConnectionPoint(*t));
+                    self.node(doc, Node::ConnectionPoint(*t));
                     self.component_of(doc, *t);
                 }
             }
@@ -809,13 +800,13 @@ impl Scope {
             Effect::ConnectionPoint { id, before, after } => {
                 self.connection_points.insert(*id);
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
-                node(self, Node::ConnectionPoint(*id));
+                self.node(doc, Node::ConnectionPoint(*id));
             }
             // Another definition may bridge other points.
             Effect::DeviceDefinition { id, .. } => {
                 self.devices.insert(*id);
                 for (t, _) in doc.connection_points_of(*id) {
-                    node(self, Node::ConnectionPoint(t));
+                    self.node(doc, Node::ConnectionPoint(t));
                 }
             }
             Effect::Device { id, before, after } => {
@@ -834,7 +825,7 @@ impl Scope {
                 }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
-                    node(self, Node::ConnectionPoint(t));
+                    self.node(doc, Node::ConnectionPoint(t));
                 }
                 // Its name is its tag, or its name in the device or the slot it is in; its sub-parts and the cards in its
                 // slots are named by its tag.
@@ -876,13 +867,13 @@ impl Scope {
                 }
                 self.component(doc, *c);
                 for (t, _) in doc.connection_points_of(*c) {
-                    node(self, Node::ConnectionPoint(t));
+                    self.node(doc, Node::ConnectionPoint(t));
                 }
             }
             // A cable is written whole (`ModifyCable`); a property on one is refused.
             Effect::Prop { object: ObjectRef::Cable(_), .. } => {}
             Effect::Prop { object: ObjectRef::Wire(c), .. } => {
-                node(self, Node::Wire(*c));
+                self.node(doc, Node::Wire(*c));
                 self.wires.insert(*c);
             }
             Effect::Cable { id: k, before, after } => {
@@ -910,11 +901,12 @@ impl Scope {
             // their nets as they were lose their rows.
             Effect::Route { id, before, after } => {
                 self.routes.insert(*id);
+                self.node(doc, Node::Route(*id));
                 // The lines it ended on, or ends on now: how many hang from each says whether its free ends are open.
-                self.routes.extend(before.iter().chain(after.iter()).flat_map(|r| r.ends).filter_map(|e| match e {
-                    ecad_model::RouteEnd::On { route, .. } => Some(route),
-                    _ => None,
-                }));
+                for on in before.iter().chain(after.iter()).flat_map(|r| r.ends).filter_map(|e| e.route()) {
+                    self.routes.insert(on);
+                    self.node(doc, Node::Route(on));
+                }
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
                 // A slash on its page may meet it, or miss it, now.
@@ -929,7 +921,7 @@ impl Scope {
                 }
                 for t in before.iter().chain(after.iter()).flat_map(|r| cables::route_points(doc, r)) {
                     self.connection_points.insert(t);
-                    node(self, Node::ConnectionPoint(t));
+                    self.node(doc, Node::ConnectionPoint(t));
                 }
             }
             Effect::Definition { id, .. } => {
@@ -937,7 +929,7 @@ impl Scope {
                     self.devices.insert(c);
                     for (t, _) in doc.connection_points_of(c) {
                         self.connection_points.insert(t);
-                        node(self, Node::ConnectionPoint(t));
+                        self.node(doc, Node::ConnectionPoint(t));
                     }
                 }
             }
@@ -1029,13 +1021,13 @@ impl Scope {
             Effect::Aid { id, before, after } => {
                 self.aid(doc, *id, before.iter().chain(after.iter()).copied());
                 for n in before.iter().chain(after.iter()).filter_map(|a| a.continuation_name()) {
-                    node(self, Node::Name(name_key(n.as_str())));
+                    self.node(doc, Node::Name(name_key(n.as_str())));
                 }
                 // Made or deleted: its points.
                 if before.is_none() || after.is_none() {
                     for (t, _) in doc.connection_points_of(*id) {
                         self.connection_points.insert(t);
-                        node(self, Node::ConnectionPoint(t));
+                        self.node(doc, Node::ConnectionPoint(t));
                     }
                 }
             }
@@ -1090,6 +1082,18 @@ impl Scope {
             // Style records and the standard reach only the style rows (above).
             Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         }
+    }
+
+    /// The net of `n` in `doc`, with the numbers it carries.
+    fn node(&mut self, doc: &Document, n: ecad_model::Node) {
+        let conn = doc.connectivity();
+        if let Some(id) = conn.net_of(&n) {
+            self.old_nets.insert(id);
+            if let Some(net) = conn.net(id) {
+                self.numbers.extend(net.numbers.keys().cloned());
+            }
+        }
+        self.nodes.insert(n);
     }
 
     /// A drawing aid made, removed or changed: a box's pages' devices (their contexts); a
@@ -1166,8 +1170,13 @@ impl Scope {
             Subject::Device(c) => {
                 // Its points moved: the routes landing on them may now be drawn away.
                 self.component(doc, c);
-                for (t, _) in doc.connection_points_of(c) {
+                // Inside the device, the symbol may join a point it shows to those with its label: their nets may be others.
+                let labels: BTreeSet<_> = r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref()).collect();
+                for (t, x) in doc.connection_points_of(c) {
                     self.routes.extend(doc.routes_at(t));
+                    if x.label.as_ref().is_some_and(|l| labels.contains(l)) {
+                        self.node(doc, ecad_model::Node::ConnectionPoint(t));
+                    }
                 }
             }
             // A cable's drawing moves its rows; a reference end linked, changed or

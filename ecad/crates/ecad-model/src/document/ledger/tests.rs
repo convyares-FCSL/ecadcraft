@@ -237,6 +237,35 @@ fn with_applied_shows_the_changed_document_and_reverts_it() {
     d.check_index().unwrap();
 }
 
+/// What is kept by net outlives an edit looked at and taken back, and one refused: the nets have the keys they had.
+#[test]
+fn an_edit_taken_back_leaves_every_net_its_key() {
+    use crate::connectivity::Node;
+    let mut l = ledger();
+    let nodes = || [4, 5, 10].map(|t| Node::ConnectionPoint(ConnectionPointId(t))).into_iter().chain([Node::Wire(WireId(6))]);
+    let keys = |l: &Ledger| nodes().map(|n| l.document().connectivity().net_of(&n)).collect::<Vec<_>>();
+    let was = keys(&l);
+    // The wire goes, and one from its end to the point apart comes: its net is cut and another joined.
+    let wire = l.document().wires()[&WireId(6)].clone();
+    let other = Wire::new(NetId(20), ConductorId(21), ConnectionPointId(4), ConnectionPointId(5));
+    let ops = vec![Op::DeleteWire { id: WireId(6), wire }, Op::CreateWire { id: WireId(22), wire: other }];
+    l.with_applied(&ops[1..], |d| d.wires().len()).unwrap();
+    assert_eq!(keys(&l), was, "joined and taken back");
+    let mut cores = l.document().cables()[&CableId(7)].clone();
+    cores.cores.clear();
+    let before = l.document().cables()[&CableId(7)].clone();
+    let free = Op::ModifyCable { id: CableId(7), before, after: cores };
+    let mut cut = vec![free];
+    cut.extend(ops);
+    l.with_applied(&cut, |d| d.wires().len()).unwrap();
+    assert_eq!(keys(&l), was, "cut, joined and taken back");
+    // Refused at its last op.
+    cut.push(Op::DeleteWire { id: WireId(99), wire: Wire::new(NetId(1), ConductorId(1), ConnectionPointId(4), ConnectionPointId(5)) });
+    l.commit(Author::User, "Refused", cut).unwrap_err();
+    assert_eq!(keys(&l), was, "refused");
+    l.document().check_index().unwrap();
+}
+
 #[test]
 fn with_applied_refuses_as_commit_does_without_running_the_closure() {
     let mut l = ledger();

@@ -1070,10 +1070,7 @@ impl Hand {
         if handles.is_empty() {
             return;
         }
-        // Once a wired symbol is erased, the kept Checks still count its net among those with no number.
-        let doc = h.doc();
-        let wired = doc.connection_points().iter().any(|(t, x)| x.device() == Some(d) && doc.has_ends(*t));
-        if !wired && self.r.chance(50) {
+        if self.r.chance(50) {
             self.log.run(h, "erase", json!({"handles": [self.r.one(&handles)]}));
         } else if self.log.run(h, "copyclip", json!({"handles": handles})).is_some() {
             let base = h.s.clipboard.as_ref().unwrap().base;
@@ -1101,9 +1098,7 @@ impl Hand {
     fn joined(&mut self, h: &mut H) {
         let (doc, page) = (h.doc(), h.first_page());
         let at = |t: &ecad_model::ConnectionPointId| ecad_model::connectivity::derive::connection_point_position(&doc, page, *t);
-        // Not a terminal: once a wire lands on one of its sides, the kept Checks still list its others as unconnected.
-        let terminal = |x: &ecad_model::ConnectionPoint| x.device().is_some_and(|d| doc.devices()[&d].device_type.as_strip().is_some());
-        let points: Vec<_> = doc.connection_points().iter().filter(|(_, x)| !terminal(x)).filter_map(|(t, _)| at(t)).collect();
+        let points: Vec<_> = doc.connection_points().keys().filter_map(at).collect();
         if points.is_empty() {
             return;
         }
