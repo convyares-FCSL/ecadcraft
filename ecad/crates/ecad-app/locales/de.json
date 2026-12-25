@@ -152,7 +152,7 @@
   "checks.list.errors": "Fehler",
   "checks.list.fix": "Behebung",
   "checks.list.go_to_rating_defaults": "Zu Bemessungsvorgaben",
-  "checks.list.info": "Info",
+  "checks.list.note": "Hinweis",
   "checks.list.message": "Meldung",
   "checks.list.object": "Objekt",
   "checks.list.severity": "Schweregrad",

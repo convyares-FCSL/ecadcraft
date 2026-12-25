@@ -152,7 +152,7 @@
   "checks.list.errors": "Errors",
   "checks.list.fix": "Fix",
   "checks.list.go_to_rating_defaults": "Go to Rating defaults",
-  "checks.list.info": "Info",
+  "checks.list.note": "Note",
   "checks.list.message": "Message",
   "checks.list.object": "Object",
   "checks.list.severity": "Severity",

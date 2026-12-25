@@ -599,8 +599,8 @@
     "en": "Go to Rating defaults",
     "status": "draft"
   },
-  "checks.list.info": {
-    "en": "Info",
+  "checks.list.note": {
+    "en": "Note",
     "status": "draft"
   },
   "checks.list.message": {

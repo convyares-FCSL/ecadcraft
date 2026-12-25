@@ -325,7 +325,7 @@ impl TableSource for ChecksSource {
             SEVERITY => match r.check.severity() {
                 Severity::Error => Cell::Badge(tr!("checks.list.error").into(), Tone::Error),
                 Severity::Warning => Cell::Badge(tr!("checks.list.warning").into(), Tone::Warning),
-                Severity::Info => Cell::Badge(tr!("checks.list.info").into(), Tone::Neutral),
+                Severity::Note => Cell::Badge(tr!("checks.list.note").into(), Tone::Neutral),
             },
             MESSAGE => Cell::Text(if count { crate::checks::which(&r.check) } else { crate::checks::what(&r.check) }),
             OBJECT if count => Cell::Empty,
@@ -357,7 +357,7 @@ impl TableSource for ChecksSource {
         if chip == IGNORED_CHIP {
             return self.row(key).is_some_and(|r| r.ignored.is_some());
         }
-        let want = [Severity::Error, Severity::Warning, Severity::Info].get(chip).copied();
+        let want = [Severity::Error, Severity::Warning, Severity::Note].get(chip).copied();
         self.row(key).is_some_and(|r| Some(r.check.severity()) == want)
     }
 

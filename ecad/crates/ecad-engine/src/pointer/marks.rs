@@ -84,7 +84,7 @@ pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
         let color = colour(match sev {
             ecad_electrical::checks::Severity::Error => ecad_model::palette::Meaning::Error,
             ecad_electrical::checks::Severity::Warning => ecad_model::palette::Meaning::Warning,
-            ecad_electrical::checks::Severity::Info => ecad_model::palette::Meaning::Ink2,
+            ecad_electrical::checks::Severity::Note => ecad_model::palette::Meaning::Ink2,
         });
         out.push(Mark { at: v2(at), shape: MarkShape::Ring, size: 24.0, stroke: 2.0, color });
     }

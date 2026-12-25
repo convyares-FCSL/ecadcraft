@@ -98,7 +98,7 @@ fn severity_count(s: Severity, n: usize) -> String {
     match s {
         Severity::Error => tr!("checks.count.errors", n = n),
         Severity::Warning => tr!("checks.count.warnings", n = n),
-        Severity::Info => tr!("checks.count.notes", n = n),
+        Severity::Note => tr!("checks.count.notes", n = n),
     }
 }
 

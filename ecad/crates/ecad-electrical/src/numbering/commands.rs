@@ -594,7 +594,7 @@ pub fn provisional_items(doc: &Document) -> Provisional {
     let mut by: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     let mut nets = 0;
     // Unnumbered nets are provisional only with provisional tags on; otherwise they are the usual
-    // nets with no number yet (an Info row), never a reason to stop an issue.
+    // nets with no number yet (a Note row), never a reason to stop an issue.
     let on = numbering::provisional_on(doc);
     for (_, n) in doc.connectivity().nets().filter(|_| on) {
         if n.wires.is_empty() || !n.numbers.is_empty() {

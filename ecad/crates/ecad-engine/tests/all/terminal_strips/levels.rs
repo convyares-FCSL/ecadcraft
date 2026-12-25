@@ -1373,7 +1373,7 @@ fn checks_rows_and_their_fixes() {
     rows_have_a_way_out(&mut m.h, "level-missing");
     step(&mut m.h, "jumper", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true}));
     assert!(checks_of(&mut m.h, "level-missing").is_empty());
-    // fuse-device: an Info count row; the fix is toposition.
+    // fuse-device: a Note count row; the fix is toposition.
     let rows = checks_of(&mut m.h, "fuse-device");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(s(&rows[0]["which"]).contains("1 fuse terminal") || rows[0].to_string().contains("fuse terminal"), "{}", rows[0]);

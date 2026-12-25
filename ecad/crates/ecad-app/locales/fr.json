@@ -152,7 +152,7 @@
   "checks.list.errors": "Erreurs",
   "checks.list.fix": "Correction",
   "checks.list.go_to_rating_defaults": "Aller aux calibres par défaut",
-  "checks.list.info": "Info",
+  "checks.list.note": "Note",
   "checks.list.message": "Message",
   "checks.list.object": "Objet",
   "checks.list.severity": "Gravité",

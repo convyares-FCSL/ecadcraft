@@ -113,7 +113,7 @@ nothing; the screen says so.
 
 - **Error**: something is wrong and a release stops on it unless you accept it.
 - **Warning**: probably wrong; look at it.
-- **Note** (info): worth knowing; often a count of things not filled in yet.
+- **Note**: worth knowing; often a count of things not filled in yet.
 
 ## Fix buttons
 
@@ -191,8 +191,8 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
 | Colour code not defined (drawn in ink); define it in Standards | `unknown-colour` | Note | |
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
-| Wire category not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
-| Two wire categories are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
+| Wire type not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
+| Two wire types are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
 | Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
 
 #### Two potentials joined on a strip
@@ -234,7 +234,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Function or location no longer in the list | `designation-missing` | Warning | A device, a box, a page, a cable's end, an enclosure, a loose part or the project names an entry that is gone. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
 | Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
-| Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
+| Busbar not drawn | `busbar-not-drawn` | Note | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
 | Location box inside a box of another branch | `box-other-branch` | Note | The box round it is of a location that is neither above nor under its own (`+R2+CP4` in `+R1`). One row a box. Not said between locations that have none above or under them. |
@@ -309,18 +309,18 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | More cores used than the cable offers | `too-many-cores` | Warning |
 | Core used by two wires | `core-twice` | Warning |
 | Cable reference with no other end | `orphan-reference` | Warning |
-| Cable core open at an end (mark it spare if it is one) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
+| Cable core not assigned (slash or add a wire, or mark it spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable slash does not meet a core it shows | `slash-misses-core` | Warning |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
-| Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
+| Cable with no length | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
 | Cable cores do not run between the same two places | `cable-end-places` | Warning |
 | Cable end no gland type suits | `no-gland` | Note |
 | Gland that does not suit its cable | `gland-unsuited` | Warning |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
-| Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
+| Drain core on a cable with no shield | `cable-drain-unshielded` | Warning |
 
 ### PLC
 
@@ -358,7 +358,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Built-in symbols older than the library ([Library](library.md#updating-built-in-symbols)) | `starter-out-of-date` | Note |
+| Built-in symbols older than the library | `starter-out-of-date` | Note, count ([Library](library.md#updating-built-in-symbols)) |
 | Report pages run into another page's number | `continuation-clash` | Warning |
 | Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
 | Folder start number not read | `folder-start-unknown` | Note |

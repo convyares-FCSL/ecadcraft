@@ -238,7 +238,7 @@ impl Check {
     }
 
     /// The severity in the release check: a cable not drawn yet and devices not in their panel yet
-    /// are Warnings there, Info elsewhere.
+    /// are Warnings there, Note elsewhere.
     pub fn release_severity(&self) -> Severity {
         match self.kind {
             Kind::CableNotDrawn | Kind::NotInPanel => Severity::Warning,
@@ -441,7 +441,7 @@ impl Check {
 pub struct CheckRow {
     /// The kind of check.
     pub kind: String,
-    /// Error, Warning or Info.
+    /// Error, Warning or Note.
     pub severity: String,
     /// The page number as shown.
     pub page: Option<String>,

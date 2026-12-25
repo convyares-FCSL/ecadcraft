@@ -422,7 +422,7 @@ fn checks_table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, group: CheckGro
         let font = bar::font(ui, ui_type::BODY);
         words.map(|w| ui.painter().layout_no_wrap(w.to_string(), font.clone(), egui::Color32::PLACEHOLDER).size().x).fold(0.0, f32::max) + space::XL
     };
-    let severities = [tr!("checks.list.error"), tr!("checks.list.warning"), tr!("checks.list.info"), tr!("checks.list.severity")];
+    let severities = [tr!("checks.list.error"), tr!("checks.list.warning"), tr!("checks.list.note"), tr!("checks.list.severity")];
     let levels = [source_words(RuleSource::Builtin), source_words(RuleSource::Standard), source_words(RuleSource::Project), tr!("cables.list.from")];
     let widths = Widths {
         on: SWITCH_W,
@@ -486,7 +486,7 @@ fn check_row(ui: &mut egui::Ui, snap: &Snapshot, (k, label): (CheckKind, &str), 
     let severity = match k.severity() {
         Severity::Error => tr!("checks.list.error"),
         Severity::Warning => tr!("checks.list.warning"),
-        Severity::Info => tr!("checks.list.info"),
+        Severity::Note => tr!("checks.list.note"),
     };
     for (text, w, colour) in
         [(label, w.name, if on { s.text } else { s.text_3 }), (severity, w.severity, s.text_2), (source_words(from), w.from, s.text_2)]

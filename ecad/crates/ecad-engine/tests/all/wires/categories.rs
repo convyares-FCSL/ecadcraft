@@ -560,7 +560,7 @@ fn typed(h: &mut H, w: WireId, v: &str) -> Op {
 }
 
 /// A `wire.category` naming no category draws without one and Checks says `category-unknown`
-/// (Info) with a go-to the conductor.
+/// (Note) with a go-to the conductor.
 #[test]
 fn an_unknown_category_draws_without_one_and_is_reported() {
     let mut h = H::new(0x50b_1902);

@@ -34,7 +34,7 @@ pub struct Checks {
     provisional: bool,
     /// Bumped on every change, for views that copy the rows.
     pub revision: u64,
-    /// Rows by severity (errors, warnings, info), kept by [`Checks::set`] (the badge reads
+    /// Rows by severity (errors, warnings, notes), kept by [`Checks::set`] (the badge reads
     /// them; nothing recounts the rows).
     counts: [usize; 3],
     /// What the project turned off and ignored: [`Checks::rows`] and the counts leave those rows out.
@@ -322,7 +322,7 @@ impl Checks {
         self.read_again
     }
 
-    /// The open rows by severity: (errors, warnings, info). O(1): kept by every change.
+    /// The open rows by severity: (errors, warnings, notes). O(1): kept by every change.
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.counts[0], self.counts[1], self.counts[2])
     }

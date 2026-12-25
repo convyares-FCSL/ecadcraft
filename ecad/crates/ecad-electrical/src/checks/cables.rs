@@ -25,7 +25,7 @@ pub fn cable_checks(doc: &Document, k: ecad_model::CableId) -> Vec<Check> {
 pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -> Vec<Check> {
     let doc = places.doc();
     let mut out = Vec::new();
-    // A cable not drawn yet has one Info row and no core rows; its
+    // A cable not drawn yet has one Note row and no core rows; its
     // planned ends and glands are not checked until it is drawn.
     let drawn = crate::cables::is_drawn(doc, k);
     if !drawn && doc.cables().contains_key(&k) {
