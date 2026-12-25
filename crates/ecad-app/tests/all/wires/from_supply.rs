@@ -217,3 +217,44 @@ fn button_and_lamp(h: &mut H, far: bool) -> Value {
     run(h, "cableedit", json!({"cable": k, "set": {"cable_type": "H07RN-F 5G1.5", "length": "20 m"}}));
     run(h, "ratings", json!({"cable": k}))["ratings"][0].clone()
 }
+
+/// The line goes from the breaker -Q92 out to the button -S95 in the cable -W95 (20 m) and comes back to the terminal strip
+/// -X92 in the cable -W96 (40 m); the lamp -H95 of 2 A is at the strip, its neutral in neither cable. The current goes 20 m
+/// out and 40 m back: 14.358 Ω/km × 2 A × (20 + 40) m / 1000 = 1.72296 V; of 230 V, 0.74911 %. That is half of each
+/// cable's own figure, 0.49941 % and 0.99882 %. With no locations, or with the strip somewhere else than the breaker, -W96
+/// goes on to another place, and each counts in full: 1.49823 %.
+#[test]
+fn out_in_one_cable_and_back_in_another_counts_one_way_of_each() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let (page, out) = super::ways_to_a_load::page(h);
+    let [top, bottom] = super::ways_to_a_load::contact(h, page, "S95", [out[0], out[1] - 60.0]);
+    let x1 = lamp(h, page, "H95", [140.0, out[1] - 60.0], "2");
+    let (at, above, back) = (out[1] - 20.0, out[1] - 5.0, out[0] + 30.0);
+    run(h, "place", json!({"symbol": "terminal_block", "at": [back, above], "tag": "X92"}));
+    let low = bottom[1] - 5.0;
+    for points in [vec![out, top], vec![bottom, [bottom[0], low], [back, low], [back, above]], vec![[back, above], [x1[0], above], x1]] {
+        super::ways_to_a_load::line(h, &points, None).unwrap();
+    }
+    let [w95, w96] = [("-W95", out[0], "20 m"), ("-W96", back, "40 m")].map(|(tag, x, length)| {
+        let k = run(h, "cableslash", json!({"from": [x - 5.0, at], "to": [x + 5.0, at], "tag": tag}))["cable"].clone();
+        run(h, "cableedit", json!({"cable": k, "set": {"cable_type": "H07RN-F 3G1.5", "length": length}}));
+        k
+    });
+    let own = |h: &mut H, k: &Value| run(h, "ratings", json!({"cable": k}))["ratings"][0].clone();
+    close(&own(h, &w96)["from_supply"], 1.49823);
+    let put = |h: &mut H, tag: &str, location: &str| {
+        let d = device(h, tag);
+        run(h, "setprop", json!({"device": d.hex(), "key": "location", "value": location}));
+    };
+    for (tag, location) in [("Q92", "+CP1"), ("S95", "+FIELD"), ("X92", "+YARD")] {
+        put(h, tag, location);
+    }
+    close(&own(h, &w96)["from_supply"], 1.49823);
+    put(h, "X92", "+CP1");
+    let (out, back) = (own(h, &w95), own(h, &w96));
+    close(&back["from_supply"], 0.74911);
+    close(&out["from_supply"], 0.49941);
+    close(&out["voltdrop"], 0.49941);
+    close(&back["voltdrop"], 0.99882);
+}
