@@ -1,6 +1,6 @@
 //! The Project workspace. The tabs in the tool strip's
 //! order with their counts, each a full-width table under one head and over one foot; the right
-//! panel shows the selected row; the terminal strip plan's bands and strips; the PLC cards;
+//! panel shows the selected row; the terminal strip plan's bands and strips; the PLC slots;
 //! Wires grouped by potential; Cables with the core table; Reports' list and its
 //! preview. Screenshots when `ECAD_TESTER_SHOTS` names a folder.
 
@@ -42,7 +42,7 @@ pub(crate) fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// The demo project, plus a PLC rack on a page of its own: a CPU and five cards, six lamps wired to the DI card's channels.
+/// The demo project, plus a PLC node on a page of its own: a CPU and five slots, six lamps wired to the DI slot's channels.
 pub(crate) fn project(h: &mut H, dir: &std::path::Path) {
     let path = crate::checks::ui::demo_file(dir);
     h.state_mut().close_project();
@@ -64,9 +64,9 @@ pub(crate) fn project(h: &mut H, dir: &std::path::Path) {
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},150],[{x},60]]}}"#));
     }
-    ok(h, r#"plcchannels {"card":"-N01S01","from":[55,100],"to":[185,100]}"#);
+    ok(h, r#"plcchannels {"slot":"-N01S01","from":[55,100],"to":[185,100]}"#);
     for (ch, text) in [(0, "Pump 1 run"), (1, "Pump 2 run"), (2, "Mixer run")] {
-        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"slot":"-N01S02","channel":{ch},"text":"{text}"}}"#));
     }
 }
 
@@ -219,7 +219,7 @@ fn wires_group_by_potential_and_the_terminal_block_plan_by_strip() {
 }
 
 #[test]
-fn the_plc_cards_are_drawn_at_their_token_sizes() {
+fn the_plc_slots_are_drawn_at_their_token_sizes() {
     let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-plc-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     use ecad_widgets::table::strip;
@@ -232,9 +232,9 @@ fn the_plc_cards_are_drawn_at_their_token_sizes() {
     assert_eq!(tile.width(), strip::TILE_WIDTH);
     assert!(tile.height() >= strip::TILE_MIN_HEIGHT, "{tile:?}");
     let v = &h.state().dialogs.reports.as_ref().unwrap().io;
-    let card = &v.strip[1];
-    assert!(!card.kind.is_empty(), "what the slot is, under its description: {card:?}");
-    assert!(card.go.is_some(), "its mark goes to its page, or makes it: {card:?}");
+    let slot = &v.strip[1];
+    assert!(!slot.kind.is_empty(), "what the slot is, under its description: {slot:?}");
+    assert!(slot.go.is_some(), "its mark goes to its page, or makes it: {slot:?}");
 }
 
 /// Boards 2.01–2.06 at 1920 × 1080 for the side-by-side (written only when `ECAD_TESTER_SHOTS`
@@ -268,7 +268,7 @@ fn screenshots_of_each_project_tab_with_a_row_selected() {
     }
     h.run_steps(8);
     shot(&h, "uiv3-E-2.02-ours.png");
-    // 2.03: the output card.
+    // 2.03: the output slot.
     show(&mut h, ListsView::Plc);
     if let Some(n) = h.query_by_id("ecad.plc.tile.2") {
         n.click();

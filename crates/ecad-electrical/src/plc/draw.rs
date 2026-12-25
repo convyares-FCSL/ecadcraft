@@ -1,10 +1,10 @@
-//! A PLC card on the page: its **runs** (cells and the card body of one
-//! card, abutting on one top line, in one rotation) and each run's derived **frame**: its sides
-//! (slanted **break edges** where the card continues), its bottom edge, the **name block** (tag,
+//! A PLC slot on the page: its **runs** (cells and the slot body of one
+//! slot, abutting on one top line, in one rotation) and each run's derived **frame**: its sides
+//! (slanted **break edges** where the slot continues), its bottom edge, the **name block** (tag,
 //! caption, manufacturer, part number) and the **type text**. Nothing here is stored.
 //!
 //! # Semantics
-//! - Runs are found per page from the page's representations of PLC cells and card bodies, at
+//! - Runs are found per page from the page's representations of PLC cells and slot bodies, at
 //!   rotation 0° (points on the top edge, the frame below) or 180° (points on the bottom edge, the
 //!   frame above). Other rotations get no frame.
 //! - Band depths: header and mark bands are geometry ([`crate::symbols::cells::HEADER_BAND`],
@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 
 use ecad_model::{DeviceId, Document, PageId, Pt, RepresentationId, Subject};
 
-use crate::plc::rack::{self, CardType};
+use crate::plc::node::{self, SlotKind};
 use crate::references::devices::table::{HAlign, Part, Shape, VAlign};
 use crate::symbols::cells::{CELL_TOP, HEADER_BAND, MARK_BAND, NAME_BAND};
 use ecad_model::look::Look;
@@ -31,7 +31,7 @@ use ecad_model::look::TextKind;
 /// Frame parts are indexed from here among their representation's parts (a cell or body has no
 /// cross-reference parts of its own; the base keeps them apart regardless).
 pub(crate) const INDEX_BASE: u32 = 1 << 20;
-/// Most representations of one card on one page that form runs (at most 256 channels).
+/// Most representations of one slot on one page that form runs (at most 256 channels).
 const MAX_PER_CARD: usize = 512;
 /// How far a break edge's bottom end lies out from its top, mm.
 pub(crate) const SLANT: f64 = 5.0;
@@ -59,11 +59,11 @@ struct Piece {
     channel: Option<u32>,
 }
 
-/// One run: a card's pieces in order along the top line, the frame growing in `dir` (−1 down, +1
+/// One run: a slot's pieces in order along the top line, the frame growing in `dir` (−1 down, +1
 /// up).
 #[derive(Debug, Clone)]
 pub struct Run {
-    pub card: DeviceId,
+    pub slot: DeviceId,
     pub dir: f64,
     pub top: f64,
     pub left: f64,
@@ -78,13 +78,13 @@ pub struct Run {
     pub spans: Vec<(f64, f64, bool)>,
 }
 
-/// Whether the frame of card `c` is drawn (`plc.frame.show`).
+/// Whether the frame of slot `c` is drawn (`plc.frame.show`).
 pub(crate) fn frame_shown(doc: &Document, c: DeviceId) -> bool {
     let at = ecad_model::registry::Scope { component: Some(c), ..ecad_model::registry::Scope::project() };
     ecad_model::registry::resolve(doc, &crate::defaults::plc::FRAME_SHOW, at).flag()
 }
 
-/// The piece of representation `r` of card `c`, when it is a PLC cell or card body at 0° or 180°.
+/// The piece of representation `r` of slot `c`, when it is a PLC cell or slot body at 0° or 180°.
 fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Representation) -> Option<(Piece, f64)> {
     let s = crate::devices::tags::rep_starter(doc, r)?;
     let (_, pl) = crate::devices::tags::rep_definition(doc, r)?;
@@ -105,12 +105,12 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
             crate::devices::merge::shown_connection_points(doc, c, r).iter().find_map(|(t, _)| crate::plc::channels::point_of(doc, *t)).map(|x| x.0);
         (-w / 2.0, w / 2.0, CELL_TOP, Some(i?))
     } else {
-        let ty = CardType::of_symbol(s)?;
-        if ty.is_rack() {
+        let ty = SlotKind::of_symbol(s)?;
+        if ty.is_head() {
             return None;
         }
         let def = s.definition().ok()?;
-        // Its points' edge: the top one, else (a communication module) the bottom one.
+        // Its points' edge: the top one, else (a communication slot) the bottom one.
         let side = if def.connection_points.iter().any(|t| t.at.y > 0.0) { 1.0 } else { -1.0 };
         let top: Vec<f64> = def.connection_points.iter().filter(|t| t.at.y * side > 0.0).map(|t| t.at.x).collect();
         let lo = top.iter().copied().fold(f64::INFINITY, f64::min);
@@ -123,7 +123,7 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
         let y = def.connection_points.iter().find(|t| t.at.y * side > 0.0).map_or(25.0 * side, |t| t.at.y);
         (lo - pad, hi + pad, y, None)
     };
-    // A body with its points on its bottom edge frames upwards, as a card at 180° does.
+    // A body with its points on its bottom edge frames upwards, as a slot at 180° does.
     let turned = up;
     let up = if local_top < 0.0 { !up } else { up };
     let top = pl.origin.y + if turned { -local_top } else { local_top } * k;
@@ -133,15 +133,15 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
     Some((p, if up { 1.0 } else { -1.0 }))
 }
 
-/// The runs of every card on `page`.
+/// The runs of every slot on `page`.
 ///
-/// One run per card, rotation and line: its pieces need not abut (a card built in several steps, a channel not drawn
-/// yet), unless another card's piece lies on that line between them, where the run breaks.
+/// One run per slot, rotation and line: its pieces need not abut (a slot built in several steps, a channel not drawn
+/// yet), unless another slot's piece lies on that line between them, where the run breaks.
 pub fn runs_on_page(doc: &Document, page: PageId) -> Vec<Run> {
-    let mut by_card: BTreeMap<DeviceId, Vec<(Piece, f64)>> = BTreeMap::new();
+    let mut by_slot: BTreeMap<DeviceId, Vec<(Piece, f64)>> = BTreeMap::new();
     for (rid, r) in doc.representations_on(page) {
         let Subject::Device(c) = r.subject else { continue };
-        let entry = by_card.entry(c).or_default();
+        let entry = by_slot.entry(c).or_default();
         if entry.len() >= MAX_PER_CARD {
             continue;
         }
@@ -149,22 +149,22 @@ pub fn runs_on_page(doc: &Document, page: PageId) -> Vec<Run> {
             entry.push(p);
         }
     }
-    // Every piece on the page, by card, for the breaks.
-    let all: Vec<(DeviceId, Piece)> = by_card.iter().flat_map(|(c, ps)| ps.iter().map(move |(p, _)| (*c, *p))).collect();
+    // Every piece on the page, by slot, for the breaks.
+    let all: Vec<(DeviceId, Piece)> = by_slot.iter().flat_map(|(c, ps)| ps.iter().map(move |(p, _)| (*c, *p))).collect();
     let mut out = Vec::new();
-    for (card, mut pieces) in by_card {
-        if pieces.is_empty() || !frame_shown(doc, card) {
+    for (slot, mut pieces) in by_slot {
+        if pieces.is_empty() || !frame_shown(doc, slot) {
             continue;
         }
         pieces.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.top.total_cmp(&b.0.top)).then(a.0.left.total_cmp(&b.0.left)));
-        out.extend(group_runs(card, pieces, &all));
+        out.extend(group_runs(slot, pieces, &all));
     }
     out
 }
 
-/// Card `card`'s `pieces` as runs: grouped by rotation and line, each group broken only where a piece of another card
+/// Slot `slot`'s `pieces` as runs: grouped by rotation and line, each group broken only where a piece of another slot
 /// in `all` lies on that line between two of its pieces.
-fn group_runs(card: DeviceId, pieces: Vec<(Piece, f64)>, all: &[(DeviceId, Piece)]) -> Vec<Run> {
+fn group_runs(slot: DeviceId, pieces: Vec<(Piece, f64)>, all: &[(DeviceId, Piece)]) -> Vec<Run> {
     let mut groups: Vec<Vec<(Piece, f64)>> = Vec::new();
     for p in pieces {
         match groups.iter_mut().find(|g| g.first().is_some_and(|f| f.1 == p.1 && (f.0.top - p.0.top).abs() <= ALIGN)) {
@@ -181,28 +181,28 @@ fn group_runs(card: DeviceId, pieces: Vec<(Piece, f64)>, all: &[(DeviceId, Piece
             if let Some(last) = cur.last() {
                 let (from, to) = (last.right, p.left);
                 let blocked = to - from > ABUT
-                    && all.iter().any(|(c, q)| *c != card && (q.top - p.top).abs() <= ALIGN && q.right > from + ABUT && q.left < to - ABUT);
+                    && all.iter().any(|(c, q)| *c != slot && (q.top - p.top).abs() <= ALIGN && q.right > from + ABUT && q.left < to - ABUT);
                 if blocked {
-                    out.push(make_run(card, dir, &cur));
+                    out.push(make_run(slot, dir, &cur));
                     cur.clear();
                 }
             }
             cur.push(p);
         }
         if !cur.is_empty() {
-            out.push(make_run(card, dir, &cur));
+            out.push(make_run(slot, dir, &cur));
         }
     }
     out
 }
 
-fn make_run(card: DeviceId, dir: f64, pieces: &[Piece]) -> Run {
+fn make_run(slot: DeviceId, dir: f64, pieces: &[Piece]) -> Run {
     let first = pieces.iter().filter_map(|p| p.channel).min();
     let last = pieces.iter().filter_map(|p| p.channel).max();
     let left = pieces.iter().map(|p| p.left).fold(f64::INFINITY, f64::min);
     let right = pieces.iter().map(|p| p.right).fold(f64::NEG_INFINITY, f64::max);
     Run {
-        card,
+        slot,
         dir,
         top: pieces.first().map_or(0.0, |p| p.top),
         left,
@@ -216,14 +216,14 @@ fn make_run(card: DeviceId, dir: f64, pieces: &[Piece]) -> Run {
     }
 }
 
-/// The card's words for its name block, top to bottom, with their text kinds.
+/// The slot's words for its name block, top to bottom, with their text kinds.
 fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, TextKind)> {
     let mut out = Vec::new();
     let at = ecad_model::look::TextTarget { component: Some(c), ..ecad_model::look::TextTarget::default() };
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
         out.push((crate::devices::tags::tag_words(doc, c), TextKind::Tag));
     }
-    // A card named by its slot already says it (`-N01S02`): no caption repeats it.
+    // A slot named by its slot number already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()
         && let Some((caption, true)) = crate::plc::caption(doc, c)
     {
@@ -238,13 +238,13 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     out
 }
 
-/// The type text: the card's own description, else `DI 16`.
+/// The type text: the slot's own description, else `DI 16`.
 pub fn type_text(doc: &Document, c: DeviceId) -> String {
-    let Some(ty) = crate::plc::card_type_of(doc, c) else { return String::new() };
+    let Some(ty) = crate::plc::slot_kind_of(doc, c) else { return String::new() };
     match crate::plc::overview::description(doc, c) {
         Some(d) => d,
-        None if rack::has_channels(doc, c) => rack::type_words(doc, c),
-        None => rack::type_name_of(doc, c, ty),
+        None if node::has_channels(doc, c) => node::type_words(doc, c),
+        None => node::type_name_of(doc, c, ty),
     }
 }
 
@@ -268,7 +268,7 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     out
 }
 
-/// A cell outside any frame (turned 90°, or its card's frame hidden) draws its own share of a card's edge: its top
+/// A cell outside any frame (turned 90°, or its slot's frame hidden) draws its own share of a slot's edge: its top
 /// edge through its points and its two dividers down the header band.
 fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
     let Subject::Device(c) = r.subject else { return };
@@ -287,14 +287,14 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
 }
 
 fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
-    let c = run.card;
-    if crate::plc::card_type_of(doc, c).is_none() {
+    let c = run.slot;
+    if crate::plc::slot_kind_of(doc, c).is_none() {
         return;
     }
-    let n = rack::channel_count(doc, c);
+    let n = node::channel_count(doc, c);
     let has_body = doc
         .representations_of(Subject::Device(c))
-        .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| CardType::of_symbol(s).is_some()));
+        .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| SlotKind::of_symbol(s).is_some()));
     let lines = name_block(doc, c, m);
     let ttext = type_text(doc, c);
     let band = name_band(doc, &lines, m);
@@ -320,7 +320,7 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
     };
     let p = Pt::new;
     // The top edge: one line from end to end in the frame's weight, through the cells, the gaps and the body (whose
-    // own thinner edge lies under it), so the card's edge prints unbroken at any pitch.
+    // own thinner edge lies under it), so the slot's edge prints unbroken at any pitch.
     push(Shape::Line(p(l, run.top), p(r, run.top)), out);
     // One divider between two neighbouring cells, midway, down the header band (the body has its own at its edges).
     let div = run.top + run.dir * HEADER_BAND;
@@ -388,11 +388,11 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
 /// The refusal of an edit of a frame part alone.
 pub const FRAME_DERIVED: &str = "The slot's frame is derived; move the slot's cells instead.";
 
-/// Whether representation `rid` is a PLC cell or card body (so a derived part mapped to it is a
-/// card frame's: a cell or body has no cross-reference parts of its own).
+/// Whether representation `rid` is a PLC cell or slot body (so a derived part mapped to it is a
+/// slot frame's: a cell or body has no cross-reference parts of its own).
 pub fn is_frame_rep(doc: &Document, rid: RepresentationId) -> bool {
     let Some(s) = doc.representations().get(&rid).and_then(|r| crate::devices::tags::rep_starter(doc, r)) else { return false };
-    crate::symbols::cells::cell_shape(s.key).is_some() || CardType::of_symbol(s).is_some_and(|t| !t.is_rack())
+    crate::symbols::cells::cell_shape(s.key).is_some() || SlotKind::of_symbol(s).is_some_and(|t| !t.is_head())
 }
 
 /// Whether representation `r` (id `rid`) of `c` is in a framed run that is drawn: its own tag
@@ -405,28 +405,28 @@ pub fn framed(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model
 
 // ---------------------------------------------------------------- Checks
 
-/// The runs of card `c` on `page` (another card's pieces on the page can break them: [`runs_on_page`]).
-pub fn runs_of_card(doc: &Document, c: DeviceId, page: PageId) -> Vec<Run> {
+/// The runs of slot `c` on `page` (another slot's pieces on the page can break them: [`runs_on_page`]).
+pub fn runs_of_slot(doc: &Document, c: DeviceId, page: PageId) -> Vec<Run> {
     if !frame_shown(doc, c) {
         return Vec::new();
     }
-    runs_on_page(doc, page).into_iter().filter(|r| r.card == c).collect()
+    runs_on_page(doc, page).into_iter().filter(|r| r.slot == c).collect()
 }
 
 /// The frame's rectangle of `run` (x from, x to, y low, y high), at the project's text styles.
 fn frame_rect(doc: &Document, run: &Run, m: &dyn Look) -> (f64, f64, f64, f64) {
-    let depth = HEADER_BAND + MARK_BAND + name_band(doc, &name_block(doc, run.card, m), m);
+    let depth = HEADER_BAND + MARK_BAND + name_band(doc, &name_block(doc, run.slot, m), m);
     let bottom = run.top + run.dir * depth;
     (run.left, run.right, run.top.min(bottom), run.top.max(bottom))
 }
 
-/// `wire-through-card` rows of card `c`: a wire attached to one of the card's
-/// points whose route goes on into the card's frame and is attached at both ends (kept by the
+/// `wire-through-slot` rows of slot `c`: a wire attached to one of the slot's
+/// points whose route goes on into the slot's frame and is attached at both ends (kept by the
 /// fence because it reaches something; connectivity is never changed silently).
 pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Look, out: &mut Vec<crate::checks::Check>) {
     let pages = crate::plc::overview::pages_of(doc, c);
     for page in pages {
-        let runs = runs_of_card(doc, c, page);
+        let runs = runs_of_slot(doc, c, page);
         if runs.is_empty() {
             continue;
         }
@@ -478,7 +478,7 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
                     .unwrap_or_default();
                 let first = crate::plc::channels::first_number(doc, c);
                 out.push(crate::checks::Check {
-                    kind: crate::checks::Kind::WireThroughCard,
+                    kind: crate::checks::Kind::WireThroughSlot,
                     page: Some(page),
                     at: route.first().copied(),
                     object: crate::checks::Object::Wire(w),
@@ -497,7 +497,7 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
     }
 }
 
-/// `plc-text-wide` rows of card `c`: one per run whose addresses are wider than
+/// `plc-text-wide` rows of slot `c`: one per run whose addresses are wider than
 /// its cells, or whose header or mark band texts are deeper than the band, at the project's text
 /// styles. Nothing is shrunk: the style is the user's.
 pub(crate) fn wide_checks(
@@ -507,7 +507,7 @@ pub(crate) fn wide_checks(
     let addr_h = m.text_style(doc, TextKind::Address).height;
     let deep = 1.0 + pin + 1.0 + pin > HEADER_BAND || 1.0 + addr_h + 2.0 + 3.0 > MARK_BAND;
     for page in crate::plc::overview::pages_of(doc, c) {
-        for run in runs_of_card(doc, c, page) {
+        for run in runs_of_slot(doc, c, page) {
             let (Some(first), Some(last)) = (run.first, run.last) else { continue };
             let cell_w = if run.right_cell || run.left_cell {
                 let n = last.saturating_sub(first).saturating_add(1);

@@ -1,6 +1,6 @@
 //! The interactive forms: Place Symbol with starter
 //! symbols and devices, Device Properties and Delete Device. Each commits through its JSON form.
-//! A new PLC card's Rack and Slot questions are `crate::plc::interact`'s.
+//! A new PLC slot's Node and Slot questions are `crate::plc::interact`'s.
 //!
 //! A duplicate tag is never a dead end: a tag that exists offers to add the
 //! symbol to that device (placing) or to make the device part of it (renaming), with "Choose
@@ -14,7 +14,7 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
 
 use crate::devices::commands::PlaceParams;
-use crate::plc::interact::CardPlace;
+use crate::plc::interact::SlotPlace;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
@@ -87,7 +87,7 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
         tag: None,
         contacts: None,
         last: None,
-        card: CardPlace::default(),
+        slot: SlotPlace::default(),
         project: None,
     })))
 }
@@ -110,9 +110,9 @@ enum Stage {
     ConfirmJoin(DeviceId, String),
     /// The typed device does not exist: make it a new device with that tag?
     ConfirmNew(String),
-    /// Which rack a new card goes in.
-    Rack,
-    /// Which slot of that rack.
+    /// Which node a new slot goes in.
+    Node,
+    /// Which slot of that node.
     Slot,
 }
 
@@ -137,8 +137,8 @@ struct Place {
     contacts: Option<String>,
     /// The device of the most recent placement in this command.
     last: Option<DeviceId>,
-    /// A new card's rack and slot ([`crate::plc::interact`]).
-    card: CardPlace,
+    /// A new slot's node and slot number ([`crate::plc::interact`]).
+    slot: SlotPlace,
     /// A project symbol typed by its key (its newest version), placed instead of a
     /// starter: `place {symbol: key}` resolves it the same way.
     project: Option<ProjectPick>,
@@ -204,7 +204,7 @@ impl Place {
         }
     }
 
-    /// Whether the next placement is a new card (a card body, not a rack, joining no device).
+    /// Whether the next placement is a new slot (a slot body, not a node, joining no device).
     /// Whether the next click makes a new device that may be given its contacts (Contacts): a built-in coil,
     /// contact, switch or other device symbol, not a terminal, PLC part, connector part, continuation or project
     /// symbol.
@@ -213,7 +213,7 @@ impl Place {
         let sym = self.symbol();
         self.join.is_none()
             && self.project.is_none()
-            && !self.is_card()
+            && !self.is_slot()
             && matches!(sym.kind, Kind::Contact { .. } | Kind::ChangeOver | Kind::Fixed { .. })
             && ecad_electrical::plc::channels::cell_type(sym).is_none()
             && ecad_electrical::devices::placing::takes_offer(sym)
@@ -238,14 +238,14 @@ impl Place {
         Ok(Step::Continue)
     }
 
-    fn is_card(&self) -> bool {
-        ecad_electrical::plc::rack::CardType::new_card(self.symbol(), self.join.is_some())
+    fn is_slot(&self) -> bool {
+        ecad_electrical::plc::node::SlotKind::new_slot(self.symbol(), self.join.is_some())
     }
 
-    /// Go on to the insertion point, asking Rack and Slot first for a new card.
+    /// Go on to the insertion point, asking Node and Slot first for a new slot.
     fn go_to_point(&mut self, s: &Session) {
-        let needs = self.card.needs_rack(s, self.symbol(), self.join.is_some(), self.tag.is_some());
-        self.stage = if needs { Stage::Rack } else { Stage::Point };
+        let needs = self.slot.needs_node(s, self.symbol(), self.join.is_some(), self.tag.is_some());
+        self.stage = if needs { Stage::Node } else { Stage::Point };
     }
 
     fn placement(&self, at: Vec2) -> Placement {
@@ -305,8 +305,8 @@ impl Place {
                 None => {
                     let t = match &self.tag {
                         Some(t) => t.clone(),
-                        None if self.is_card()
-                            && let Some(t) = self.card.slot_tag(doc) =>
+                        None if self.is_slot()
+                            && let Some(t) = self.slot.slot_tag(doc) =>
                         {
                             t
                         }
@@ -400,7 +400,7 @@ impl Place {
         let sym = self.symbol();
         let key = self.project.as_ref().map_or(ecad_model::Word::word(sym.key), |p| p.key.as_str());
         let name = self.project.as_ref().map_or(sym.name, |p| p.name.as_str()).to_string();
-        let (rack, slot) = self.card.params();
+        let (node, slot) = self.slot.params();
         let params = PlaceParams {
             symbol: Some(key.to_string()),
             rotation: Some(Degrees(f64::from(self.rotation))),
@@ -409,7 +409,7 @@ impl Place {
             tag: if self.join.is_none() { self.tag.clone() } else { None },
             contacts: if self.join.is_none() { self.contacts.clone() } else { None },
             pin: self.picked().map(str::to_string),
-            rack,
+            node,
             slot,
             ..PlaceParams::at(pt(at))
         };
@@ -417,8 +417,8 @@ impl Place {
         let labels_of = |points: &[PlacedPoint]| points.iter().filter_map(|t| t.label.clone()).collect::<Vec<_>>();
         // What the form says after each place; a terminal or pin that landed on a wire, and a
         // connector half, have said so themselves.
-        let (tag, labels, landed, joined, pages, card_placed) = match &r {
-            PlaceReply::Symbol(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, x.pages.clone(), x.rack.is_some()),
+        let (tag, labels, landed, joined, pages, slot_placed) = match &r {
+            PlaceReply::Symbol(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, x.pages.clone(), x.node.is_some()),
             PlaceReply::Level(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, Vec::new(), false),
             PlaceReply::Channel(x) => {
                 (x.tag.clone(), x.connection_points.iter().map(|t| t.label.clone()).collect(), false, x.joined, Vec::new(), false)
@@ -437,7 +437,7 @@ impl Place {
             let pages = if pages.len() == 1 { format!("page {}", pages.join(", ")) } else { format!("pages {}", pages.join(", ")) };
             s.echo(format!("Added {name} {} to {tag} (now on {pages}).", labels.join("/")));
             self.join = component;
-        } else if !card_placed {
+        } else if !slot_placed {
             s.echo(format!("Placed {tag} ({name}) with connection points {}.", labels.join(", ")));
         }
         // A typed tag and offer name one device; the next click makes a new one with the next number.
@@ -445,9 +445,9 @@ impl Place {
         self.contacts = None;
         self.contact = None;
         self.last = component;
-        // The next card goes in the same rack's next free slot (the Rack keyword changes
+        // The next slot goes in the same node's next free slot (the Node keyword changes
         // it), so Enter at the insertion point still ends the command.
-        self.card.slot = None;
+        self.slot.slot_number = None;
         Ok(if self.once { Step::Done } else { Step::Continue })
     }
 
@@ -575,8 +575,8 @@ impl Place {
                     self.stage = Stage::Device;
                     Ok(Step::Continue)
                 }
-                Input::Keyword(k) if k == "Node" && self.is_card() => {
-                    self.stage = Stage::Rack;
+                Input::Keyword(k) if k == "Node" && self.is_slot() => {
+                    self.stage = Stage::Node;
                     Ok(Step::Continue)
                 }
                 Input::Keyword(k) if k == "Tag" => {
@@ -718,14 +718,14 @@ impl Place {
                 }
                 _ => Ok(Step::Continue),
             },
-            Stage::Rack => {
-                if let Some(slot_next) = self.card.answer_rack(s, i, self.last)? {
+            Stage::Node => {
+                if let Some(slot_next) = self.slot.answer_node(s, i, self.last)? {
                     self.stage = if slot_next { Stage::Slot } else { Stage::Point };
                 }
                 Ok(Step::Continue)
             }
             Stage::Slot => {
-                if self.card.answer_slot(s, i)? {
+                if self.slot.answer_slot(s, i)? {
                     self.stage = Stage::Point;
                 }
                 Ok(Step::Continue)
@@ -748,11 +748,11 @@ impl Interactive for Place {
             Stage::Point => {
                 let rot = format!("rotation {}{}", self.rotation, if self.mirror { ", mirrored" } else { "" });
                 let what = match self.outcome(s) {
-                    Some((w, _, _)) => format!("{w}{}, {rot}", self.card.slot_words(s, self.is_card())),
+                    Some((w, _, _)) => format!("{w}{}, {rot}", self.slot.slot_number_words(s, self.is_slot())),
                     None => rot,
                 };
                 let mut keywords = vec!["Rotate", "Mirror", "Device", "Tag"];
-                if self.is_card() {
+                if self.is_slot() {
                     keywords.push("Node");
                 }
                 if self.takes_offer() || self.joined_contacts(s).is_some() {
@@ -787,8 +787,8 @@ impl Interactive for Place {
             Stage::ConfirmNew(t) => {
                 prompt(format!("No device {t}. Make it a new device with that tag?"), Accept::TEXT, &["Yes", "Choose another"], Some("Yes".into()))
             }
-            Stage::Rack => self.card.rack_prompt(s, self.last),
-            Stage::Slot => self.card.slot_prompt(s),
+            Stage::Node => self.slot.node_prompt(s, self.last),
+            Stage::Slot => self.slot.slot_prompt(s),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

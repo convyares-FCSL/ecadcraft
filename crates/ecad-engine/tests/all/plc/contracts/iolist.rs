@@ -9,7 +9,7 @@ use crate::plc::contracts::by_tag;
 use crate::plc::contracts::{placed, prop};
 use crate::plc::visuals::{sheets_of, texts};
 
-/// A CPU, a DI card wired to eight lamps through a fence, an AI card and a DQ card.
+/// A CPU, a DI slot wired to eight lamps through a fence, an AI slot and a DQ slot.
 struct F {
     h: H,
     di: DeviceId,
@@ -28,7 +28,7 @@ fn fixture(seed: u64) -> F {
         lamps.push(placed(&mut h, "lamp", x, 260.0));
         h.wire_pp(&[(x, 255.0), (x, 150.0)]).unwrap();
     }
-    h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap();
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap();
     F { h, di, lamps }
 }
 
@@ -37,21 +37,21 @@ fn rows(h: &mut H, params: Value) -> Vec<Value> {
 }
 
 #[test]
-fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
+fn one_row_per_channel_of_every_slot_with_states_targets_and_wires() {
     let F { mut h, di, .. } = fixture(4541);
-    h.run("plcchannel", json!({"card": di.hex(), "channel": 9, "text": "Spare sensor"})).unwrap();
+    h.run("plcchannel", json!({"slot": di.hex(), "channel": 9, "text": "Spare sensor"})).unwrap();
     let head = h.head();
     let v = h.run("iolist", json!({"limit": 2000})).unwrap();
     assert_eq!(h.head(), head, "a read records nothing");
     let all = v["rows"].as_array().unwrap();
     assert_eq!(all.len(), 16 + 4 + 16, "DI 16, AI 4, DQ 16");
-    assert_eq!(v["cards"].as_array().unwrap().len(), 3);
-    assert_eq!(v["cards"][0]["used"], 8);
-    assert_eq!(v["cards"][0]["reserved"], 1);
-    assert_eq!(v["cards"][0]["spare"], 7);
+    assert_eq!(v["slots"].as_array().unwrap().len(), 3);
+    assert_eq!(v["slots"][0]["used"], 8);
+    assert_eq!(v["slots"][0]["reserved"], 1);
+    assert_eq!(v["slots"][0]["spare"], 7);
     let r0 = &all[0];
     assert_eq!(
-        (r0["rack"].clone(), r0["slot"].clone(), r0["tag"].clone(), r0["channel"].clone()),
+        (r0["node"].clone(), r0["slot_number"].clone(), r0["tag"].clone(), r0["channel"].clone()),
         (json!("-N01"), json!(1), json!("-N01S01"), json!(0))
     );
     assert_eq!(r0["address"], "I0.0");
@@ -73,7 +73,7 @@ fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
     }
     // Filters.
     assert_eq!(rows(&mut h, json!({"state": "spare", "limit": 2000})).len(), 7 + 4 + 16);
-    assert_eq!(rows(&mut h, json!({"card": "-N01S01", "limit": 2000})).len(), 16);
+    assert_eq!(rows(&mut h, json!({"slot": "-N01S01", "limit": 2000})).len(), 16);
     let e = h.run("iolist", json!({"state": "broken"})).unwrap_err();
     assert!(e.contains("one of \"used\", \"reserved\", \"spare\""), "{e}");
 }
@@ -81,7 +81,7 @@ fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
 #[test]
 fn the_generated_page_heads_each_slot_and_marks_typed_addresses() {
     let F { mut h, di, .. } = fixture(4542);
-    h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
+    h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let dq = by_tag(&h.doc(), "-N01S03");
     h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
@@ -99,24 +99,24 @@ fn the_generated_page_heads_each_slot_and_marks_typed_addresses() {
 #[test]
 fn the_release_csv_and_its_missing_reason() {
     let F { mut h, .. } = fixture(4543);
-    let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").expect("an io-list slot");
-    assert_eq!(slot.suffix, " IO list.csv");
+    let slot_number = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").expect("an io-list slot");
+    assert_eq!(slot_number.suffix, " IO list.csv");
     let d = h.doc();
-    let t = h.cfg(|p| (slot.build)(&d, p.reports())).expect("a table");
+    let t = h.cfg(|p| (slot_number.build)(&d, p.reports())).expect("a table");
     assert_eq!(t.rows.len(), 36);
     let csv = ecad_electrical::reports::csv(&t, true);
     assert!(csv.contains("-N01S01"));
     let mut empty = H::new(4544);
     let d = empty.doc();
-    assert!(empty.cfg(|p| (slot.build)(&d, p.reports())).is_none());
-    assert_eq!(slot.missing_why, "No PLC slots with channels.");
+    assert!(empty.cfg(|p| (slot_number.build)(&d, p.reports())).is_none());
+    assert_eq!(slot_number.missing_why, "No PLC slots with channels.");
 }
 
 #[test]
-fn renaming_a_target_shows_on_its_cards_rows() {
+fn renaming_a_target_shows_on_its_slots_rows() {
     let F { mut h, di, lamps } = fixture(4545);
     h.run("setprop", json!({"device": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
-    let r = rows(&mut h, json!({"card": "-N01S01"}));
+    let r = rows(&mut h, json!({"slot": "-N01S01"}));
     assert!(r[0]["targets"].as_array().unwrap().iter().any(|t| t["device"] == "-P99"), "{}", r[0]);
-    assert!(prop(&mut h, di, "plc.rack").is_some());
+    assert!(prop(&mut h, di, "plc.node").is_some());
 }

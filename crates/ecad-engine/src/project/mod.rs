@@ -632,8 +632,8 @@ pub(crate) fn project_page_kept(
     for (rid, members) in tables.into_iter().filter(|(_, m)| m.len() > 1) {
         groups.push(Group { name: format!("{ECAD_PREFIX}{TABLE_GROUP}{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
-    // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
-    for part in crate::plc::draw::card::parts_on_page(doc, page) {
+    // PLC slot frames: derived on every draw, never stored; mapped like the device reference parts.
+    for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);

@@ -86,7 +86,7 @@ impl Form {
             (v.trim() != was.trim()).then(|| Some(v.trim()).filter(|v| !v.is_empty()).map(|v| TextOrNumber::Text(v.to_string())))
         };
         Some(PlcaddressParams {
-            rack: self.node.map(|n| n.hex()),
+            node: self.node.map(|n| n.hex()),
             style: (d.style != s.style).then(|| style_at(d.style)),
             input_start: byte(&d.input, &s.input),
             output_start: byte(&d.output, &s.output),
@@ -102,7 +102,7 @@ pub(crate) fn begin(t: &mut App, node: DeviceId) {
     if let Some(p) = t.project().cloned() {
         let _ = p.read(&mut t.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let Some(own) = ecad_electrical::plc::edit::station_of(doc, node) else { return };
+            let Some(own) = ecad_electrical::plc::edit::node_of(doc, node) else { return };
             let text = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
             let stored = Draft {
                 style: place_of(own.address_style.map(Style::of_stored)),

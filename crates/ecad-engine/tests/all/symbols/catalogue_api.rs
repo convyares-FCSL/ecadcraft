@@ -141,8 +141,8 @@ fn quiet_lists() {
     let cat = catalogue();
     // Connector pins are quiet like connector bodies.
     for st in STARTERS.iter().filter(|s| !matches!(s.key.word(), "pinpair" | "pins" | "pinp")) {
-        // PLC card starters are checked with the PLC symbols.
-        if crate::symbols::library::PLC_CARD_STARTERS.contains(&st.key.word()) {
+        // PLC slot starters are checked with the PLC symbols.
+        if crate::symbols::library::PLC_SLOT_STARTERS.contains(&st.key.word()) {
             continue;
         }
         let Ok(d) = st.definition() else { panic!("{}", st.key) };
@@ -228,7 +228,7 @@ fn anchors() {
         // Connector pins show their half's tag only; PLC channel cells have their own anchors
         // (`plc_contracts`).
         if matches!(st.key.word(), "pinpair" | "pins" | "pinp")
-            || (crate::symbols::library::PLC_CARD_STARTERS.contains(&st.key.word()) && st.key.word().starts_with("ch"))
+            || (crate::symbols::library::PLC_SLOT_STARTERS.contains(&st.key.word()) && st.key.word().starts_with("ch"))
         {
             continue;
         }
@@ -240,9 +240,9 @@ fn anchors() {
         let fam = st.family;
         let key = st.key.word();
         let breaker = matches!(key, "rcbo2" | "rcd2" | "rcd4");
-        let card = matches!(fam, SymbolFamily::Plc);
+        let slot = matches!(fam, SymbolFamily::Plc);
         let connector = matches!(fam, SymbolFamily::Connectors);
-        if card {
+        if slot {
             assert!(close(tag.at.x, lo.x) && close(tag.at.y, hi.y + 2.0), "{key} tag {:?}", tag.at);
             assert!(matches!((tag.h, tag.v), (HAlign::Left, VAlign::Bottom)), "{key}");
             assert!(close(desc.at.x, -13.0) && close(desc.at.y, 12.0), "{key} description {:?}", desc.at);

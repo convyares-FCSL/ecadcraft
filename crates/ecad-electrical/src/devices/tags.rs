@@ -173,8 +173,8 @@ pub fn tag_of(doc: &Document, c: DeviceId) -> Option<&str> {
 }
 
 /// A component's tag as drawn: a provisional one with its `?`; a sub-part as its parent's printed tag, the
-/// sub-part separator and its own name (`-B07 X01`, `-B07 X01 A1`; `?` for a parent that is gone); a card the
-/// project names by its slot as its rack's tag and slot name ([`crate::plc::slot_tag`]). The one
+/// sub-part separator and its own name (`-B07 X01`, `-B07 X01 A1`; `?` for a parent that is gone); a slot the
+/// project names by its slot number as its node's tag and slot name ([`crate::plc::slot_tag`]). The one
 /// place a device's printed name is made: drawings, hover, reports and answers read it.
 pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
     let d = doc.devices().get(&c)?;
@@ -188,7 +188,7 @@ pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
         }
         return Some(tag);
     }
-    if matches!(d.device_type, ecad_model::DeviceType::PlcModule(_))
+    if matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_))
         && let Some(t) = crate::plc::slot_tag(doc, c)
     {
         return Some(t);
@@ -196,12 +196,12 @@ pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
     d.tag_shown()
 }
 
-/// The devices whose shown tag has the tag of `c` in it ([`tag_shown_of`]): the cards in its slots, and every sub-part of
+/// The devices whose shown tag has the tag of `c` in it ([`tag_shown_of`]): a node's slots, and every sub-part of
 /// it and of them.
 pub(crate) fn named_by(doc: &Document, c: DeviceId) -> Vec<DeviceId> {
     let mut out: Vec<DeviceId> = doc.all_sub_parts_of(c);
-    if crate::plc::card_type_of(doc, c).is_some_and(crate::plc::rack::CardType::is_rack) {
-        let slotted = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::PlcModule(m) if m.rack == Some(c));
+    if crate::plc::slot_kind_of(doc, c).is_some_and(crate::plc::node::SlotKind::is_head) {
+        let slotted = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::PlcSlot(m) if m.node == Some(c));
         for (id, _) in doc.devices().iter().filter(|(_, d)| slotted(d)) {
             out.push(*id);
             out.extend(doc.all_sub_parts_of(*id));
@@ -212,7 +212,7 @@ pub(crate) fn named_by(doc: &Document, c: DeviceId) -> Vec<DeviceId> {
 
 /// Whether the project's value `key` says how a device named by another's tag is named ([`tag_shown_of`]).
 pub(crate) fn names_by_device(key: &str) -> bool {
-    [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key].contains(&key)
+    [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::SLOT_TAG.key, crate::defaults::plc::SLOT_NAME.key].contains(&key)
 }
 
 /// A component's tag as drawn, or `(no tag)`.
@@ -305,7 +305,7 @@ impl Holder {
 }
 
 /// The device or cable other than `except` holding tag identity `k`, devices first.
-pub(crate) fn tag_holder(doc: &Document, k: &tag::Key, except: Option<ecad_model::ObjectRef>) -> Option<Holder> {
+pub(crate) fn variable_holder(doc: &Document, k: &tag::Key, except: Option<ecad_model::ObjectRef>) -> Option<Holder> {
     doc.components_with(k)
         .into_iter()
         .map(Holder::Device)
@@ -356,7 +356,7 @@ pub fn new_cable_tag(ledger: &Ledger, high: &mut TagHigh, typed: Option<&str>) -
                 tag::Entry::Next(p) => return Ok(tag::Given::new(high.next_provisional_in(doc, &p), tag::TagState::Provisional)),
                 tag::Entry::Tag(g) => g,
             };
-            if let Some(h) = tag_holder(doc, &given.key(), None) {
+            if let Some(h) = variable_holder(doc, &given.key(), None) {
                 let next = tag::prefix_of(&given.text).and_then(|p| high.peek(doc, &p).ok());
                 let way = next.map_or_else(|| "Choose another tag.".to_string(), |n| format!("Choose another tag (the next free one is {n})."));
                 return Err(CmdError::refused(format!("Tag {} is already used by {}. {way}", given.shown(), holder_words_of(doc, h))));
@@ -406,20 +406,20 @@ pub(crate) fn head_nouns(doc: &Document, h: RepresentationId) -> &'static str {
 }
 
 /// The device printed as `t` where that is not its own tag ([`tag_shown_of`]): a sub-part (`-B07 X01`) or a
-/// card named by its slot (`-N01S03`), case and a leading `-` ignored. A scan of those devices: for
+/// slot named by its slot number (`-N01S03`), case and a leading `-` ignored. A scan of those devices: for
 /// commands only.
 pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
     let bare = |s: &str| s.trim().trim_start_matches('-').to_lowercase();
     let want = bare(t);
     doc.devices()
         .iter()
-        .filter(|(_, d)| d.part_of.is_some() || matches!(d.device_type, DeviceType::PlcModule(_)))
+        .filter(|(_, d)| d.part_of.is_some() || matches!(d.device_type, DeviceType::PlcSlot(_)))
         .map(|(id, _)| *id)
         .find(|id| tag_shown_of(doc, *id).is_some_and(|s| bare(&s) == want))
 }
 
 /// A device named by `t`: a hex ID (32 digits) of a device, else any name the app prints for it
-/// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot card's
+/// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot's
 /// `-N01S03`, a connector's half (`-X10.S`), each also with its function and location in front
 /// (`=F1+CP1-K01`). The one reader of a device typed into a command ([`device_or_half_named`] keeps the half).
 ///

@@ -165,7 +165,7 @@ word, and a table column starts at least as wide as its heading. Don't shorten t
 abbreviate a translation to fit. `settings::languages` checks it: the Layout tab's slot names fit their column, and the
 right-hand panel for a device of each tag prefix, in German and French, paints no word cut by its clip, past the panel's
 edge or over another word, beyond what the English panel does too (a project's own long text); the same for a cable's
-details, a panel layout item and the PLC cards of a rack. A checkbox or radio label wraps onto more lines, a segmented
+details, a panel layout item and the PLC slots of a node. A checkbox or radio label wraps onto more lines, a segmented
 control takes less padding and then a smaller type, and the Rating rows' labels wrap, so none of them widens the panel.
 The guard reads the selection cards one at a time (Page, Device, Symbol, Checks, each open on its own so it has the whole
 column), so a word in any card is held to it, and the no-English guard reads the same cards for every scenario. The same

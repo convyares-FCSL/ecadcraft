@@ -22,7 +22,7 @@
 //! - Sources that feed each other in a loop leave one draw out ([`Budget::loops`]), so each of them, and each source above, runs
 //!   at least what is given.
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
-//!   current, a transformer's power over its secondary voltage, a station's backplane current supplied),
+//!   current, a transformer's power over its secondary voltage, a node's backplane current supplied),
 //!   derated by its datasheet derating where the inside temperature at its location is above the start;
 //!   the factor rounded to 2 dp. The inside temperature ([`inside_temperatures`]) is the location box's
 //!   typed panel temperature, else the computed inside temperature of the location's enclosure (from the
@@ -66,7 +66,7 @@ pub enum CurrentFrom {
     Power { watts: f64, volts: f64 },
     /// A coil's or SSR input's control power at its voltage.
     Coil { watts: f64, volts: f64 },
-    /// A card's backplane current.
+    /// A slot's backplane current.
     Backplane,
     /// A power supply's input current scaled by how loaded it is (`share`, 0 to 1).
     SupplyInput { share: f64 },
@@ -273,12 +273,12 @@ fn by_its_supply(d: &ecad_model::Device) -> bool {
         DeviceType::Load(l) => l.rated_current.is_none() && l.rated_power.is_some(),
         DeviceType::Indicator(i) => i.rated_current.is_none() && i.power.is_some(),
         DeviceType::Switching(s) => s.control().is_some_and(|k| k.power.is_some() && k.voltage.is_none()),
-        DeviceType::PlcRack(r) => r.power.is_some() && r.supply.is_none(),
+        DeviceType::PlcNode(r) => r.power.is_some() && r.supply.is_none(),
         DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.input_current.is_none() && p.input.is_none(),
         DeviceType::PowerSupply(PowerSupply::Transformer(_))
         | DeviceType::Motor(_)
         | DeviceType::Sensor(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
@@ -290,7 +290,7 @@ fn by_its_supply(d: &ecad_model::Device) -> bool {
 /// What device `c` draws when no source reaches it, by the rules it has under one: read on the nets of its own points
 /// (a supply's input points, a PLC slot its node's backplane). `out` is what its own loads draw, for a supply that feeds.
 pub(crate) fn running_alone(doc: &Document, c: DeviceId, out: Option<f64>) -> (f64, CurrentFrom) {
-    if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcModule(_))) {
+    if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcSlot(_))) {
         return running_of(doc, c, None);
     }
     // Asked of every device after every edit: its nets are read only where they say something.
@@ -323,7 +323,7 @@ fn not_known(doc: &Document, c: DeviceId, from: &CurrentFrom) -> Option<NotKnown
         Some(DeviceType::Load(l)) => l.rated_power.is_some(),
         Some(DeviceType::Indicator(i)) => i.power.is_some(),
         Some(DeviceType::Switching(s)) => s.control().is_some_and(|k| k.power.is_some()),
-        Some(DeviceType::PlcRack(r)) => r.power.is_some(),
+        Some(DeviceType::PlcNode(r)) => r.power.is_some(),
         _ => false,
     };
     match from {
@@ -350,7 +350,7 @@ pub enum Drawn {
 /// Whether device `c` takes a current of its own: a load, a PLC slot, or a supply at its input.
 pub(crate) fn draws(doc: &Document, c: DeviceId) -> bool {
     super::load_tree::is_load(doc, c)
-        || matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcModule(_) | DeviceType::PowerSupply(_)))
+        || matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcSlot(_) | DeviceType::PowerSupply(_)))
 }
 
 /// Device `c`'s running current `(amps, from)` as a list says it.
@@ -393,15 +393,15 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
             }),
             Operator::Manual => None,
         },
-        DeviceType::PlcRack(r) => r.power.and_then(|w| {
+        DeviceType::PlcNode(r) => r.power.and_then(|w| {
             let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(|s| volts_of(doc, c, s)))?;
             (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
         }),
         // On its node's backplane, only what it draws there counts: its supply current is another supply's.
-        DeviceType::PlcModule(m) if net.is_none() => {
+        DeviceType::PlcSlot(m) if net.is_none() => {
             return m.backplane_current.map_or((0.0, CurrentFrom::NoData), |ma| (ma.0 / 1000.0, CurrentFrom::Backplane));
         }
-        DeviceType::PlcModule(_)
+        DeviceType::PlcSlot(_)
         | DeviceType::PowerSupply(_)
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
@@ -443,7 +443,7 @@ pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> 
     match (ty, &d.device_type) {
         (SourceType::PowerSupply, DeviceType::PowerSupply(PowerSupply::Psu(p))) => p.output_current.map(|a| a.0),
         (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => transformer_output(t),
-        (SourceType::PlcBackplane, DeviceType::PlcRack(r)) => r.backplane_budget.map(|ma| ma.0 / 1000.0),
+        (SourceType::PlcBackplane, DeviceType::PlcNode(r)) => r.backplane_budget.map(|ma| ma.0 / 1000.0),
         _ => super::trace::amps_of(doc, key.device, key.output.as_deref()),
     }
 }

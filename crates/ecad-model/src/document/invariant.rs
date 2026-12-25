@@ -815,7 +815,7 @@ impl Document {
         // out of a point's text. A point keyed in the old channel form (`I1.3`, `Q0.0`) is
         // unknown unless the module's own symbol has that point. Points of any other symbol drawn
         // for the module (`L+`, a coil's `A1`) keep their symbol's names.
-        if let crate::objects::devices::DeviceType::PlcModule(_) = &c.device_type
+        if let crate::objects::devices::DeviceType::PlcSlot(_) = &c.device_type
             && let Some(crate::PointKey::Def(k)) = &t.key
             && reads_as_old_channel(k)
             && !c.definition.and_then(|d| self.definitions.get(&d)).is_some_and(|d| d.connection_points.iter().any(|td| td.key.as_def() == Some(k)))

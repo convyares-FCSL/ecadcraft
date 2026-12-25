@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(super) fn channel(h: &mut H, c: DeviceId, i: u32, what: Value) -> Result<Value, String> {
-    let mut p = json!({"card": c.hex(), "channel": i});
+    let mut p = json!({"slot": c.hex(), "channel": i});
     p.as_object_mut().unwrap().extend(what.as_object().unwrap().clone());
     run(h, "plcchannel", p)
 }
@@ -92,7 +92,7 @@ fn a_mixed_slots_page_draws_each_channel_with_the_cell_of_its_signal() {
     let (_tmp, mut h) = demo(deltas.clone());
     let n = node(&mut h, "plccpu", 4);
     let c = mixed(&mut h, &n, 8);
-    let v = run(&mut h, "plcpage", json!({"card": c.hex()})).unwrap();
+    let v = run(&mut h, "plcpage", json!({"slot": c.hex()})).unwrap();
     h.state_mut().show_page(ecad_model::PageId::parse(v["page"].as_str().unwrap()).unwrap()).unwrap();
     h.run_steps(4);
     take(&h, &deltas, "mixed-drawn.png");
@@ -153,14 +153,14 @@ fn a_channel_ticked_not_used_says_so_and_its_checks_are_quiet() {
 fn a_slot_that_draws_nothing_from_the_backplane_is_known() {
     let (_tmp, mut h) = demo(Deltas::default());
     let n = node(&mut h, "plccpu", 4);
-    let (di, pm) = (slot(&mut h, &n, "plcdi", 8), run(&mut h, "plcadd", json!({"symbol": "plcpm", "rack": n.hex()})).unwrap());
+    let (di, pm) = (slot(&mut h, &n, "plcdi", 8), run(&mut h, "plcadd", json!({"symbol": "plcpm", "node": n.hex()})).unwrap());
     let pm = DeviceId::parse(pm["device"].as_str().unwrap()).unwrap();
     run(&mut h, "setprop", json!({"device": n.hex(), "key": "rating.backplane_budget", "value": "300 mA"})).unwrap();
     run(&mut h, "setprop", json!({"device": di.hex(), "key": "rating.backplane_current", "value": "120 mA"})).unwrap();
     pick(&mut h, n);
     assert!(reads(&h, "at least 120 mA of 300 mA"), "the power feed's is not known yet");
     show_slot(&mut h, n, pm);
-    type_over(&mut h, "ecad.plc.card.editor.backplane", "0");
+    type_over(&mut h, "ecad.plc.slot.editor.backplane", "0");
     pick(&mut h, n);
     assert!(reads(&h, "120 mA of 300 mA") && !reads(&h, "at least"), "every slot's is known");
 }

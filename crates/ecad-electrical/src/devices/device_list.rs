@@ -237,7 +237,7 @@ pub(crate) fn group_and_number(t: &str, state: ecad_model::naming::tag::TagState
 
 /// The node whose slot device `d` is.
 pub(crate) fn node_of(d: &ecad_model::Device) -> Option<DeviceId> {
-    if let ecad_model::DeviceType::PlcModule(m) = &d.device_type { m.rack } else { None }
+    if let ecad_model::DeviceType::PlcSlot(m) = &d.device_type { m.node } else { None }
 }
 
 fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {

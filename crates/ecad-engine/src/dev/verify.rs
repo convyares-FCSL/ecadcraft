@@ -167,8 +167,8 @@ pub fn verify_page_pending(
             table_parts.entry(part.rep).or_default().push(part.index);
         }
     }
-    // PLC card frames, derived the same way.
-    for part in crate::plc::draw::card::parts_on_page(doc, page) {
+    // PLC slot frames, derived the same way.
+    for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
     // Level ticks, derived the same way.

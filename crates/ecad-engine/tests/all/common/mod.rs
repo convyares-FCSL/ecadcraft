@@ -732,19 +732,19 @@ pub(crate) fn same_terminal(doc: &Document, a: ConnectionPointId, b: ConnectionP
 }
 
 /// A device's values as the `setprop` keys name them: its property bag, with a PLC module's and
-/// station's typed fields under their keys (`plc.rack` as the station's ID, `plc.slot`,
+/// node's typed fields under their keys (`plc.node` as the node's ID, `plc.slot_number`,
 /// `plc.addr.start.input|output`, `plc.addr.size`, `plc.ch.<i>.text|address|tag|safe`).
 pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMap<String, String> {
     let Some(d) = doc.devices().get(&c) else { return Default::default() };
     let mut out = d.properties.clone();
-    if let ecad_model::DeviceType::PlcModule(m) = &d.device_type {
+    if let ecad_model::DeviceType::PlcSlot(m) = &d.device_type {
         let mut put = |k: String, v: Option<String>| {
             if let Some(v) = v {
                 out.insert(k, v);
             }
         };
-        put("plc.rack".into(), m.rack.map(|r| r.hex()));
-        put("plc.slot".into(), m.slot.map(|s| s.to_string()));
+        put("plc.node".into(), m.node.map(|r| r.hex()));
+        put("plc.slot_number".into(), m.slot_number.map(|s| s.to_string()));
         put("plc.addr.start.input".into(), m.address.start.input.map(|s| s.to_string()));
         put("plc.addr.start.output".into(), m.address.start.output.map(|s| s.to_string()));
         put("plc.addr.size".into(), m.address.size.map(|s| s.to_string()));
@@ -754,11 +754,11 @@ pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMa
         for (i, ch) in m.channels() {
             put(format!("plc.ch.{i}.text"), ch.text.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.address"), ch.address.as_ref().map(ToString::to_string));
-            put(format!("plc.ch.{i}.tag"), ch.tag.as_ref().map(ToString::to_string));
+            put(format!("plc.ch.{i}.plc_variable"), ch.plc_variable.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.safe"), ch.safe.as_ref().map(ToString::to_string));
         }
     }
-    if let ecad_model::DeviceType::PlcRack(r) = &d.device_type {
+    if let ecad_model::DeviceType::PlcNode(r) = &d.device_type {
         let mut put = |k: &str, v: Option<String>| {
             if let Some(v) = v {
                 out.insert(k.to_string(), v);
@@ -777,7 +777,7 @@ pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMa
 pub(crate) fn plc_value(doc: &Document, c: DeviceId, k: &str) -> Option<String> {
     if k == "plc.channels" {
         return match &doc.devices().get(&c)?.device_type {
-            ecad_model::DeviceType::PlcModule(m) => Some(m.channel_count().to_string()),
+            ecad_model::DeviceType::PlcSlot(m) => Some(m.channel_count().to_string()),
             _ => None,
         };
     }
@@ -785,25 +785,25 @@ pub(crate) fn plc_value(doc: &Document, c: DeviceId, k: &str) -> Option<String> 
 }
 
 /// A hand-made op setting a PLC module's field named by `setprop` key `k` (as a file or a merge
-/// might hold it, bypassing the commands): one `ModifyDevice`. `plc.rack` takes any ID.
+/// might hold it, bypassing the commands): one `ModifyDevice`. `plc.node` takes any ID.
 pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>) -> ecad_model::Op {
     let before = doc.devices()[&c].clone();
     let mut after = before.clone();
     let num = |v: Option<&str>| v.map(|t| t.parse::<u32>().unwrap());
-    if let ecad_model::DeviceType::PlcRack(r) = &mut after.device_type {
+    if let ecad_model::DeviceType::PlcNode(r) = &mut after.device_type {
         match k {
             "plc.slots" => r.slots = num(value).map(|n| u16::try_from(n).unwrap()),
             "plc.slot.first" => r.first_slot = value.map(|t| <ecad_model::objects::plc::FirstNumber as ecad_model::Word>::parse(t).unwrap()),
             "plc.address.start.input" => r.start.input = num(value),
             "plc.address.start.output" => r.start.output = num(value),
-            _ => panic!("not a station field: {k}"),
+            _ => panic!("not a node field: {k}"),
         }
         return ecad_model::Op::ModifyDevice { id: c, before, after };
     }
-    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("{c:?} is not a module") };
+    let ecad_model::DeviceType::PlcSlot(m) = &mut after.device_type else { panic!("{c:?} is not a module") };
     match k {
-        "plc.rack" => m.rack = value.map(|t| DeviceId::parse(t).unwrap()),
-        "plc.slot" => m.slot = num(value).map(|n| u16::try_from(n).unwrap()),
+        "plc.node" => m.node = value.map(|t| DeviceId::parse(t).unwrap()),
+        "plc.slot_number" => m.slot_number = num(value).map(|n| u16::try_from(n).unwrap()),
         "plc.addr.start.input" => m.address.start.input = num(value),
         "plc.addr.start.output" => m.address.start.output = num(value),
         "plc.addr.size" => m.address.size = num(value),
@@ -815,7 +815,7 @@ pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>)
             m.edit_channel(i.parse().unwrap(), |ch| match what {
                 "text" => ch.text = v.as_deref().map(|t| ecad_model::naming::text::Text::new(t).unwrap()),
                 "address" => ch.address = v.as_deref().map(|t| ecad_model::naming::text::Text::new(t).unwrap()),
-                "tag" => ch.tag = v.as_deref().map(|t| ecad_model::naming::text::Text::new(t).unwrap()),
+                "tag" => ch.plc_variable = v.as_deref().map(|t| ecad_model::naming::text::Text::new(t).unwrap()),
                 "safe" => ch.safe = v.as_deref().map(|t| ecad_model::objects::plc::SafeState::parse(t).unwrap()),
                 other => panic!("no channel field {other}"),
             });
@@ -824,11 +824,11 @@ pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>)
     ecad_model::Op::ModifyDevice { id: c, before, after }
 }
 
-/// Device `c`'s station data; panics when it is not a station.
-pub(crate) fn plc_station(doc: &Document, c: DeviceId) -> ecad_model::objects::plc::PlcRack {
+/// Device `c`'s node data; panics when it is not a node.
+pub(crate) fn plc_node(doc: &Document, c: DeviceId) -> ecad_model::objects::plc::PlcNode {
     match &doc.devices()[&c].device_type {
-        ecad_model::DeviceType::PlcRack(r) => r.clone(),
-        other => panic!("{c:?} is not a station: {other:?}"),
+        ecad_model::DeviceType::PlcNode(r) => r.clone(),
+        other => panic!("{c:?} is not a node: {other:?}"),
     }
 }
 

@@ -1,53 +1,53 @@
-//! Placing a PLC card: the Rack and Slot questions Place Symbol asks before a new card's
+//! Placing a PLC slot: the Node and Slot questions Place Symbol asks before a new slot's
 //! insertion point, and the words the insertion prompt shows for them. Place Symbol owns the
-//! command; this holds the card's answers and reads them.
+//! command; this holds the slot's answers and reads them.
 
 use crate::ProjectError;
 use ecad_canvas::{Accept, Input, Prompt, Session};
 use ecad_electrical::commands::input::TextOrNumber;
-use ecad_electrical::plc::rack;
+use ecad_electrical::plc::node;
 use ecad_electrical::symbols::Starter;
 use ecad_model::DeviceId;
 
 use crate::pointer::pick::read;
 use crate::properties::forms::{R, other};
 
-/// A new card's rack and slot as Place Symbol's questions answer them.
+/// A new slot's node and slot number as Place Symbol's questions answer them.
 #[derive(Debug, Default)]
-pub(crate) struct CardPlace {
-    /// The rack the next card goes in, once answered (`Some(None)`: no rack).
-    pub(crate) rack: Option<Option<DeviceId>>,
+pub(crate) struct SlotPlace {
+    /// The node the next slot goes in, once answered (`Some(None)`: no node).
+    pub(crate) node: Option<Option<DeviceId>>,
     /// The slot answered for it (`None`: the next free one).
-    pub(crate) slot: Option<u32>,
+    pub(crate) slot_number: Option<u32>,
 }
 
-impl CardPlace {
-    /// Whether a new card of `symbol` still needs its rack answered: it joins no device, has no
-    /// typed tag, no rack was answered, and the project has a rack.
-    pub(crate) fn needs_rack(&self, s: &Session, symbol: &Starter, joins: bool, tagged: bool) -> bool {
-        rack::CardType::new_card(symbol, joins)
+impl SlotPlace {
+    /// Whether a new slot of `symbol` still needs its node answered: it joins no device, has no
+    /// typed tag, no node was answered, and the project has a node.
+    pub(crate) fn needs_node(&self, s: &Session, symbol: &Starter, joins: bool, tagged: bool) -> bool {
+        node::SlotKind::new_slot(symbol, joins)
             && !tagged
-            && self.rack.is_none()
-            && read(s, |p, _| Ok(!rack::racks(p.ledger.document()).is_empty())).unwrap_or(false)
+            && self.node.is_none()
+            && read(s, |p, _| Ok(!node::nodes(p.ledger.document()).is_empty())).unwrap_or(false)
     }
 
-    /// The tag a new card gets from the slot answered for it, where the project names cards by their slot.
+    /// The tag a new slot gets from the slot answered for it, where the project names slots by their slot number.
     pub(crate) fn slot_tag(&self, doc: &ecad_model::Document) -> Option<String> {
-        let rack = self.rack??;
-        let slot = self.slot.or_else(|| rack::next_free_slot(doc, rack, None))?;
-        ecad_electrical::plc::slot_tag_at(doc, rack, slot)
+        let node = self.node??;
+        let slot_number = self.slot_number.or_else(|| node::next_free_slot(doc, node, None))?;
+        ecad_electrical::plc::slot_tag_at(doc, node, slot_number)
     }
 
-    /// ` in -N01 slot 2` (or ` in no rack`) for a new card whose rack was answered.
-    pub(crate) fn slot_words(&self, s: &Session, card: bool) -> String {
-        if !card {
+    /// ` in -N01 slot 2` (or ` in no node`) for a new slot whose node was answered.
+    pub(crate) fn slot_number_words(&self, s: &Session, slot: bool) -> String {
+        if !slot {
             return String::new();
         }
-        match self.rack {
+        match self.node {
             Some(Some(r)) => read(s, |p, _| {
                 let doc = p.ledger.document();
-                let slot = self.slot.or_else(|| rack::next_free_slot(doc, r, None));
-                Ok(match slot {
+                let slot_number = self.slot_number.or_else(|| node::next_free_slot(doc, r, None));
+                Ok(match slot_number {
                     Some(n) => format!(" in {} slot {n}", ecad_electrical::devices::tags::tag_words(doc, r)),
                     None => format!(" in {}", ecad_electrical::devices::tags::tag_words(doc, r)),
                 })
@@ -58,38 +58,38 @@ impl CardPlace {
         }
     }
 
-    /// The `rack` and `slot` of Place's JSON form: the answered rack (`null` for none) and its slot.
+    /// The `node` and `slot_number` of Place's JSON form: the answered node (`null` for none) and the number.
     pub(crate) fn params(&self) -> (Option<Option<String>>, Option<TextOrNumber>) {
-        let rack = match self.rack {
+        let node = match self.node {
             Some(Some(r)) => Some(Some(r.hex())),
             Some(None) => Some(None),
             None => None,
         };
-        let slot = match self.rack {
-            Some(Some(_)) => self.slot.map(|n| TextOrNumber::Number(n.into())),
+        let slot_number = match self.node {
+            Some(Some(_)) => self.slot_number.map(|n| TextOrNumber::Number(n.into())),
             _ => None,
         };
-        (rack, slot)
+        (node, slot_number)
     }
 
-    /// An answer to "Node": Enter takes the default, `None` no rack, else a rack's tag. `Some(true)`
-    /// when a rack was answered (Slot comes next), `Some(false)` for no rack, `None` for no answer.
+    /// An answer to "Node": Enter takes the default, `None` no node, else a node's tag. `Some(true)`
+    /// when a node was answered (Slot comes next), `Some(false)` for no node, `None` for no answer.
     ///
     /// # Errors
-    /// A typed tag that names no rack, in words.
-    pub(crate) fn answer_rack(&mut self, s: &Session, i: Input, last: Option<DeviceId>) -> R<Option<bool>> {
+    /// A typed tag that names no node, in words.
+    pub(crate) fn answer_node(&mut self, s: &Session, i: Input, last: Option<DeviceId>) -> R<Option<bool>> {
         let answer = match i {
-            Input::Enter => Some(default_rack(s, last)),
+            Input::Enter => Some(default_node(s, last)),
             Input::Keyword(k) | Input::Text(k) if k.trim().eq_ignore_ascii_case("none") => Some(None),
             Input::Keyword(k) | Input::Text(k) => {
-                let r = read(s, |p, _| rack::rack_named(p.ledger.document(), &k).map_err(ProjectError::from)).map_err(other)?;
+                let r = read(s, |p, _| node::node_named(p.ledger.document(), &k).map_err(ProjectError::from)).map_err(other)?;
                 Some(Some(r))
             }
             _ => None,
         };
         Ok(answer.map(|a| {
-            self.rack = Some(a);
-            self.slot = None;
+            self.node = Some(a);
+            self.slot_number = None;
             a.is_some()
         }))
     }
@@ -98,29 +98,30 @@ impl CardPlace {
     /// input is no answer (the question stays).
     ///
     /// # Errors
-    /// A slot that is not free or not in the rack, in words.
+    /// A slot that is not free or not in the node, in words.
     pub(crate) fn answer_slot(&mut self, s: &Session, i: Input) -> R<bool> {
         let typed = match i {
             Input::Enter => None,
             Input::Text(t) | Input::Keyword(t) => Some(t),
             _ => return Ok(false),
         };
-        let Some(Some(r)) = self.rack else { return Ok(true) };
-        let rack = r.hex();
-        let slot = typed.as_deref().map(str::trim);
-        let at = read(s, |p, _| rack::place_target(p.ledger.document(), Some(Some(&rack)), slot, None).map_err(ProjectError::from)).map_err(other)?;
-        self.slot = at.map(|(_, n)| n);
+        let Some(Some(r)) = self.node else { return Ok(true) };
+        let node = r.hex();
+        let slot_number = typed.as_deref().map(str::trim);
+        let at = read(s, |p, _| node::place_target(p.ledger.document(), Some(Some(&node)), slot_number, None).map_err(ProjectError::from))
+            .map_err(other)?;
+        self.slot_number = at.map(|(_, n)| n);
         Ok(true)
     }
 
-    /// The "Node" question: the project's racks (eight at most) and `None`, the default rack first.
-    pub(crate) fn rack_prompt(&self, s: &Session, last: Option<DeviceId>) -> Prompt {
+    /// The "Node" question: the project's nodes (eight at most) and `None`, the default node first.
+    pub(crate) fn node_prompt(&self, s: &Session, last: Option<DeviceId>) -> Prompt {
         let tags: Vec<String> = read(s, |p, _| {
             let doc = p.ledger.document();
-            Ok(rack::racks(doc).into_iter().take(8).map(|c| ecad_electrical::devices::tags::tag_words(doc, c)).collect())
+            Ok(node::nodes(doc).into_iter().take(8).map(|c| ecad_electrical::devices::tags::tag_words(doc, c)).collect())
         })
         .unwrap_or_default();
-        let default = default_rack(s, last)
+        let default = default_node(s, last)
             .and_then(|c| read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).ok())
             .unwrap_or_else(|| "None".into());
         let mut keywords: Vec<&str> = tags.iter().map(String::as_str).collect();
@@ -128,27 +129,27 @@ impl CardPlace {
         prompt("Node", &keywords, Some(default))
     }
 
-    /// The "Slot" question, the rack's next free slot as default.
+    /// The "Slot" question, the node's next free slot as default.
     pub(crate) fn slot_prompt(&self, s: &Session) -> Prompt {
-        let next = match self.rack {
-            Some(Some(r)) => read(s, |p, _| Ok(rack::next_free_slot(p.ledger.document(), r, None))).ok().flatten(),
+        let next = match self.node {
+            Some(Some(r)) => read(s, |p, _| Ok(node::next_free_slot(p.ledger.document(), r, None))).ok().flatten(),
             _ => None,
         };
         prompt("Slot", &[], next.map(|n| n.to_string()))
     }
 }
 
-/// The rack offered by default: the rack of `last` (this command's last device, else the last
-/// placed), else the only rack.
-pub(crate) fn default_rack(s: &Session, last: Option<DeviceId>) -> Option<DeviceId> {
+/// The node offered by default: the node of `last` (this command's last device, else the last
+/// placed), else the only node.
+pub(crate) fn default_node(s: &Session, last: Option<DeviceId>) -> Option<DeviceId> {
     read(s, |p, _| {
         let doc = p.ledger.document();
         let last = last.or_else(|| p.defaults.last_placed.map(|l| l.device));
-        let of_last = last.and_then(|c| match rack::rack_ref(doc, c) {
-            rack::RackRef::Rack(r) => Some(r),
+        let of_last = last.and_then(|c| match node::node_ref(doc, c) {
+            node::NodeRef::Node(r) => Some(r),
             _ => None,
         });
-        Ok(of_last.or_else(|| rack::default_rack(doc, None).ok()))
+        Ok(of_last.or_else(|| node::default_node(doc, None).ok()))
     })
     .ok()
     .flatten()

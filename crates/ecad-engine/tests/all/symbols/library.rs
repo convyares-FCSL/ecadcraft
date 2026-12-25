@@ -61,7 +61,7 @@ fn embeds(ops: &[Op]) -> usize {
 
 /// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
-    // PLC channel cells join cards (`plc_contracts`).
+    // PLC channel cells join slots (`plc_contracts`).
     STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
 }
 
@@ -290,19 +290,19 @@ fn a_bulkhead_pin_is_one_net_from_both_sides_and_spare_pins_are_quiet() {
 }
 
 #[test]
-fn a_card_body_takes_its_channels_as_one_device() {
+fn a_slot_body_takes_its_channels_as_one_device() {
     let mut h = new_h();
-    let card = place(&mut h, "plcdi", [0.0, 0.0]);
-    assert_eq!((card["tag"].as_str(), labels(&card)), (Some("-A01"), vec!["L+".to_string(), "M".into()]));
-    let a: DeviceId = id(&card, "device");
+    let slot = place(&mut h, "plcdi", [0.0, 0.0]);
+    assert_eq!((slot["tag"].as_str(), labels(&slot)), (Some("-A01"), vec!["L+".to_string(), "M".into()]));
+    let a: DeviceId = id(&slot, "device");
     // Channels are labelled with pins.
     assert_eq!(labels(&join(&mut h, "di", a, [40.0, 0.0]).unwrap()), ["1"]);
     assert_eq!(labels(&join(&mut h, "di", a, [50.0, 0.0]).unwrap()), ["2"]);
     let doc = h.doc();
     let all: std::collections::BTreeSet<String> = ecad_electrical::devices::placing::labels_of(&doc, a);
     assert_eq!(all.into_iter().collect::<Vec<_>>(), ["1", "2", "L+", "M"]);
-    // A card's supply points are quiet; a CPU's are not.
-    assert!(ecad_electrical::checks::nets::connection_point_checks(&doc, connection_point(&card, "L+")).is_empty());
+    // A slot's supply points are quiet; a CPU's are not.
+    assert!(ecad_electrical::checks::nets::connection_point_checks(&doc, connection_point(&slot, "L+")).is_empty());
     let cpu = place(&mut h, "plccpu", [100.0, 0.0]);
     let doc = h.doc();
     assert!(
@@ -437,7 +437,7 @@ pub(crate) struct Sym {
     /// Points whose `Unconnected` check is not raised.
     pub quiet: Vec<String>,
     /// The ID block: 0x100 contacts and protection, 0x200 sensors and actuators, 0x300 connectors,
-    /// 0x400 PLC card bodies.
+    /// 0x400 PLC slot bodies.
     pub block: u128,
 }
 
@@ -462,7 +462,7 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
     Sym { key, prefix: "X", word, points, bx: None, quiet, block: 0x300 }
 }
 
-/// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
+/// Every symbol beyond the basic starters, the PLC slots, the connector pins and the multi-level
 /// terminal blocks, by stage (66 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
@@ -601,8 +601,8 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     v
 }
 
-/// The PLC card and channel starters, which [`catalogue`] does not list.
-pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
+/// The PLC slot and channel starters, which [`catalogue`] does not list.
+pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
 
 /// The basic starters with their definition IDs and prefixes.
 const OLD: [(&str, u128, &str); 21] = [
@@ -793,14 +793,14 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
             !OLD.iter().any(|o| o.0 == k.word())
                 && !cat.iter().any(|e| e.key == k.word())
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(*k)
-                && !PLC_CARD_STARTERS.contains(&k.word())
+                && !PLC_SLOT_STARTERS.contains(&k.word())
         })
         // Connector pins and cable marks.
         .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp" | "twist" | "screen"))
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -983,7 +983,7 @@ fn after_the_ninth_contact_a_change_over_is_refused() {
 // Joining fixed and contact symbols
 
 /// SSR input + output is one `-K` device (A1, A2, 1, 2), a second output is refused; `power4` joins a
-/// coil (1…8) once; heads are exclusive; field contacts take the next sequence digit; a PLC card
+/// coil (1…8) once; heads are exclusive; field contacts take the next sequence digit; a PLC slot
 /// takes `di` channels.
 #[test]
 fn fixed_and_contact_symbols_join_into_one_device() {
@@ -1019,7 +1019,7 @@ fn fixed_and_contact_symbols_join_into_one_device() {
     assert_eq!(labels_json(&join_json(&mut h, "rollernc", (80.0, 250.0), b1).unwrap()), ["21", "22"]);
     assert_eq!(labels_json(&join_json(&mut h, "interlocknc", (110.0, 250.0), b1).unwrap()), ["31", "32"]);
 
-    // A DI card takes two channels.
+    // A DI slot takes two channels.
     let a = place_json(&mut h, "plcdi", (250.0, 250.0));
     assert_eq!(a["tag"], json!("-A01"));
     let a1: DeviceId = id(&a, "device");
@@ -1158,8 +1158,8 @@ fn ratings_are_set_on_any_device_and_per_fuse_on_a_bank() {
 // ---------------------------------------------------------------------------------------------
 // Quiet spare points
 
-/// An unwired connector pin, a fuse bank's `M` and outputs and a card's supply points are not flagged
-/// `Unconnected`; a fuse bank's `L+`, a CPU's and a power card's points and every non-quiet point
+/// An unwired connector pin, a fuse bank's `M` and outputs and a slot's supply points are not flagged
+/// `Unconnected`; a fuse bank's `L+`, a CPU's and a power slot's points and every non-quiet point
 /// still are.
 #[test]
 #[ignore = "slow: places every quiet family in one project (about 4 s at opt-level 0); library_contracts covers quiet points fast"]
@@ -1247,7 +1247,7 @@ fn bom_one_row_per_device() {
 
 /// Every family on one page: `-K01` coil + co + no + co + power4; `-K02` ssrin + ssrout; RCBO,
 /// RCDs, fuse terminal, fuse bank with ratings, sensors (a limit switch with NO and NC), valves,
-/// thermocouple, heater, connector halves, bulkheads, a DI card with two channels, a CPU.
+/// thermocouple, heater, connector halves, bulkheads, a DI slot with two channels, a CPU.
 fn fixture_all(seed: u64) -> H {
     let mut h = H::new(seed);
     let k1: DeviceId = id(&place_json(&mut h, "coil", (20.0, 250.0)), "device");

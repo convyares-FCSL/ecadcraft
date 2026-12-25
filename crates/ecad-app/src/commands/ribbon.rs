@@ -369,9 +369,9 @@ pub enum PlcRun {
     /// Fill tags and descriptions from an I/O list file.
     ImportIo,
     /// Write the tag table for the PLC project.
-    ExportTags,
+    ExportVariables,
     /// Make PLC variables for the picked slot's channels.
-    MakeTags,
+    MakeVariables,
 }
 
 /// One button.
@@ -1029,7 +1029,7 @@ const PLC: &[Group] = &[
     g(
         "Channels",
         4,
-        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make PLC variables", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeTags)))],
+        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make PLC variables", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeVariables)))],
         &[],
     ),
     g(
@@ -1037,7 +1037,7 @@ const PLC: &[Group] = &[
         3,
         &[
             b("Import PLC variables", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
-            b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
+            b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportVariables))),
             off("Compare", Icon::History, WHY_PLC_SYNC),
         ],
         &[],

@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - A **source** ([`SourceKey`]) is an overcurrent protective device (one per fuse-bank output), a
-//!   fuse position of a terminal strip, a power supply or transformer, or a PLC station's backplane.
+//!   fuse position of a terminal strip, a power supply or transformer, or a PLC node's backplane.
 //!   An RCD is not one: it is crossed by pole.
 //! - Each source is walked breadth-first from its output points ([`outputs`]): a protective device's
 //!   load-side pins, a strip fuse position's out point, a power supply's or transformer's points whose
@@ -22,7 +22,7 @@
 //!   never back.
 //! - What is on the net a source is fed on does not come through the source: a contact round a fuse leads back there, and the
 //!   walk stops ([`Walk::fed_on`]).
-//! - A PLC station's backplane is not walked: its loads are the cards in it.
+//! - A PLC node's backplane is not walked: its loads are the slots in it.
 //! - **Through a potential:** nets of a potential that no walk reached are attached to its typed `fed
 //!   by` device's source, else to the one topmost source whose walk reached that potential, else they
 //!   are unfed ([`LoadTree::unfed`]).
@@ -114,7 +114,7 @@ pub enum To {
 pub struct Walk {
     /// The nets it walked.
     pub nets: BTreeSet<NetKey>,
-    /// Each load and every net it was reached on (none: a card of a PLC station).
+    /// Each load and every net it was reached on (none: a slot of a PLC node).
     pub loads: BTreeMap<DeviceId, BTreeSet<NetKey>>,
     /// Loads reached only through a potential, with its name.
     pub through: BTreeMap<DeviceId, String>,
@@ -317,14 +317,14 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
             DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Transformer(_)) => {
                 out.push((SourceKey::of(*c), SourceType::Transformer));
             }
-            DeviceType::PlcRack(_) => out.push((SourceKey::of(*c), SourceType::PlcBackplane)),
+            DeviceType::PlcNode(_) => out.push((SourceKey::of(*c), SourceType::PlcBackplane)),
             DeviceType::Switching(_)
             | DeviceType::Sensor(_)
             | DeviceType::Motor(_)
             | DeviceType::Load(_)
             | DeviceType::Indicator(_)
             | DeviceType::Connector(_)
-            | DeviceType::PlcModule(_)
+            | DeviceType::PlcSlot(_)
             | DeviceType::Busbar(_)
             | DeviceType::General => {}
         }
@@ -441,11 +441,11 @@ pub(crate) fn lines(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
-/// input, a PLC station, or any device with a typed supply current.
+/// input, a PLC node, or any device with a typed supply current.
 pub fn is_load(doc: &Document, c: DeviceId) -> bool {
     let Some(d) = doc.devices().get(&c) else { return false };
     match &d.device_type {
-        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) | DeviceType::PlcRack(_) => true,
+        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) | DeviceType::PlcNode(_) => true,
         DeviceType::Switching(s) => {
             matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().supply_current.is_some()
         }
@@ -453,7 +453,7 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
     }
@@ -483,7 +483,7 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
         DeviceType::Sensor(s) if s.output == ecad_model::objects::devices::Output::Pnp => {
             points().filter(|(_, x)| x.polarity.is_none()).map(|(p, _)| p).collect()
         }
-        DeviceType::PlcModule(m) => {
+        DeviceType::PlcSlot(m) => {
             let gives = |x: &ecad_model::ConnectionPoint| {
                 let Some((i, ChannelRole::Out)) = x.key.as_ref().and_then(|k| k.channel()) else { return false };
                 matches!(m.signal_of(i.into()), Some(Signal::DigitalOut(s)) if *s != DigitalSignal::Relay)
@@ -580,8 +580,8 @@ pub(super) fn may_lead_to(doc: &Document, t: ConnectionPointId) -> Vec<Connectio
             others().filter(|(x, _)| own.is_some() && contact(&label(doc, *x)) == own).map(|(x, _)| x).collect()
         }
         DeviceType::Sensor(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Connector(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Busbar(_)
@@ -782,7 +782,7 @@ fn cross_to(
 pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
     let mut walk = Walk::default();
     if ty == SourceType::PlcBackplane {
-        for c in doc.plc_modules(key.device) {
+        for c in doc.plc_slots(key.device) {
             walk.loads.insert(c, BTreeSet::new());
         }
     } else {

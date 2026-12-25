@@ -36,7 +36,7 @@ pub struct TagRow {
 /// The export-only columns of the generic CSV.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Extra {
-    pub card: String,
+    pub slot: String,
     pub channel: String,
     pub safe: String,
     pub drives: String,
@@ -60,7 +60,7 @@ pub struct Caps {
 
 impl Default for Caps {
     fn default() -> Self {
-        Caps { bytes: MAX_BYTES, rows: MAX_ROWS, name: crate::plc::signals::MAX_TAG, comment: MAX_COMMENT }
+        Caps { bytes: MAX_BYTES, rows: MAX_ROWS, name: crate::plc::signals::MAX_VARIABLE, comment: MAX_COMMENT }
     }
 }
 
@@ -140,7 +140,7 @@ pub trait TagFormat: Sync {
     /// Whether the format can hold this name; a name it cannot is left out of an
     /// export and counted.
     fn name_ok(&self, name: &str) -> bool {
-        !name.is_empty() && name.chars().count() <= crate::plc::signals::MAX_TAG && !name.chars().any(char::is_control)
+        !name.is_empty() && name.chars().count() <= crate::plc::signals::MAX_VARIABLE && !name.chars().any(char::is_control)
     }
 }
 
@@ -164,7 +164,7 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<&'static dyn TagFormat> {
 }
 
 /// The columns of the generic CSV, in order; the first four are read, the rest are on export only.
-pub(crate) const CSV_COLUMNS: [&str; 11] = ["name", "address", "type", "comment", "card", "channel", "safe", "drives", "page", "range", "safety"];
+pub(crate) const CSV_COLUMNS: [&str; 11] = ["name", "address", "type", "comment", "slot", "channel", "safe", "drives", "page", "range", "safety"];
 
 /// The header line's fields of a CSV text (BOM removed), with its separator.
 fn header(text: &str) -> (Vec<String>, char) {
@@ -304,7 +304,7 @@ impl TagFormat for GenericCsv {
             let mut f: Vec<String> = vec![r.name.clone(), percent(&r.address), r.data_type.clone(), r.comment.clone()];
             if extra {
                 let e = r.extra.clone().unwrap_or_default();
-                f.extend([e.card, e.channel, e.safe, e.drives, e.page, e.range, e.safety]);
+                f.extend([e.slot, e.channel, e.safe, e.drives, e.page, e.range, e.safety]);
             }
             let line: Vec<String> = f.iter().map(|x| quote(&neutral(x))).collect();
             s.push_str(&line.join(","));

@@ -12,7 +12,7 @@ use crate::common::{H, id};
 /// The group the predicates imply for device `c`, where one of them speaks.
 ///
 /// The strip, fuse terminal and connector rows read the stored type (as their callers do) and only
-/// keep the `spoke` count. The check that is still independent is the PLC card body; continuations,
+/// keep the `spoke` count. The check that is still independent is the PLC slot body; continuations,
 /// boxes and items are `Aid` and `LoosePart`, which are not devices.
 fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     use {ecad_electrical::connectors, ecad_electrical::terminal_strips};
@@ -27,13 +27,13 @@ fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     if connectors::connector_of(doc, c).is_some_and(|x| x.mating) {
         return Some(DeviceGroup::Connector);
     }
-    // No PLC predicate: the oracle reads the card body drawn.
+    // No PLC predicate: the oracle reads the slot body drawn.
     let body = doc
         .representations_of(ecad_model::Subject::Device(c))
-        .find_map(|(_, r)| ecad_electrical::devices::tags::rep_starter(doc, r).and_then(ecad_electrical::plc::rack::CardType::of_symbol));
+        .find_map(|(_, r)| ecad_electrical::devices::tags::rep_starter(doc, r).and_then(ecad_electrical::plc::node::SlotKind::of_symbol));
     match body {
-        Some(t) if t.is_rack() => return Some(DeviceGroup::PlcRack),
-        Some(_) => return Some(DeviceGroup::PlcModule),
+        Some(t) if t.is_head() => return Some(DeviceGroup::PlcNode),
+        Some(_) => return Some(DeviceGroup::PlcSlot),
         None => {}
     }
     None

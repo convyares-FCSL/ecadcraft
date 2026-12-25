@@ -80,7 +80,7 @@ fn the_release_button_counts_every_row_the_checks_screen_does() {
     let (kept, shown) = both(&mut d);
     assert_eq!(kept, shown, "the demo");
     d.place("plcdi", "A91", [150.0, 180.0]);
-    d.run("plcchannel", json!({"card": "-A91", "channel": 3, "address": "I0.0"}));
+    d.run("plcchannel", json!({"slot": "-A91", "channel": 3, "address": "I0.0"}));
     d.run("place", json!({"symbol": "continuation", "at": [250.0, 100.0], "name": "NOPE"}));
     d.wire(&[[250.0, 100.0], [280.0, 100.0]]);
     let (now, shown) = both(&mut d);

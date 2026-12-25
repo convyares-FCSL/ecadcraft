@@ -307,7 +307,7 @@ impl Reports {
         if self.counted != Some((serial, o.build_id, self.group)) {
             self.counts = [o.bom_count(self.group), o.wire_count(), o.cable_count(), o.strips.len()];
             let connection_points = o.strips.sorted().iter().map(|s| s.rows.len()).sum();
-            let channels = o.plc.cards.values().map(|c| c.counts().total() as usize).sum();
+            let channels = o.plc.slots.values().map(|c| c.counts().total() as usize).sum();
             self.tab_counts = [connection_points, channels, o.wire_count(), o.cable_count()];
             self.counted = Some((serial, o.build_id, self.group));
         }

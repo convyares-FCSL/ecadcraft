@@ -92,7 +92,7 @@ impl Generic for Busbar {
                     None => None,
                 };
                 let given = cx.tag_high.given(cx.ledger, typed, &crate::devices::tags::busbar_prefix(doc))?;
-                if let Some(h) = crate::devices::tags::tag_holder(doc, &given.key(), None) {
+                if let Some(h) = crate::devices::tags::variable_holder(doc, &given.key(), None) {
                     return Err(CmdError::refused(format!(
                         "Tag {} is already used by {}. Choose another tag.",
                         given.shown(),

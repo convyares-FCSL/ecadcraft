@@ -563,11 +563,11 @@ impl crate::shell::app::App {
                 })?;
                 self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
             }
-            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcRacks => {
+            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcNodes => {
                 self.show_list(match app {
                     App::DeviceRow => ListsView::Devices,
                     App::TerminalStripRow => ListsView::TerminalBlocks,
-                    App::PlcRacks => ListsView::Plc,
+                    App::PlcNodes => ListsView::Plc,
                     _ => ListsView::Reports,
                 });
             }

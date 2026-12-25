@@ -409,7 +409,7 @@ fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<
         return Ok(());
     }
     let t = given.shown();
-    match crate::devices::tags::tag_holder(doc, &given.key(), except.map(ObjectRef::Cable)) {
+    match crate::devices::tags::variable_holder(doc, &given.key(), except.map(ObjectRef::Cable)) {
         Some(h) => {
             let by = match h {
                 crate::devices::tags::Holder::Device(c) => {

@@ -121,7 +121,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         } else {
             Vec::new()
         };
-        if card_layer(t, ui, slots, CardHead { card, name: tab.label(), summary: &summary, label: None, items }, body, |t, ui, b| {
+        if card_layer(t, ui, slots, SlotHead { card, name: tab.label(), summary: &summary, label: None, items }, body, |t, ui, b| {
             panel(t, ui, b, card)
         }) {
             toggle = Some(tab);
@@ -134,7 +134,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
 
 /// What a card's header shows: its `name`, a `summary` beside it, and its accessible name when that
 /// differs from `name`.
-pub(crate) struct CardHead<'a> {
+pub(crate) struct SlotHead<'a> {
     pub card: Card,
     pub name: &'a str,
     pub summary: &'a str,
@@ -154,7 +154,7 @@ const SHADOW_ROOM: f32 = 24.0;
 /// the header's accessible name when it differs from `name`. The grip drags the card to a column or
 /// free and double-clicks it home. Returns whether the header was clicked (to open or close it).
 pub(crate) fn card_layer(
-    t: &mut App, ui: &mut egui::Ui, slots: &Slots, h: CardHead<'_>, body: Option<Rect>, content: impl FnOnce(&mut App, &mut egui::Ui, Rect),
+    t: &mut App, ui: &mut egui::Ui, slots: &Slots, h: SlotHead<'_>, body: Option<Rect>, content: impl FnOnce(&mut App, &mut egui::Ui, Rect),
 ) -> bool {
     let card = h.card;
     let head = slots.card_heads[card.index()];
@@ -347,7 +347,7 @@ pub fn summary(t: &App, tab: LeftTab) -> String {
 /// `body` under it in the same card. Returns whether the header was clicked (to open or close it) and
 /// the grip's response (it drags the card).
 pub(crate) fn float_card(
-    ui: &mut egui::Ui, h: &CardHead<'_>, head: Rect, body: Option<Rect>, now: CardNow,
+    ui: &mut egui::Ui, h: &SlotHead<'_>, head: Rect, body: Option<Rect>, now: CardNow,
 ) -> (bool, egui::Response, Option<MenuPick>) {
     let (card, name, summary, open) = (h.card, h.name, h.summary, body.is_some());
     let s = ecad_widgets::SHELL;
@@ -460,7 +460,7 @@ pub(crate) enum MenuPick {
     Pin(bool),
     /// Auto-collapse on or off (for every card).
     AutoCollapse(bool),
-    /// One of the card's own items, by its place in [`CardHead::items`].
+    /// One of the card's own items, by its place in [`SlotHead::items`].
     Own(usize),
     Size(CardSize),
 }

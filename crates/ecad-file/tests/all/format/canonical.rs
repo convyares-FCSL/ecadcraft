@@ -146,9 +146,9 @@ fn record_and_definition_hashes_are_pinned() {
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (its rail in order: an end stop, terminal blocks of each function with a marker, a
         // numbering of its own and a level label, a partition, an end plate that closes it; jumper bars, parts, terminal-type
-        // parts and offer, sizes) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
+        // parts and offer, sizes) and the project's strip defaults. An AI slot's channel points (U+, U-, Uv, I+).
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
-        // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
+        // settings. A PLC node's own slots, first slot and starts and a slot's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label places (a list, one per leg moved).
         // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box

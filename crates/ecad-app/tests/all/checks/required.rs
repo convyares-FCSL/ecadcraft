@@ -126,10 +126,10 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     let (_tmp, mut h, _) = demo("required-every-type");
     run(&mut h, "newpage", json!({"title": "PLC"}));
     run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]}));
-    let card = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]}))["device"].as_str().unwrap().to_string();
+    let slot = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]}))["device"].as_str().unwrap().to_string();
     // A slot in no node, and a channel with a PLC variable and nothing else: both are missing something.
-    run(&mut h, "plcslot", json!({"card": card, "rack": null}));
-    run(&mut h, "plcchannel", json!({"card": card, "channel": 0, "tag": "Door_Closed"}));
+    run(&mut h, "plcslot", json!({"slot": slot, "node": null}));
+    run(&mut h, "plcchannel", json!({"slot": slot, "channel": 0, "plc_variable": "Door_Closed"}));
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+QA9"}));
     let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation];
     for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
@@ -155,7 +155,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
         (ecad_model::registry::styles::name(&d, &ecad_electrical::styles::cable::CATALOGUE, d.cables()[&w01].cable_type.as_ref().unwrap()), connector)
     };
     let edits = [
-        ("plcchannel", json!({"card": card, "channel": 0, "text": "Door closed"}), ["PLC channel", "no Channel text"], -1),
+        ("plcchannel", json!({"slot": slot, "channel": 0, "text": "Door closed"}), ["PLC channel", "no Channel text"], -1),
         ("designationedit", json!({"aspect": "location", "code": "+QA9", "description": "Field"}), ["location", "no Description"], -1),
         ("setstyle", json!({"catalogue": "cable", "name": w01_type, "fields": {"outer_diameter": null}}), ["cable type", "no Outer diameter"], 1),
         ("setprop", json!({"device": connector, "key": "pins", "value": ""}), ["connector", "no Size"], 1),
@@ -174,15 +174,15 @@ fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     let (_tmp, mut h, _) = demo("required-plc");
     let id = |v: Value| v["device"].as_str().unwrap().to_string();
     let node = id(run(&mut h, "plcadd", json!({"symbol": "plccpu"})));
-    let di = id(run(&mut h, "plcadd", json!({"symbol": "plcdi", "rack": node, "channels": 8})));
-    run(&mut h, "plcadd", json!({"symbol": "plcps", "rack": node}));
-    run(&mut h, "plcchannel", json!({"card": di, "channel": 1, "text": "Door closed"}));
-    run(&mut h, "plcchannel", json!({"card": di, "channel": 2, "tag": "Pump_Run"}));
+    let di = id(run(&mut h, "plcadd", json!({"symbol": "plcdi", "node": node, "channels": 8})));
+    run(&mut h, "plcadd", json!({"symbol": "plcps", "node": node}));
+    run(&mut h, "plcchannel", json!({"slot": di, "channel": 1, "text": "Door closed"}));
+    run(&mut h, "plcchannel", json!({"slot": di, "channel": 2, "plc_variable": "Pump_Run"}));
     // Every PLC field there is, required; a slot's supply is not one, since nothing sets it.
     let listed = run(&mut h, "fieldrules", json!({"object": "plc"}));
     let fields: Vec<String> = listed["fields"].as_array().unwrap().iter().map(|f| f["field"].as_str().unwrap().to_string()).collect();
     assert!(!fields.is_empty() && !fields.iter().any(|f| f.contains("supply")), "{fields:?}");
-    let e = h.state_mut().cad.run("fieldrule", json!({"field": "plc.card_supply", "required": "yes"})).unwrap_err().to_string();
+    let e = h.state_mut().cad.run("fieldrule", json!({"field": "plc.slot_supply", "required": "yes"})).unwrap_err().to_string();
     assert!(e.contains("No field"), "{e}");
     for f in &fields {
         run(&mut h, "fieldrule", json!({"field": f, "required": "yes"}));
@@ -199,18 +199,18 @@ fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     assert_eq!((count_of(&now, &["Channel text"]), count_of(&now, &["PLC variable"])), (1, 1), "{now:?}");
 
     // The node gives no addresses: the two channels in use have none, until one is typed or the rule is back.
-    run(&mut h, "plcaddress", json!({"rack": node, "style": "none"}));
+    run(&mut h, "plcaddress", json!({"node": node, "style": "none"}));
     let now = gaps(&mut h);
     assert_eq!(count_of(&now, &["Channel address"]), 2, "{now:?}");
-    run(&mut h, "plcchannel", json!({"card": di, "channel": 1, "address": "I0.1"}));
+    run(&mut h, "plcchannel", json!({"slot": di, "channel": 1, "address": "I0.1"}));
     let now = gaps(&mut h);
     assert_eq!(count_of(&now, &["Channel address"]), 1, "{now:?}");
-    run(&mut h, "plcaddress", json!({"rack": node, "style": "iec"}));
+    run(&mut h, "plcaddress", json!({"node": node, "style": "iec"}));
     let now = gaps(&mut h);
     assert_eq!(count_of(&now, &["Channel address"]), 0, "{now:?}");
 
     // Taken out of its node it has no place and no start of its own.
-    run(&mut h, "plcslot", json!({"card": di, "rack": null}));
+    run(&mut h, "plcslot", json!({"slot": di, "node": null}));
     let now = gaps(&mut h);
     assert_eq!((count_of(&now, &["Node and slot number"]), count_of(&now, &["Slot address"])), (1, 1), "{now:?}");
 }

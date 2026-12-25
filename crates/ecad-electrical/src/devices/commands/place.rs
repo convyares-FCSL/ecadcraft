@@ -5,7 +5,7 @@
 //! [`PlaceReply`] is what `place` answers, one struct per form.
 //!
 //! Excludes: building the symbol's ops (each form's own planner: [`crate::devices::placing::plan_place`],
-//! the strip, card and connector planners) and committing (the engine crate's `place`).
+//! the strip, slot and connector planners) and committing (the engine crate's `place`).
 
 use ecad_model::naming::id::{AidId, ItemId, RouteId};
 use ecad_model::naming::tag::{self, Style};
@@ -136,12 +136,12 @@ pub fn strip_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>)
     }
 }
 
-/// The card a channel symbol joins: `device`, or the device tagged `tag`, else a
-/// new card with that tag (`None`, `None`: a new card with the next tag).
+/// The slot a channel symbol joins: `device`, or the device tagged `tag`, else a
+/// new slot with that tag (`None`, `None`: a new slot with the next tag).
 ///
 /// # Errors
 /// No such device; a tag that does not read.
-pub fn card_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) -> Result<(Option<DeviceId>, Option<tag::Entry>), CmdError> {
+pub fn slot_target(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) -> Result<(Option<DeviceId>, Option<tag::Entry>), CmdError> {
     match (device, tag) {
         (Some(c), _) if doc.devices().contains_key(&c) => Ok((Some(c), None)),
         (Some(_), _) => Err(CmdError::NotFound(Noun::Device)),
@@ -235,7 +235,7 @@ pub enum PlaceReply {
     Continuation(Box<PlacedContinuation>),
     /// A terminal level, joining a strip as a position.
     Level(Box<PlacedLevel>),
-    /// A PLC channel, joining a card.
+    /// A PLC channel, joining a slot.
     Channel(Box<PlacedChannel>),
     /// A connector half or pin.
     Half(Box<PlacedHalf>),
@@ -318,16 +318,16 @@ pub struct PlacedSymbol {
     pub pages: Vec<usize>,
     /// Its connection points, in definition order.
     pub connection_points: Vec<PlacedPoint>,
-    /// A new PLC card's rack.
+    /// A new PLC slot's node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack: Option<DeviceId>,
-    /// A new PLC card's slot in that rack.
+    pub node: Option<DeviceId>,
+    /// A new PLC slot's number in that node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<u32>,
     /// A terminal block that landed on a wire: the wire split.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,
-    /// What to tell the person, for a card in a rack or a terminal block on a wire.
+    /// What to tell the person, for a slot in a node or a terminal block on a wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     /// What the place proposed for function and location.
@@ -402,7 +402,7 @@ pub struct ChannelPoint {
     pub role: ChannelRole,
     /// Its pin label.
     pub label: String,
-    /// Its key on the card.
+    /// Its key on the slot.
     pub key: Option<PointKey>,
     /// The connection point.
     pub connection_point: ConnectionPointId,
@@ -411,15 +411,15 @@ pub struct ChannelPoint {
 /// `place` of a PLC channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedChannel {
-    /// The card.
+    /// The slot.
     pub device: DeviceId,
-    /// The card's tag.
+    /// The slot's tag.
     pub tag: String,
-    /// Whether it joined a card that was there.
+    /// Whether it joined a slot that was there.
     pub joined: bool,
-    /// The channel's number, as the card numbers them.
+    /// The channel's number, as the slot numbers them.
     pub channel: u32,
-    /// The channel's index on the card, from 0.
+    /// The channel's index on the slot, from 0.
     pub index: u32,
     /// The new cell.
     pub representation: RepresentationId,

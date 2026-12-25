@@ -405,8 +405,8 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
         | DeviceType::Indicator(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => None,
     }
@@ -426,8 +426,8 @@ fn who(t: &DeviceType) -> String {
         | DeviceType::Indicator(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => t.group().label().to_lowercase(),
     }

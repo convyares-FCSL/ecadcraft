@@ -1,5 +1,5 @@
 //! The drawing-pack re-run's bugs, one test or more per bug, each from a generic
-//! repro: project symbols, tags, contact tables, references and PLC card drawing.
+//! repro: project symbols, tags, contact tables, references and PLC slot drawing.
 
 use ecad_model::{DeviceId, Document, PageId};
 use serde_json::{Value, json};
@@ -313,28 +313,28 @@ fn wires(h: &mut H, xs: &[f64]) {
     }
 }
 
-fn card_of(v: &Value) -> DeviceId {
-    id(v, "card")
+fn slot_of(v: &Value) -> DeviceId {
+    id(v, "slot")
 }
 
 // ---------------------------------------------------------------- bug 5
 
 #[test]
-fn bug_5_a_card_drawn_in_several_calls_has_one_frame() {
+fn bug_5_a_slot_drawn_in_several_calls_has_one_frame() {
     let mut h = H::new(9105);
     let page = h.first_page();
     wires(&mut h, &[100.0, 120.0, 140.0, 160.0]);
-    let v = h.run("plcchannels", json!({"type": "DI", "first": 0, "from": [95, 200], "to": [125, 200]})).unwrap();
-    let card = card_of(&v);
-    h.run("plcchannels", json!({"card": card.hex(), "first": 3, "from": [155, 200], "to": [165, 200]})).unwrap();
-    h.run("place", json!({"symbol": "chdi", "at": [140, 200], "device": card.hex(), "channel": 2})).unwrap();
-    let runs = h.p(|p| ecad_electrical::plc::draw::runs_of_card(p.ledger.document(), card, page));
+    let v = h.run("plcchannels", json!({"plc_type": "DI", "first": 0, "from": [95, 200], "to": [125, 200]})).unwrap();
+    let slot = slot_of(&v);
+    h.run("plcchannels", json!({"slot": slot.hex(), "first": 3, "from": [155, 200], "to": [165, 200]})).unwrap();
+    h.run("place", json!({"symbol": "chdi", "at": [140, 200], "device": slot.hex(), "channel": 2})).unwrap();
+    let runs = h.p(|p| ecad_electrical::plc::draw::runs_of_slot(p.ledger.document(), slot, page));
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert_eq!(runs.first().map(|r| (r.first, r.last)), Some((Some(0), Some(3))));
     // The placed cell's point is on the wire, on the line of the others.
     let d = h.doc();
     let ch2 =
-        d.connection_points_of(card).find(|(_, t)| t.key.as_ref().map(ToString::to_string).as_deref() == Some(".2.in")).map(|(t, _)| t).unwrap();
+        d.connection_points_of(slot).find(|(_, t)| t.key.as_ref().map(ToString::to_string).as_deref() == Some(".2.in")).map(|(t, _)| t).unwrap();
     let at = h.connection_point_pos(page, ch2);
     assert!((at.y - 200.0).abs() < 1e-6 && (at.x - 140.0).abs() < 1e-6, "{at:?}");
     assert!(!h.doc().ends_at(ch2).is_empty(), "channel 2 lands on its wire");
@@ -356,36 +356,36 @@ fn addresses(h: &mut H, page: PageId) -> Vec<String> {
 }
 
 #[test]
-fn bug_7_raising_a_cards_channel_count_addresses_the_new_channels() {
+fn bug_7_raising_a_slots_channel_count_addresses_the_new_channels() {
     let mut h = H::new(9107);
     let page = h.first_page();
     crate::plc::contracts::placed(&mut h, "plccpu", 50.0, 400.0);
-    let card = crate::plc::contracts::placed(&mut h, "plcrtd", 100.0, 400.0);
+    let slot = crate::plc::contracts::placed(&mut h, "plcrtd", 100.0, 400.0);
     for i in 0..4 {
         let x = 60.0 + 40.0 * f64::from(i);
-        h.run("place", json!({"symbol": "chrtd", "at": [x, 300.0], "device": card.hex()})).unwrap();
+        h.run("place", json!({"symbol": "chrtd", "at": [x, 300.0], "device": slot.hex()})).unwrap();
     }
     assert_eq!(addresses(&mut h, page).len(), 4);
-    h.run("setprop", json!({"device": card.hex(), "key": "channels", "value": "8"})).unwrap();
-    assert_eq!(crate::plc::contracts::prop(&mut h, card, "plc.channels").as_deref(), Some("8"), "`channels` is the card's count");
-    assert_eq!(crate::plc::contracts::prop(&mut h, card, "channels"), None, "no free property beside it");
+    h.run("setprop", json!({"device": slot.hex(), "key": "channels", "value": "8"})).unwrap();
+    assert_eq!(crate::plc::contracts::prop(&mut h, slot, "plc.channels").as_deref(), Some("8"), "`channels` is the slot's count");
+    assert_eq!(crate::plc::contracts::prop(&mut h, slot, "channels"), None, "no free property beside it");
     for i in 4..8 {
         let x = 60.0 + 40.0 * f64::from(i);
-        h.run("place", json!({"symbol": "chrtd", "at": [x, 300.0], "device": card.hex()})).unwrap();
+        h.run("place", json!({"symbol": "chrtd", "at": [x, 300.0], "device": slot.hex()})).unwrap();
     }
     let all = addresses(&mut h, page);
     assert_eq!(all.len(), 8, "every channel has its address: {all:?}");
-    // A device that is not a card has no channels: the key is refused and nothing is written.
+    // A device that is not a slot has no channels: the key is refused and nothing is written.
     let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
     h.run("setprop", json!({"device": k.hex(), "key": "channels", "value": "x"})).unwrap_err();
     assert_eq!(crate::plc::contracts::prop(&mut h, k, "channels"), None);
     crate::plc::contracts::same_as_built(&mut h);
 }
 
-/// The key of the card's point that wire `x` (vertical, through y 200) is attached to.
-fn landed_on(h: &mut H, card: DeviceId, page: PageId, x: f64) -> Vec<String> {
+/// The key of the slot's point that wire `x` (vertical, through y 200) is attached to.
+fn landed_on(h: &mut H, slot: DeviceId, page: PageId, x: f64) -> Vec<String> {
     let d = h.doc();
-    d.connection_points_of(card)
+    d.connection_points_of(slot)
         .filter(|(t, _)| !d.ends_at(*t).is_empty())
         .filter(|(t, _)| (h.connection_point_pos(page, *t).x - x).abs() < 1e-6)
         .filter_map(|(_, term)| term.key.as_ref().map(ToString::to_string))
@@ -413,39 +413,39 @@ fn bug_6_a_multi_point_cell_spans_its_own_wires() {
         let page = h.first_page();
         wires(&mut h, &xs);
         let last = xs.last().copied().unwrap_or(0.0);
-        let v = h.run("plcchannels", json!({"type": ty, "signal": signal, "from": [xs[0] - 3.0, 200.0], "to": [last + 3.0, 200.0]})).unwrap();
-        let card = card_of(&v);
-        let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, card, page, *x)).collect();
+        let v = h.run("plcchannels", json!({"plc_type": ty, "signal": signal, "from": [xs[0] - 3.0, 200.0], "to": [last + 3.0, 200.0]})).unwrap();
+        let slot = slot_of(&v);
+        let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, slot, page, *x)).collect();
         assert_eq!(got, want, "{ty} {signal} over {xs:?}");
         h.check();
     }
     // Spaced as cells, not as points: one cell per wire, as before.
     let mut h = H::new(9169);
     wires(&mut h, &[100.0, 140.0]);
-    let v = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [145, 200]})).unwrap();
+    let v = h.run("plcchannels", json!({"plc_type": "AI", "from": [95, 200], "to": [145, 200]})).unwrap();
     assert_eq!(v["channels"], json!([0, 1]));
     // Closer than a cell width, and not a cell's points: refused, saying both ways out.
     let mut h = H::new(9168);
     wires(&mut h, &[100.0, 120.0]);
-    let e = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap_err();
+    let e = h.run("plcchannels", json!({"plc_type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap_err();
     assert!(e.contains("40 mm apart") && e.contains("4 wires 10 mm apart"), "{e}");
 }
 
-/// A thermocouple card's channels have its signal's points (`+ -`): its cell takes two wires, and
+/// A thermocouple slot's channels have its signal's points (`+ -`): its cell takes two wires, and
 /// an RTD cell does not join it.
 #[test]
-fn a_thermocouple_card_lands_two_wires_per_channel() {
+fn a_thermocouple_slot_lands_two_wires_per_channel() {
     let mut h = H::new(9170);
     let page = h.first_page();
     let v = h.run("place", json!({"symbol": "chtc", "at": [300, 100]})).unwrap();
-    let card: DeviceId = id(&v, "device");
+    let slot: DeviceId = id(&v, "device");
     let xs = [100.0, 110.0, 120.0, 130.0];
     wires(&mut h, &xs);
-    let v = h.run("plcchannels", json!({"card": card.hex(), "from": [97, 200], "to": [133, 200]})).unwrap();
+    let v = h.run("plcchannels", json!({"slot": slot.hex(), "from": [97, 200], "to": [133, 200]})).unwrap();
     assert!(v["message"].as_str().is_some_and(|m| m.contains("channels 1\u{2013}2 on 4 wires")), "{v}");
-    let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, card, page, *x)).collect();
+    let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, slot, page, *x)).collect();
     assert_eq!(got, [".1.+", ".1.-", ".2.+", ".2.-"]);
-    let e = h.run("place", json!({"symbol": "chrtd", "at": [400, 100], "device": card.hex()})).unwrap_err();
+    let e = h.run("place", json!({"symbol": "chrtd", "at": [400, 100], "device": slot.hex()})).unwrap_err();
     assert!(e.contains("+ -") && e.contains("chtc"), "{e}");
     h.check();
 }
@@ -460,13 +460,13 @@ fn bug_8_cells_on_wires_running_down_are_turned_with_their_frame_above() {
     for x in [100.0, 120.0] {
         h.wire_pp(&[(x, 230.0), (x, 150.0)]).unwrap();
     }
-    let v = h.run("plcchannels", json!({"type": "DQ", "from": [95, 228], "to": [125, 228]})).unwrap();
-    let card = card_of(&v);
-    let runs = h.p(|p| ecad_electrical::plc::draw::runs_of_card(p.ledger.document(), card, page));
+    let v = h.run("plcchannels", json!({"plc_type": "DQ", "from": [95, 228], "to": [125, 228]})).unwrap();
+    let slot = slot_of(&v);
+    let runs = h.p(|p| ecad_electrical::plc::draw::runs_of_slot(p.ledger.document(), slot, page));
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert!(runs.iter().all(|r| r.dir > 0.0 && (r.top - 228.0).abs() < 1e-6), "the frame grows up from the points: {runs:?}");
     for x in [100.0, 120.0] {
-        assert_eq!(landed_on(&mut h, card, page, x).len(), 1, "wire {x} lands");
+        assert_eq!(landed_on(&mut h, slot, page, x).len(), 1, "wire {x} lands");
     }
     // Wires running up (sensors above): not turned, as before.
     let mut h = H::new(9109);
@@ -474,8 +474,8 @@ fn bug_8_cells_on_wires_running_down_are_turned_with_their_frame_above() {
     for x in [100.0, 120.0] {
         h.wire_pp(&[(x, 270.0), (x, 190.0)]).unwrap();
     }
-    let v = h.run("plcchannels", json!({"type": "DI", "from": [95, 192], "to": [125, 192]})).unwrap();
-    let runs = h.p(|p| ecad_electrical::plc::draw::runs_of_card(p.ledger.document(), card_of(&v), page));
+    let v = h.run("plcchannels", json!({"plc_type": "DI", "from": [95, 192], "to": [125, 192]})).unwrap();
+    let runs = h.p(|p| ecad_electrical::plc::draw::runs_of_slot(p.ledger.document(), slot_of(&v), page));
     assert!(runs.iter().all(|r| r.dir < 0.0), "{runs:?}");
 }
 
@@ -486,17 +486,17 @@ fn bug_10_an_io_link_port_lands_c_by_default_and_point_chooses() {
     let mut h = H::new(9110);
     let page = h.first_page();
     wires(&mut h, &[100.0]);
-    let v = h.run("plcchannels", json!({"type": "IOL", "from": [94, 200], "to": [106, 200]})).unwrap();
-    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.C"]);
+    let v = h.run("plcchannels", json!({"plc_type": "IOL", "from": [94, 200], "to": [106, 200]})).unwrap();
+    assert_eq!(landed_on(&mut h, slot_of(&v), page, 100.0), [".0.C"]);
     // `point` chooses.
     let mut h = H::new(9111);
     let page = h.first_page();
     wires(&mut h, &[100.0]);
-    let v = h.run("plcchannels", json!({"type": "IOL", "point": "us", "from": [94, 200], "to": [106, 200]})).unwrap();
-    assert_eq!(landed_on(&mut h, card_of(&v), page, 100.0), [".0.US"]);
+    let v = h.run("plcchannels", json!({"plc_type": "IOL", "point": "us", "from": [94, 200], "to": [106, 200]})).unwrap();
+    assert_eq!(landed_on(&mut h, slot_of(&v), page, 100.0), [".0.US"]);
     let mut h = H::new(9112);
     wires(&mut h, &[100.0]);
-    let e = h.run("plcchannels", json!({"type": "IOL", "point": "Q", "from": [94, 200], "to": [106, 200]})).unwrap_err();
+    let e = h.run("plcchannels", json!({"plc_type": "IOL", "point": "Q", "from": [94, 200], "to": [106, 200]})).unwrap_err();
     assert!(e.contains("C, RES, US, M"), "{e}");
 }
 

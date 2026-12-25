@@ -41,9 +41,9 @@ struct Fx {
     strip_points: Vec<String>,
     /// Cable -W01 across three lines.
     cable: String,
-    /// A PLC rack and a DI card in it.
-    rack: String,
-    card: String,
+    /// A PLC node and a DI slot in it.
+    node: String,
+    slot: String,
     /// A 24V continuation.
     continuation: String,
 }
@@ -80,8 +80,8 @@ fn fixture() -> (Client, Fx) {
         c.exec("wire", json!({"points": [[x, 100], [x, 70]]}));
     }
     let cable = s(&c.exec("cableslash", json!({"from": [315, 82], "to": [345, 88], "tag": "-W01"})), "cable");
-    let rack = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "device");
-    let card = s(&c.exec("place", json!({"symbol": "plcdi", "at": [290, 250], "rack": rack, "slot": 2})), "device");
+    let node = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "device");
+    let slot = s(&c.exec("place", json!({"symbol": "plcdi", "at": [290, 250], "node": node, "slot_number": 2})), "device");
     let continuation = s(&c.exec("place", json!({"symbol": "continuation", "at": [380, 150], "name": "24V"})), "aid");
     let fx = Fx {
         page,
@@ -95,8 +95,8 @@ fn fixture() -> (Client, Fx) {
         strip: s(&strip, "strip"),
         strip_points: points(&strip),
         cable,
-        rack,
-        card,
+        node,
+        slot,
         continuation,
     };
     (c, fx)
@@ -285,24 +285,24 @@ const DEVICES: &[(&str, Params)] = &[
     ("importlist", |_, _| json!({"kind": "cables", "text": "Cable,Cores,Size\nW71,4G,1.5\n"})),
 ];
 
-/// PLC cards and terminal strips.
+/// PLC slots and terminal strips.
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
     ("jumperbar", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
     ("strippart", |_, f| json!({"strip": f.strip, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
     ("strip", |_, f| json!({"strip": f.strip, "offer": "12+2PE"})),
-    ("plcadd", |_, f| json!({"symbol": "plcdq", "rack": f.rack, "slot": 4})),
+    ("plcadd", |_, f| json!({"symbol": "plcdq", "node": f.node, "slot_number": 4})),
     ("plcadd", |_, _| json!({"symbol": "plccpu"})),
-    ("plcaddress", |_, f| json!({"rack": f.rack, "style": "iec"})),
-    ("plccardtype", |_, f| json!({"card": f.card, "type": "DQ"})),
-    ("plcchannel", |_, f| json!({"card": f.card, "channel": 1, "text": "Door closed"})),
+    ("plcaddress", |_, f| json!({"node": f.node, "style": "iec"})),
+    ("plctype", |_, f| json!({"slot": f.slot, "plc_type": "DQ"})),
+    ("plcchannel", |_, f| json!({"slot": f.slot, "channel": 1, "text": "Door closed"})),
     ("plcimport", |_, _| json!({"text": PLC_TAGS})),
     ("importlist", |_, _| json!({"kind": "io", "text": "Slot,Channel,Type,Tag\n7,0,DI,B71\n"})),
-    ("plcmaketags", |c, f| {
-        c.exec("plcchannel", json!({"card": f.card, "channel": 1, "text": "Door closed"}));
-        json!({"card": f.card})
+    ("plcmakevariables", |c, f| {
+        c.exec("plcchannel", json!({"slot": f.slot, "channel": 1, "text": "Door closed"}));
+        json!({"slot": f.slot})
     }),
-    ("plcslot", |_, f| json!({"card": f.card, "slot": 5})),
+    ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
@@ -595,7 +595,7 @@ fn the_generic_read_commands_record_nothing_with_writes_off() {
     let read_log = r.log();
     for id in generic(Access::Reads) {
         assert!(policy::is_read_command(id), "{id} declares Reads, so the gate lets it through");
-        for p in [json!({}), json!({"device": f.coil, "page": f.page, "cable": f.cable, "card": f.card})] {
+        for p in [json!({}), json!({"device": f.coil, "page": f.page, "cable": f.cable, "slot": f.slot})] {
             r.call("execute", json!({"command": id, "params": p}));
             c.call("execute", json!({"command": id, "params": p}));
         }

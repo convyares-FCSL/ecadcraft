@@ -41,11 +41,11 @@ fn fixture(seed: u64) -> P {
     P { h, cpu, di, di2, ai, iol, dq }
 }
 
-fn fence(h: &mut H, card: DeviceId) -> Value {
-    h.run("plcchannels", json!({"card": card.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap()
+fn fence(h: &mut H, slot: DeviceId) -> Value {
+    h.run("plcchannels", json!({"slot": slot.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap()
 }
 
-/// (key, label) of card `c`'s channel points, by key.
+/// (key, label) of slot `c`'s channel points, by key.
 fn points(h: &mut H, c: DeviceId) -> Vec<(String, String)> {
     let d = h.doc();
     let mut v: Vec<(String, String)> = d
@@ -80,7 +80,7 @@ fn run_fix(h: &mut H, fix: Fix, i: usize) -> Value {
     h.run(&cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
 }
 
-/// The texts of `kind` on page 1 for card `c`, (value, shown).
+/// The texts of `kind` on page 1 for slot `c`, (value, shown).
 fn texts(h: &mut H, c: DeviceId, kind: fn(&ecad_electrical::devices::texts::DerivedText) -> bool) -> Vec<(String, bool)> {
     let d = h.doc();
     let page = d.page_order()[0];
@@ -108,13 +108,13 @@ fn a_fence_across_eight_wires_makes_channels_0_to_7_and_rest_draws_the_spares() 
     for (t, _) in d.connection_points_of(di).filter(|(_, t)| t.key.as_ref().map(ToString::to_string).as_deref().is_some_and(|k| k.starts_with('.'))) {
         assert!(!d.ends_at(t).is_empty(), "channel point on its wire");
     }
-    let v = h.run("plcchannels", json!({"card": "-N01S01", "rest": true})).unwrap();
+    let v = h.run("plcchannels", json!({"slot": "-N01S01", "rest": true})).unwrap();
     assert_eq!(v["message"], "Drew -N01S01 channels 8–15 (8 spare).", "{v}");
     assert_eq!(points(&mut h, di).len(), 16);
     // Drawn spares print Spare; wired channels print no description.
     let descs = texts(&mut h, di, |t| matches!(t.of, TextOf::ChannelText));
     assert_eq!(descs.iter().filter(|(v, _)| v == "Spare").count(), 8, "{descs:?}");
-    let e = h.run("plcchannels", json!({"card": "-N01S01", "rest": true})).unwrap_err();
+    let e = h.run("plcchannels", json!({"slot": "-N01S01", "rest": true})).unwrap_err();
     assert!(e.contains("Every channel of -N01S01 is drawn (16)"), "{e}");
     same_as_built(&mut h);
     h.cmdline("u");
@@ -142,7 +142,7 @@ fn a_cell_ends_a_loose_wire_at_its_point() {
     h.run("wire", json!({"points": pts(&[(120.0, 150.0), (120.0, 255.0)])})).unwrap();
     h.run("wire", json!({"points": pts(&[(140.0, 255.0), (140.0, 145.0)])})).unwrap();
     let wires = h.doc().wires().len();
-    let v = h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [155.0, 200.0]})).unwrap();
+    let v = h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [155.0, 200.0]})).unwrap();
     assert_eq!(v["message"], "Placed -A01 channels 0–2 on 3 wires (pins 1–3).", "{v}");
     let d = h.doc();
     // A loose line carries no wire until both its ends land; each cell lands one, so the two loose
@@ -207,10 +207,10 @@ fn a_wrong_type_is_refused_and_a_compact_di_joins_as_the_next_channel() {
         (v["channel"].clone(), v["connection_points"][0]["label"].clone(), v["connection_points"][0]["key"].clone()),
         (json!(8), json!("9"), json!(".8.in"))
     );
-    // A cell on its own makes a new card of its type, in no rack.
+    // A cell on its own makes a new slot of its type, in no node.
     let v = place(&mut h, "chrtd", 300.0, 100.0, json!({})).unwrap();
     let c: DeviceId = id(&v, "device");
-    assert_eq!(ecad_electrical::plc::card_type_of(&h.doc(), c), Some(ecad_electrical::plc::rack::CardType::Ai));
+    assert_eq!(ecad_electrical::plc::slot_kind_of(&h.doc(), c), Some(ecad_electrical::plc::node::SlotKind::Ai));
     assert_eq!(ecad_electrical::plc::points::wiring_of(&h.doc(), c, 0), Some(ecad_electrical::plc::points::Wiring::Rtd));
     assert_eq!(v["connection_points"].as_array().map(Vec::len), Some(4));
 }
@@ -230,36 +230,36 @@ fn addresses_in_three_styles() {
     assert_eq!(out_addr(&mut h, iol, 3).as_deref(), Some("QW6"));
     assert_eq!(addr(&mut h, dq, 0).as_deref(), Some("Q8.0"));
     assert_eq!(addr(&mut h, dq, 15).as_deref(), Some("Q9.7"));
-    h.run("plcaddress", json!({"rack": cpu.hex(), "style": "iec"})).unwrap();
+    h.run("plcaddress", json!({"node": cpu.hex(), "style": "iec"})).unwrap();
     assert_eq!(addr(&mut h, di, 0).as_deref(), Some("%IX0.0"));
     assert_eq!(addr(&mut h, ai, 1).as_deref(), Some("%IW6"));
-    h.run("plcaddress", json!({"rack": "-N01", "style": "slot"})).unwrap();
+    h.run("plcaddress", json!({"node": "-N01", "style": "slot"})).unwrap();
     assert_eq!(addr(&mut h, di2, 4).as_deref(), Some("I:2/04"));
     assert_eq!(addr(&mut h, dq, 1).as_deref(), Some("O:5/01"));
-    h.run("plcaddress", json!({"rack": "-N01", "style": "none"})).unwrap();
+    h.run("plcaddress", json!({"node": "-N01", "style": "none"})).unwrap();
     assert_eq!(addr(&mut h, di, 0), None);
-    let e = h.run("plcaddress", json!({"rack": "-N01", "style": "vendor"})).unwrap_err();
+    let e = h.run("plcaddress", json!({"node": "-N01", "style": "vendor"})).unwrap_err();
     assert!(e.contains(r#"`style` must be one of "byte.bit", "iec", "percent", "slot", "none", or null"#), "{e}");
     same_as_built(&mut h);
 }
 
 #[test]
-fn a_slot_move_shifts_later_cards_until_the_rack_is_fixed() {
+fn a_slot_move_shifts_later_slots_until_the_node_is_fixed() {
     let P { mut h, di, di2, ai, .. } = fixture(4525);
-    let v = h.run("plcslot", json!({"card": di.hex(), "slot": 9})).unwrap();
+    let v = h.run("plcslot", json!({"slot": di.hex(), "slot_number": 9})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("(addresses of 3 slots change)"), "{v}");
     assert_eq!(addr(&mut h, di2, 0).as_deref(), Some("I0.0"));
     assert_eq!(addr(&mut h, ai, 0).as_deref(), Some("IW2"));
     assert_eq!(addr(&mut h, di, 0).as_deref(), Some("I18.0"), "after the IOL inputs");
     h.cmdline("u");
-    let v = h.run("plcaddress", json!({"rack": "-N01", "fix": true})).unwrap();
+    let v = h.run("plcaddress", json!({"node": "-N01", "fix": true})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("5 slots pinned at their current addresses"), "{v}");
     assert_eq!(prop(&mut h, ai, "plc.addr.start.input"), Some("4".into()));
-    let v = h.run("plcslot", json!({"card": di.hex(), "slot": 9})).unwrap();
+    let v = h.run("plcslot", json!({"slot": di.hex(), "slot_number": 9})).unwrap();
     assert!(!v["message"].as_str().unwrap().contains("addresses of"), "{v}");
     assert_eq!(addr(&mut h, di2, 0).as_deref(), Some("I2.0"));
     assert_eq!(addr(&mut h, di, 0).as_deref(), Some("I0.0"), "pinned at its start");
-    h.run("plcaddress", json!({"rack": "-N01", "clear": true})).unwrap();
+    h.run("plcaddress", json!({"node": "-N01", "clear": true})).unwrap();
     assert_eq!(prop(&mut h, ai, "plc.addr.start.input"), None);
     same_as_built(&mut h);
 }
@@ -268,7 +268,7 @@ fn a_slot_move_shifts_later_cards_until_the_rack_is_fixed() {
 fn typed_address_and_description_show_on_the_cell_and_a_duplicate_is_flagged() {
     let P { mut h, di, di2, .. } = fixture(4526);
     fence(&mut h, di);
-    let v = h.run("plcchannel", json!({"card": "-N01S01", "channel": 3, "text": "Door closed", "address": "I9.9"})).unwrap();
+    let v = h.run("plcchannel", json!({"slot": "-N01S01", "channel": 3, "text": "Door closed", "address": "I9.9"})).unwrap();
     assert!(v["message"].as_str().unwrap().starts_with("-N01S01 channel 3: text (none) → \"Door closed\""), "{v}");
     assert_eq!(prop(&mut h, di, "plc.ch.3.text"), Some("Door closed".into()));
     let addrs = texts(&mut h, di, |t| t.of == TextOf::Address);
@@ -277,7 +277,7 @@ fn typed_address_and_description_show_on_the_cell_and_a_duplicate_is_flagged() {
     let descs = texts(&mut h, di, |t| t.of == TextOf::ChannelText && !t.rotation.is_upright());
     assert!(descs.contains(&("Door closed".to_string(), true)), "{descs:?}");
     // A typed address another channel has: address-twice, fixed by clearing the typed one.
-    h.run("plcchannel", json!({"card": di2.hex(), "channel": 0, "address": "I0.1"})).unwrap();
+    h.run("plcchannel", json!({"slot": di2.hex(), "channel": 0, "address": "I0.1"})).unwrap();
     let rows = checks_of(&mut h, "address-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0]["which"].as_str().unwrap().starts_with("I0.1 is the address of"), "{rows:?}");
@@ -285,10 +285,10 @@ fn typed_address_and_description_show_on_the_cell_and_a_duplicate_is_flagged() {
     assert!(checks_of(&mut h, "address-twice").is_empty());
     assert_eq!(prop(&mut h, di2, "plc.ch.0.address"), None);
     // Pins relabel; a taken pin is refused with its holder.
-    h.run("plcchannel", json!({"card": "-N01S01", "channel": 0, "pins": {"in": "X1"}})).unwrap();
-    let e = h.run("plcchannel", json!({"card": "-N01S01", "channel": 1, "pins": {"in": "X1"}})).unwrap_err();
+    h.run("plcchannel", json!({"slot": "-N01S01", "channel": 0, "pins": {"in": "X1"}})).unwrap();
+    let e = h.run("plcchannel", json!({"slot": "-N01S01", "channel": 1, "pins": {"in": "X1"}})).unwrap_err();
     assert_eq!(e, "-N01S01 already has pin X1 (channel 0, in). Pick another label.");
-    let e = h.run("plcchannel", json!({"card": "-N01S01", "channel": 1, "text": "x".repeat(81)})).unwrap_err();
+    let e = h.run("plcchannel", json!({"slot": "-N01S01", "channel": 1, "text": "x".repeat(81)})).unwrap_err();
     assert!(e.contains("1 to 80 characters"), "{e}");
     same_as_built(&mut h);
 }
@@ -297,7 +297,7 @@ fn typed_address_and_description_show_on_the_cell_and_a_duplicate_is_flagged() {
 fn registry_switches_change_the_texts() {
     let P { mut h, di, .. } = fixture(4527);
     fence(&mut h, di);
-    h.run("plcchannel", json!({"card": "-N01S01", "channel": 0, "text": "Pump 1 running"})).unwrap();
+    h.run("plcchannel", json!({"slot": "-N01S01", "channel": 0, "text": "Pump 1 running"})).unwrap();
     h.run("setdefault", json!({"key": "plc.text.address.show", "level": "project", "value": "off"})).unwrap();
     assert!(texts(&mut h, di, |t| t.of == TextOf::Address).iter().all(|(_, shown)| !shown));
     h.run("setdefault", json!({"key": "plc.text.channel.rotation", "level": "project", "value": "0"})).unwrap();
@@ -312,7 +312,7 @@ fn registry_switches_change_the_texts() {
 fn channel_and_address_rows_have_working_fixes() {
     let P { mut h, di, ai, .. } = fixture(4528);
     fence(&mut h, di);
-    // channel-over: 8 drawn on a card of 4.
+    // channel-over: 8 drawn on a slot of 4.
     raw_setprop(&mut h, di, "plc.channels", Some("4"));
     let mut h = crate::plc::contracts::reload(h, "smaller part", 0x4529);
     let rows = checks_of(&mut h, "channel-over");
@@ -321,18 +321,18 @@ fn channel_and_address_rows_have_working_fixes() {
     assert_eq!(prop(&mut h, di, "plc.channels"), Some("8".into()));
     assert!(checks_of(&mut h, "channel-over").is_empty());
     // address-overlap: the AI pinned onto the DI's bytes.
-    h.run("plcaddress", json!({"card": ai.hex(), "input_start": 0})).unwrap();
+    h.run("plcaddress", json!({"slot": ai.hex(), "input_start": 0})).unwrap();
     let rows = checks_of(&mut h, "address-overlap");
     assert_eq!(rows.len(), 1, "{rows:?}");
     run_fix(&mut h, Fix::Plc(ai, PlcFix::Overlap { output: false, free: 0 }), 1);
     assert!(checks_of(&mut h, "address-overlap").is_empty(), "Unpin");
     // address-overflow: a block past byte 65535.
-    h.run("plcaddress", json!({"card": ai.hex(), "input_start": 65535, "size": 4096})).unwrap();
+    h.run("plcaddress", json!({"slot": ai.hex(), "input_start": 65535, "size": 4096})).unwrap();
     assert_eq!(checks_of(&mut h, "address-overflow").len(), 1);
     run_fix(&mut h, Fix::Plc(ai, PlcFix::Unpin), 0);
     assert!(checks_of(&mut h, "address-overflow").is_empty());
     // no-address: used channels with style none.
-    h.run("plcaddress", json!({"rack": "-N01", "style": "none"})).unwrap();
+    h.run("plcaddress", json!({"node": "-N01", "style": "none"})).unwrap();
     let rows = checks_of(&mut h, "no-address");
     assert_eq!(rows.len(), 1, "{rows:?}");
     // channel-twice: a hand-made second copy of channel 0's key.
@@ -363,9 +363,9 @@ fn hostile_keys_counts_and_values_never_panic() {
     let P { mut h, di, .. } = fixture(4529);
     fence(&mut h, di);
     // Commands refuse in words.
-    let e = h.run("plcchannels", json!({"card": "-N01S01", "from": [0.0, 0.0], "to": [1e12, 0.0]})).unwrap_err();
+    let e = h.run("plcchannels", json!({"slot": "-N01S01", "from": [0.0, 0.0], "to": [1e12, 0.0]})).unwrap_err();
     assert!(!e.is_empty());
-    let e = h.run("plcchannel", json!({"card": "-N01S01", "channel": 99_999})).unwrap_err();
+    let e = h.run("plcchannel", json!({"slot": "-N01S01", "channel": 99_999})).unwrap_err();
     assert!(e.contains("whole number"), "{e}");
     let e = h.run("setprop", json!({"device": di.hex(), "key": "plc.addr.start.input", "value": "70000"})).unwrap_err();
     assert!(e.contains("0 to 65535"), "{e}");
@@ -381,7 +381,7 @@ fn hostile_keys_counts_and_values_never_panic() {
         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
         ops.push(Op::AddConnectionPoint { id: t, connection_point: ConnectionPoint { key: k.parse().ok(), ..term } });
     }
-    // The longest values the module's fields hold.
+    // The longest values the slot's fields hold.
     let mut d2 = d.clone();
     for (k, v) in [("plc.ch.0.text", "x".repeat(80)), ("plc.addr.start.input", "65535".into()), ("plc.addr.size", "4096".into())] {
         let op = crate::common::plc_raw(&d2, di, k, Some(&v));
@@ -402,7 +402,7 @@ fn a_fence_across_too_many_wires_is_refused() {
         let x = 10.0 + 1.0 * f64::from(i);
         h.wire_pp(&[(x, 250.0), (x, 150.0)]).unwrap();
     }
-    let e = h.run("plcchannels", json!({"type": "DI", "from": [5.0, 200.0], "to": [300.0, 200.0]})).unwrap_err();
+    let e = h.run("plcchannels", json!({"plc_type": "DI", "from": [5.0, 200.0], "to": [300.0, 200.0]})).unwrap_err();
     assert!(e.contains("crosses 260 wires; at most 256"), "{e}");
 }
 
@@ -428,13 +428,13 @@ fn reload(mut h: H, seed: u64) -> H {
 // ------------------------------------------------------------------------------- fences and remaining channels
 
 /// A fence across the eight input drops makes `-N01S02` channels 0–7, pins 1–8, keys `.<i>.in`, in
-/// one transaction; `u`/redo exact; the echo names card, channels, wires and pins.
+/// one transaction; `u`/redo exact; the echo names slot, channels, wires and pins.
 #[test]
 fn fence_makes_channels_0_to_7_in_one_transaction() {
-    let (mut p, c) = with_cards(0x7045_f101);
+    let (mut p, c) = with_slots(0x7045_f101);
     let a03 = c["-N01S02"];
     p.h.activate(p.inputs);
-    step(&mut p.h, "plcchannels", json!({"card": a03.hex(), "from": [90, 200], "to": [260, 200]}));
+    step(&mut p.h, "plcchannels", json!({"slot": a03.hex(), "from": [90, 200], "to": [260, 200]}));
     let d = p.h.doc();
     let pts = channel_points(&d, a03);
     let got: Vec<(String, String)> = pts.iter().map(|(k, (l, _))| (k.clone(), l.clone())).collect();
@@ -460,11 +460,11 @@ fn fence_makes_channels_0_to_7_in_one_transaction() {
 /// transaction; `u` undoes it alone.
 #[test]
 fn rest_draws_the_remaining_channels_as_spare() {
-    let (mut p, c) = with_cards(0x7045_f102);
+    let (mut p, c) = with_slots(0x7045_f102);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
     let wires = p.h.doc().wires().len();
-    step(&mut p.h, "plcchannels", json!({"card": a03.hex(), "rest": true}));
+    step(&mut p.h, "plcchannels", json!({"slot": a03.hex(), "rest": true}));
     let d = p.h.doc();
     assert_eq!(drawn_channels(&d, a03), (0..16).collect::<Vec<_>>());
     assert_eq!(d.wires().len(), wires, "rest draws no wires");
@@ -478,11 +478,11 @@ fn rest_draws_the_remaining_channels_as_spare() {
     assert!(x15 > IN_XS[7], "{x15}");
     // Nothing left: rest is refused or a no-op, never a second set.
     let head = p.h.head();
-    let _ = p.h.run("plcchannels", json!({"card": a03.hex(), "rest": true}));
+    let _ = p.h.run("plcchannels", json!({"slot": a03.hex(), "rest": true}));
     assert!(p.h.head() <= head + 1);
     assert_eq!(channel_points(&p.h.doc(), a03).len(), 16);
     // Counts: 8 used (wired to the strip), 8 spare.
-    let row = slot_row(&mut p.h, "-N01S02").expect("-N01S02 in plcracks");
+    let row = slot_row(&mut p.h, "-N01S02").expect("-N01S02 in plcnodes");
     assert_eq!((num(&row["used"]), num(&row["spare"]), num(&row["reserved"])), (Some(8), Some(8), Some(0)), "{row}");
     p.h.check();
 }
@@ -490,23 +490,23 @@ fn rest_draws_the_remaining_channels_as_spare() {
 /// `rest` with `at`: the cells go where asked, on another page too.
 #[test]
 fn rest_at_a_point() {
-    let (mut p, c) = with_cards(0x7045_f103);
+    let (mut p, c) = with_slots(0x7045_f103);
     p.h.activate(p.outputs);
-    step(&mut p.h, "plcchannels", json!({"card": c["-N01S06"].hex(), "rest": true, "at": [300, 100]}));
+    step(&mut p.h, "plcchannels", json!({"slot": c["-N01S06"].hex(), "rest": true, "at": [300, 100]}));
     assert_eq!(drawn_channels(&p.h.doc(), c["-N01S06"]).len(), 16);
 }
 
-/// A fence with Card New and a type makes a new card (prefix A), no rack.
+/// A fence with Slot New and a type makes a new slot (prefix A), no node.
 #[test]
-fn fence_new_card() {
+fn fence_new_slot() {
     let mut p = fixture_p(0x7045_f104);
     p.h.activate(p.inputs);
-    let v = step(&mut p.h, "plcchannels", json!({"card": null, "type": "DI", "from": [90, 200], "to": [260, 200]}));
-    let card: DeviceId = id(&v, "card");
+    let v = step(&mut p.h, "plcchannels", json!({"slot": null, "plc_type": "DI", "from": [90, 200], "to": [260, 200]}));
+    let slot: DeviceId = id(&v, "slot");
     let d = p.h.doc();
-    assert!(doc_tag(&d, card).starts_with("-A"));
-    assert_eq!(drawn_channels(&d, card), (0..8).collect::<Vec<_>>());
-    assert_eq!(doc_prop(&d, card, "plc.rack"), None);
+    assert!(doc_tag(&d, slot).starts_with("-A"));
+    assert_eq!(drawn_channels(&d, slot), (0..8).collect::<Vec<_>>());
+    assert_eq!(doc_prop(&d, slot, "plc.node"), None);
 }
 
 // ------------------------------------------------------------------------------- analogue pins and roles
@@ -514,7 +514,7 @@ fn fence_new_card() {
 /// `chai` twice with Device `-N01S04`: channels 0 and 1, pins `U+` 1, 2 and `U-` 5, 6 (role layout).
 #[test]
 fn ai_pins_role_layout() {
-    let (mut p, c) = with_cards(0x7045_1e001);
+    let (mut p, c) = with_slots(0x7045_1e001);
     let a05 = c["-N01S04"];
     p.h.activate(p.analogue);
     step(&mut p.h, "place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()}));
@@ -531,7 +531,7 @@ fn ai_pins_role_layout() {
 /// the layout changes afterwards.
 #[test]
 fn ai_pins_channel_layout_and_never_rewritten() {
-    let (mut p, c) = with_cards(0x7045_1e002);
+    let (mut p, c) = with_slots(0x7045_1e002);
     let a05 = c["-N01S04"];
     p.h.run("setprop", json!({"device": a05.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
     p.h.activate(p.analogue);
@@ -551,7 +551,7 @@ fn ai_pins_channel_layout_and_never_rewritten() {
 /// RTD and IO-Link cells carry their four roles each, role layout pins.
 #[test]
 fn rtd_and_iolink_roles() {
-    let (mut p, c) = with_cards(0x7045_1e003);
+    let (mut p, c) = with_slots(0x7045_1e003);
     p.h.activate(p.iolink);
     p.h.run("place", json!({"symbol": "chiol", "at": [100, 200], "device": c["-N01S05"].hex()})).unwrap();
     let d = p.h.doc();
@@ -564,7 +564,7 @@ fn rtd_and_iolink_roles() {
         [pin(&d, c["-N01S05"], 0, "C"), pin(&d, c["-N01S05"], 0, "RES"), pin(&d, c["-N01S05"], 0, "US"), pin(&d, c["-N01S05"], 0, "M")],
         [Some("1".to_string()), Some("5".to_string()), Some("9".to_string()), Some("13".to_string())]
     );
-    // An RTD card in no rack, placed by its first cell.
+    // An RTD slot in no node, placed by its first cell.
     let v = p.h.run("place", json!({"symbol": "chrtd", "at": [200, 200]})).unwrap();
     let rtd: DeviceId = id(&v, "device");
     let keys: Vec<String> = channel_points(&p.h.doc(), rtd).keys().cloned().collect();
@@ -576,11 +576,11 @@ fn rtd_and_iolink_roles() {
 
 // ------------------------------------------------------------------------------- refusals and compact symbols
 
-/// Wrong type, a taken channel, a full card and a rack are each refused with their sentence; a
+/// Wrong type, a taken channel, a full slot and a node are each refused with their sentence; a
 /// compact `di` on `-N01S02` (0–7 drawn) joins as channel 8 with pin 9.
 #[test]
 fn refusals_and_compact_di_joins_as_next_channel() {
-    let (mut p, c) = with_cards(0x7045_2e001);
+    let (mut p, c) = with_slots(0x7045_2e001);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
     p.h.activate(p.analogue);
@@ -590,7 +590,7 @@ fn refusals_and_compact_di_joins_as_next_channel() {
         json!({"symbol": "chai", "at": [100, 100], "device": a03.hex()}),
         &["-N01S02 is a DI slot; pick a DI channel (chdi, di), or another slot."],
     );
-    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": p.rack.hex()}), &["-N01 is a CPU; channels go on its slots."]);
+    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": p.node.hex()}), &["-N01 is a CPU; channels go on its slots."]);
     refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": c["-N01S01"].hex()}), &["channels go on its slots"]);
     refused(
         &mut p.h,
@@ -604,8 +604,8 @@ fn refusals_and_compact_di_joins_as_next_channel() {
     // A named channel.
     step(&mut p.h, "place", json!({"symbol": "chdi", "at": [140, 100], "device": a03.hex(), "channel": 12}));
     assert!(drawn_channels(&p.h.doc(), a03).contains(&12));
-    // Full card.
-    p.h.run("plcchannels", json!({"card": a03.hex(), "rest": true})).unwrap();
+    // Full slot.
+    p.h.run("plcchannels", json!({"slot": a03.hex(), "rest": true})).unwrap();
     refused(
         &mut p.h,
         "place",
@@ -615,31 +615,31 @@ fn refusals_and_compact_di_joins_as_next_channel() {
     p.h.check();
 }
 
-/// A compact `do` on a DQ card joins as its next channel, role `out`; a lone `di` makes a new
-/// DI card (`-A` prefix) with channel 0, pin 1, key `.0.in`.
+/// A compact `do` on a DQ slot joins as its next channel, role `out`; a lone `di` makes a new
+/// DI slot (`-A` prefix) with channel 0, pin 1, key `.0.in`.
 #[test]
-fn compact_channel_symbols_join_their_card_or_make_one() {
-    let (mut p, c) = with_cards(0x7045_2e002);
+fn compact_channel_symbols_join_their_slot_or_make_one() {
+    let (mut p, c) = with_slots(0x7045_2e002);
     p.h.activate(p.outputs);
     p.h.run("place", json!({"symbol": "do", "at": [100, 200], "device": c["-N01S06"].hex()})).unwrap();
     assert_eq!(pin(&p.h.doc(), c["-N01S06"], 0, "out").as_deref(), Some("1"));
     let v = p.h.run("place", json!({"symbol": "di", "at": [300, 100]})).unwrap();
-    let card: DeviceId = id(&v, "device");
+    let slot: DeviceId = id(&v, "device");
     let d = p.h.doc();
-    assert!(doc_tag(&d, card).starts_with("-A"));
-    assert_eq!(channel_points(&d, card).keys().cloned().collect::<Vec<_>>(), [".0.in"]);
-    assert_eq!(pin(&d, card, 0, "in").as_deref(), Some("1"));
+    assert!(doc_tag(&d, slot).starts_with("-A"));
+    assert_eq!(channel_points(&d, slot).keys().cloned().collect::<Vec<_>>(), [".0.in"]);
+    assert_eq!(pin(&d, slot, 0, "in").as_deref(), Some("1"));
 }
 
 // ------------------------------------------------------------------------------- di and do
 
-/// `di` and `do` key their point by role (`.in`, `.out`) and join a card as channels (`.0.in`). An
-/// `I1.3` key on a card is unknown, so writing one is refused (ecad-model's
-/// `objects::plc::an_old_channel_key_on_a_module_is_a_read_error` shows a file holding one opens
+/// `di` and `do` key their point by role (`.in`, `.out`) and join a slot as channels (`.0.in`). An
+/// `I1.3` key on a slot is unknown, so writing one is refused (ecad-model's
+/// `objects::plc::an_old_channel_key_on_a_slot_is_a_read_error` shows a file holding one opens
 /// read-only).
 #[test]
 fn di_and_do_are_channels_and_an_old_key_is_refused() {
-    let (mut p, c) = with_cards(0x7045_5e001);
+    let (mut p, c) = with_slots(0x7045_5e001);
     let a04 = c["-N01S03"];
     p.h.activate(p.analogue);
     p.h.run("place", json!({"symbol": "di", "at": [100, 200], "device": a04.hex()})).unwrap();
@@ -669,13 +669,13 @@ fn di_and_do_are_channels_and_an_old_key_is_refused() {
 // ------------------------------------------------------------------------------- channel text, typed address and pins
 
 /// `plcchannel` text and typed address: one transaction each, both shown on the cell; the
-/// description reads upwards (rotation 90) by default; `null` clears; the texts are keyed on the card (`plc.ch.<i>.text`).
+/// description reads upwards (rotation 90) by default; `null` clears; the texts are keyed on the slot (`plc.ch.<i>.text`).
 #[test]
 fn plcchannel_text_and_typed_address() {
-    let (mut p, c) = with_cards(0x7045_5e003);
+    let (mut p, c) = with_slots(0x7045_5e003);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
-    step(&mut p.h, "plcchannel", json!({"card": a03.hex(), "channel": 3, "text": "Door closed", "address": "I9.9"}));
+    step(&mut p.h, "plcchannel", json!({"slot": a03.hex(), "channel": 3, "text": "Door closed", "address": "I9.9"}));
     let d = p.h.doc();
     assert_eq!(doc_prop(&d, a03, "plc.ch.3.text").as_deref(), Some("Door closed"));
     assert_eq!(doc_prop(&d, a03, "plc.ch.3.address").as_deref(), Some("I9.9"));
@@ -687,13 +687,13 @@ fn plcchannel_text_and_typed_address() {
     assert!((r.abs() - std::f64::consts::FRAC_PI_2).abs() < 1e-6 || (r.abs() - 90.0).abs() < 1e-6, "rotated 90 by default: {r}");
     let e = echo(&p.h, 3);
     assert!(e.contains("-N01S02 channel 3"), "{e}");
-    step(&mut p.h, "plcchannel", json!({"card": a03.hex(), "channel": 3, "address": null}));
+    step(&mut p.h, "plcchannel", json!({"slot": a03.hex(), "channel": 3, "address": null}));
     assert_eq!(doc_prop(&p.h.doc(), a03, "plc.ch.3.address"), None);
     assert!(text_values(&mut p.h, p.inputs).iter().any(|t| t == "I0.3"), "automatic again");
     // `setprop` goes through the same rule.
     step(&mut p.h, "setprop", json!({"device": a03.hex(), "key": "plc.ch.4.text", "value": "Pump 1 running"}));
     refused(&mut p.h, "setprop", json!({"device": a03.hex(), "key": "plc.ch.4.text", "value": "x".repeat(81)}), &[]);
-    refused(&mut p.h, "plcchannel", json!({"card": a03.hex(), "channel": 4, "address": "x".repeat(33)}), &[]);
+    refused(&mut p.h, "plcchannel", json!({"slot": a03.hex(), "channel": 4, "address": "x".repeat(33)}), &[]);
     p.h.check();
 }
 
@@ -701,12 +701,12 @@ fn plcchannel_text_and_typed_address() {
 /// duplicate, a space or 17 characters is refused with its sentence.
 #[test]
 fn plcchannel_relabels_pins() {
-    let (mut p, c) = with_cards(0x7045_5e004);
+    let (mut p, c) = with_slots(0x7045_5e004);
     let a05 = c["-N01S04"];
     p.h.activate(p.analogue);
     p.h.run("place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()})).unwrap();
     let before = channel_points(&p.h.doc(), a05);
-    step(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"U+": "17"}}));
+    step(&mut p.h, "plcchannel", json!({"slot": a05.hex(), "channel": 0, "pins": {"U+": "17"}}));
     let after = channel_points(&p.h.doc(), a05);
     assert_eq!(after[".0.U+"].0, "17");
     assert_eq!(after[".0.U+"].1, before[".0.U+"].1, "same terminal ID");
@@ -719,12 +719,12 @@ fn plcchannel_relabels_pins() {
     refused(
         &mut p.h,
         "plcchannel",
-        json!({"card": a05.hex(), "channel": 0, "pins": {"U-": "17"}}),
+        json!({"slot": a05.hex(), "channel": 0, "pins": {"U-": "17"}}),
         &["-N01S04 already has pin 17 (channel 0, U+). Pick another label."],
     );
-    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"U-": "1 3"}}), &[]);
-    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"U-": "x".repeat(17)}}), &[]);
-    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"nope": "20"}}), &[]);
+    refused(&mut p.h, "plcchannel", json!({"slot": a05.hex(), "channel": 0, "pins": {"U-": "1 3"}}), &[]);
+    refused(&mut p.h, "plcchannel", json!({"slot": a05.hex(), "channel": 0, "pins": {"U-": "x".repeat(17)}}), &[]);
+    refused(&mut p.h, "plcchannel", json!({"slot": a05.hex(), "channel": 0, "pins": {"nope": "20"}}), &[]);
 }
 
 // ------------------------------------------------------------------------------- spare and reserved
@@ -734,17 +734,17 @@ fn plcchannel_relabels_pins() {
 /// not `Spare`.
 #[test]
 fn spare_and_reserved_are_derived() {
-    let (mut p, c) = with_cards(0x7045_9e001);
+    let (mut p, c) = with_slots(0x7045_9e001);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
-    p.h.run("plcchannels", json!({"card": a03.hex(), "rest": true})).unwrap();
-    p.h.run("plcchannel", json!({"card": a03.hex(), "channel": 9, "text": "Spare sensor"})).unwrap();
+    p.h.run("plcchannels", json!({"slot": a03.hex(), "rest": true})).unwrap();
+    p.h.run("plcchannel", json!({"slot": a03.hex(), "channel": 9, "text": "Spare sensor"})).unwrap();
     let row = slot_row(&mut p.h, "-N01S02").unwrap();
     assert_eq!((num(&row["used"]), num(&row["reserved"]), num(&row["spare"])), (Some(8), Some(1), Some(7)), "{row}");
     let texts = text_values(&mut p.h, p.inputs);
     assert_eq!(texts.iter().filter(|t| *t == "Spare").count(), 7);
     assert!(texts.iter().any(|t| t == "Spare sensor"));
-    // An undrawn card's channels count too.
+    // An undrawn slot's channels count too.
     let row = slot_row(&mut p.h, "-N01S03").unwrap();
     assert_eq!((num(&row["used"]), num(&row["spare"])), (Some(0), Some(16)), "{row}");
     // No stored state: no `plc.ch.*.state` or similar key appears.
@@ -760,7 +760,7 @@ fn spare_and_reserved_are_derived() {
 /// `channel-over`: channels drawn beyond `plc.channels`; **Raise to n** (`setprop`) clears it.
 #[test]
 fn channel_over_and_raise() {
-    let (mut p, c) = with_cards(0x7045_7e201);
+    let (mut p, c) = with_slots(0x7045_7e201);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
     raw_setprop(&mut p.h, a03, "plc.channels", Some("6"));
@@ -777,7 +777,7 @@ fn channel_over_and_raise() {
 /// places; go-to on the second cell; moving one to a free channel clears it.
 #[test]
 fn channel_twice_from_a_hand_made_file() {
-    let (mut p, c) = with_cards(0x7045_7e202);
+    let (mut p, c) = with_slots(0x7045_7e202);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
     let t4 = channel_points(&p.h.doc(), a03)[".4.in"].1;
@@ -795,24 +795,24 @@ fn channel_twice_from_a_hand_made_file() {
 /// writes).
 #[test]
 fn channel_type_kind_is_known() {
-    let (mut p, _) = with_cards(0x7045_7e203);
+    let (mut p, _) = with_slots(0x7045_7e203);
     assert!(p.h.run("checks", json!({"kinds": ["channel-type"]})).is_ok());
     assert!(checks_of(&mut p.h, "channel-type").is_empty());
 }
 
 // ------------------------------------------------------------------------------- texts
 
-/// `plc.text.address.show off` on the project hides every address; a card with its own `on`
+/// `plc.text.address.show off` on the project hides every address; a slot with its own `on`
 /// keeps them; `plc.text.channel.rotation 0` lays descriptions flat; the caption pattern
-/// `{rack} Slot{slot:02}` gives `-N01 Slot02`; `plc.text.caption.show off` on a card hides its
-/// caption only. A caption is for a card tagged by its own tag.
+/// `{node} Slot{slot_number:02}` gives `-N01 Slot02`; `plc.text.caption.show off` on a slot hides its
+/// caption only. A caption is for a slot tagged by its own tag.
 #[test]
-fn registry_switches_change_only_inheriting_cards() {
-    let (mut p, c) = with_cards(0x7045_6e001);
-    p.h.run("setdefault", json!({"key": "plc.card.tag", "level": "project", "value": "own"})).unwrap();
+fn registry_switches_change_only_inheriting_slots() {
+    let (mut p, c) = with_slots(0x7045_6e001);
+    p.h.run("setdefault", json!({"key": "plc.slot.tag", "level": "project", "value": "own"})).unwrap();
     fence_inputs(&mut p, c["-N01S02"]);
-    p.h.run("plcchannels", json!({"card": c["-N01S03"].hex(), "rest": true, "at": [300, 100]})).unwrap();
-    p.h.run("plcchannel", json!({"card": c["-N01S02"].hex(), "channel": 0, "text": "Door closed"})).unwrap();
+    p.h.run("plcchannels", json!({"slot": c["-N01S03"].hex(), "rest": true, "at": [300, 100]})).unwrap();
+    p.h.run("plcchannel", json!({"slot": c["-N01S02"].hex(), "channel": 0, "text": "Door closed"})).unwrap();
     let t = text_values(&mut p.h, p.inputs);
     assert!(t.iter().any(|x| x == "I0.0") && t.iter().any(|x| x == "I2.0"), "{t:?}");
     p.h.run("setdefault", json!({"key": "plc.text.address.show", "level": "object", "device": c["-N01S03"].hex(), "value": "on"})).unwrap();
@@ -823,7 +823,7 @@ fn registry_switches_change_only_inheriting_cards() {
     step(&mut p.h, "setdefault", json!({"key": "plc.text.channel.rotation", "level": "project", "value": "0"}));
     let r = drawn_rotation(&mut p.h, p.inputs, "Door closed").expect("description");
     assert!(r.abs() < 1e-9, "flat at 0: {r}");
-    step(&mut p.h, "setdefault", json!({"key": "plc.card.caption", "level": "project", "value": "{rack} Slot{slot:02}"}));
+    step(&mut p.h, "setdefault", json!({"key": "plc.slot.caption", "level": "project", "value": "{node} Slot{slot_number:02}"}));
     let cap = text_values(&mut p.h, p.cpu_page);
     assert!(cap.iter().any(|x| x == "-N01 Slot02"), "{cap:?}");
     step(&mut p.h, "setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": c["-N01S02"].hex(), "value": "off"}));
@@ -832,10 +832,10 @@ fn registry_switches_change_only_inheriting_cards() {
     p.h.check();
 }
 
-/// `plc.channel.first 1` on a card shifts the shown channel number, never a terminal key.
+/// `plc.channel.first 1` on a slot shifts the shown channel number, never a terminal key.
 #[test]
 fn channel_first_changes_no_connection_point() {
-    let (mut p, c) = with_cards(0x7045_6e002);
+    let (mut p, c) = with_slots(0x7045_6e002);
     fence_inputs(&mut p, c["-N01S02"]);
     let before = channel_points(&p.h.doc(), c["-N01S02"]);
     p.h.run("setprop", json!({"device": c["-N01S02"].hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
@@ -855,7 +855,7 @@ fn channel_first_changes_no_connection_point() {
 /// wires (more than 256 crossings): a refusal in words or a Checks row, never a panic.
 #[test]
 fn hostile_channel_keys_and_texts() {
-    let (mut p, c) = with_cards(0x7045_ae201);
+    let (mut p, c) = with_slots(0x7045_ae201);
     let a03 = c["-N01S02"];
     fence_inputs(&mut p, a03);
     let pts = channel_points(&p.h.doc(), a03);
@@ -871,13 +871,13 @@ fn hostile_channel_keys_and_texts() {
     read_everything(&mut h);
     let a03 = by_tag(&h.doc(), "-N01S02");
     for v in [json!(-1), json!(256), json!(1e300), json!("3"), json!(null)] {
-        survives(&mut h, "plcchannel", json!({"card": a03.hex(), "channel": v, "text": "x"}));
+        survives(&mut h, "plcchannel", json!({"slot": a03.hex(), "channel": v, "text": "x"}));
     }
-    survives(&mut h, "plcchannel", json!({"card": a03.hex(), "channel": 0, "text": "x".repeat(10_000)}));
-    survives(&mut h, "plcchannel", json!({"card": a03.hex(), "channel": 0, "pins": "not an object"}));
-    survives(&mut h, "plcchannels", json!({"card": a03.hex(), "from": [f64::MAX, 0], "to": [0, 0]}));
-    survives(&mut h, "plcchannels", json!({"card": "zz", "rest": true}));
-    survives(&mut h, "plcchannels", json!({"card": null, "type": "XX", "from": [0, 0], "to": [10, 0]}));
+    survives(&mut h, "plcchannel", json!({"slot": a03.hex(), "channel": 0, "text": "x".repeat(10_000)}));
+    survives(&mut h, "plcchannel", json!({"slot": a03.hex(), "channel": 0, "pins": "not an object"}));
+    survives(&mut h, "plcchannels", json!({"slot": a03.hex(), "from": [f64::MAX, 0], "to": [0, 0]}));
+    survives(&mut h, "plcchannels", json!({"slot": "zz", "rest": true}));
+    survives(&mut h, "plcchannels", json!({"slot": null, "plc_type": "XX", "from": [0, 0], "to": [10, 0]}));
     h.check();
 }
 
@@ -893,7 +893,7 @@ fn fence_across_300_wires_is_refused() {
         p.h.s.execute("wire", &json!({"points": [[x, 50.0], [x, -50.0]]})).unwrap();
     }
     let head = p.h.head();
-    let r = p.h.s.execute("plcchannels", &json!({"card": null, "type": "DI", "from": [990, 0], "to": [1700, 0]}));
+    let r = p.h.s.execute("plcchannels", &json!({"slot": null, "plc_type": "DI", "from": [990, 0], "to": [1700, 0]}));
     assert!(r.is_err(), "more than 256 crossings is refused");
     assert_eq!(p.h.head(), head);
 }

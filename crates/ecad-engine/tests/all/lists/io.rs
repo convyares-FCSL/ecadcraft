@@ -10,24 +10,24 @@ fn io(h: &mut H, text: &str, dry: bool) -> Result<Value, String> {
     import(h, text, json!({"kind": "io", "dry_run": dry}))
 }
 
-/// Field `what` of channel `i` of the slot in `slot` of the project's only node.
-fn channel(doc: &Document, slot: u32, i: u32, what: &str) -> Option<String> {
-    ecad_electrical::plc::channels::field(doc, slot_in(doc, slot), i, what)
+/// Field `what` of channel `i` of the slot in `slot_number` of the project's only node.
+fn channel(doc: &Document, slot_number: u32, i: u32, what: &str) -> Option<String> {
+    ecad_electrical::plc::channels::field(doc, slot_in(doc, slot_number), i, what)
 }
 
-fn slot_in(doc: &Document, slot: u32) -> DeviceId {
-    let cards = doc.devices().iter().filter_map(|(id, d)| match &d.device_type {
-        ecad_model::DeviceType::PlcModule(m) if m.slot.map(u32::from) == Some(slot) => Some(*id),
+fn slot_in(doc: &Document, slot_number: u32) -> DeviceId {
+    let slots = doc.devices().iter().filter_map(|(id, d)| match &d.device_type {
+        ecad_model::DeviceType::PlcSlot(m) if m.slot_number.map(u32::from) == Some(slot_number) => Some(*id),
         _ => None,
     });
-    cards.into_iter().next().unwrap_or_else(|| panic!("no slot {slot}"))
+    slots.into_iter().next().unwrap_or_else(|| panic!("no slot {slot_number}"))
 }
 
 /// A project with a CPU and a DI slot in slot 1.
 fn with_a_node(seed: u64) -> H {
     let mut h = H::new(seed);
     h.run("plcadd", json!({"plc_type": "CPU"})).unwrap();
-    h.run("plcadd", json!({"plc_type": "DI", "slot": 1})).unwrap();
+    h.run("plcadd", json!({"plc_type": "DI", "slot_number": 1})).unwrap();
     h
 }
 
@@ -51,7 +51,7 @@ fn an_io_list_fills_channels_makes_the_slots_it_describes_and_the_devices_it_nam
     assert_eq!(channel(&doc, 2, 0, "tag").as_deref(), Some("Pump_Run"));
     assert_eq!(channel(&doc, 2, 17, "text").as_deref(), Some("Pump lamp"), "the slot has the channels its rows need");
     assert!(device(&doc, "-K07").definition.is_some());
-    assert_eq!(r["slots"][0]["slot"], 2);
+    assert_eq!(r["slots"][0]["slot_number"], 2);
     h.run("undo", json!({})).unwrap();
     assert_eq!(h.doc(), before);
 }

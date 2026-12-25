@@ -271,7 +271,7 @@ pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool
     let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
     let gives = |d: &DeviceId| {
         let ty = doc.devices().get(d).map(|x| &x.device_type);
-        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::General))
+        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcSlot(_) | ecad_model::DeviceType::General))
     };
     !named && !stopped.iter().any(gives)
 }

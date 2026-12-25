@@ -169,7 +169,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             Card::Symbol => (tr!("inspector.levels.symbol").to_string(), symbol_summary.as_str()),
             _ => (tr!("cables.list.checks").to_string(), ""),
         };
-        let head = crate::shell::left::CardHead { card, name: &name, summary, label: None, items: Vec::new() };
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: None, items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }

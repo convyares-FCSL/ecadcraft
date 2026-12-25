@@ -468,7 +468,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
 }
 
 /// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current only on a
-/// device that draws from a supply and has no current field of its own (a PLC module, a general device: a
+/// device that draws from a supply and has no current field of its own (a PLC slot, a general device: a
 /// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Peak current on loads, motors and power supplies; Peak limit
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
@@ -479,9 +479,9 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     let p = &d.datasheet.power;
     // A supply current of its own: a device that draws from a supply and has no current in its rating.
     let supply_current = match &d.device_type {
-        T::PlcModule(_) | T::General => true,
+        T::PlcSlot(_) | T::General => true,
         T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
-        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => false,
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcNode(_) => false,
         T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::Busbar(_) => false,
     };
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
@@ -660,7 +660,7 @@ pub fn device_section(
         (true, Some(c)) => {
             rating_rows(doc, c, &mut rows);
             device_reference_rows(doc, c, symbol, &mut rows, &mut buttons);
-            // Properties ▸ Card and ▸ Rack.
+            // Properties ▸ Slot and ▸ Node.
             crate::plc::props_rows(doc, c, &mut rows);
             crate::plc::channel_rows(doc, plc, c, symbol, &mut rows);
         }
@@ -1351,7 +1351,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     if let Some(line) = showtext_line(target, key, value) {
         return line;
     }
-    // A card's Rack and Slot rows write `plcslot`.
+    // A slot's Node and Slot rows write `plcslot`.
     if let Target::Devices(cs) = target
         && let [c] = cs.as_slice()
         && let Some(line) = crate::plc::edit_line(*c, key, value)

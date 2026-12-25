@@ -219,10 +219,10 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         // The cable lists count their lines: a long text wraps onto more of them (the cable list from its kept rows).
         Some(GenKind::Cables) => return reports.map_or(1, |o| (cable_list_lines(doc, o) + 1).div_ceil(ruled_rows(per))),
         Some(GenKind::CableTypes) => return Laid::of(doc, page, GenKind::CableTypes, reports).sheets.len().max(1),
-        // Cards packed on sheets, from the kept row counts.
+        // Slots packed on sheets, from the kept row counts.
         Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(per)),
-        // Racks packed on sheets, from the kept slot counts.
-        Some(GenKind::PlcRack) => return reports.map_or(1, |o| crate::plc::sheets::rack_sheets(doc, page, &o.plc)),
+        // Nodes packed on sheets, from the kept slot counts.
+        Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
         Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
         Some(GenKind::Wires) => reports.map_or(1, |o| wires_listed(o).map(|r| wire_lines(doc, r).len()).sum()),
         Some(GenKind::WireTypes) => return Laid::of(doc, page, GenKind::WireTypes, reports).sheets.len().max(1),
@@ -771,7 +771,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         // Drawn by `terminal_block_rows`.
         GenKind::TerminalBlocks => (plain(&TERMINAL_BLOCK_COLUMNS), Vec::new()),
         // Drawn by `crate::plc::sheets`.
-        GenKind::PlcRack | GenKind::IoList => (Vec::new(), Vec::new()),
+        GenKind::PlcNodes | GenKind::IoList => (Vec::new(), Vec::new()),
         GenKind::CableTypes => cable_type_list(doc),
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);

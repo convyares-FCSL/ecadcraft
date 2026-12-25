@@ -133,9 +133,9 @@ fn remove_representations(doc: &Document, subject: Subject) -> Vec<Op> {
 }
 
 /// The ops deleting devices `cs` with their symbols (but those in `gone`, which the edit already
-/// unlinks) and connection points; their links go and a rack's cards leave it. Their routes are
+/// unlinks) and connection points; their links go and a node's slots leave it. Their routes are
 /// the caller's: it frees every doomed point in one pass, so no route is edited twice. Also how many
-/// cards were released.
+/// slots were released.
 pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSet<RepresentationId>) -> (Vec<Op>, usize) {
     let doomed: BTreeSet<DeviceId> = cs.iter().copied().collect();
     let mut ops = crate::devices::commands::device_links::unlink_ops(doc, &doomed);
@@ -149,8 +149,8 @@ pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSe
         for (t, term) in doc.connection_points_of(*c) {
             ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
         }
-        if crate::plc::edit::station_of(doc, *c).is_some() {
-            let (r, n) = crate::plc::rack::release_cards(doc, *c, &doomed);
+        if crate::plc::edit::node_of(doc, *c).is_some() {
+            let (r, n) = crate::plc::node::release_slots(doc, *c, &doomed);
             ops.extend(r);
             released += n;
         }
@@ -270,7 +270,7 @@ fn deleted_words(doc: &Document, doomed: &Doomed, subs: &[DeviceId], released: u
         also.push(format!(" with {} sub-parts {}", if one { "its" } else { "their" }, tags(&mut subs.iter()).join(", ")));
     }
     if released > 0 {
-        also.push(format!("; {}", crate::plc::rack::released_words(released)));
+        also.push(format!("; {}", crate::plc::node::released_words(released)));
     }
     also.extend(crate::circuits::trace::cleared_words(doc, &doomed.devices).map(|w| format!("; {w}")));
     match joined_to_wires(doc, &doomed.wires) {
@@ -314,7 +314,7 @@ pub fn goes_with(doc: &Document, cs: &BTreeSet<DeviceId>) -> GoesWith {
         on_panel: reps().any(|r| r.role == ecad_model::Role::Footprint),
         sub_parts: subs.iter().map(|s| devices::tags::tag_words(doc, *s)).collect(),
         wires: doc.wires().values().filter(|w| w.ends.iter().any(|e| points.contains(e))).count(),
-        slots: cs.iter().flat_map(|c| doc.plc_modules(*c)).filter(|m| !cs.contains(m)).count(),
+        slots: cs.iter().flat_map(|c| doc.plc_slots(*c)).filter(|m| !cs.contains(m)).count(),
         protected: {
             let (wires, cables) = crate::circuits::trace::protected_count(doc, cs);
             wires + cables
@@ -562,9 +562,9 @@ pub enum EcaddeleteReply {
         /// What to tell the person.
         message: String,
     },
-    /// A rack deleted; its cards left it.
-    ReleasedCards {
-        /// How many cards left it.
+    /// A node deleted; its slots left it.
+    ReleasedSlots {
+        /// How many slots left it.
         released: usize,
         /// What to tell the person.
         message: String,
@@ -599,11 +599,11 @@ impl Generic for Ecaddelete {
             return Err(CmdError::refused("say what to delete with `wire`, `device`, `cable`, `wires`, `devices` or `cables` (hex ids)"));
         }
         let done = plan_delete(cx.doc, &doomed)?;
-        // A rack's release is also echoed.
+        // A node's release is also echoed.
         let (answer, echo) = match (done.kept, done.message) {
             (Some(kept), Some(message)) => (EcaddeleteReply::KeptWires { kept, message }, None),
             (None, Some(message)) if n > 1 => (EcaddeleteReply::Several { message: message.clone() }, Some(message)),
-            (None, Some(message)) => (EcaddeleteReply::ReleasedCards { released: done.released, message: message.clone() }, Some(message)),
+            (None, Some(message)) => (EcaddeleteReply::ReleasedSlots { released: done.released, message: message.clone() }, Some(message)),
             _ => (EcaddeleteReply::Deleted, None),
         };
         Ok(Outcome::edit("Delete", done.ops, answer).echo(echo))
@@ -642,7 +642,7 @@ impl Generic for Devicedelete {
         let one = BTreeSet::from([p.device]);
         let with = goes_with(cx.doc, &one);
         let done = plan_delete(cx.doc, &Doomed { devices: one, ..Doomed::default() })?;
-        // A rack's release is also echoed.
+        // A node's release is also echoed.
         let echo = done.message.filter(|_| done.kept.is_none());
         let message = with.deleted_words(&tag);
         Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message }).echo(echo))

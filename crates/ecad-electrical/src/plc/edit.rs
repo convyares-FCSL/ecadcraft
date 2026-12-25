@@ -1,5 +1,5 @@
 //! Changing a PLC device's typed data inside a transaction being built: every
-//! change of a station's or module's fields is one [`Op::ModifyDevice`] recording the whole device
+//! change of a node's or slot's fields is one [`Op::ModifyDevice`] recording the whole device
 //! before and after.
 //!
 //! # Semantics
@@ -13,7 +13,7 @@
 
 use ecad_model::{Device, DeviceId, DeviceType, Document, ObjectRef, Op};
 
-use ecad_model::objects::plc::{PlcModule, PlcRack};
+use ecad_model::objects::plc::{PlcNode, PlcSlot};
 
 /// Whether `op` changes device `c`'s record.
 fn changes(op: &Op, c: DeviceId) -> bool {
@@ -77,42 +77,42 @@ pub fn modify(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, f: impl FnOnce(&mu
     true
 }
 
-/// Change module `c`'s data with `f`; `false` when `c` is not a module.
-pub fn module(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, f: impl FnOnce(&mut PlcModule)) -> bool {
-    if !current(doc, ops, c).is_some_and(|d| matches!(d.device_type, DeviceType::PlcModule(_))) {
+/// Change slot `c`'s data with `f`; `false` when `c` is not a slot.
+pub fn slot(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, f: impl FnOnce(&mut PlcSlot)) -> bool {
+    if !current(doc, ops, c).is_some_and(|d| matches!(d.device_type, DeviceType::PlcSlot(_))) {
         return false;
     }
     modify(doc, ops, c, |t| {
-        if let DeviceType::PlcModule(m) = t {
+        if let DeviceType::PlcSlot(m) = t {
             f(m);
         }
     })
 }
 
-/// Change station `c`'s data with `f`; `false` when `c` is not a station.
-pub fn station(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, f: impl FnOnce(&mut PlcRack)) -> bool {
-    if !current(doc, ops, c).is_some_and(|d| matches!(d.device_type, DeviceType::PlcRack(_))) {
+/// Change node `c`'s data with `f`; `false` when `c` is not a node.
+pub fn node(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, f: impl FnOnce(&mut PlcNode)) -> bool {
+    if !current(doc, ops, c).is_some_and(|d| matches!(d.device_type, DeviceType::PlcNode(_))) {
         return false;
     }
     modify(doc, ops, c, |t| {
-        if let DeviceType::PlcRack(r) = t {
+        if let DeviceType::PlcNode(r) = t {
             f(r);
         }
     })
 }
 
-/// Device `c`'s module data, if it is a module.
-pub fn module_of(doc: &Document, c: DeviceId) -> Option<&PlcModule> {
+/// Device `c`'s slot data, if it is a slot.
+pub fn slot_of(doc: &Document, c: DeviceId) -> Option<&PlcSlot> {
     match &doc.devices().get(&c)?.device_type {
-        DeviceType::PlcModule(m) => Some(m),
+        DeviceType::PlcSlot(m) => Some(m),
         _ => None,
     }
 }
 
-/// Device `c`'s station data, if it is a station.
-pub fn station_of(doc: &Document, c: DeviceId) -> Option<&PlcRack> {
+/// Device `c`'s node data, if it is a node.
+pub fn node_of(doc: &Document, c: DeviceId) -> Option<&PlcNode> {
     match &doc.devices().get(&c)?.device_type {
-        DeviceType::PlcRack(r) => Some(r),
+        DeviceType::PlcNode(r) => Some(r),
         _ => None,
     }
 }

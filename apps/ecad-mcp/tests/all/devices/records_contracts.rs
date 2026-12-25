@@ -413,10 +413,10 @@ fn place_answers_each_form_as_its_type() {
         PlaceReply::Level(x) => assert!(x.tag == "-X01" && x.position == "1" && !x.message.is_empty(), "{x:?}"),
         other => panic!("{other:?}"),
     }
-    let card = c.exec("place", json!({"symbol": "plcdi", "at": [100, 300]}));
-    let card = card["device"].as_str().unwrap().to_string();
-    match read(c.exec("place", json!({"symbol": "chdi", "at": [200, 200], "device": card}))) {
-        PlaceReply::Channel(x) => assert!(x.joined && x.device.hex() == card && !x.connection_points.is_empty(), "{x:?}"),
+    let slot = c.exec("place", json!({"symbol": "plcdi", "at": [100, 300]}));
+    let slot = slot["device"].as_str().unwrap().to_string();
+    match read(c.exec("place", json!({"symbol": "chdi", "at": [200, 200], "device": slot}))) {
+        PlaceReply::Channel(x) => assert!(x.joined && x.device.hex() == slot && !x.connection_points.is_empty(), "{x:?}"),
         other => panic!("{other:?}"),
     }
     match read(c.exec("place", json!({"symbol": "socket4", "at": [300, 50]}))) {

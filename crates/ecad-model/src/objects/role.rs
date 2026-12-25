@@ -17,7 +17,7 @@ crate::word_enum! {
     /// A symbol's part in its device: stored, set from the declaring symbol when it is placed.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
     pub enum PartRole {
-        /// The device's exclusive symbol: coil, actuator, breaker body, PLC card body.
+        /// The device's exclusive symbol: coil, actuator, breaker body, PLC slot body.
         Head,
         /// A contact: NO, NC, change-over, the power pole sets.
         Contact,
@@ -35,7 +35,7 @@ crate::word_enum! {
         #[default]
         Other,
         /// An additional main symbol: the device's main symbol drawn again elsewhere (a heater's
-        /// sensor drawn apart, a CPU apart from its rack, an earth bar at another point). Set when
+        /// sensor drawn apart, a CPU apart from its node, an earth bar at another point). Set when
         /// a main symbol joins a device that already has one; the main one keeps its own role, so
         /// which drawing is the main one is stored, never read from book order.
         Additional,

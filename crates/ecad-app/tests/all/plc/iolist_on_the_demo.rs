@@ -56,7 +56,7 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
         run(h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap();
         run(h, "wire", json!({"points": [[x, 220], [x, 65]]})).unwrap();
     }
-    run(h, "plcchannels", json!({"card": di.hex(), "from": [95, 150], "to": [145, 150]})).unwrap();
+    run(h, "plcchannels", json!({"slot": di.hex(), "from": [95, 150], "to": [145, 150]})).unwrap();
     for (c, i, text, tag) in [
         (di, 0, "Emergency stop released", "EStop_Released"),
         (di, 1, LONG, "Coolant_Pump_1_Running"),
@@ -71,10 +71,10 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
         (remote, 1, "Conveyor reverse", "Conveyor_Reverse"),
         (remote, 2, "Cabinet fan", "Cabinet_Fan"),
     ] {
-        run(h, "plcchannel", json!({"card": c.hex(), "channel": i, "text": text, "tag": tag})).unwrap();
+        run(h, "plcchannel", json!({"slot": c.hex(), "channel": i, "text": text, "plc_variable": tag})).unwrap();
     }
-    run(h, "plcchannel", json!({"card": remote.hex(), "channel": 2, "safe": "on"})).unwrap();
-    run(h, "plcchannels", json!({"card": ai.hex(), "rest": true, "at": [200, 150]})).unwrap();
+    run(h, "plcchannel", json!({"slot": remote.hex(), "channel": 2, "safe": "on"})).unwrap();
+    run(h, "plcchannels", json!({"slot": ai.hex(), "rest": true, "at": [200, 150]})).unwrap();
     Nodes { cpu, coupler, di, dq, ai, iol, remote, drawn }
 }
 
@@ -190,7 +190,7 @@ fn a_channel_on_several_wires_says_which_terminal_each_wire_is_on_and_where_it_g
         run(&mut h, "setprop", json!({"device": lamp, "key": "tag", "value": format!("-P8{i}")})).unwrap();
         run(&mut h, "wire", json!({"points": [[x, 220], [x, y + 5]]})).unwrap();
     }
-    run(&mut h, "plcchannels", json!({"card": ai.hex(), "from": [95, 150], "to": [135, 150]})).unwrap();
+    run(&mut h, "plcchannels", json!({"slot": ai.hex(), "from": [95, 150], "to": [135, 150]})).unwrap();
     // The third wire goes on to six more, more than one line of the list holds.
     for (i, x) in [180, 200, 220, 240, 260, 280].into_iter().enumerate() {
         let lamp = run(&mut h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap()["device"].as_str().unwrap().to_string();
@@ -259,7 +259,7 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
     let (before, _) = sheets(&mut h);
     for c in [n.di, n.remote] {
         for i in 0..8 {
-            run(&mut h, "plcchannel", json!({"card": c.hex(), "channel": i, "text": LONG})).unwrap();
+            run(&mut h, "plcchannel", json!({"slot": c.hex(), "channel": i, "text": LONG})).unwrap();
             let (kept, fresh) = sheets(&mut h);
             assert_eq!(kept, fresh, "channel {i}");
         }

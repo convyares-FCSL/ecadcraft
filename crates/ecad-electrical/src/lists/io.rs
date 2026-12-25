@@ -15,8 +15,8 @@ use crate::lists::commands::{CellProblem, FieldChange, ListPlace, ListRow, MadeS
 use crate::lists::devices::{Devices, parts};
 use crate::lists::file::Row;
 use crate::plc::kept::Plc;
-use crate::plc::rack::{self, CardType, PlcType, RackRef};
-use crate::plc::types::NewCard;
+use crate::plc::node::{self, NodeRef, PlcType, SlotKind};
+use crate::plc::types::NewSlot;
 use crate::plc::{channels, iolist, signals, tagtable};
 
 /// A channel: its slot's device and its place in it.
@@ -33,18 +33,18 @@ pub(crate) struct Known {
 impl Known {
     pub(crate) fn of(plc: &Plc) -> Known {
         let mut out = Known::default();
-        for card in iolist::cards_in_order(plc) {
-            let node = match card.rack {
-                RackRef::Rack(r) => Some(r),
+        for slot in iolist::slots_in_order(plc) {
+            let node = match slot.node {
+                NodeRef::Node(r) => Some(r),
                 _ => None,
             };
-            for i in iolist::indexes(card) {
-                let at = (card.id, i);
-                if let Some(a) = plc.address_of(card.id, i).0.and_then(|a| tagtable::key_of(&a)) {
+            for i in iolist::indexes(slot) {
+                let at = (slot.id, i);
+                if let Some(a) = plc.address_of(slot.id, i).0.and_then(|a| tagtable::key_of(&a)) {
                     out.by_address.entry(a.clone()).or_insert(at);
                     out.address_of.insert(at, a);
                 }
-                if let Some(v) = card.chans.get(&i).and_then(|x| x.tag.as_deref()) {
+                if let Some(v) = slot.chans.get(&i).and_then(|x| x.plc_variable.as_deref()) {
                     out.variables.push((node, at, signals::name_key(v)));
                 }
             }
@@ -98,8 +98,8 @@ fn number(text: &str, what: &str) -> Result<u32, CmdError> {
 impl<'a, 'd> IoRows<'a, 'd> {
     pub(crate) fn new(devices: &'a mut Devices<'d>, high: &'a mut TagHigh, known: Known, at: &'a Headings) -> Self {
         let mut slots = HashMap::new();
-        for r in rack::racks(&devices.work) {
-            slots.extend(rack::cards_naming(&devices.work, r).into_iter().filter_map(|(c, s)| Some(((r, s?), c))));
+        for r in node::nodes(&devices.work) {
+            slots.extend(node::slots_naming(&devices.work, r).into_iter().filter_map(|(c, s)| Some(((r, s?), c))));
         }
         IoRows { devices, high, known, at, out: Vec::new(), nodes: HashMap::new(), slots, made: Vec::new(), made_ids: HashSet::new() }
     }
@@ -192,11 +192,11 @@ impl<'a, 'd> IoRows<'a, 'd> {
                     continue;
                 }
             };
-            if let Target::Slot(node, slot, channel) = target
-                && !self.slots.contains_key(&(node, slot))
+            if let Target::Slot(node, slot_number, channel) = target
+                && !self.slots.contains_key(&(node, slot_number))
             {
-                let i = *place_of.entry((node, slot)).or_insert_with(|| {
-                    wanted.push(((node, slot), Wanted::default()));
+                let i = *place_of.entry((node, slot_number)).or_insert_with(|| {
+                    wanted.push(((node, slot_number), Wanted::default()));
                     wanted.len() - 1
                 });
                 let given = types.get(k).cloned().or_else(|| self.kind_as_type(r));
@@ -213,8 +213,8 @@ impl<'a, 'd> IoRows<'a, 'd> {
             targets.push((*k, target));
         }
         let mut no_slot: HashSet<usize> = HashSet::new();
-        for ((node, slot), w) in wanted {
-            match self.make_slot(node, slot, &w) {
+        for ((node, slot_number), w) in wanted {
+            match self.make_slot(node, slot_number, &w) {
                 Ok(()) => {
                     if let Some(m) = w.rows.first().and_then(|k| makes.get_mut(*k)) {
                         *m = true;
@@ -287,11 +287,11 @@ impl<'a, 'd> IoRows<'a, 'd> {
     }
 
     /// The node a row of PLC type `t` names, added when the project has not got it. Whether it was.
-    fn node(&mut self, k: usize, r: &Row, t: CardType) -> Result<bool, (Option<F>, CmdError)> {
+    fn node(&mut self, k: usize, r: &Row, t: SlotKind) -> Result<bool, (Option<F>, CmdError)> {
         let field = if self.cell(r, F::Node).is_some() { F::Node } else { F::Tag };
         let Some(text) = self.cell(r, field) else { return Err((None, CmdError::refused("A node needs its tag."))) };
         let failed = |e| (Some(field), e);
-        let had = rack::rack_named(&self.devices.work, text);
+        let had = node::node_named(&self.devices.work, text);
         let (id, new) = match had {
             Ok(id) => (id, false),
             Err(_) => {
@@ -356,9 +356,9 @@ impl<'a, 'd> IoRows<'a, 'd> {
         PlcType::read(signals::kind_code(kind))
     }
 
-    /// The channel row `r` names: by its slot, else by its address.
+    /// The channel row `r` names: by its slot number, else by its address.
     fn target(&mut self, r: &Row) -> Result<Target, (Option<F>, CmdError)> {
-        let Some(slot) = self.cell(r, F::Slot) else {
+        let Some(slot_number) = self.cell(r, F::Slot) else {
             let Some(address) = self.cell(r, F::Address) else {
                 return Err((None, CmdError::refused("It names no slot and no address, so its channel is not assigned.")));
             };
@@ -369,15 +369,15 @@ impl<'a, 'd> IoRows<'a, 'd> {
             });
         };
         let node = self.node_of(self.cell(r, F::Node).unwrap_or_default()).map_err(|e| (Some(F::Node), e))?;
-        let slot = rack::slot_number(slot).map_err(|e| (Some(F::Slot), e))?;
-        let (first, n) = rack::slot_range(&self.devices.work, node);
+        let slot_number = node::read_slot_number(slot_number).map_err(|e| (Some(F::Slot), e))?;
+        let (first, n) = node::slot_range(&self.devices.work, node);
         let last = first.saturating_add(n).saturating_sub(1);
-        if !(first..=last).contains(&slot) {
+        if !(first..=last).contains(&slot_number) {
             let words = format!("{} has slots {first} to {last}.", tag_words(&self.devices.work, node));
             return Err((Some(F::Slot), CmdError::refused(words)));
         }
         let channel = self.cell(r, F::Channel).map(|t| number(t, "channel")).transpose().map_err(|e| (Some(F::Channel), e))?;
-        Ok(Target::Slot(node, slot, channel))
+        Ok(Target::Slot(node, slot_number, channel))
     }
 
     /// The node `text` names; blank: the project's only one.
@@ -387,7 +387,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
         }
         let doc = &self.devices.work;
         let node = match text {
-            "" => match rack::racks(doc).as_slice() {
+            "" => match node::nodes(doc).as_slice() {
                 [one] => Ok(*one),
                 [] => refused("The project has no node. Give the list a row with the node's tag and the PLC type CPU, or add it in PLC.".into()),
                 several => refused(format!("The project has {} nodes: say which.", several.len())),
@@ -396,21 +396,21 @@ impl<'a, 'd> IoRows<'a, 'd> {
                 "The project has no node {}. Give the list a row with its tag and the PLC type CPU, or add it in PLC.",
                 ecad_model::naming::text::clip(text, 32)
             )),
-            _ => rack::rack_named(doc, text),
+            _ => node::node_named(doc, text),
         };
         self.nodes.insert(text.to_string(), node.clone());
         node
     }
 
     /// Add slot `slot` to `node`, of the type its rows give and with the channels they need.
-    fn make_slot(&mut self, node: DeviceId, slot: u32, w: &Wanted) -> Result<(), (F, CmdError)> {
+    fn make_slot(&mut self, node: DeviceId, slot_number: u32, w: &Wanted) -> Result<(), (F, CmdError)> {
         let who = tag_words(&self.devices.work, node);
         let (stated, of) = match w.types.as_slice() {
-            [PlcType::Slot(t)] => (t.0.clone(), CardType::of_stated(&t.0)),
-            [] => return Err((F::Slot, CmdError::refused(format!("{who} has no slot {slot}: give its PLC type to have it added.")))),
+            [PlcType::Slot(t)] => (t.0.clone(), SlotKind::of_stated(&t.0)),
+            [] => return Err((F::Slot, CmdError::refused(format!("{who} has no slot {slot_number}: give its PLC type to have it added.")))),
             several => {
                 let types: Vec<String> = several.iter().map(PlcType::text).collect();
-                let words = format!("The rows of {who} slot {slot} say {}: add that slot in PLC first.", types.join(" and "));
+                let words = format!("The rows of {who} slot {slot_number} say {}: add that slot in PLC first.", types.join(" and "));
                 return Err((F::PlcType, CmdError::refused(words)));
             }
         };
@@ -419,16 +419,16 @@ impl<'a, 'd> IoRows<'a, 'd> {
         let starter = starter.ok_or((F::PlcType, CmdError::refused("No symbol for that type.")))?;
         let prefix = crate::devices::prefix_for(&self.devices.work, starter);
         let given = self.high.next_auto_in(&self.devices.work, &prefix).map_err(failed)?;
-        let new = NewCard { plc_type: Some(stated), ..NewCard::default() };
+        let new = NewSlot { plc_type: Some(stated), ..NewSlot::default() };
         let id = self.devices.made(&given, starter, Some(new)).map_err(failed)?;
         let mut ops: Vec<Op> = Vec::new();
-        rack::put_new_card(&self.devices.work, &mut ops, id, node, slot);
+        node::put_new_slot(&self.devices.work, &mut ops, id, node, slot_number);
         for op in &ops {
             self.devices.put(op).map_err(failed)?;
         }
         // As many channels as the rows need, when that is more than the type starts with.
         let first = channels::first_number(&self.devices.work, id);
-        let has = rack::channel_count(&self.devices.work, id);
+        let has = node::channel_count(&self.devices.work, id);
         let needs = w.last.map_or(0, |n| n.saturating_sub(first).saturating_add(1));
         if has > 0
             && needs > has
@@ -436,50 +436,50 @@ impl<'a, 'd> IoRows<'a, 'd> {
             && n <= ecad_model::objects::plc::MAX_CHANNELS
         {
             let mut ops: Vec<Op> = Vec::new();
-            crate::plc::edit::module(&self.devices.work, &mut ops, id, |m| {
+            crate::plc::edit::slot(&self.devices.work, &mut ops, id, |m| {
                 m.set_channel_count(n);
             });
             for op in &ops {
                 self.devices.put(op).map_err(failed)?;
             }
         }
-        self.slots.insert((node, slot), id);
+        self.slots.insert((node, slot_number), id);
         self.made_ids.insert(id);
         self.made.push(MadeSlot {
             tag: tag_words(&self.devices.work, id),
             node: who,
-            slot,
-            plc_type: rack::type_name_of(&self.devices.work, id, of),
-            channels: rack::channel_count(&self.devices.work, id),
+            slot_number,
+            plc_type: node::type_name_of(&self.devices.work, id, of),
+            channels: node::channel_count(&self.devices.work, id),
         });
         Ok(())
     }
 
     /// Row `k`'s channel, once its slot is there; none for a row that is about a slot only.
     fn channel(&mut self, k: usize, r: &Row, target: Target, stated: Option<&PlcType>) -> Result<Option<Chan>, (F, CmdError)> {
-        let (card, number) = match target {
-            Target::Channel((card, i)) => {
-                let n = i + channels::first_number(&self.devices.work, card);
-                (card, Some(n))
+        let (slot, number) = match target {
+            Target::Channel((slot, i)) => {
+                let n = i + channels::first_number(&self.devices.work, slot);
+                (slot, Some(n))
             }
-            Target::Slot(node, slot, channel) => {
+            Target::Slot(node, slot_number, channel) => {
                 let none = || (F::Slot, CmdError::refused("That slot is not there."));
-                (*self.slots.get(&(node, slot)).ok_or_else(none)?, channel)
+                (*self.slots.get(&(node, slot_number)).ok_or_else(none)?, channel)
             }
         };
         let doc = &self.devices.work;
-        let node = match rack::rack_ref(doc, card) {
-            RackRef::Rack(r) => Some(tag_words(doc, r)),
+        let node = match node::node_ref(doc, slot) {
+            NodeRef::Node(r) => Some(tag_words(doc, r)),
             _ => None,
         };
-        let place = ListPlace { node, slot: rack::slot_of(doc, card), channel: number };
-        let of = crate::plc::card_type_of(doc, card);
+        let place = ListPlace { node, slot_number: node::slot_number_of(doc, slot), channel: number };
+        let of = crate::plc::slot_kind_of(doc, slot);
         let other = stated.filter(|t| match t {
-            PlcType::Slot(t) => of != Some(CardType::of_stated(&t.0)),
+            PlcType::Slot(t) => of != Some(SlotKind::of_stated(&t.0)),
             PlcType::Head(_) => true,
         });
-        let (first, n) = (channels::first_number(doc, card), rack::channel_count(doc, card));
-        let who = tag_words(doc, card);
+        let (first, n) = (channels::first_number(doc, slot), node::channel_count(doc, slot));
+        let who = tag_words(doc, slot);
         if let Some(o) = self.out.get_mut(k) {
             o.place = Some(place);
         }
@@ -500,65 +500,65 @@ impl<'a, 'd> IoRows<'a, 'd> {
                 return Err((F::Channel, CmdError::refused(format!("{who} has channels {first} to {last}."))));
             }
         };
-        let kind = channels::field(&self.devices.work, card, i, signals::KIND);
+        let kind = channels::field(&self.devices.work, slot, i, signals::KIND);
         if let Some(t) = other
             && kind.as_deref() != Some(t.text().as_str())
         {
-            let is = of.map(|t| rack::type_name_of(&self.devices.work, card, t)).unwrap_or_default();
+            let is = of.map(|t| node::type_name_of(&self.devices.work, slot, t)).unwrap_or_default();
             self.problem(k, Some(F::PlcType), format!("{who} is {is}: a list does not change a slot's type."));
         }
-        Ok(Some((card, i)))
+        Ok(Some((slot, i)))
     }
 
     /// Set what row `k` says of its channel; its PLC variable comes after, once every row's is known.
-    fn say(&mut self, k: usize, r: &Row, (card, i): Chan, device: Option<DeviceId>) {
-        let has = |x: &Self, what| channels::field(&x.devices.work, card, i, what);
+    fn say(&mut self, k: usize, r: &Row, (slot, i): Chan, device: Option<DeviceId>) {
+        let has = |x: &Self, what| channels::field(&x.devices.work, slot, i, what);
         if let Some(text) = self.cell(r, F::Description) {
-            self.set(k, F::Description, (card, i), "text", text);
+            self.set(k, F::Description, (slot, i), "text", text);
         } else if let Some(tag) = device.and_then(|d| tag_shown_of(&self.devices.work, d))
             && has(self, "text").is_none()
         {
             // With no words of its own, the channel says which device is to be wired to it.
-            self.set(k, F::Description, (card, i), "text", &tag);
+            self.set(k, F::Description, (slot, i), "text", &tag);
         }
         if let Some(text) = self.cell(r, F::Signal) {
             match (signals::kind_named(text), has(self, signals::KIND)) {
                 (Ok(kind), Some(is)) if signals::kind_code(kind) != is => {
-                    let who = channels::channel_words(&self.devices.work, card, i);
+                    let who = channels::channel_words(&self.devices.work, slot, i);
                     self.problem(k, Some(F::Signal), format!("{who} is {is}: a list does not change that."));
                 }
                 (Ok(_), _) => {}
-                (Err(_), _) => self.set(k, F::Signal, (card, i), signals::SIGNAL, text),
+                (Err(_), _) => self.set(k, F::Signal, (slot, i), signals::SIGNAL, text),
             }
         }
         if let Some(text) = self.cell(r, F::Range) {
-            self.set(k, F::Range, (card, i), signals::RANGE, text);
+            self.set(k, F::Range, (slot, i), signals::RANGE, text);
         }
         if let Some(text) = self.cell(r, F::SafeState) {
-            self.set(k, F::SafeState, (card, i), signals::SAFE, text);
+            self.set(k, F::SafeState, (slot, i), signals::SAFE, text);
         }
         if let Some(text) = self.cell(r, F::Address) {
             // The address it has anyway is not typed over it.
             let key = tagtable::key_of(text);
-            if key.is_none() || self.known.address_of.get(&(card, i)) != key.as_ref() {
-                self.set(k, F::Address, (card, i), "address", text);
+            if key.is_none() || self.known.address_of.get(&(slot, i)) != key.as_ref() {
+                self.set(k, F::Address, (slot, i), "address", text);
             }
         }
     }
 
     /// Set `what` of a channel to `text`, as row `k`'s `field` says.
-    fn set(&mut self, k: usize, field: F, (card, i): Chan, what: &str, text: &str) {
-        let from = channels::field(&self.devices.work, card, i, what);
+    fn set(&mut self, k: usize, field: F, (slot, i): Chan, what: &str, text: &str) {
+        let from = channels::field(&self.devices.work, slot, i, what);
         let mut ops: Vec<Op> = Vec::new();
         let done = channels::ch_value(what, Some(text))
-            .and_then(|v| channels::set_field(&self.devices.work, &mut ops, card, i, what, v.as_deref()))
+            .and_then(|v| channels::set_field(&self.devices.work, &mut ops, slot, i, what, v.as_deref()))
             .and_then(|()| ops.iter().try_for_each(|op| self.devices.put(op)));
         if let Err(e) = done {
             self.problem(k, Some(field), e.to_string());
             return;
         }
-        self.devices.touched(card);
-        let to = channels::field(&self.devices.work, card, i, what);
+        self.devices.touched(slot);
+        let to = channels::field(&self.devices.work, slot, i, what);
         if to != from {
             self.change(k, FieldChange { field, from, to: to.unwrap_or_default() });
         }
@@ -572,7 +572,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
         let mut wants: HashMap<Chan, (usize, String)> = HashMap::new();
         for (k, c) in here {
             let Some(text) = rows.get(*k).and_then(|r| self.cell(r, F::PlcVariable)) else { continue };
-            match signals::tag_value(Some(text)) {
+            match signals::variable_value(Some(text)) {
                 Ok(Some(v)) => {
                     wants.insert(*c, (*k, v));
                 }
@@ -585,8 +585,8 @@ impl<'a, 'd> IoRows<'a, 'd> {
         }
         let known = std::mem::take(&mut self.known.variables);
         let had: HashMap<Chan, &str> = known.iter().map(|(_, c, v)| (*c, v.as_str())).collect();
-        let node = |x: &Self, c: Chan| match rack::rack_ref(&x.devices.work, c.0) {
-            RackRef::Rack(r) => Some(r),
+        let node = |x: &Self, c: Chan| match node::node_ref(&x.devices.work, c.0) {
+            NodeRef::Node(r) => Some(r),
             _ => None,
         };
         let mut by_name: HashMap<(Option<DeviceId>, String), BTreeSet<Who>> = HashMap::new();
@@ -627,7 +627,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
         }
         for (k, c) in here {
             if let Some((_, v)) = wants.get(c) {
-                self.set(*k, F::PlcVariable, *c, signals::TAG, v);
+                self.set(*k, F::PlcVariable, *c, signals::PLC_VARIABLE, v);
             }
         }
     }

@@ -467,7 +467,7 @@ pub(crate) fn show_detail(
         ui.horizontal(|ui| {
             let id = format!("{DETAIL}.name");
             let r = TextEntry::new(text, tr!("history.panel.name")).author_id(&id).width(NAME_WIDTH).show(ui);
-            go = ui.small_button(if is_new { tr!("plc.card_editor.add") } else { tr!("commands.actions.rename") }).clicked()
+            go = ui.small_button(if is_new { tr!("plc.slot_editor.add") } else { tr!("commands.actions.rename") }).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });

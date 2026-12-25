@@ -1,12 +1,12 @@
-//! A project symbol placed on a PLC card device, on the demo project (the pack bench's steps): it joins the card,
-//! and the card's frame stays one run around the card body, never a slanted shape spanning both.
+//! A project symbol placed on a PLC slot device, on the demo project (the pack bench's steps): it joins the slot,
+//! and the slot's frame stays one run around the slot body, never a slanted shape spanning both.
 
 use crate::canvas::mouse::{doc, harness_with};
 use serde_json::json;
 
 #[test]
-fn a_project_symbol_on_a_card_leaves_the_cards_frame_alone() {
-    let tmp = tempfile::Builder::new().prefix("ecad-card-symbol-").tempdir().unwrap();
+fn a_project_symbol_on_a_slot_leaves_the_slots_frame_alone() {
+    let tmp = tempfile::Builder::new().prefix("ecad-slot-symbol-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
@@ -15,7 +15,7 @@ fn a_project_symbol_on_a_card_leaves_the_cards_frame_alone() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, c: &str, v: serde_json::Value| h.state_mut().cad.run(c, v);
-    run(&mut h, "newpage", json!({"title": "Card"})).unwrap();
+    run(&mut h, "newpage", json!({"title": "Slot"})).unwrap();
     let page = *doc(&mut h).page_order().last().unwrap();
     h.state_mut().show_page(page).unwrap();
     h.run_steps(2);
@@ -34,11 +34,11 @@ fn a_project_symbol_on_a_card_leaves_the_cards_frame_alone() {
     let d = doc(&mut h);
     let n5 = d.components_tagged("-N05")[0];
     assert_eq!(d.representations_of(ecad_model::Subject::Device(n5)).count(), 2, "the box joined -N05");
-    let runs: Vec<_> = ecad_electrical::plc::draw::runs_on_page(&d, page).into_iter().filter(|r| r.card == n5).collect();
+    let runs: Vec<_> = ecad_electrical::plc::draw::runs_on_page(&d, page).into_iter().filter(|r| r.slot == n5).collect();
     assert_eq!(runs.len(), 1, "one frame: {runs:?}");
     let body = d
         .representations_of(ecad_model::Subject::Device(n5))
         .find(|(_, r)| ecad_electrical::devices::tags::rep_starter(&d, r).is_some_and(|s| s.key == ecad_electrical::symbols::StarterKey::Plccm))
         .map(|(id, _)| id);
-    assert_eq!(Some(runs[0].first_rep), body, "the frame is the card body's");
+    assert_eq!(Some(runs[0].first_rep), body, "the frame is the slot body's");
 }
