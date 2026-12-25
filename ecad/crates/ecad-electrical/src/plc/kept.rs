@@ -1,4 +1,4 @@
-//! The PLC model, built from scratch when a change reaches a node or slot ([`touches`]; see [`super`]). The rules that measure text
+//! The PLC model, built from scratch when a change reaches a node or slot ([`touched`]; see [`super`]). The rules that measure text
 //! (an address wider than its cell) take the text look, [`ecad_model::look::Look`], which the
 //! caller supplies.
 
@@ -13,16 +13,29 @@ use crate::plc::commands::racks::{AddressRange, CardPlan, RackEntry, RackPlan};
 use crate::plc::*;
 use ecad_model::look::Look;
 
-/// Whether `effect` can change the model, looked up in `doc` (the state before it, then the state after): a node or slot,
-/// a point or symbol of one, what the nets at its channels reach, a page it is drawn on, or what they all inherit.
-pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
+/// Whether any of `effects` can change the model, looked up in `doc` (the state before them, then the state after). Those
+/// that say so by themselves (the project's own data) are asked before those whose devices and nets have to be looked up,
+/// and each net is gone through once, however many of its devices and wires they name.
+pub(crate) fn touched(doc: &Document, effects: &ecad_model::document::effect::Effects<'_>) -> bool {
+    use Effect as E;
+    let clear = std::cell::RefCell::new(BTreeSet::new());
+    let looked_up = |e: &Effect<'_>| {
+        matches!(e, E::Device { .. } | E::DeviceDefinition { .. } | E::ConnectionPoint { .. } | E::Rep { .. } | E::Item { .. } | E::Wire { .. })
+    };
+    effects.iter().filter(|e| !looked_up(e)).any(|e| touches(doc, e, &clear))
+        || effects.iter().filter(|e| looked_up(e)).any(|e| touches(doc, e, &clear))
+}
+
+/// Whether `effect` can change the model: a node or slot, a point or symbol of one, what the nets at its channels reach, a
+/// page it is drawn on, or what they all inherit. `clear` holds the nets already found to reach none.
+fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTreeSet<ecad_model::connectivity::NetKey>>) -> bool {
     let is = |c: DeviceId| card_type_of(doc, c).is_some();
     let typed = |d: &ecad_model::Device| CardType::of_type(&d.device_type).is_some();
     let drawn = |r: &ecad_model::Representation| matches!(r.subject, ecad_model::Subject::Device(c) if is(c));
     let conn = doc.connectivity();
     let on_net = |n: ecad_model::Node| {
-        let net = conn.net_of(&n).and_then(|n| conn.net(n));
-        net.is_some_and(|n| n.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device()).any(is))
+        let Some(id) = conn.net_of(&n).filter(|id| clear.borrow_mut().insert(*id)) else { return false };
+        conn.net(id).is_some_and(|n| n.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device()).any(is))
     };
     let at = |t: ecad_model::ConnectionPointId| on_net(ecad_model::Node::ConnectionPoint(t));
     let wired = |c: DeviceId| doc.connection_points_of(c).any(|(t, _)| at(t));

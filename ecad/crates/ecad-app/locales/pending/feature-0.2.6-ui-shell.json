@@ -197,7 +197,6 @@
     "workspace.frame.strips_and_terminals": "Between the strips and their terminals",
     "terminal_strips.strips.plan_page": "Plan page",
     "terminal_strips.strips.holds": "Holds",
-    "shell.ribbon.why_terminals": "Making a terminal a level of its neighbour, and back, comes later.",
     "shell.ribbon.new_strip": "New strip",
     "shell.ribbon.promote": "Promote",
     "shell.ribbon.demote": "Demote",

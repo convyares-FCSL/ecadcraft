@@ -68,6 +68,10 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "PanelLabels::is_default")]
     #[merge(with = crate::merge::fields::panel_labels)]
     pub panel_labels: PanelLabels,
+    /// Its values of a page's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
+    pub user: crate::objects::user::UserValues,
     /// Presentation choices and registry values at page level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -88,6 +92,7 @@ impl Page {
             location: None,
             function: None,
             panel_labels: PanelLabels::default(),
+            user: Default::default(),
             display: Properties::new(),
         }
     }

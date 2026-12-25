@@ -76,6 +76,9 @@ pub struct EnclosureParams {
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
+    /// Its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
     /// How it stands: which of its back and floor lose heat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<StandWord>,
@@ -194,6 +197,9 @@ pub struct EnclosureReply {
     pub enclosure: EnclosureId,
     /// Whether anything changed.
     pub changed: bool,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
     /// What was done, in words.
     pub message: String,
 }
@@ -325,6 +331,9 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
         ..PartTyped::default()
     };
     set_part(&mut e.part, &typed)?;
+    if let Some(given) = &p.user {
+        crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::PanelPart, &mut e.user, given)?;
+    }
     if let Some(v) = &p.pack {
         let text = v.as_ref().map(TextOrNumber::text).unwrap_or_default();
         e.part.packs = crate::reports::bom::parse_packs(&text)?;
@@ -349,7 +358,8 @@ impl Generic for EnclosureCmd {
         let (enclosure, op) = plan_enclosure(cx.doc, cx.ids, &p)?;
         let code = p.location.trim().to_string();
         let Some(op) = op else {
-            return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, message: format!("{code}'s enclosure is already so.") }));
+            let message = format!("{code}'s enclosure is already so.");
+            return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, user_fields: user_fields(cx.doc, enclosure), message }));
         };
         let (label, message) = match &op {
             Op::CreateEnclosure { enclosure: e, .. } => (
@@ -369,8 +379,14 @@ impl Generic for EnclosureCmd {
             },
             _ => message,
         };
-        Ok(Outcome::edit(label, ops, EnclosureReply { enclosure, changed: true, message }).echo_message())
+        let answer = move |doc: &Document| EnclosureReply { enclosure, changed: true, user_fields: user_fields(doc, enclosure), message };
+        Ok(Outcome::edit_then(label, ops, answer).echo_message())
     }
+}
+
+/// The user fields `enclosure` answers.
+fn user_fields(doc: &Document, id: EnclosureId) -> Vec<crate::user_fields::UserField> {
+    doc.enclosures().get(&id).map(|e| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::PanelPart, &e.user)).unwrap_or_default()
 }
 
 /// The layout page of enclosure `id` stepped down to the first scale at which `after` fits it, when `after` no

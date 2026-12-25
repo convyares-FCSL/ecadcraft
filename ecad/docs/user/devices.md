@@ -174,6 +174,8 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 - Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
 - Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
 
+Two terminal strips become one the same way: see [One strip out of two](terminal-strips.md#one-strip-out-of-two).
+
 The answer on the command line says which of these happened, and names what was given differently and not kept (a supplier,
 a pack size).
 
@@ -409,8 +411,7 @@ which turns the drawing into a project symbol you can place again ([Library](lib
 
 - Tag texts and connection point labels are placed automatically; move a text with the text
   wheel's **Move text**. A tag text cannot be edited on its own: change the tag.
-- User fields and links between devices are set by command only (`userfield`, `linkdevices`,
-  `unlinkdevices`); no panel shows them yet.
+- Links between devices are set by command only (`linkdevices`, `unlinkdevices`); no panel shows them yet.
 - On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
 - A strip's undrawn terminals and a PLC slot's undrawn channels are not offered by the Devices list.

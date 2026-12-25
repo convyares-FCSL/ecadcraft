@@ -45,6 +45,7 @@ impl ReportModels {
                 supplier: r.buys.supplier.clone().map(Agreed::All),
                 packs: r.buys.packs.clone(),
                 supply: Some(Supply::Cable(r.cable)),
+                cables: vec![r.cable],
                 item: true,
                 ..BomRow::default()
             };

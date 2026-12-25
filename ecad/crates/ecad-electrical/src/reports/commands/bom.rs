@@ -287,16 +287,16 @@ pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
 
 /// The refusal for a parameter that is not an item field (an add without `item`).
 pub(crate) fn not_an_item_field(word: &str) -> CmdError {
-    CmdError::refused(format!("`{word}` is not an item field. Use {}.", ITEM_FIELDS.join(", ")))
+    CmdError::refused(format!("`{word}` is not an item field. Use {} or user.", ITEM_FIELDS.join(", ")))
 }
 
 /// What `bomitem` does.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ItemChange {
-    /// Add an item with these fields.
-    Add(ItemFields),
+    /// Add an item with these fields and user fields.
+    Add { fields: ItemFields, user: crate::user_fields::Given },
     /// Delete item `item`, or set its fields.
-    Edit { item: LoosePartId, delete: bool, set: Option<ItemFields> },
+    Edit { item: LoosePartId, delete: bool, set: Option<ItemFields>, user: crate::user_fields::Given },
 }
 
 /// What `bomitem` records and says.
@@ -404,7 +404,7 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
 /// Not an item, no description, a value that does not read, or a project full of items.
 pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemChange) -> Result<ItemPlan, CmdError> {
     match change {
-        ItemChange::Edit { item, delete, set } => {
+        ItemChange::Edit { item, delete, set, user } => {
             let part = doc.loose_parts().get(&item).ok_or_else(|| CmdError::refused(format!("{} is not an item.", item.hex())))?;
             if delete {
                 let words = item_words(doc, part);
@@ -413,14 +413,15 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
             }
             let fields = set.ok_or(CmdError::input("Give `set: {field: value}` or `delete: true` with `item`."))?;
             let mut ops = Vec::new();
-            let after = with_fields(doc, ids, part.clone(), &fields, &mut ops)?;
+            let mut after = with_fields(doc, ids, part.clone(), &fields, &mut ops)?;
+            crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::Item, &mut after.user, &user)?;
             if after != *part {
                 ops.push(Op::ModifyLoosePart { id: item, before: part.clone(), after });
             }
             let message = (!ops.is_empty()).then(|| "Edited the item.".to_string());
             Ok(ItemPlan { ops, item, label: "Edit item", message })
         }
-        ItemChange::Add(fields) => {
+        ItemChange::Add { fields, user } => {
             let items = doc.loose_parts().len();
             if items >= MAX_ITEMS {
                 return Err(CmdError::refused(format!("This project has {items} items, the most a project holds.")));
@@ -430,12 +431,14 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
                 part: ecad_model::objects::parts::PartLine { quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..Default::default() },
                 location: None,
                 function: None,
+                user: Default::default(),
             };
             if item_unit_metres(doc) {
                 part.part.unit = Some(ItemUnit::Metres);
             }
             let mut ops = Vec::new();
-            let part = with_fields(doc, ids, part, &fields, &mut ops)?;
+            let mut part = with_fields(doc, ids, part, &fields, &mut ops)?;
+            crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::Item, &mut part.user, &user)?;
             let words = item_words(doc, &part);
             let item: LoosePartId = ids.fresh();
             ops.push(Op::CreateLoosePart { id: item, part });
@@ -667,6 +670,10 @@ pub struct LineParams {
     /// The sub-items the line is for ("1,2,4").
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub r#for: FieldValue,
+    /// The contacts one of it has, as `setprop contacts` takes them (`1NO+1NC`, `53/54 NO`): the device's, while no list is typed
+    /// on the device itself. Qty counts them; a spare adds none.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub contacts: FieldValue,
     /// On a connector: the half the line belongs to (s or p).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub half: FieldValue,
@@ -725,6 +732,9 @@ pub struct PartlineParams {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ItemParams {
+    /// Its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
     /// Its tag, such as -WD1 (optional).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub tag: FieldValue,
@@ -780,6 +790,9 @@ pub struct BomitemParams {
     /// With `item`: true deletes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<bool>,
+    /// A new item: its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
     /// A new item: its tag, such as -WD1 (optional).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub tag: FieldValue,
@@ -853,6 +866,7 @@ impl LineParams {
             (Field::Kit, self.kit),
             (Field::For, self.r#for),
             (Field::Half, self.half),
+            (Field::Contacts, self.contacts),
         ])
     }
 }
@@ -983,6 +997,9 @@ pub struct BomitemReply {
     pub changed: bool,
     /// The item.
     pub item: LoosePartId,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
     /// What was done, in words (absent when nothing changed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -1015,7 +1032,12 @@ impl Generic for Bomitem {
     fn run(p: BomitemParams, cx: &mut Cx<'_>) -> Result<Outcome<BomitemReply>, CmdError> {
         Self::check(&p, cx.registry)?;
         let change = match p.item {
-            Some(item) => ItemChange::Edit { item, delete: p.delete == Some(true), set: p.set.map(ItemParams::fields) },
+            Some(item) => ItemChange::Edit {
+                item,
+                delete: p.delete == Some(true),
+                user: p.set.as_ref().and_then(|s| s.user.clone()).unwrap_or_default(),
+                set: p.set.map(ItemParams::fields),
+            },
             None => {
                 let fields = ItemParams {
                     tag: p.tag,
@@ -1031,14 +1053,22 @@ impl Generic for Bomitem {
                     pack: p.pack,
                     on_bom: p.on_bom,
                     stock_length: p.stock_length,
+                    user: None,
                 };
-                ItemChange::Add(fields.fields())
+                ItemChange::Add { fields: fields.fields(), user: p.user.unwrap_or_default() }
             }
         };
         let plan = plan_bomitem(cx.doc, cx.ids, change)?;
         let item = plan.item;
-        let Some(message) = plan.message else { return Ok(Outcome::answer(BomitemReply { changed: false, item, message: None })) };
-        Ok(echoed(Outcome::edit(plan.label, plan.ops, BomitemReply { changed: true, item, message: Some(message) })))
+        let user_fields = move |doc: &Document| {
+            let values = doc.loose_parts().get(&item).map(|p| &p.user);
+            values.map(|v| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Item, v)).unwrap_or_default()
+        };
+        let Some(message) = plan.message else {
+            return Ok(Outcome::answer(BomitemReply { changed: false, item, user_fields: user_fields(cx.doc), message: None }));
+        };
+        let answer = move |doc: &Document| BomitemReply { changed: true, item, user_fields: user_fields(doc), message: Some(message) };
+        Ok(echoed(Outcome::edit_then(plan.label, plan.ops, answer)))
     }
 }
 

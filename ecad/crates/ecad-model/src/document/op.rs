@@ -1117,8 +1117,8 @@ impl Op {
                 }
             }
             Op::SetFieldRule { at, field, before, after } => {
-                if after.as_ref().is_some_and(crate::objects::fields::FieldRule::is_empty) {
-                    return Err(pre(format!("an empty rule for {} is stored as none", field.word())));
+                if let Some(p) = after.as_ref().and_then(|r| crate::objects::fields::rule_problem(*field, r)) {
+                    return Err(pre(p));
                 }
                 let rules = match at {
                     crate::objects::fields::RuleLevel::Project => &mut doc.settings.fields,

@@ -131,6 +131,8 @@ pub enum Fix {
     /// Jumper bar `n` crossing the partition after position index `at`: **Split jumper bar at**
     /// (`jumper split_at`) or **Remove partition** (`accessory remove [partition]`).
     JumperBarAcrossPartition(DeviceId, u16, u16),
+    /// Place what the strip's rule asks for (`placebyrule`).
+    PlaceByRule(DeviceId),
     /// Jumper bar `n` names missing positions: **Drop missing positions** or **Delete jumper bar**.
     JumperBarOrphan(DeviceId, u16),
     /// **Move table…** starts `mirrormove` for the device.
@@ -362,6 +364,7 @@ impl Check {
             | Kind::SupplyShorted
             | Kind::Reversed
             | Kind::StripNotLinked
+            | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
             | Kind::ImageLost
@@ -750,7 +753,14 @@ impl Scope {
         }
     }
 
+    /// Add the rows of the PLC model when `reached`: some effect changes it ([`crate::plc::kept::touched`]).
+    pub(crate) fn note_plc(&mut self, reached: bool) {
+        self.bought.plc |= reached;
+    }
+
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
+    ///
+    /// Whether the PLC model is among it is told apart, once for all the effects ([`Scope::note_plc`]).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use ecad_model::Node;
         let conn = doc.connectivity();

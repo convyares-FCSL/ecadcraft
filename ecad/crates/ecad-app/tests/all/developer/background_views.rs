@@ -117,3 +117,68 @@ fn the_pre_release_check_waits_for_the_lists_and_has_the_edits_made_meanwhile() 
     }
     assert!(t.dialogs.release.as_ref().is_some_and(|d| d.view.is_some()), "the check is there");
 }
+
+/// A parts list page, drawn once, then an edit that adds a part to it with page 1 in front.
+fn a_list_behind_the_project(t: &mut App, ctx: &egui::Context) -> (ecad_model::PageId, ecad_model::PageId, Option<u64>) {
+    ok(t, r#"place {"at":[50,0],"rotation":0}"#);
+    let drawn = project(t, |p| p.active_page().unwrap());
+    ok(t, r#"newpage {"generated":"bom-location"}"#);
+    let list = project(t, |p| p.active_page().unwrap());
+    t.show_page(drawn).unwrap();
+    project(t, |p| p.reports().build_id);
+    frame(t, ctx);
+    (drawn, list, project(t, |p| p.last_reports().map(|o| o.build_id)))
+}
+
+fn built(t: &mut App) -> Option<u64> {
+    project(t, |p| p.last_reports().map(|o| o.build_id))
+}
+
+#[test]
+fn a_list_in_the_preview_keeps_its_rows_at_an_edit_and_is_drawn_again_when_the_next_are_there() {
+    let mut t = new_app();
+    let ctx = egui::Context::default();
+    let (_, list, first) = a_list_behind_the_project(&mut t, &ctx);
+    t.preview_page(list);
+    frame(&mut t, &ctx);
+    let drawn = |t: &App| t.dialogs.preview.as_ref().unwrap().projections;
+    let before = drawn(&t);
+    ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
+    frame(&mut t, &ctx);
+    assert_eq!((built(&mut t), drawn(&t)), (first, before), "the edit's frame works no reports out");
+    frame(&mut t, &ctx);
+    assert_eq!(built(&mut t), first, "they are being built off the thread");
+    wait(&mut t);
+    frame(&mut t, &ctx);
+    assert!(project(&mut t, |p| p.derived().reports_current()));
+    assert!(built(&mut t) != first && drawn(&t) > before, "the preview followed");
+}
+
+#[test]
+fn a_list_opened_after_an_edit_shows_its_last_rows_and_follows() {
+    let mut t = new_app();
+    let ctx = egui::Context::default();
+    let (_, list, first) = a_list_behind_the_project(&mut t, &ctx);
+    ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
+    let shown = |t: &mut App| project(t, |p| p.front_build());
+    t.show_page(list).unwrap();
+    assert_eq!((built(&mut t), shown(&mut t)), (first, first), "opening it works no reports out");
+    for _ in 0..3 {
+        frame(&mut t, &ctx);
+        wait(&mut t);
+    }
+    assert!(project(&mut t, |p| p.derived().reports_current()));
+    assert!(shown(&mut t) != first && shown(&mut t) == built(&mut t), "the page followed");
+}
+
+#[test]
+fn a_reader_of_a_list_opened_after_an_edit_has_the_rows_with_it() {
+    let mut t = new_app();
+    let ctx = egui::Context::default();
+    let (_, list, first) = a_list_behind_the_project(&mut t, &ctx);
+    ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
+    t.show_page(list).unwrap();
+    ecad_engine::agent::drawing::read(&mut t.cad.session, "drawing.inspect", &serde_json::json!({})).unwrap();
+    assert!(project(&mut t, |p| p.derived().reports_current()));
+    assert_ne!(project(&mut t, |p| p.front_build()), first);
+}

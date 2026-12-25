@@ -102,6 +102,8 @@ pub struct FrameInput {
     pub project: BTreeMap<String, String>,
     /// The newest issued revision's fields the block's fields read (besides `rev`).
     pub newest: BTreeMap<String, String>,
+    /// The page's user fields the block's fields read, those with a name.
+    pub user: BTreeMap<ecad_model::UserFieldNo, String>,
 }
 
 impl FrameInput {
@@ -123,6 +125,7 @@ impl FrameInput {
         let id = ecad_model::document::sheet::title_block_style(doc, page);
         let block = captioned(look.title_block(doc, &id, &sheet, &draw.margins, &text), lang);
         let (project, newest) = crate::title_blocks::bind::read(doc, &block.layout);
+        let user = crate::title_blocks::bind::user(doc, page, &block.layout);
         // The rows the block's tables can show.
         let rows = block
             .layout
@@ -180,6 +183,7 @@ impl FrameInput {
             block,
             project,
             newest,
+            user,
         }
     }
 }
@@ -247,6 +251,10 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // Switching one standard for another may change its frame records and
         // its `print.frame.style`.
         Effect::Standard { before, after } => before != after,
+        // A user field the block shows gets a name or loses it.
+        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => {
+            shown.block.layout.bindings().filter_map(crate::title_blocks::bind::user_no).any(|n| Some(n) == field.user_no())
+        }
         Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed

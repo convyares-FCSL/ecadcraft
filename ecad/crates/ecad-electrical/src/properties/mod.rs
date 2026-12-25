@@ -17,7 +17,7 @@
 pub mod commands;
 pub(crate) mod view;
 use crate::checks::{Fill, Sentence};
-use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::fields::{FieldId, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Word;
@@ -173,6 +173,8 @@ pub enum DevicePlace {
     /// Read rows the tab shows from its own copy of the device (this symbol, where it is, its coil
     /// or contacts).
     Shown,
+    /// The user fields that have a name, of a device as of any other object.
+    User,
     /// Notes and attributes.
     #[default]
     Notes,
@@ -273,6 +275,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     );
     sheet.choices = sheet_choices(doc);
     rows.push(sheet);
+    rows.extend(user_rows(doc, Object::Page, &pg.map(|x| &x.user).into_iter().collect::<Vec<_>>()));
     // The page's Texts group.
     text_rows(doc, registry, TextsAt::Page(page), &mut rows);
     Section {
@@ -283,6 +286,17 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         note: None,
         buttons: Vec::new(),
     }
+}
+
+/// The user fields of `object` that have a name, each with the one value `of` (the objects shown) say, or `*varies*`.
+fn user_rows(doc: &Document, object: Object, of: &[&ecad_model::UserValues]) -> Vec<Row> {
+    let row = |(n, name): (ecad_model::UserFieldNo, String)| {
+        let values: BTreeSet<_> = of.iter().map(|u| u.get(&n)).collect();
+        let varies = values.len() > 1;
+        let value = if varies { "*varies*".into() } else { values.into_iter().flatten().next().map(ToString::to_string).unwrap_or_default() };
+        Row { place: DevicePlace::User, varies, ..Row::rw(crate::user_fields::key(n), &name, value) }
+    };
+    crate::user_fields::named(doc, object).into_iter().map(row).collect()
 }
 
 /// The full designations of `key`'s aspect in the project's list, offered as completions, and their entries.
@@ -590,6 +604,7 @@ pub fn device_section(
     if one && let Some((id, c)) = devices.iter().next().and_then(|c| Some((*c, doc.devices().get(c)?))) {
         rows.extend(datasheet_rows(doc, id, c));
     }
+    rows.extend(user_rows(doc, Object::Device, &devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| &d.user).collect::<Vec<_>>()));
     let title = if one {
         let c = devices.iter().next().copied();
         let tag = c.and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into());
@@ -754,8 +769,11 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
 /// (`refgoto:<source>:<target>:<label>` buttons).
 fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::RepresentationId>, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
     use crate::references::devices;
-    let offered = devices::parse::contacts_of(doc, c).map(|s| s.to_string()).unwrap_or_default();
-    rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    // The parts' own list shows faint until one is typed here, which then wins.
+    let parts = devices::parse::from_its_parts(doc, c);
+    let inherited = parts.is_some();
+    let offered = parts.or_else(|| devices::parse::contacts_of(doc, c).map(|s| s.to_string())).unwrap_or_default();
+    rows.push(Row { place: DevicePlace::Drawn, inherited, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
     rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
     if devices::classify::takes_contact_table(doc, &dev) {
@@ -994,7 +1012,7 @@ fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> 
             Some(l) => format!("after {l}"),
             None => "start".to_string(),
         };
-        let words = a.item.word().replace('_', " ");
+        let words = a.item.word().replace('_', " ") + if a.by_rule { " (by rule)" } else { "" };
         match parts.last_mut().filter(|_| place.as_ref() == Some(&here)) {
             Some(p) => {
                 p.push_str(", ");
@@ -1188,6 +1206,7 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
         None => format!("{members} / ? (set the cable's cores or type to count spares)"),
     };
     rows.push(Row::ro("usedspare", "Used / Spare", used));
+    rows.extend(user_rows(doc, Object::Cable, &cable.map(|c| &c.user).into_iter().collect::<Vec<_>>()));
     Section {
         title: format!("ECAD · CABLE {}", crate::cables::cable_title(doc, k)),
         kind: SectionKind::Cable,
@@ -1359,7 +1378,10 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             } else {
                 v
             };
-            m.insert(key.into(), v);
+            match key.strip_prefix(crate::user_fields::PREFIX) {
+                Some(n) => m.insert("user".into(), serde_json::json!({ n: v })),
+                None => m.insert(key.into(), v),
+            };
             ("pageprops", serde_json::Value::Object(m))
         }
         Target::Project => {

@@ -102,6 +102,10 @@ pub struct PartsetParams {
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only; null clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Option<TextOrNumber>>,
+    /// The contacts it has, as `setprop contacts` takes them (`3P+1NO`, `13/14 NO`): the device's, with what its accessories
+    /// bring, while no list is typed on the device itself (null clears them).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<Option<String>>,
 }
 
 /// `partset`'s answer.
@@ -156,9 +160,13 @@ fn part_ref(what: &str, before: Option<&PartRef>, p: Option<&PartRefParams>) -> 
 /// No such device, or what [`edited`] refuses.
 pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Option<PartLine>, CmdError> {
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
-    let line = edited(d.main.as_deref().cloned().unwrap_or_default(), p)?;
+    let who = || crate::devices::tags::tag_words(doc, c);
+    let mut line = edited(d.main.as_deref().cloned().unwrap_or_default(), p)?;
+    if let Some(t) = &p.contacts {
+        line.contacts = crate::references::devices::parse::part_contacts(d, &who(), t.as_deref())?;
+    }
     if line.counted_in() == ItemUnit::Metres && d.device_type.as_strip().is_some() {
-        return Err(CmdError::refused(format!("{}'s terminals are counted in pieces.", crate::devices::tags::tag_words(doc, c))));
+        return Err(CmdError::refused(format!("{}'s terminals are counted in pieces.", who())));
     }
     Ok((!line.is_blank()).then_some(line))
 }
@@ -238,6 +246,9 @@ fn half_part(doc: &Document, c: DeviceId, side: crate::symbols::Side, p: &Partse
         return Err(CmdError::refused(format!("{tag} is not a connector's half.")));
     };
     let half = x.half_mut(side == crate::symbols::Side::Plug);
+    if p.contacts.as_ref().is_some_and(Option::is_some) {
+        return Err(CmdError::refused(format!("{tag} has no contacts.")));
+    }
     *half = edited(half.clone(), p)?;
     if half.counted_in() == ItemUnit::Metres {
         return Err(CmdError::refused(format!("{tag} is counted in pieces.")));
@@ -278,6 +289,7 @@ impl Generic for Partset {
         }
         let mut after = before.clone();
         after.main = main.map(Box::new);
+        crate::references::devices::parse::parts_fit(&after, &tag)?;
         let ops = vec![Op::ModifyDevice { id: c, before: before.clone(), after }];
         Ok(Outcome::edit("Part", ops, reply(true)))
     }

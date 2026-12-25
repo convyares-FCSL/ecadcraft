@@ -188,6 +188,9 @@ pub struct DeviceProps {
     pub connection_points: Vec<DevicePoint>,
     /// The rating fields of its group.
     pub rating_fields: Vec<RatingFieldRow>,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
 }
 impl crate::commands::run::Reply for DeviceProps {}
 
@@ -295,6 +298,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
     let loc = crate::locations::resolve_with(doc, c, &mut boxes);
     DeviceProps {
         device: c,
+        user_fields: crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Device, &comp.user),
         tag_shown: crate::devices::tags::tag_shown_of(doc, c),
         description: shown("description"),
         maker: shown("maker"),

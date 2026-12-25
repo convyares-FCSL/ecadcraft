@@ -1347,6 +1347,14 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
     // (row, what it does, whether a reference must change, whether the effects must name no cable)
     let rows: Vec<(&str, Act, bool, bool)> = vec![
         (
+            "a renumber, which sets the project's high-water marks",
+            Box::new(|r, _| {
+                r.h.run("renumber", json!({"kind": "devices", "scope": "all", "start": 20})).unwrap();
+            }),
+            false,
+            true,
+        ),
+        (
             "a device tag rename",
             Box::new(|r, i| {
                 tag(&mut r.h, "device", &i.k1.hex(), "K9");

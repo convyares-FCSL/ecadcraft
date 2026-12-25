@@ -25,9 +25,9 @@ pub fn never_blank(field: FieldId) -> bool {
 }
 
 /// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
-/// `no-rating` rows list each device.
+/// `no-rating` rows list each device, and the user fields, which are never required.
 fn counted(field: FieldId) -> bool {
-    field != FieldId::DeviceRating
+    field != FieldId::DeviceRating && field.user_no().is_none()
 }
 
 /// The channel fields of a PLC card, worded per channel rather than per card.
@@ -228,19 +228,43 @@ pub(crate) fn of_cable_types(doc: &Document) -> Blank {
     c
 }
 
-/// The blank fields of wire `w`, which shows `number`. A core the project does not number has no number to miss.
-pub(crate) fn of_wire(doc: &Document, draws: &crate::styles::wire::WireDraws, w: ecad_model::WireId, number: Option<&str>) -> Blank {
+/// What the wires of one net take from it: whether the project numbers cores, the potential it carries, and whether that
+/// potential has a name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OfNet {
+    cores: bool,
+    pub(crate) potential: Option<ecad_model::PotentialId>,
+    named: bool,
+}
+
+impl OfNet {
+    pub(crate) fn of(doc: &Document, net: &ecad_model::connectivity::NetData) -> OfNet {
+        use ecad_model::connectivity::wiring;
+        let p = wiring::net_potential(doc, net);
+        OfNet { cores: wiring::Numbering::of(doc).cores, potential: p.id, named: p.name.is_some() }
+    }
+}
+
+/// The blank fields of wire `w` of net `net`, which shows `number`. A core the project does not number has no number to
+/// miss. What the wire says itself (its type, size and colours) is taken from `own` when given: the blanks kept for it,
+/// right while neither the wire nor its net's potential changed.
+pub(crate) fn of_wire(
+    doc: &Document, draws: &crate::styles::wire::WireDraws, w: ecad_model::WireId, number: Option<&str>, net: OfNet, own: Option<&Blank>,
+) -> Blank {
     use FieldId as F;
-    use ecad_model::connectivity::wiring;
-    let mut c = Blank::new();
-    let draw = draws.draw(doc, w);
-    add(&mut c, F::WireNumber, number.is_none() && (wiring::Numbering::of(doc).cores || !wiring::is_core(doc, w)));
-    add(&mut c, F::WireType, draw.category.is_none());
-    add(&mut c, F::WireSize, draw.cross_section.is_none());
-    add(&mut c, F::WireColours, draw.colour.is_none());
-    let conn = doc.connectivity();
-    let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
-    add(&mut c, F::WirePotential, net.is_none_or(|n| wiring::net_potential(doc, n).name.is_none()));
+    let mut c = match own {
+        Some(kept) => kept.iter().filter(|(f, _)| !matches!(f, F::WireNumber | F::WirePotential)).map(|(f, n)| (*f, *n)).collect(),
+        None => {
+            let mut c = Blank::new();
+            let draw = draws.draw(doc, w);
+            add(&mut c, F::WireType, draw.category.is_none());
+            add(&mut c, F::WireSize, draw.cross_section.is_none());
+            add(&mut c, F::WireColours, draw.colour.is_none());
+            c
+        }
+    };
+    add(&mut c, F::WireNumber, number.is_none() && (net.cores || !ecad_model::connectivity::wiring::is_core(doc, w)));
+    add(&mut c, F::WirePotential, !net.named);
     c
 }
 
@@ -338,6 +362,11 @@ impl Blanks {
         if !blank.is_empty() {
             self.of.insert(key, blank);
         }
+    }
+
+    /// What the object kept under `key` leaves blank; empty when nothing.
+    pub(crate) fn kept(&self, key: Key) -> Blank {
+        self.of.get(&key).cloned().unwrap_or_default()
     }
 
     /// How many objects leave `field` blank.

@@ -5,6 +5,10 @@
 # field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
 
 [values]
+"terminal_block.rule.end_stops" = "no"
+"terminal_block.rule.end_plates" = "no"
+"terminal_block.rule.between_potentials" = "no"
+"terminal_block.rule.between_types" = "no"
 "terminal_block.level.separator" = "."
 "terminal_block.terminal_block2.levels" = "1,2"
 "terminal_block.terminal_block2_bridged.levels" = "1,2"

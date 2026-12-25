@@ -1,7 +1,7 @@
 # Fields
 
 Every field ECAD stores, by object type: whether it is **typed** (ECAD reads it: sums it, groups by it, checks it,
-prints it in a fixed column) or a **user field** (a name the project declares, shown and exported, never read), and
+prints it in a fixed column) or a **user field** (one of five whose name you choose, shown and exported, never read), and
 whether a complete object needs it by default.
 
 Nothing but an object's identity is required to store: any other field may be blank while the design is being built.
@@ -36,6 +36,7 @@ language has a second word for a part's field.
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
+| Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO` | |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
 | Kit | The name of the parts bought together as one kit | |
 | For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
@@ -59,6 +60,7 @@ language has a second word for a part's field.
 | Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
 | PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
+| User field 1 to User field 5 | A field of your own on a device, cable, enclosure, loose item or page, in Settings; everywhere else it is shown by the name you give it, and not shown while it has none ([User fields](../design/object-model.md#user-fields)) | Custom field, Attribute |
 
 A part is described the same way whatever it belongs to: a terminal, a PE terminal, an accessory, a cable, an
 enclosure and a connector all show **Manufacturer** and **Manufacturer Part No**, under a heading that says which item
@@ -70,7 +72,7 @@ A sentence may write them out ("the manufacturer part number is blank"). A proje
 name wherever the field appears.
 
 "Required" below is the built-in: **yes** (listed in Checks when blank), **no** (offered, off), or
-**identity** (always required, not a Check).
+**identity** (always required, not a Check). A user field is **never** required.
 
 ## Device
 
@@ -85,7 +87,7 @@ name wherever the field appears.
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
 | Images | typed (links to the project's images) | no |
-| User fields | user | no |
+| User field 1 to 5 | user | never |
 
 ### Device main part and accessories
 
@@ -104,7 +106,8 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
-| Kit, For (the sub-items), half (accessory) | typed | no |
+| Kit, For (the sub-items) (accessory) | typed | no |
+| Connector half (accessory of a connector) | chosen: the socket half or the plug half (blank: the first drawn) | no |
 | Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
 
 #### Part type
@@ -150,6 +153,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | Item id | identity | identity |
 | Part (as above: description, manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | description, manufacturer, manufacturer part number, quantity, unit: yes |
 | Tag, location, function | typed | no |
+| User field 1 to 5 | user | never |
 
 ## Enclosure, rail and trunking run
 
@@ -157,6 +161,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
 | Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable; an enclosure: pack sizes; a run: stock length) | typed | no |
+| Enclosure: user field 1 to 5 | user | never |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
@@ -185,7 +190,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Part (manufacturer, manufacturer part number, supplier, supplier part number; quantity is the length ordered) | typed | manufacturer and manufacturer part number: yes (each blank field from the cable type; with a manufacturer part number of its own, the type's supplier, supplier part number and description only when it is the type's) |
 | Ends: planned location, function, gland (a gland type, none, or chosen by rule), shield connected inside | typed | location: yes; gland: no |
 | Rating inputs, load, protected by | typed | no |
-| User fields | user | no |
+| User field 1 to 5 | user | never |
 
 ## Cable type
 
@@ -255,6 +260,7 @@ What each one is: [PLC](../design/plc.md).
 | Title | typed | yes |
 | Folder, kind, page type, sheet, title block | typed | no |
 | Location, function | typed | no |
+| User field 1 to 5 | user | never |
 
 ## Image
 

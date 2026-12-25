@@ -153,7 +153,7 @@ fn text<const N: usize>(field: &str, v: Option<Option<String>>, now: Option<Text
 }
 
 /// The own line `p` makes of `own`.
-fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
+pub(super) fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
     let mut line = if p.clear.unwrap_or(false) { PartLine::default() } else { own };
     let made = line.made_by.take().unwrap_or(PartRef { company: None, part_number: None });
     let bought = line.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });

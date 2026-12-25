@@ -92,8 +92,9 @@ Select a terminal block or its strip:
   by type, `12+4x3`. Text that does not read is refused under the field. **Terminals** then reads, for
   example, `3 drawn, 6 spare`. Drawing more than the offer gives the Checks row **More terminals than
   the strip offers**, with **Offer drawn**.
-- **PE terminal: Manufacturer Part No**, **PE terminal: Manufacturer**, **Accessories placed**, and the same two fields, named by the item, for each kind of
-  accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
+- **Parts (BOM)** has a line for the strip's terminals of each type, each kind of accessory and its jumper bars, each under its own
+  name with every field a part has ([Accessories](#accessories)).
+- **Accessories placed**, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
   Terminals and connectors) shows faint.
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
   the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
@@ -105,13 +106,14 @@ Select a terminal block or its strip:
 - **Show plan** opens Project ▸ Terminals with the strip picked and its terminal plan under it.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
-and **Accessory**.
+and **Accessory**. The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
+**Reorder the strip…**, which opens the Terminals table to drag its rows.
 
 ## Project ▸ Terminals (the terminal manager)
 
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
-(**Terminal**, **Label**, **Level**, **Type and part**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
+(**Terminal**, **Label**, **Level**, **Terminal type**, **Manufacturer Part No**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
@@ -126,6 +128,7 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
   positions it offers in Properties; draw its terminals on their wires later.
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
+- **Paste**, or Ctrl+V over the table, takes terminals copied from a spreadsheet, a row each ([Paste terminals](#paste-terminals)).
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
   the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
   ratings, level labels, markers, accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed
@@ -134,33 +137,83 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
   off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
   Checks lists. The numbers after it count down. On an accessory's row it removes the accessory.
-- **Move up** and **Move down** change places with the terminal before or after.
+- **Move up** and **Move down** change places with the terminal before or after. To go further, drag the row onto the terminal
+  whose place it takes; the pointer names it. The terminals between move by one. Drag one of several picked rows and they all
+  go. An accessory goes with the terminal before it.
+- **Swap top and bottom** changes the side the wires of the picked terminals land on: those on clamp 1 are on clamp 2, and the
+  other way round. The terminal's symbol is turned over where it is and no wire moves on the page. A jumper bar on fuse or
+  disconnect terminals goes to the other clamp with the wires it joins, so all its terminals are swapped together.
+- **Demote** makes the picked terminal the next level of the terminal before it, and **Promote** makes the picked level a
+  terminal of its own again, after the one it was on. The numbers after it count down or up. Two feed-through terminals make a
+  two-level one, a third makes a three-level one, and a PE terminal on a two-level one makes an L/N/PE one; ECAD refuses any
+  other pair and names the types. The wires, jumper bars and accessories stay, and the symbols stay where they are on the page.
+  A terminal with wires at its ends and at its sides is refused until they are at two opposite sides, because a level has one
+  clamp at each end. A part chosen for the one terminal is not kept: it takes the part of its new type.
+- **Promote** on a fuse terminal takes it off the strip as a device of its own with the next tag (`-F5`). Its symbol, wires,
+  rating and part go with it. Take it off its jumper bar first. **Make strip position** puts it back.
 - **Renumber** opens the Renumber dialog for this strip.
 - **Jumper bar** joins the terminals picked with one: hold Ctrl or Shift and click two or more. It joins exactly
   those picked, not one between them. As on the page, a jumper bar between two potentials is made, and Checks says so:
   an error when it is a short circuit ([Two potentials joined on a strip](checks.md#two-potentials-joined-on-a-strip)).
 - **Remove jumper bar** takes off the one on the terminals picked. Where several meet, pick every terminal of the one
   to remove.
+- **Place by rule** puts end stops, end plates and partitions on the strips picked ([Place by rule](#place-by-rule)).
 - **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
   it, and the strip's own ends and markers.
 
 A terminal keeps its rating, marker, the accessory after it and its jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.
 
-Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
-would leave a spare somewhere else, and says why.
+Spares take the lowest free numbers, and each keeps the type it was inserted or pasted as. Where only the offer says how many
+there are of a type, feed-through comes first and then type by type. ECAD refuses an insert or a move that would leave a spare
+somewhere else, and says why.
 
 Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
-**Show jumper bar** (see [Jumper bars](#jumper-bars)) and **Start a new sheet of the plan here** (see
-[Strip pages](#strip-pages)).
+**Show jumper bar** (see [Jumper bars](#jumper-bars)), **Start a new sheet of the plan here** (see
+[Strip pages](#strip-pages)), **Swap top and bottom**, and what the terminal can become: **Make it a level of the terminal
+before it**, **Make it a terminal of its own** or **Make it a device**.
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
+### Paste terminals
+
+Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctrl+V or **Paste**
+(`strippaste {"strip": "<id>", "text": "1\tPE\n2\tFUSE"}`). It is one undo step.
+
+- The first row may be headings: **Terminal** (the number), **Type**, **Manufacturer**, **Manufacturer Part No**,
+  **Supplier** and **Supplier Part No**, in any order, in English, German or French. With no headings the first column is the
+  number and the second the type.
+- A type is written as the strip's offer writes it (`PE`, `x2`, `x3`, `DIS`, `FUSE`, …) or by its name. A new terminal with no
+  type is a feed-through terminal.
+- A number the strip does not have makes a new spare terminal. One it has takes what the row gives: the type of a spare,
+  and the terminal's own part. A blank cell changes nothing.
+- The bottom bar says what was added and changed, which rows were left out and why, and which columns were not read. A row
+  is left out when it gives a drawn terminal another type (its type is its symbol's), when its type or number does not
+  read, when the number was in an earlier row, or when the number is past a gap: a terminal that is not drawn
+  takes the lowest free number.
+
+### One strip out of two
+
+Give a strip the tag of another and choose **Make it the same device**. The strip that had the tag keeps its terminals as they are
+and the other's come after them, each with its wires, part, fuse rating, marker, the accessory after it and its jumper bars. When
+the two have a number in common, the other's are numbered on from the highest there (a spare counts too), and the answer says so:
+`-X02's terminals are numbered on from the others: its 1 is now 13, its 8 is now 20.` Numbers that do not meet stay.
+
+- **Terminals offered** is what both offer together.
+- A part only one strip has is the merged strip's.
+- Where both have a part for the same terminal type or for their jumper bars, and it is another one, the terminals and jumper bars
+  that move keep theirs as a part of their own.
+- A strip buys one part for each kind of accessory. Where the two differ, the part of the strip that keeps its tag is used for all, and
+  the answer names the one not kept.
+- An end stop or end plate that both strips start or end with is there once, and so is the strip label.
+
+One undo puts both strips back.
+
 ## Accessories
 
 End stops, end plates, partitions, strip labels and markers are parts you place where you want them.
-ECAD adds nothing by a rule. They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
+ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
 - **Strip accessory** (search with Ctrl+K, or **Accessory** on a terminal block's wheel): pick a
@@ -170,12 +223,34 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
-  "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field. The
+  "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field, Qty and Pack size too. The
   project's supplier, supplier part number, description, Qty and Pack size come with its manufacturer part number only: a strip with a part number of
   its own takes none of them. **Qty** is how many each terminal, accessory, marker card or jumper bar takes (one
   when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
   part are cut together: where two of them name another supplier, the BOM's Supplier shows `?` and says which bar has which. An accessory without one is counted in Checks (**strip accessories
   have no Manufacturer Part No**) and left off the BOM.
+
+### Place by rule
+
+In **Settings ▸ Terminals and connectors**, tick what a strip gets: an end stop at each end, an end plate after each row of one
+terminal type, a partition between two potentials, a partition between two terminal types. All four are off until you tick
+them. A company standard can set them for every project, and one strip can have its own (`setprop` on the strip).
+
+Pick one or more strips and press **Place by rule** on the Terminals tab (`placebyrule`). The ribbon says what was placed on
+each strip, and one undo takes it all back.
+
+- Nothing is placed until you press it. After you add terminals or change the rule, press it again: what the rule placed goes
+  where it belongs now, and what is no longer wanted comes off.
+- What you placed yourself is never moved or removed, and counts: with an end stop of yours at the start, only the other end
+  gets one.
+- Two neighbours are on different potentials when both potentials are known and they share none, so a fuse terminal beside
+  its own feed gets no partition. A terminal with no known potential gets none either.
+- No partition goes where a jumper bar passes.
+
+Checks lists **Strip without the accessories its rule places**, with what is missing and **Place them**. With no rule set
+there is no such row, and it can be turned off or ignored like any other.
+
+### Parts of one terminal
 
 - **One terminal that is another part**: pick it in Project ▸ Terminals and type its part in Properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
@@ -317,12 +392,19 @@ setprop {"device": "<strip id>", "key": "rating.<position>", "value": "2A"}
 terminalblocklabel {"connection_point": "<id>", "text": "2N"}
 terminalblocklabel {"connection_point": "<id>", "position": "2.1"}
 toposition {"device": "<fuse terminal id>"}
+todevice {"strip": "<id>", "position": "4"}
 stripnew {"offer": "12+2PE"}
 stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
 stripposition {"strip": "<id>", "edit": "up", "at": "6"}
+stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
+stripposition {"strip": "<id>", "edit": "swap", "at": "4"}
+stripposition {"strip": "<id>", "edit": "demote", "at": "5"}
+stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
+setdefault {"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}
+placebyrule {"strips": ["<id>"]}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
@@ -345,8 +427,8 @@ with accessories, the default). Each edit is one transaction.
 
 ## Limits
 
-- Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
-- **Swap top and bottom** and **Reorder the strip…** are greyed in the Terminal group: not available yet.
-- A fuse position cannot be turned back into a device.
+- There are no test plugs or rail parts, and marker text is not printed.
+- A terminal that is not drawn yet has the lowest free number, never a name (`N`) or a number past a gap.
+- A multi-level terminal drawn as one symbol with every level on it cannot be demoted or promoted; draw it level by level.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

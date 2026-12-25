@@ -684,7 +684,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
 
 /// Move the ends of the routes on `page` landing on connection point `t` at `from` to `to` (the
 /// routes' other points stay), gathering several moves of one route in `edits`.
-fn follow(doc: &Document, t: ConnectionPointId, page: PageId, from: Pt, to: Pt, edits: &mut crate::wires::routes::RouteEdits<'_>) {
+pub(crate) fn follow(doc: &Document, t: ConnectionPointId, page: PageId, from: Pt, to: Pt, edits: &mut crate::wires::routes::RouteEdits<'_>) {
     for r in doc.routes_at(t).filter(|r| doc.routes().get(r).is_some_and(|x| x.page == page)).collect::<Vec<_>>() {
         let Some(route) = edits.get(r) else { continue };
         let n = route.points.len();

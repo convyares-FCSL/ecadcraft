@@ -209,7 +209,11 @@
     "workspace.part_type.none": "No part types in this standard yet.",
     "workspace.part_type.name": "Name of the type",
     "settings.style_catalogues.delete_name_kept": "Delete {name}? Its accessories keep the name.",
-    "workspace.detail.qty_each_placed": "How many each terminal, accessory, marker card or jumper bar takes. The BOM counts them for the strip."
+    "workspace.detail.qty_each_placed": "How many each terminal, accessory, marker card or jumper bar takes. The BOM counts them for the strip.",
+    "inspector.device.the_parts": "the part's",
+    "workspace.detail.contacts_hint": "The contacts one of it has: 3P+1NO+1NC, or 53/54 NO. The device has those of all its parts, unless a list is typed on the device itself.",
+    "checks.which.tag_lists_pn_on_n_lines_with_different_contacts_values": "{tag} lists {pn} on {n} lines with different contacts ({values})",
+    "workspace.detail.half_hint": "The half this accessory is for: the BOM lists it under that half's tag, at that half's location"
   },
   "fr": {
     "inspector.images.x": "Milieu depuis la gauche",
@@ -421,7 +425,11 @@
     "workspace.detail.make_main_part": "En faire la pièce principale",
     "workspace.detail.make_main_part_hint": "Cette pièce devient la pièce principale de l'appareil, et la pièce principale prend sa place comme accessoire.",
     "workspace.detail.one_piece": "C'est une seule pièce.",
-    "workspace.detail.qty_each_placed": "Combien en prend chaque borne, accessoire, carte de repères ou barrette de pontage. La nomenclature les compte pour le bornier."
+    "workspace.detail.qty_each_placed": "Combien en prend chaque borne, accessoire, carte de repères ou barrette de pontage. La nomenclature les compte pour le bornier.",
+    "inspector.device.the_parts": "de la pièce",
+    "workspace.detail.contacts_hint": "Les contacts d'une seule de ces pièces : 3P+1NO+1NC, ou 53/54 NO. L'appareil a ceux de toutes ses pièces, sauf si une liste est saisie sur l'appareil lui-même.",
+    "checks.which.tag_lists_pn_on_n_lines_with_different_contacts_values": "{tag} indique {pn} sur {n} lignes avec des contacts différents ({values})",
+    "workspace.detail.half_hint": "La moitié à laquelle est destiné cet accessoire : la nomenclature le liste sous le repère de cette moitié, à son emplacement"
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -633,6 +641,10 @@
     "workspace.detail.make_main_part": "Zum Hauptteil machen",
     "workspace.detail.make_main_part_hint": "Dieses Teil wird das Hauptteil des Geräts, und das Hauptteil nimmt seinen Platz als Zubehör ein.",
     "workspace.detail.one_piece": "Es ist ein Stück.",
-    "workspace.detail.qty_each_placed": "Wie viele jede Klemme, jedes Zubehörteil, jede Beschriftungskarte oder Brücke braucht. Die Stückliste zählt sie für die Leiste."
+    "workspace.detail.qty_each_placed": "Wie viele jede Klemme, jedes Zubehörteil, jede Beschriftungskarte oder Brücke braucht. Die Stückliste zählt sie für die Leiste.",
+    "inspector.device.the_parts": "vom Teil",
+    "workspace.detail.contacts_hint": "Die Kontakte eines einzelnen Teils: 3P+1NO+1NC oder 53/54 NO. Das Gerät hat die aller seiner Teile, außer wenn am Gerät selbst eine Liste eingetragen ist.",
+    "checks.which.tag_lists_pn_on_n_lines_with_different_contacts_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Kontakten auf ({values})",
+    "workspace.detail.half_hint": "Die Hälfte, für die dieses Zubehör ist: Die Stückliste führt es unter dem Kennzeichen dieser Hälfte an deren Ort"
   }
 }

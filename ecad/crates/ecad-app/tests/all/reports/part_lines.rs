@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
-pub(super) fn run(h: &mut H, id: &str, p: Value) -> Value {
+pub(crate) fn run(h: &mut H, id: &str, p: Value) -> Value {
     let r = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
     h.run_steps(2);
     r
@@ -322,7 +322,7 @@ fn press(h: &mut H, name: &str) {
 }
 
 /// Draw with a symbol of `-K01` selected, its main part chosen.
-pub(super) fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
+pub(crate) fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
     let k = doc(h).components_tagged("-K01")[0];
     run(h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9Q"}}));
     let rep = ecad_electrical::symbols::reps::goto(&doc(h), k, None).unwrap();
@@ -334,12 +334,13 @@ pub(super) fn k01_in_draw(h: &mut H) -> ecad_model::DeviceId {
         h.state_mut().shell.state.card_open.close(c);
     }
     h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+    h.set_size(eframe::egui::vec2(1920.0, 1600.0));
     h.run_steps(6);
     k
 }
 
 /// Project ▸ Devices with device `c` picked.
-pub(super) fn in_devices(h: &mut H, c: ecad_model::DeviceId) {
+pub(crate) fn in_devices(h: &mut H, c: ecad_model::DeviceId) {
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.run_steps(4);
     h.state_mut().show_device_row(c);

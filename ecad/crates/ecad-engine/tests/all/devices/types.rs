@@ -644,36 +644,61 @@ fn contacts_and_the_table_are_written_as_modify_device() {
     assert!(!ecad_electrical::references::devices::parse::placement_of(&h.doc(), k).1);
 }
 
-/// `userfield` adds a project field, `setprop user.<name>` sets a device's value read as the
-/// field's kind (refusing one that does not read), and removing the field clears the values in the
-/// same transaction.
+/// A user field is set by its number or by the name shown, and a value belongs to the number: a rename shows it under
+/// the new name, and a name cleared keeps it, counted in `fieldrules`, until the field is named again.
 #[test]
-fn user_fields_are_added_set_and_removed() {
-    use ecad_model::UserValue;
+fn a_user_field_is_named_in_the_settings_and_a_rename_keeps_the_values() {
     let mut h = H::new(0x72_c5);
     let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40]})).unwrap(), "device");
-    h.run("userfield", json!({"name": "Row", "kind": "number", "unit": "mm"})).unwrap();
-    h.run("userfield", json!({"name": "Side", "kind": "choice", "options": ["Left", "Right"]})).unwrap();
-    assert!(h.run("userfield", json!({"name": "row", "kind": "flag"})).is_err(), "a name twice, ignoring case");
-    assert!(h.run("userfield", json!({"name": "Empty", "kind": "choice"})).is_err(), "a choice field with no choices");
-    assert!(h.run("userfield", json!({"name": "No kind"})).is_err());
-    h.run("setprop", json!({"device": k.hex(), "key": "user.Row", "value": "12.5 mm"})).unwrap();
-    h.run("setprop", json!({"device": k.hex(), "key": "user.side", "value": "right"})).unwrap();
-    let doc = h.doc();
-    let field = |name: &str| doc.project().user_fields.iter().find(|f| f.name.as_str() == name).unwrap().id;
-    let (row, side) = (field("Row"), field("Side"));
-    assert_eq!(doc.devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)));
-    assert!(matches!(doc.devices()[&k].user.get(&side), Some(UserValue::Choice(c)) if c.as_str() == "Right"));
-    for (key, value) in [("user.Row", "twelve"), ("user.Side", "Up"), ("user.Nothing", "1")] {
-        assert!(h.run("setprop", json!({"device": k.hex(), "key": key, "value": value})).is_err(), "{key} = {value}");
+    let set = |h: &mut H, key: &str, value: serde_json::Value| h.run("setprop", json!({"device": k.hex(), "key": key, "value": value}));
+    let fields = |h: &mut H| h.run("deviceprops", json!({"device": k.hex()})).unwrap()["user_fields"].clone();
+    let name = |h: &mut H, field: &str, name: &str| h.run("fieldrule", json!({"field": field, "name": name})).unwrap();
+
+    let e = set(&mut h, "user.Panel row", json!("3")).unwrap_err().to_string();
+    assert!(e.contains("Panel row"), "no field has that name yet: {e}");
+    name(&mut h, "device.user_1", "Panel row");
+    set(&mut h, "user.panel ROW", json!("3")).unwrap();
+    set(&mut h, "user.2", json!("spare")).unwrap();
+    assert_eq!(fields(&mut h), json!([{"number": 1, "name": "Panel row", "value": "3"}, {"number": 2, "value": "spare"}]));
+
+    name(&mut h, "device.user_1", "Row");
+    set(&mut h, "Row", json!("4")).unwrap();
+    assert!(set(&mut h, "user.Panel row", json!("5")).is_err(), "the old name is gone");
+    assert!(h.doc().devices()[&k].properties.keys().all(|p| p != "Row"), "the name alone is the field, not free text");
+    assert_eq!(name(&mut h, "device.user_1", "")["values"], 1, "a value nobody sees is counted");
+    name(&mut h, "device.user_1", "Row");
+    assert_eq!(fields(&mut h)[0], json!({"number": 1, "name": "Row", "value": "4"}));
+
+    set(&mut h, "user.1", json!(null)).unwrap();
+    assert_eq!(fields(&mut h)[0], json!({"number": 1, "name": "Row"}));
+    // Two fields of one name: the number tells them apart. None is ever required.
+    name(&mut h, "device.user_2", "row");
+    assert!(set(&mut h, "user.Row", json!("1")).unwrap_err().to_string().contains("give the number"));
+    assert!(h.run("fieldrule", json!({"field": "device.user_1", "required": "yes"})).is_err());
+}
+
+/// Cables, enclosures, loose items and pages have user fields too, each type with names of its own; one name does for
+/// a type only.
+#[test]
+fn cables_enclosures_items_and_pages_have_user_fields_of_their_own() {
+    let mut h = H::new(0x72_c7);
+    for object in ["cable", "enclosure", "item", "page"] {
+        h.run("fieldrule", json!({"field": format!("{object}.user_3"), "name": format!("{object} note")})).unwrap();
     }
-    assert!(h.doc().devices()[&k].properties.keys().all(|p| !p.starts_with("user.")), "never in the bag");
-    let v = h.run("userfield", json!({"name": "Row", "remove": true})).unwrap();
-    assert_eq!(v["cleared"], 1, "{v}");
-    let doc = h.doc();
-    assert!(!doc.devices()[&k].user.contains_key(&row) && doc.devices()[&k].user.contains_key(&side));
-    h.run("undo", json!({})).unwrap();
-    assert_eq!(h.doc().devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)), "undo brings field and value back");
+    let read = |v: &serde_json::Value| v["user_fields"].clone();
+    let is = |name: &str| json!([{"number": 3, "name": name, "value": "x"}]);
+    assert_eq!(read(&h.run("pageprops", json!({"user": {"page note": "x"}})).unwrap()), is("page note"));
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    let made = h.run("enclosure", json!({"location": "+CP1", "user": {"3": "x"}})).unwrap();
+    assert_eq!(read(&made), is("enclosure note"));
+    let item = h.run("bomitem", json!({"description": "Sealant", "user": {"Item note": "x"}})).unwrap();
+    assert_eq!(read(&item), is("item note"));
+    let cleared = h.run("bomitem", json!({"item": item["item"], "set": {"user": {"3": null}}})).unwrap();
+    assert_eq!(read(&cleared), json!([{"number": 3, "name": "item note"}]));
+    let cable = h.run("cablenew", json!({"tag": "-W1"})).unwrap();
+    h.run("setprop", json!({"cable": cable["cable"], "key": "user.cable note", "value": "x"})).unwrap();
+    assert!(h.run("setprop", json!({"cable": cable["cable"], "key": "user.page note", "value": "x"})).is_err(), "a page's name is no cable's");
+    assert_eq!(read(&h.run("cablelist", json!({})).unwrap()["rows"][0]), is("cable note"));
 }
 
 /// `linkdevices` links two devices once; deleting one removes its links in the same transaction and

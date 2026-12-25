@@ -262,7 +262,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Item(i)) => match doc.representation_of_item(i) {
             Some((rid, r)) if ecad_electrical::references::cables::is_reference(r) => return reference(doc, map, page, t, rid),
             Some((rid, r)) => match r.subject {
-                Subject::Device(c) if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() => return connection_point(p, page, t, c, None),
+                Subject::Device(c) if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() => {
+                    t.representation = Some(rid);
+                    return connection_point(p, page, t, c, None);
+                }
                 Subject::Device(c) => return device(p, page, t, c, Some(rid)),
                 Subject::Wire(w) => {
                     t.kind = ObjectKind::Wire;

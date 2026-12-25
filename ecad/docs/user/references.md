@@ -64,6 +64,11 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
   Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
   ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
+- **Contacts from the part.** Each part under **Parts (BOM)** has **Contacts** too: what one of it has, written the same way. The
+  device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
+  Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows that list faint, marked **the
+  part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back. By command:
+  `partset {"device": "-K01", "contacts": "3P+1NO"}` and `partline {"device": "-K01", "add": {"part_number": "AB-11", "contacts": "1NO+1NC"}}`.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location

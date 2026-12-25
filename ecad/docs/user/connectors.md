@@ -69,6 +69,9 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
   everything typed is listed, and Checks says so (**Part on a whole connector and on its halves**), since the connector may
   then be bought twice. A half that is
   not drawn is listed once it has a part; without one it is what the connector plugs into, and nobody is asked for it.
+- An accessory of a connector (a hood, a coding pin) is for one half: **Connector half** in its fields picks `-X10.S` or `-X10.P`
+  (`partline {"device": "-X10", "line": 1, "set": {"half": "p"}}`), and the BOM lists it under that half's tag, at its location. Until
+  one is picked it goes with the first half drawn.
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
 of the socket and plug halves (`S`, `P`), the description of each family's

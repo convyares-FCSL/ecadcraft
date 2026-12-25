@@ -226,6 +226,32 @@ crate::word_enum! {
         Total,
         Function,
         Location,
+        /// The page's user fields, by number: blank while the field has no name.
+        #[strum(serialize = "user_1")]
+        User1,
+        #[strum(serialize = "user_2")]
+        User2,
+        #[strum(serialize = "user_3")]
+        User3,
+        #[strum(serialize = "user_4")]
+        User4,
+        #[strum(serialize = "user_5")]
+        User5,
+    }
+}
+
+impl PageField {
+    /// The user field it shows, if it is one.
+    pub fn user_no(self) -> Option<crate::objects::user::UserFieldNo> {
+        use crate::objects::user::UserFieldNo as No;
+        match self {
+            PageField::User1 => Some(No::One),
+            PageField::User2 => Some(No::Two),
+            PageField::User3 => Some(No::Three),
+            PageField::User4 => Some(No::Four),
+            PageField::User5 => Some(No::Five),
+            PageField::Title | PageField::Number | PageField::Next | PageField::Total | PageField::Function | PageField::Location => None,
+        }
     }
 }
 

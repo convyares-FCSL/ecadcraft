@@ -42,7 +42,7 @@ fn a_hand_switchs_block_goes_to_its_first_block() {
     assert!(!hover(&mut d, s01, lead).contains("not drawn"), "a hand switch has no coil to be missing");
     // By hand: the block selected, Where it is drawn lists both, and the first block's row opens it.
     d.h.state_mut().goto_symbol(block).unwrap();
-    d.h.set_size(eframe::egui::vec2(1920.0, 1400.0));
+    d.h.set_size(eframe::egui::vec2(1920.0, 1600.0));
     crate::inspector::tabs::only(&mut d.h, ecad_app::shell::cards::Card::Device);
     let rows = d.h.state().settings.inspector.device.clone().expect("a device selected").drawn;
     let i = rows.iter().position(|r| r.rep == Some(lead)).unwrap_or_else(|| panic!("the first block is listed: {rows:?}"));

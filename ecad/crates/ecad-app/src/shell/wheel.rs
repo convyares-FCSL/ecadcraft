@@ -559,6 +559,13 @@ impl crate::shell::app::App {
                 });
                 self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
             }
+            App::SwapTerminal => {
+                let found = target
+                    .zip(self.project.clone())
+                    .and_then(|(t, p)| p.read(&mut self.cad.session, |p, _| terminal_clicked(p.ledger.document(), t)).ok().flatten());
+                let (strip, point) = found.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
+                self.swap_terminal(strip, point)?;
+            }
             App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
             App::MakeBusbar => {
@@ -770,4 +777,16 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
         None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
     }
+}
+
+/// The strip and connection point of the terminal clicked: the point itself, any point its symbol shows, or the one the
+/// clicked end of a wire is on.
+fn terminal_clicked(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::DeviceId, ecad_model::ConnectionPointId)> {
+    let on_symbol = || doc.representations().get(&t.representation?)?.connection_points.keys().next().copied();
+    let on_end = || match doc.routes().get(&t.route?)?.ends[usize::from(t.end? == ecad_model::End::B)] {
+        ecad_model::RouteEnd::Point(p) => Some(p),
+        _ => None,
+    };
+    let point = t.connection_point.or_else(on_symbol).or_else(on_end)?;
+    Some((ecad_electrical::terminal_strips::strip_of_connection_point(doc, point)?, point))
 }

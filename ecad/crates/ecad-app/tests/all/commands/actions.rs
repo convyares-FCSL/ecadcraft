@@ -126,6 +126,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "agentsession",
     "terminalblocklabel",
     "toposition",
+    "todevice",
+    "placebyrule",
+    "strippaste",
     "stripnew",
     "stripposition",
     "setdefault",
@@ -206,8 +209,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "titleblocks",
     "titleblock",
     "titleblockimport",
-    // User fields and linked devices.
-    "userfield",
+    // Linked devices.
     "linkdevices",
     "unlinkdevices",
     "linksymbols",
