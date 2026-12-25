@@ -76,7 +76,8 @@ Right-click the slash for the cable's wheel:
   when the cable has more). On a wire: `In cable …`, with its core. A wire with no number is named by where it runs
   (`wire -K1:A1 to -X1:3`), here and in every answer, and a cable with no tag reads `(no tag)`.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
-  `H07RN-F 4G1.5`; with no type, its cores as typed).
+  `H07RN-F 4G1.5`; with no type, its cores as typed). Where the slash ends close to its last core, the texts move up (or
+  down) so that they are over no core and no core number.
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
   there, or with `setprop {"cable":"<id>","key":"tag","value":"-W5"}`.
 

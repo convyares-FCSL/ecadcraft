@@ -836,8 +836,10 @@ fn slash_labels(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &d
 const MAX_SLASH_TYPE_CHARS: usize = 64;
 
 /// The cable's tag, with its type under it (its `type`, else its cores as typed), beside each slash's right-hand
-/// end, upright, at the label height.
-fn slash_tag(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Part> {
+/// end, upright, at the label height, moved past the cores it would be drawn over ([`clear_of_cores`]).
+fn slash_tag(
+    doc: &Document, slashes: &[ShownSlash], cable: CableId, labels: &[Part], measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> Vec<Part> {
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     let Some(tag) = c.tag_shown() else { return Vec::new() };
     let kind = c
@@ -851,27 +853,48 @@ fn slash_tag(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &dyn 
         .map(|m| format!("LEN = {}m", crate::cables::marks::metres(m)));
     let h = label_height(doc, look);
     let mut out = Vec::new();
-    for (a, b) in slashes.iter().map(|s| (s.from, s.to)) {
-        let end = if (b.x, b.y) >= (a.x, a.y) { b } else { a };
+    let lines: Vec<String> = [Some(tag), kind.map(|k| shorten(&k, MAX_SLASH_TYPE_CHARS)), length].into_iter().flatten().collect();
+    let below = (lines.len() - 1) as f64 * box_line_pitch(h);
+    for slash in slashes {
+        let (a, b) = (slash.from, slash.to);
+        let (end, other) = if (b.x, b.y) >= (a.x, a.y) { (b, a) } else { (a, b) };
         if !end.is_finite() {
             continue;
         }
         let at = Pt::new(end.x + 0.5 * h, end.y + 0.2 * h);
-        out.push(Part::new(Role::TagAtSlash, Shape::Text { at, rotation: 0.0, value: tag.clone() }, Weight::Text));
-        let mut lines = 0.0;
-        if let Some(k) = &kind {
-            lines += 1.0;
-            let under = Pt::new(at.x, at.y - lines * box_line_pitch(h));
-            out.push(Part::new(Role::TagAtSlash, Shape::Text { at: under, rotation: 0.0, value: shorten(k, MAX_SLASH_TYPE_CHARS) }, Weight::Text));
-        }
-        if let Some(len) = &length {
-            lines += 1.0;
-            let under = Pt::new(at.x, at.y - lines * box_line_pitch(h));
-            out.push(Part::new(Role::TagAtSlash, Shape::Text { at: under, rotation: 0.0, value: len.clone() }, Weight::Text));
+        let lift = clear_of_cores(slash, labels, (at.x, at.y - below, at.y + h), end.y >= other.y, measure, h);
+        for (i, line) in lines.iter().enumerate() {
+            let at = Pt::new(at.x, at.y + lift - i as f64 * box_line_pitch(h));
+            out.push(Part::new(Role::TagAtSlash, Shape::Text { at, rotation: 0.0, value: line.clone() }, Weight::Text));
         }
     }
     out
 }
+
+/// How far up (`up`: the slash ends above its cores), else down, the texts at a slash's end move so that they are not
+/// drawn over a core running past them or its label: 0 where they are clear. `block` is their left edge, bottom and top.
+fn clear_of_cores(slash: &ShownSlash, labels: &[Part], block: (f64, f64, f64), up: bool, measure: &dyn Fn(&str) -> f64, h: f64) -> f64 {
+    let (left, bottom, top) = block;
+    let gap = 0.3 * h;
+    // Each core that runs past them, and each label that reaches as far as them, from its bottom to its top.
+    let mut taken: Vec<(f64, f64)> = slash.crossings.iter().filter(|(_, _, d)| d.x.abs() > d.y.abs()).map(|(_, p, _)| (p.y, p.y)).collect();
+    taken.extend(labels.iter().filter_map(|l| match &l.shape {
+        Shape::Text { at, rotation, value } if rotation.abs() < 0.1 && at.x + measure(value) * h > left => Some((at.y, at.y + h)),
+        _ => None,
+    }));
+    taken.retain(|(lo, hi)| lo.is_finite() && hi.is_finite());
+    taken.sort_by(|a, b| if up { a.0.total_cmp(&b.0) } else { b.1.total_cmp(&a.1) });
+    taken.into_iter().fold(0.0, |lift, (lo, hi)| {
+        if hi + gap <= bottom + lift || lo - gap >= top + lift {
+            lift
+        } else if up {
+            hi + gap - bottom
+        } else {
+            lo - gap - top
+        }
+    })
+}
+
 /// A cable drawn as text shows its length (`LEN = 1m`, from its typed length) once a page, beside the line of its first
 /// core drawn there: on the other side of the wire from the core line, at the middle of its longest segment, reading the
 /// same way. None while it has no length of its own, while the project's Cable length is hidden, or while the cable's
@@ -1016,7 +1039,8 @@ fn cable_unfiltered(
                 })
                 .collect();
             out.parts = slash_labels(doc, &slashes, cable, look);
-            out.parts.extend(slash_tag(doc, &slashes, cable, look));
+            let tags = slash_tag(doc, &slashes, cable, &out.parts, measure, look);
+            out.parts.extend(tags);
             let reach = slashes.iter().flat_map(|s| &s.reach);
             out.parts.extend(reach.map(|(a, b)| Part::new(Role::SlashReach, Shape::Path { points: vec![*a, *b], closed: false }, Weight::Wire)));
             out.parts.extend(length_beside(doc, cable, &members, measure, look));

@@ -342,7 +342,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-64 ✓ | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | Built | Owner |
 | WIR-65 ✓ | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
 | WIR-66 W | The next core a wire takes is never one marked **Spare** | Built | Use |
-| WIR-67 | A continued cable's type, under its tag, keeps clear of the number of its top core | The two are drawn over each other where the slash ends close above the top core | Review |
+| WIR-67 W | A continued cable's type, under its tag, keeps clear of the number of its top core | Built | Review |
 
 **Checks**
 
