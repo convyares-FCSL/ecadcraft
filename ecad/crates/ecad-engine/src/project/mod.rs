@@ -808,7 +808,7 @@ impl Project {
     /// The report models a page in the window is drawn from: as they were last brought up to date, worked out now when
     /// they never were and a page needs them. What opens or shows a page drawn from them brings them up to date first
     /// ([`Project::follow_reports`]).
-    fn page_models(&self) -> Option<&ReportModels> {
+    pub(crate) fn page_models(&self) -> Option<&ReportModels> {
         self.last_reports().or_else(|| self.derived.page_reports(self.ledger.document()))
     }
 
@@ -819,6 +819,17 @@ impl Project {
         let doc = self.ledger.document();
         let reads_project = kind_of(doc, page).is_some() && !shows_reports(doc, page);
         (models.map(|o| o.build_id), if reads_project { self.change_count() } else { 0 })
+    }
+
+    /// What decides whether a window showing `page` as last drawn shows something else now, beside the page's own changes:
+    /// the report models last brought up to date and, for a page that reads the project itself, its change count.
+    pub fn shown_as_of(&self, page: PageId) -> (Option<u64>, u64) {
+        self.drawn_as_of(page, self.last_reports())
+    }
+
+    /// The build of the report models the page in the window was drawn from.
+    pub fn front_build(&self) -> Option<u64> {
+        self.frame.models.0
     }
 
     /// Whether `page` is drawn from the report models, and these are older than the project.

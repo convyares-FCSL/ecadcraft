@@ -1064,8 +1064,18 @@ impl App {
         Some((req, v))
     }
 
-    /// Ask `CadApp` for a screenshot: it takes one after a frame is shown.
+    /// Ask `CadApp` for a screenshot: it takes one after a frame is shown. A page or a preview drawn from the reports
+    /// shows them as the project is now first: an agent has no next frame to see them follow in.
     fn agent_screenshot(&mut self, req: Request) -> Option<(Request, Value)> {
+        let previewed = self.dialogs.preview.as_ref().filter(|v| v.revision.is_none()).map(|v| v.page);
+        if let Some(p) = self.project.clone() {
+            let _ = p.read(&mut self.cad.session, |p, _| {
+                if previewed.is_some_and(|page| p.page_behind(page)) {
+                    p.reports();
+                }
+            });
+            p.follow_reports(&mut self.cad.session, true);
+        }
         let Some(tx) = &self.agent.cad_tx else { return Some((req, not_run("the window cannot answer this just now"))) };
         let (fwd, pending) = ControlRequest::new("ui.screenshot", json!({}));
         match tx.try_send(fwd) {
