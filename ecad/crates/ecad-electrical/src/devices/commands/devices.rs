@@ -244,7 +244,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: &Doomed) -> Result<Deleted, Cm
         let cable = doc.cables().get(k).ok_or(CmdError::NotFound(Noun::Cable))?;
         ops.extend(remove_representations(doc, Subject::Cable(*k)));
         ops.push(Op::DeleteCable { id: *k, cable: cable.clone() });
-        kept = Some(cable.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count()).filter(|_| one);
+        kept = one.then(|| cable.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count());
     }
     let message = match (kept, doomed.cables.first()) {
         (Some(n), Some(k)) => Some(format!("Cable {} deleted; its {} kept.", k.hex(), kept_words(n))),

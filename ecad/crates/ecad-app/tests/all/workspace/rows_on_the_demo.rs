@@ -336,6 +336,7 @@ fn several_picked_rows_are_duplicated_and_deleted_in_one_step() {
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let copies = picked_devices(&h);
     assert!(copies.len() == 2 && copies.iter().all(|c| !before.contains(c)), "both copies are picked: {copies:?}");
+    assert!(says(&h, &["-K02, -M02"]), "copied in the order the list shows");
     key(&mut h, Key::Delete, Modifiers::NONE);
     assert_eq!(devices(&mut h), before, "both went");
 

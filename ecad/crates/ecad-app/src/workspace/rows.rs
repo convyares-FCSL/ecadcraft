@@ -55,8 +55,8 @@ fn picked<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(
     if shown.len() < keys.len() { Err(tr!("workspace.rows.row_out_of_sight")) } else { Ok(shown) }
 }
 
-/// The devices of `rows` (a strip's row is one).
-fn devices_of(rows: &[Row]) -> BTreeSet<DeviceId> {
+/// The devices of `rows` (a strip's row is one), in the order shown.
+fn devices_of(rows: &[Row]) -> Vec<DeviceId> {
     rows.iter().filter_map(|r| if let Row::Device(d) | Row::Strip(d) = r { Some(*d) } else { None }).collect()
 }
 
@@ -267,7 +267,7 @@ impl App {
         if let [Row::Terminal(_, TerminalRow::Accessory, _)] = rows {
             return Err(tr!("workspace.rows.an_accessory_is_not_duplicated"));
         }
-        let ids = devices_of(rows);
+        let ids: BTreeSet<DeviceId> = devices_of(rows).into_iter().collect();
         match self.read_doc(|doc| not_duplicated_together(doc, &ids)).flatten() {
             None => Ok(()),
             Some(NotDuplicated::SubPart) => Err(tr!("workspace.rows.a_sub_part_is_not_duplicated")),
@@ -292,7 +292,7 @@ impl App {
 
     /// Empty for terminals, whose own message names what went, and for cables, deleted here only while not drawn.
     fn goes_with_words(&mut self, rows: &[Row]) -> Option<String> {
-        let (devices, wires) = (devices_of(rows), wires_of(rows));
+        let (devices, wires) = (BTreeSet::from_iter(devices_of(rows)), wires_of(rows));
         let one = rows.len() == 1;
         let words = if !devices.is_empty() {
             self.read_doc(|doc| goes_words(&goes_with(doc, &devices), one))?
@@ -394,7 +394,7 @@ impl App {
             return self.edit_picked_positions(PositionEdit::Insert);
         }
         let params = EcadduplicateParams {
-            devices: devices_of(rows).into_iter().collect(),
+            devices: devices_of(rows),
             cables: cables_of(rows).iter().map(|k| k.hex()).collect(),
             ..EcadduplicateParams::default()
         };
@@ -470,12 +470,7 @@ impl App {
             n => Some(tr!("workspace.rows.n_wires", n = n as u64)),
         }
         .unwrap_or_default();
-        let done = self.call::<Ecaddelete>(EcaddeleteParams {
-            wires: wires.into_iter().collect(),
-            devices: devices.into_iter().collect(),
-            cables,
-            ..EcaddeleteParams::default()
-        });
+        let done = self.call::<Ecaddelete>(EcaddeleteParams { wires: wires.into_iter().collect(), devices, cables, ..EcaddeleteParams::default() });
         self.ribbon.said = Some(match (done, with) {
             (Err(e), _) => e.to_string(),
             (Ok(_), Some(with)) => tr!("workspace.rows.deleted_with", what = what, with = with),
