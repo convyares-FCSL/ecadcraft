@@ -265,6 +265,18 @@ impl crate::shell::app::App {
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
                 (names, vals)
             }
+            Choices::ArrowHeads => {
+                let p = self.project.clone();
+                let own = p.and_then(|p| {
+                    p.read(&mut self.cad.session, |p, _| ecad_electrical::continuations::project_arrow_symbols(p.ledger.document())).ok()
+                });
+                let built_in = [
+                    (crate::text::label("Open head").to_string(), "continuation_open".to_string()),
+                    (crate::text::label("Solid head").to_string(), "continuation_filled".to_string()),
+                ];
+                let all = built_in.into_iter().chain(own.unwrap_or_default()).take(ecad_widgets::wheel::MAX_LIST);
+                all.map(|(name, key)| (name, Value::String(key))).unzip()
+            }
             Choices::CableViews => {
                 let views = [ViewParam::Traditional, ViewParam::Fan, ViewParam::Text];
                 let names = views.iter().map(|v| view_label(*v)).collect();
@@ -446,7 +458,12 @@ impl crate::shell::app::App {
                     .map_err(AppError::refused)?;
                 let p = self.project.clone().ok_or_else(need).map_err(AppError::refused)?;
                 let text = p
-                    .read(&mut self.cad.session, |p, _| p.active_page().and_then(|pg| p.pages.get(&pg)).and_then(|v| v.map.tag_text_of(h)))
+                    .read(&mut self.cad.session, |p, _| {
+                        let map = &p.active_page().and_then(|pg| p.pages.get(&pg))?.map;
+                        // A reference's target names its symbol, not its text.
+                        let reference = t.representation.filter(|_| t.kind == ObjectKind::Reference);
+                        reference.map(|r| (r, ecad_electrical::devices::texts::TextOf::Reference)).or_else(|| map.tag_text_of(h))
+                    })
                     .ok()
                     .flatten()
                     .ok_or_else(need)
@@ -458,6 +475,12 @@ impl crate::shell::app::App {
                 self.call::<ecad_electrical::styles::commands::text_places::Textplace>(params)
                     .map(|_| ())
                     .map_err(|e| AppError::refused(e.to_string()))
+            }
+            Params::Choose(Choices::ArrowHeads) => {
+                let arrow = target.and_then(|t| t.arrow).ok_or_else(need).map_err(AppError::refused)?;
+                let head = choice.ok_or_else(need).map_err(AppError::refused)?;
+                let params = json!({"aids": [arrow.hex()], "key": ecad_electrical::continuations::SYMBOL_KEY, "value": head});
+                self.cad.run(a.command, params).map(|_| ()).map_err(AppError::from)
             }
             Params::Choose(Choices::CableViews | Choices::Cables) | Params::CableView(_) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;

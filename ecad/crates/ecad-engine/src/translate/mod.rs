@@ -281,6 +281,21 @@ fn dragged_text(
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
+/// The one reference text an edit moved on its own, and by how much: the place under a contact, or a continuation arrow's.
+fn dragged_reference(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, Pt)> {
+    let [h] = changed else { return None };
+    let (rep, _) = cx.map.reference_text_of(cx.ledger.document(), *h)?;
+    let at = |m: &HashMap<Handle, &Arc<Entity>>| match &m.get(h)?.kind {
+        ecad_canvas::doc::EntityKind::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        _ => None,
+    };
+    let (a, b) = (at(before)?, at(after)?);
+    let by = Pt::new(b.x - a.x, b.y - a.y);
+    (by.is_finite() && (by.x != 0.0 || by.y != 0.0)).then_some((rep, by))
+}
+
 /// A wire label dragged on its own: every changed handle is a part of one label, all moved by the same distance. The
 /// line's representation, the label's number on it and that distance.
 fn dragged_wire_label(
@@ -411,6 +426,22 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let (rid, of, by) = d;
         let doc = cx.ledger.document();
         let found = ecad_electrical::styles::commands::text_places::dragged(doc, rid, of, by, &crate::styles::draw::LOOK)
+            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        if let Some((op, label)) = found {
+            t.ops.push(op);
+            t.summary = label;
+            t.label = Some(MOVE_TEXT);
+        }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
+    // So does a reference under a contact or at an arrow, where it is dropped.
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some((rid, by)) = dragged_reference(cx, &changed_handles, &before, &after)
+    {
+        let doc = cx.ledger.document();
+        let found = ecad_electrical::styles::commands::text_places::reference_dragged(doc, rid, by, &crate::styles::draw::LOOK)
             .map_err(|e| ProjectError::refused(e.to_string()))?;
         if let Some((op, label)) = found {
             t.ops.push(op);

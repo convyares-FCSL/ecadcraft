@@ -38,6 +38,13 @@ projectprops {"sheet": "A3 letters numbers", "reference_style": "page-column-row
 A frame drawn for a sheet of its own (its **Frame** setting in the title block editor) gives that sheet's grid
 instead of the project's, so give it the same labels (`A3 letters numbers`).
 
+## Move a reference
+
+The place under a contact and the reference at a continuation arrow move on their own: drag the text, or right-click it for **Move
+text** and **Position**. It keeps its place beside the symbol when the symbol moves, and **Reset** (in Move text) puts it back.
+Typed: `textplace {"representation": "<contact>", "kind": "reference", "anchor": "e"}`, with `at`, `shown` or `reset` as for a tag;
+an arrow's takes `rotation` too.
+
 ## Follow a reference
 
 **Double-click** a reference to go where it points: a contact's place goes to its coil, a row of a contact table to that
@@ -217,8 +224,8 @@ A continuation arrow joins its net to every arrow with the same name, on any pag
   and direction, close together, share one bracket with the caption under it. The caption joins
   nothing. Set it in the inspector or with **Caption Continuations** (`contcaption`): select the arrows,
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
-- Deleting the reference text is refused:
-  `The continuation reference is derived; move or rename the continuation instead.`
+- The reference text goes with its arrow, so deleting it is refused; hide it with `textplace {"representation": "<arrow>",
+  "shown": false}` or move it ([below](#move-a-reference)).
 
 Settings ▸ Standards ▸ **Continuations** holds how many places show before `+n` (3), the gaps, and the
 most space between arrows under one caption (20 mm). The caption's text style is **continuation
@@ -240,4 +247,4 @@ refgoto {"source": "<representation id>"}
 - A wire attached at both ends is not continued; the reply names it. To show the cable on such wires
   of another page, slash them with its tag.
 - The two sides of a change-over contact cannot be drawn as two contacts in two places: draw one side, or the whole.
-- A contact's place sits at a fixed spot under it; only the whole table of a head can be moved.
+- A row of a contact table does not move on its own; the whole table does. A cable's reference moves with its flag.

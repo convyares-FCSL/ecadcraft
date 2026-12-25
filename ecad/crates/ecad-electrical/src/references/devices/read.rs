@@ -18,7 +18,8 @@ use super::places::Places;
 use super::table::{State, counts, drawn_table, enters_title_block, rows, table_box, table_measured, unit};
 
 /// Refusal of an edit of the text under a contact.
-pub const TEXT_DERIVED: &str = "The reference text is derived; move the coil or the contact instead.";
+pub const TEXT_DERIVED: &str =
+    "The reference text says where the coil is and goes with its contact: drag it, or hide it with Place Text (textplace).";
 /// Refusal of an edit of a contact table.
 pub const TABLE_DERIVED: &str = "The contact table is derived; move it with Move Mirror Table, or set it in Properties.";
 

@@ -662,3 +662,39 @@ fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
     }
     assert!(h.state().dialogs.project_props.is_none(), "project settings stay closed");
 }
+
+/// Right-click an arrow: Arrow head changes that one arrow. Right-click the dashed line of linked symbols: Unlink symbols.
+#[test]
+fn an_arrows_head_and_a_symbol_link_are_changed_from_their_wheels() {
+    let mut h = shell();
+    let run = |h: &mut H, cmd: &str, p: serde_json::Value| h.state_mut().cad.run(cmd, p.clone()).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"));
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 200], "name": "24V"}));
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [160, 200], "name": "24V"}));
+    let a = run(&mut h, "place", json!({"symbol": "no", "at": [100, 100]}));
+    run(&mut h, "place", json!({"symbol": "no", "at": [140, 100], "device": a["device"]}));
+    let device: ecad_model::DeviceId = ecad_model::hex_id(a["device"].as_str().unwrap()).unwrap().into();
+    let reps: Vec<String> = doc(&mut h).representations_of(ecad_model::Subject::Device(device)).map(|(r, _)| r.hex()).collect();
+    run(&mut h, "linksymbols", json!({"symbols": reps}));
+    run(&mut h, "zoom", json!({"mode": "extents"}));
+    h.run_steps(3);
+    let filled = |h: &mut H| doc(h).definitions().values().filter(|d| d.name.as_str().to_lowercase().contains("filled")).count();
+    assert_eq!(filled(&mut h), 0);
+    let act = |h: &mut H, kind: ObjectKind, at: [f64; 2], id: &str, choice: Option<serde_json::Value>| {
+        let at = to_screen(h, Vec2::new(at[0], at[1]));
+        pointer(h, at, PointerButton::Secondary, true);
+        let t = h.state().wheel_target().cloned().expect("the wheel opened");
+        assert_eq!(t.kind, kind, "{}", t.name);
+        pointer(h, at, PointerButton::Secondary, false);
+        let action = ecad_app::commands::actions::find(id).unwrap();
+        h.state_mut().run_action(action, Some(&t), choice).unwrap();
+        h.state_mut().shell.tools.wheel = None;
+        h.run_steps(3);
+    };
+    act(&mut h, ObjectKind::Aid, [100.0, 198.0], "arrow.head", Some(json!("continuation_filled")));
+    assert_eq!(filled(&mut h), 1, "one arrow has the solid head");
+    assert_eq!(doc(&mut h).devices()[&device].symbol_links.len(), 1);
+    let ends = ecad_model::connectivity::derive::connection_point_positions(&doc(&mut h), doc(&mut h).page_order()[0]);
+    let y = ends.iter().filter(|(t, _, _)| doc(&mut h).connection_points()[t].device() == Some(device)).map(|(_, _, p)| p.y).sum::<f64>() / 4.0;
+    act(&mut h, ObjectKind::SymbolLink, [120.0, y], "device.unlinksymbols", None);
+    assert!(doc(&mut h).devices()[&device].symbol_links.is_empty());
+}

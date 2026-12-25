@@ -335,7 +335,7 @@ pub(super) fn unit(doc: &Document) -> f64 {
 
 /// The text under contact `rep` of device `dev`: its head's place (a hand switch's block on another page: its
 /// lead's, [`Device::shown_by`]), where it is drawn, and how it is aligned. `None` when it shows no place or the
-/// contact cannot be drawn.
+/// contact cannot be drawn, or its text is hidden. A place stored on the contact's symbol (`textplace`) wins.
 pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: RepresentationId, look: &dyn Look) -> Option<Part> {
     let head = dev.shown_by(doc, rep)?;
     let h = doc.representations().get(&head)?;
@@ -362,10 +362,21 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
         };
         (Pt::new((lo.x + hi.x) / 2.0, lo.y - 1.5 * k), HAlign::Center)
     };
+    let (mut at, mut halign, mut valign) = (at, halign, VAlign::Top);
+    if let Some(mine) = r.texts.reference.filter(|_| r.form == Form::Symbol) {
+        if !mine.shown {
+            return None;
+        }
+        let (def, pl) = crate::devices::tags::rep_definition(doc, r)?;
+        let (lo, hi) = crate::devices::texts::placed_box(def, &pl)?;
+        if let Some((p, h, v)) = mine.place.and_then(|p| crate::devices::text_place::placed(p, &pl, lo, hi, 1.5 * k)) {
+            (at, halign, valign) = (p, halign_of(h), valign_of(v));
+        }
+    }
     at.is_finite().then_some(Part {
         rep,
         index: 0,
-        shape: Shape::Text { kind: REF, at, value, height: ref_height(doc, look), halign, valign: VAlign::Top, rotation: 0.0 },
+        shape: Shape::Text { kind: REF, at, value, height: ref_height(doc, look), halign, valign, rotation: 0.0 },
         aci: None,
         row: None,
         bar: false,
@@ -726,6 +737,49 @@ fn halign_of(h: ecad_model::TextHAlign) -> HAlign {
         ecad_model::TextHAlign::Center => HAlign::Center,
         ecad_model::TextHAlign::Right => HAlign::Right,
     }
+}
+
+fn valign_of(v: ecad_model::TextVAlign) -> VAlign {
+    match v {
+        ecad_model::TextVAlign::Top => VAlign::Top,
+        ecad_model::TextVAlign::Middle => VAlign::Middle,
+        ecad_model::TextVAlign::Bottom => VAlign::Bottom,
+        ecad_model::TextVAlign::Baseline => VAlign::Baseline,
+    }
+}
+
+/// The reference text of `rep` that has a place of its own, as it is drawn: the one under a contact, or a continuation
+/// arrow's. `None` for any other symbol, and while it is not shown.
+pub fn own_reference(doc: &Document, rep: RepresentationId, look: &dyn Look) -> Option<Part> {
+    let r = doc.representations().get(&rep)?;
+    let mut places = Places::new(doc);
+    match r.subject {
+        Subject::Device(c) if !crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating) => {
+            contact_text(doc, &mut places, &device(doc, c), rep, look)
+        }
+        Subject::Aid(_) => crate::continuations::parts_on_page_measured(doc, &mut places, r.page, look)
+            .into_iter()
+            .find(|p| p.rep == rep && p.index == crate::continuations::REF_INDEX),
+        _ => None,
+    }
+}
+
+/// How `part` is justified and turned, when it is a text.
+pub(crate) fn justified(part: &Part) -> Option<(Pt, ecad_model::Justify, ecad_model::TextTurn)> {
+    let Shape::Text { at, halign, valign, rotation, .. } = &part.shape else { return None };
+    let h = match halign {
+        HAlign::Left => ecad_model::TextHAlign::Left,
+        HAlign::Center => ecad_model::TextHAlign::Center,
+        HAlign::Right => ecad_model::TextHAlign::Right,
+    };
+    let v = match valign {
+        VAlign::Top => ecad_model::TextVAlign::Top,
+        VAlign::Middle => ecad_model::TextVAlign::Middle,
+        VAlign::Bottom => ecad_model::TextVAlign::Bottom,
+        VAlign::Baseline => ecad_model::TextVAlign::Baseline,
+    };
+    let turn = if rotation.abs() < 1e-9 { ecad_model::TextTurn::Upright } else { ecad_model::TextTurn::Quarter };
+    Some((*at, ecad_model::Justify::of(h, v), turn))
 }
 
 /// Most straight pieces an arc or a circle of a table symbol is drawn with.

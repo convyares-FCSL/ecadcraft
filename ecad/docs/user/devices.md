@@ -139,7 +139,7 @@ can be joined by a **mechanical link**: a dashed line between them, with the tag
   and follows the symbols when they move; it is never stored as drawing.
 - Linking from a symbol already leading a link adds the others to that link. A symbol in another link is refused:
   unlink it first.
-- **Unlink symbols** (Ctrl+K, or `unlinksymbols {"representation": id}` with any symbol of the link), or erasing the
+- **Unlink symbols** (right-click the link's dashed line, or `unlinksymbols {"representation": id}` with any symbol of the link), or erasing the
   dashed line, removes the link and brings the tags back. Deleting a linked symbol takes it out of the link in the
   same step; a link left with one symbol goes.
 - Symbols of different devices are not linked this way: that is `linkdevices`, a link between two devices (below).

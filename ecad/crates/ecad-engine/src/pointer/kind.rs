@@ -53,6 +53,8 @@ pub struct Target {
     pub drawn: bool,
     /// The number of the jumper bar whose line was clicked; `component` is its strip.
     pub jumper_bar: Option<u32>,
+    /// The continuation whose arrow, or an arrow's reference, was clicked.
+    pub arrow: Option<ecad_model::AidId>,
 }
 
 impl Target {
@@ -75,6 +77,7 @@ impl Target {
             others: 0,
             pointed: false,
             drawn: false,
+            arrow: None,
             jumper_bar: None,
         }
     }
@@ -250,7 +253,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.jumper_bar = Some(n);
             return connection_point(p, page, t, strip, None);
         }
-        Some(Mapped::SymbolLink(c, _)) => return device(p, page, t, c, None),
+        Some(Mapped::SymbolLink(c, group)) => {
+            let mut t = device(p, page, t, c, None);
+            t.kind = ObjectKind::SymbolLink;
+            t.representation = doc.devices().get(&c).and_then(|d| d.symbol_links.get(usize::try_from(group).ok()?)?.symbols.first().copied());
+            t.name = format!("link of {}", t.name);
+            return t;
+        }
         Some(Mapped::Marker(rep, term)) => match ecad_electrical::terminal_strips::strip_of_connection_point(doc, term) {
             Some(strip) => return connection_point(p, page, t, strip, Some(term)),
             None => {
@@ -287,6 +296,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                 Subject::Aid(a) => {
                     t.kind = ObjectKind::Aid;
                     t.representation = Some(rid);
+                    t.arrow = ecad_electrical::continuations::continuation(doc, a).map(|_| a);
                     t.name = match ecad_electrical::locations::boxes_on(doc, page).into_iter().find(|b| b.aid == a) {
                         Some(b) => format!("location box {}", ecad_electrical::locations::label_of(&b).0),
                         None => format!("continuation {}", ecad_electrical::continuations::display_name(doc, a)),
@@ -363,7 +373,8 @@ fn reference(doc: &Document, map: &crate::project::HandleMap, page: PageId, mut 
         match rep.subject {
             Subject::Cable(k) => t.cable = Some(k),
             Subject::Device(c) => t.component = Some(c),
-            Subject::Wire(_) | Subject::Route(_) | Subject::Aid(_) => {}
+            Subject::Aid(a) => t.arrow = ecad_electrical::continuations::continuation(doc, a).map(|_| a),
+            Subject::Wire(_) | Subject::Route(_) => {}
         }
         if rep.page == page {
             t.handles = rep.items.iter().filter_map(|i| map.item(*i)).collect();

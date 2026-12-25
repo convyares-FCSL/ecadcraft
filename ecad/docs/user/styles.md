@@ -171,7 +171,7 @@ Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 `{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
 `{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
 `{"representation":"<id>","rotation":90}` turns the tag to read upwards (`0` turns it back);
-`{"representation":"<id>","kind":"rating","shown":false}` hides a fuse terminal's rating (only a fuse terminal has one);
+`{"representation":"<id>","kind":"rating","shown":false}` hides a rating (a fuse terminal's, or the rating line of a motor or an indicator, each moved on its own like a tag);
 `"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types

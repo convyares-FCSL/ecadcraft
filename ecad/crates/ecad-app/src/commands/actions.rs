@@ -405,6 +405,8 @@ pub enum Choices {
     Potentials,
     /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
     Anchors,
+    /// The symbols a continuation arrow can be drawn with (`setprop {aids, key: symbol}`).
+    ArrowHeads,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
     /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
@@ -498,6 +500,24 @@ fn ok(_: &Context) -> Enabled {
 /// Writes need a writable project.
 fn write(c: &Context) -> Enabled {
     if c.writable { Enabled::Ok } else { Enabled::Greyed { why: crate::text::label(READ_ONLY).into(), next: None } }
+}
+
+/// A cable's reference is part of its flag, so it does not move on its own.
+fn movable(c: &Context) -> Enabled {
+    match c.target {
+        Some(t) if t.kind == ObjectKind::Reference && t.cable.is_some() => {
+            Enabled::Greyed { why: tr!("commands.actions.cable_reference_moves_with_flag").into(), next: None }
+        }
+        _ => write(c),
+    }
+}
+
+/// Only a continuation arrow has a head.
+fn on_arrow(c: &Context) -> Enabled {
+    match c.target {
+        Some(t) if t.arrow.is_none() => Enabled::Greyed { why: tr!("commands.actions.not_an_arrow").into(), next: None },
+        _ => write(c),
+    }
 }
 
 /// Only free text is deleted here; generated text is hidden instead.
@@ -743,7 +763,7 @@ pub const ACTIONS: &[Action] = &[
         Params::App(App::Properties),
         "Properties",
         Icon::Properties,
-        &[(K::Device, S::TopRight), (K::Aid, S::TopRight)],
+        &[(K::Device, S::TopRight), (K::Aid, S::TopRight), (K::SymbolLink, S::TopRight)],
         ok,
     ),
     slot("device.goto", "contacts", Params::App(App::GotoOther), "Go to contacts", Icon::GoTo, &[(K::Device, S::Right)], has_other),
@@ -948,8 +968,35 @@ pub const ACTIONS: &[Action] = &[
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.showhide", "showtext", Params::StartAt, "Show or hide", Icon::Eye, &[(K::Text, S::TopRight)], write),
-    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
-    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopLeft)], write),
+    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left), (K::Reference, S::Left)], movable),
+    slot(
+        "text.position",
+        "textplace",
+        Params::Choose(Choices::Anchors),
+        "Position",
+        Icon::Move,
+        &[(K::Text, S::TopLeft), (K::Reference, S::TopLeft)],
+        movable,
+    ),
+    // ---- Continuation arrow.
+    slot(
+        "arrow.head",
+        "setprop",
+        Params::Choose(Choices::ArrowHeads),
+        "Arrow head",
+        Icon::GoTo,
+        &[(K::Aid, S::Top), (K::Reference, S::BottomLeft)],
+        on_arrow,
+    ),
+    slot(
+        "device.unlinksymbols",
+        "unlinksymbols",
+        Params::Id(IdOf::Representation),
+        "Unlink symbols",
+        Icon::Disconnect,
+        &[(K::SymbolLink, S::Top)],
+        write,
+    ),
     // ---- Reference.
     slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Top), (K::Reference, S::Right)], ok),
     slot(
@@ -1107,7 +1154,6 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.viewtool", "cableview", Params::Start, "Cable view", Icon::Eye, &["fan", "traditional"]),
     // A mechanical link between symbols of one device: pick the one keeping the tag, then the others.
     search_only("device.linksymbols", "linksymbols", Params::Start, "Link symbols", Icon::Connect, &["mechanical link", "dashed line"]),
-    search_only("device.unlinksymbols", "unlinksymbols", Params::Id(IdOf::Representation), "Unlink symbols", Icon::Disconnect, &["mechanical link"]),
     search_only("cable.astext", "cableview", Params::CableView(ViewParam::Text), "Draw cable as text", Icon::Cable, &["no slash", "core text"]),
     search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),

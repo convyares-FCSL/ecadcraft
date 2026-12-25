@@ -343,7 +343,7 @@ fn go_to_cycles_and_references_lists() {
     assert_eq!(e, "This continuation has no other end.");
 }
 
-/// The drawn reference text cannot be edited; Properties shows Caption and Other ends.
+/// The drawn reference text cannot be erased; Properties shows Caption and Other ends.
 #[test]
 fn the_text_is_derived_and_properties_list_the_other_ends() {
     let mut f = fixture(0x49_11);
@@ -351,7 +351,7 @@ fn the_text_is_derived_and_properties_list_the_other_ends() {
     f.h.activate(f.pages[0]);
     let hd = f.h.p(|p| p.pages[&f.pages[0]].map.reference(a, 0).unwrap());
     assert_eq!(f.h.mapped(f.pages[0], hd), Some(Mapped::DeviceReference(a)));
-    let e = f.h.run("move", json!({"handles": [hd.hex()], "delta": [5, 0]})).unwrap_err();
+    let e = f.h.run("erase", json!({"handles": [hd.hex()]})).unwrap_err();
     assert!(e.contains(TEXT_DERIVED), "{e}");
     let item = f.h.subject_item(Subject::Aid(a_c));
     let sel = vec![f.h.handle_of(f.pages[0], item)];

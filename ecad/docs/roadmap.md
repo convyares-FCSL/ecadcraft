@@ -444,7 +444,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-17 | A symbol dropped on a wire's free end joins it | To check | Use |
 | DRW-18 W | Double-click a reference to follow it, and see the other page when hovering | Built | Owner |
 | DRW-19 W | Show which way the wires run at a T | Built | Design |
-| DRW-20 | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Partly | Use |
+| DRW-20 W | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Built | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page | Partly | Use |
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
 | DRW-30 | Labels that keep clear of wires, symbols and each other without tidying them by hand | Placed by rule, moved by hand; they can overlap on a crowded page | Review |

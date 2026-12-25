@@ -360,7 +360,8 @@ pub(crate) fn fixture() -> Fixture {
             },
         }],
     );
-    // A symbol's text places: an anchored tag, a hidden label at a point and a hidden rating at an anchor.
+    // A symbol's text places: an anchored tag, a hidden label at a point, a hidden rating at an anchor and a reference
+    // above.
     let (rid, before) = f
         .ledger
         .document()
@@ -371,6 +372,7 @@ pub(crate) fn fixture() -> Fixture {
     let mut after = before.clone();
     after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: ecad_model::TextTurn::Quarter });
     after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false, ..TextPlace::default() });
+    after.texts.reference = Some(TextPlace { place: Some(Place::Anchor(Compass8::N)), ..TextPlace::default() });
     after.texts.labels.insert(
         PointKey::def("A1"),
         TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false, ..TextPlace::default() },

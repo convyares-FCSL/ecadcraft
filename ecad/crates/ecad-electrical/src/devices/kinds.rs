@@ -9,6 +9,8 @@ pub enum ObjectKind {
     Device,
     /// A drawing aid: a continuation arrow or a location box.
     Aid,
+    /// The dashed line that links symbols of one device.
+    SymbolLink,
     /// A wire, away from its ends.
     Wire,
     /// A wire's end (attached or loose).
@@ -34,9 +36,10 @@ pub enum ObjectKind {
 }
 
 impl ObjectKind {
-    pub const ALL: [ObjectKind; 13] = [
+    pub const ALL: [ObjectKind; 14] = [
         ObjectKind::Device,
         ObjectKind::Aid,
+        ObjectKind::SymbolLink,
         ObjectKind::Wire,
         ObjectKind::WireEnd,
         ObjectKind::TerminalBlock,
@@ -55,6 +58,7 @@ impl ObjectKind {
         match self {
             ObjectKind::Device => "device",
             ObjectKind::Aid => "drawing aid",
+            ObjectKind::SymbolLink => "symbol link",
             ObjectKind::Wire => "wire",
             ObjectKind::WireEnd => "wire end",
             ObjectKind::TerminalBlock => "terminal_block",

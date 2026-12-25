@@ -32,6 +32,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
         .into_iter()
         .collect(),
         rating: Some(TextPlace { place: Some(Place::Anchor(Compass8::W)), shown: false, rotation: TextTurn::Upright }),
+        reference: Some(TextPlace { place: Some(Place::Anchor(Compass8::Se)), shown: true, rotation: TextTurn::Upright }),
     };
     let rep = Representation {
         subject: Subject::Device(c),
@@ -67,6 +68,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
     assert!(text.contains(r#""tag":{"place":{"anchor":"ne"},"rotation":90}"#), "the anchored, turned tag: {text}");
     assert!(text.contains(r#""A1":{"place":{"at":{"#) && text.contains(r#""justify":"rt"}},"shown":false}"#), "the hidden label: {text}");
     assert!(text.contains(r#""rating":{"place":{"anchor":"w"},"shown":false}"#), "the hidden rating: {text}");
+    assert!(text.contains(r#""reference":{"place":{"anchor":"se"}}"#), "the reference's place: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert_eq!(raw["ok"]["truncated"], false);
     let hex = raw["ok"]["hex"].as_str().expect("the raw row");
