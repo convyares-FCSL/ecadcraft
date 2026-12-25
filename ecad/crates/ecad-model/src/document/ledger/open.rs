@@ -12,7 +12,7 @@ impl Ledger {
     /// An empty project. `seed` seeds transaction IDs.
     pub fn new(seed: u64) -> Self {
         Self {
-            doc: Document::default(),
+            doc: Arc::default(),
             log: Vec::new(),
             base: 0,
             history: None,
@@ -107,7 +107,7 @@ impl Ledger {
             }
         }
         let mut me = Self {
-            doc,
+            doc: Arc::new(doc),
             log: Vec::new(),
             base: seq,
             history: Some(history),
@@ -165,12 +165,12 @@ impl Ledger {
                 let stacks = &self.stacks;
                 let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
                 check_bookmarks(&tx.ops, tx.seq)
-                    .and_then(|()| apply_tx(&mut self.doc, &tx.ops, false, Some(committed), &mut self.health, || stacks.admit(&tx)))
+                    .and_then(|()| apply_tx(Arc::make_mut(&mut self.doc), &tx.ops, false, Some(committed), &mut self.health, || stacks.admit(&tx)))
             };
             if self.health.broken {
                 // Never expected: a rollback failed and the good prefix did not replay either.
                 // Open nothing rather than a document that may be corrupt.
-                self.doc = Document::default();
+                self.doc = Arc::default();
                 self.stacks = Stacks::default();
                 self.log.clear();
                 self.base = 0;
@@ -310,7 +310,7 @@ impl Ledger {
         let persisted = log.len() as u64;
         let last = log.last().map_or(0, |t| t.id.0);
         Ok(Self {
-            doc,
+            doc: Arc::new(doc),
             log,
             base: 0,
             history: None,

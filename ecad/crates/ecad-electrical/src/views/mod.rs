@@ -222,10 +222,28 @@ pub struct Work {
     pub wires: u64,
     /// Wires and cables whose rating was worked out again.
     pub rated: u64,
+    /// Nets the devices protecting those were looked for from.
+    pub traced: u64,
     /// Power sources whose circuits were walked again.
     pub walked: u64,
     /// PLC slots read again.
     pub slots: u64,
+}
+
+impl std::ops::Sub for Work {
+    type Output = Work;
+
+    /// What was gone through since `before`.
+    fn sub(self, before: Work) -> Work {
+        Work {
+            checks: self.checks - before.checks,
+            wires: self.wires - before.wires,
+            rated: self.rated - before.rated,
+            traced: self.traced - before.traced,
+            walked: self.walked - before.walked,
+            slots: self.slots - before.slots,
+        }
+    }
 }
 
 /// The views worked out for another document state ([`Views::detached`]): not kept, not
@@ -452,6 +470,7 @@ impl Views {
         let Some(results) = self.rating.get_mut() else { return };
         results.update(doc, &rating, tree);
         self.work.rated += results.kept().evaluated as u64;
+        self.work.traced += results.kept().retraced as u64;
         if self.checks.get().is_none() {
             return;
         }

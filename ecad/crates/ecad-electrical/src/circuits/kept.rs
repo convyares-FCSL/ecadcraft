@@ -259,8 +259,8 @@ pub struct Kept {
     unread: BTreeMap<DeviceId, (usize, String)>,
     /// The rating table's own rows.
     table_rows: Vec<Issue>,
-    /// How many subjects the last build or update evaluated, and re-traced (the update map's
-    /// counters).
+    /// How many subjects the last build or update evaluated, and how many nets it traced from for them (the update
+    /// map's counters).
     pub evaluated: usize,
     pub retraced: usize,
     /// Bumped by every build and update; with [`Kept::last`], a view that copied the results
@@ -302,6 +302,7 @@ impl Kept {
             k.put(doc, &mut ctx, s, true);
         }
         k.unrated_pass(doc, &mut ctx);
+        k.retraced = ctx.traces.walked();
         k.table_rows = table_issues(&ctx);
         k.methods = ctx.table.as_ref().map(|t| t.data.methods()).unwrap_or_default();
         k.epoch = 1;
@@ -417,10 +418,7 @@ impl Kept {
                 && doc.wires().contains_key(&c)
                 && crate::styles::custom::On::Wire(c).values(doc).is_none()
             {
-                let f = found.unwrap_or_else(|| {
-                    self.retraced += 1;
-                    trace::trace_subject(doc, s)
-                });
+                let f = found.unwrap_or_else(|| ctx.traces.of(doc, s));
                 if !f.devices.is_empty() {
                     self.unrated.insert(c);
                     // On the path index (a connectivity change re-traces it), not on `protects`: a
@@ -434,13 +432,7 @@ impl Kept {
             return;
         }
         self.evaluated += 1;
-        let found = match found {
-            Some(f) => f,
-            None => {
-                self.retraced += 1;
-                trace::trace_subject(doc, s)
-            }
-        };
+        let found = found.unwrap_or_else(|| ctx.traces.of(doc, s));
         let r = evaluate(doc, ctx, s, &found);
         for n in &found.path {
             self.path.entry(*n).or_default().insert(s);
@@ -485,7 +477,6 @@ impl Kept {
     /// current changed and their cables. Returns the subjects whose rows may have changed.
     pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
         self.evaluated = 0;
-        self.retraced = 0;
         // The rating table is parsed again only when an op reaches it.
         let fresh = touch.table || touch.all_results;
         // Location boxes reached are read again; the rest are kept.
@@ -520,10 +511,12 @@ impl Kept {
                 retrace.extend(set.iter().copied());
             }
         }
-        // New subjects on touched nets: the conductors there and their cables.
+        // New subjects on touched nets: the conductors there and their cables. While nothing is rated, a wire that did
+        // not change itself becomes rated only by the type its net gives it, and a cable by nothing of its nets.
         let conn = doc.connectivity();
+        let rated = !self.results.is_empty();
         for n in &touch.nets {
-            if let Some(net) = conn.net(*n) {
+            if let Some(net) = conn.net(*n).filter(|net| rated || net_rates_wires(doc, &ctx, net)) {
                 for c in &net.wires {
                     retrace.insert(RatedSubject::Wire(*c));
                     for k in doc.cables_of(*c) {
@@ -574,7 +567,6 @@ impl Kept {
             results.extend(subjects(doc, &ctx));
         }
         let mut changed = BTreeSet::new();
-        let rated = !self.results.is_empty();
         for s in &retrace {
             self.put(doc, &mut ctx, *s, true);
             changed.insert(*s);
@@ -587,6 +579,7 @@ impl Kept {
         if touch.all_results || touch.table || rated == self.results.is_empty() {
             self.unrated_pass(doc, &mut ctx);
         }
+        self.retraced = ctx.traces.walked();
         if touch.table || touch.all_results {
             self.table_rows = table_issues(&ctx);
             self.methods = ctx.table.as_ref().map(|t| t.data.methods()).unwrap_or_default();
