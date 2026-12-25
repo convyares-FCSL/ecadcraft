@@ -243,6 +243,11 @@ pub struct CableVoltage {
     between: Volts,
 }
 
+/// A stored rated voltage that breaks [`CableVoltage`]'s rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a cable's rated voltage is more than 0 V, to earth not above between conductors")]
+pub struct NotACableVoltage;
+
 /// A stored [`CableVoltage`], before its rule is checked.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -253,11 +258,10 @@ struct RawVoltage {
 }
 
 impl TryFrom<RawVoltage> for CableVoltage {
-    type Error = String;
+    type Error = NotACableVoltage;
 
-    fn try_from(r: RawVoltage) -> Result<Self, String> {
-        CableVoltage::new(r.to_earth, r.between)
-            .ok_or_else(|| "a cable's rated voltage is more than 0 V, to earth not above between conductors".into())
+    fn try_from(r: RawVoltage) -> Result<Self, NotACableVoltage> {
+        CableVoltage::new(r.to_earth, r.between).ok_or(NotACableVoltage)
     }
 }
 

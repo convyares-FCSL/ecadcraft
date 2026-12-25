@@ -250,12 +250,12 @@ fn a_cable_rated_below_the_supply_it_is_fed_from_is_a_warning() {
     let ty = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth 1x1.5", "fields": {"size": "1.5"}})).unwrap()["id"].clone();
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": ty}})).unwrap();
     let kind = "rating-cable-voltage";
-    let mut said = |h: &mut H, what: &str| {
+    let said = |h: &mut H, what: &str| {
         h.checks_as_built(what);
         rows(h, kind)
     };
     assert!(said(&mut h, "no rated voltage").is_empty());
-    let mut rate = |h: &mut H, v: &str| h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"rated_voltage": v}})).unwrap();
+    let rate = |h: &mut H, v: &str| h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"rated_voltage": v}})).unwrap();
     rate(&mut h, "300/500 V");
     assert_eq!(said(&mut h, "rated"), ["-W01 is rated 300/500 V, below the supply of L1 (690/400 V 3~ 50 Hz)"]);
     rate(&mut h, "0,6/1 kV");
