@@ -554,6 +554,9 @@ pub(crate) const ANOTHER_AT: &str = "another shows the number at one more place:
 pub(crate) const CABLE_TEXT_ONCE: &str = "A cable drawn as text shows its core line on each long run of the line already. Nothing was changed.";
 /// Most places one line shows its number at.
 pub const MAX_PLACES: usize = 20;
+
+/// A destination dragged.
+pub const END_STAYS: &str = "Where a wire goes is shown at the end of the wire, and stays there.";
 /// Two places nearer than this are one.
 const SAME_PLACE_MM: f64 = 1.0;
 /// The refusal of a representation that is not a wire's line.
@@ -682,7 +685,7 @@ fn another_place_op(
     if places.is_empty() {
         let draws = crate::styles::wire::WireDraws::new(doc);
         let shown = crate::wires::labels::labels_measured(doc, route.page, &std::collections::BTreeSet::new(), look, &draws);
-        places.extend(shown.iter().find(|l| l.rep == rep).and_then(|l| route.along(l.at)).map(|(s, _)| s));
+        places.extend(shown.iter().find(|l| l.rep == rep && !matches!(l.which, Which::End(_))).and_then(|l| route.along(l.at)).map(|(s, _)| s));
     }
     if places.iter().all(|s| (s - to).abs() > SAME_PLACE_MM) {
         places.push(to);
@@ -722,6 +725,7 @@ pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Op
             v
         }
         (Which::Leg(l), None) => others(l),
+        (Which::End(_), _) => return Err(CmdError::refused(END_STAYS)),
         (Which::Place(n), at) => {
             let mut places = route.label_places();
             let place = places.get_mut(n).ok_or(CmdError::refused(NO_SUCH_PLACE))?;

@@ -111,6 +111,7 @@ fn bad_value(entry: &Entry) -> CmdError {
         ecad_model::registry::Kind::Number { min, max } => format!("`{}` is a number from {min} to {max}.", entry.key),
         ecad_model::registry::Kind::Choice(words) => format!("`{}` is one of: {}.", entry.key, words.join(", ")),
         ecad_model::registry::Kind::Flag => format!("`{}` is yes or no.", entry.key),
+        _ if entry.key == defaults::wires::WIRING_NUMBER_PATTERN.key => defaults::wires::NUMBER_PATTERN_RULE.to_string(),
         _ if is_prefix(entry) => format!("A prefix is 1 to {} letters, for example K or SR.", crate::devices::MAX_PREFIX_LETTERS),
         ecad_model::registry::Kind::Text { max_chars } | ecad_model::registry::Kind::Parsed { max_chars, .. } => {
             format!("`{}` is 1 to {max_chars} characters with no control characters, in its own form.", entry.key)

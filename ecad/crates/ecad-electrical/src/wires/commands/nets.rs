@@ -5,9 +5,10 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY;
 use ecad_model::connectivity::wiring;
 use ecad_model::geometry::colour::ColourWords;
-use ecad_model::{AidId, ConnectionPointId, Op, PageId, WireId};
+use ecad_model::{AidId, ConnectionPointId, ObjectRef, Op, PageId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -465,6 +466,10 @@ pub struct PotentialSetting {
 pub struct WiresettingsReply {
     /// How wires are numbered.
     pub scheme: SchemeWord,
+    /// The project's own wire number (`{potential}.{page}-{n}`), used instead of `scheme`; `setdefault` with the key
+    /// `wiring.number_pattern` sets it, and setting `scheme` clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_pattern: Option<String>,
     /// How colours are written.
     pub colour_style: ColourWords,
     /// Wire label height in mm.
@@ -791,12 +796,15 @@ impl Generic for Wiresettings {
         if change == WireSettingsChange::default() {
             return Ok(Outcome::answer(rules::settings(cx.doc, cx.registry)));
         }
+        let pattern = cx.doc.display().get(NUMBER_PATTERN_KEY).filter(|_| change.scheme.is_some()).cloned();
         let before = cx.doc.settings().clone();
         let after = rules::wire_settings(&before, crate::wires::incoming::chosen(cx.doc).0, &change)?;
         // A row left out: refused while wires carry it; the wire type naming it is cleared with it.
         let (cleared, _) = super::potentials::removed_rows(cx.doc, &after)?;
         let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
         ops.extend(cleared);
+        // A scheme chosen is the one used: the project's own pattern goes.
+        ops.extend(pattern.map(|p| Op::SetProperty { object: ObjectRef::Project, key: NUMBER_PATTERN_KEY.into(), before: Some(p), after: None }));
         let registry = cx.registry;
         Ok(Outcome::edit_then("Wire settings", ops, move |doc| rules::settings(doc, registry)))
     }

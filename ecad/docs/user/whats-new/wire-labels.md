@@ -2,3 +2,5 @@
 
 - Choose what a wire's label shows after its number, and what a cable's tag shows, in Settings ▸ Standards.
 - **Protected by** can name one fuse terminal of a strip, such as `-X01:F2`, and stays with it when it is numbered again.
+- Number wires in the customer's own way: a pattern of potential, page, column and count.
+- Show at each end of a wire where it goes (point to point).

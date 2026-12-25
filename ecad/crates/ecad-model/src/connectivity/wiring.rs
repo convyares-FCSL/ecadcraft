@@ -21,6 +21,8 @@
 //! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
 //! | Settings changed | nothing until Renumber Wires, except `wiring.number_by` (below) |
 //!
+//! A project may write numbers its own way instead of by a scheme: [`NumberPattern`], `wiring.number_pattern`.
+//!
 //! **Automatic numbering** is the project property `wiring.number_auto` (absent: off; [`Numbering`]). Off, the pass
 //! never hands out a number: where a rule above says "the next free", the group is left unnumbered instead (its
 //! automatic number cleared), and a new net stays unnumbered until a numbering run ([`renumber`]). A wire joining a
@@ -37,6 +39,7 @@
 //!
 //! This module reads the document and returns ops; it changes nothing itself.
 
+use crate::connectivity::number_pattern::NumberPattern;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -761,16 +764,21 @@ pub fn format_in(doc: &Document, scope: &str, n: u64) -> String {
 }
 
 /// A number `n` in sequence scope `scope`, padded to `digits` (default: the project's wire
-/// digits; the page-column scheme is never padded).
+/// digits; the page-column scheme is never padded, a pattern always is).
 pub(crate) fn format_digits(doc: &Document, scope: &str, n: u64, digits: Option<usize>) -> String {
     match doc.settings.wiring.scheme {
-        Scheme::PageColumn => format!("{scope}{n}"),
+        Scheme::PageColumn if NumberPattern::of(doc).is_none() => format!("{scope}{n}"),
         _ => format!("{scope}{n:0width$}", width = digits.unwrap_or_else(|| doc.settings.wiring.digits())),
     }
 }
 
-/// The sequence scope a new number of `net` (with potential `pot`) belongs to.
+/// The sequence scope a new number of `net` (with potential `pot`) belongs to: by the project's own pattern
+/// ([`NumberPattern`]) when it has one, else by its scheme.
 pub(crate) fn scope_of(doc: &Document, net: &NetData, pot: &NetPotential) -> String {
+    if let Some(p) = NumberPattern::of(doc) {
+        let (page, col) = if p.says_place() { net_place(doc, net) } else { (String::new(), String::new()) };
+        return p.scope(pot.name.as_deref(), &page, &col);
+    }
     let (page, col) = match doc.settings.wiring.scheme {
         Scheme::Potential => (String::new(), String::new()),
         _ => net_place(doc, net),
@@ -793,11 +801,7 @@ pub struct Allocator {
 impl Allocator {
     /// The next free number for `net` (with potential `pot`): highest used in its scope plus one.
     pub fn next(&mut self, doc: &Document, net: &NetData, pot: &NetPotential) -> String {
-        let (page, col) = match doc.settings.wiring.scheme {
-            Scheme::Potential => (String::new(), String::new()),
-            _ => net_place(doc, net),
-        };
-        let sc = scope(doc, &pot.prefix, &page, &col);
+        let sc = scope_of(doc, net, pot);
         let used = doc.connectivity().next_in(&sc);
         let n = self.taken.get(&sc).map_or(used, |t| used.max(t.saturating_add(1)));
         self.taken.insert(sc.clone(), n);

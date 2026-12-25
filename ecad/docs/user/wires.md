@@ -322,6 +322,29 @@ colour, are in Properties: the wire wheel's **Wire settings** opens them):
 
 Switching wire numbers renumbers every net in the same undo step; fixed numbers stay.
 
+### The customer's own number
+
+**Custom wire number** (Settings ▸ Standards ▸ Wire numbers, `wiring.number_pattern`) is text with fields in it, used instead of
+the scheme:
+
+| Field | Is |
+| --- | --- |
+| `{potential}` | the potential's name; a net with none leaves it out, with the mark after it where nothing stands before |
+| `{page}`, `{column}` | where the net starts: the page's number and the frame's column |
+| `{n}` | the count, from 1 for each different text before it; it ends the pattern, after a mark that is no digit |
+
+`{potential}.{page}-{n}` numbers the third net of 24V on page 105 `24V.105-03`. Numbers there already stay until the next
+numbering run, and numbers a person typed or fixed never change. Choosing a scheme clears it.
+
+### Point to point
+
+**Destination at each wire end** (Settings ▸ Standards ▸ Wire labels, `wiring.label_ends`, off by default) shows at each end of a wire
+where the other end goes: `-X1:3` beside `-K1:A1`, and `-K1:A1` beside `-X1:3`. It is read from the drawing each time, so it
+follows a changed tag or terminal; nothing is stored, and the wire keeps its number beside it. A wire that goes on through a
+continuation names the device on the other page; an arrow with nothing at its other end is named itself, `→24V`. An end at a T and a busbar
+show none, nor does a straight wire too short for both, whose ends are beside each other on the page. It stays at the end
+of its wire.
+
 Typed: `wiresettings` with `scheme` (`potential`: `24V-07`; `page`: `24V-105.03`; `page-column`:
 one sequence per page and column), `digits`, `colour_style` (`code2`, `code3`, `name`),
 `label_height`, `label_rule` (`net`, `each`), `label_min_length` and `number_by` (`net`,

@@ -31,7 +31,7 @@ const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as eca
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 7] {
+pub fn wire_label_keys() -> [&'static str; 8] {
     [
         crate::defaults::settings::COLOUR_STYLE.key,
         WIRING_LABEL_RULE.key,
@@ -40,6 +40,7 @@ pub fn wire_label_keys() -> [&'static str; 7] {
         WIRING_LABEL_POTENTIAL.key,
         WIRING_LABEL_SIZE.key,
         WIRING_LABEL_COLOUR.key,
+        WIRING_LABEL_ENDS.key,
     ]
 }
 
@@ -113,17 +114,30 @@ pub static WIRING_LABEL_COLOUR: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.label_ends`: whether each end of a wire shows where its other end goes (point to point).
+pub static WIRING_LABEL_ENDS: Entry = Entry {
+    key: "wiring.label_ends",
+    label: "Destination at each wire end",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// What a wire label shows after the number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LabelShows {
     pub potential: bool,
     pub size: bool,
     pub colour: bool,
+    /// Beside the label: at each end, where the other end goes.
+    pub ends: bool,
 }
 
 impl Default for LabelShows {
     fn default() -> Self {
-        LabelShows { potential: true, size: true, colour: true }
+        LabelShows { potential: true, size: true, colour: true, ends: false }
     }
 }
 
@@ -134,7 +148,12 @@ fn on(doc: &ecad_model::Document, e: &'static Entry) -> bool {
 
 /// What the project's wire labels show.
 pub fn label_shows(doc: &ecad_model::Document) -> LabelShows {
-    LabelShows { potential: on(doc, &WIRING_LABEL_POTENTIAL), size: on(doc, &WIRING_LABEL_SIZE), colour: on(doc, &WIRING_LABEL_COLOUR) }
+    LabelShows {
+        potential: on(doc, &WIRING_LABEL_POTENTIAL),
+        size: on(doc, &WIRING_LABEL_SIZE),
+        colour: on(doc, &WIRING_LABEL_COLOUR),
+        ends: on(doc, &WIRING_LABEL_ENDS),
+    }
 }
 
 /// The shortest labelled wire the project chose, `None` when it chose none.
@@ -316,6 +335,27 @@ pub static WIRING_NUMBER_ORDER: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.number_pattern`: the project's own wire number as a pattern of fields
+/// ([`ecad_model::connectivity::number_pattern`]); `none`, so the numbering scheme says.
+pub static WIRING_NUMBER_PATTERN: Entry = Entry {
+    key: ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY,
+    label: "Custom wire number",
+    group: "Wire numbers",
+    kind: Kind::Parsed { max_chars: ecad_model::connectivity::number_pattern::MAX_PATTERN_CHARS, parse: is_number_pattern },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// Whether `text` is a wire number pattern, or `none`.
+fn is_number_pattern(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case("none") || ecad_model::connectivity::number_pattern::NumberPattern::parse(text).is_some()
+}
+
+/// What a wire number pattern is, for a person whose own did not read.
+pub(crate) const NUMBER_PATTERN_RULE: &str = "A custom wire number is text with {potential}, {page} and {column} where you want them, and ends in \
+     {n}, the count. Put a mark that is no digit before {n}: {potential}.{page}-{n}. Write none to number by the scheme.";
+
 /// `wire.cable_text.leg_min`: a text cable on a wire prints on each leg at least this long (millimetres); a wire with no
 /// such leg prints it once, on its longest.
 pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
@@ -338,9 +378,11 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_LABEL_POTENTIAL,
     &WIRING_LABEL_SIZE,
     &WIRING_LABEL_COLOUR,
+    &WIRING_LABEL_ENDS,
     &WIRING_NUMBER_AUTO,
     &WIRING_NUMBER_CORES,
     &WIRING_NUMBER_ORDER,
+    &WIRING_NUMBER_PATTERN,
     &CABLE_FORM,
     &CABLE_DRAIN_LABEL,
     &CABLE_SLASH_LENGTH,

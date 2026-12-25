@@ -832,6 +832,11 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
     let label_rule = wires::label_rule::label_rule_word(doc).parse().unwrap_or_default();
     WiresettingsReply {
         scheme: w.scheme.into(),
+        number_pattern: doc
+            .display()
+            .get(ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY)
+            .map(ToString::to_string)
+            .filter(|p| ecad_model::connectivity::number_pattern::NumberPattern::parse(p).is_some()),
         colour_style: w.colour_style(),
         label_height: crate::pages::commands::sheets::wire_label_height(doc, registry),
         label_rule,
