@@ -190,7 +190,7 @@ fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, r
     let (Some(tg), Some(t)) = (target, e.tag_taken()) else { return };
     let typed = t.tag.clone();
     let next = t.next.clone();
-    let same_kind = t.same_kind();
+    let (same_kind, can_merge) = (t.same_kind(), t.can_merge);
     let noun = if matches!(tg, Target::Cable(_)) { "cable" } else { "device" };
     ui.horizontal_wrapped(|ui| {
         ui.add_space(w::LABEL_W);
@@ -200,6 +200,8 @@ fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, r
             if swap.clicked() {
                 sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
             }
+        }
+        if can_merge {
             let merge = w::button(ui, &tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string()), false, None);
             ecad_widgets::prim::author_id(&merge, "ecad.tagclash.merge");
             if merge.clicked() {

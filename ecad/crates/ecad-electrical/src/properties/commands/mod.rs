@@ -569,6 +569,10 @@ fn taken(doc: &Document, tag_high: &TagHigh, o: ObjectRef, given: &tag::Given, h
         holder: crate::devices::tags::holder_words_of(doc, holder),
         noun: noun(o),
         holder_noun: noun(holder.object()),
+        can_merge: match (o, holder.object()) {
+            (ObjectRef::Device(a), ObjectRef::Device(b)) => crate::devices::merge::of_one_kind(doc, a, b),
+            (a, b) => noun(a) == noun(b),
+        },
         next: next.map(|n| n.to_string()),
     }
 }

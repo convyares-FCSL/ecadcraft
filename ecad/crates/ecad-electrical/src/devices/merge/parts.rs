@@ -5,8 +5,6 @@
 //! - Whatever only one of them names is still bought. The device that stays keeps its main part, and takes the other's only
 //!   when it has none; a second main part, or a second part for a connector half, becomes an accessory line, which a person
 //!   can delete.
-//! - A terminal strip's main part is what its feed-through terminals are bought as, one each. So the part of any other device
-//!   that joins a strip is always an accessory of it, unless the strip's terminals are that very part.
 //! - A part or line of a connector that draws one half is that half's when the two halves come together.
 
 use ecad_model::objects::loose_part::ItemUnit;
@@ -108,7 +106,6 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
     let mut bring: Vec<Accessory> = Vec::new();
     // Their main part. A strip's is its feed-through terminals' (`strips`).
     if let Some(line) = main_line(theirs).filter(|_| theirs.device_type.as_strip().is_none()) {
-        let strip = after.device_type.as_strip().is_some();
         let mut accessory = |line: &PartLine| {
             let description = line.description.clone();
             let words = || theirs.description.as_ref().and_then(|t| ecad_model::objects::parts::PartDescription::new(t.as_str()).ok());
@@ -117,15 +114,6 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
             bring.push(Accessory { half: their_half, ..Accessory::of(line) });
         };
         match main_line(after) {
-            Some(ours) if strip && ours.is_bought() && is_same(&ours, &line) => {
-                said.push(format!("Both had {}: {who} buys it for its terminals.", name(&ours)));
-            }
-            _ if strip => {
-                if line.is_bought() {
-                    said.push(format!("{from}'s {} is now an accessory of {who}: delete it if it is not needed.", name(&line)));
-                    accessory(&line);
-                }
-            }
             Some(ours) if ours.is_bought() => {
                 if is_same(&ours, &line) {
                     let (both, lost) = one_line(&ours, &line);
