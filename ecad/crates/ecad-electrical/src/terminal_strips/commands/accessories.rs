@@ -905,12 +905,13 @@ impl Generic for Jumper {
             None => done.message,
         };
         let split = done.split;
-        let answer = move |doc: &Document, views: &mut Views| {
+        let answer = move |doc: &Document, _: &mut Views| {
             let strip = crate::terminal_strips::strip_of(doc, c);
             let bar = strip.and_then(|s| s.jumper_bars.get(&n));
             let positions = strip.zip(bar).map(|(s, j)| s.positions_of(j).text());
             let shown = bar.is_some_and(|j| j.shown);
-            let bars = views.reports(doc).strips.get(c).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map_or(0, |l| l.bars);
+            let bars =
+                crate::terminal_strips::checks::strip(doc, c).and_then(|d| d.acc.jumper_bars.into_iter().find(|l| l.n == n)).map_or(0, |l| l.bars);
             let split = split.map(|(jumper_bar, positions)| SplitOff { jumper_bar, positions });
             JumperReply { strip: c, jumper_bar: n, positions, shown, bars, changed, message, split }
         };

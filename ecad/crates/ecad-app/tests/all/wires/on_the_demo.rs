@@ -403,12 +403,7 @@ fn the_kept_wire_rows_follow_core_numbering_as_a_fresh_build_does() {
     let (_tmp, mut h, _) = demo("number-cores");
     let rows = |h: &mut H| {
         let p = h.state().project().cloned().unwrap();
-        let kept = p
-            .configure(&mut h.state_mut().cad.session, |p| {
-                p.reports();
-                p.kept_reports().map(|o| o.wires().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default()
-            })
-            .unwrap();
+        let kept = p.configure(&mut h.state_mut().cad.session, |p| p.reports().wires().into_iter().cloned().collect::<Vec<_>>()).unwrap();
         let d = doc(h);
         let fresh: Vec<_> =
             ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK).wires().into_iter().cloned().collect();
@@ -701,6 +696,9 @@ fn checks_list_an_arrow_with_wires_on_both_its_places() {
             let mut after = before.clone();
             after.ends[0] = to.map_or(ecad_model::RouteEnd::Free, ecad_model::RouteEnd::Point);
             p.ledger.commit(ecad_model::Author::User, "by hand", vec![ecad_model::Op::ModifyRoute { id: rid, before, after }]).unwrap();
+            // Past the commands, what is kept is built from the document, as an open does.
+            let now = p.ledger.document().clone();
+            p.views_mut().rebuild(&now);
         })
         .unwrap();
         h.run_steps(2);

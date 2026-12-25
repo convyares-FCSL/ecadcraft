@@ -8,7 +8,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks screen from anywhere.
+  `No problems`. Click it to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter

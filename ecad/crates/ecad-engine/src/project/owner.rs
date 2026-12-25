@@ -112,7 +112,7 @@ impl DocumentOwner for Project {
         }
         // The moved device symbols' contexts before the move.
         let moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
-        let pending = self.derived.begin(self.ledger.document(), &t.ops);
+        let pending = self.note_views(&t.ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
         // The passes extend the same transaction.
         let last = self.extending(true);
@@ -357,7 +357,7 @@ impl Project {
             return Err(EngineError::Other(format!("{} Use Undo Merge (`undomerge`) to confirm.", q.replace('\n', " "))));
         }
         self.asks.merge_undo_question = None;
-        let pending = self.derived.begin(self.ledger.document(), &ops);
+        let pending = self.note_views(&ops);
         let renewed = self.ledger.nets_renewed();
         let r =
             if undo { self.ledger.undo_at(self.caller.author.clone(), now_ms()) } else { self.ledger.redo_at(self.caller.author.clone(), now_ms()) };

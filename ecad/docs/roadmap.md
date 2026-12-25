@@ -38,6 +38,7 @@ tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 | **0.3.0** | **The app mostly complete** |
 | 0.4.0 | Libraries, parts and standards |
 | 0.5.0 | Manufacturer data, and the first public release |
+| 0.6.0 | Looked into then: ECADCraft on macOS and in a browser |
 | [Deferred](#deferred) | Agreed ideas with no release |
 
 **What decides where an item goes:** would the app feel unfinished at 0.3.0 without it? Then it is in a 0.2.x release. Libraries, parts and
@@ -145,11 +146,11 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-15 W | A printed language held by the project, apart from the app's language | Built | Owner |
 | FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Built: images are kept, made smaller, listed in Library ▸ Images, checked and cleaned up; placed on a page by hand or by command, moved, sized and turned there, and drawn in the window, in pictures and in the PDF, each held once; a device's own images are in its panel. With DRW-26 for logos | Owner |
 | FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
+| FIL-35 W | A command costs its edit and nothing you can notice more on a large project, by hand or by an agent, and the window never stands still for it | Built: a command is the edit and its record; Checks follow for what changed; the reports are a step of their own. On the large bench project (500 pages, 25,000 wires): an agent's whole call takes 10 to 12 ms for a wire (was 6.7 s), about 10 ms for a moved device, 0.1 ms for a refusal and 9 ms for the first command of a session (was 6 s); the longest frame of a wire drawn by hand is 14 ms (was 1.5 s), and of an agent's wire 15 ms. What is left of it is the page drawn again. Renumbering every device of the project takes 0.25 s, since it changes them all | Owner |
 | FIL-33 W | A drawing from 3D is in the file at once, as an added image is, so a crash in the 2 seconds before the write cannot lose it | Built | Found by the devices lane |
 | FIL-34 W | What ECAD says is done is never lost, and no command waits for the file | Built. Adding a picture or a drawing from 3D still waits for the file, because the journal holds no bytes. Left: in the window, what is drawn while a slow disk still flushes the change before it is in memory only until that ends. To be tried on Windows: a drive that goes away while drawing | PC |
 | FIL-37 | A file whose damage stops it being written opens read-only and says so; Save As makes a sound copy | It opens as if it could be written, the write fails with a misleading reason, and the work stays in the journal: seen when the first part of a picture is damaged | Found by the saving lane |
 | FIL-38 W | Opening, merging, restoring and changing branch are as quick as in 0.2.7 | Built: a loaded project is still checked every time it is opened, now beside the building of its nets, and both use every core; the nets are compared with a full build only when a step read back, merged or restored can change one. Opening after a crash still costs that one comparison when a wire was among the steps read back: it catches a wrong net. ECAD no longer waits for the list of installed fonts when it draws its first page. Left: merging one location into another still takes about a fifth longer; where that goes is to be measured once the kept reports are rebuilt | PC |
-| FIL-35 W | A command costs its edit and nothing you can notice more on a large project, by hand or by an agent, and the window never stands still for it | Partly. On the large bench project (500 pages, 25,000 wires): an agent's wire answers in 15 ms (was 6.7 s) and a refused command in 5 ms (was 3.2 s); through the window a wire answers in 0.09 s (was 8.2 s); the longest frame of a wire drawn by hand is 70 to 95 ms (was 1.5 s). Left: Checks, reports and lists follow a command instead of running in it, so that a call adds at most 2 ms to the edit and no frame takes over 16 ms; the first command of an agent's session without a window waits 2 s for the Checks list (was 6 s) | Owner |
 
 **Checks**
 
@@ -180,8 +181,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-6 ✓ | The parts work reviewed end to end, from typing a part to its BOM line | Built | Owner |
 | DEV-8 ✓ | Place a contact that is not drawn yet from the device's contact list | Built | Design |
 | DEV-7 ✓ | Place a device, or its next symbol, from the Devices list by click or drag | Built | Owner |
-| DEV-9 | Contact table: used contacts only or all, with change-over contacts listed | Shown, does nothing | Design |
-| DEV-10 | Import a device list or I/O list from CSV or Excel and draw from it | Tags onto existing PLC channels only | Owner |
+| DEV-9 W | Contact table: used contacts only or all, with change-over contacts listed | Built | Design |
+| DEV-10 W | Import a device list or I/O list from CSV or Excel and draw from it | Built | Owner |
 | DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
@@ -564,7 +565,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | An agent works on its own branch, and you review and merge it ([brief](briefs/agent-panel-design.md)) | Greyed; undo is the way back | Design |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Not built | Design |
+| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
 | AGT-3 W | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 
 ## In parallel: leaving CADCraft
@@ -782,6 +783,7 @@ Agreed ideas with no release yet. The owner places them; none is dropped.
 | SYM-21 | Find a symbol by sketching it | Not built | Design |
 | SYM-22 | KiCad: a circuit board as a device, and KiCad symbols brought in | Not built | Design |
 | SYM-26 ✓ | The number of a normally closed contact's upper connection point prints clear of the contact | Built | Use |
+| DEV-63 | Both sides of a change-over contact drawn in two places (11/12 on one page, 11/14 on another), as one contact with two places | One side only, or the whole contact: its common is one point, drawn once | Use |
 
 Out of scope on purpose: hazardous areas, functional-safety calculations, 3D and automatic wire routing. 3D panel layout is done in
 SolidCraft, through the panel exchange file.
@@ -799,7 +801,7 @@ SolidCraft, through the panel exchange file.
 
 ## Dropped
 
-Decided against, so nobody builds them again: a web version; terminal sides called inside and outside; a "generated on" date in the title
+Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release.
 

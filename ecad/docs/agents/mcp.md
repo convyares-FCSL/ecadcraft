@@ -57,7 +57,9 @@ and their tags first (a terminal strip is one device: every terminal of `-X1` ha
 them, then run `checks` and fix every error and warning. A command that leaves new Checks errors or warnings lists
 them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20. They are worked
 out from the check rows the command changed, so a reply takes no longer on a large project; a new problem is named
-even when another object already has one in the same words.
+even when another object already has one in the same words. A server with `--write` starts the first build of the checks
+when it opens the project; a command answered before that is done does not wait for it and says so in `checks_pending`:
+run `checks` when the work is finished.
 
 A headless server holds the project file's writer lock, so the app opens that file read-only meanwhile. A live
 server opens its headless project only at the first headless call, and closes the file after every request until
@@ -134,8 +136,8 @@ sensible:
   ``Refused: `wire` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks
   them `dry_run: true`). Nothing was changed.`` A read command answers its reply with no ops.
 - `dry_run` must be `true` or `false`.
-- Not the same as `plcimport`'s own `dry_run` parameter (`params: {dry_run: true}`), which reads the import
-  file and says what it would set; `execute`'s `dry_run` sits beside `params`.
+- Not the same as the `dry_run` parameter of `plcimport` and `importlist` (`params: {dry_run: true}`), which reads the
+  list and says what it would set; `execute`'s `dry_run` sits beside `params`.
 
 ## The gate
 
@@ -206,6 +208,10 @@ Every refusal says what happened and that nothing changed, in words an agent can
 Live, the window adds its own: Read only, paused by the designer, another agent is the writer, writer role lost
 (this session was quiet for a minute while another agent waited to write: read the project again), the designer is
 in the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
+
+**In a field too.** A call that fails has `isError: true`, its sentence in `content[0].text`, and the same sentence in
+`structuredContent.error`. Most tools answer JSON in `content[0].text` when they succeed (`render` and `screenshot` answer
+an image), so check `isError` before reading that text as JSON.
 
 ## Every command arrives with its agent access
 

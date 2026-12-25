@@ -199,6 +199,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "plcmaketags",
     "plcexport",
     "plcimport",
+    "importlist",
     "plccardtype",
     // Title blocks.
     "titleblocks",

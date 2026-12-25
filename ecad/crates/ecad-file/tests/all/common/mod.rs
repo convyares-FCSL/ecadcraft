@@ -994,6 +994,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 contacts: contacts(),
                 contact_table: Some(ContactTable::At { dx: 12.5, dy: -4.0 }),
                 contact_table_descriptions: Some(TableDescriptions::Hidden),
+                contact_table_rows: Some(TableRows::Used),
             }),
         ),
         (
@@ -1008,6 +1009,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 contacts: contacts(),
                 contact_table: None,
                 contact_table_descriptions: None,
+                contact_table_rows: None,
             }),
         ),
         (
@@ -1022,6 +1024,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 contacts: contacts(),
                 contact_table: Some(ContactTable::Off),
                 contact_table_descriptions: None,
+                contact_table_rows: None,
             }),
         ),
         (

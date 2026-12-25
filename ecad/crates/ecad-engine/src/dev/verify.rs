@@ -142,7 +142,7 @@ pub fn verify_page_pending(
     }
     // Device tags and terminal labels, derived like the cable parts.
     let mut labelled: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
-    for t in crate::devices::draw::all_texts_on_page_with(doc, page, reports.map(|r| &r.plc)) {
+    for t in crate::devices::draw::all_texts_on_page(doc, page) {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }

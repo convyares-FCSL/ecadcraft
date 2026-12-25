@@ -571,8 +571,11 @@ impl App {
             A::AccessoryFix(fix, i) => {
                 let cmd: Option<String> = self.project.clone().and_then(|p| {
                     p.configure(&mut self.cad.session, |p| {
-                        let o = p.reports();
-                        ecad_electrical::reports::accessory_fix_commands(o, fix).into_iter().nth(i).map(|(_, c, v)| format!("{c} {v}"))
+                        let doc = p.ledger.document();
+                        ecad_electrical::reports::accessory_fix_commands(doc, p.derived().plc(doc), fix)
+                            .into_iter()
+                            .nth(i)
+                            .map(|(_, c, v)| format!("{c} {v}"))
                     })
                     .ok()
                     .flatten()

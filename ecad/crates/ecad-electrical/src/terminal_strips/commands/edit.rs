@@ -255,16 +255,16 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
             ops.extend(super::levels::relabel_ops(doc, &ts, &crate::devices::point_label(to)?));
         }
     }
-    // The part lines that name its positions, on the strip's own keyed copy.
+    // The part lines that name its positions, on the strip with its accessories written out as numbered keys.
     let mut lines = Vec::new();
-    let scratch = crate::reports::accessories::keyed(doc, Some(&[c]));
+    let keyed = crate::reports::accessories::keyed(doc, Some(&[c]));
     let mut for_ops = Vec::new();
-    let emptied = crate::reports::bom::moved_for_ops(&scratch, c, &map, &gone, &mut for_ops, &mut lines);
+    let emptied = crate::reports::bom::moved_for_ops(&keyed, c, &map, &gone, &mut for_ops, &mut lines);
     if let Some(n) = emptied.first() {
         return Err(CmdError::refused(format!("Part line {n} of {tag} is only for this position. Remove the line or change what it is for first.")));
     }
     let mut after = device.clone();
-    if let Some(Op::ModifyDevice { after: x, .. }) = crate::reports::accessories::fold(doc, &scratch, for_ops)?.into_iter().next() {
+    if let Some(Op::ModifyDevice { after: x, .. }) = crate::reports::accessories::fold(&keyed, for_ops)?.into_iter().next() {
         after = x;
     }
     items::relabel(&mut strip, &map, &gone);

@@ -476,13 +476,27 @@ Transaction { id, seq, author, label, kind, time_ms, ops }
 ### Derived views
 
 A view, list or index (checks, references, reports, strip plans, the device list) is reached through the
-project's `Views`, its one way in. Each rebuilds from scratch after a commit unless a full rebuild costs more
-than about 5 ms per edit on the large bench project; only then does it keep an **update map**, which says which
-effects change what it shows, what it does for each, and that every other effect does nothing. Views stay live:
-there are no refresh buttons. Only the page on screen redraws; other open pages are marked stale and redraw when
-brought to the front. The gate round an agent's command follows the same rule: its reply is worked out from the
-check rows the command changed, not from the whole list. A project opens on demand, and opening does not grow with
-history.
+project's `Views`, its one way in.
+
+- **A command is the edit and its record.** It writes the transaction, sends it to the journal and draws the page.
+  It works out no check and no report.
+- **Checks follow, for what changed.** Each check belongs to the object it is about, and is read again only when that
+  object changes, straight from the document. A check across the project (one part number with two article numbers) is
+  kept in an index by the value it compares. The rating results and the load tree follow the same way. In the window
+  they are taken in by a frame after the edit's own; an agent's reply is worked out from the changed rows only. The first
+  build runs beside the work and never holds up a command.
+- **Reports are a step of their own.** The BOM, the wire, cable, strip and PLC lists and the pages drawn from them are worked
+  out whole, when somebody reads them: a list or its page on screen, print, PDF, DXF, a release, an agent's command
+  that reads one. Reading them through `Views::reports` is what brings them up to date, so nothing old is ever shown
+  as current, printed or answered. Between those moments only the page numbers after a report go by its last sheet
+  count (`Views::last_reports`).
+- **Cost grows with the project at most.** Work in an edit may take a time in step with the size of the project; it never
+  takes a pass over the project for each thing changed, or a list searched for each row of another. A view keeps an
+  **update map** (which effects change what it shows) only when a full rebuild costs more than about 5 ms per edit on
+  the large bench project.
+
+Views stay live: there are no refresh buttons. Only the page on screen redraws; other open pages are marked stale and
+redraw when brought to the front. A project opens on demand, and opening does not grow with history.
 
 ## Never crash
 

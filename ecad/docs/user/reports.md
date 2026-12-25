@@ -2,7 +2,8 @@
 
 ECAD works out its reports from the drawing: the bill of materials (BOM), the wire list, the cable
 list and the terminal plans. They are never stored, never edited by hand and stay live: there is no
-refresh button. A report can be exported as CSV, or added to the book as a report page that prints
+refresh button. A list or report page on screen follows your edits a moment after them; any other is worked out when you
+open it, and always before a print, an export or a release. A report can be exported as CSV, or added to the book as a report page that prints
 with the drawings.
 
 ## Where the reports are
@@ -318,6 +319,9 @@ history** (see [pages.md](pages.md)).
   its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
   its later sheets take the next numbers (`400`, `401`): the report page's own number starts its block, and a new
   report page in a folder with a start number takes that start. A number that another page's sheet holds is refused.
+- **Pages after a report keep their numbers while you draw.** An edit can make a report longer or shorter; its number of
+  sheets, and so the numbers of the pages after it and the book's page count, move together the next time a report is
+  opened, printed, exported or released.
   When a report grows onto another page's number, Checks warns, naming both pages (`Terminal plan (400) runs to 408
   and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
 - **Which sheet it is.** Each sheet of a table that runs onto more than one says so above it at the right, `Sheet 2 of 3`.

@@ -4,12 +4,9 @@
 //! Position and Label (`terminalblocklabel`), Rating on a fuse position (`setprop rating.<position>`); the
 //! jumper bars are lanes beside the terminals. Everything else is read.
 //!
-//! **Update map.** The rows are the kept report models' strip rows (`ReportModels::strips`, kept from
-//! each change's ops). Per strip, the revision it last changed at
-//! (`Strips::changed_at`) is compared with the one the table last read: only strips that changed
-//! (or appeared or went) have their rows re-read and patched. Every other commit: nothing. Full
-//! rebuild only on first show, a reload of the models (`build_id`), or a new strip filter,
-//! accessories switch or reference style.
+//! **Update map.** The rows are the report models' strip rows (`ReportModels::strips`), once they are worked out again. Only
+//! the strips whose rows differ (or that appeared or went) are patched in the table. Full rebuild only on first show, or a
+//! new strip filter, accessories switch or reference style.
 
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -223,6 +220,12 @@ impl TerminalStripPlanSource {
 
     /// Replace strip `c`'s rows with `rows` (none: the strip went). Returns the keys touched: its
     /// old and new rows.
+    /// Whether strip `c` shows `rows` under `head` already.
+    fn holds(&self, c: DeviceId, rows: &[PlanRow], head: &GroupHead) -> bool {
+        let keys = self.by_strip.get(&c).map(Vec::as_slice).unwrap_or_default();
+        keys.len() == rows.len() && keys.iter().zip(rows).all(|(k, r)| self.rows.get(k) == Some(r)) && self.heads.get(&head.title) == Some(head)
+    }
+
     fn set_strip(&mut self, c: DeviceId, rows: Vec<PlanRow>, head: Option<GroupHead>) -> Vec<BlockKey> {
         if let Some(h) = head {
             self.heads.insert(h.title.clone(), h);
@@ -421,10 +424,9 @@ pub struct TerminalStripPlanView {
     pub source: TerminalStripPlanSource,
     pub table: Table<BlockKey>,
     /// (project serial, models build, strip filter, accessories, reference style) of the build.
-    built: Option<(u64, u64, Option<DeviceId>, bool, u64)>,
-    /// The strips revision last read, and each strip's own.
-    revision: u64,
-    strips: BTreeMap<DeviceId, u64>,
+    built: Option<(u64, Option<DeviceId>, bool, u64)>,
+    /// The report models last read.
+    read: u64,
     /// The cell whose edit is running (its refusal goes under it).
     pending: Option<(BlockKey, ColumnId)>,
     /// The position to pick at the next sync: the one an edit made, moved or left in its place.
@@ -439,16 +441,7 @@ impl Default for TerminalStripPlanView {
         table.empty = tr!("reports.panel.no_terminal_strips_yet");
         // A group of rows per strip; no side captions: neither side is always the panel or the field.
         table.view.set_group(&TerminalStripPlanSource::default(), Some(STRIP));
-        Self {
-            source: TerminalStripPlanSource::default(),
-            table,
-            built: None,
-            revision: 0,
-            strips: BTreeMap::new(),
-            pending: None,
-            pick: None,
-            rebuilds: 0,
-        }
+        Self { source: TerminalStripPlanSource::default(), table, built: None, read: 0, pending: None, pick: None, rebuilds: 0 }
     }
 }
 
@@ -470,7 +463,7 @@ impl TerminalStripPlanView {
     }
 
     fn read(&mut self, serial: u64, o: &ReportModels, strip: Option<DeviceId>, accessories: bool, style: ecad_model::ReferenceStyle) {
-        let key = (serial, o.build_id, strip, accessories, style as u64);
+        let key = (serial, strip, accessories, style as u64);
         let shown: Vec<&StripData> = match strip {
             Some(c) => o.strips.get(c).into_iter().collect(),
             None => o.strips.sorted(),
@@ -482,8 +475,7 @@ impl TerminalStripPlanView {
                 self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s)));
             }
             self.source.order(&order);
-            self.strips = shown.iter().map(|s| (s.component, o.strips.changed_at(Some(s.component)))).collect();
-            self.revision = o.strips.revision;
+            self.read = o.build_id;
             self.built = Some(key);
             self.rebuilds += 1;
             self.table.update(&self.source, Changed::All);
@@ -492,22 +484,20 @@ impl TerminalStripPlanView {
             }
             return;
         }
-        if o.strips.revision == self.revision {
+        if o.build_id == self.read {
             return;
         }
-        self.revision = o.strips.revision;
+        self.read = o.build_id;
         let mut touched = Vec::new();
         let now: BTreeSet<DeviceId> = order.iter().copied().collect();
         for s in &shown {
-            let at = o.strips.changed_at(Some(s.component));
-            if self.strips.get(&s.component) != Some(&at) {
-                self.strips.insert(s.component, at);
-                touched.extend(self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s))));
+            let (rows, head) = (plan_rows(s, accessories, style), strip_head(s));
+            if !self.source.holds(s.component, &rows, &head) {
+                touched.extend(self.source.set_strip(s.component, rows, Some(head)));
             }
         }
-        let gone: Vec<DeviceId> = self.strips.keys().copied().filter(|c| !now.contains(c)).collect();
+        let gone: Vec<DeviceId> = self.source.by_strip.keys().copied().filter(|c| !now.contains(c)).collect();
         for c in gone {
-            self.strips.remove(&c);
             touched.extend(self.source.set_strip(c, Vec::new(), None));
         }
         if touched.is_empty() {

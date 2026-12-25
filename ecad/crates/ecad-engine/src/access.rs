@@ -100,6 +100,14 @@ impl ProjectHandle {
         Ok(f(&mut p))
     }
 
+    /// Draw the page in the window again when the report models it is drawn from were brought up to date since. With
+    /// `read`, a page drawn from them brings them up to date first: before an agent or a picture reads the drawing.
+    pub fn follow_reports(&self, s: &mut Session, read: bool) {
+        if let Ok(mut p) = self.lock(s) {
+            p.follow_reports(&mut Pages(s), read);
+        }
+    }
+
     /// Write the project's file when it is due ([`crate::project::autosave`]): the window calls it each frame.
     /// Returns when to call again; `None` when nothing waits. A busy project is looked at again shortly.
     pub fn autosave(&self, s: &mut Session, now: std::time::Instant) -> Option<std::time::Duration> {

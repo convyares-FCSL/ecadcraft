@@ -278,9 +278,9 @@ impl Default for WiresView {
 }
 
 impl WiresView {
-    /// Bring the copy up to date (only when the models' revision changed).
+    /// Bring the copy up to date (only when the models were worked out again).
     pub fn sync(&mut self, serial: u64, o: &ReportModels) {
-        let key = (serial, o.build_id ^ o.revision);
+        let key = (serial, o.build_id);
         if self.seen == Some(key) {
             return;
         }

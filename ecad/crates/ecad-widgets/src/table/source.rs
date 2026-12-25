@@ -392,6 +392,12 @@ pub trait TableSource {
     /// Every row, in the source's own order (the order shown when no column sorts).
     fn keys(&self) -> &[Self::Key];
 
+    /// Whether a row says the same as long as it keeps its key (another key stands for another row): its texts are then
+    /// made only for the rows on screen, and for all of them while a search, a sort or a group reads them.
+    fn rows_stay(&self) -> bool {
+        false
+    }
+
     /// Whether `key` is a row now. The default looks through [`TableSource::keys`].
     fn contains(&self, key: Self::Key) -> bool {
         self.keys().contains(&key)

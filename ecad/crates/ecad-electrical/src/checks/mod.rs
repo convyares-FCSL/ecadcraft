@@ -51,6 +51,7 @@ use crate::commands::input::Point;
 use crate::wires::{self, ON_WIRE};
 use ecad_model::look::Look;
 
+pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
 pub(crate) mod devices;
@@ -527,8 +528,9 @@ pub enum Key {
     Page(PageId),
     /// The style rows (unknown styles, old settings, limits).
     Styles,
-    /// The cover's rows (legend cut, notes cut), refreshed when the cover changes.
-    Cover,
+    /// The rows about the generated pages (a table grown over another page's number, a cover's cut legend, an order typed
+    /// for another quantity), read with the reports.
+    ReportPages,
     /// A rated subject's own rows.
     Rating(crate::circuits::RatedSubject),
     /// The count rows, unread devices and the rating table's own rows.
@@ -545,6 +547,51 @@ pub enum Key {
     Images,
     /// An object's or the project's stored values the program cannot use ([`stored`]).
     Stored(stored::Holder),
+    /// A device's parts ([`bought`]).
+    Bought(DeviceId),
+    /// A loose part's.
+    Item(ecad_model::LoosePartId),
+    /// An enclosure's parts, and those of the runs on it.
+    Enclosure(ecad_model::EnclosureId),
+    /// A cable's cores against its type, its length and its glands.
+    Cores(CableId),
+    /// A terminal strip's positions, offer and accessories.
+    Strip(DeviceId),
+    /// A page's location boxes.
+    Boxes(PageId),
+    /// One part number under two supplier part numbers, kept under the first that buys it.
+    Article(crate::reports::Owner, u8),
+    /// The parts' rows that count over the project.
+    BoughtCounts,
+    /// One row per required field left blank.
+    Required,
+    /// A PLC node's or slot's rows, and those of all of them together.
+    Plc(DeviceId),
+    PlcProject,
+}
+
+impl Key {
+    /// Whether its rows stay on pages whose type has checks and references off: they are about the project's own records,
+    /// not the drawing.
+    fn kept_on_pages_off(self) -> bool {
+        matches!(
+            self,
+            Key::Images
+                | Key::Stored(_)
+                | Key::ReportPages
+                | Key::Bought(_)
+                | Key::Item(_)
+                | Key::Enclosure(_)
+                | Key::Cores(_)
+                | Key::Strip(_)
+                | Key::Boxes(_)
+                | Key::Article(..)
+                | Key::BoughtCounts
+                | Key::Required
+                | Key::Plc(_)
+                | Key::PlcProject
+        ) || PROJECT_SOURCES.iter().any(|s| s.key() == self && s.kept_on_pages_off())
+    }
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -565,9 +612,8 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
     &crate::styles::checks::StyleRows,
-    &crate::pages::front::CoverRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
     &crate::panel::checks::UnderlayRows,
@@ -608,6 +654,8 @@ pub struct Scope {
     pub(crate) images: bool,
     /// The holders of stored values to check again.
     stored: stored::Touched,
+    /// What the project buys, its strips, its cores and its PLC nodes and slots.
+    bought: bought::Scope,
 }
 
 impl Scope {
@@ -615,6 +663,31 @@ impl Scope {
     /// checks off, changed.
     pub fn is_all(&self) -> bool {
         self.all
+    }
+
+    /// Add what `other`, a later change, names.
+    pub fn extend(&mut self, other: Scope) {
+        self.all |= other.all;
+        self.relocate |= other.relocate;
+        self.nodes.extend(other.nodes);
+        self.old_nets.extend(other.old_nets);
+        self.numbers.extend(other.numbers);
+        self.wires.extend(other.wires);
+        self.routes.extend(other.routes);
+        self.connection_points.extend(other.connection_points);
+        self.devices.extend(other.devices);
+        self.aids.extend(other.aids);
+        self.cable_references.extend(other.cable_references);
+        self.cables.extend(other.cables);
+        self.slash_pages.extend(other.slash_pages);
+        self.styles |= other.styles;
+        self.title_blocks |= other.title_blocks;
+        self.panel |= other.panel;
+        self.power |= other.power;
+        self.images |= other.images;
+        self.stored.all |= other.stored.all;
+        self.stored.holders.extend(other.stored.holders);
+        self.bought.extend(other.bought);
     }
 
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
@@ -635,6 +708,7 @@ impl Scope {
         self.panel |= crate::panel::checks::touches(doc, effect);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
         stored::note(&mut self.stored, effect);
+        self.bought.note(doc, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -821,13 +895,24 @@ impl Scope {
                     self.devices_on(doc, *p);
                 }
             }
-            // A removed page's reference ends go with it (a page moved too: it is
-            // removed and added).
+            // A removed page's reference ends go with it. A page moved is removed and added, and an object drawn on several
+            // pages is at the first of them.
             Effect::Page { id, before: Some(_), .. } => {
                 self.relocate = true;
                 for (_, r) in doc.representations_on(*id) {
-                    if let Subject::Cable(k) = r.subject {
-                        self.cable_references.insert(k);
+                    match r.subject {
+                        Subject::Cable(k) => {
+                            self.cable_references.insert(k);
+                            self.cables.insert(k);
+                        }
+                        Subject::Device(c) => {
+                            self.devices.insert(c);
+                        }
+                        Subject::Wire(w) => {
+                            self.wires.insert(w);
+                        }
+                        Subject::Route(r) => self.wires.extend(crate::wires::routes::wires_of_route(doc, r)),
+                        Subject::Aid(_) => {}
                     }
                 }
             }
@@ -865,8 +950,7 @@ impl Scope {
                     }
                 }
             }
-            // A loose part's checks (an item with no part number) are the BOM's,
-            // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
+            // What it buys (`bought` above).
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
             Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
@@ -1016,12 +1100,10 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
     doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect()
 }
 
-/// Every open row of the project with the report models already kept, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass the canvas's fonts).
-pub fn all_measured(
-    doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
-) -> Vec<Check> {
-    listed(doc, tol, reports, m, registry, &images::LostImages::new()).open
+/// Every open row of `doc`, worked out from scratch, in book order, measuring text with `m`
+/// (ecad-engine's `crate::checks::all` passes the canvas's fonts).
+pub fn all_measured(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry) -> Vec<Check> {
+    listed(doc, tol, m, registry, &images::LostImages::new()).open
 }
 
 /// The rows of a document: the open ones and the ignored ones, each in book order.
@@ -1051,17 +1133,30 @@ impl Listed {
 }
 
 /// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
-pub fn listed(
-    doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
-    lost: &images::LostImages,
-) -> Listed {
+pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    let plc = crate::plc::kept::Plc::read(doc, m);
+    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
+    let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build_with(doc, m));
+    kept.set_pages(page_rows(doc, reports.as_ref(), m));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
-    out.open.extend(reports.checks());
-    out.ignored.extend(reports.ignored_checks());
     out.sort(doc);
+    out
+}
+
+/// Whether some row of `doc` reads the reports: a page is drawn from them, or an order is typed on a row of the BOM.
+pub fn follow_reports(doc: &Document) -> bool {
+    !doc.bom_orders().is_empty() || crate::pages::generated::has_bom_page(doc)
+}
+
+/// The rows about the generated pages, as the report models `reports` have them ([`Key::ReportPages`]).
+pub(crate) fn page_rows(doc: &Document, reports: Option<&crate::reports::kept::ReportModels>, m: &dyn Look) -> Vec<Check> {
+    let mut out = match reports {
+        Some(o) => o.page_checks().to_vec(),
+        None => crate::pages::generated::continuation_checks(doc, None),
+    };
+    out.extend(crate::pages::front::check_rows(doc, m));
     out
 }

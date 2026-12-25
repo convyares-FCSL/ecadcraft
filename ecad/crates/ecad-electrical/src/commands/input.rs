@@ -15,6 +15,9 @@
 //!
 //! Excludes: running a command (the engine's runner and its session commands).
 
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
 use crate::CmdError;
 use crate::commands::names::Named;
 use ecad_model::Pt;
@@ -242,6 +245,13 @@ pub fn params_schema<P: JsonSchema>() -> Value {
     let mut s = schema::<P>();
     open(&mut s);
     s
+}
+
+/// [`schema`], made once for each struct: every call of a command reads its parameters by it.
+pub(crate) fn kept_schema<P: JsonSchema>() -> Arc<Value> {
+    static KEPT: LazyLock<Mutex<BTreeMap<String, Arc<Value>>>> = LazyLock::new(Mutex::default);
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(kept.entry(P::schema_id().into_owned()).or_insert_with(|| Arc::new(schema::<P>())))
 }
 
 /// The JSON Schema of `P`.

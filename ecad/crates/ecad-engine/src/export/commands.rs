@@ -93,17 +93,14 @@ pub(crate) fn export_project(
     p: &mut Project, scope: &Scope, colour: bool, version: DxfVersion, text_weight: crate::styles::draw::TextWeight, folder: Option<&str>,
     progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<ExportdxfReply, CmdError> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     // The title blocks show the pending marker as the screen does.
     p.refresh_pending();
     let o = Options { colour, version, pending: p.frame.pending, text_weight };
     let project = super::output_stem(p);
     let doc = p.ledger.document();
-    let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
-    let mut done =
-        dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
+    let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
+    let mut done = dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.derived().page_reports(doc), o, progress)
+        .map_err(CmdError::from)?;
     // A range that names some sheets of a report exports just those.
     done.retain(|f| resolved.prints(f.page, f.sheet.saturating_sub(1)));
     let mut notes = resolved.notes;

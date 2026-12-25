@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::classify::Group;
 use super::index::RefIndex;
 use super::places::Places;
-use super::read::{contacts_changed, table_text_key};
+use super::read::{contacts_changed, table_rows_key, table_text_key};
 use super::table::{Part, shown};
 
 // ---------------------------------------------------------------- per commit
@@ -105,8 +105,8 @@ impl Scope {
                 }
                 self.devices.extend(doc.components_using(*id));
             }
-            // The table text's size or the font sizes every table.
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if table_text_key(key.raw) => {
+            // The table text's size or the font sizes every table; which contacts they list redraws them.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if table_text_key(key.raw) || table_rows_key(key.raw) => {
                 self.wide = true;
             }
             // A change of a text style: the table text's sizes every table, the reference or

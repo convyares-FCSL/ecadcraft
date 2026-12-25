@@ -431,9 +431,6 @@ pub struct StripAcc {
     pub bom: Vec<AccBom>,
     /// Placed items with no part number (a `required-blank` row, `strip.accessory_part_number`).
     pub no_part: usize,
-    /// Project registry keys this strip reads because it has no value of its own (the `inherits` index: level
-    /// labels and type descriptions).
-    pub inherits: BTreeSet<String>,
     /// Bar size in use.
     pub bar: usize,
     /// The bars its jumper bars are cut from: links meeting in a lane are one run, runs cut from whole bars.
@@ -953,11 +950,11 @@ fn bars_for(spans: &[usize], bar: usize) -> usize {
 /// # Errors
 /// A part line that does not read.
 pub(crate) fn follow_ops(doc: &Document, ops: &[Op]) -> Result<(Vec<Op>, Vec<String>), CmdError> {
-    // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
+    // The part-line rules read numbered keys: planned on the strips written out so, read back into accessories.
     let strips: Vec<DeviceId> = relabels(ops).into_keys().collect();
-    let scratch = crate::reports::accessories::keyed(doc, Some(&strips));
-    let (for_ops, for_lines) = crate::reports::bom::renumber_for_ops(&scratch, ops);
-    let follow = crate::reports::accessories::fold(doc, &scratch, for_ops)?;
+    let keyed = crate::reports::accessories::keyed(doc, Some(&strips));
+    let (for_ops, for_lines) = crate::reports::bom::renumber_for_ops(&keyed, ops);
+    let follow = crate::reports::accessories::fold(&keyed, for_ops)?;
     let mut lines = Vec::new();
     for (c, was, now) in items::relabelled(doc, ops) {
         lines.extend(items::change_lines(&crate::devices::tags::tag_words(doc, c), &was, &now, "now drawn by a renumbered terminal"));

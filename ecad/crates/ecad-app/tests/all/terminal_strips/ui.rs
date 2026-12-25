@@ -94,14 +94,19 @@ fn terminal_strips_in_the_app() {
     assert_eq!(t.rows[0][1].text, "-K01:A2");
     assert_eq!(t.rows[0][10].text, "-M01:U1");
     save(&h, &deltas, "028-reports-terminals.png");
-    // The Terminals tab copies again only when a strip it shows changed, for one strip and for All.
+    // The Terminals tab follows an edit while it is shown, once for each, and an edit no strip shows changes no row of it:
+    // for one strip and for All.
     for strip in [Some(x1), None] {
         h.state_mut().show_plan(strip);
         h.run_steps(3);
-        let copies = h.state().dialogs.reports.as_ref().unwrap().copies;
+        let shown = h.state().dialogs.reports.as_ref().unwrap();
+        let (copies, before) = (shown.copies, shown.table().clone());
         ok(&mut h, &format!(r#"partset {{"device":"{}","made_by":{{"company":"Maker","part_number":"K-{}"}}}}"#, k2.hex(), copies));
         h.run_steps(3);
-        assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies, "an unrelated edit copies nothing");
+        let shown = h.state().dialogs.reports.as_ref().unwrap();
+        assert!(shown.copies <= copies + 1, "followed once");
+        assert!(*shown.table() == before, "an unrelated edit changes no row");
+        let copies = shown.copies;
         let offer = if strip.is_some() { "9" } else { "8+1PE" };
         ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"{offer}"}}"#, x1.hex()));
         h.run_steps(3);

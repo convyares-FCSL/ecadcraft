@@ -704,6 +704,21 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
     u
 }
 
+/// The number each wire of `net` shows ([`wire_number`]), the net's groups worked out once for all of them.
+pub fn shown_on(doc: &Document, net: &NetData) -> Vec<(WireId, String)> {
+    let run = |c: &WireId| doc.wires.get(c).is_some_and(|w| w.busbar.is_some());
+    match doc.settings.wiring.number_by {
+        NumberBy::Net => units(doc, net)
+            .into_iter()
+            .filter_map(|u| Some((net_number(doc, &u)?, u)))
+            .flat_map(|(n, u)| u.wires.iter().filter(|c| !run(c)).map(|c| (*c, n.clone())).collect::<Vec<_>>())
+            .collect(),
+        NumberBy::Conductor => {
+            net.wires.iter().filter(|c| !run(c)).filter_map(|c| Some((*c, doc.wires.get(c)?.number_text()?.to_string()))).collect()
+        }
+    }
+}
+
 /// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
 /// net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has none.
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {

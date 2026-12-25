@@ -81,7 +81,8 @@ impl F {
 
     fn same_as_built(&mut self) {
         let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
-        assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        self.h.checks_as_built("strips");
         assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
         assert_eq!(kept.terminal_block_table(None), built.terminal_block_table(None));
     }
@@ -207,9 +208,15 @@ fn checks_rows_have_working_fixes() {
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-across-partition"]})).unwrap();
     assert!(v.to_string().contains("-X01: jumper bar 3-5 crosses the partition after 4"), "{v}");
     let fixes = f.h.cfg(|p| {
-        let o = p.reports().clone();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::JumperBarAcrossPartition).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(&o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p
+            .checks()
+            .sorted(&doc)
+            .into_iter()
+            .find(|c| c.kind == ecad_electrical::checks::Kind::JumperBarAcrossPartition)
+            .and_then(|c| c.fix)
+            .unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes[0].0, "Split jumper bar at 4");
     f.jumper(json!({"jumper_bar": {"strip": f.strip.hex(), "n": 1}, "positions": "3-6"}));
@@ -279,10 +286,9 @@ fn jumper_bars_make_one_net_and_count_bars() {
     f.same_as_built();
 }
 
-/// Update maps. A strip property recomputes only that strip; a project default only the
-/// strips inheriting it; a wire edit elsewhere none.
+/// A strip property reaches that strip's checks; a project default those of the strips inheriting it.
 #[test]
-fn accessory_edits_recompute_only_what_they_touch() {
+fn accessory_edits_reach_the_checks_of_the_strips_they_are_about() {
     let mut f = fixture(0x30_05);
     // A second strip with its own end stop part, and nothing placed.
     let mut xs = Vec::new();
@@ -297,18 +303,14 @@ fn accessory_edits_recompute_only_what_they_touch() {
     f.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
     f.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
-    let work = |f: &mut F| f.h.cfg(|p| p.reports().strips.last_work);
     f.h.run("accessory", json!({"strip": f.strip.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    assert_eq!(work(&mut f), 1, "one strip");
+    f.same_as_built();
     f.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(work(&mut f), 1, "only the strip inheriting it");
     assert_eq!(f.bom_row("end_stop").unwrap()["part_number"], "ES-2");
     f.h.run("strippart", json!({"project": true, "item": "partition", "maker": "M"})).unwrap();
-    assert_eq!(work(&mut f), 1);
     f.h.wire_pp(&[(500.0, 50.0), (550.0, 50.0)]).unwrap();
-    assert_eq!(work(&mut f), 0, "an unrelated wire changes no strip");
     f.same_as_built();
 }
 
@@ -520,7 +522,8 @@ fn same_as_built(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "strips differ from a rebuild");
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
     assert_eq!(kept.wire_table(), built.wire_table());
@@ -750,7 +753,7 @@ fn a_fixture_a_shows_no_accessories() {
 fn placing_accessories_plan_bom_undo_redo() {
     let mut a = fixture_json(0x7030_0002, true);
     a.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let s = a.x1.hex();
     // End stops and end plates.
@@ -953,44 +956,36 @@ fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     a.h.check();
 }
 
-/// An accessory key recomputes only its strip; a project default recomputes only
-/// the strips that inherit it; an unrelated edit recomputes none; kept = rebuilt throughout.
+/// An accessory key reaches its own strip's plan and checks; a project default those of the strips that inherit it.
 #[test]
-fn update_maps_recompute_only_what_changed() {
+fn an_accessory_key_reaches_its_own_strip_and_a_default_the_strips_that_inherit_it() {
     let mut a = fixture_json(0x7030_0007, true);
     let (x2, _) = second_strip(&mut a.h);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "part_number": "ES-OWN"})).unwrap();
     a.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
-    let work = |h: &mut H| h.p(|p| p.kept_reports().unwrap().strips.last_work);
     let x2_before = plan(&mut a.h, x2);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    assert_eq!(work(&mut a.h), 1, "acc.* on -X01 recomputes -X01 only");
     assert_eq!(plan(&mut a.h, x2), x2_before);
     same_as_built(&mut a.h);
     // A project default: only -X01 inherits it (-X02 has its own end stop part).
     a.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(work(&mut a.h), 1, "only the strip that inherits the key");
     assert_eq!(bom_qty(&mut a.h, "ES-2"), 1);
     assert_eq!(bom_qty(&mut a.h, "ES-OWN"), 1);
     same_as_built(&mut a.h);
     // A strip part key recomputes that strip.
     a.h.run("strippart", json!({"strip": x2.hex(), "item": "partition", "maker": "Acme"})).unwrap();
-    assert!(work(&mut a.h) <= 1);
     // Unrelated: a coil wired to no strip (the strips' map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
     let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
     a.h.run("partset", json!({"device": free.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
-    assert_eq!(work(&mut a.h), 0, "a coil's part number recomputes no strip");
     let item = a.h.symbol_item(free);
     let hd = a.h.handle_of(a.page, item);
     a.h.run("move", json!({"handles": [hd.hex()], "delta": [0, 5]})).unwrap();
-    assert_eq!(work(&mut a.h), 0, "moving a coil recomputes no strip");
     a.h.run("strip", json!({"project": true, "bar_length": 6})).unwrap();
-    assert!(work(&mut a.h) <= 2);
     same_as_built(&mut a.h);
     a.h.check();
 }

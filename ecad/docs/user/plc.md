@@ -240,9 +240,9 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 - A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
   shows the slot.
 
-The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and **Go to its page** for the
-picked slot, or for the node when the node was picked last; **Make PLC variables**; **Import I/O list** and **Export PLC variables**; **Columns**, **Export** and **Add to
-project**.
+The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and
+**Go to its page** for the picked slot, or for the node when the node was picked last; **Make PLC variables**; **Import
+PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export** and **Add to project**.
 
 The **Network** tab draws the nodes by the network each is on, over a table of them (node, type,
 location, network, address, slots). A node holds one network connection; ports, cables between nodes and
@@ -264,16 +264,39 @@ switches off, and nothing changes that (Off is the fixed safe state of every one
 whatever was typed before or the project's default says, and another value is refused. A channel of it stated to be **Standard**
 is set as any other output.
 
+## Import an I/O list
+
+An I/O list kept in Excel fills the channels, before or after anything is drawn: **Import I/O list** on the ribbon, or
+**File ▸ Import a list…** with **One row is ▸ A PLC channel**. It is looked at first and imported in one step to undo, as
+a [device list](devices.md#import-a-device-list) is.
+
+What a list can have: Node, Slot, PLC type, Channel, Address, PLC variable, Description, Signal, Range and Safe state of
+the channel; Tag, Symbol, Function and Location of the device it is for.
+
+- **Which channel:** its Slot and Channel, and its Node when the project has several; or its Address, when the row names
+  no slot. The preview shows it as node / slot / channel.
+- **A slot the node has not** is added when its rows give one PLC type (`DI`, `DQ`, `AI` …). The preview lists the slots it
+  adds, with their channels. Rows of one slot that say different types add nothing: add that slot first.
+- **A node** is added by a row with its tag and the PLC type `CPU` (or `coupler`).
+- **The device** in the Tag column is made when the project has not got it, and waits to be placed. A channel with no
+  description of its own takes the device's tag, so the drawing says what is wired to it. ECAD reads which device a
+  channel belongs to from the wires, so that is the only place the list's pairing is kept.
+- **A row with no slot and no address the PLC has** is not assigned: it says so, and only its device goes in.
+- A list never changes the type of a slot or the kind of a channel that is there, and never gives a PLC variable twice.
+
+Typed: `importlist {"path": "C:/lists/io.xlsx", "kind": "io", "dry_run": true}`. What each row and column becomes is set
+out in [Importing a list](../design/lists.md).
+
 ## PLC variables in and out
 
 - **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`; **All nodes** for every node). The
   echo counts channels left out (those without a PLC variable). Values a spreadsheet would run as a formula
   (starting `=`, `+`, `-` or `@`, as device tags do) are written with a leading `'`. Export changes
   nothing.
-- **Import an I/O list** reads a CSV (comma, or `;` with a BOM). Each row's channel, found by address,
-  takes the row's name as its PLC variable and its comment as its description, in one step. Rows at an address no
-  slot has are named in the echo. If the result would give two channels of one PLC the same PLC variable, nothing
-  is imported.
+- **Import PLC variables** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
+  found by address, takes the row's name as its PLC variable and its comment as its description, in one step. Rows at an
+  address no slot has are named in the echo. If the result would give two channels of one PLC the same PLC variable,
+  nothing is imported.
 
 This is a one-way exchange: nothing of an imported table is kept, and nothing is compared afterwards.
 

@@ -77,7 +77,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         }
         // A jumper bar's line.
         Mapped::JumperBar(c, n) => {
-            vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, p.kept_reports().and_then(|o| o.strips.get(c)), c, n).into()]
+            vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, c, n).into()]
         }
         Mapped::Item(i) => match doc.representation_of_item(i)? {
             (rid, r) if ecad_electrical::references::cables::is_reference(r) => ecad_electrical::references::cables::hover_lines(doc, rid)?,

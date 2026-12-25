@@ -114,7 +114,7 @@ fn as_built(h: &mut H, what: &str) {
         assert_eq!(rows, built.bom_with(Group::Location, nested), "{what}");
     }
     assert_eq!(kept.bom_count(Group::Location), kept.bom(Group::Location).len(), "{what}");
-    assert_eq!(kept.checks(), built.checks(), "{what}");
+    h.checks_as_built(what);
 }
 
 #[test]
