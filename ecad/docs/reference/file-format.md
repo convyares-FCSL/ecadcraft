@@ -346,7 +346,7 @@ computed from the op alone:
 The record types are `ecad-file`'s own (`records.rs`): they mirror `ecad-model` deliberately, so the model may
 change shape freely while the records change only with a record version. The exceptions are stored as the model
 writes them: a device's type (`DeviceType`, with its ratings), its tag (`TagSlot`), its location and function
-(`Place`) and user values (`UserValue`), whose words and fields are strict already. The golden fixture holds one
+(`Place`), whose words and fields are strict already. The golden fixture holds one
 device of each type with every field written out, so a field added to a device type does not compile until the
 fixture names it, and a changed word or field changes the pinned hash.
 
@@ -379,6 +379,12 @@ breaks a rule here is a read error, naming the field.
   (a built-in starter is its fixed ID in the starter library, a project symbol its lineage in the project-symbol
   library), or `<library>/<definition>` inside a property key. The starters' words (`terminal_block2`,
   `terminal_block_fuse` …) are used in setting keys such as `terminal_block.<word>.levels` and `.description`.
+
+### User fields
+
+- `user` (left out while empty), on a device, cable, enclosure, loose part and page: the object's values of its type's user
+  fields, `{"1": "Row 3"}`. A key is a field's number, `1` to `5`; a value is one line of 1 to 256 characters. A field
+  may have a value and no name. A title block's field shows a page's with the binding `page:user_1` to `page:user_5`.
 
 ### Project and settings
 
@@ -414,7 +420,9 @@ breaks a rule here is a read error, naming the field.
 - `fields` (left out while empty), on the settings and the standard: the required-field rules,
   `{"part.order_code": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
   characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field`, `before` and
-  `after` (a rule or `null`); at `standard` the project must have a standard, and an empty rule is never stored.
+  `after` (a rule or `null`); at `standard` the project must have a standard, and an empty rule is never stored. The user
+  fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item` and
+  `page`; the rule of one has a `name` and never `required`.
 - `checks` (left out while empty), on the settings and the standard: a map from a check's name to `true` or `false`.
 - `numbering_high` (left out while empty, never merged): `{"K": {"mark", "was", "generation"}}`, the tag high-water
   marks a renumber set.

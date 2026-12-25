@@ -176,6 +176,9 @@ pub struct LoosePart {
     /// What it is for (an entry of the project's function list).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<FunctionId>,
+    /// Its values of a loose item's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub user: crate::objects::user::UserValues,
 }
 
 impl LoosePart {
@@ -186,6 +189,7 @@ impl LoosePart {
             part: PartLine { description: Some(description), quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..PartLine::default() },
             location: None,
             function: None,
+            user: Default::default(),
         }
     }
 

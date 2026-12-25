@@ -374,7 +374,7 @@ fn the_output_commands_keep_their_rule_words() {
         (
             "bom",
             json!({"columns": ["x"]}),
-            "`columns` lists optional columns: \"article\", \"part_type\" and \"rating.<word>\" (a rating field word, each once)",
+            "`columns` lists optional columns: \"article\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
         ),
         ("printbook", json!({"scope": "some"}), scope),
         ("printbook", json!({"scope": {}}), scope),

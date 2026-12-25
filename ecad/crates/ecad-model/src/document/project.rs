@@ -195,9 +195,6 @@ pub struct Project {
     /// The revision rows, in issue order (row `n` is at `n - 1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<Revision>,
-    /// The project-defined user fields, in the order they were made.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub user_fields: Vec<crate::objects::user::UserFieldDef>,
     /// Which revs the project has and what follows each. Fixed once anything is issued.
     #[serde(default, skip_serializing_if = "RevScheme::is_default")]
     pub rev_scheme: RevScheme,
@@ -277,7 +274,6 @@ impl Project {
         list_problem(&self.locations, '+', "location")
             .or_else(|| list_problem(&self.functions, '=', "function"))
             .or_else(|| revisions_problem(&self.revisions, &self.rev_scheme))
-            .or_else(|| crate::objects::user::fields_problem(&self.user_fields))
             .or_else(|| {
                 let bad = |p: &TagPrefix| !p.as_str().bytes().all(|b| b.is_ascii_uppercase());
                 let tall = |m: &HighMark| m.mark > crate::naming::tag::MAX_TAG_NUMBER || m.was > crate::naming::tag::MAX_TAG_NUMBER;
@@ -286,11 +282,6 @@ impl Project {
                     .find(|(p, m)| bad(p) || tall(m))
                     .map(|(p, _)| format!("a high-water mark's prefix is 1 to 8 upper-case letters and its numbers are tag numbers: {p}"))
             })
-    }
-
-    /// The user field `id`, if the project defines it.
-    pub(crate) fn user_field(&self, id: crate::naming::id::UserFieldId) -> Option<&crate::objects::user::UserFieldDef> {
-        self.user_fields.iter().find(|f| f.id == id)
     }
 }
 

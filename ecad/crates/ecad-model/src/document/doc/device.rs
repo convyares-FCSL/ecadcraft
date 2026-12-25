@@ -78,10 +78,10 @@ pub struct Device {
     /// What the device is.
     #[merge(with = crate::merge::fields::device_type)]
     pub device_type: DeviceType,
-    /// Its values of the project's user fields, by field; left out while empty.
+    /// Its values of a device's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::user)]
-    pub user: BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>,
+    pub user: crate::objects::user::UserValues,
     /// Its datasheet values (size, mounting, door cut-out, a strip's pitch); left out while empty. Boxed:
     /// most devices have none, and a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "crate::objects::panel::Datasheet::is_empty")]

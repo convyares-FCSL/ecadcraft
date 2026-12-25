@@ -225,7 +225,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         connector_halves(doc, from, into, &mut after);
     }
     let halves = connectors.then(|| [one_half(into), one_half(from)]);
-    let said = parts::take(&mut after, &parts::Sides { theirs: &from_c, from: from_words, who, halves })?;
+    let mut said = parts::take(&mut after, &parts::Sides { theirs: &from_c, from: from_words, who, halves })?;
+    said.extend(crate::user_fields::take(doc, &mut after.user, &from_c.user));
     let mut ops: Vec<Op> = Vec::new();
     if after != *into_c {
         ops.push(Op::ModifyDevice { id: into, before: into_c.clone(), after });

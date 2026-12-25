@@ -1249,8 +1249,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
-    // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
-    ("userfield", "None yet: commands and agents set user fields"),
+    // No panel shows device links yet; until the device inspector does, commands and MCP only.
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),

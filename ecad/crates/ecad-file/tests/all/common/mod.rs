@@ -623,6 +623,29 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // A user field of a device named by the project, and a value in one of each type's.
+    {
+        use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+        let doc = f.ledger.document();
+        let user = ecad_model::UserValues::from([(ecad_model::UserFieldNo::One, "3".parse().unwrap())]);
+        let name = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
+        let mut ops = vec![Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(name) }];
+        let before = doc.devices()[&f.c1].clone();
+        ops.push(Op::ModifyDevice { id: f.c1, before: before.clone(), after: ecad_model::Device { user: user.clone(), ..before } });
+        let (id, before) = doc.cables().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyCable { id, before: before.clone(), after: ecad_model::Cable { user: user.clone(), ..before } });
+        let (id, before) = doc.enclosures().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyEnclosure { id, before: before.clone(), after: ecad_model::Enclosure { user: user.clone(), ..before } });
+        let (id, before) = doc.loose_parts().iter().next().map(|(id, x)| (*id, x.clone())).unwrap();
+        ops.push(Op::ModifyLoosePart {
+            id,
+            before: before.clone(),
+            after: ecad_model::objects::loose_part::LoosePart { user: user.clone(), ..before },
+        });
+        let before = doc.pages()[&f.page].clone();
+        ops.push(Op::ModifyPage { id: f.page, before: before.clone(), after: ecad_model::Page { user, ..before } });
+        f.commit("User fields", ops);
+    }
     // A check off in the standard and on in the project, and two rows ignored: one about a device, one a count.
     {
         use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
@@ -1405,6 +1428,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
             ..Default::default()
         }),
+        user: Default::default(),
     };
     let mut enclosure_entry = enclosure.clone();
     if let Some(h) = enclosure_entry.heat.as_mut() {
