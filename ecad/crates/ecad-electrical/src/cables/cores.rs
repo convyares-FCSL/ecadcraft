@@ -312,6 +312,8 @@ pub enum CoreState {
     Spare,
     /// A member beyond the offer.
     Over,
+    /// The cable's drain, beyond the offer as a drain always is.
+    Drain,
 }
 
 impl CoreState {
@@ -321,6 +323,7 @@ impl CoreState {
             CoreState::Used => "used",
             CoreState::Spare => "spare",
             CoreState::Over => "over",
+            CoreState::Drain => "drain",
         }
     }
 }
@@ -344,6 +347,8 @@ pub struct CoreCount {
     pub spare: Vec<String>,
     /// Members beyond the offer (member indexes).
     pub over: Vec<usize>,
+    /// Drain cores, on a line or not (member indexes).
+    pub drains: Vec<usize>,
     /// Members whose stored label an earlier member already has (member indexes).
     pub twice: Vec<usize>,
 }
@@ -353,7 +358,7 @@ impl CoreCount {
     pub fn used(&self) -> usize {
         match &self.offer {
             Some(_) => self.matched.iter().filter(|m| m.is_some()).count(),
-            None => self.matched.len(),
+            None => self.matched.len().saturating_sub(self.drains.len()),
         }
     }
 
@@ -390,8 +395,9 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
             twice.push(i);
         }
     }
+    let drains: Vec<usize> = members.iter().enumerate().filter(|(_, m)| m.is_drain()).map(|(i, _)| i).collect();
     let Some((offer, source, text)) = offer else {
-        return CoreCount { matched: vec![None; members.len()], twice, ..CoreCount::default() };
+        return CoreCount { matched: vec![None; members.len()], twice, drains, ..CoreCount::default() };
     };
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut matched: Vec<Option<String>> = vec![None; members.len()];
@@ -405,7 +411,7 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
         }
     }
     let spare = members.iter().filter(|m| !placed(m)).filter_map(label).collect();
-    CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, over, twice }
+    CoreCount { offer: Some(offer), source: Some(source), offer_text: Some(text), matched, spare, over, twice, drains }
 }
 
 /// A cable's core count on `doc`.

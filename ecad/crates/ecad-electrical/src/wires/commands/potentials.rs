@@ -4,9 +4,13 @@
 //!
 //! Excludes: the table's other columns, which `wiresettings` writes ([`super::nets`]).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use ecad_model::connectivity::{Node, name_key, wiring};
+use ecad_model::naming::text::Text;
 use ecad_model::objects::styles::StyleRef;
-use ecad_model::{Aid, Document, Op, PotentialId, ProjectSettings, Wire, WireId};
+use ecad_model::objects::wire::{NumberKind, WireNumber};
+use ecad_model::{Aid, Document, Op, PotentialId, ProjectSettings, Route, RouteId, Wire, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -20,14 +24,78 @@ pub(crate) fn wires_on(doc: &Document, id: PotentialId) -> Vec<WireId> {
 }
 
 /// The ops moving the wires of potential `from` to `to`.
-fn move_wires(doc: &Document, from: PotentialId, to: PotentialId) -> Result<Vec<Op>, CmdError> {
-    Ok(wires_on(doc, from)
+fn move_wires(doc: &Document, from: PotentialId, to: PotentialId) -> Vec<Op> {
+    wires_on(doc, from)
         .into_iter()
         .filter_map(|id| {
             let before = doc.wires().get(&id)?;
             Some(Op::ModifyWire { id, before: before.clone(), after: Wire { potential: Some(to), ..before.clone() } })
         })
-        .collect())
+        .collect()
+}
+
+/// The lines that keep potential `id` for the wire they will carry, in ID order.
+fn lines_on(doc: &Document, id: PotentialId) -> impl Iterator<Item = (RouteId, &Route)> {
+    doc.routes().iter().filter(move |(_, r)| r.potential == Some(id)).map(|(id, r)| (*id, r))
+}
+
+/// The ops moving the lines that keep potential `from` to `to`.
+fn move_lines(doc: &Document, from: PotentialId, to: PotentialId) -> Vec<Op> {
+    let moved = |r: &Route| Route { potential: Some(to), ..r.clone() };
+    lines_on(doc, from).map(|(id, r)| Op::ModifyRoute { id, before: r.clone(), after: moved(r) }).collect()
+}
+
+/// The number prefix of potential `row` once it is called `to`: one made from the name follows it (`24V-` becomes
+/// `24VDC-`); any other is a person's, and stays. So does one that would be too long.
+fn renamed_prefix(row: &wiring::PotentialDef, to: &str) -> Option<wiring::NumberPrefix> {
+    let after = row.prefix.as_ref().and_then(|p| p.as_str().strip_prefix(row.name.as_str())).filter(|rest| matches!(*rest, "" | "-"))?;
+    wiring::NumberPrefix::new(&format!("{to}{after}")).ok()
+}
+
+/// The ops that give the automatic numbers made from `row`'s sequence its new name `to`, with `prefix` as its prefix (none:
+/// it keeps the one it has), and how many wires read another number then. A number another wire has already is not given
+/// twice: the next free one is. A number that would be too long stays as it is.
+fn renumbered(doc: &Document, row: &wiring::PotentialDef, to: &wiring::PotentialName, prefix: Option<&str>) -> (Vec<Op>, usize) {
+    let conn = doc.connectivity();
+    let old = row.prefix.as_ref().map(|p| p.as_str());
+    // Each number once, as every wire of a net has it.
+    let mut now: BTreeMap<&str, Text<{ wiring::MAX_VALUE_CHARS }>> = BTreeMap::new();
+    let mut highest: BTreeMap<String, u64> = BTreeMap::new();
+    let of_row = |w: &'_ Wire| matches!(&w.number, Some(WireNumber { kind: NumberKind::AutoFrom(p), .. }) if *p == row.name);
+    let numbers: BTreeSet<&str> = doc.wires().values().filter(|w| of_row(w)).filter_map(Wire::number_text).collect();
+    let mut taken = Vec::new();
+    for number in numbers {
+        let Some(rest) = old.zip(prefix).and_then(|(old, _)| number.strip_prefix(old)) else { continue };
+        let new = format!("{}{rest}", prefix.unwrap_or_default());
+        if let Some((scope, n)) = wiring::sequence_of(&new) {
+            let top = highest.entry(scope.to_string()).or_insert(0);
+            *top = n.max(*top);
+            if new != number && conn.nets_numbered(&new).next().is_some() {
+                taken.push((number, scope.to_string()));
+                continue;
+            }
+        }
+        if let Ok(new) = Text::new(&new) {
+            now.insert(number, new);
+        }
+    }
+    for (number, scope) in taken {
+        let n = highest.get(&scope).copied().unwrap_or(0).saturating_add(1).max(conn.next_in(&scope));
+        if let Ok(new) = Text::new(&wiring::format_in(doc, &scope, n)) {
+            now.insert(number, new);
+        }
+        highest.insert(scope, n);
+    }
+    let mut changed = 0;
+    let mut ops = Vec::new();
+    for (id, w) in doc.wires().iter().filter(|(_, w)| of_row(w)) {
+        let Some(was) = &w.number else { continue };
+        let text = now.get(was.text.as_str()).unwrap_or(&was.text).clone();
+        changed += usize::from(text != was.text);
+        let number = WireNumber { text, kind: NumberKind::AutoFrom(to.clone()) };
+        ops.push(Op::ModifyWire { id: *id, before: w.clone(), after: Wire { number: Some(number), ..w.clone() } });
+    }
+    (ops, changed)
 }
 
 /// The wire type that names potential `id`, if any.
@@ -123,10 +191,13 @@ pub(crate) struct Renamed {
     pub arrows: usize,
     /// Whether their net joined the one of the arrows that had the name (a merge only).
     pub joined: bool,
+    /// How many wires have another number, as theirs was made from the old name.
+    pub numbers: usize,
 }
 
 /// Rename potential `from` to `to`: its row and the continuation arrows that carry its name (wires and wire types name
-/// it by its id). A `to` already in the table is a merge, refused unless `merge`: the row of `to` stays, the row of
+/// it by its id). A number prefix made from the name follows it, and the automatic numbers of its sequence with it; a
+/// number typed by a person stays as typed. A `to` already in the table is a merge, refused unless `merge`: the row of `to` stays, the row of
 /// `from` goes, and its wires, wire type and arrows move to `to`.
 ///
 /// # Errors
@@ -144,7 +215,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         .ok_or(CmdError::input("Give the new name in `to`."))?;
     let old = rows.get(at).map(|p| p.name.to_string()).unwrap_or_default();
     if old == to.as_str() {
-        return Ok(Renamed { ops: Vec::new(), wires: 0, wire_type: None, merged: false, arrows: 0, joined: false });
+        return Ok(Renamed { ops: Vec::new(), wires: 0, wire_type: None, merged: false, arrows: 0, joined: false, numbers: 0 });
     }
     let into = rows.iter().position(|p| p.name.as_str().eq_ignore_ascii_case(to.as_str())).filter(|i| *i != at);
     if into.is_some() && !merge {
@@ -159,6 +230,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         )));
     }
     let mut after: ProjectSettings = settings.clone();
+    let prefix = rows.get(at).filter(|_| into.is_none()).and_then(|row| renamed_prefix(row, &to));
     match into {
         Some(_) => {
             after.wiring.potentials.remove(at);
@@ -166,6 +238,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         None => {
             if let Some(row) = after.wiring.potentials.get_mut(at) {
                 row.name = to.clone();
+                row.prefix = prefix.clone().or(row.prefix.take());
                 // A PEN renamed to a plain earth is at 0 V.
                 row.follows_incoming &= !crate::wires::incoming::is_earth(&row.name, row.kind);
             }
@@ -174,27 +247,30 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
     let mut ops = vec![Op::SetProjectSettings { before: settings.clone(), after }];
     ops.extend(arrow_ops);
     // A plain rename changes the row and its arrows.
-    let Some(into) = into.and_then(|i| rows.get(i)).map(|p| p.id) else {
-        return Ok(Renamed { ops, wires: 0, wire_type: None, merged: false, arrows, joined });
+    let Some((into, into_name)) = into.and_then(|i| rows.get(i)).map(|p| (p.id, p.name.as_str())) else {
+        let (more, numbers) = rows.get(at).map(|row| renumbered(doc, row, &to, prefix.as_ref().map(|p| p.as_str()))).unwrap_or_default();
+        ops.extend(more);
+        return Ok(Renamed { ops, wires: 0, wire_type: None, merged: false, arrows, joined, numbers });
     };
     let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::refused(format!("No potential {}.", from.trim())))?;
     if joined {
         merge_sense(doc, &old, from_id, &to, into)?;
     }
-    let wires = move_wires(doc, from_id, into)?;
+    let wires = move_wires(doc, from_id, into);
     let count = wires.len();
     ops.extend(wires);
+    ops.extend(move_lines(doc, from_id, into));
     let mut wire_type = None;
     if let Some(id) = wire_type_of(doc, from_id) {
         // One type per potential: on a merge into a potential that has its own, this one names none.
         let keep = wire_type_of(doc, into).is_none();
-        let (more, name) = retype(doc, &id, keep.then(|| into.hex()).as_deref())?;
+        let (more, name) = retype(doc, &id, keep.then_some(into_name))?;
         if !more.is_empty() {
             wire_type = Some(name);
         }
         ops.extend(more);
     }
-    Ok(Renamed { ops, wires: count, wire_type, merged: true, arrows, joined })
+    Ok(Renamed { ops, wires: count, wire_type, merged: true, arrows, joined, numbers: 0 })
 }
 
 /// What `wiresettings` adds when its table leaves rows out: the ops clearing the wire types that named
@@ -212,6 +288,14 @@ pub(crate) fn removed_rows(doc: &Document, after: &ProjectSettings) -> Result<(V
             let wires = if on == 1 { "1 wire".to_string() } else { format!("{on} wires") };
             return Err(CmdError::refused(format!("{} is on {wires}. Rename it into another potential, or set those wires first.", gone.name)));
         }
+        let on = lines_on(doc, gone.id).count();
+        if on > 0 {
+            let lines = if on == 1 { "1 line".to_string() } else { format!("{on} lines") };
+            return Err(CmdError::refused(format!(
+                "{} is on {lines} with a free end. Rename it into another potential, or set those lines first.",
+                gone.name
+            )));
+        }
         if let Some(id) = wire_type_of(doc, gone.id) {
             let (more, name) = retype(doc, &id, None)?;
             if !more.is_empty() {
@@ -224,7 +308,8 @@ pub(crate) fn removed_rows(doc: &Document, after: &ProjectSettings) -> Result<(V
 }
 
 /// Renames a potential: its row in the potentials table, which its wires and wire type follow, and every
-/// continuation arrow with its name, in one transaction. A new name already in the table merges the two:
+/// continuation arrow with its name, in one transaction. A number prefix made from its name follows it, and its wires'
+/// automatic numbers with it (`24V-07` becomes `24VDC-07`); typed numbers stay. A new name already in the table merges the two:
 /// refused unless `merge` is true; the existing row stays, and arrows of the two names become one net. A new
 /// name that only another net's arrows have is refused: it would join the two nets.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
@@ -254,6 +339,8 @@ pub struct RenamepotentialReply {
     pub merged: bool,
     /// How many continuation arrows took the new name.
     pub arrows: usize,
+    /// How many wires have another number, as theirs was made from the old name.
+    pub numbers: usize,
 }
 impl Reply for RenamepotentialReply {}
 
@@ -271,10 +358,15 @@ impl Generic for Renamepotential {
     fn run(p: RenamepotentialParams, cx: &mut Cx<'_>) -> Result<Outcome<RenamepotentialReply>, CmdError> {
         let done = rename(cx.doc, &p.from, &p.to, p.merge.unwrap_or(false))?;
         let plural = if done.arrows == 1 { "" } else { "s" };
-        let said = (done.arrows > 0).then(|| {
+        let mut said = Vec::new();
+        if done.arrows > 0 {
             let joined = if done.joined { ", and their net is joined to the one of the arrows that had it" } else { "" };
-            format!("{} continuation arrow{plural} renamed to {}{joined}.", done.arrows, p.to.trim())
-        });
+            said.push(format!("{} continuation arrow{plural} renamed to {}{joined}.", done.arrows, p.to.trim()));
+        }
+        if done.numbers > 0 {
+            let (wires, have) = if done.numbers == 1 { ("wire", "has") } else { ("wires", "have") };
+            said.push(format!("{} {wires} {have} the new name in the wire number. Mark the real ones again if they are made.", done.numbers));
+        }
         let reply = RenamepotentialReply {
             changed: !done.ops.is_empty(),
             potential: p.to.trim().to_string(),
@@ -282,13 +374,14 @@ impl Generic for Renamepotential {
             wire_type: done.wire_type,
             merged: done.merged,
             arrows: done.arrows,
+            numbers: done.numbers,
         };
         let label = if done.merged {
             format!("Merge potential {} into {}", p.from.trim(), p.to.trim())
         } else {
             format!("Rename potential {} to {}", p.from.trim(), p.to.trim())
         };
-        Ok(Outcome::edit_if_any(label, done.ops, reply).echo(said))
+        Ok(Outcome::edit_if_any(label, done.ops, reply).echo((!said.is_empty()).then(|| said.join(" "))))
     }
 }
 

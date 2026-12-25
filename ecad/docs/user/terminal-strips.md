@@ -128,9 +128,9 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
-  the upper list it makes another strip with the next tag and the same terminals, all spare, with their markers,
-  accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed types some terminals have another
-  number, and the message says how many. Fuse ratings and level labels are not copied.
+  the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
+  ratings, level labels, markers, accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed
+  types some terminals have another number, and the message says how many. What a terminal holds goes with it.
 - **Its page** and **On panel** go to where the picked terminal is drawn and to its strip on the panel.
 - **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
   off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
@@ -198,7 +198,7 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
 - **One terminal that is another part**: pick it in Project ▸ Terminals and type its part in Properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
   A part number of its own takes no supplier part number from the type. The BOM counts it as its own part and one fewer of
-  the type's, and the printed terminal plan names it in the strip's heading (`5 (part: WDU 4)`). The part stays with the terminal
+  the type's, and the printed terminal plan names it in the strip's heading (`terminal 5 (part: WDU 4)`). The part stays with the terminal
   when its number changes, and goes when you change its type. On the page, select the terminal: its part number and
   manufacturer are in the Device panel.
 

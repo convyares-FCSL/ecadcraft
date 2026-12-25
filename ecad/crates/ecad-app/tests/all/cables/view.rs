@@ -512,7 +512,7 @@ fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
     let (list, values) = {
         let open = h.state().shell.tools.wheel.as_ref().unwrap();
         let i = open.specs.iter().position(|s| s.as_ref().is_some_and(|s| s.label == "Cable view")).expect("the Cable view slot");
-        (open.specs[i].as_ref().and_then(|s| s.list.clone()), open.values[i].clone())
+        (open.specs[i].as_ref().and_then(|s| s.list.clone()), open.lists[i].values.clone())
     };
     assert_eq!(list, Some(vec!["Traditional".into(), "Fan".into(), "As text".into()]));
     let shoot = |h: &mut Harness<'static, App>, name: &str| {

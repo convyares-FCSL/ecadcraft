@@ -780,6 +780,7 @@ impl App {
     /// The app is exiting normally: put what is left in the file, export a final snapshot if enabled and a project is open.
     pub fn on_exit(&mut self) {
         let _ = self.write_last();
+        self.agent_reply_last();
         if self.files.snapshots.is_some() && self.project_open() {
             let _ = self.export_snapshot("exit");
         }

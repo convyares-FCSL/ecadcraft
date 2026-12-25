@@ -75,6 +75,21 @@ fn screened_cable(h: &mut H, tag: &str, from: [i32; 2], to: [i32; 2]) -> CableId
     k
 }
 
+/// A cable slashed only on the line between an arrow and a T, has its core on the wire, with both ends.
+#[test]
+fn a_slash_between_an_arrow_and_a_tee_gives_the_core_both_ends() {
+    let (_tmp, mut h, _) = demo("arrow-tee");
+    let (_, [_, _, x3]) = screens(&mut h, "-X8", 200, true);
+    let k: CableId = serde_json::from_value(run(&mut h, "cablenew", json!({"tag": "-W81", "cores": "1"}))["cable"].clone()).unwrap();
+    // Between the arrow at x = 160 and the T at x = 105.
+    run(&mut h, "cableslash", json!({"from": [140, 195], "to": [140, 205], "cable": k.hex()}));
+    let on = |h: &mut H| doc(h).cables()[&k].cores.iter().find_map(|m| m.wire()).map(|w| doc(h).wires()[&w].ends);
+    let ends = on(&mut h).expect("the core is on a wire");
+    assert!(ends.contains(&x3), "it ends where the arrow's partner lands: {ends:?}");
+    let listed = run(&mut h, "cablecores", json!({"cable": k.hex()}));
+    assert!(listed["cores"][0]["from"].is_string() && listed["cores"][0]["to"].is_string(), "{listed}");
+}
+
 fn drain(h: &mut H, k: CableId) -> WireId {
     doc(h).cables()[&k].cores.iter().find(|m| m.is_drain()).and_then(|m| m.wire()).expect("the screen is on a wire")
 }

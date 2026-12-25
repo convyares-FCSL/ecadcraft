@@ -3,9 +3,8 @@
 //! # Semantics
 //! - The copy offers every terminal the strip has, drawn and spare, so all of its own are spare until they are drawn.
 //! - Spares are numbered by type ([`crate::terminal_strips::strip_model::spare_positions`]). On a strip whose types are
-//!   mixed along the rail, a terminal's number changes; its marker, the accessories after it, its jumper bars and the
-//!   part lines for it go with it.
-//! - A terminal nobody has drawn has no fuse rating and no level label of its own, so the copy has none.
+//!   mixed along the rail, a terminal's number changes, and all it holds goes with it: its fuse rating, level labels, own
+//!   part and numbering, marker and new sheet, the accessories after it, its jumper bars and the part lines for it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,8 +21,6 @@ pub(crate) struct StripCopy {
     pub(crate) device: Device,
     /// How many terminals have another number than on the strip.
     pub(crate) renumbered: usize,
-    /// Whether the strip has a fuse rating or a level label the copy has not.
-    pub(crate) left_out: bool,
 }
 
 /// `strip` offering exactly the positions of `held`.
@@ -67,6 +64,5 @@ pub(crate) fn copy_of(doc: &Document, c: DeviceId, device: &Device, strip: &Term
         _ => device.clone(),
     };
     after.device_type = DeviceType::TerminalStrip(copy);
-    let left_out = strip.blocks().any(|(_, b)| !b.levels.is_empty() || b.fuse().is_some());
-    Ok(StripCopy { device: after, renumbered: map.len(), left_out })
+    Ok(StripCopy { device: after, renumbered: map.len() })
 }
