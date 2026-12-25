@@ -304,7 +304,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-26 ✓ | A cable slashed only on the line between an arrow and a T gives its core both ends | Built | Use |
 | WIR-27 ✓ | Renaming a potential renames the wire numbers made from its name: `24V-07` becomes `24VDC-07`; a typed number stays | Built | Review |
 | WIR-28 W | Wire type said everywhere: on the screens, in lists, checks and CSV, in the commands and in the file. How its line and label look stays part of it | Built | Review |
-| WIR-29 | A cable has one type, picked or made from what you type: a name the Cables table does not know offers to make the type | Built, but the Cables table refuses a name it does not know | Review |
+| WIR-29 W | A cable has one type, picked or made from what you type: a name the Cables table does not know offers to make the type | Built | Review |
 | WIR-30 ✓ | Wires and cables on the BOM as a group of their own: premade cables, all or none, and wire in metres when you turn it on, by typed length with the allowance for the rest; replaces WIR-17 | Built. An order length apart from the run length is the row's Order qty (DEV-25). | Review |
 | WIR-31 ✓ | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Built | Owner |
 | WIR-32 ✓ | Rated voltage, sheath and approval on a cable type, checked against the supply | Built. A warning when the supply is above a cable type's rated voltage, traced back through breakers and contacts | Review |

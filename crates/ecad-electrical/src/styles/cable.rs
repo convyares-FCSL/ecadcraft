@@ -205,6 +205,22 @@ pub fn of(doc: &Document, k: CableId) -> Option<StyleRef> {
     doc.cables().get(&k)?.cable_type.clone().filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id))
 }
 
+/// The cable type `text` names: by ID or name, else the one whose name differs only in case and spaces.
+///
+/// # Errors
+/// In words: no such type, or several have the name.
+pub fn named(doc: &Document, text: &str) -> Result<StyleRef, CmdError> {
+    super::find(doc, &CATALOGUE, text).or_else(|why| {
+        let plain = |name: &str| name.split_whitespace().collect::<String>().to_lowercase();
+        let want = plain(text);
+        let mut hits = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().filter(|r| plain(&r.name) == want);
+        match (hits.next(), hits.next()) {
+            (Some(one), None) => Ok(one.id),
+            _ => Err(why),
+        }
+    })
+}
+
 /// The text of cable type `id`'s field `key`, when set (empty counts as unset).
 pub fn type_text(doc: &Document, id: &StyleRef, key: &str) -> Option<String> {
     ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, id, key, None)

@@ -249,6 +249,9 @@ are on the ribbon.
    end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
+   A type can be typed in the table's **Cable type** column too. The name of a type you have finds it, in any case and
+   spacing (`h07rn-f 4g1.5`). For any other name Properties opens on **New type** with the name filled in: Enter makes the
+   type and sets it on the cable; Esc or a click elsewhere leaves the cable as it was.
 3. **Add core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
    is refused, naming them; so is an offer with enough cores that does not name the labels in use (cores `BK1` and
    `BK2` against `2X1.5`, whose cores are `1` and `2`): label the cores as it names them (**Core labels**), or give
