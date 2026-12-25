@@ -115,12 +115,10 @@ impl PotentialLine {
             };
             let name = ecad_model::connectivity::wiring::valid_text("potential", Some(k.trim())).map_err(|e| other(e.to_string()))?;
             // A name in the table is written as the table spells it.
-            self.potential = match name {
-                Some(n) => Some(
-                    read(s, |p, _| Ok(p.ledger.document().settings().wiring.potential(&n).map(|r| r.name.to_string()))).ok().flatten().unwrap_or(n),
-                ),
-                None => None,
-            };
+            self.potential = name.map(|n| {
+                let row = read(s, |p, _| Ok(p.ledger.document().settings().wiring.potential(&n).map(|r| r.name.to_string())));
+                row.ok().flatten().unwrap_or(n)
+            });
             return Ok(Step::Continue);
         };
         match i {
@@ -181,7 +179,7 @@ impl Interactive for PotentialLine {
     }
     fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let Some(from) = self.from.filter(|_| in_range(cursor)) else { return Vec::new() };
-        vec![crate::pointer::preview::line_kind(from, crate::wires::commands::squared(from, pt(cursor)))]
+        vec![crate::pointer::preview::line_kind(from, ecad_electrical::wires::router::squared(from, pt(cursor)))]
     }
 }
 

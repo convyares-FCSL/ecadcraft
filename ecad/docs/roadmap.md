@@ -665,6 +665,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings | IEC only | Owner |
 | SYM-6 | Symbols and terminal types come from libraries; the program ships none of its own | In the code | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project; with SYM-6, when the types come from libraries | Not built | Use |
+| TER-42 | A fuse, disconnect or multi-level terminal symbol edited in the project keeps its terminal type on the strip | Read as a feed-through terminal once edited | Use |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-8 | Symbols in grid units, right in both inch and millimetres, with units and inch sheets to match | Millimetres only | Owner |
 | SYM-9 | US symbols and tag letters | Not built | Owner |

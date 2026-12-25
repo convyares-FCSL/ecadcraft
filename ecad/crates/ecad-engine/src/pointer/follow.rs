@@ -9,7 +9,7 @@
 use ecad_canvas::doc::Handle;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::references::commands::devices::goto;
-use ecad_model::{Document, PageId, Pt, RepresentationId, Subject};
+use ecad_model::{PageId, Pt, RepresentationId, Subject};
 
 use super::pick::{in_range, pt};
 use crate::project::{Mapped, Project};
@@ -43,7 +43,13 @@ pub fn shows(p: &Project, uid: u64, cursor: Vec2, radius: f64, picked: Option<Ha
                     Subject::Aid(_) => (r, None),
                     Subject::Device(c) => {
                         let dev = ecad_electrical::references::devices::classify::device(doc, c);
-                        if dev.head == Some(r) { (r, Some(row_of(doc, view.map.device_reference_part(h)?.1, &dev)?)) } else { (r, None) }
+                        if dev.head == Some(r) {
+                            let mut places = ecad_electrical::references::devices::places::Places::new(doc);
+                            let table = crate::references::draw::devices::table(doc, &mut places, &dev)?;
+                            (r, Some(table.contact_of_part(view.map.device_reference_part(h)?.1)?))
+                        } else {
+                            (r, None)
+                        }
                     }
                     _ => return None,
                 },
@@ -58,12 +64,4 @@ pub fn shows(p: &Project, uid: u64, cursor: Vec2, radius: f64, picked: Option<Ha
     };
     let jump = goto(doc, p.reference(), source, row, None).ok()?;
     Some(Shows { source, target: jump.target, page: jump.page, at: jump.at })
-}
-
-/// The contact of the row that part `index` of `dev`'s table belongs to; `None` for its header, and for a contact not
-/// drawn.
-fn row_of(doc: &Document, index: u32, dev: &ecad_electrical::references::devices::classify::Device) -> Option<RepresentationId> {
-    let mut places = ecad_electrical::references::devices::places::Places::new(doc);
-    let table = crate::references::draw::devices::table(doc, &mut places, dev)?;
-    table.rows.get(table.parts.get(usize::try_from(index).ok()?)?.row?)?.rep
 }

@@ -27,8 +27,9 @@ const DASH_GAP_PX: f32 = 3.0;
 /// The band along a shown potential's lines, px, and how much of the selection colour it has.
 const BAND_PX: f32 = 7.0;
 const BAND_SHARE: f32 = 0.35;
-/// The ring round a shown open end, px.
+/// The ring round a shown open end and its line, px.
 const OPEN_END_PX: f32 = 18.0;
+const OPEN_END_LINE_PX: f32 = 2.0;
 /// Room between an object and its outline, px.
 const OUTLINE_PAD_PX: f32 = 3.0;
 
@@ -67,7 +68,7 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::She
         p.add(egui::Shape::line(line.iter().map(|at| screen(xf, *at)).collect(), band));
     }
     for at in &page.shown.ends {
-        p.circle_stroke(screen(xf, *at), OPEN_END_PX / 2.0, Stroke::new(2.0, shown));
+        p.circle_stroke(screen(xf, *at), OPEN_END_PX / 2.0, Stroke::new(OPEN_END_LINE_PX, shown));
     }
     // Other placements of the selected device on this page: one dashed outline each.
     let stroke = Stroke::new(weight(xf, ecad_model::palette::line::SELECTION_MM).min(2.0), ecad_widgets::color(sheet.selection));

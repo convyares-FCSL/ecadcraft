@@ -10,6 +10,10 @@ use eframe::egui::{self, RichText};
 /// The size of the other page's picture.
 const PICTURE: egui::Vec2 = egui::vec2(360.0, 240.0);
 
+/// What a refusal here is headed.
+const GO_TO_TARGET: &str = "Go to target";
+const SHOW: &str = "Show";
+
 impl App {
     /// The reference at screen point `at` on the page shown and the place it shows, if there is one.
     fn reference_shown(&mut self, at: egui::Pos2) -> Option<Shows> {
@@ -37,7 +41,7 @@ impl App {
         self.hover.lines = None;
         self.hover.other = None;
         if let Err(why) = self.call::<Refgoto>(RefgotoParams { source: shows.source, target: Some(shows.target) }) {
-            self.refuse(crate::text::label("Go to target"), why.to_string(), None);
+            self.refuse(crate::text::label(GO_TO_TARGET), why.to_string(), None);
         }
     }
 
@@ -55,7 +59,7 @@ impl App {
         let what = if on { What::Nothing } else { what };
         match self.call::<Showonpage>(ShowonpageParams { what, potential: None, device: None }) {
             Ok(v) => self.ribbon.said = Some(v.message),
-            Err(why) => self.refuse(crate::text::label("Show"), why.to_string(), None),
+            Err(why) => self.refuse(crate::text::label(SHOW), why.to_string(), None),
         }
     }
 

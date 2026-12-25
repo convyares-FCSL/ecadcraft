@@ -42,6 +42,10 @@ pub struct Open {
     pub reads: u64,
 }
 
+/// The two built-in heads of a continuation arrow.
+const OPEN_HEAD: &str = "Open head";
+const SOLID_HEAD: &str = "Solid head";
+
 /// A slot's short list: its rows and what they pass.
 #[derive(Debug, Clone, Default)]
 pub struct Listed {
@@ -271,8 +275,8 @@ impl crate::shell::app::App {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::continuations::project_arrow_symbols(p.ledger.document())).ok()
                 });
                 let built_in = [
-                    (crate::text::label("Open head").to_string(), "continuation_open".to_string()),
-                    (crate::text::label("Solid head").to_string(), "continuation_filled".to_string()),
+                    (crate::text::label(OPEN_HEAD).to_string(), "continuation_open".to_string()),
+                    (crate::text::label(SOLID_HEAD).to_string(), "continuation_filled".to_string()),
                 ];
                 let all = built_in.into_iter().chain(own.unwrap_or_default()).take(ecad_widgets::wheel::MAX_LIST);
                 all.map(|(name, key)| (name, Value::String(key))).unzip()

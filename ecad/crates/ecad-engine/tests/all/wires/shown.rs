@@ -11,7 +11,7 @@ fn shown(h: &mut H) -> OnPage {
 
 #[test]
 fn a_potential_the_open_ends_and_a_devices_symbols_are_picked_out_and_follow_an_edit() {
-    let mut h = H::new(0x211_12);
+    let mut h = H::new(0x0002_1112);
     place(&mut h, "coil", (100.0, 200.0));
     place(&mut h, "coil", (150.0, 200.0));
     let head = h.head();

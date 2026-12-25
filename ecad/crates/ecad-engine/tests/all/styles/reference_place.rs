@@ -50,7 +50,7 @@ fn moved_alone(h: &mut H, rep: RepresentationId, of: TextOf, kind: &str) {
 
 #[test]
 fn one_contacts_reference_moves_on_its_own_and_can_be_hidden() {
-    let mut h = H::new(0x211_20);
+    let mut h = H::new(0x0002_1120);
     let coil = h.run("place", json!({"symbol": "coil", "at": [100, 200]})).unwrap();
     let mut contacts = Vec::new();
     for x in [150, 200] {
@@ -71,7 +71,7 @@ fn one_contacts_reference_moves_on_its_own_and_can_be_hidden() {
 
 #[test]
 fn an_arrows_reference_moves_on_its_own() {
-    let mut h = H::new(0x211_21);
+    let mut h = H::new(0x0002_1121);
     for x in [100, 160] {
         h.run("place", json!({"symbol": "continuation", "at": [x, 200], "name": "24V"})).unwrap();
     }
@@ -82,7 +82,7 @@ fn an_arrows_reference_moves_on_its_own() {
 
 #[test]
 fn a_motors_rating_moves_on_its_own() {
-    let mut h = H::new(0x211_22);
+    let mut h = H::new(0x0002_1122);
     let v = h.run("place", json!({"symbol": "motor3", "at": [100, 200]})).unwrap();
     let rep = rep_of(&mut h, &v);
     h.run("setprop", json!({"device": v["device"], "key": "rating.power", "value": "4 kW"})).unwrap();

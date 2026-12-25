@@ -262,18 +262,13 @@ impl Request for Potentialline {
     type Reply = WireReply;
 }
 
-/// Where a potential's line from `from` towards `to` ends: straight across or straight up, whichever is longer.
-pub(crate) fn squared(from: Pt, to: Pt) -> Pt {
-    if (to.x - from.x).abs() >= (to.y - from.y).abs() { Pt::new(to.x, from.y) } else { Pt::new(from.x, to.y) }
-}
-
 impl Command for Potentialline {
     fn run(params: PotentiallineParams, s: &mut Session) -> Result<WireReply, CmdError> {
         let name = params.potential.trim().to_owned();
         if name.is_empty() || name.eq_ignore_ascii_case("auto") {
             return Err(CmdError::refused("Name the potential to draw (24V)."));
         }
-        let points = Bounded(vec![params.from, Point(squared(params.from.0, params.to.0))]);
+        let points = Bounded(vec![params.from, Point(ecad_electrical::wires::router::squared(params.from.0, params.to.0))]);
         Wire::run(WireParams { points, potential: Some(name), join: None, category: None }, s)
     }
 }

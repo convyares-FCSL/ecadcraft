@@ -21,7 +21,7 @@ fn draw_24v(h: &mut H) {
 
 #[test]
 fn coils_hung_from_a_potentials_line_carry_it_and_its_ends_are_not_open() {
-    let mut h = H::new(0x211_11);
+    let mut h = H::new(0x0002_1111);
     draw_24v(&mut h);
     let line = h.doc().routes().values().next().unwrap().points.clone();
     assert!(line.len() == 2 && line[0].y == line[1].y, "straight across: {line:?}");
@@ -46,7 +46,7 @@ fn coils_hung_from_a_potentials_line_carry_it_and_its_ends_are_not_open() {
 
 #[test]
 fn a_line_with_no_potential_named_is_refused() {
-    let mut h = H::new(0x211_10);
+    let mut h = H::new(0x0002_1110);
     let e = h.run("potentialline", json!({"potential": " ", "from": [0, 0], "to": [10, 0]})).unwrap_err();
     assert_eq!(e, "Name the potential to draw (24V).");
 }

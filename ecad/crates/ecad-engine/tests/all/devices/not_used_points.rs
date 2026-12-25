@@ -28,7 +28,7 @@ fn point(h: &mut H, tag: &str, label: &str) -> ConnectionPointId {
 
 #[test]
 fn a_point_marked_not_used_is_not_listed_and_has_a_cross_while_nothing_is_on_it() {
-    let mut h = H::new(0x211_03);
+    let mut h = H::new(0x0002_1103);
     place(&mut h, "coil", (100.0, 200.0));
     place(&mut h, "coil", (150.0, 200.0));
     let open = open_points(&mut h);
@@ -57,7 +57,7 @@ fn a_point_marked_not_used_is_not_listed_and_has_a_cross_while_nothing_is_on_it(
 
 #[test]
 fn a_terminals_point_has_one_cross_and_no_row() {
-    let mut h = H::new(0x211_04);
+    let mut h = H::new(0x0002_1104);
     place(&mut h, "terminal_block", (100.0, 200.0));
     let open = open_points(&mut h);
     assert_eq!(open, 1);
@@ -67,7 +67,7 @@ fn a_terminals_point_has_one_cross_and_no_row() {
 
 #[test]
 fn a_click_marks_a_point_and_a_second_click_clears_it() {
-    let mut h = H::new(0x211_05);
+    let mut h = H::new(0x0002_1105);
     h.s.viewport_px = (1280.0, 800.0);
     place(&mut h, "coil", (100.0, 200.0));
     let at = ecad_model::connectivity::derive::connection_point_positions(&h.doc(), h.first_page());

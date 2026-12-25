@@ -399,6 +399,13 @@ pub struct Table {
     pub bottom: f64,
 }
 
+impl Table {
+    /// The contact of the row part `index` belongs to; `None` for the header, and for a contact not drawn.
+    pub fn contact_of_part(&self, index: u32) -> Option<RepresentationId> {
+        self.rows.get(self.parts.get(usize::try_from(index).ok()?)?.row?)?.rep
+    }
+}
+
 /// Where a contact table went: where its placement puts it, right of its head
 /// (no room below), or lifted above the title block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

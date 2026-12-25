@@ -803,7 +803,7 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
             None => {
                 let s = symbols::catalogue::STARTERS.iter().find(|s| s.id == f).ok_or(CmdError::refused("No such definition to copy from."))?;
                 let d = s.definition()?;
-                Comes::of(&d, d.origin.clone())
+                Comes::of(d, d.origin.clone())
             }
         },
     };

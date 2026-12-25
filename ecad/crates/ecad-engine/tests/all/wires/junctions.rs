@@ -141,7 +141,7 @@ fn a_tee_dot_shows_in_the_raster_and_the_print() {
 #[test]
 fn a_tee_shows_which_end_its_wire_goes_to() {
     use ecad_electrical::wires::tee_marks::{TeeStroke, strokes_on_page};
-    let mut h = H::new(0x211_19);
+    let mut h = H::new(0x0002_1119);
     for at in [(50.0, 100.0), (250.0, 100.0), (150.0, 200.0)] {
         crate::common::place(&mut h, "coil", at);
     }
