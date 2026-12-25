@@ -835,7 +835,7 @@ impl Document {
 
     /// The wires of net `net`, in ID order, through the index.
     pub fn wires_of_net(&self, net: crate::naming::id::NetId) -> impl Iterator<Item = WireId> + '_ {
-        referrers(&self.index.net_wires, &net)
+        referrers(&self.index.net_wires, &net).inspect(|_| crate::connectivity::wire_order::walked(1))
     }
 
     /// The routes with an end on connection point `t`, in ID order, through the index.

@@ -54,8 +54,16 @@ fn label(h: &mut H, page: PageId, c: WireId) -> Option<String> {
 /// The colour `c`'s route is drawn in on screen (`None`: ink).
 fn route_colour(h: &mut H, page: PageId, c: WireId) -> Option<Color> {
     let doc = h.doc();
-    let routes =
-        h.p(|p| draw::coloured_routes(&doc, page, p.pages.get(&page).map(|v| &v.map), &PAPER, &ecad_electrical::styles::wire::WireDraws::new(&doc)));
+    let routes = h.p(|p| {
+        draw::coloured_routes(
+            &doc,
+            &ecad_electrical::wires::routes::LineWires::new(&doc),
+            page,
+            p.pages.get(&page).map(|v| &v.map),
+            &PAPER,
+            &ecad_electrical::styles::wire::WireDraws::new(&doc),
+        )
+    });
     routes.iter().find(|r| r.conductor == c).map(|r| Color::True(crate::styles::contracts::rgb(r.colours.solid)))
 }
 

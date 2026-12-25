@@ -16,7 +16,8 @@
 //!   its labels, not with their square.
 //! - A page's wires read the project's wire types once for the whole page
 //!   ([`crate::styles::wire::WireDraws`], passed to every per-wire loop), so the size of the
-//!   wire type table costs nothing per wire.
+//!   wire type table costs nothing per wire. In the same way each net on the page is read once for all its lines
+//!   ([`routes::LineWires`]), so a redraw grows with a large net (0V, PE) and not with its square.
 //!
 //! # Update map of the labels
 //! | Change | Labels |

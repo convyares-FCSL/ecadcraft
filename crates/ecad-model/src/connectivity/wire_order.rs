@@ -38,6 +38,21 @@ use crate::naming::id::{ConductorId, ConnectionPointId, IdAllocator, NetId, Rout
 use crate::objects::route::RouteEnd;
 use crate::{Cable, Core, CorePosition, Document, Wire};
 
+thread_local! {
+    static WALKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many wires and lines of nets this thread has gone through: what a test counts to see that an edit goes through a
+/// net a fixed number of times, not once for each of its wires.
+pub fn nets_walked() -> u64 {
+    WALKED.with(std::cell::Cell::get)
+}
+
+/// `n` more wires or lines of a net gone through ([`nets_walked`]).
+pub(crate) fn walked(n: usize) {
+    WALKED.with(|c| c.set(c.get() + n as u64));
+}
+
 /// How a new point joins its net.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Join {
@@ -60,14 +75,8 @@ pub struct Order {
 impl Order {
     /// An order from stored wires (in `net_order`): the points in the order they first appear.
     pub(crate) fn from_wires(wires: Vec<[ConnectionPointId; 2]>) -> Self {
-        let mut points: Vec<ConnectionPointId> = Vec::new();
-        for w in &wires {
-            for t in w {
-                if !points.contains(t) {
-                    points.push(*t);
-                }
-            }
-        }
+        let mut seen: BTreeSet<ConnectionPointId> = BTreeSet::new();
+        let points = wires.iter().flatten().copied().filter(|t| seen.insert(*t)).collect();
         Order { points, wires }
     }
 
@@ -310,6 +319,7 @@ fn reached_through(doc: &Document, r: RouteId, end: usize) -> BTreeSet<Connectio
         if !seen.insert(next) {
             continue;
         }
+        walked(1);
         let Some(x) = doc.routes.get(&next) else { continue };
         for e in x.ends {
             at_end(e, &mut todo, &mut found);
@@ -519,26 +529,203 @@ fn is_on_page(doc: &Document, m: &crate::Core, page: crate::naming::id::PageId) 
     }
 }
 
-/// The cable screen route `r` is part of: the drain core's wire with one end each way along the route, also when the
-/// route itself lands on no device point (from an arrow to a T). `None` for every route that is no screen.
-pub fn screen_of_route(doc: &Document, r: RouteId, net: &[WireId]) -> Option<WireId> {
-    let drains: Vec<WireId> = net
-        .iter()
-        .copied()
-        .filter(|w| {
-            doc.cables_of(*w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.place_of(|m| m.is_drain() && m.wire() == Some(*w)).is_some())
-        })
-        .collect();
-    if drains.is_empty() {
-        return None;
+/// Whether wire `w` is the drain core of a cable.
+pub fn is_drain(doc: &Document, w: WireId) -> bool {
+    doc.cables_of(w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.place_of(|m| m.is_drain() && m.wire() == Some(w)).is_some())
+}
+
+/// The cable screens of one net, and the lines they run along: the net's lines are walked once, for every line asked
+/// about.
+///
+/// # Semantics
+/// - A line is part of a screen when the drain core's wire has one end each way along it, also when the line itself lands
+///   on no device point (from an arrow to a T). A T on the line leads both ways.
+/// - What lies each way along a line is what is still joined to that end with the line taken out. The walk goes depth
+///   first and notes for each line the earliest one its later lines lead back to, which tells the parts the net falls
+///   into without that line.
+pub struct Screens {
+    /// The drain cores' wires in net order, with their ends.
+    drains: Vec<(WireId, [ConnectionPointId; 2])>,
+    /// The lines and names in the order they were walked.
+    places: Vec<NetPlace>,
+    line: BTreeMap<RouteId, usize>,
+    name: BTreeMap<ConnectionPointId, usize>,
+    /// The lines that land on each device point.
+    at: BTreeMap<ConnectionPointId, Vec<usize>>,
+}
+
+/// What the walk of a net goes through: a line, or a name that joins lines (its lowest point).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Along {
+    Line(RouteId),
+    Name(ConnectionPointId),
+}
+
+/// One line or name of a net, as walked.
+#[derive(Default)]
+struct NetPlace {
+    /// The first place of the walk it belongs to.
+    root: usize,
+    /// One past the last place reached through it.
+    end: usize,
+    /// The earliest place that it, or a place reached through it, leads to.
+    low: usize,
+    /// The places reached directly from it, in order.
+    next: Vec<usize>,
+    /// The device point at each end of a line.
+    points: [Option<ConnectionPointId>; 2],
+    /// The line or name at each end of a line.
+    joins: [Option<Along>; 2],
+    /// The lines that land on it at a T.
+    tees: Vec<RouteId>,
+}
+
+/// A part a net falls into without one of its lines: what is reached through it from this place on, or the rest.
+type Part = Option<usize>;
+
+impl Screens {
+    /// The screens of a net whose drain core wires are `drains`, in net order ([`is_drain`]).
+    pub fn of_net(doc: &Document, drains: &[WireId]) -> Screens {
+        let drains: Vec<_> = drains.iter().filter_map(|w| Some((*w, doc.wires.get(w)?.ends))).collect();
+        let mut out = Screens { places: Vec::new(), line: BTreeMap::new(), name: BTreeMap::new(), at: BTreeMap::new(), drains };
+        let mut names: BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)> = BTreeMap::new();
+        let mut index: BTreeMap<Along, usize> = BTreeMap::new();
+        let starts: BTreeSet<RouteId> = out.drains.iter().flat_map(|(_, ends)| ends).flat_map(|t| doc.routes_at(*t)).collect();
+        for start in starts {
+            if index.contains_key(&Along::Line(start)) {
+                continue;
+            }
+            let root = out.places.len();
+            // The places being walked, each with what is still to look at from it.
+            let mut open: Vec<(usize, std::vec::IntoIter<Along>)> = Vec::new();
+            let mut enter = Some(Along::Line(start));
+            loop {
+                if let Some(a) = enter.take() {
+                    let i = out.places.len();
+                    walked(1);
+                    let (place, around) = out.place(doc, a, &mut names);
+                    out.places.push(NetPlace { root, end: i + 1, low: i, ..place });
+                    index.insert(a, i);
+                    if let Some(from) = open.last().and_then(|(from, _)| out.places.get_mut(*from)) {
+                        from.next.push(i);
+                    }
+                    open.push((i, around.into_iter()));
+                }
+                let Some((i, around)) = open.last_mut() else { break };
+                let i = *i;
+                match around.next() {
+                    Some(a) => match index.get(&a) {
+                        Some(seen) => {
+                            if let Some(p) = out.places.get_mut(i) {
+                                p.low = p.low.min(*seen);
+                            }
+                        }
+                        None => enter = Some(a),
+                    },
+                    None => {
+                        open.pop();
+                        let end = out.places.len();
+                        let Some(low) = out.places.get_mut(i).map(|p| {
+                            p.end = end;
+                            p.low
+                        }) else {
+                            break;
+                        };
+                        if let Some(from) = open.last().and_then(|(from, _)| out.places.get_mut(*from)) {
+                            from.low = from.low.min(low);
+                        }
+                    }
+                }
+            }
+        }
+        for (a, i) in index {
+            match a {
+                Along::Line(r) => out.line.insert(r, i),
+                Along::Name(t) => out.name.insert(t, i),
+            };
+            for t in out.places.get(i).into_iter().flat_map(|p| p.points).flatten() {
+                out.at.entry(t).or_default().push(i);
+            }
+        }
+        out
     }
-    let (a, b) = (reached_through(doc, r, 0), reached_through(doc, r, 1));
-    drains.into_iter().find(|w| {
-        doc.wires.get(w).is_some_and(|x| {
-            let [p, q] = x.ends;
-            (a.contains(&p) && b.contains(&q)) || (a.contains(&q) && b.contains(&p))
-        })
-    })
+
+    /// Line or name `a`, and what it leads to. `names`: each named point's group met so far, under its lowest point.
+    fn place(
+        &self, doc: &Document, a: Along, names: &mut BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)>,
+    ) -> (NetPlace, Vec<Along>) {
+        let mut place = NetPlace::default();
+        let r = match a {
+            Along::Line(r) => r,
+            Along::Name(t) => {
+                let group = names.get(&t).map(|(_, g)| g.clone()).unwrap_or_default();
+                return (place, group.into_iter().flat_map(|t| doc.routes_at(t)).map(Along::Line).collect());
+            }
+        };
+        let ends = doc.routes.get(&r).map(|x| x.ends).unwrap_or([RouteEnd::Free, RouteEnd::Free]);
+        for ((e, point), join) in ends.into_iter().zip(&mut place.points).zip(&mut place.joins) {
+            match e {
+                RouteEnd::Free => {}
+                RouteEnd::On { route, .. } => *join = doc.routes.contains_key(&route).then_some(Along::Line(route)),
+                RouteEnd::Point(t) => {
+                    if let Some((lowest, _)) = names.get(&t) {
+                        *join = Some(Along::Name(*lowest));
+                    } else if let Some(mut group) = doc.named_points(t) {
+                        group.push(t);
+                        let lowest = group.iter().copied().min().unwrap_or(t);
+                        for g in &group {
+                            names.insert(*g, (lowest, Vec::new()));
+                        }
+                        group.sort_unstable();
+                        group.dedup();
+                        names.insert(lowest, (lowest, group));
+                        *join = Some(Along::Name(lowest));
+                    } else {
+                        *point = Some(t);
+                    }
+                }
+            }
+        }
+        place.tees = doc.tees_of(r).collect();
+        let around = place.joins.into_iter().flatten().chain(place.tees.iter().map(|t| Along::Line(*t))).collect();
+        (place, around)
+    }
+
+    /// The screen line `r` is part of; `None` for a line that is part of none.
+    pub fn of(&self, r: RouteId) -> Option<WireId> {
+        let here = *self.line.get(&r)?;
+        let place = self.places.get(here)?;
+        let part = |other: usize| self.part(here, other);
+        let tees = || place.tees.iter().filter_map(|t| part(*self.line.get(t)?));
+        let sides: [BTreeSet<Part>; 2] = place.joins.map(|join| {
+            let first = match join {
+                Some(Along::Line(l)) => self.line.get(&l).copied(),
+                Some(Along::Name(t)) => self.name.get(&t).copied(),
+                None => None,
+            };
+            first.and_then(part).into_iter().chain(tees()).collect()
+        });
+        let leads = |side: usize, t: ConnectionPointId| {
+            place.points.get(side) == Some(&Some(t))
+                || self.at.get(&t).into_iter().flatten().filter_map(|i| part(*i)).any(|x| sides.get(side).is_some_and(|s| s.contains(&x)))
+        };
+        let found = self.drains.iter().find(|(_, [p, q])| (leads(0, *p) && leads(1, *q)) || (leads(0, *q) && leads(1, *p)));
+        found.map(|(w, _)| *w)
+    }
+
+    /// The part place `other` is in once line `here` is taken out; `None` for the line itself and for a place of another
+    /// walk, which `here` never leads to.
+    fn part(&self, here: usize, other: usize) -> Option<Part> {
+        let (line, to) = (self.places.get(here)?, self.places.get(other)?);
+        if other == here || line.root != to.root {
+            return None;
+        }
+        if other < here || other >= line.end {
+            return Some(None);
+        }
+        let through = *line.next.get(line.next.partition_point(|n| *n <= other).checked_sub(1)?)?;
+        Some((self.places.get(through)?.low >= here).then_some(through))
+    }
 }
 
 #[derive(Default)]
@@ -585,6 +772,55 @@ struct Component {
 impl Component {
     fn inside(&self, w: &Wire) -> bool {
         self.points.contains(&w.ends[0]) && self.points.contains(&w.ends[1])
+    }
+}
+
+/// The runs of a wire net: its lines, taken together where they join without passing a device point (at a T, or through
+/// a named point). Worked out once for a net, for every question about which of its points are next to each other.
+struct Runs {
+    /// The runs that land on each device point.
+    at: BTreeMap<ConnectionPointId, BTreeSet<usize>>,
+}
+
+impl Runs {
+    fn of(doc: &Document, c: &Component) -> Runs {
+        let mut at: BTreeMap<ConnectionPointId, BTreeSet<usize>> = BTreeMap::new();
+        let mut seen: BTreeSet<RouteId> = BTreeSet::new();
+        let mut named: BTreeSet<ConnectionPointId> = BTreeSet::new();
+        for (run, first) in c.routes.iter().enumerate() {
+            let mut todo = vec![*first];
+            while let Some(r) = todo.pop() {
+                if !c.routes.contains(&r) || !seen.insert(r) {
+                    continue;
+                }
+                walked(1);
+                let Some(route) = doc.routes.get(&r) else { continue };
+                for e in route.ends {
+                    match e {
+                        // Through a named point to the lines at its partners.
+                        RouteEnd::Point(q) if c.named.contains(&q) => {
+                            if !named.contains(&q) {
+                                let group = doc.named_points(q).unwrap_or_default();
+                                todo.extend(group.iter().flat_map(|g| doc.routes_at(*g)));
+                                named.extend(group);
+                            }
+                        }
+                        RouteEnd::Point(q) => {
+                            at.entry(q).or_default().insert(run);
+                        }
+                        RouteEnd::On { route, .. } => todo.push(route),
+                        RouteEnd::Free => {}
+                    }
+                }
+                todo.extend(doc.tees_of(r));
+            }
+        }
+        Runs { at }
+    }
+
+    /// Whether a run joins points `a` and `b` without passing another point.
+    fn join(&self, a: ConnectionPointId, b: ConnectionPointId) -> bool {
+        a != b && self.at.get(&a).zip(self.at.get(&b)).is_some_and(|(x, y)| !x.is_disjoint(y))
     }
 }
 
@@ -1019,14 +1255,14 @@ impl<'a> Rewrite<'a> {
                 pending.retain(|x| *x != first);
                 pending.insert(0, first);
             }
+            let runs = Runs::of(doc, c);
             // A point drawn into the line of a wire splits that wire (the reverse of a cut).
             pending.retain(|p| {
-                let near = self.neighbours(c, *p);
-                let split = o.wires().iter().copied().find(|[a, b]| near.contains(a) && near.contains(b) && !self.neighbours(c, *a).contains(b));
+                let split = o.wires().iter().copied().find(|[a, b]| runs.join(*p, *a) && runs.join(*p, *b) && !runs.join(*a, *b));
                 !split.is_some_and(|[a, b]| o.insert(*p, a, b))
             });
             while !pending.is_empty() {
-                let found = pending.iter().enumerate().find_map(|(k, p)| self.join_for(c, &o, *p).map(|j| (k, j)));
+                let found = pending.iter().enumerate().find_map(|(k, p)| self.join_for(c, &runs, &o, *p).map(|j| (k, j)));
                 let (at, join) = found.unwrap_or((0, Join::Next));
                 let p = pending.remove(at);
                 o.add(p, join, &acc);
@@ -1292,40 +1528,9 @@ impl<'a> Rewrite<'a> {
         out
     }
 
-    /// The points joined to `t` by routes of `c` without passing another point.
-    fn neighbours(&self, c: &Component, t: ConnectionPointId) -> BTreeSet<ConnectionPointId> {
-        let doc = self.doc;
-        let mut out = BTreeSet::new();
-        let mut seen: BTreeSet<RouteId> = BTreeSet::new();
-        let mut todo: Vec<RouteId> = doc.routes_at(t).filter(|r| c.routes.contains(r)).collect();
-        while let Some(r) = todo.pop() {
-            if !seen.insert(r) {
-                continue;
-            }
-            let Some(route) = doc.routes.get(&r) else { continue };
-            for e in route.ends {
-                match e {
-                    // Through a named point to the lines at its partners.
-                    RouteEnd::Point(q) if c.named.contains(&q) => {
-                        for g in doc.named_points(q).unwrap_or_default() {
-                            todo.extend(doc.routes_at(g).filter(|x| c.routes.contains(x)));
-                        }
-                    }
-                    RouteEnd::Point(q) if q != t => {
-                        out.insert(q);
-                    }
-                    RouteEnd::On { route, .. } if c.routes.contains(&route) => todo.push(route),
-                    RouteEnd::Point(_) | RouteEnd::On { .. } | RouteEnd::Free => {}
-                }
-            }
-            todo.extend(doc.tees_of(r).filter(|x| c.routes.contains(x)));
-        }
-        out
-    }
-
     /// How new point `p` joins order `o` through the routes of `c`, when a route leads to a point
     /// already in the order.
-    fn join_for(&self, c: &Component, o: &Order, p: ConnectionPointId) -> Option<Join> {
+    fn join_for(&self, c: &Component, runs: &Runs, o: &Order, p: ConnectionPointId) -> Option<Join> {
         let doc = self.doc;
         for r in self.in_drawing_order(doc.routes_at(p).filter(|r| c.routes.contains(r))) {
             let Some(route) = doc.routes.get(&r) else { continue };
@@ -1336,8 +1541,7 @@ impl<'a> Rewrite<'a> {
                 // first with room for another wire, else the first (a continuation's partner
                 // may sit on a T whose point is already full).
                 Some(RouteEnd::Point(q)) if c.named.contains(&q) => {
-                    let beyond = self.neighbours(c, p);
-                    let mut found = o.points().iter().copied().filter(|x| beyond.contains(x));
+                    let mut found = o.points().iter().copied().filter(|x| runs.join(p, *x));
                     let first = found.clone().next();
                     if let Some(x) = found.find(|x| o.count(*x) < accepts(doc, *x).max(1)).or(first) {
                         return Some(Join::From(x));
@@ -1541,5 +1745,79 @@ mod tests {
         o.add(t(3), Join::From(t(1)), &one);
         assert_eq!(order(&o), [(1, 2), (1, 3)]);
         assert_eq!(o.over(&one), [(t(1), 2, 1)]);
+    }
+}
+
+#[cfg(test)]
+mod screen_tests {
+    use super::*;
+    use crate::objects::route::Route;
+    use crate::{Aid, ConnectionPoint, ConnectionPointOwner};
+
+    /// On nets drawn at random, with T's, loops and names, a line is part of the screen its two ways lead to when each
+    /// line is walked on its own.
+    #[test]
+    fn a_line_s_screen_is_the_one_its_two_ways_lead_to() {
+        let mut found = 0;
+        for seed in 1..400_u64 {
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut pick = |n: u64| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state % n
+            };
+            let mut doc = Document::default();
+            // Points 1 to 6 are on devices; 101 to 104 belong to two pairs of arrows.
+            for (aid, name) in [(1, "A"), (2, "A"), (3, "B"), (4, "B")] {
+                let id = crate::naming::id::AidId(aid);
+                Op::CreateAid { id, aid: Aid::Continuation { name: Some(name.parse().unwrap()), caption: None } }.apply(&mut doc).unwrap();
+                let point = ConnectionPoint {
+                    owner: ConnectionPointOwner::Aid(id),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                    polarity: None,
+                    not_used: false,
+                };
+                Op::AddConnectionPoint { id: ConnectionPointId(100 + aid), connection_point: point }.apply(&mut doc).unwrap();
+            }
+            let lines = 2 + pick(9);
+            for i in 0..lines {
+                let mut end = || match pick(8) {
+                    0..=2 => RouteEnd::Point(ConnectionPointId(1 + u128::from(pick(6)))),
+                    3 => RouteEnd::Point(ConnectionPointId(101 + u128::from(pick(4)))),
+                    4..=6 if i > 0 => RouteEnd::On { route: RouteId(1 + u128::from(pick(i))), at: Pt::new(0.0, 0.0) },
+                    _ => RouteEnd::Free,
+                };
+                let ends = [end(), end()];
+                let route = Route::new(crate::naming::id::PageId(1), vec![Pt::new(0.0, 0.0), Pt::new(1.0, 0.0)], ends);
+                Op::AddRoute { id: RouteId(u128::from(i) + 1), route }.apply(&mut doc).unwrap();
+            }
+            let mut drains = Vec::new();
+            for i in 0..3_u16 {
+                let from = pick(6);
+                let ends = [from, (from + 1 + pick(5)) % 6].map(|t| ConnectionPointId(1 + u128::from(t)));
+                let id = WireId(u128::from(i) + 1);
+                let mut wire = Wire::new(NetId(1), ConductorId(u128::from(i) + 1), ends[0], ends[1]);
+                wire.net_order = i + 1;
+                Op::CreateWire { id, wire }.apply(&mut doc).unwrap();
+                drains.push(id);
+            }
+            let screens = Screens::of_net(&doc, &drains);
+            for r in doc.routes.keys() {
+                let (a, b) = (reached_through(&doc, *r, 0), reached_through(&doc, *r, 1));
+                let along = |w: &&WireId| {
+                    let [p, q] = doc.wires[*w].ends;
+                    (a.contains(&p) && b.contains(&q)) || (a.contains(&q) && b.contains(&p))
+                };
+                let want = drains.iter().find(along).copied();
+                assert_eq!(screens.of(*r), want, "seed {seed}, line {r}: {:?}", doc.routes);
+                found += usize::from(want.is_some());
+            }
+        }
+        assert!(found > 100, "the nets drawn hold {found} lines of screens");
     }
 }

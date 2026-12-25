@@ -286,7 +286,8 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
 
 /// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]).
 pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
-    let left = crate::cables::words::dash_budget(doc, page, &crate::styles::wire::WireDraws::new(doc)).left_out;
+    let left =
+        crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &crate::styles::wire::WireDraws::new(doc)).left_out;
     if left.is_empty() {
         return Vec::new();
     }
