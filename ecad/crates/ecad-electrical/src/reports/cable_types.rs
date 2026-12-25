@@ -1,7 +1,7 @@
 //! The cable-type list (`cable-types` page): the cable types the project uses.
 //!
 //! # Semantics
-//! - A row per cable type a cable takes (its `cable_type`), by the type's name, with its description, maker and part
+//! - A row per cable type a cable takes (its `cable_type`), by the type's name, with its description, manufacturer and part
 //!   number, the used length (the sum of its cables' typed lengths, metres) and how many cables have it. Cables with
 //!   no type share one last row, `(no type)`.
 //! - The used length sums the lengths that are known and counts the cables that have none: the page prints
@@ -22,8 +22,8 @@ pub struct CableTypeRow {
     pub cable_type: Option<String>,
     /// The type's description.
     pub description: String,
-    pub maker: String,
-    pub part_number: String,
+    pub manufacturer: String,
+    pub manufacturer_part_no: String,
     /// Who it is ordered from, and its number there.
     pub supplier: String,
     pub supplier_part: String,
@@ -75,8 +75,8 @@ pub fn rows(doc: &Document) -> Vec<CableTypeRow> {
             CableTypeRow {
                 cable_type: ty.map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id)),
                 description,
-                maker: part(CableField::Maker),
-                part_number: part(CableField::PartNumber),
+                manufacturer: part(CableField::Manufacturer),
+                manufacturer_part_no: part(CableField::ManufacturerPartNo),
                 supplier,
                 supplier_part,
                 length,

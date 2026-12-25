@@ -52,9 +52,12 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         c.exec("bridge", json!({"from": terms[2], "to": terms[3]}));
         assert!(by_agent(&mut c).0.starts_with("Bridge -X01:3"));
         // The PE terminals' part for the BOM by the agent: one ModifyDevice.
-        c.exec("strippart", json!({"strip": strip, "item": "PE", "part_number": "PE-4", "maker": "Acme"}));
+        c.exec("strippart", json!({"strip": strip, "item": "PE", "manufacturer_part_no": "PE-4", "manufacturer": "Acme"}));
         let (_, ops) = by_agent(&mut c);
-        assert!(matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "part_number.terminal_block_pe"), "{ops:?}");
+        assert!(
+            matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "manufacturer_part_no.terminal_block_pe"),
+            "{ops:?}"
+        );
         c.exec("strip", json!({"strip": strip, "offer": "6+1PE"}));
         by_agent(&mut c);
         c.exec("setprop", json!({"cable": cable, "key": "cores", "value": "3G"}));
@@ -86,8 +89,8 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         ("renumber", json!({"kind": "terminal_blocks", "start": 9})),
         ("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [strip]})),
         ("strip", json!({"strip": strip, "offer": "12"})),
-        ("strippart", json!({"strip": strip, "item": "PE", "part_number": "X"})),
-        ("strippart", json!({"strip": strip, "item": "PE", "maker": "X"})),
+        ("strippart", json!({"strip": strip, "item": "PE", "manufacturer_part_no": "X"})),
+        ("strippart", json!({"strip": strip, "item": "PE", "manufacturer": "X"})),
         ("setprop", json!({"cable": cable, "key": "cores", "value": "7G"})),
         ("cablecore", json!({"cable": cable, "cores": ["1", "2", "3", "GNYE"]})),
         ("newpage", json!({"generated": "terminal_blocks", "strip": strip})),

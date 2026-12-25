@@ -25,7 +25,7 @@ fn site(deltas: &Deltas) -> H {
         for (key, value) in [("location", at), ("description", "Contactor"), ("size", "45x90x75")] {
             ok(&mut h, &format!(r#"setprop {{"device":"{d}","key":"{key}","value":"{value}"}}"#));
         }
-        ok(&mut h, &format!(r#"partset {{"device":"{d}","made_by":{{"company":"Generic","part_number":"KM-9"}},"pack":"5"}}"#));
+        ok(&mut h, &format!(r#"partset {{"device":"{d}","manufacturer":"Generic","manufacturer_part_no":"KM-9","pack_size":"5"}}"#));
     }
     h
 }

@@ -180,7 +180,7 @@ impl ReportModels {
                         row.push(Cell::ok(acc.mark()));
                         row.extend(std::iter::repeat_n(Cell::default(), 5));
                         row.push(Cell::opt(&s.acc.gap_part(acc, pe_before).cloned(), || {
-                            format!("This accessory has no {}.", FieldId::PartNumber.label())
+                            format!("This accessory has no {}.", FieldId::ManufacturerPartNo.label())
                         }));
                         t.rows.push(row);
                         go.push(None);
@@ -273,7 +273,7 @@ impl ReportModels {
                 "Accessory",
                 "Accessory at",
                 FieldId::PartMaker.label(),
-                FieldId::PartNumber.label(),
+                FieldId::ManufacturerPartNo.label(),
                 "Marker",
                 "Jumper bars",
             ],
@@ -314,8 +314,8 @@ impl ReportModels {
                     r.bridge_clamps().map(|(g, clamps)| clamps.map_or(g.to_string(), |c| format!("{g} (clamp {c})"))).collect();
                 // What it is bought as: its own part, else its type's.
                 let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
-                let (maker, part_number) = part.map(|p| (p.maker(), p.part_number())).unwrap_or_default();
-                let (maker, part_number) = (maker.unwrap_or_default(), part_number.unwrap_or_default());
+                let (manufacturer, manufacturer_part_no) = part.map(|p| (p.manufacturer(), p.manufacturer_part_no())).unwrap_or_default();
+                let (manufacturer, manufacturer_part_no) = (manufacturer.unwrap_or_default(), manufacturer_part_no.unwrap_or_default());
                 let lines = r.lines();
                 let (above, below) = (r.side(1), r.side(2));
                 for i in 0..lines {
@@ -345,8 +345,8 @@ impl ReportModels {
                         Cell::word("terminal"),
                         Cell::default(),
                         Cell::default(),
-                        Cell::ok(maker.to_string()),
-                        Cell::ok(part_number.to_string()),
+                        Cell::ok(manufacturer.to_string()),
+                        Cell::ok(manufacturer_part_no.to_string()),
                         Cell::word(marker),
                         Cell::ok(jumper_bars.join("; ")),
                     ]);

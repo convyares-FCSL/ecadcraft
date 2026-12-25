@@ -70,7 +70,8 @@ fn a_row_names_things_as_they_are_called_now() {
     let core = n.run("wire", json!({"points": [[50, 0], [150, 0]]}))["wire"].clone();
     let cable = n.run("cableslash", json!({"from": [100, -5], "to": [100, 5], "tag": "-W01"}))["cable"].clone();
     n.run("setstyle", json!({"catalogue": "wire", "id": "l2", "fields": {"rated_current": "10", "rated_at": "30", "max_temperature": "70"}}));
-    let style = n.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Blue wire", "fields": {"part_number": "WIRE-1"}}))["id"].clone();
+    let style =
+        n.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Blue wire", "fields": {"manufacturer_part_no": "WIRE-1"}}))["id"].clone();
     n.run("category", json!({"wire": core, "value": "Blue wire"}));
     // A core on a line landed at one end.
     n.run("place", json!({"symbol": "terminal_block", "at": [450, 0], "tag": "-X05"}));

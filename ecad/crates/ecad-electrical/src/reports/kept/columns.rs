@@ -120,7 +120,7 @@ ecad_model::word_enum! {
         Spare,
         From,
         To,
-        Maker,
+        Manufacturer,
         Length,
         Glands,
         Shield,
@@ -153,7 +153,7 @@ impl CableColumn {
             CableColumn::Spare => "Spare",
             CableColumn::From => "From",
             CableColumn::To => "To",
-            CableColumn::Maker => FieldId::CableMaker.label(),
+            CableColumn::Manufacturer => FieldId::CableMaker.label(),
             CableColumn::Length => "Length",
             CableColumn::Glands => "Glands",
             CableColumn::Shield => "Shield",
@@ -197,7 +197,7 @@ impl CableColumn {
             | CableColumn::User3
             | CableColumn::User4
             | CableColumn::User5 => true,
-            CableColumn::Maker => rows.iter().any(|r| r.maker.is_some()),
+            CableColumn::Manufacturer => rows.iter().any(|r| r.manufacturer.is_some()),
             CableColumn::Length => rows.iter().any(|r| r.length.is_some()),
             CableColumn::Glands => rows.iter().any(|r| r.glands.iter().any(Option::is_some)),
             CableColumn::Shield => rows.iter().any(|r| r.shield.is_some()),
@@ -227,7 +227,7 @@ impl CableColumn {
             CableColumn::Spare => Cell::opt(&r.count.spare_text(), || "Set the cable's cores or type (7G1.5) to count spares.".into()),
             CableColumn::From => Cell::ok(ends_text(&r.from_location, &r.from_devices)),
             CableColumn::To => Cell::ok(ends_text(&r.to_location, &r.to_devices)),
-            CableColumn::Maker => Cell::ok(r.maker.clone().unwrap_or_default()),
+            CableColumn::Manufacturer => Cell::ok(r.manufacturer.clone().unwrap_or_default()),
             CableColumn::Length => Cell::ok(r.length.clone().unwrap_or_default()),
             CableColumn::Glands => Cell::ok(format!("{}, {}", dash(&r.glands[0]), dash(&r.glands[1]))),
             CableColumn::Shield => Cell::ok(r.shield.clone().unwrap_or_default()),
@@ -249,7 +249,7 @@ impl ReportColumn for CableColumn {
         match self {
             CableColumn::Type => Some(FieldId::CableType),
             CableColumn::Cores => Some(FieldId::CableCores),
-            CableColumn::Maker => Some(FieldId::CableMaker),
+            CableColumn::Manufacturer => Some(FieldId::CableMaker),
             CableColumn::Length => Some(FieldId::CableLength),
             CableColumn::Shield => Some(FieldId::CableShield),
             _ => self.user_field(),
@@ -310,10 +310,10 @@ ecad_model::word_enum! {
         /// What to buy: typed on the row, else worked out.
         #[strum(serialize = "order")]
         OrderQty,
-        /// `m` or `pcs` (the CSV, where `Qty` is a plain number).
+        /// `m` or `each` (the CSV, where `Qty` is a plain number).
         Unit,
         /// The CSV: the sizes the part is sold in.
-        #[strum(serialize = "pack")]
+        #[strum(serialize = "pack_size")]
         PackSize,
         Tags,
         /// The CSV of the nested layout: `0` a main part, `1`… a part line, blank for an item.
@@ -321,11 +321,11 @@ ecad_model::word_enum! {
         Description,
         /// What the part is on its device: its main part, or what an accessory is.
         PartType,
-        Maker,
-        PartNumber,
+        Manufacturer,
+        ManufacturerPartNo,
         /// Who the part is ordered from (shown with its number for the part).
         Supplier,
-        ArticleNumber,
+        SupplierPartNo,
         /// `yes` for a row of the Consumables, so a buyer can filter for them.
         Consumable,
         /// The CSV: the length one piece is sold in, in metres.
@@ -351,9 +351,9 @@ impl BomField {
             BomField::Line => "Line",
             BomField::Description => FieldId::PartDescription.label(),
             BomField::PartType => ecad_model::objects::parts::PART_TYPE,
-            BomField::Maker => FieldId::PartMaker.label(),
-            BomField::PartNumber => FieldId::PartNumber.label(),
-            BomField::ArticleNumber => FieldId::PartOrderCode.label(),
+            BomField::Manufacturer => FieldId::PartMaker.label(),
+            BomField::ManufacturerPartNo => FieldId::ManufacturerPartNo.label(),
+            BomField::SupplierPartNo => FieldId::PartOrderCode.label(),
             BomField::Supplier => FieldId::PartSupplier.label(),
             BomField::Consumable => ecad_model::objects::parts::CONSUMABLE,
             BomField::StockLength => ecad_model::objects::parts::STOCK_LENGTH,
@@ -370,14 +370,14 @@ impl BomField {
             BomField::Unit | BomField::PackSize | BomField::Function | BomField::StockLength => csv,
             BomField::OrderQty => !(view.nested && group == Group::Location),
             BomField::Line => csv && view.nested && group == Group::Location,
-            BomField::ArticleNumber | BomField::Supplier => view.article,
+            BomField::SupplierPartNo | BomField::Supplier => view.article,
             BomField::PartType => view.part_type,
             BomField::Item
             | BomField::Qty
             | BomField::Tags
             | BomField::Description
-            | BomField::Maker
-            | BomField::PartNumber
+            | BomField::Manufacturer
+            | BomField::ManufacturerPartNo
             | BomField::Consumable
             | BomField::CutLengths => true,
         }
@@ -406,7 +406,7 @@ impl BomColumn {
         match self {
             BomColumn::Field(BomField::Item) => Cell::ok(super::rows::runs(&r.items)),
             BomColumn::Field(BomField::Function) => Cell::ok(m.functions_of(r)),
-            BomColumn::Field(BomField::PackSize) => Cell::ok(r.packs.to_string()),
+            BomColumn::Field(BomField::PackSize) => Cell::ok(r.pack_size.to_string()),
             // The wires and cables are the whole project's: no location is missing.
             BomColumn::Field(BomField::Location | BomField::Locations) if r.section == ecad_model::objects::bom::Section::WiresAndCables => {
                 Cell::ok(r.location.clone().unwrap_or_default())
@@ -435,9 +435,11 @@ impl BomColumn {
             }),
             BomColumn::Field(BomField::Description) => Cell::said(if csv { r.description_words() } else { r.description_shown() }),
             BomColumn::Field(BomField::PartType) => Cell::said(r.part_type_said()),
-            BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
-            BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
-            BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
+            BomColumn::Field(BomField::Manufacturer) => Cell::opt(&r.manufacturer, || format!("{who} has no {}.", FieldId::PartMaker.label())),
+            BomColumn::Field(BomField::ManufacturerPartNo) => {
+                Cell::opt(&r.manufacturer_part_no, || format!("{who} has no {}.", FieldId::ManufacturerPartNo.label()))
+            }
+            BomColumn::Field(BomField::SupplierPartNo) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
             BomColumn::Field(BomField::Consumable) => Cell::word(if r.consumable() { "yes" } else { "" }),
             BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
@@ -466,10 +468,10 @@ impl ReportColumn for BomColumn {
             BomColumn::Field(BomField::Unit) => Some(FieldId::PartUnit),
             BomColumn::Field(BomField::PackSize) => Some(FieldId::PartPack),
             BomColumn::Field(BomField::Function) => Some(FieldId::DeviceFunction),
-            BomColumn::Field(BomField::Maker) => Some(FieldId::PartMaker),
-            BomColumn::Field(BomField::PartNumber) => Some(FieldId::PartNumber),
+            BomColumn::Field(BomField::Manufacturer) => Some(FieldId::PartMaker),
+            BomColumn::Field(BomField::ManufacturerPartNo) => Some(FieldId::ManufacturerPartNo),
             BomColumn::Field(BomField::Supplier) => Some(FieldId::PartSupplier),
-            BomColumn::Field(BomField::ArticleNumber) => Some(FieldId::PartOrderCode),
+            BomColumn::Field(BomField::SupplierPartNo) => Some(FieldId::PartOrderCode),
             BomColumn::User(f) => Some(f),
             _ => None,
         }

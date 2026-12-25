@@ -325,7 +325,7 @@ fn next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
 #[test]
 fn save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     let mut f = k1();
-    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"})).unwrap();
     f.h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let dir = std::env::temp_dir().join(format!("ecad-018-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -342,7 +342,7 @@ fn save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     assert_eq!(doc, live, "tags, properties, the three symbols of -K01 and their labels");
     assert!(h2.p(|p| p.ledger.replay_matches().unwrap()));
     assert!(doc.definitions().values().all(|d| d.origin.is_some()));
-    assert_eq!(doc.devices()[&f.k1].get("maker").unwrap(), "Acme");
+    assert_eq!(doc.devices()[&f.k1].get("manufacturer").unwrap(), "Acme");
     h2.check();
     drop(h2);
     let _ = std::fs::remove_dir_all(&dir);
@@ -530,7 +530,7 @@ fn refusals_say_why_and_write_nothing() {
         let e = f.h.run("place", params.clone()).unwrap_err();
         assert!(e.contains(want), "{params}: {e}");
     }
-    let e = f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "m".repeat(65), "part_number": "P-1"}})).unwrap_err();
+    let e = f.h.run("partset", json!({"device": f.k1.hex(), "manufacturer": "m".repeat(65), "manufacturer_part_no": "P-1"})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     assert_eq!(f.h.head(), head);
     // Nine contacts at most.
@@ -621,7 +621,7 @@ fn moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the_n
 fn hover_lens_names_the_device_its_symbols_and_wires() {
     let mut f = k1();
     let rep = id::<ecad_model::RepresentationId>(&f.no, "representation");
-    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"})).unwrap();
     let lines = f.h.p(|p| ecad_engine::devices::draw::hover_lines(p.ledger.document(), f.k1, rep));
     assert_eq!(lines[0], "Device -K01   Contactor / relay coil");
     assert_eq!(lines[1], "Manufacturer: Acme   Manufacturer Part No: P-1");

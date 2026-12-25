@@ -107,8 +107,9 @@ fn order_of(h: &H, pn: &str) -> String {
 fn a_pack_size_is_picked_on_the_row_and_an_order_typed_there_is_kept() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = demo_drawn(&deltas);
-    let item =
-        run(&mut h, "bomitem", json!({"description": "Terminal marker", "part_number": "TM-8", "qty": 12, "pack": "1, 5, 10"}))["item"].clone();
+    let item = run(&mut h, "bomitem", json!({"description": "Terminal marker", "manufacturer_part_no": "TM-8", "qty": 12, "pack_size": "1, 5, 10"}))
+        ["item"]
+        .clone();
     let qty = |h: &mut H, n: u32| {
         run(h, "bomitem", json!({"item": item, "set": {"qty": n}}));
         h.run_steps(8);

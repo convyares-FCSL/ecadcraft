@@ -726,7 +726,7 @@ pub struct Inspector {
 }
 
 /// The kinds of a symbol's own texts.
-const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::PartNumber];
+const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo];
 
 /// A value as the inspector shows it: a show word in words, else as the Standards table.
 fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {

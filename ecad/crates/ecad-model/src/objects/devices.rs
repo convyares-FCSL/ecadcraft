@@ -736,17 +736,17 @@ pub const RATING_OF_PREFIX: &str = "rating.";
 /// A device's description.
 pub type Description = crate::naming::text::Text<256>;
 
-/// A part's number, maker, article number or type text.
+/// A part's number, manufacturer or supplier part number.
 pub type PartText = crate::naming::text::Text<64>;
 
 /// The `setprop` key of a device's description.
 pub const DESCRIPTION_KEY: &str = "description";
 /// The word of a device's main part number (read with [`crate::Device::get`]; set with `partset`).
-pub const PART_NUMBER_KEY: &str = "part_number";
-/// The `setprop` key of a device's maker (its `manufacturer` field).
-pub const MAKER_KEY: &str = "maker";
-/// The `setprop` key of a device's article number.
-pub const ARTICLE_KEY: &str = "article_number";
+pub const MANUFACTURER_PART_NO_KEY: &str = "manufacturer_part_no";
+/// The `setprop` key of a device's manufacturer (its `manufacturer` field).
+pub const MANUFACTURER_KEY: &str = "manufacturer";
+/// The `setprop` key of a device's supplier part number.
+pub const SUPPLIER_PART_NO_KEY: &str = "supplier_part_no";
 /// The `setprop` key of a device's supplier (who it is ordered from).
 pub const SUPPLIER_KEY: &str = "supplier";
 

@@ -15,7 +15,7 @@ fn rails(h: &mut H, location: &str, lengths: &[f64]) -> Vec<PanelItemId> {
     h.run("newpage", json!({"location": location})).unwrap();
     let rail = |h: &mut H, (i, l): (usize, &f64)| {
         let from = [10.0, 100.0 + 80.0 * i as f64];
-        let part = json!({"location": location, "from": from, "length": l, "maker": "Generic", "part_number": "RAIL-35"});
+        let part = json!({"location": location, "from": from, "length": l, "manufacturer": "Generic", "manufacturer_part_no": "RAIL-35"});
         id(&h.run("rail", part).unwrap(), "item")
     };
     lengths.iter().enumerate().map(|x| rail(h, x)).collect()
@@ -31,7 +31,7 @@ fn stock(h: &mut H, items: &[PanelItemId], length: Value) {
 fn contactor(h: &mut H, x: f64, location: &str) -> String {
     let d = place(h, "coil", (x, 100.0))["device"].as_str().unwrap().to_string();
     h.run("setprop", json!({"device": d, "key": "location", "value": location})).unwrap();
-    h.run("partset", json!({"device": d, "made_by": {"company": "Generic", "part_number": "CT-9"}})).unwrap();
+    h.run("partset", json!({"device": d, "manufacturer": "Generic", "manufacturer_part_no": "CT-9"})).unwrap();
     d
 }
 
@@ -54,7 +54,7 @@ pub(crate) fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
 
 /// The rows of part `pn` in one table: quantity and cuts.
 fn bought(rows: &[BomRow], pn: &str) -> Vec<(String, Option<String>)> {
-    let of = rows.iter().filter(|r| r.part_number.as_deref() == Some(pn));
+    let of = rows.iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn));
     of.map(|r| (r.qty_text(), r.stock.as_ref().map(|s| s.cuts_text()))).collect()
 }
 
@@ -106,13 +106,13 @@ fn each_location_buys_its_own_pieces_and_by_part_all_are_cut_together() {
 fn a_consumable_typed_in_two_cases_is_one_row_and_is_cut_together() {
     let mut h = H::new(0x38_08);
     let all = rails(&mut h, "+CP1", &[700.0, 500.0, 600.0]);
-    h.run("rail", json!({"item": all[1], "maker": "GENERIC", "part_number": "rail-35"})).unwrap();
+    h.run("rail", json!({"item": all[1], "manufacturer": "GENERIC", "manufacturer_part_no": "rail-35"})).unwrap();
     for (length, qty) in [(Value::Null, "1.8 m"), (json!(2), "1 \u{d7} 2 m")] {
         stock(&mut h, &all, length);
         for group in [Group::Location, Group::Part] {
             let rows = bom(&mut h, group);
-            let same = |r: &&BomRow| r.part_number.as_deref().is_some_and(|p| p.eq_ignore_ascii_case("RAIL-35"));
-            let of: Vec<_> = rows.iter().filter(same).map(|r| (r.qty_text(), r.consumable(), r.part_number.as_deref())).collect();
+            let same = |r: &&BomRow| r.manufacturer_part_no.as_deref().is_some_and(|p| p.eq_ignore_ascii_case("RAIL-35"));
+            let of: Vec<_> = rows.iter().filter(same).map(|r| (r.qty_text(), r.consumable(), r.manufacturer_part_no.as_deref())).collect();
             assert_eq!(of, [(qty.to_string(), true, Some("RAIL-35"))], "{group:?}");
         }
     }
@@ -149,10 +149,10 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
     let all = rails(&mut h, "+CP1", &[500.0]);
     let k = contactor(&mut h, 100.0, "+CP1");
     contactor(&mut h, 150.0, "+CP2");
-    h.run("partline", json!({"device": k, "add": {"part_number": "AUX-1", "maker": "Generic"}})).unwrap();
-    let ties = h.run("bomitem", json!({"description": "Cable ties", "part_number": "A-TIE", "location": "+CP1"})).unwrap()["item"].clone();
+    h.run("partline", json!({"device": k, "add": {"manufacturer_part_no": "AUX-1", "manufacturer": "Generic"}})).unwrap();
+    let ties = h.run("bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "A-TIE", "location": "+CP1"})).unwrap()["item"].clone();
     let order = |h: &mut H, g: Group| -> Vec<(String, bool)> {
-        bom(h, g).iter().map(|r| (r.part_number.clone().unwrap_or_default(), r.consumable())).collect()
+        bom(h, g).iter().map(|r| (r.manufacturer_part_no.clone().unwrap_or_default(), r.consumable())).collect()
     };
     let is = |h: &mut H, pn: &str| order(h, Group::Part).iter().any(|(p, c)| p == pn && *c);
     assert!(is(&mut h, "RAIL-35") && !is(&mut h, "A-TIE") && !is(&mut h, "AUX-1"), "a rail by what it is, the rest when ticked");
@@ -182,8 +182,8 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
 fn the_lines_of_a_consumable_main_part_are_listed_once() {
     let mut h = H::new(0x38_06);
     let k = contactor(&mut h, 100.0, "+CP1");
-    h.run("partset", json!({"device": k, "made_by": {"company": "Generic", "part_number": null}, "on_bom": "consumables"})).unwrap();
-    h.run("partline", json!({"device": k, "add": {"part_number": "AUX-1", "maker": "Generic"}})).unwrap();
+    h.run("partset", json!({"device": k, "manufacturer": "Generic", "manufacturer_part_no": null, "on_bom": "consumables"})).unwrap();
+    h.run("partline", json!({"device": k, "add": {"manufacturer_part_no": "AUX-1", "manufacturer": "Generic"}})).unwrap();
     h.run("setdefault", json!({"key": "bom.lines", "value": "nested"})).unwrap();
     bom(&mut h, Group::Location);
     let rows = h.cfg(|p| p.reports().bom(Group::Location));
@@ -199,14 +199,14 @@ fn a_connector_among_the_consumables_is_counted_where_it_is_listed() {
     let x = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 200]})).unwrap()["device"].clone();
     h.run("setlocation", json!({"device": x, "value": "+CP1"})).unwrap();
     for half in ["-X01.P", "-X01.S"] {
-        h.run("partset", json!({"device": half, "made_by": {"company": "Generic", "part_number": "CT-9"}})).unwrap();
+        h.run("partset", json!({"device": half, "manufacturer": "Generic", "manufacturer_part_no": "CT-9"})).unwrap();
     }
     for d in [json!(coil), x] {
         h.run("partset", json!({"device": d, "on_bom": "consumables"})).unwrap();
     }
     let rows = bom(&mut h, Group::Location);
     assert_eq!(bought(&rows, "CT-9"), [("3".to_string(), None)], "{rows:#?}");
-    assert!(rows.iter().filter(|r| r.part_number.as_deref() == Some("CT-9")).all(BomRow::consumable));
+    assert!(rows.iter().filter(|r| r.manufacturer_part_no.as_deref() == Some("CT-9")).all(BomRow::consumable));
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn a_stock_length_is_for_what_is_counted_in_metres() {
     let k = contactor(&mut h, 100.0, "+CP1");
     let e = h.run("partset", json!({"device": k, "stock_length": 2})).unwrap_err().to_string();
     assert!(e.contains("metres"), "{e}");
-    h.run("partset", json!({"device": k, "unit": "m", "quantity": "0.251", "stock_length": "1"})).unwrap();
+    h.run("partset", json!({"device": k, "unit": "m", "qty": "0.251", "stock_length": "1"})).unwrap();
     assert_eq!(bought(&bom(&mut h, Group::Part), "CT-9"), [("1 \u{d7} 1 m".to_string(), Some("cut 0.251 m".to_string()))]);
     assert_eq!(csv(&mut h, "CT-9", "Cut lengths"), "0.251 m");
     assert_eq!(csv(&mut h, "CT-9", "Qty"), "1");

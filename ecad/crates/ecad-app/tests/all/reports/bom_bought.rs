@@ -70,8 +70,8 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
     assert!(unbought_rows(&rows).iter().any(|r| tag_of(r) == "-S01"), "the page names it at its end");
     for r in &parts {
-        let (maker, number) = (&r.cells[col("Manufacturer")], &r.cells[col("Manufacturer Part No")]);
-        assert!(maker != "?" || number != "?", "every row names something bought: {:?}", r.cells);
+        let (manufacturer, number) = (&r.cells[col("Manufacturer")], &r.cells[col("Manufacturer Part No")]);
+        assert!(manufacturer != "?" || number != "?", "every row names something bought: {:?}", r.cells);
     }
     // Checks names it, with a way to choose its part.
     let row = checks(&mut h).into_iter().find(|c| c.kind == Kind::NoPart && c.object == Object::Device(s01)).expect("a no-part row for -S01");
@@ -81,7 +81,7 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     run(
         &mut h,
         "partset",
-        json!({"device": s01.hex(), "made_by": {"company": "Generic", "part_number": "PB-22-NO"}, "description": "Pushbutton, 22 mm, 1 NO"}),
+        json!({"device": s01.hex(), "manufacturer": "Generic", "manufacturer_part_no": "PB-22-NO", "description": "Pushbutton, 22 mm, 1 NO"}),
     );
     let (cols, rows) = laid(&mut h);
     let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
@@ -96,7 +96,11 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
 fn the_ruled_bom_page_takes_the_projects_columns_in_its_order() {
     let (_tmp, mut h, _) = demo("bom-columns");
     run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
-    run(&mut h, "setdefault", json!({"key": "bom.page.columns", "value": "tag, description, maker, part_number, article, qty"}));
+    run(
+        &mut h,
+        "setdefault",
+        json!({"key": "bom.page.columns", "value": "tag, description, manufacturer, manufacturer_part_no, supplier_part_no, qty"}),
+    );
     let (cols, rows) = laid(&mut h);
     assert_eq!(cols, ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier Part No", "Qty"]);
     assert!(part_rows(&rows).iter().all(|r| r.cells.len() <= cols.len()), "no cell beyond the columns");
@@ -115,7 +119,7 @@ fn jumper_links_that_meet_are_bought_as_whole_bars() {
     run(
         &mut h,
         "strippart",
-        json!({"strip": x02, "item": "jumper_bar", "part_number": "JB-10", "maker": "Generic", "description": "Jumper bar, 10-way"}),
+        json!({"strip": x02, "item": "jumper_bar", "manufacturer_part_no": "JB-10", "manufacturer": "Generic", "description": "Jumper bar, 10-way"}),
     );
     // Nineteen links, 1-2 to 19-20, on one level: one run of 20 positions, two 10-way bars.
     for n in 1..20 {
@@ -156,7 +160,7 @@ fn a_panel_item_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     assert_eq!(row.fix, Some(Fix::ChoosePart(Owner::Enclosure(enc))));
 
     // Given a part, the rail is on the BOM and leaves Checks.
-    run(&mut h, "rail", json!({"item": rail.hex(), "part_number": "TS35-2M", "maker": "Generic"}));
+    run(&mut h, "rail", json!({"item": rail.hex(), "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic"}));
     assert!(described(&mut h, "DIN rail"), "the rail's row once it has a part");
     assert!(no_part(&mut h, Object::PanelItem(rail)).is_none(), "the rail leaves Checks");
     assert!(no_part(&mut h, Object::Enclosure(enc)).is_some(), "the enclosure, still with no part, stays");
@@ -169,12 +173,16 @@ fn a_catalogue_description_longer_than_a_part_number_is_kept_whole() {
     let long = |what: &str| format!("{what}, {}", "screw terminal, grey, rated 800 V 24 A, for 35 mm rail, ".repeat(3)).trim_end().to_string();
     let (main, extra, strip, item) = (long("Contactor"), long("Auxiliary block"), long("Jumper bar"), long("Cable ties"));
     let x02 = device(&mut h, "-X02").hex();
-    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "description": main}));
+    run(&mut h, "partset", json!({"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no": "CT-9A", "description": main}));
     let k = device(&mut h, "-K01").hex();
-    run(&mut h, "partline", json!({"device": k, "add": {"part_number": "AB-1NO", "maker": "Generic", "description": extra}}));
-    run(&mut h, "strippart", json!({"strip": x02, "item": "jumper_bar", "part_number": "JB-10", "maker": "Generic", "description": strip}));
+    run(&mut h, "partline", json!({"device": k, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic", "description": extra}}));
+    run(
+        &mut h,
+        "strippart",
+        json!({"strip": x02, "item": "jumper_bar", "manufacturer_part_no": "JB-10", "manufacturer": "Generic", "description": strip}),
+    );
     run(&mut h, "jumperbar", json!({"strip": x02, "positions": "1-2"}));
-    run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100", "maker": "Generic", "description": item}));
+    run(&mut h, "bomitem", json!({"qty": 2, "manufacturer_part_no": "TIE-100", "manufacturer": "Generic", "description": item}));
     let bom = run(&mut h, "bom", json!({"limit": 500}));
     let printed: Vec<&str> = bom["rows"].as_array().unwrap().iter().filter_map(|r| r["description"].as_str()).collect();
     for want in [&main, &extra, &strip, &item] {

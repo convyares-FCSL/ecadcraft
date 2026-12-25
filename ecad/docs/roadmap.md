@@ -192,7 +192,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-17 ✓ | Printed names accepted everywhere, a connector on its device and a pin included | Built | Use |
 | DEV-18 W | Sub-parts follow their device's function as well as its location, and can nest | Built | Use |
 | DEV-19 W | A connector's own location, and its plug direction taken from the drawing | Built: each half has its own location, else the connector's; which half a wire is on is where its pin is drawn, and nothing else states it | Use |
-| DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
+| DEV-20 W | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | Built | Use |
 | DEV-21 ✓ | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Built | Use |
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
 | DEV-23 W | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | Built | Use |
@@ -522,7 +522,7 @@ What a small team does with a finished drawing.
 | REP-16 | A connector plan report | Not built | Design |
 | REP-17 | An issued folder with DXF, a zip and a transmittal | Not built | Design |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
-| REP-22 | More units for a part than each and metre (a set, a roll, a litre), and `each` typed and stored instead of `pcs` | Each and metre | Owner |
+| REP-22 | More units for a part than each and metre (a set, a roll, a litre) | Each and metre | Owner |
 | REP-24 ✓ | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |

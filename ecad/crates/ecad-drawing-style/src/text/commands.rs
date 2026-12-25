@@ -269,14 +269,16 @@ pub struct ShowTarget {
 fn kinds_at(level: ShowLevel) -> &'static [TextKind] {
     use TextKind::*;
     match level {
-        ShowLevel::Symbol(..) | ShowLevel::Device(_) => &[Tag, PointLabel, Description, PartNumber, ContinuationName, TableHeader, ChannelNumber],
+        ShowLevel::Symbol(..) | ShowLevel::Device(_) => {
+            &[Tag, PointLabel, Description, ManufacturerPartNo, ContinuationName, TableHeader, ChannelNumber]
+        }
         ShowLevel::Wire(_) => &[WireLabel],
         ShowLevel::Cable(_) => &[CableLength],
         ShowLevel::Page(_) | ShowLevel::Project => &[
             Tag,
             PointLabel,
             Description,
-            PartNumber,
+            ManufacturerPartNo,
             ContinuationName,
             Reference,
             LocationLabel,

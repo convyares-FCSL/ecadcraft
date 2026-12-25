@@ -212,7 +212,7 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
             for (item, word) in StripPart::BUILT_IN {
                 after.strips.parts.entry(item).or_insert_with(|| {
                     let number = format!("{}-1", word.to_ascii_uppercase());
-                    ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: number.parse().ok() })
+                    ecad_model::objects::parts::PartLine::one(None, number.parse().ok())
                 });
             }
             after.strips.marker_card = Some(10);
@@ -396,7 +396,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut proj = Vec::new();
         for i in 0..runs {
             let t = Instant::now();
-            run(&mut s, "strippart", json!({"project": true, "item": "end_plate", "part_number": format!("EP-{}", i + 2)}))?;
+            run(&mut s, "strippart", json!({"project": true, "item": "end_plate", "manufacturer_part_no": format!("EP-{}", i + 2)}))?;
             proj.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }

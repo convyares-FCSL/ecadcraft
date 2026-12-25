@@ -56,7 +56,7 @@ pub enum NamesParam {
 }
 
 /// A connector: a row of whole halves, pins on the wires a line crosses (`line`) or on one wire (`wire`), or a
-/// bulkhead. Absent fields take the registry's `connector.maker.*` answers. One transaction.
+/// bulkhead. Absent fields take the registry's `connector.manufacturer.*` answers. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectorParams {

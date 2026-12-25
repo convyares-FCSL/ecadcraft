@@ -42,8 +42,8 @@ fn a_connector_of_the_demo_sensor_prints_with_its_device_everywhere() {
     // On the drawing: the plug's tag text is its half's, under its device's tag.
     assert!(texts_by(&d, x).iter().any(|t| t.starts_with("-B01 X01")), "{:?}", texts_by(&d, x));
     // In the BOM (once bought), right after its device.
-    run(&mut h, "partset", json!({"device": b.hex(), "made_by": {"part_number": "PROX-M12"}})).unwrap();
-    run(&mut h, "setprop", json!({"device": x.hex(), "key": "half.p.part_number", "value": "M12-PLUG-4"})).unwrap();
+    run(&mut h, "partset", json!({"device": b.hex(), "manufacturer_part_no": "PROX-M12"})).unwrap();
+    run(&mut h, "setprop", json!({"device": x.hex(), "key": "half.p.manufacturer_part_no", "value": "M12-PLUG-4"})).unwrap();
     let tags = bom_tags(&mut h);
     let at = |t: &str| tags.iter().position(|x| x.split(", ").any(|y| y.starts_with(t))).unwrap_or_else(|| panic!("{t} in {tags:?}"));
     assert!(at("-B01 X01") > at("-B01"), "{tags:?}");
@@ -153,7 +153,7 @@ fn a_card_named_by_its_slot_prints_as_its_station_and_slot() {
     let ecad_model::DeviceType::PlcModule(m) = slot else { panic!("a card") };
     let want = format!("{rack_tag}S{:02}", m.slot.expect("in a slot"));
     assert_eq!(ecad_electrical::devices::tags::tag_shown_of(&d, card), Some(want.clone()));
-    run(&mut h, "partset", json!({"device": card.hex(), "made_by": {"part_number": "DI-16"}})).unwrap();
+    run(&mut h, "partset", json!({"device": card.hex(), "manufacturer_part_no": "DI-16"})).unwrap();
     assert!(bom_tags(&mut h).iter().any(|t| t.contains(&want)), "listed so");
     // The station renamed: its card follows.
     run(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-N07"})).unwrap();

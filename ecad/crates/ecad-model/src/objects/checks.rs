@@ -348,7 +348,7 @@ check_kinds! {
     ConnectorOver = "connector-over", Connectors, Note, "Connector pin beyond its pin count";
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
     FuseNoInsert = "fuse-no-insert", Parts, Note, "Fuses without an insert", count;
-    /// One part number with two article numbers.
+    /// One part number with two supplier part numbers.
     ArticleConflict = "article-conflict", Parts, Warning, "One part, two Supplier Part Nos";
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Parts, Warning, "Part line names a fuse or position the device lacks";

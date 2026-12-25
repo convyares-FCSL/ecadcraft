@@ -116,7 +116,7 @@ fn exported(d: &exchange::Device) -> State {
         placement: d.placement.as_ref().map(|p| (face_word(Some(p.face)).to_string(), p.at, p.rail.clone())),
         size: d.size,
         manufacturer: d.part.manufacturer.clone(),
-        part_number: d.part.part_number.clone(),
+        manufacturer_part_no: d.part.manufacturer_part_no.clone(),
     }
 }
 
@@ -188,7 +188,7 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             }
         }
         let mut meta = json!({"component": component, "properties": props});
-        if let Some(pn) = &piece.part_number {
+        if let Some(pn) = &piece.manufacturer_part_no {
             meta["part_number"] = json!(pn);
         }
         host.run("component.metadata.set", &meta)?;
@@ -232,7 +232,7 @@ struct Built {
     device: Option<String>,
     face: Option<String>,
     bodies: Vec<String>,
-    part_number: Option<String>,
+    manufacturer_part_no: Option<String>,
 }
 
 /// Every device of the export kept in `panel` ([`summary`]), with its state in 3D now: its box from `block_of`, on the
@@ -255,7 +255,7 @@ fn built_devices(panel: &Value, built: &[Built], block_of: &dyn Fn(&Built) -> Op
             placement: face.map(|f| (face_word(Some(f)).to_string(), layout::centre_on(f, &b, plate, door), None)),
             size: d["exported"]["size"].is_array().then_some([w, h, y]),
             manufacturer: None,
-            part_number: c.part_number.clone(),
+            manufacturer_part_no: c.manufacturer_part_no.clone(),
         })
     };
     let kept = panel["devices"].as_array().into_iter().flatten();
@@ -329,7 +329,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             device: props["ecad.device"].as_str().map(str::to_string),
             face: props["ecad.face"].as_str().map(str::to_string),
             bodies: c["bodies"].as_array().map(|a| a.iter().filter_map(|b| b.as_str().map(str::to_string)).collect()).unwrap_or_default(),
-            part_number: meta["part_number"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string),
+            manufacturer_part_no: meta["part_number"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string),
         });
     }
     let measured = host.run("inspect.measure", &json!({}))?;

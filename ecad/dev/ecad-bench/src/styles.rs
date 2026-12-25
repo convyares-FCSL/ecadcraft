@@ -98,7 +98,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
             style.push(exec(&mut s, "setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": h + 0.5}}))?);
             text.push(exec(&mut s, "textstyle", json!({"kind": "tag", "height": h}))?);
             if let Some(c) = device {
-                prop.push(exec(&mut s, "setprop", json!({"device": c.hex(), "key": "maker", "value": format!("M{i}")}))?);
+                prop.push(exec(&mut s, "setprop", json!({"device": c.hex(), "key": "manufacturer", "value": format!("M{i}")}))?);
             }
         }
         out.style_tag_ms = median(&mut style);

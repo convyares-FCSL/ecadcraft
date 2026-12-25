@@ -46,13 +46,13 @@ fn numbered(h: &mut H, what: &str) -> usize {
 #[test]
 fn the_bom_pages_rows_are_numbered_in_the_order_it_prints_them() {
     let (_tmp, mut h, _) = demo("bom-items");
-    run(&mut h, "partset", json!({"device": "-Q01", "made_by": {"company": "Generic", "part_number": "ISO-3"}}));
+    run(&mut h, "partset", json!({"device": "-Q01", "manufacturer": "Generic", "manufacturer_part_no": "ISO-3"}));
     // A rail cut from a stock length has its cuts on lines of their own.
     let rail = crate::pages::project_panel::doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| id.hex()).unwrap();
-    run(&mut h, "rail", json!({"item": rail, "part_number": "TS35-2M", "maker": "Generic", "stock_length": "2"}));
+    run(&mut h, "rail", json!({"item": rail, "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic", "stock_length": "2"}));
     let list = numbered(&mut h, "list");
     assert!(list > 3, "{list}");
-    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "ONE-OF-A-KIND"}}));
+    run(&mut h, "partset", json!({"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no": "ONE-OF-A-KIND"}));
     run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
     for group in ["location", "function", "type", "none"] {
         run(&mut h, "setdefault", json!({"key": "bom.page.group", "value": group}));

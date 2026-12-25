@@ -162,7 +162,7 @@ pub enum Fix {
     /// **Place mates**: Place ▸ Connector on this connector, pin by pin, on the side
     /// the lone pins lack.
     PlaceMates(DeviceId, crate::symbols::Side),
-    /// **Use A-0110 for all**: the most common article number of the part of line
+    /// **Use A-0110 for all**: the most common supplier part number of the part of line
     /// `n` of the device, or of the item (`article`).
     UseArticle(crate::reports::Owner, u8),
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks

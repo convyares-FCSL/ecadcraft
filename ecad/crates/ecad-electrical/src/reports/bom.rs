@@ -1,11 +1,11 @@
-//! Part lines, items and article numbers on the BOM, and the commands
+//! Part lines, items and supplier part numbers on the BOM, and the commands
 //! `partline`, `bomitem` and `article`.
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
-//!   `part.<n>.part_number | maker | description | article_number | qty | unit | on_bom | stock_length | contacts | kit | for`, `<n>`
+//!   `part.<n>.manufacturer_part_no | manufacturer | description | supplier_part_no | qty | unit | on_bom | stock_length | contacts | kit | for`, `<n>`
 //!   1…99 with no leading zero. A line exists when any of its keys is set. The
-//!   device's own `part_number`, `maker`, `description` and `article_number` are line 0, its main
+//!   device's own `manufacturer_part_no`, `manufacturer`, `description` and `supplier_part_no` are line 0, its main
 //!   part.
 //! - An **item** is a loose part (`Document.loose_parts`): material that belongs
 //!   to no device and is not drawn. It has one part, a quantity, a unit and a location.
@@ -37,8 +37,8 @@ use ecad_model::registry::Scope;
 
 /// The prefix of a part line's keys.
 pub(crate) const PART_PREFIX: &str = "part.";
-/// The article number of a device's main part, an item, or (with a prefix) a line or strip part.
-pub const ARTICLE_KEY: &str = ecad_model::objects::devices::ARTICLE_KEY;
+/// The supplier part number of a device's main part, an item, or (with a prefix) a line or strip part.
+pub const SUPPLIER_PART_NO_KEY: &str = ecad_model::objects::devices::SUPPLIER_PART_NO_KEY;
 /// An item's quantity and unit (a line's are `part.<n>.qty`, `part.<n>.unit`).
 pub(crate) const QTY_KEY: &str = "qty";
 pub(crate) const UNIT_KEY: &str = "unit";
@@ -58,7 +58,7 @@ pub(crate) const MAX_FOR_CHARS: usize = 2000;
 pub const MAX_ITEMS: usize = 10_000;
 /// The largest quantity, in thousandths (9 999): a guard that keeps sums far from overflow.
 pub const MAX_QTY_MILLI: u64 = 9_999_000;
-/// Most characters of an article number or a kit name.
+/// Most characters of a supplier part number or a kit name.
 pub(crate) const MAX_ARTICLE_CHARS: usize = 64;
 pub(crate) const MAX_KIT_CHARS: usize = 64;
 /// Most characters of one sub-item name in `for` (a strip label or a fuse number).
@@ -72,16 +72,16 @@ pub(crate) const PARTLINE_FOR_DEVICES: &str = "partline is for devices and strip
 /// One field of a part line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Field {
-    PartNumber,
-    Maker,
+    ManufacturerPartNo,
+    Manufacturer,
     Description,
     /// What the line is (`contact_block`, `custom:Brake`).
     Type,
-    ArticleNumber,
+    SupplierPartNo,
     /// Who the line is ordered from.
     Supplier,
     /// The sizes it is sold in (`1, 5, 10`).
-    Pack,
+    PackSize,
     Qty,
     Unit,
     Kit,
@@ -98,13 +98,13 @@ pub enum Field {
 
 impl Field {
     pub const ALL: [Field; 15] = [
-        Field::PartNumber,
-        Field::Maker,
+        Field::ManufacturerPartNo,
+        Field::Manufacturer,
         Field::Description,
         Field::Type,
-        Field::ArticleNumber,
+        Field::SupplierPartNo,
         Field::Supplier,
-        Field::Pack,
+        Field::PackSize,
         Field::Qty,
         Field::Unit,
         Field::Kit,
@@ -115,16 +115,16 @@ impl Field {
         Field::Contacts,
     ];
 
-    /// The key's last part (`part_number`).
+    /// The key's last part (`manufacturer_part_no`).
     pub fn word(self) -> &'static str {
         match self {
-            Field::PartNumber => "part_number",
-            Field::Maker => "maker",
+            Field::ManufacturerPartNo => "manufacturer_part_no",
+            Field::Manufacturer => "manufacturer",
             Field::Description => "description",
             Field::Type => "type",
-            Field::ArticleNumber => ARTICLE_KEY,
+            Field::SupplierPartNo => SUPPLIER_PART_NO_KEY,
             Field::Supplier => "supplier",
-            Field::Pack => "pack",
+            Field::PackSize => "pack_size",
             Field::Qty => QTY_KEY,
             Field::Unit => UNIT_KEY,
             Field::Kit => "kit",
@@ -290,14 +290,14 @@ pub fn parse_qty(text: &str, metres: bool) -> Result<Qty, CmdError> {
     Ok(Qty(q))
 }
 
-/// A unit as typed: `m` (metres), or `each` or `pcs` (pieces, stored as no unit).
+/// A unit as typed: `m` (metres) or `each` (pieces, stored as no unit).
 ///
 /// # Errors
 /// Any other word.
 pub(crate) fn parse_unit(text: &str) -> Result<bool, CmdError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "m" | "metre" | "metres" | "meter" | "meters" => Ok(true),
-        "each" | "pcs" | "pc" | "piece" | "pieces" | "" => Ok(false),
+        "each" | "pc" | "piece" | "pieces" | "" => Ok(false),
         _ => Err(CmdError::refused("A unit is m (metres) or each.")),
     }
 }
@@ -499,15 +499,15 @@ pub(crate) fn moved_for_ops(
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Line {
     pub n: u8,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     pub description: Option<String>,
     /// What it is, when that was chosen.
     pub part_type: Option<PartType>,
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
     /// The sizes it is sold in.
-    pub packs: PackSizes,
+    pub pack_size: PackSizes,
     pub qty: Qty,
     pub metres: bool,
     /// Where the BOM lists it, when that was chosen.
@@ -548,17 +548,17 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
             Some(Ok((n, f))) => {
                 let line = by_n.entry(n).or_insert_with(|| Line { n, qty: Qty::ONE, ..Line::default() });
                 match f {
-                    Field::PartNumber => line.part_number = clean(Some(v)),
-                    Field::Maker => line.maker = clean(Some(v)),
+                    Field::ManufacturerPartNo => line.manufacturer_part_no = clean(Some(v)),
+                    Field::Manufacturer => line.manufacturer = clean(Some(v)),
                     Field::Description => line.description = clean(Some(v)),
                     Field::Type => match PartType::parse(v) {
                         Some(t) => line.part_type = Some(t),
                         None => note(k, &mut bad),
                     },
-                    Field::ArticleNumber => line.article_number = clean(Some(v)),
+                    Field::SupplierPartNo => line.supplier_part_no = clean(Some(v)),
                     Field::Supplier => line.supplier = clean(Some(v)),
-                    Field::Pack => match parse_packs(v) {
-                        Ok(p) => line.packs = p,
+                    Field::PackSize => match parse_packs(v) {
+                        Ok(p) => line.pack_size = p,
                         Err(_) => note(k, &mut bad),
                     },
                     Field::Kit => line.kit = clean(Some(v)),
@@ -657,15 +657,15 @@ pub struct PartSetRow {
     pub qty_typed: bool,
     /// The line's own quantity, as stored and edited, when `qty` is a total that differs from it.
     pub each: Option<String>,
-    pub maker: Option<String>,
-    pub part_number: Option<String>,
+    pub manufacturer: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     pub description: Option<String>,
     /// The words of a main part or a half while it has none of its own: the device's description, the half's default.
     pub described: Option<String>,
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
     /// The sizes it is sold in, `1, 5, 10`.
-    pub pack: Option<String>,
+    pub pack_size: Option<String>,
     /// Where the BOM lists it: as chosen, else as what the thing is.
     pub on_bom: OnBom,
     /// Where it is listed with nothing chosen.
@@ -746,13 +746,13 @@ fn held_row(n: u8, of: PartOf, part: &ecad_model::objects::parts::PartLine, on_b
         qty: part.count().to_string(),
         qty_typed: true,
         each: None,
-        maker: clean(part.maker()),
-        part_number: clean(part.part_number()),
+        manufacturer: clean(part.manufacturer()),
+        manufacturer_part_no: clean(part.manufacturer_part_no()),
         description: clean(part.description.as_ref()),
         described: None,
-        article_number: clean(part.order_code()),
+        supplier_part_no: clean(part.supplier_part_no()),
         supplier: clean(part.supplier()),
-        pack: (!part.packs.is_empty()).then(|| part.packs.to_string()),
+        pack_size: (!part.pack_size.is_empty()).then(|| part.pack_size.to_string()),
         on_bom: part.on_bom.unwrap_or(on_bom_unset),
         on_bom_unset,
         stock_length: None,
@@ -800,7 +800,7 @@ fn strip_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         let line = own.over(&unset);
         PartSetRow {
             qty: line.count().to_string(),
-            qty_typed: own.quantity.is_some(),
+            qty_typed: own.qty.is_some(),
             unset: line,
             ..held_row(n, PartOf::Strip(slot), &own, unset.on_bom.unwrap_or(OnBom::Listed))
         }
@@ -814,7 +814,7 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let mut rows = part_rows(doc, c);
     rows.retain(|r| match r.of {
         PartOf::Line => true,
-        PartOf::Half(..) => r.part_number.is_some() || r.maker.is_some() || r.supplier.is_some() || r.article_number.is_some(),
+        PartOf::Half(..) => r.manufacturer_part_no.is_some() || r.manufacturer.is_some() || r.supplier.is_some() || r.supplier_part_no.is_some(),
         PartOf::Strip(_) => false,
     });
     if rows.len() > 1 { rows } else { Vec::new() }
@@ -842,15 +842,15 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         unset: unset.clone(),
         pieces: strip,
         qty: if metres { format!("{qty} m") } else { qty.to_string() },
-        qty_typed: !strip || main.is_some_and(|m| m.quantity.is_some()),
+        qty_typed: !strip || main.is_some_and(|m| m.qty.is_some()),
         each: None,
-        maker: clean(comp.manufacturer()),
-        part_number: clean(comp.part_number()),
+        manufacturer: clean(comp.manufacturer()),
+        manufacturer_part_no: clean(comp.manufacturer_part_no()),
         description: clean(main.and_then(|m| m.description.as_ref())),
         described: clean(comp.description.as_ref()),
-        article_number: clean(comp.article_number()),
+        supplier_part_no: clean(comp.supplier_part_no()),
         supplier: clean(main.and_then(|m| m.supplier())),
-        pack: main.map(|m| &m.packs).filter(|p| !p.is_empty()).map(ToString::to_string),
+        pack_size: main.map(|m| &m.pack_size).filter(|p| !p.is_empty()).map(ToString::to_string),
         on_bom: main_on_bom(comp),
         on_bom_unset: main_unset(comp),
         stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
@@ -887,13 +887,13 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             qty: words(total),
             qty_typed: true,
             each: (total != l.qty).then(|| words(l.qty)),
-            maker: l.maker,
-            part_number: l.part_number,
+            manufacturer: l.manufacturer,
+            manufacturer_part_no: l.manufacturer_part_no,
             description: l.description,
             described: None,
-            article_number: l.article_number,
+            supplier_part_no: l.supplier_part_no,
             supplier: l.supplier,
-            pack: (!l.packs.is_empty()).then(|| l.packs.to_string()),
+            pack_size: (!l.pack_size.is_empty()).then(|| l.pack_size.to_string()),
             on_bom: l.on_bom.unwrap_or(OnBom::Listed),
             on_bom_unset: OnBom::Listed,
             stock_length: l.stock_length.map(|l| l.to_string()),
@@ -928,7 +928,7 @@ pub(crate) fn is_bom_key(key: &str) -> bool {
 }
 
 /// The `setprop` rule for the part keys on component `c`: `part.<n>.*` (the main
-/// part's `article_number` is a device field). Returns the value to store.
+/// part's `supplier_part_no` is a device field). Returns the value to store.
 ///
 /// # Errors
 /// Every refusal, in words. Clearing a part line key is always allowed.
@@ -964,13 +964,13 @@ fn unit_value(qty: Option<&str>, value: Option<&str>) -> Result<Option<String>, 
 fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metres: bool, qty: Option<&str>) -> Result<Option<String>, CmdError> {
     let key = f.word();
     match f {
-        Field::PartNumber | Field::Maker | Field::Description => crate::devices::json::property_value(doc, key, value),
+        Field::ManufacturerPartNo | Field::Manufacturer | Field::Description => crate::devices::json::property_value(doc, key, value),
         Field::Type => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
             Some(v) => crate::styles::parttype::read(doc, v).map(|t| Some(t.to_string())),
         },
-        Field::ArticleNumber | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
-        Field::Pack => match value.map(str::trim).filter(|v| !v.is_empty()) {
+        Field::SupplierPartNo | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
+        Field::PackSize => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
             Some(v) => parse_packs(v).map(|p| (!p.is_empty()).then(|| p.to_string())),
         },
@@ -1010,7 +1010,7 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
 
 // ---------------------------------------------------------------- defaults
 
-/// Whether the BOM shows its Article number column (`bom.column.article`).
+/// Whether the BOM shows its Article number column (`bom.column.supplier_part_no`).
 pub(crate) fn article_column(doc: &Document) -> bool {
     ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_ARTICLE, Scope::project()).word()) == Some(true)
 }
@@ -1251,7 +1251,7 @@ fn same(v: Option<impl AsRef<str>>, want: &str) -> bool {
     v.is_some_and(|x| x.as_ref().trim().eq_ignore_ascii_case(want))
 }
 
-/// Where `article` writes one article number.
+/// Where `article` writes one supplier part number.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ArticleTarget<'a> {
     /// A key of an object (a device's field or part line, a strip's part, the project's strip
@@ -1259,7 +1259,7 @@ pub(crate) enum ArticleTarget<'a> {
     Key(ObjectRef, String, &'static str),
     /// A strip's part slot, or the project's default for it, at the level its part number is stored at.
     Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot<'a>),
-    /// An item: its `article_number`.
+    /// An item: its `supplier_part_no`.
     Item(LoosePartId),
     /// A connector's half, `true` its plug.
     Half(DeviceId, bool),
@@ -1277,15 +1277,15 @@ impl ArticleTarget<'_> {
     }
 }
 
-/// The article keys `article` writes for part number `pn` (and maker `maker`) on `doc`. A strip's
+/// The article keys `article` writes for part number `pn` (and manufacturer `manufacturer`) on `doc`. A strip's
 /// terminal, accessory and jumper parts are written at the level their part number is stored at:
 /// the strip's own line, else the project's default (a jumper bar's own part: else the strip's jumper part).
-pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget<'a>> {
+pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>, pn: &str, manufacturer: Option<&str>) -> Vec<ArticleTarget<'a>> {
     let doc = keyed.doc;
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {
-        let maker_ok = maker.is_none_or(|m| same(p.part.maker(), m));
-        if same(p.part.part_number(), pn) && maker_ok {
+        let maker_ok = manufacturer.is_none_or(|m| same(p.part.manufacturer(), m));
+        if same(p.part.manufacturer_part_no(), pn) && maker_ok {
             out.push(ArticleTarget::Item(*id));
         }
     }
@@ -1295,13 +1295,15 @@ pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>
         if comp.tag.is_none() {
             continue;
         }
-        let maker_ok = |k: &str| maker.is_none_or(|m| same(comp.get(k), m));
+        let maker_ok = |k: &str| manufacturer.is_none_or(|m| same(comp.get(k), m));
         let strip = crate::terminal_strips::strip_of(doc, *c).is_some();
-        if same(comp.part_number(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
-            out.push(ArticleTarget::Key(ObjectRef::Device(*c), ARTICLE_KEY.to_string(), "device"));
+        if same(comp.manufacturer_part_no(), pn) && maker_ok(ecad_model::objects::devices::MANUFACTURER_KEY) && !strip {
+            out.push(ArticleTarget::Key(ObjectRef::Device(*c), SUPPLIER_PART_NO_KEY.to_string(), "device"));
         }
         if let Some(x) = comp.device_type.as_connector() {
-            let bought = |h: &ecad_model::objects::parts::PartLine| same(h.part_number(), pn) && maker.is_none_or(|m| same(h.maker(), m));
+            let bought = |h: &ecad_model::objects::parts::PartLine| {
+                same(h.manufacturer_part_no(), pn) && manufacturer.is_none_or(|m| same(h.manufacturer(), m))
+            };
             out.extend([false, true].into_iter().filter(|plug| bought(x.half(*plug))).map(|plug| ArticleTarget::Half(*c, plug)));
         }
         if strip {
@@ -1309,21 +1311,24 @@ pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>
             for slot in parts::slots_of(doc, *c) {
                 let own = parts::own(doc, Owner::Strip(*c), &slot);
                 let line = parts::resolved(doc, *c, &slot);
-                if own.part_number().is_some() && same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
+                if own.manufacturer_part_no().is_some()
+                    && same(line.manufacturer_part_no(), pn)
+                    && manufacturer.is_none_or(|m| same(line.manufacturer(), m))
+                {
                     out.push(ArticleTarget::Strip(Owner::Strip(*c), slot));
                 }
             }
         }
         for n in used_lines(props) {
-            if same(props.get(&part_key(n, Field::PartNumber)), pn) && maker_ok(&part_key(n, Field::Maker)) {
-                out.push(ArticleTarget::Key(ObjectRef::Device(*c), part_key(n, Field::ArticleNumber), "line"));
+            if same(props.get(&part_key(n, Field::ManufacturerPartNo)), pn) && maker_ok(&part_key(n, Field::Manufacturer)) {
+                out.push(ArticleTarget::Key(ObjectRef::Device(*c), part_key(n, Field::SupplierPartNo), "line"));
             }
         }
     }
     // The project's strip part defaults.
     for slot in crate::terminal_strips::parts::project_slots(doc) {
         let line = crate::terminal_strips::parts::own(doc, crate::terminal_strips::parts::Owner::Project, &slot);
-        if same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
+        if same(line.manufacturer_part_no(), pn) && manufacturer.is_none_or(|m| same(line.manufacturer(), m)) {
             out.push(ArticleTarget::Strip(crate::terminal_strips::parts::Owner::Project, slot));
         }
     }

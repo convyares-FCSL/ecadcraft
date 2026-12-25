@@ -633,10 +633,10 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                 }
                 // Its main part's fields, by the words the BOM uses.
                 for (k, v) in [
-                    ("maker", c.manufacturer()),
-                    ("part_number", c.part_number()),
+                    ("manufacturer", c.manufacturer()),
+                    ("manufacturer_part_no", c.manufacturer_part_no()),
                     ("supplier", c.supplier()),
-                    ("article_number", c.article_number()),
+                    ("supplier_part_no", c.supplier_part_no()),
                 ] {
                     row[k] = json!(v);
                 }

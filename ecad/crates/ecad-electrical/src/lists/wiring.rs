@@ -199,10 +199,10 @@ impl<'a> WiringRows<'a> {
             }
             F::Length => set.length = given(metres(&text, unit, comma_is_decimal)?),
             F::Shield => set.shield = given(text),
-            F::Manufacturer => set.maker = given(text),
-            F::ManufacturerPartNo => set.part_number = given(text),
+            F::Manufacturer => set.manufacturer = given(text),
+            F::ManufacturerPartNo => set.manufacturer_part_no = given(text),
             F::Supplier => set.supplier = given(text),
-            F::SupplierPartNo => set.article_number = given(text),
+            F::SupplierPartNo => set.supplier_part_no = given(text),
             F::FromLocation | F::ToLocation => {
                 if text.starts_with('-') {
                     return refused("This is a device: a cable's end goes to a device when it is drawn. Give the location.");
@@ -222,7 +222,7 @@ impl<'a> WiringRows<'a> {
 
     /// `field` of cable `id` as a person reads it; none when it is blank.
     fn cable_shown(&self, id: CableId, field: F) -> Option<String> {
-        use ecad_model::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        use ecad_model::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         let c = self.work.cables().get(&id)?;
         match field {
             F::Description => c.description().map(ToString::to_string),
@@ -230,10 +230,10 @@ impl<'a> WiringRows<'a> {
             F::Cores => c.offer.as_ref().map(ToString::to_string),
             F::Length => c.length.map(|l| format!("{l} m")),
             F::Shield => c.shield.map(|s| ecad_model::Word::word(s).to_string()),
-            F::Manufacturer => c.value(MAKER_KEY),
-            F::ManufacturerPartNo => c.value(PART_NUMBER_KEY),
+            F::Manufacturer => c.value(MANUFACTURER_KEY),
+            F::ManufacturerPartNo => c.value(MANUFACTURER_PART_NO_KEY),
             F::Supplier => c.value(SUPPLIER_KEY),
-            F::SupplierPartNo => c.value(ARTICLE_KEY),
+            F::SupplierPartNo => c.value(SUPPLIER_PART_NO_KEY),
             F::FromLocation | F::ToLocation => {
                 let end = match side(field) {
                     crate::cables::Side::From => &c.ends.from,

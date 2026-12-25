@@ -26,7 +26,7 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
 | `cut_outs` | Holes drawn on a face: `id`, `face`, `at` (the centre), `shape`, `note`. |
 | `devices` | `id`, `tag`, `description`, `part`, `size` (width, height, depth; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
-| `part` | `part_number`, `manufacturer`, `article_number`. |
+| `part` | `manufacturer_part_no`, `manufacturer`, `supplier_part_no`. |
 | `shape`, `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
 | `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`). |
 
@@ -65,9 +65,9 @@ stays exact.
       "id": "cmp-00000000000000000000000000000053",
       "mounting": null,
       "part": {
-        "article_number": null,
         "manufacturer": null,
-        "part_number": null
+        "manufacturer_part_no": null,
+        "supplier_part_no": null
       },
       "pitch": null,
       "placement": null,
@@ -80,9 +80,9 @@ stays exact.
       "id": "cmp-00000000000000000000000000000051",
       "mounting": "rail",
       "part": {
-        "article_number": null,
         "manufacturer": "Maker",
-        "part_number": "3RT2016-1BB41"
+        "manufacturer_part_no": "3RT2016-1BB41",
+        "supplier_part_no": null
       },
       "pitch": null,
       "placement": {
@@ -109,9 +109,9 @@ stays exact.
       "id": "cmp-00000000000000000000000000000052",
       "mounting": "door",
       "part": {
-        "article_number": null,
         "manufacturer": null,
-        "part_number": null
+        "manufacturer_part_no": null,
+        "supplier_part_no": null
       },
       "pitch": null,
       "placement": {
@@ -136,9 +136,9 @@ stays exact.
     "id": "enc-00000000000000000000000000000020",
     "location": "+CP1",
     "part": {
-      "article_number": null,
       "manufacturer": null,
-      "part_number": null
+      "manufacturer_part_no": null,
+      "supplier_part_no": null
     },
     "plate": [
       530.0,
@@ -150,7 +150,7 @@ stays exact.
       250.0
     ]
   },
-  "fingerprint": "f84157edad6afa6d15c20d843d009385912566fe95bc71f76ef3eabbd9ed6190",
+  "fingerprint": "ee6fbecee3be2b81c3abe0ac0f1cebe553f6eadb14f9e560b2680284b2688fa3",
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
   "project": {
@@ -168,9 +168,9 @@ stays exact.
       "kind": "rail",
       "length": 450.0,
       "part": {
-        "article_number": null,
         "manufacturer": null,
-        "part_number": null
+        "manufacturer_part_no": null,
+        "supplier_part_no": null
       },
       "profile": "ts35x7.5"
     },
@@ -186,9 +186,9 @@ stays exact.
       "kind": "trunking",
       "length": 450.0,
       "part": {
-        "article_number": null,
         "manufacturer": null,
-        "part_number": null
+        "manufacturer_part_no": null,
+        "supplier_part_no": null
       },
       "style": "slotted",
       "width": 60.0
@@ -213,7 +213,7 @@ is shown as lines only.
 | `enclosure` | The enclosure's `enc-…` id. |
 | `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, or the part of it the views take up, which ECAD can crop to; both within the sheet, the first below and left of the second. |
 | `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`), `scale` (optional: the scale the view is drawn at, sheet mm per real mm, so `0.2` is 1:5; more than 0 and at most 1; a 3D program should always give it) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
-| `devices` | Optional: every device of the exchange file the 3D was built from, once each. `id` (`cmp-…`); `exported`, as the exchange file gave it; `in_3d`, as it stands in 3D now, left out when it is no longer there. Each side holds `placement` (`face`, `at`, and `rail` when known), `size` (width, height, depth, before any turn on the face), `manufacturer` and `part_number`; what is not known is left out or `null`. |
+| `devices` | Optional: every device of the exchange file the 3D was built from, once each. `id` (`cmp-…`); `exported`, as the exchange file gave it; `in_3d`, as it stands in 3D now, left out when it is no longer there. Each side holds `placement` (`face`, `at`, and `rail` when known), `size` (width, height, depth, before any turn on the face), `manufacturer` and `manufacturer_part_no`; what is not known is left out or `null`. |
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
 
@@ -258,8 +258,8 @@ key or another version is refused.
   "devices": [
     { "id": "cmp-00000000000000000000000000000051",
       "exported": { "placement": { "face": "plate", "at": [62.5, 600], "rail": "pni-00000000000000000000000000000040" },
-                    "size": [45, 90, 75], "manufacturer": "Maker", "part_number": "3RT2016-1BB41" },
-      "in_3d": { "placement": { "face": "plate", "at": [102.5, 600] }, "size": [45, 90, 75], "part_number": "3RT2016-1BB41" } }
+                    "size": [45, 90, 75], "manufacturer": "Maker", "manufacturer_part_no": "3RT2016-1BB41" },
+      "in_3d": { "placement": { "face": "plate", "at": [102.5, 600] }, "size": [45, 90, 75], "manufacturer_part_no": "3RT2016-1BB41" } }
   ]
 }
 ```

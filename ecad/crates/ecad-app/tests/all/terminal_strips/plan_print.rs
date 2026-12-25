@@ -43,7 +43,10 @@ fn the_graphic_plan_prints_cores_cable_box_far_devices_and_title_as_a_printed_pl
     h.run_steps(3);
     // -W01 is given a part number and a description; its cores land on -X02 and run on to -F11.
     let w01 = doc(&mut h).cables_tagged("-W01")[0];
-    h.state_mut().cad.run("cableedit", json!({"cable": w01.hex(), "set": {"part_number": "CAB-415", "description": "Pump power cable"}})).unwrap();
+    h.state_mut()
+        .cad
+        .run("cableedit", json!({"cable": w01.hex(), "set": {"manufacturer_part_no": "CAB-415", "description": "Pump power cable"}}))
+        .unwrap();
     ok(&mut h, r#"newpage {"generated":"terminal_blocks","style":"graphic"}"#);
     let page = *doc(&mut h).page_order().last().unwrap();
     let all = sheets(&mut h, page);

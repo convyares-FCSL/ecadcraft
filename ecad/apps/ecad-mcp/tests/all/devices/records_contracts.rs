@@ -38,9 +38,9 @@ fn setprop_of_a_text_field_records_modify_device() {
     let mut c = Client::new(EcadMcp::in_memory("lane072b-text", 73, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
-    c.exec("partset", json!({"device": id, "made_by": {"company": "Siemens", "part_number": "3RT2016"}}));
+    c.exec("partset", json!({"device": id, "manufacturer": "Siemens", "manufacturer_part_no": "3RT2016"}));
     // With its part chosen, each half is edited on its own, the other kept.
-    for (key, value) in [("description", "Main pump"), ("maker", "Siemens AG"), ("part_number", "3RT2016-1")] {
+    for (key, value) in [("description", "Main pump"), ("manufacturer", "Siemens AG"), ("manufacturer_part_no", "3RT2016-1")] {
         let before = c.log().len();
         c.exec("setprop", json!({"device": id, "key": key, "value": value}));
         let log = c.log();
@@ -60,8 +60,8 @@ fn setprop_of_a_text_field_records_modify_device() {
 fn partline_repeats_records_one_modify_device() {
     let mut c = Client::new(EcadMcp::in_memory("part-repeats", 74, Options { write: true, agent: None }).unwrap());
     let id = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["device"].as_str().unwrap().to_string();
-    c.exec("partset", json!({"device": id, "made_by": {"company": "Generic", "part_number": "CT-9A"}}));
-    c.exec("partline", json!({"device": id, "add": {"part_number": "CT-9A", "maker": "Generic"}}));
+    c.exec("partset", json!({"device": id, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"}));
+    c.exec("partline", json!({"device": id, "add": {"manufacturer_part_no": "CT-9A", "manufacturer": "Generic"}}));
     let before = c.log().len();
     c.refused("execute", json!({"command": "partline", "params": {"device": id, "line": 0, "repeats": "merge", "remove": true}}));
     assert_eq!(c.log().len(), before);

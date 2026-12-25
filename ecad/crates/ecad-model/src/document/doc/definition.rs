@@ -15,14 +15,14 @@ use crate::objects::role::PartRole;
 /// texts, or the rating of one of its connection points (`rating.A1`).
 ///
 /// # Semantics
-/// Stored as its word (`tag`, `part_number`, `rating.A1`), so a file reads as it always did. A
+/// Stored as its word (`tag`, `manufacturer_part_no`, `rating.A1`), so a file reads as it always did. A
 /// point's label is 1 to 64 characters with no control character.
 ///
 /// # Example
 /// ```
 /// use ecad_model::SlotText;
 /// assert_eq!(SlotText::parse("rating.A1"), Some(SlotText::PointRating("A1".into())));
-/// assert_eq!(SlotText::PartNumber.word(), "part_number");
+/// assert_eq!(SlotText::ManufacturerPartNo.word(), "manufacturer_part_no");
 /// assert_eq!(SlotText::parse("colour"), None);
 /// assert_eq!(serde_json::to_string(&SlotText::Tag).unwrap(), r#""tag""#);
 /// ```
@@ -32,9 +32,9 @@ pub enum SlotText {
     Tag,
     Description,
     Rating,
-    PartNumber,
-    Maker,
-    ArticleNumber,
+    ManufacturerPartNo,
+    Manufacturer,
+    SupplierPartNo,
     Function,
     Location,
     /// The rating of the connection point labelled so.
@@ -51,9 +51,9 @@ impl SlotText {
         SlotText::Tag,
         SlotText::Description,
         SlotText::Rating,
-        SlotText::PartNumber,
-        SlotText::Maker,
-        SlotText::ArticleNumber,
+        SlotText::ManufacturerPartNo,
+        SlotText::Manufacturer,
+        SlotText::SupplierPartNo,
         SlotText::Function,
         SlotText::Location,
     ];
@@ -61,16 +61,16 @@ impl SlotText {
     /// Most characters of a point label in [`SlotText::PointRating`].
     pub(crate) const MAX_LABEL: usize = 64;
 
-    /// Its word, as stored and typed (`part_number`, `rating.A1`).
+    /// Its word, as stored and typed (`manufacturer_part_no`, `rating.A1`).
     pub fn word(&self) -> std::borrow::Cow<'static, str> {
         use std::borrow::Cow;
         Cow::Borrowed(match self {
             SlotText::Tag => "tag",
             SlotText::Description => "description",
             SlotText::Rating => "rating",
-            SlotText::PartNumber => "part_number",
-            SlotText::Maker => "maker",
-            SlotText::ArticleNumber => "article_number",
+            SlotText::ManufacturerPartNo => "manufacturer_part_no",
+            SlotText::Manufacturer => "manufacturer",
+            SlotText::SupplierPartNo => "supplier_part_no",
             SlotText::Function => "function",
             SlotText::Location => "location",
             SlotText::PointRating(l) => return Cow::Owned(format!("rating.{l}")),

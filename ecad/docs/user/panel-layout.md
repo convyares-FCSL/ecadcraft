@@ -199,8 +199,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
-  height; `plate`, `door` (`none` takes it away), `part_number`, `maker`, `supplier`,
-  `article_number`, `description` and `pack` set its part (an empty one is cleared).
+  height; `plate`, `door` (`none` takes it away), `manufacturer_part_no`, `manufacturer`, `supplier`,
+  `supplier_part_no`, `description` and `pack_size` set its part (an empty one is cleared).
   A plate or door still at its default size follows a new outer size. A plate bigger than the enclosure is
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
   Its heat conditions are keys of the same command ([power](power.md), "Heat").
@@ -210,8 +210,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   transaction that one undo takes back. A rail with devices on it is turned with `panelrotate`, which turns them too.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
   (`slotted`, `closed`, `tray`) and `fill_limit` (per cent, `0` for the standard's) are optional. With no
-  `size` a new run takes the first of the standard's sizes. A rail and a trunking run take `part_number`, `maker`,
-  `supplier`, `article_number` and `description` for their part.
+  `size` a new run takes the first of the standard's sizes. A rail and a trunking run take `manufacturer_part_no`, `manufacturer`,
+  `supplier`, `supplier_part_no` and `description` for their part.
 - `cutout {"location":"+CP1","face":"door","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
   its centre: a diameter, or width x height.
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
@@ -219,7 +219,7 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
   `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
   of its enclosure: an end on the other face, or naming an item that is not there, is refused.
-- `panelbusbar {"from":"-Q1","to":"-Q3","part_number":"BB-3P"}` lays a busbar across the devices side by side
+- `panelbusbar {"from":"-Q1","to":"-Q3","manufacturer_part_no":"BB-3P"}` lays a busbar across the devices side by side
   on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
   position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
   (their right edges on an upright rail) holding `BUSBAR` over `CUT TO LENGTH`, and it moves and

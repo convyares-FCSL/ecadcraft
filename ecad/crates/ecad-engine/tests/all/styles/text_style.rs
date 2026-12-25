@@ -535,7 +535,7 @@ const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("tag", 2.0, "bold", "yes"),
     ("point_label", 1.8, "regular", "yes"),
     ("description", 2.0, "regular", "no"),
-    ("part_number", 1.5, "regular", "no"),
+    ("manufacturer_part_no", 1.5, "regular", "no"),
     ("continuation_name", 1.5, "regular", "no"),
     ("reference", 1.5, "regular", "yes"),
     ("wire_label", 1.5, "regular", "yes"),
@@ -829,16 +829,16 @@ fn levels_symbol_device_page_project_narrowest_wins() {
 fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     let mut f = fixture_c(0x7031_0502);
     f.h.run("setprop", json!({"device": f.k1.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
-    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "manufacturer": "Maker", "manufacturer_part_no": "LC1D09"})).unwrap();
     let rows = texts_json(&mut f.h, f.page);
-    assert!(rows.iter().filter(|r| r["kind"] == "description" || r["kind"] == "part_number").all(|r| !shown(r)), "{rows:?}");
+    assert!(rows.iter().filter(|r| r["kind"] == "description" || r["kind"] == "manufacturer_part_no").all(|r| !shown(r)), "{rows:?}");
     assert!(drawn_value(&mut f.h, f.page, "Pump contactor").is_empty());
     one_tx(&mut f.h, "showtext", json!({"kind": "description", "show": "on", "device": f.k1.hex()}));
-    one_tx(&mut f.h, "showtext", json!({"kind": "part_number", "show": "on", "device": f.k1.hex()}));
+    one_tx(&mut f.h, "showtext", json!({"kind": "manufacturer_part_no", "show": "on", "device": f.k1.hex()}));
     let rows = texts_json(&mut f.h, f.page);
     let tag = row_of(&rows, f.r1[0], "tag");
     let desc = row_of(&rows, f.r1[0], "description");
-    let part = row_of(&rows, f.r1[0], "part_number");
+    let part = row_of(&rows, f.r1[0], "manufacturer_part_no");
     assert!(shown(desc) && shown(part), "{desc} {part}");
     assert_eq!(desc["value"], "Pump contactor");
     assert_eq!(part["value"], "LC1D09");
@@ -977,8 +977,8 @@ fn plc_channels_in_a_row_show_the_tag_once() {
 fn hidden_text_is_still_data() {
     let mut f = fixture_c(0x7031_0701);
     let (x1, _) = strip_at(&mut f.h, &[100.0, 110.0, 120.0], 100.0, None);
-    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
-    f.h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "UK5N"}})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "manufacturer": "Maker", "manufacturer_part_no": "LC1D09"})).unwrap();
+    f.h.run("partset", json!({"device": x1.hex(), "manufacturer": "Maker", "manufacturer_part_no": "UK5N"})).unwrap();
     let reads = |h: &mut H| {
         json!({
             "devices": h.run("devices", json!({})).unwrap(),
@@ -990,7 +990,7 @@ fn hidden_text_is_still_data() {
         })
     };
     let before = reads(&mut f.h);
-    for kind in ["tag", "point_label", "description", "part_number", "table_header"] {
+    for kind in ["tag", "point_label", "description", "manufacturer_part_no", "table_header"] {
         one_tx(&mut f.h, "showtext", json!({"kind": kind, "show": "off"}));
     }
     assert!(texts_json(&mut f.h, f.page).iter().all(|r| !shown(r)));
@@ -1483,7 +1483,7 @@ fn update_maps_name_only_the_pages_that_change() {
     assert!(all.as_ref().is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))), "{all:?}");
     // An unrelated edit (a device on page 3) leaves page 1's texts where they were.
     let before = texts_json(&mut h, p1);
-    let s = changed(&mut h, "partset", json!({"device": k2.hex(), "made_by": {"company": "Maker", "part_number": "X1"}})).expect("pages known");
+    let s = changed(&mut h, "partset", json!({"device": k2.hex(), "manufacturer": "Maker", "manufacturer_part_no": "X1"})).expect("pages known");
     assert!(!s.contains(&p1), "{s:?}");
     assert_eq!(texts_json(&mut h, p1), before);
     h.check();
@@ -1531,7 +1531,7 @@ fn lane_t_keys() -> Vec<String> {
     for (kind, ..) in DEFAULTS {
         keys.push(format!("text.{kind}.style"));
     }
-    for kind in ["tag", "point_label", "description", "part_number", "continuation_name"] {
+    for kind in ["tag", "point_label", "description", "manufacturer_part_no", "continuation_name"] {
         keys.push(format!("text.{kind}.show"));
     }
     for k in [

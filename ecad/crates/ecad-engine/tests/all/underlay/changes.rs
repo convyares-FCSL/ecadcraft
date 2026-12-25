@@ -20,7 +20,9 @@ struct Panel {
 fn panel() -> Panel {
     let mut h = H::new(SEED);
     let device = place(&mut h, "coil", (100.0, 100.0))["device"].as_str().unwrap().to_string();
-    for (key, value) in [("location", "+CP1"), ("size", "18x90x70"), ("mounting", "rail"), ("maker", "ACME"), ("part_number", "PSU-5A")] {
+    for (key, value) in
+        [("location", "+CP1"), ("size", "18x90x70"), ("mounting", "rail"), ("manufacturer", "ACME"), ("manufacturer_part_no", "PSU-5A")]
+    {
         h.run("setprop", json!({"device": device, "key": key, "value": value})).unwrap();
     }
     let layout: PageId = id(&h.run("newpage", json!({"location": "+CP1"})).unwrap(), "page");
@@ -40,11 +42,11 @@ fn panel() -> Panel {
             "id": d["id"],
             "exported": {
                 "placement": {"face": d["placement"]["face"], "at": d["placement"]["at"], "rail": d["placement"]["rail"]},
-                "size": d["size"], "manufacturer": d["part"]["manufacturer"], "part_number": d["part"]["part_number"],
+                "size": d["size"], "manufacturer": d["part"]["manufacturer"], "manufacturer_part_no": d["part"]["manufacturer_part_no"],
             },
             "in_3d": {
                 "placement": {"face": d["placement"]["face"], "at": d["placement"]["at"]},
-                "size": d["size"], "part_number": d["part"]["part_number"],
+                "size": d["size"], "manufacturer_part_no": d["part"]["manufacturer_part_no"],
             }
         }]
     });
@@ -104,12 +106,12 @@ fn a_device_resized_in_ecad_is_named_with_both_sizes_and_its_depth_only_when_tha
 fn a_device_given_another_part_is_named_with_both_parts_and_a_blank_says_nothing() {
     let mut p = panel();
     let page = p.drawn(|_| {});
-    p.set("part_number", "PSU-10A");
+    p.set("manufacturer_part_no", "PSU-10A");
     assert_eq!(p.says(page).1, ["-K01: another part, PSU-5A → PSU-10A"]);
-    p.set("maker", "Example Ltd");
+    p.set("manufacturer", "Example Ltd");
     assert_eq!(p.says(page).1, ["-K01: another part, ACME PSU-5A → Example Ltd PSU-10A"]);
     // No part and no size is no data, not another part or size.
-    p.set("part_number", "");
+    p.set("manufacturer_part_no", "");
     p.set("size", "");
     assert!(p.says(page).1.iter().all(|c| !c.contains("-K01")), "{:?}", p.says(page));
 }
@@ -120,7 +122,7 @@ fn a_device_changed_in_3d_is_named_against_ecads_layout() {
     let page = p.drawn(|d| {
         d["placement"]["at"] = json!([100, 301.2]);
         d["size"] = json!([36, 90, 70]);
-        d["part_number"] = json!("PSU-10A");
+        d["manufacturer_part_no"] = json!("PSU-10A");
     });
     let (status, changes) = p.says(page);
     assert_eq!(status, "differs", "the panel is as exported");
@@ -131,7 +133,7 @@ fn a_device_changed_in_3d_is_named_against_ecads_layout() {
     assert_eq!(row(&mut p.h), ["+CP1's drawing from 3D: 1 device changed in 3D"], "one device, whatever changed on it");
     // ECAD follows the 3D in two of the three: only the place still differs.
     p.set("size", "36x90x70");
-    p.set("part_number", "PSU-10A");
+    p.set("manufacturer_part_no", "PSU-10A");
     assert_eq!(p.says(page).1, ["-K01 moved in 3D from rail 1 to rail 2"]);
     // ECAD moves it elsewhere: each side's move is said.
     p.move_by([100.0, 0.0]);

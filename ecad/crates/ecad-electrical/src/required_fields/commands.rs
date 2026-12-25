@@ -13,7 +13,7 @@ use crate::required_fields::{Shown, required, shown, source_word};
 /// One field as the project resolves it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldRow {
-    /// Its word (`part.order_code`): what `fieldrule` takes.
+    /// Its word (`part.supplier_part_no`): what `fieldrule` takes.
     pub field: String,
     /// Its object type's word (`part`).
     pub object: String,
@@ -61,7 +61,7 @@ pub fn row(doc: &ecad_model::Document, field: FieldId) -> FieldRow {
 
 fn field_of(word: &str) -> Result<FieldId, CmdError> {
     FieldId::parse(word.trim())
-        .ok_or_else(|| CmdError::input(format!("No field \"{}\". `fieldrules` lists them (`part.order_code`, `cable.length` …).", word.trim())))
+        .ok_or_else(|| CmdError::input(format!("No field \"{}\". `fieldrules` lists them (`part.supplier_part_no`, `cable.length` …).", word.trim())))
 }
 
 pub(crate) fn level_of(word: Option<&str>) -> Result<RuleLevel, CmdError> {
@@ -124,7 +124,7 @@ impl Generic for Fieldrules {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FieldruleParams {
-    /// The field's word (`part.order_code`; see `fieldrules`).
+    /// The field's word (`part.supplier_part_no`; see `fieldrules`).
     pub field: String,
     /// project (default) or standard.
     #[serde(default, skip_serializing_if = "Option::is_none")]

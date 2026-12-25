@@ -15,8 +15,8 @@ fn numbers(h: &mut H, c: DeviceId) -> Vec<String> {
 fn contactor(seed: u64) -> (H, DeviceId) {
     let mut h = H::new(seed);
     let c = id(&h.run("place", json!({"symbol": "coil", "at": [40, 150], "tag": "K01"})).unwrap(), "device");
-    h.run("partset", json!({"device": "-K01", "made_by": {"part_number": "CT-9A"}, "contacts": "3P+1NO"})).unwrap();
-    h.run("partline", json!({"device": "-K01", "add": {"part_number": "AB-11", "contacts": "1NO+1NC"}})).unwrap();
+    h.run("partset", json!({"device": "-K01", "manufacturer_part_no": "CT-9A", "contacts": "3P+1NO"})).unwrap();
+    h.run("partline", json!({"device": "-K01", "add": {"manufacturer_part_no": "AB-11", "contacts": "1NO+1NC"}})).unwrap();
     (h, c)
 }
 
@@ -80,7 +80,7 @@ fn contacts_are_refused_where_a_part_has_none_or_a_device_has_too_many() {
 fn two_devices_made_one_have_the_contacts_of_both_their_parts() {
     let (mut h, c) = contactor(6704);
     let other: DeviceId = id(&h.run("place", json!({"symbol": "no", "at": [200, 150], "tag": "K02"})).unwrap(), "device");
-    h.run("partset", json!({"device": "-K02", "made_by": {"part_number": "AB-20"}, "contacts": "2NO"})).unwrap();
+    h.run("partset", json!({"device": "-K02", "manufacturer_part_no": "AB-20", "contacts": "2NO"})).unwrap();
     h.run("setprop", json!({"device": other.hex(), "key": "tag", "value": "-K01", "conflict": "merge"})).unwrap();
     assert_eq!(numbers(&mut h, c).len(), 8);
 }

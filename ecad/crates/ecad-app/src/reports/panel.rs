@@ -436,7 +436,7 @@ impl Reports {
                 prim::author_id(&r, COLUMN_ARTICLE);
                 if r.changed() {
                     let v = ecad_model::naming::words::flag_word(article);
-                    *out = project_default("bom.column.article", v);
+                    *out = project_default("bom.column.supplier_part_no", v);
                     ui.close();
                 }
                 let mut part_type = self.view.part_type;

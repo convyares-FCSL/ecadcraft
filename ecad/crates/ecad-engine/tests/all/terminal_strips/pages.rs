@@ -268,7 +268,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     g.h.activate(page);
     let drawn = |h: &mut H| h.pv(|p, pages| pages.doc(p.pages[&page].uid.unwrap()).unwrap().doc.model.clone());
     let before = drawn(&mut g.h);
-    let (n, _) = counted(&mut g.h, "partset", json!({"device": m2.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
+    let (n, _) = counted(&mut g.h, "partset", json!({"device": m2.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"}));
     assert!(n <= 2, "looked at once, the strip page was projected {n} times");
     assert!(drawn(&mut g.h) == before, "an edit no strip shows changes nothing on the strip page");
     // A strip change: -X01:3's wire gets a number.

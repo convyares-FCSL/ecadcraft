@@ -68,14 +68,14 @@ fn part(h: &mut H, id: PanelItemId) -> PartLine {
 fn bought(h: &mut H, pn: &str) -> Vec<BomRow> {
     let d = doc(h);
     let m = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
-    m.bom_with(Default::default(), false).into_iter().filter(|r| r.part_number.as_deref() == Some(pn)).collect()
+    m.bom_with(Default::default(), false).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn)).collect()
 }
 
 #[test]
 fn a_rails_tick_and_stock_length_are_typed_in_properties() {
     let (_tmp, mut h, _) = demo("consumable-rail");
     let r = rail(&mut h);
-    run(&mut h, "rail", json!({"item": r, "part_number": "TS35-2M", "maker": "Generic"}));
+    run(&mut h, "rail", json!({"item": r, "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic"}));
     for c in ecad_app::shell::cards::Card::SELECTION {
         h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
     }
@@ -95,8 +95,8 @@ fn a_rails_tick_and_stock_length_are_typed_in_properties() {
 fn a_devices_part_and_a_loose_item_are_ticked_in_properties() {
     let (_tmp, mut h, _) = demo("consumable-lines");
     let k = doc(&mut h).components_tagged("-K01")[0].hex();
-    run(&mut h, "partline", json!({"device": k, "add": {"part_number": "FERRULE-1", "maker": "Generic", "description": "Ferrules"}}));
-    let item = run(&mut h, "bomitem", json!({"description": "Label tape", "part_number": "TAPE-9"}))["item"].as_str().unwrap().to_string();
+    run(&mut h, "partline", json!({"device": k, "add": {"manufacturer_part_no": "FERRULE-1", "manufacturer": "Generic", "description": "Ferrules"}}));
+    let item = run(&mut h, "bomitem", json!({"description": "Label tape", "manufacturer_part_no": "TAPE-9"}))["item"].as_str().unwrap().to_string();
     let item = ecad_model::LoosePartId::parse(&item).unwrap();
     h.state_mut().show_project_tab(ListsView::Reports);
     h.run_steps(8);
@@ -133,14 +133,13 @@ fn laid(h: &mut H) -> (Vec<TRow>, usize, usize) {
 fn the_printed_bom_has_the_consumables_after_the_devices_and_before_what_has_no_part() {
     let (_tmp, mut h, _) = demo("consumable-page");
     let r = rail(&mut h);
-    run(&mut h, "rail", json!({"item": r, "part_number": "TS35-2M", "maker": "Generic", "stock_length": 2}));
+    run(&mut h, "rail", json!({"item": r, "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic", "stock_length": 2}));
     for l in [1200, 700, 300] {
-        let more =
-            json!({"location": "+CP1", "from": [20, 100 + l / 3], "length": l, "part_number": "TS35-2M", "maker": "Generic", "stock_length": 2});
+        let more = json!({"location": "+CP1", "from": [20, 100 + l / 3], "length": l, "manufacturer_part_no": "TS35-2M", "manufacturer": "Generic", "stock_length": 2});
         run(&mut h, "rail", more);
     }
-    run(&mut h, "bomitem", json!({"description": "Cable ties", "part_number": "TIE-100", "on_bom": "consumables"}));
-    run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9"}}));
+    run(&mut h, "bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "TIE-100", "on_bom": "consumables"}));
+    run(&mut h, "partset", json!({"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no": "CT-9"}));
     for form in ["list", "ruled"] {
         for by in [PageGroup::None, PageGroup::Location, PageGroup::Function, PageGroup::Type] {
             run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": form}));

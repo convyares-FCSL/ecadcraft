@@ -15,14 +15,15 @@ device, cable and panel part editors' labels
 Each field's rule (Required, display name, either or both) is kept at two levels: the company's, in the project's
 standard (`Standard.fields`), and the project's own over it, in its settings (`ProjectSettings.fields`); a level with
 no rule for a field takes the one below, down to the built-in below. **Apply company defaults** (`applyfielddefaults`)
-removes the project's rules in one step. Fields are named by a fixed word (`part.order_code`; `fieldrules` lists
+removes the project's rules in one step. Fields are named by a fixed word (`part.supplier_part_no`; `fieldrules` lists
 them).
 
 ## Shown names
 
 **This list is the one source for the words a person sees.** Every panel, table, printed page, CSV heading, Checks row
-and guide uses the shown name, and a new field is named here first. The stored and typed words (`maker`,
-`article_number`, `part.order_code`) are ids, not names, and are never shown as one. In the code the names are
+and guide uses the shown name, and a new field is named here first. The stored and typed words are the
+same names in snake case (`manufacturer`, `supplier_part_no`, `pack_size`; `part.supplier_part_no` in a rule): ids, never
+shown as they are. In the code the names are
 `FieldId::label` (`ecad-model`), an English key the locale files translate; a test fails when a message in any
 language has a second word for a part's field.
 
@@ -37,7 +38,7 @@ language has a second word for a part's field.
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
 | Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO` | |
-| Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
+| Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; pcs |
 | Kit | The name of the parts bought together as one kit | |
 | For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
 | Pack size | The sizes a part is sold in: `1, 5, 10`, or a reel's metres | Pack |

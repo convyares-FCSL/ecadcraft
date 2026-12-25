@@ -218,7 +218,7 @@ pub(crate) struct Section {
     pub(crate) rating: Option<crate::wires::rating::Panel>,
 }
 
-/// One line of a part list: the main part (line 0, the device's own maker and part number) or a further line.
+/// One line of a part list: the main part (line 0, the device's own manufacturer and part number) or a further line.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct PartLine {
     pub(crate) n: u8,
@@ -232,12 +232,12 @@ pub(crate) struct PartLine {
     pub(crate) description: String,
     /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
     pub(crate) described: String,
-    pub(crate) maker: String,
-    pub(crate) part_number: String,
+    pub(crate) manufacturer: String,
+    pub(crate) manufacturer_part_no: String,
     /// Who it is bought from, its code there and the sizes it is sold in.
     pub(crate) supplier: String,
-    pub(crate) article_number: String,
-    pub(crate) pack: String,
+    pub(crate) supplier_part_no: String,
+    pub(crate) pack_size: String,
     /// Where the BOM lists it, and where it does with nothing ticked.
     pub(crate) on_bom: Ticks,
     /// The length one piece is sold in, and whether it is counted in metres (what a stock length needs): a device's lines
@@ -339,11 +339,11 @@ impl PartLine {
             qty: if metres { format!("{} m", p.qty()) } else { p.qty().to_string() },
             description: own(p.description()),
             described: String::new(),
-            maker: own(p.part.maker()),
-            part_number: own(p.part.part_number()),
+            manufacturer: own(p.part.manufacturer()),
+            manufacturer_part_no: own(p.part.manufacturer_part_no()),
             supplier: own(p.part.supplier()),
-            article_number: own(p.part.order_code()),
-            pack: p.part.packs.to_string(),
+            supplier_part_no: own(p.part.supplier_part_no()),
+            pack_size: p.part.pack_size.to_string(),
             on_bom: Ticks::of(p.part.on_bom, OnBom::Listed),
             stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
             metres,
@@ -364,7 +364,7 @@ pub(crate) enum PartsOwner {
     Read,
     /// A device: its main part is its own fields, its accessories `partline` lines.
     Device(DeviceId),
-    /// A cable: its one line is the cable's own maker, part number and description (`cableedit`).
+    /// A cable: its one line is the cable's own manufacturer, part number and description (`cableedit`).
     Cable(ecad_model::CableId),
     /// An enclosure: its one line is its own part (`enclosure`, by its location's code).
     Enclosure(ecad_model::EnclosureId, String),
@@ -458,7 +458,7 @@ impl FieldOn {
             FieldOn::Enclosure(_, location) => {
                 // A temperature is a number, cleared by null; a part field is text (a part number may be all digits),
                 // cleared by an empty one.
-                let part = matches!(key, "maker" | "part_number" | "description" | "supplier" | "article_number" | "pack");
+                let part = matches!(key, "manufacturer" | "manufacturer_part_no" | "description" | "supplier" | "supplier_part_no" | "pack_size");
                 let value = match v.parse::<f64>() {
                     Ok(n) if matches!(key, "ambient" | "inside_limit") => serde_json::json!(n),
                     _ if v.is_empty() && !part => serde_json::Value::Null,
@@ -832,9 +832,9 @@ pub(crate) fn main_qty_line(c: DeviceId, typed: &str, strip: bool) -> Result<Str
         let slot = ecad_electrical::terminal_strips::parts::Slot::Type(ecad_electrical::terminal_strips::terminal_blocks::feedthrough());
         return crate::settings::strip_defaults::part_line(Owner::Strip(c), slot, "qty", "");
     }
-    let quantity = Some(if number.is_empty() && !metres { "1" } else { number }.to_string());
+    let qty = Some(if number.is_empty() && !metres { "1" } else { number }.to_string());
     let unit = metres.then(|| "m".to_string());
-    ecad_engine::commands::line::<Partset>(&PartsetParams { device: c.hex(), quantity, unit, ..Default::default() })
+    ecad_engine::commands::line::<Partset>(&PartsetParams { device: c.hex(), qty, unit, ..Default::default() })
 }
 
 /// A quantity as typed: its number, and whether it says metres (`2.5 m`).
@@ -853,11 +853,11 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
     let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
     let mut set = bom::ItemParams::default();
     match key {
-        "maker" => set.maker = value,
-        "part_number" => set.part_number = value,
+        "manufacturer" => set.manufacturer = value,
+        "manufacturer_part_no" => set.manufacturer_part_no = value,
         "supplier" => set.supplier = value,
-        "article_number" => set.article_number = value,
-        "pack" => set.pack = value,
+        "supplier_part_no" => set.supplier_part_no = value,
+        "pack_size" => set.pack_size = value,
         "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
         "tag" => set.tag = value,
@@ -879,7 +879,7 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
 fn terminal_part_line(c: DeviceId, label: &str, key: &str, v: &str) -> Option<String> {
     use ecad_electrical::terminal_strips::parts::{Slot, edit_line, part_row};
     use ecad_model::objects::parts::PartField;
-    let field = if key == "article_number" { PartField::OrderCode } else { ecad_model::Word::parse(key)? };
+    let field = if key == "supplier_part_no" { PartField::SupplierPartNo } else { ecad_model::Word::parse(key)? };
     edit_line(c, &part_row(&Slot::Terminal(label), field), Some(v))
 }
 
@@ -888,13 +888,13 @@ pub(crate) fn terminal_part(part: &ecad_model::objects::parts::PartLine, describ
     let own = |v: Option<&str>| v.unwrap_or_default().to_string();
     PartLine {
         qty: "1".into(),
-        maker: own(part.maker()),
-        part_number: own(part.part_number()),
+        manufacturer: own(part.manufacturer()),
+        manufacturer_part_no: own(part.manufacturer_part_no()),
         description: own(part.description.as_ref().map(|d| d.as_str())),
         described: described.into(),
         supplier: own(part.supplier()),
-        article_number: own(part.order_code()),
-        pack: if part.packs.is_empty() { String::new() } else { part.packs.to_string() },
+        supplier_part_no: own(part.supplier_part_no()),
+        pack_size: if part.pack_size.is_empty() { String::new() } else { part.pack_size.to_string() },
         ..PartLine::default()
     }
 }
@@ -922,18 +922,17 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
             PartOf::Line | PartOf::Strip(_) => None,
         };
         let mut p = parts::PartsetParams { device: DeviceOrHalf { device: c, half }.to_string(), ..Default::default() };
-        let code = |company, part_number| Some(Some(parts::PartRefParams { company, part_number }));
         match key {
-            "maker" => p.made_by = code(Some(own()), None),
-            "part_number" => p.made_by = code(None, Some(own())),
-            "supplier" => p.bought_from = code(Some(own()), None),
-            "article_number" => p.bought_from = code(None, Some(own())),
+            "manufacturer" => p.manufacturer = Some(own()),
+            "manufacturer_part_no" => p.manufacturer_part_no = Some(own()),
+            "supplier" => p.supplier = Some(own()),
+            "supplier_part_no" => p.supplier_part_no = Some(own()),
             "qty" => {
                 let (number, metres) = typed_qty(v);
-                p.quantity = Some(if number.is_empty() && !metres { "1" } else { number }.to_string());
+                p.qty = Some(if number.is_empty() && !metres { "1" } else { number }.to_string());
                 p.unit = metres.then(|| "m".to_string());
             }
-            "pack" => p.pack = Some(own().map(TextOrNumber::Text)),
+            "pack_size" => p.pack_size = Some(own().map(TextOrNumber::Text)),
             "unit" => p.unit = Some(v.to_string()),
             "on_bom" => p.on_bom = Some(ecad_model::Word::parse(v)),
             "stock_length" => p.stock_length = Some(own().map(TextOrNumber::Text)),
@@ -946,11 +945,11 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
     let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
     let mut set = bom::LineParams::default();
     match key {
-        "maker" => set.maker = value,
-        "part_number" => set.part_number = value,
+        "manufacturer" => set.manufacturer = value,
+        "manufacturer_part_no" => set.manufacturer_part_no = value,
         "supplier" => set.supplier = value,
-        "article_number" => set.article_number = value,
-        "pack" => set.pack = value,
+        "supplier_part_no" => set.supplier_part_no = value,
+        "pack_size" => set.pack_size = value,
         "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
         "contacts" => set.contacts = value,
@@ -1006,7 +1005,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
                 Select::new(&mut store.picked, &options, tr!("cables.editor.part")).author_id("ecad.project.detail.part").show(ui);
             });
             let l = &parts.lines[store.picked.min(parts.lines.len() - 1)];
-            let name = tr!("workspace.detail.part_in_library", part = l.part_number.to_string());
+            let name = tr!("workspace.detail.part_in_library", part = l.manufacturer_part_no.to_string());
             let book = ui.add(prim::IconButton::new(ecad_widgets::tokens::Icon::Book, &name));
             if book.on_hover_text(tr!("workspace.detail.open_the_library_s_parts")).clicked() {
                 out.push(Out::Library);
@@ -1039,8 +1038,8 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
 /// The name of each part line in a list to pick from: what it is and its part number, else its words.
 pub(crate) fn part_names(lines: &[PartLine]) -> Vec<String> {
     let name_of = |l: &PartLine| {
-        let unset = l.unset.part_number().unwrap_or_default();
-        [l.part_number.as_str(), l.description.as_str(), unset, l.described.as_str()]
+        let unset = l.unset.manufacturer_part_no().unwrap_or_default();
+        [l.manufacturer_part_no.as_str(), l.description.as_str(), unset, l.described.as_str()]
             .into_iter()
             .find(|t| !t.trim().is_empty())
             .unwrap_or(tr!("cables.editor.part"))
@@ -1075,7 +1074,9 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     // Each owner's part has the same fields by the same names; a display name the project gave is its own.
     let fields = match &parts.owner {
         PartsOwner::Item(_) => [F::ItemMaker, F::ItemNumber, F::ItemDescription, F::ItemQuantity, F::ItemSupplier, F::ItemOrderCode, F::ItemPack],
-        PartsOwner::Device(_) => [F::PartMaker, F::PartNumber, F::PartDescription, F::PartQuantity, F::PartSupplier, F::PartOrderCode, F::PartPack],
+        PartsOwner::Device(_) => {
+            [F::PartMaker, F::ManufacturerPartNo, F::PartDescription, F::PartQuantity, F::PartSupplier, F::PartOrderCode, F::PartPack]
+        }
         PartsOwner::Cable(_) => {
             [F::CableMaker, F::CableNumber, F::CableDescription, F::PartQuantity, F::CableSupplier, F::CableOrderCode, F::PartPack]
         }
@@ -1098,13 +1099,13 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     );
     names.extend([F::ItemTag, F::ItemLocation, F::ItemFunction].map(|f| crate::reports::report::field_name(&store.names, f)));
     let values: [(&'static str, &str); 14] = [
-        ("maker", &l.maker),
-        ("part_number", &l.part_number),
+        ("manufacturer", &l.manufacturer),
+        ("manufacturer_part_no", &l.manufacturer_part_no),
         ("description", &l.description),
         ("qty", &l.qty),
         ("supplier", &l.supplier),
-        ("article_number", &l.article_number),
-        ("pack", &l.pack),
+        ("supplier_part_no", &l.supplier_part_no),
+        ("pack_size", &l.pack_size),
         ("stock_length", &l.stock_length),
         ("contacts", &l.contacts),
         ("kit", &l.kit),
@@ -1119,7 +1120,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     let shown = |key: &str| {
         !skip.contains(&key)
             && match key {
-                "supplier" | "article_number" | "pack" => bought,
+                "supplier" | "supplier_part_no" | "pack_size" => bought,
                 // A cable has a tick of its own ([`cable_bom`]).
                 // A terminal's is its type's (Settings, or the strip's own).
                 "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_) | PartsOwner::Terminal(..)),
@@ -1166,7 +1167,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                     "qty" if device.is_some() && l.pieces && !matches!(l.of, PartOf::Half(..)) => {
                         r.on_hover_text(tr!("workspace.detail.qty_each_placed"))
                     }
-                    "pack" => r.on_hover_text(tr!("workspace.detail.pack_counts")),
+                    "pack_size" => r.on_hover_text(tr!("workspace.detail.pack_counts")),
                     "contacts" => r.on_hover_text(tr!("workspace.detail.contacts_hint")),
                     "kit" => r.on_hover_text(tr!("workspace.detail.kit_hint")),
                     "for" => r.on_hover_text(tr!("workspace.detail.for_hint")),
@@ -1259,7 +1260,7 @@ fn unit_row(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, names: &c
     if !r.changed() {
         return None;
     }
-    let word = if at == 0 { ItemUnit::Pcs } else { ItemUnit::Metres }.word();
+    let word = if at == 0 { ItemUnit::Each } else { ItemUnit::Metres }.word();
     let line = match &parts.owner {
         PartsOwner::Device(c) => part_cmd(*c, l, "unit", word),
         PartsOwner::Item(i) => item_cmd(*i, "unit", word),
@@ -1369,12 +1370,12 @@ fn cable_part_ask(key: &str, value: &str) -> Option<crate::cables::editor::Ask> 
     use ecad_electrical::cables::CableField;
     use ecad_electrical::cables::commands::cables::CablenewParams;
     let field = match key {
-        "maker" => CableField::Maker,
-        "part_number" => CableField::PartNumber,
+        "manufacturer" => CableField::Manufacturer,
+        "manufacturer_part_no" => CableField::ManufacturerPartNo,
         "description" => CableField::Description,
         "supplier" => CableField::Supplier,
-        "article_number" => CableField::ArticleNumber,
-        "pack" => CableField::Pack,
+        "supplier_part_no" => CableField::SupplierPartNo,
+        "pack_size" => CableField::PackSize,
         _ => return None,
     };
     Some(crate::cables::editor::Ask::edit(field, CablenewParams::one(field, value)))
@@ -1541,7 +1542,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             if d.editor {
                 let id = egui::Id::unique("ecad.project.detail.properties");
                 if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
-                    // Its name, description, location and function; a device's maker and part number are
+                    // Its name, description, location and function; a device's manufacturer and part number are
                     // in Parts (BOM), like a slot's.
                     out.extend(devices.show_group_editor(ui, writable).into_iter().map(Out::Panel));
                 }
@@ -1655,10 +1656,10 @@ pub(crate) fn typed_qty_of(r: &ecad_electrical::reports::bom::PartSetRow) -> Str
     if r.qty_typed { r.each.clone().unwrap_or_else(|| r.qty.clone()) } else { String::new() }
 }
 
-/// The lines of a part list: the main part from the device's own maker and part number, with the device's description as
+/// The lines of a part list: the main part from the device's own manufacturer and part number, with the device's description as
 /// the hint while the part has no words of its own, then its further part lines as read from the project.
 pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
-    let (maker, part_number, description) = main;
+    let (manufacturer, manufacturer_part_no, description) = main;
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
     let stored = rows.iter().find(|r| r.n == 0);
     let main = PartLine {
@@ -1666,11 +1667,11 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         qty: stored.map_or_else(|| "1".to_string(), typed_qty_of),
         description: stored.map(|r| own(&r.description)).unwrap_or_default(),
         described: stored.and_then(|r| r.described.clone()).unwrap_or_else(|| description.into()),
-        maker: maker.into(),
-        part_number: part_number.into(),
+        manufacturer: manufacturer.into(),
+        manufacturer_part_no: manufacturer_part_no.into(),
         supplier: stored.map(|r| own(&r.supplier)).unwrap_or_default(),
-        article_number: stored.map(|r| own(&r.article_number)).unwrap_or_default(),
-        pack: stored.map(|r| own(&r.pack)).unwrap_or_default(),
+        supplier_part_no: stored.map(|r| own(&r.supplier_part_no)).unwrap_or_default(),
+        pack_size: stored.map(|r| own(&r.pack_size)).unwrap_or_default(),
         on_bom: stored.map(|r| Ticks { now: r.on_bom, unset: r.on_bom_unset }).unwrap_or_default(),
         unset: stored.map(|r| r.unset.clone()).unwrap_or_default(),
         pieces: stored.is_some_and(|r| r.pieces),
@@ -1696,11 +1697,11 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
                 (None, PartOf::Line) => tr!("workspace.detail.new_part").to_string(),
                 (None, _) => String::new(),
             },
-            maker: own(&r.maker),
-            part_number: own(&r.part_number),
+            manufacturer: own(&r.manufacturer),
+            manufacturer_part_no: own(&r.manufacturer_part_no),
             supplier: own(&r.supplier),
-            article_number: own(&r.article_number),
-            pack: own(&r.pack),
+            supplier_part_no: own(&r.supplier_part_no),
+            pack_size: own(&r.pack_size),
             on_bom: Ticks { now: r.on_bom, unset: r.on_bom_unset },
             stock_length: own(&r.stock_length),
             metres: r.metres,

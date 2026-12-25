@@ -338,7 +338,7 @@ computed from the op alone:
   `"project"`, or `{"location": "<key>"}`, `{"function": "<key>"}` or `{"device_type": "<group>"}` (`null` for none); `part` is what the row is of: a manufacturer part number with
   its manufacturer, its words and what its Qty counts, a wire's number, size and colour, or, with no number, the object that has it.
 - An **order** is `{"packs_of": 5}`, the pack size picked (1 to 10 000; 1 is singly), whose number of packs is never stored; or
-  `{"typed": {"amount", "typed_for"}}`, a person's own: `amount` is `{"quantity": "14"}` or `{"words": "…"}`, at most 60 characters,
+  `{"typed": {"amount", "typed_for"}}`, a person's own: `amount` is `{"qty": "14"}` or `{"words": "…"}`, at most 60 characters,
   and `typed_for` the row's Qty when it was typed (left out when it had none).
 
 ## Values
@@ -419,7 +419,7 @@ breaks a rule here is a read error, naming the field.
 - `strips` (left out while empty): what every terminal strip takes field by field: `parts`, `terminal_parts`,
   `bar_length`, `marker_card`.
 - `fields` (left out while empty), on the settings and the standard: the required-field rules,
-  `{"part.order_code": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
+  `{"part.supplier_part_no": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
   characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field`, `before` and
   `after` (a rule or `null`); at `standard` the project must have a standard, and an empty rule is never stored. The user
   fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item` and
@@ -432,7 +432,7 @@ breaks a rule here is a read error, naming the field.
 
 - A **part line** is one thing to buy: a device's `main` part and its `accessories`, a connector half's, a loose item's, a cable's, a cable
   type's, a gland type's, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
-  `made_by` and `bought_from` (each `{"company", "part_number"}`), `description`, `quantity`, `unit`, `packs` (the sizes
+  `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `qty`, `unit`, `pack_size` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
   [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
@@ -440,8 +440,8 @@ breaks a rule here is a read error, naming the field.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
-  or a `stock_length` there is refused. The `quantity` of a strip's part is what each terminal, accessory, card or bar takes.
-- A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `packs` and `on_bom` (`true` or
+  or a `stock_length` there is refused. The `qty` of a strip's part is what each terminal, accessory, card or bar takes.
+- A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `pack_size` and `on_bom` (`true` or
   `false`).
 
 ### Devices
@@ -620,7 +620,7 @@ Each field is left out while empty.
   left out when the map gives none); its DXF is kept in `assets`. The map's `devices` (left out when it gives none) are
   `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
   it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
-  "manufacturer", "part_number"}`, in mm, whatever is not known left out.
+  "manufacturer", "manufacturer_part_no"}`, in mm, whatever is not known left out.
 - An **image** is `{"name", "hash", "media", "px": [width, height], "bytes", "before"}`: `hash` names its picture in
   `assets`, `media` is `image/png` or `image/jpeg`, `px` and `bytes` are the kept picture's, and `before`
   (`{"media", "px", "bytes"}`, left out when the file was kept as it came) is what the file was. Two images of one picture

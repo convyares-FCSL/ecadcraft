@@ -21,7 +21,7 @@ fn a_field_rule_comes_back_from_its_record_at_either_level() {
     use ecad_file::records::Op as Rec;
     for at in [RuleLevel::Project, RuleLevel::Standard] {
         let (op, v) = record(at);
-        assert_eq!(v["SetFieldRule"]["field"], "part.order_code", "{v}");
+        assert_eq!(v["SetFieldRule"]["field"], "part.supplier_part_no", "{v}");
         let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v).unwrap()).unwrap();
         assert_eq!(back, op);
     }

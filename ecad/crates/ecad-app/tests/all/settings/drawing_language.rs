@@ -49,7 +49,7 @@ fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = demo(deltas.clone());
     nodes(&mut h);
     run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
-    run(&mut h, "bomitem", json!({"description": "Zip fixings", "qty": 2, "pack": 100}));
+    run(&mut h, "bomitem", json!({"description": "Zip fixings", "qty": 2, "pack_size": 100}));
     run(&mut h, "revision", json!({"description": "Pump starter added", "drawn": "CVA"}));
     let strip = doc(&mut h).components_tagged("-X01")[0].hex();
     let every: Vec<&str> = GapItem::BUILT_IN.iter().map(|(_, word)| *word).collect();

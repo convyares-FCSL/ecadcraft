@@ -228,16 +228,16 @@ pub struct RailParams {
     pub profile: Option<RailProfile>,
     /// The part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
-    /// The maker.
+    pub manufacturer_part_no: Option<String>,
+    /// The manufacturer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
     /// Who it is bought from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplier: Option<String>,
-    /// The article number.
+    /// The supplier part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Its part in words, as the BOM lists it; with none the BOM says its profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -270,10 +270,10 @@ impl Generic for RailCmd {
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let typed = PartTyped {
-            part_number: p.part_number.as_deref(),
-            maker: p.maker.as_deref(),
+            manufacturer_part_no: p.manufacturer_part_no.as_deref(),
+            manufacturer: p.manufacturer.as_deref(),
             supplier: p.supplier.as_deref(),
-            article_number: p.article_number.as_deref(),
+            supplier_part_no: p.supplier_part_no.as_deref(),
             description: p.description.as_deref(),
             on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
@@ -337,16 +337,16 @@ pub struct TrunkingParams {
     pub fill_limit: Option<f64>,
     /// The part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
-    /// The maker.
+    pub manufacturer_part_no: Option<String>,
+    /// The manufacturer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
     /// Who it is bought from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplier: Option<String>,
-    /// The article number.
+    /// The supplier part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Its part in words, as the BOM lists it; with none the BOM says its size and type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -392,10 +392,10 @@ impl Generic for TrunkingCmd {
             None => limit0,
         };
         let typed = PartTyped {
-            part_number: p.part_number.as_deref(),
-            maker: p.maker.as_deref(),
+            manufacturer_part_no: p.manufacturer_part_no.as_deref(),
+            manufacturer: p.manufacturer.as_deref(),
             supplier: p.supplier.as_deref(),
-            article_number: p.article_number.as_deref(),
+            supplier_part_no: p.supplier_part_no.as_deref(),
             description: p.description.as_deref(),
             on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),
@@ -601,8 +601,8 @@ impl Generic for DimensionCmd {
     }
 }
 
-/// Lays a busbar across the devices side by side on one rail, or changes one (`{from, to, part_number?, maker?,
-/// article_number?, description?}` or `{item, …}`). One transaction.
+/// Lays a busbar across the devices side by side on one rail, or changes one (`{from, to, manufacturer_part_no?, manufacturer?,
+/// supplier_part_no?, description?}` or `{item, …}`). One transaction.
 ///
 /// `from` and `to` are the devices at its two ends, by tag or ID: both must be on the panel, on one rail. The busbar
 /// is on that rail; its length is theirs and follows them. `description` is its part in words, as the BOM lists it.
@@ -621,16 +621,16 @@ pub struct PanelbusbarParams {
     pub to: Option<String>,
     /// The part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
-    /// The maker.
+    pub manufacturer_part_no: Option<String>,
+    /// The manufacturer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
     /// Who it is bought from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplier: Option<String>,
-    /// The article number.
+    /// The supplier part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Its part in words, as the BOM lists it; with none the BOM says `Busbar`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -684,10 +684,10 @@ impl Generic for PanelbusbarCmd {
         let on = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
         let t = Target { id: p.item.unwrap_or_else(|| cx.ids.fresh()), enclosure: on.enclosure, face: on.face, before };
         let typed = PartTyped {
-            part_number: p.part_number.as_deref(),
-            maker: p.maker.as_deref(),
+            manufacturer_part_no: p.manufacturer_part_no.as_deref(),
+            manufacturer: p.manufacturer.as_deref(),
             supplier: p.supplier.as_deref(),
-            article_number: p.article_number.as_deref(),
+            supplier_part_no: p.supplier_part_no.as_deref(),
             description: p.description.as_deref(),
             on_bom: p.on_bom,
             stock_length: p.stock_length.as_ref().map(Option::as_ref),

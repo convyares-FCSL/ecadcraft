@@ -22,12 +22,12 @@ fn quantities_parse_and_print() {
 
 #[test]
 fn part_keys_parse() {
-    assert_eq!(parse_part_key("part.1.maker"), Some(Ok((1, Field::Maker))));
+    assert_eq!(parse_part_key("part.1.manufacturer"), Some(Ok((1, Field::Manufacturer))));
     assert_eq!(parse_part_key("part.99.for"), Some(Ok((99, Field::For))));
-    for bad in ["part.0.maker", "part.007.maker", "part.100.maker", "part.1.colour", "part.1", "part..maker"] {
+    for bad in ["part.0.manufacturer", "part.007.manufacturer", "part.100.manufacturer", "part.1.colour", "part.1", "part..manufacturer"] {
         assert!(matches!(parse_part_key(bad), Some(Err(_))), "{bad}");
     }
-    assert_eq!(parse_part_key("maker"), None);
+    assert_eq!(parse_part_key("manufacturer"), None);
 }
 
 #[test]

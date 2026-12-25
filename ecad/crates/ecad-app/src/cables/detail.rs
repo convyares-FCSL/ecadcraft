@@ -70,11 +70,11 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
                     n: 0,
                     qty: "1".into(),
                     description: v.edit.value(ecad_electrical::cables::CableField::Description).0,
-                    maker: v.edit.value(ecad_electrical::cables::CableField::Maker).0,
-                    part_number: v.edit.value(ecad_electrical::cables::CableField::PartNumber).0,
+                    manufacturer: v.edit.value(ecad_electrical::cables::CableField::Manufacturer).0,
+                    manufacturer_part_no: v.edit.value(ecad_electrical::cables::CableField::ManufacturerPartNo).0,
                     supplier: v.edit.value(ecad_electrical::cables::CableField::Supplier).0,
-                    article_number: v.edit.value(ecad_electrical::cables::CableField::ArticleNumber).0,
-                    pack: v.edit.value(ecad_electrical::cables::CableField::Pack).0,
+                    supplier_part_no: v.edit.value(ecad_electrical::cables::CableField::SupplierPartNo).0,
+                    pack_size: v.edit.value(ecad_electrical::cables::CableField::PackSize).0,
                     supplied: v.edit.copy.supplied,
                     on_bom: {
                         let on = |listed: bool| if listed { OnBom::Listed } else { OnBom::LeftOut };

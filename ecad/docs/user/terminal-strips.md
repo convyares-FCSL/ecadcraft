@@ -229,7 +229,7 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
-  "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field, Qty and Pack size too. The
+  "manufacturer_part_no": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field, Qty and Pack size too. The
   project's supplier, supplier part number, description, Qty and Pack size come with its manufacturer part number only: a strip with a part number of
   its own takes none of them. **Qty** is how many each terminal, accessory, marker card or jumper bar takes (one
   when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
@@ -420,11 +420,11 @@ jumperbar {"connection_points": ["<id>", "<id>"]}
 jumperbar {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
 jumperbar {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
 strip {"strip": "<strip id>", "bar_length": 4, "marker_card": 10}
-strippart {"strip": "<strip id>", "item": "PE", "part_number": "PE-4", "maker": "Acme"}
-strippart {"strip": "<strip id>", "at": "5", "part_number": "WDU 4"}
-strippart {"strip": "<strip id>", "jumper_bar": 1, "part_number": "JB-10"}
-strippart {"project": true, "item": "partition", "part_number": "TP-1"}
-strippart {"strip": "<strip id>", "item": "custom:Cable foot", "part_number": "CF-1"}
+strippart {"strip": "<strip id>", "item": "PE", "manufacturer_part_no": "PE-4", "manufacturer": "Acme"}
+strippart {"strip": "<strip id>", "at": "5", "manufacturer_part_no": "WDU 4"}
+strippart {"strip": "<strip id>", "jumper_bar": 1, "manufacturer_part_no": "JB-10"}
+strippart {"project": true, "item": "partition", "manufacturer_part_no": "TP-1"}
+strippart {"strip": "<strip id>", "item": "custom:Cable foot", "manufacturer_part_no": "CF-1"}
 stripplan {}
 newpage {"generated": "terminal_blocks", "style": "graphic", "strip": "<strip id>"}
 renumber {"kind": "terminal_blocks", "preview": true}

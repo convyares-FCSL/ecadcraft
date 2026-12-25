@@ -211,12 +211,13 @@ fn a_connector_s_data_is_its_type_s() {
     let mut x = Connector::of_family(ConnectorFamily::Dsub);
     x.pins = PinCount::new(9);
     x.pin_names = ["L", "N", "PE"].map(|n| PinName::new(n).unwrap()).to_vec();
-    x.plug.made_by = Some(ecad_model::objects::parts::PartRef { company: None, part_number: "PLG-9".parse().ok() });
+    x.plug.manufacturer = None;
+    x.plug.manufacturer_part_no = "PLG-9".parse().ok();
     let d = Device { device_type: DeviceType::Connector(Box::new(x.clone())), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(
         json,
-        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"made_by": {"part_number": "PLG-9"}}}})
+        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"manufacturer_part_no": "PLG-9"}}})
     );
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
     for bad in [
@@ -229,8 +230,8 @@ fn a_connector_s_data_is_its_type_s() {
     }
     assert_eq!(d.value("pins").as_deref(), Some("9"));
     assert_eq!(d.value("pin_names").as_deref(), Some("L,N,PE"));
-    assert_eq!(d.value("half.p.part_number").as_deref(), Some("PLG-9"));
-    assert_eq!(d.value("half.s.part_number"), None);
+    assert_eq!(d.value("half.p.manufacturer_part_no").as_deref(), Some("PLG-9"));
+    assert_eq!(d.value("half.s.manufacturer_part_no"), None);
     // The invariant: a half in metres and a name twice are refused; the keys never sit in a bag.
     let mut ids = IdAllocator::seeded(14);
     let mut l = Ledger::new(14);
@@ -243,7 +244,7 @@ fn a_connector_s_data_is_its_type_s() {
     metres.plug.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
     let bad = Device { device_type: DeviceType::Connector(Box::new(metres)), ..Device::default() };
     assert!(l.commit(Author::User, "metres", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
-    for key in ["pins", "pin_names", "half.s.maker"] {
+    for key in ["pins", "pin_names", "half.s.manufacturer"] {
         let mut bagged = Device::default();
         bagged.properties.insert(key.into(), "1".into());
         assert!(l.commit(Author::User, "bag", vec![Op::CreateDevice { id: c, device: bagged }]).is_err(), "{key}");

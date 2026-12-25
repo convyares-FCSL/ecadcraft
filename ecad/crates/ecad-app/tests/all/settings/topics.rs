@@ -127,8 +127,8 @@ fn terminals_sets_the_projects_strip_defaults() {
     let (_dir, mut h) = demo("strips");
     h.state_mut().open_settings(Section::Terminals);
     h.run_steps(4);
-    let maker = format!("{PART}.end_stop.maker");
-    let pe_order = format!("{PART}.terminal_block_pe.order_code");
+    let manufacturer = format!("{PART}.end_stop.manufacturer");
+    let pe_order = format!("{PART}.terminal_block_pe.supplier_part_no");
     let bar = format!("{SIZE}.bar_length");
     assert!(h.query_by_id(&pe_order).is_some(), "a terminal type's row");
     let type_in = |h: &mut H, id: &str, text: &str| {
@@ -140,14 +140,14 @@ fn terminals_sets_the_projects_strip_defaults() {
         h.run_steps(2);
     };
     let before = head(&mut h);
-    type_in(&mut h, &maker, "Acme");
+    type_in(&mut h, &manufacturer, "Acme");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let strips = |h: &mut H| doc(h).settings().strips.clone();
-    assert_eq!(strips(&mut h).parts.get(&StripPart::EndStop).and_then(|l| l.maker().map(str::to_string)).as_deref(), Some("Acme"));
+    assert_eq!(strips(&mut h).parts.get(&StripPart::EndStop).and_then(|l| l.manufacturer().map(str::to_string)).as_deref(), Some("Acme"));
     // Escape puts the text back and writes nothing.
-    h.get_by_id(&maker).focus();
+    h.get_by_id(&manufacturer).focus();
     h.run_steps(1);
-    h.get_by_id(&maker).type_text("x");
+    h.get_by_id(&manufacturer).type_text("x");
     h.run_steps(1);
     key(&mut h, Key::Escape);
     assert!(h.state().shell.settings_open, "Esc in a box leaves the box, not Settings");

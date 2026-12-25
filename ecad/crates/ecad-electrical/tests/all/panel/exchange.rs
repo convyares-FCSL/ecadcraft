@@ -28,12 +28,8 @@ const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/all/panel/golde
 fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
     Device {
         tag: TagSlot::of_text(Some(tag), TagState::Fixed),
-        main: part.map(|p| {
-            Box::new(ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                company: Some(PartText::new("Maker").unwrap()),
-                part_number: Some(PartText::new(p).unwrap()),
-            }))
-        }),
+        main: part
+            .map(|p| Box::new(ecad_model::objects::parts::PartLine::one(Some(PartText::new("Maker").unwrap()), Some(PartText::new(p).unwrap())))),
         location: ecad_model::document::book::Place::manual(Some(LOC)),
         datasheet: Box::new(sheet),
         ..Device::default()

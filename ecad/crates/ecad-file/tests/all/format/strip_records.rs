@@ -70,7 +70,7 @@ fn a_hostile_strip_record_is_a_read_error() {
         mutate(&|s| s["items"][3]["kind"]["terminal_block"]["new_sheet"] = serde_json::json!("here")),
         // A terminal's own part that is no part line, and one of no pieces.
         mutate(&|s| s["items"][4]["kind"]["terminal_block"]["part"] = serde_json::json!("WDU-4")),
-        mutate(&|s| s["items"][4]["kind"]["terminal_block"]["part"]["quantity"] = serde_json::json!(0)),
+        mutate(&|s| s["items"][4]["kind"]["terminal_block"]["part"]["qty"] = serde_json::json!(0)),
         // A level label on level 0, an empty label, a free-text key.
         mutate(&|s| s["items"][2]["kind"]["terminal_block"]["levels"] = serde_json::json!({"0": "2L"})),
         mutate(&|s| s["items"][2]["kind"]["terminal_block"]["levels"] = serde_json::json!({"1": ""})),

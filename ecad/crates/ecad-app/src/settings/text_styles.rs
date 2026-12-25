@@ -71,7 +71,7 @@ fn label_of(k: TextKind) -> &'static str {
         TextKind::Tag => tr!("cables.editor.tag"),
         TextKind::PointLabel => tr!("library.builder.connection_point"),
         TextKind::Description => tr!("cables.editor.description"),
-        TextKind::PartNumber => crate::text::label(ecad_model::objects::fields::FieldId::PartNumber.label()),
+        TextKind::ManufacturerPartNo => crate::text::label(ecad_model::objects::fields::FieldId::ManufacturerPartNo.label()),
         TextKind::ContinuationName => tr!("settings.text_styles.continuation_name"),
         TextKind::Reference => tr!("inspector.device.reference"),
         TextKind::ContinuationCaption => tr!("settings.text_styles.continuation_caption"),

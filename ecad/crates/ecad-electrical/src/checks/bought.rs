@@ -324,13 +324,14 @@ pub(super) fn device_rows(doc: &Document, c: DeviceId, d: &DeviceRead) -> Vec<Ch
     }
     for t in &d.twice {
         let Some((line, e)) = t.lines.first().and_then(|l| Some((*l, d.entries.iter().find(|e| e.line == *l)?))) else { continue };
-        let said = t.said(&e.device_words(), e.part_number.as_deref().unwrap_or_default());
+        let said = t.said(&e.device_words(), e.manufacturer_part_no.as_deref().unwrap_or_default());
         out.push(row(Kind::PartTwice, said, t.kept.is_ok().then_some(Fix::PartTwice(c, line, t.sum))));
     }
     if let Some(whole) = d.entries.iter().find(|e| e.line == 0).filter(|_| d.whole_and_halves) {
-        let part = |number: &Option<String>, maker: &Option<String>| number.clone().or_else(|| maker.clone());
-        let halves: Vec<String> = d.halves.iter().flatten().filter_map(|r| part(&r.part_number, &r.maker)).collect();
-        let bought = part(&whole.part_number, &whole.maker).or_else(|| whole.supplier.clone()).or_else(|| whole.article_number.clone());
+        let part = |number: &Option<String>, manufacturer: &Option<String>| number.clone().or_else(|| manufacturer.clone());
+        let halves: Vec<String> = d.halves.iter().flatten().filter_map(|r| part(&r.manufacturer_part_no, &r.manufacturer)).collect();
+        let bought =
+            part(&whole.manufacturer_part_no, &whole.manufacturer).or_else(|| whole.supplier.clone()).or_else(|| whole.supplier_part_no.clone());
         let said = Sentence::new("{tag} has a part for the whole connector ({whole}) and for its halves ({halves}): it may be bought twice")
             .with("tag", Fill::own(whole.device_words()))
             .with("whole", bought.unwrap_or_default())
@@ -348,7 +349,7 @@ pub(super) fn device_rows(doc: &Document, c: DeviceId, d: &DeviceRead) -> Vec<Ch
 /// What entry `e` says when its cut is longer than the length it is sold in.
 fn cut_said(e: &Entry) -> Option<Sentence> {
     let stock = e.stock.filter(|s| cuts::too_long(e.qty, *s))?;
-    let what = e.description.clone().or_else(|| e.part_number.clone()).unwrap_or_else(|| "?".into());
+    let what = e.description.clone().or_else(|| e.manufacturer_part_no.clone()).unwrap_or_else(|| "?".into());
     // A device's part is named with its tag, anything else with where it goes.
     let of = if e.is_item() { e.location.clone() } else { Some(e.device_words()) };
     let said = match of {
@@ -408,8 +409,8 @@ impl Articles {
         let mut of = Vec::new();
         for e in entries {
             let (key, sort) = (e.part_key(), e.sort());
-            let article = e.article_number.clone().filter(|_| e.part_number.is_some());
-            self.parts.entry(key.clone()).or_default().insert(sort.clone(), (article, e.part_number.clone()));
+            let article = e.supplier_part_no.clone().filter(|_| e.manufacturer_part_no.is_some());
+            self.parts.entry(key.clone()).or_default().insert(sort.clone(), (article, e.manufacturer_part_no.clone()));
             touched.insert(key.clone());
             of.push((key, sort));
         }

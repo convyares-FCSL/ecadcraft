@@ -101,7 +101,7 @@ fn terminal_strips_in_the_app() {
         h.run_steps(3);
         let shown = h.state().dialogs.reports.as_ref().unwrap();
         let (copies, before) = (shown.copies, shown.table().clone());
-        ok(&mut h, &format!(r#"partset {{"device":"{}","made_by":{{"company":"Maker","part_number":"K-{}"}}}}"#, k2.hex(), copies));
+        ok(&mut h, &format!(r#"partset {{"device":"{}","manufacturer":"Maker","manufacturer_part_no":"K-{}"}}"#, k2.hex(), copies));
         h.run_steps(3);
         let shown = h.state().dialogs.reports.as_ref().unwrap();
         assert!(shown.copies <= copies + 1, "followed once");

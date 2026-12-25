@@ -62,7 +62,7 @@ fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
     run(
         &mut h,
         "setdefault",
-        json!({"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, maker, part_number, length"}),
+        json!({"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, manufacturer, manufacturer_part_no, length"}),
     );
     let (cols, rows, _) = laid(&mut h, cables, GenKind::Cables);
     assert_eq!(cols, ["Tag", "Description", "From location", "To location", "Manufacturer", "Manufacturer Part No", "Length (m)"]);
@@ -84,7 +84,11 @@ fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
 
     // The cable-type list likewise; a word neither list knows is refused.
     let types = page(&mut h, GenKind::CableTypes, "cable-types");
-    run(&mut h, "setdefault", json!({"key": "bom.cable_types.columns", "value": "description, maker, part_number, used_length, cables"}));
+    run(
+        &mut h,
+        "setdefault",
+        json!({"key": "bom.cable_types.columns", "value": "description, manufacturer, manufacturer_part_no, used_length, cables"}),
+    );
     let (cols, _, _) = laid(&mut h, types, GenKind::CableTypes);
     assert_eq!(cols, ["Description", "Manufacturer", "Manufacturer Part No", "Used length (m)", "Cables"]);
     for (key, value) in [("bom.cables.columns", "tag, colour"), ("bom.cable_types.columns", "description, from")] {
@@ -114,7 +118,7 @@ fn spare_is_the_cores_not_used_and_blank_when_the_count_is_unknown() {
 fn a_long_description_wraps_in_its_column_instead_of_being_cut() {
     let (_tmp, mut h, _) = demo("cable-list-wrap");
     // As long as a description may be (64 characters), wider than the column beside a supplier's two.
-    let columns = "tag, type, description, maker, part_number, supplier, article, cores, used, spare, from, to, length";
+    let columns = "tag, type, description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, cores, used, spare, from, to, length";
     run(&mut h, "setdefault", json!({"key": "bom.cables.columns", "value": columns}));
     let long = "Mains power cable, 3 cores with earth, 1.5 mm², 450/750 V, grey";
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"description": long}}));

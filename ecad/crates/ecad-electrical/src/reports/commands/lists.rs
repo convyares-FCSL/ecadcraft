@@ -47,12 +47,12 @@ pub(crate) fn bom_columns(doc: &ecad_model::Document, columns: Option<&[String]>
             .and_then(|w| reports::bom::rating_column_words(w))
             .and_then(|w| w.first().copied());
         match (c.as_str(), word) {
-            ("article", _) => out.article = true,
+            ("supplier_part_no", _) => out.article = true,
             ("part_type", _) => out.part_type = true,
             (_, Some(w)) if !out.ratings.contains(&w) => out.ratings.push(w),
             _ => {
                 return Err(CmdError::refused(
-                    "`columns` lists optional columns: \"article\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
+                    "`columns` lists optional columns: \"supplier_part_no\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
                 ));
             }
         }
@@ -315,7 +315,7 @@ pub struct BomParams {
     /// Location (default) or part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Group>,
-    /// Optional columns for this call: "article", "part_type" (what each part is on its device), `rating.<word>` (a rating field word:
+    /// Optional columns for this call: "supplier_part_no", "part_type" (what each part is on its device), `rating.<word>` (a rating field word:
     /// "rating.current") and `user.<name>` (a user field, by the name Settings gives it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<Vec<String>>,
@@ -371,7 +371,7 @@ impl Generic for Bom {
         // An answer's `unit` is the word `bomitem` and `partline` take; the file has the word people read.
         if !to_file && let Some(unit) = columns.iter().position(|c| *c == BomColumn::Field(BomField::Unit)) {
             for cell in t.rows.iter_mut().filter_map(|r| r.get_mut(unit)).filter(|c| c.text == reports::EACH) {
-                cell.text = Word::word(ecad_model::objects::loose_part::ItemUnit::Pcs).to_string();
+                cell.text = Word::word(ecad_model::objects::loose_part::ItemUnit::Each).to_string();
             }
         }
         let ids = bom_ids(o, group, nested);

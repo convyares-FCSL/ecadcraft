@@ -139,7 +139,7 @@ pub fn node_heading(lang: Language, node: Option<&crate::plc::RackData>) -> Stri
         said("Location", &n.location),
         said("Network", &n.network),
         said("Address", &n.address),
-        said("Manufacturer", &n.maker),
+        said("Manufacturer", &n.manufacturer),
     ])
 }
 
@@ -149,8 +149,8 @@ pub fn slot_heading(lang: Language, plc: &Plc, card: &CardData) -> String {
         plc.node_of(card).map(|_| card.slot.map_or_else(|| lang.say("No slot").to_string(), |s| lang.said(&overview::slot_words(s)))),
         Some(card.tag.clone()),
         Some(card.summary_in(lang)),
-        card.maker.clone(),
-        card.part_number.clone(),
+        card.manufacturer.clone(),
+        card.manufacturer_part_no.clone(),
         Some(lang.said(&card.counts().words())),
     ])
 }
@@ -222,7 +222,7 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
 /// `-N01 · CPU · <part number> · 32 slots, 6 used`.
 pub fn rack_heading(lang: Language, plc: &Plc, rack: &crate::plc::RackData) -> String {
     let mut parts = vec![rack.tag.clone(), lang.say(rack.ty.shown()).to_string()];
-    if let Some(p) = &rack.part_number {
+    if let Some(p) = &rack.manufacturer_part_no {
         parts.push(p.clone());
     }
     parts.push(lang.said(&plc.slot_count(rack).words()));

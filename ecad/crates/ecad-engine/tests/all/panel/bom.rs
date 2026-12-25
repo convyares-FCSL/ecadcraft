@@ -8,14 +8,14 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3, TrunkingStyle};
-use ecad_model::objects::parts::{PartLine, PartRef};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::{EnclosureId, LocationId, Op, PanelItemId};
 use serde_json::json;
 
 const ENC: EnclosureId = EnclosureId(0x5e_01);
 
 fn part(pn: &str) -> PartLine {
-    PartLine::one(PartRef { company: Some("Generic".parse().unwrap()), part_number: Some(pn.parse().unwrap()) })
+    PartLine::one(Some("Generic".parse().unwrap()), Some(pn.parse().unwrap()))
 }
 
 fn rail(length: f64, pn: Option<&str>) -> PanelItem {
@@ -47,7 +47,7 @@ fn trunking(length: f64) -> PanelItem {
             style: TrunkingStyle::Slotted,
             fill_limit: None,
             // A maker and no part number: bought, added up by what it is.
-            part: PartLine::one(PartRef { company: Some("Generic".parse().unwrap()), part_number: None }),
+            part: PartLine::one(Some("Generic".parse().unwrap()), None),
         },
     }
 }
@@ -111,7 +111,7 @@ fn drawn_runs_and_the_enclosure_are_bom_rows() {
         let rows = bom(&mut h, g);
         let enc = described(&rows, "Enclosure 600 \u{d7} 800 \u{d7} 250");
         assert_eq!(enc.len(), 1, "{rows:#?}");
-        assert_eq!((enc[0].qty_text(), enc[0].part_number.as_deref()), ("1".to_string(), Some("ENC-1")));
+        assert_eq!((enc[0].qty_text(), enc[0].manufacturer_part_no.as_deref()), ("1".to_string(), Some("ENC-1")));
         let rails = described(&rows, "DIN rail TS35 \u{d7} 7.5");
         assert_eq!(rails.len(), 1, "{rows:#?}");
         assert_eq!(rails[0].qty_text(), "0.913 m", "500 + 412.5 mm, to the mm");
@@ -121,9 +121,12 @@ fn drawn_runs_and_the_enclosure_are_bom_rows() {
         assert_eq!(ducts[0].qty_text(), "0.74 m");
         assert!(rows.iter().all(|r| !r.description.as_deref().unwrap_or("").contains("ut-out")));
     }
-    assert_eq!(bom(&mut h, Group::Location).iter().find(|r| r.part_number.as_deref() == Some("ENC-1")).unwrap().location.as_deref(), Some("+CP1"));
+    assert_eq!(
+        bom(&mut h, Group::Location).iter().find(|r| r.manufacturer_part_no.as_deref() == Some("ENC-1")).unwrap().location.as_deref(),
+        Some("+CP1")
+    );
     let v = h.run("bom", json!({"group": "part"})).unwrap();
-    let r = v["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "ENC-1").cloned().unwrap();
+    let r = v["rows"].as_array().unwrap().iter().find(|r| r["manufacturer_part_no"] == "ENC-1").cloned().unwrap();
     assert_eq!(r["entries"][0]["enclosure"], json!(ENC.hex()), "{r}");
     same_as_built(&mut h);
 }
@@ -152,7 +155,7 @@ fn run_edits_follow_on_the_bom_and_undo() {
 fn a_loose_part_with_a_drawn_part_number_is_checked() {
     let mut h = fixture(0x5e_03);
     assert!(kinds(&mut h, "loose-and-drawn").is_empty());
-    h.run("bomitem", json!({"description": "DIN rail", "qty": 2, "unit": "m", "part_number": "Rail-35"})).unwrap();
+    h.run("bomitem", json!({"description": "DIN rail", "qty": 2, "unit": "m", "manufacturer_part_no": "Rail-35"})).unwrap();
     let rows = kinds(&mut h, "loose-and-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].contains("rail 1 on +CP1"), "{}", rows[0]);

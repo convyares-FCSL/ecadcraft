@@ -46,11 +46,11 @@ impl GlandType {
             ("diameter_to", self.diameter_to.map(|v| v.0.to_string())),
             ("for_shielded", self.for_shielded.map(flag)),
             ("for_armoured", self.for_armoured.map(flag)),
-            ("part_number", part.and_then(|p| p.part_number()).map(str::to_string)),
-            ("maker", part.and_then(|p| p.maker()).map(str::to_string)),
+            ("manufacturer_part_no", part.and_then(|p| p.manufacturer_part_no()).map(str::to_string)),
+            ("manufacturer", part.and_then(|p| p.manufacturer()).map(str::to_string)),
             ("description", part.and_then(|p| p.description.as_ref()).map(ToString::to_string)),
             ("supplier", part.and_then(|p| p.supplier()).map(str::to_string)),
-            ("article_number", part.and_then(|p| p.order_code()).map(str::to_string)),
+            ("supplier_part_no", part.and_then(|p| p.supplier_part_no()).map(str::to_string)),
         ]
         .into_iter()
         .filter_map(|(k, v)| Some((k, v?)))

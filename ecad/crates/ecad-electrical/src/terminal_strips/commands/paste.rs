@@ -176,10 +176,10 @@ impl Asked {
             row: row.number,
             ty: read.cell(row, Field::Type).map(type_named).transpose()?,
             part: StrippartParams {
-                maker: part(ListField::Manufacturer),
-                part_number: part(ListField::ManufacturerPartNo),
+                manufacturer: part(ListField::Manufacturer),
+                manufacturer_part_no: part(ListField::ManufacturerPartNo),
                 supplier: part(ListField::Supplier),
-                order_code: part(ListField::SupplierPartNo),
+                supplier_part_no: part(ListField::SupplierPartNo),
                 ..StrippartParams::default()
             },
         })

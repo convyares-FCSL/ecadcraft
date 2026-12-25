@@ -74,8 +74,13 @@ pub(crate) fn p56(h: &mut H) {
     ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
     // A PLC card with its main part and a front connector; the control function from the page
     // and the cabinet from a location box drawn round the rack.
-    ok(h, &format!(r#"partset {{"device":"{a03}","made_by":{{"company":"Generic","part_number":"DQ16-R-2A"}}}}"#));
-    ok(h, &format!(r#"partline {{"device":"{a03}","add":{{"description":"Front connector","part_number":"FC-20-S","maker":"Generic"}}}}"#));
+    ok(h, &format!(r#"partset {{"device":"{a03}","manufacturer":"Generic","manufacturer_part_no":"DQ16-R-2A"}}"#));
+    ok(
+        h,
+        &format!(
+            r#"partline {{"device":"{a03}","add":{{"description":"Front connector","manufacturer_part_no":"FC-20-S","manufacturer":"Generic"}}}}"#
+        ),
+    );
     ok(h, r#"pageprops {"function":"=CTRL"}"#);
     ok(h, &format!(r#"setfunction {{"device":"{a03}","value":"=CTRL"}}"#));
     ok(h, r#"locationbox {"location":"+CAB1","corners":[[10,200],[300,320]]}"#);
@@ -269,19 +274,22 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     assert!(ecad_app::plc::card_editor::part_rows(Vec::new(), None, None, "Output card".into()).is_empty(), "none yet only with no part");
     // The commands the fields run, each one transaction.
     let before = head_of(&mut h);
-    for (key, value) in [("description", "Outputs, pumps"), ("maker", "Acme"), ("part_number", "DQ16-R-2B"), ("slot", "7")] {
+    for (key, value) in [("description", "Outputs, pumps"), ("manufacturer", "Acme"), ("manufacturer_part_no", "DQ16-R-2B"), ("slot", "7")] {
         let line = field_line(a03, key, value).unwrap();
         ok(&mut h, &line);
     }
     assert_eq!(head_of(&mut h), before + 4);
     let d = doc(&mut h);
-    assert_eq!(d.devices()[&a03].get("part_number"), Some("DQ16-R-2B"));
+    assert_eq!(d.devices()[&a03].get("manufacturer_part_no"), Some("DQ16-R-2B"));
     let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&a03].device_type else { panic!("a module") };
     assert_eq!(m.slot, Some(7), "the slot is the module's field");
     // An accessory (the front connector) as a part line.
     ok(
         &mut h,
-        &format!("partline {}", json!({"device": a03.hex(), "add": {"description": "Front connector, 20-pin, screw", "part_number": "FC-20-S"}})),
+        &format!(
+            "partline {}",
+            json!({"device": a03.hex(), "add": {"description": "Front connector, 20-pin, screw", "manufacturer_part_no": "FC-20-S"}})
+        ),
     );
     let parts = ecad_electrical::reports::bom::part_set(&doc(&mut h), a03);
     assert_eq!(parts.len(), 3, "the main part and the two accessories: {parts:?}");

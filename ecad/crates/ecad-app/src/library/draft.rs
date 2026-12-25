@@ -125,9 +125,9 @@ pub(crate) const SLOT_TEXTS: [(&str, &str, &str); 8] = [
     ("tag", "Tag", "-K01"),
     ("description", "Description", "Description"),
     ("rating", "Rating", "10 A"),
-    ("part_number", FieldId::PartNumber.label(), FieldId::PartNumber.label()),
-    ("maker", FieldId::PartMaker.label(), FieldId::PartMaker.label()),
-    ("article_number", FieldId::PartOrderCode.label(), FieldId::PartOrderCode.label()),
+    ("manufacturer_part_no", FieldId::ManufacturerPartNo.label(), FieldId::ManufacturerPartNo.label()),
+    ("manufacturer", FieldId::PartMaker.label(), FieldId::PartMaker.label()),
+    ("supplier_part_no", FieldId::PartOrderCode.label(), FieldId::PartOrderCode.label()),
     ("function", "Function", "Function"),
     ("location", "Location", "+L1"),
 ];

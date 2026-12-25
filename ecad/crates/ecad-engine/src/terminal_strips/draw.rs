@@ -880,7 +880,7 @@ fn cables(
             None => None,
         };
         pen.value(doc, (a - 2.5, mid), lk.cable, tag_text.as_deref(), HAlign::Center, room);
-        let part = row.and_then(|r| r.part_number.as_deref());
+        let part = row.and_then(|r| r.manufacturer_part_no.as_deref());
         pen.value(doc, (*a, mid), lk.cable, part, HAlign::Center, room);
         // The cable's description (its own, else its type's), else its type's name when that says more than the part number.
         let said =

@@ -592,7 +592,7 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     h.run("setlocation", json!({"device": q.hex(), "value": "+CP2"})).unwrap();
     // Every device bought, so the BOM lists them.
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
-        h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": "PN-1"}})).unwrap();
+        h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": "PN-1"})).unwrap();
     }
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     h.activate(bom);
@@ -818,7 +818,7 @@ fn the_bom_page_flags_its_question_mark_heading() {
     let mut h = H::new(0x52_7601);
     // No location, a part number and no maker.
     let k = place(&mut h, "coil", (100.0, 150.0));
-    h.run("partset", json!({"device": k.hex(), "made_by": {"part_number": "CT-1"}})).unwrap();
+    h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     let doc = h.doc();
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));

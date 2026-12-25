@@ -158,8 +158,8 @@ pub enum RowPart {
     /// A part by its number: of its manufacturer, or with none given, by its description too.
     Number {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        maker: Option<RowText>,
-        part_number: RowText,
+        manufacturer: Option<RowText>,
+        manufacturer_part_no: RowText,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<RowText>,
         counts: RowCounts,
@@ -167,8 +167,8 @@ pub enum RowPart {
     /// Wire: its part in one size and colour.
     Wire {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        maker: Option<RowText>,
-        part_number: RowText,
+        manufacturer: Option<RowText>,
+        manufacturer_part_no: RowText,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<RowText>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -177,7 +177,7 @@ pub enum RowPart {
     /// What a panel layout or a cable's end draws, with no part number yet: by what it is.
     Drawn {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        maker: Option<RowText>,
+        manufacturer: Option<RowText>,
         description: RowText,
         counts: RowCounts,
     },
@@ -193,7 +193,7 @@ impl RowPart {
     /// What it buys, in words: its part number, else its description.
     pub fn words(&self) -> String {
         match self {
-            RowPart::Number { part_number, .. } | RowPart::Wire { part_number, .. } => part_number.to_string(),
+            RowPart::Number { manufacturer_part_no, .. } | RowPart::Wire { manufacturer_part_no, .. } => manufacturer_part_no.to_string(),
             RowPart::Drawn { description, .. } => description.to_string(),
             RowPart::Of { description, .. } => description.as_ref().map_or_else(|| "a part with no number".into(), ToString::to_string),
         }
@@ -277,7 +277,7 @@ impl<'de> Deserialize<'de> for Total {
 #[serde(rename_all = "snake_case")]
 pub enum OrderAmount {
     /// So many of what the row counts.
-    Quantity(Total),
+    Qty(Total),
     /// In words: `1 x 25 m reel`.
     Words(Text<MAX_ORDER>),
 }
@@ -299,7 +299,7 @@ impl OrderAmount {
         let number = if metres { t.strip_suffix('m').unwrap_or(t) } else { t.strip_suffix("each").unwrap_or(t) }.trim_end();
         // A number that is no quantity (0, `1.2345`) is refused, not kept as words.
         if crate::naming::words::is_digits(&number.replace('.', "")) {
-            return Total::parse(number).map(OrderAmount::Quantity);
+            return Total::parse(number).map(OrderAmount::Qty);
         }
         Text::new(t).ok().map(OrderAmount::Words)
     }
@@ -307,8 +307,8 @@ impl OrderAmount {
     /// As the BOM shows it, for a row that counts pieces, or `metres`.
     pub fn text(&self, metres: bool) -> String {
         match self {
-            OrderAmount::Quantity(q) if metres => format!("{q} m"),
-            OrderAmount::Quantity(q) => q.to_string(),
+            OrderAmount::Qty(q) if metres => format!("{q} m"),
+            OrderAmount::Qty(q) => q.to_string(),
             OrderAmount::Words(t) => t.to_string(),
         }
     }

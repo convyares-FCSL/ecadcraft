@@ -88,7 +88,7 @@ pub(crate) fn by_id<'a>(id: &str) -> egui_kittest::kittest::By<'a> {
 
 /// A strip's typed data as the short text the strip tests compare, by the name they give it: `acc.start`, `acc.end`,
 /// `acc.after.<label>` (the gap's items), `acc.on.<label>` (`marker`), `jumper_bar.<n>` (its positions),
-/// `block_label.<position>.<level>`, `jumper.bar` and `marker.per_card` (the sizes), `<item>.part_number` (an
+/// `block_label.<position>.<level>`, `jumper.bar` and `marker.per_card` (the sizes), `<item>.manufacturer_part_no` (an
 /// accessory's part), `offer`.
 pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &str) -> Option<String> {
     use ecad_electrical::terminal_strips::accessories::Spot;
@@ -109,20 +109,23 @@ pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &
         return at(Spot::On(l.to_string()));
     }
     if let Some(rest) = key.strip_prefix("jumper_bar.") {
-        let (n, part) = rest.split_once('.').map_or((rest, false), |(n, f)| (n, f == "part_number"));
+        let (n, part) = rest.split_once('.').map_or((rest, false), |(n, f)| (n, f == "manufacturer_part_no"));
         let j = s.jumper_bars.get(&n.parse::<u32>().ok()?)?;
-        return if part { j.part.as_ref().and_then(|p| p.part_number()).map(str::to_string) } else { Some(s.positions_of(j).text()) };
+        return if part { j.part.as_ref().and_then(|p| p.manufacturer_part_no()).map(str::to_string) } else { Some(s.positions_of(j).text()) };
     }
     if let Some((p, n)) = key.strip_prefix("block_label.").and_then(|r| r.rsplit_once('.')) {
         return s.level_label(p, n.parse().ok()?).map(|l| l.as_str().to_string());
     }
-    if let Some(w) = key.strip_prefix("part_number.") {
+    if let Some(w) = key.strip_prefix("manufacturer_part_no.") {
         let t = ecad_electrical::terminal_strips::terminal_blocks::by_key_word(w)?;
-        return s.terminal_part(ecad_electrical::terminal_strips::terminal_blocks::type_ref(t)).and_then(|l| l.part_number()).map(str::to_string);
+        return s
+            .terminal_part(ecad_electrical::terminal_strips::terminal_blocks::type_ref(t))
+            .and_then(|l| l.manufacturer_part_no())
+            .map(str::to_string);
     }
-    if let Some(item) = key.strip_suffix(".part_number") {
+    if let Some(item) = key.strip_suffix(".manufacturer_part_no") {
         let p = ecad_model::objects::devices::StripPart::parse(item)?;
-        return s.parts.get(&p).and_then(|l| l.part_number()).map(str::to_string);
+        return s.parts.get(&p).and_then(|l| l.manufacturer_part_no()).map(str::to_string);
     }
     None
 }

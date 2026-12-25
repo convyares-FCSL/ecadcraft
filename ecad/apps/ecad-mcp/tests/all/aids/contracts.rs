@@ -149,17 +149,17 @@ fn bom_items_through_mcp_are_loose_parts() {
     assert!(part.location.is_some(), "the typed location is an entry of the list");
     assert!(!ops.iter().any(|o| matches!(o, Op::CreateDevice { .. })), "no device: {ops:?}");
 
-    c.exec("bomitem", json!({"item": item, "set": {"part_number": "DR-35", "qty": 2}}));
+    c.exec("bomitem", json!({"item": item, "set": {"manufacturer_part_no": "DR-35", "qty": 2}}));
     let (author, ops) = last_aid(&mut c);
     assert_eq!(author, Author::Agent(AGENT.into()));
     match ops.as_slice() {
         [Op::ModifyLoosePart { after, .. }] => {
-            assert_eq!((after.part.part_number(), after.qty().to_string()), (Some("DR-35"), "2".to_string()))
+            assert_eq!((after.part.manufacturer_part_no(), after.qty().to_string()), (Some("DR-35"), "2".to_string()))
         }
         other => panic!("one ModifyLoosePart: {other:?}"),
     }
     let rows = c.exec("bom", json!({}))["rows"].as_array().unwrap().clone();
-    let rail = rows.iter().find(|r| r["part_number"] == "DR-35").unwrap_or_else(|| panic!("the item is on the BOM: {rows:?}"));
+    let rail = rows.iter().find(|r| r["manufacturer_part_no"] == "DR-35").unwrap_or_else(|| panic!("the item is on the BOM: {rows:?}"));
     assert_eq!(rail["entries"], json!([{"item": item}]));
 
     let max = ecad_model::objects::parts::MAX_PART_DESCRIPTION;

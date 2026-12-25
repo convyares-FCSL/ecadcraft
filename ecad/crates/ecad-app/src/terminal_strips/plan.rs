@@ -359,7 +359,7 @@ impl TableSource for TerminalStripPlanSource {
                     return Cell::Terminal(term.clone());
                 }
                 if col == PART {
-                    return Cell::read(part.part_number().unwrap_or_default().to_string());
+                    return Cell::read(part.manufacturer_part_no().unwrap_or_default().to_string());
                 }
                 if col == IN_CABLE || col == IN_CORE {
                     return side_cable(row.side(1), col == IN_CORE);
@@ -505,7 +505,8 @@ fn strip_head(s: &StripData) -> GroupHead {
     let positions = s.rows.iter().map(|r| r.label.as_str()).collect::<BTreeSet<_>>().len();
     let levels = s.rows.iter().map(|r| r.level).max().unwrap_or(1);
     let bars = s.acc.jumper_bars.len();
-    let words = [s.description.clone(), s.part_number.clone()].into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+    let words =
+        [s.description.clone(), s.manufacturer_part_no.clone()].into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
     let mut right = Vec::new();
     if let Some(l) = s.location.clone().filter(|l| !l.is_empty()) {
         right.push(l);

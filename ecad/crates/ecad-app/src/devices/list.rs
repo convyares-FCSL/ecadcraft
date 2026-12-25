@@ -37,8 +37,8 @@ pub const PART: ColumnId = ColumnId(6);
 pub const STATE: ColumnId = ColumnId(7);
 /// How many part lines the device's part set has.
 pub const PARTS: ColumnId = ColumnId(8);
-/// The main part's maker.
-pub const MAKER: ColumnId = ColumnId(9);
+/// The main part's manufacturer.
+pub const MANUFACTURER: ColumnId = ColumnId(9);
 /// Whether the BOM lists the device's main part.
 pub const INCLUDE: ColumnId = ColumnId(10);
 
@@ -94,8 +94,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
         Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
         Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(MAKER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, FieldId::PartNumber.label(), Width::Initial(150.0)).groupable(),
+        Column::read(MANUFACTURER.0, FieldId::PartMaker.label(), Width::Initial(110.0)).groupable(),
+        Column::read(PART.0, FieldId::ManufacturerPartNo.label(), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
@@ -119,8 +119,8 @@ const FIELDS: [(ColumnId, FieldId); 5] = [
     (DESCRIPTION, FieldId::DeviceDescription),
     (FUNCTION, FieldId::DeviceFunction),
     (LOCATION, FieldId::DeviceLocation),
-    (MAKER, FieldId::PartMaker),
-    (PART, FieldId::PartNumber),
+    (MANUFACTURER, FieldId::PartMaker),
+    (PART, FieldId::ManufacturerPartNo),
 ];
 
 /// What the Main part column says of a device with no part.
@@ -361,8 +361,8 @@ impl TableSource for DevicesSource {
             TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
-            // The main part's maker and order code; a device with no part says so quietly.
-            MAKER => Cell::read(prop(2)),
+            // The main part's manufacturer and supplier part number; a device with no part says so quietly.
+            MANUFACTURER => Cell::read(prop(2)),
             INCLUDE => Cell::Check(r.on_bom),
             PART => {
                 let part = prop(3);

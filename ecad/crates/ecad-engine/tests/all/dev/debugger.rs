@@ -401,11 +401,11 @@ fn a_wire_type_label_form_reads_raw() {
 /// An item's supplier and pack in the debugger: its saved record carries both (Raw).
 #[test]
 fn an_item_supplier_and_pack_read_raw() {
-    let d = TempDir::new("pack");
+    let d = TempDir::new("pack_size");
     let (mut h, _c1, _c2, _w) = small_project(45);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("pack.ecad")})).unwrap();
-    h.run("bomitem", json!({"description": "Cable ties", "qty": 2, "supplier": "Example Supplies", "pack": 100})).unwrap();
+    h.run("saveas", json!({"path": d.path("pack_size.ecad")})).unwrap();
+    h.run("bomitem", json!({"description": "Cable ties", "qty": 2, "supplier": "Example Supplies", "pack_size": 100})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
@@ -413,10 +413,10 @@ fn an_item_supplier_and_pack_read_raw() {
     let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateLoosePart { .. }))).expect("the item").seq;
     let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "CreateLoosePart").unwrap();
     let after = v.after.expect("after").to_string();
-    assert!(after.contains("\"bought_from\":{\"company\":\"Example Supplies\"}") && after.contains("\"packs\":[100]"), "{after}");
+    assert!(after.contains("\"supplier\":\"Example Supplies\"") && after.contains("\"pack_size\":[100]"), "{after}");
     let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
     assert_eq!(rec.check, Ok(()));
-    assert!(objects::printable(&rec.shown).contains("\"packs\""), "the record holds it");
+    assert!(objects::printable(&rec.shown).contains("\"pack_size\""), "the record holds it");
 }
 
 /// An item with no description and an enclosure's part line in the debugger: the records decode and hold
@@ -429,13 +429,13 @@ fn a_blank_item_and_an_enclosure_part_read_raw_and_readable() {
     h.run("saveas", json!({"path": d.path("blank.ecad")})).unwrap();
     let item: ecad_model::LoosePartId = common::id(&h.run("bomitem", json!({"qty": 2})).unwrap(), "item");
     h.run("designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
-    h.run("enclosure", json!({"location": "+P1", "part_number": "NSY-86", "article_number": "S-1"})).unwrap();
+    h.run("enclosure", json!({"location": "+P1", "manufacturer_part_no": "NSY-86", "supplier_part_no": "S-1"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
     assert_eq!(objects::object_label(&snap.doc, ObjectId::LoosePart(item)), "loose part");
-    for (name, holds) in [("CreateLoosePart", "\"quantity\":\"2\""), ("CreateEnclosure", "\"made_by\":{\"part_number\":\"NSY-86\"}")] {
+    for (name, holds) in [("CreateLoosePart", "\"qty\":\"2\""), ("CreateEnclosure", "\"manufacturer_part_no\":\"NSY-86\"")] {
         let seq = panel.log.iter().rev().find(|t| t.ops.iter().map(op_view).any(|v| v.name == name)).expect(name).seq;
         let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == name).unwrap();
         let after = v.after.expect("after").to_string();
@@ -554,12 +554,12 @@ fn field_rules_read_raw_and_readable_at_both_levels() {
     h.run("saveas", json!({"path": d.path("fieldrules.ecad")})).unwrap();
     h.run("standard", json!({"new": "House"})).unwrap();
     h.run("fieldrule", json!({"field": "part.supplier", "level": "standard", "required": "yes"})).unwrap();
-    h.run("fieldrule", json!({"field": "part.order_code", "name": "Article No"})).unwrap();
+    h.run("fieldrule", json!({"field": "part.supplier_part_no", "name": "Article No"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
-    for (at, field, holds) in [("standard", "part.supplier", r#""required":true"#), ("project", "part.order_code", "Article No")] {
+    for (at, field, holds) in [("standard", "part.supplier", r#""required":true"#), ("project", "part.supplier_part_no", "Article No")] {
         let seq = panel
             .log
             .iter()
@@ -576,7 +576,7 @@ fn field_rules_read_raw_and_readable_at_both_levels() {
         assert!(objects::printable(&rec.shown).contains(field), "the record holds it");
     }
     let settings = objects::object_json(&snap.doc, ObjectId::Settings).unwrap();
-    assert_eq!(settings["fields"]["part.order_code"]["name"], json!("Article No"), "{settings}");
+    assert_eq!(settings["fields"]["part.supplier_part_no"]["name"], json!("Article No"), "{settings}");
     assert_eq!(settings["standard_fields"]["part.supplier"]["required"], json!(true), "{settings}");
 }
 
@@ -892,7 +892,7 @@ fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
         h.run("placefootprint", json!({"device": dev, "page": page, "at": [100.0 + 45.0 * i as f64, 600], "rail": rail})).unwrap();
     }
     h.run("newpage", json!({"location": "+CP1", "rail": rail})).unwrap();
-    h.run("panelbusbar", json!({"from": k[0], "to": k[1], "part_number": "BB-9"})).unwrap();
+    h.run("panelbusbar", json!({"from": k[0], "to": k[1], "manufacturer_part_no": "BB-9"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());

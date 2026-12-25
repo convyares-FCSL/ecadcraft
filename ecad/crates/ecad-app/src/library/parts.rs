@@ -15,7 +15,7 @@ use crate::reports::report::{DASH, Names, field_name, named_columns};
 use crate::shell::app::App;
 use crate::workspace::panels::Stack;
 
-const MAKER: ColumnId = ColumnId(0);
+const MANUFACTURER: ColumnId = ColumnId(0);
 const NUMBER: ColumnId = ColumnId(1);
 const DESCRIPTION: ColumnId = ColumnId(2);
 const QTY: ColumnId = ColumnId(3);
@@ -25,7 +25,7 @@ const SIZE: ColumnId = ColumnId(5);
 /// One part, and what uses it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Part {
-    pub(crate) maker: String,
+    pub(crate) manufacturer: String,
     pub(crate) number: String,
     pub(crate) description: String,
     pub(crate) qty: usize,
@@ -55,7 +55,7 @@ impl TableSource for Parts {
         let Some(r) = self.rows.get(k) else { return Cell::Empty };
         let text = |t: &str| Cell::Read { text: if t.is_empty() { DASH.to_string() } else { t.to_string() }, go: false };
         match col {
-            MAKER => text(&r.maker),
+            MANUFACTURER => text(&r.manufacturer),
             NUMBER => Cell::Text(r.number.clone()),
             DESCRIPTION => text(&r.description),
             QTY => Cell::Number(r.qty as f64, ""),
@@ -81,14 +81,14 @@ pub struct PartsView {
 fn columns(names: &Names) -> Vec<Column> {
     let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
     let cols = vec![
-        read(MAKER, FieldId::PartMaker.label(), Width::Initial(180.0)),
-        read(NUMBER, FieldId::PartNumber.label(), Width::Initial(200.0)),
+        read(MANUFACTURER, FieldId::PartMaker.label(), Width::Initial(180.0)),
+        read(NUMBER, FieldId::ManufacturerPartNo.label(), Width::Initial(200.0)),
         read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
         read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
         read(SIZE, ecad_text_macros::en!("library.parts.device_size"), Width::Initial(130.0)),
         read(USED_BY, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
     ];
-    named_columns(cols, &[(MAKER, FieldId::PartMaker), (NUMBER, FieldId::PartNumber), (DESCRIPTION, FieldId::PartDescription)], names)
+    named_columns(cols, &[(MANUFACTURER, FieldId::PartMaker), (NUMBER, FieldId::ManufacturerPartNo), (DESCRIPTION, FieldId::PartDescription)], names)
 }
 
 impl Default for PartsView {
@@ -109,10 +109,10 @@ impl PartsView {
     fn read(&mut self, doc: &ecad_model::Document) {
         use ecad_electrical::reports::bom;
         let mut parts: BTreeMap<(String, String), Part> = BTreeMap::new();
-        let mut add = |maker: Option<String>, number: Option<String>, description: Option<String>, who: &str, size: String| {
+        let mut add = |manufacturer: Option<String>, number: Option<String>, description: Option<String>, who: &str, size: String| {
             let Some(number) = number.filter(|n| !n.trim().is_empty()) else { return false };
-            let maker = maker.unwrap_or_default();
-            let p = parts.entry((maker.clone(), number.clone())).or_insert_with(|| Part { maker, number, ..Part::default() });
+            let manufacturer = manufacturer.unwrap_or_default();
+            let p = parts.entry((manufacturer.clone(), number.clone())).or_insert_with(|| Part { manufacturer, number, ..Part::default() });
             p.qty += 1;
             if p.description.is_empty() {
                 p.description = description.unwrap_or_default();
@@ -130,19 +130,19 @@ impl PartsView {
             let tag = ecad_electrical::devices::tags::tag_of(doc, *id).unwrap_or_default().to_string();
             let size = d.datasheet.size.map(|s| s.words()).unwrap_or_default();
             let description = d.description.as_ref().map(ToString::to_string);
-            if !add(d.manufacturer().map(str::to_string), d.part_number().map(str::to_string), description, &tag, size) {
+            if !add(d.manufacturer().map(str::to_string), d.manufacturer_part_no().map(str::to_string), description, &tag, size) {
                 without += 1;
             }
             // Its further part lines (accessories, a kit's pieces).
             for l in bom::lines(&ecad_electrical::reports::accessories::as_keys(&d.accessories)).0 {
-                add(l.maker, l.part_number, l.description, &tag, String::new());
+                add(l.manufacturer, l.manufacturer_part_no, l.description, &tag, String::new());
             }
         }
         for enc in doc.enclosures().values() {
             let code = ecad_electrical::panel::checks::code(doc, enc);
             add(
-                enc.part.maker().map(ToString::to_string),
-                enc.part.part_number().map(ToString::to_string),
+                enc.part.manufacturer().map(ToString::to_string),
+                enc.part.manufacturer_part_no().map(ToString::to_string),
                 Some(crate::text::said(&ecad_electrical::panel::enclosure_description(enc))),
                 &code,
                 String::new(),
@@ -238,7 +238,7 @@ impl App {
         };
         ui.label(egui::RichText::new(&p.number).font(crate::shell::bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(s.text)));
         ui.label(
-            egui::RichText::new(kind_line(ecad_text_macros::tr!("cables.editor.part"), &[&p.maker, &p.description]))
+            egui::RichText::new(kind_line(ecad_text_macros::tr!("cables.editor.part"), &[&p.manufacturer, &p.description]))
                 .font(crate::shell::bar::font(ui, ui_type::SMALL))
                 .color(ecad_widgets::color(s.text_2)),
         );
@@ -246,8 +246,8 @@ impl App {
         if section_head(ui, egui::Id::unique("library.parts.identity"), ecad_text_macros::tr!("cables.editor.identity"), "") {
             let names = &self.shell.lib_parts.source.names;
             let dash = |t: &str| if t.is_empty() { DASH.to_string() } else { t.to_string() };
-            prop_row(ui, &read(field_name(names, FieldId::PartMaker), dash(&p.maker)));
-            prop_row(ui, &read(field_name(names, FieldId::PartNumber), p.number.clone()));
+            prop_row(ui, &read(field_name(names, FieldId::PartMaker), dash(&p.manufacturer)));
+            prop_row(ui, &read(field_name(names, FieldId::ManufacturerPartNo), p.number.clone()));
             prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.description"), dash(&p.description)));
             prop_row(ui, &read(ecad_text_macros::tr!("library.parts.device_size"), dash(&p.size)));
         }

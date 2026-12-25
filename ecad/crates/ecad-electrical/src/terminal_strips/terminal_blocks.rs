@@ -118,7 +118,7 @@ impl BlockType {
     }
 
     /// The word its registry and strip keys use: its whole-terminal starter's word
-    /// (`terminal_block_lnpe`), as in `terminal_block.<word>.levels`, `part_number.<word>` and
+    /// (`terminal_block_lnpe`), as in `terminal_block.<word>.levels`, `manufacturer_part_no.<word>` and
     /// `strip_<word>_maker`.
     pub fn key_word(&self) -> &'static str {
         ecad_model::Word::word(self.key)

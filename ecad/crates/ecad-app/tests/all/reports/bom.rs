@@ -40,7 +40,7 @@ fn fixture(deltas: Option<Deltas>) -> H {
     ok(
         &mut h,
         &format!(
-            r#"partline {{"devices":{},"add":{{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}}}"#,
+            r#"partline {{"devices":{},"add":{{"manufacturer_part_no":"AB-1NO","manufacturer":"Generic","description":"Aux block 1NO"}}}}"#,
             serde_json::json!(ks)
         ),
     );
@@ -67,7 +67,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     click(&mut h, panel::COLUMN_ARTICLE);
     h.run_steps(3);
     assert_eq!(head(&mut h), n + 1, "one transaction");
-    ok(&mut h, r#"article {"part_number":"AB-1NO","article_number":"A-0110"}"#);
+    ok(&mut h, r#"article {"manufacturer_part_no":"AB-1NO","supplier_part_no":"A-0110"}"#);
     h.run_steps(3);
     let t = table(&h);
     assert_eq!(t.headers.last(), Some(&"Supplier Part No"));
@@ -140,11 +140,11 @@ fn the_inspector_lists_a_devices_part_set() {
     h.state_mut().dialogs.reports = None;
     let d = doc(&mut h);
     let k03 = d.components_tagged("-K03")[0];
-    ok(&mut h, &format!(r#"partset {{"device":"{}","made_by":{{"company":"Maker","part_number":"CT-9A"}}}}"#, k03.hex()));
+    ok(&mut h, &format!(r#"partset {{"device":"{}","manufacturer":"Maker","manufacturer_part_no":"CT-9A"}}"#, k03.hex()));
     ok(
         &mut h,
         &format!(
-            r#"partline {{"device":"{}","kit":"Starter set","add":[{{"part_number":"SUP-1","description":"Suppressor"}},{{"description":"Label"}}]}}"#,
+            r#"partline {{"device":"{}","kit":"Starter set","add":[{{"manufacturer_part_no":"SUP-1","description":"Suppressor"}},{{"description":"Label"}}]}}"#,
             k03.hex()
         ),
     );
@@ -156,9 +156,9 @@ fn the_inspector_lists_a_devices_part_set() {
     h.run_steps(4);
     let parts = h.state().settings.inspector.parts.clone();
     assert_eq!(parts.len(), 4, "the main part and three lines: {parts:#?}");
-    assert_eq!(parts[0].part_number.as_deref(), Some("CT-9A"));
+    assert_eq!(parts[0].manufacturer_part_no.as_deref(), Some("CT-9A"));
     assert_eq!(parts[2].note.as_deref(), Some("kit Starter set"));
-    assert_eq!(parts[3].part_number, None, "shown as ?");
+    assert_eq!(parts[3].manufacturer_part_no, None, "shown as ?");
     assert!(h.query_by_id(ecad_app::inspector::PARTS).is_some());
     assert!(h.query_by_id("ecad.inspector.parts.row.3").is_some());
     save(&h, &deltas, "047-inspector-parts.png");

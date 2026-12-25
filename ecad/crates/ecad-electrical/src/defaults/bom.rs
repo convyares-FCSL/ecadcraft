@@ -27,9 +27,9 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
     Entry { key, label, group: GROUP, kind, slot: Slot::new(&crate::defaults::data::DATA), levels: SP, project: ProjectSource::Property }
 }
 
-/// `bom.column.article`: the Article number column of the BOM window, BOM page and CSV:
+/// `bom.column.supplier_part_no`: the Supplier Part No column of the BOM window, BOM page and CSV:
 /// off until the user adds it.
-pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.article", "Supplier Part No column", Kind::Flag);
+pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.supplier_part_no", "Supplier Part No column", Kind::Flag);
 
 /// `bom.column.part_type`: the Part type column of the BOM window, the BOM page as a list and the CSV: off until the
 /// user adds it (the ruled page has its own list, `bom.page.columns`).
@@ -184,13 +184,13 @@ ecad_model::word_enum! {
         /// What the part is on its device: its main part, or what an accessory is.
         PartType,
         /// Its manufacturer.
-        Maker,
+        Manufacturer,
         /// The manufacturer's part number.
-        PartNumber,
+        ManufacturerPartNo,
         /// Who it is bought from.
         Supplier,
-        /// The article number: the order code the part is bought by.
-        Article,
+        /// The supplier part number, which the part is bought by.
+        SupplierPartNo,
         Qty,
         /// What to buy.
         Order,
@@ -212,10 +212,10 @@ impl PageColumn {
             PageColumn::Tag => "Tag",
             PageColumn::Description => "Description",
             PageColumn::PartType => ecad_model::objects::parts::PART_TYPE,
-            PageColumn::Maker => FieldId::PartMaker.label(),
-            PageColumn::PartNumber => FieldId::PartNumber.label(),
+            PageColumn::Manufacturer => FieldId::PartMaker.label(),
+            PageColumn::ManufacturerPartNo => FieldId::ManufacturerPartNo.label(),
             PageColumn::Supplier => FieldId::PartSupplier.label(),
-            PageColumn::Article => FieldId::PartOrderCode.label(),
+            PageColumn::SupplierPartNo => FieldId::PartOrderCode.label(),
             PageColumn::Qty => FieldId::PartQuantity.label(),
             PageColumn::Order => ORDER_QTY,
             PageColumn::Unit => FieldId::PartUnit.label(),
@@ -230,10 +230,10 @@ impl PageColumn {
             PageColumn::Description => Some(FieldId::PartDescription),
             PageColumn::Qty => Some(FieldId::PartQuantity),
             PageColumn::Unit => Some(FieldId::PartUnit),
-            PageColumn::Maker => Some(FieldId::PartMaker),
-            PageColumn::PartNumber => Some(FieldId::PartNumber),
+            PageColumn::Manufacturer => Some(FieldId::PartMaker),
+            PageColumn::ManufacturerPartNo => Some(FieldId::ManufacturerPartNo),
             PageColumn::Supplier => Some(FieldId::PartSupplier),
-            PageColumn::Article => Some(FieldId::PartOrderCode),
+            PageColumn::SupplierPartNo => Some(FieldId::PartOrderCode),
             _ => None,
         }
     }
@@ -245,10 +245,10 @@ impl PageColumn {
             PageColumn::Tag => Some(50.0),
             PageColumn::Description => None,
             PageColumn::PartType => Some(35.0),
-            PageColumn::Maker => Some(35.0),
-            PageColumn::PartNumber => Some(45.0),
+            PageColumn::Manufacturer => Some(35.0),
+            PageColumn::ManufacturerPartNo => Some(45.0),
             PageColumn::Supplier => Some(30.0),
-            PageColumn::Article => Some(35.0),
+            PageColumn::SupplierPartNo => Some(35.0),
             PageColumn::Qty => Some(15.0),
             PageColumn::Order => Some(48.0),
             PageColumn::Unit => Some(20.0),
@@ -271,7 +271,7 @@ pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
     columns_words(text, PageColumn::Description)
 }
 
-/// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, maker, part_number,
+/// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, manufacturer, manufacturer_part_no,
 /// supplier, article, qty, order, unit` built in; `part_type`, `location` and `function` can be added).
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });
@@ -294,11 +294,11 @@ ecad_model::word_enum! {
         Type,
         /// Its own words, else its part line's.
         Description,
-        Maker,
-        PartNumber,
+        Manufacturer,
+        ManufacturerPartNo,
         Supplier,
         /// The supplier's number for it.
-        Article,
+        SupplierPartNo,
         Cores,
         Used,
         /// Its cores less the used ones; blank when its core count is unknown.
@@ -320,10 +320,10 @@ impl CableListColumn {
             CableListColumn::Tag => "Tag",
             CableListColumn::Type => FieldId::CableType.label(),
             CableListColumn::Description => FieldId::CableDescription.label(),
-            CableListColumn::Maker => FieldId::CableMaker.label(),
-            CableListColumn::PartNumber => FieldId::CableNumber.label(),
+            CableListColumn::Manufacturer => FieldId::CableMaker.label(),
+            CableListColumn::ManufacturerPartNo => FieldId::CableNumber.label(),
             CableListColumn::Supplier => FieldId::CableSupplier.label(),
-            CableListColumn::Article => FieldId::CableOrderCode.label(),
+            CableListColumn::SupplierPartNo => FieldId::CableOrderCode.label(),
             CableListColumn::Cores => "Cores",
             CableListColumn::Used => "Used",
             CableListColumn::Spare => "Spare",
@@ -340,10 +340,10 @@ impl CableListColumn {
         match self {
             CableListColumn::Type => Some(FieldId::CableType),
             CableListColumn::Description => Some(FieldId::CableDescription),
-            CableListColumn::Maker => Some(FieldId::CableMaker),
-            CableListColumn::PartNumber => Some(FieldId::CableNumber),
+            CableListColumn::Manufacturer => Some(FieldId::CableMaker),
+            CableListColumn::ManufacturerPartNo => Some(FieldId::CableNumber),
             CableListColumn::Supplier => Some(FieldId::CableSupplier),
-            CableListColumn::Article => Some(FieldId::CableOrderCode),
+            CableListColumn::SupplierPartNo => Some(FieldId::CableOrderCode),
             CableListColumn::Cores => Some(FieldId::CableCores),
             CableListColumn::Length => Some(FieldId::CableLength),
             _ => None,
@@ -356,8 +356,8 @@ impl CableListColumn {
             CableListColumn::Tag => Some(20.0),
             CableListColumn::Type => Some(35.0),
             CableListColumn::Description => None,
-            CableListColumn::PartNumber => Some(35.0),
-            CableListColumn::Maker | CableListColumn::Supplier | CableListColumn::Article => Some(30.0),
+            CableListColumn::ManufacturerPartNo => Some(35.0),
+            CableListColumn::Manufacturer | CableListColumn::Supplier | CableListColumn::SupplierPartNo => Some(30.0),
             CableListColumn::Cores | CableListColumn::Used => Some(12.0),
             CableListColumn::Spare => Some(14.0),
             CableListColumn::From | CableListColumn::To | CableListColumn::FromLocation | CableListColumn::ToLocation => Some(55.0),
@@ -378,10 +378,10 @@ ecad_model::word_enum! {
         /// The cable type's name.
         Type,
         Description,
-        Maker,
-        PartNumber,
+        Manufacturer,
+        ManufacturerPartNo,
         Supplier,
-        Article,
+        SupplierPartNo,
         /// The sum of its cables' lengths.
         UsedLength,
         /// How many cables have it.
@@ -395,10 +395,10 @@ impl CableTypeColumn {
         match self {
             CableTypeColumn::Type => FieldId::CableType.label(),
             CableTypeColumn::Description => FieldId::TypeDescription.label(),
-            CableTypeColumn::Maker => FieldId::TypeMaker.label(),
-            CableTypeColumn::PartNumber => FieldId::TypeNumber.label(),
+            CableTypeColumn::Manufacturer => FieldId::TypeMaker.label(),
+            CableTypeColumn::ManufacturerPartNo => FieldId::TypeNumber.label(),
             CableTypeColumn::Supplier => FieldId::TypeSupplier.label(),
-            CableTypeColumn::Article => FieldId::TypeOrderCode.label(),
+            CableTypeColumn::SupplierPartNo => FieldId::TypeOrderCode.label(),
             CableTypeColumn::UsedLength => "Used length (m)",
             CableTypeColumn::Cables => "Cables",
         }
@@ -408,10 +408,10 @@ impl CableTypeColumn {
     pub fn field(self) -> Option<FieldId> {
         match self {
             CableTypeColumn::Description => Some(FieldId::TypeDescription),
-            CableTypeColumn::Maker => Some(FieldId::TypeMaker),
-            CableTypeColumn::PartNumber => Some(FieldId::TypeNumber),
+            CableTypeColumn::Manufacturer => Some(FieldId::TypeMaker),
+            CableTypeColumn::ManufacturerPartNo => Some(FieldId::TypeNumber),
             CableTypeColumn::Supplier => Some(FieldId::TypeSupplier),
-            CableTypeColumn::Article => Some(FieldId::TypeOrderCode),
+            CableTypeColumn::SupplierPartNo => Some(FieldId::TypeOrderCode),
             _ => None,
         }
     }
@@ -421,8 +421,8 @@ impl CableTypeColumn {
         match self {
             CableTypeColumn::Type => Some(60.0),
             CableTypeColumn::Description => None,
-            CableTypeColumn::Maker | CableTypeColumn::Supplier => Some(40.0),
-            CableTypeColumn::PartNumber | CableTypeColumn::Article | CableTypeColumn::UsedLength => Some(45.0),
+            CableTypeColumn::Manufacturer | CableTypeColumn::Supplier => Some(40.0),
+            CableTypeColumn::ManufacturerPartNo | CableTypeColumn::SupplierPartNo | CableTypeColumn::UsedLength => Some(45.0),
             CableTypeColumn::Cables => Some(25.0),
         }
     }

@@ -1,7 +1,7 @@
 //! A PLC card on the page: its **runs** (cells and the card body of one
 //! card, abutting on one top line, in one rotation) and each run's derived **frame**: its sides
 //! (slanted **break edges** where the card continues), its bottom edge, the **name block** (tag,
-//! caption, maker, part number) and the **type text**. Nothing here is stored.
+//! caption, manufacturer, part number) and the **type text**. Nothing here is stored.
 //!
 //! # Semantics
 //! - Runs are found per page from the page's representations of PLC cells and card bodies, at
@@ -227,12 +227,12 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     if crate::plc::slot_tag(doc, c).is_none()
         && let Some((caption, true)) = crate::plc::caption(doc, c)
     {
-        out.push((caption, TextKind::PartNumber));
+        out.push((caption, TextKind::ManufacturerPartNo));
     }
     let prop = |k: &str| doc.devices().get(&c).and_then(|x| x.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    for k in ["maker", "part_number"] {
+    for k in ["manufacturer", "manufacturer_part_no"] {
         if let Some(v) = prop(k) {
-            out.push((v, TextKind::PartNumber));
+            out.push((v, TextKind::ManufacturerPartNo));
         }
     }
     out
@@ -302,7 +302,7 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
     let bottom = run.top + run.dir * depth;
     // Wide enough for the name block and the type text.
     let block_w = lines.iter().map(|(t, k)| m.text_width(doc, *k, t)).fold(0.0, f64::max);
-    let type_w = m.text_width(doc, TextKind::PartNumber, &ttext);
+    let type_w = m.text_width(doc, TextKind::ManufacturerPartNo, &ttext);
     let need = block_w + type_w + 3.0 * INSET_X;
     let (l, mut r) = (run.left, run.right);
     let widened = r - l < need;
@@ -346,10 +346,10 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
             );
             y += h + LINE_GAP;
         }
-        let h = m.text_style(doc, TextKind::PartNumber).height;
+        let h = m.text_style(doc, TextKind::ManufacturerPartNo).height;
         push(
             Shape::Text {
-                kind: TextKind::PartNumber,
+                kind: TextKind::ManufacturerPartNo,
                 at: p(r - INSET_X, bottom + INSET_Y),
                 value: ttext,
                 height: h,
@@ -369,10 +369,10 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
             );
             y -= h + LINE_GAP;
         }
-        let h = m.text_style(doc, TextKind::PartNumber).height;
+        let h = m.text_style(doc, TextKind::ManufacturerPartNo).height;
         push(
             Shape::Text {
-                kind: TextKind::PartNumber,
+                kind: TextKind::ManufacturerPartNo,
                 at: p(r - INSET_X, bottom - INSET_Y),
                 value: ttext,
                 height: h,

@@ -760,7 +760,7 @@ impl TagHolder {
 #[serde(deny_unknown_fields)]
 pub struct SetpropParams {
     /// A device (or any component). Named by a connector half's tag (-X10.P), the half's own location,
-    /// description, maker and part_number are set.
+    /// description, manufacturer and manufacturer_part_no are set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceOrHalf>,
     /// Several devices, in one transaction.

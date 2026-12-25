@@ -93,7 +93,7 @@ fn checks_of(h: &mut H, kind: &str) -> usize {
 #[test]
 fn a_busbar_spans_its_devices_and_follows_them() {
     let (mut h, page, _rail, k) = panel(0x5f_01);
-    let v = h.run("panelbusbar", json!({"from": k[0].hex(), "to": k[1].hex(), "part_number": "BB-9"})).unwrap();
+    let v = h.run("panelbusbar", json!({"from": k[0].hex(), "to": k[1].hex(), "manufacturer_part_no": "BB-9"})).unwrap();
     let bar: PanelItemId = id(&v, "item");
     let first = span(&mut h, k[0], k[1]);
     assert!((bom_mm(&mut h).expect("a Busbar row") - first).abs() < 1.0, "the BOM length is the devices' span");
@@ -150,8 +150,8 @@ fn a_busbar_row_names_the_devices_it_spans() {
         k.iter().take(3).map(|d| ecad_electrical::devices::tags::tag_shown_of(&doc, *d).unwrap()).collect::<Vec<_>>()
     };
     let words = "Comb busbar 3-pole";
-    h.run("panelbusbar", json!({"from": k[2].hex(), "to": k[0].hex(), "part_number": "BB-9", "description": words})).unwrap();
-    let row = |h: &mut H| bom(h).into_iter().find(|r| r.part_number.as_deref() == Some("BB-9")).expect("the busbar's row");
+    h.run("panelbusbar", json!({"from": k[2].hex(), "to": k[0].hex(), "manufacturer_part_no": "BB-9", "description": words})).unwrap();
+    let row = |h: &mut H| bom(h).into_iter().find(|r| r.manufacturer_part_no.as_deref() == Some("BB-9")).expect("the busbar's row");
     let r = row(&mut h);
     assert_eq!(r.description.as_deref(), Some(words), "the row is named by its part's description");
     assert_eq!(r.tags, tags(&mut h), "every device it spans, in rail order");

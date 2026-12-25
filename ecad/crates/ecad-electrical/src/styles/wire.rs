@@ -114,8 +114,14 @@ pub static FIELDS: [Field; 20] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
-    Field { key: "part_number", label: FieldId::PartNumber.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "maker", label: FieldId::PartMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field {
+        key: "manufacturer_part_no",
+        label: FieldId::ManufacturerPartNo.label(),
+        kind: TEXT64,
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field { key: "manufacturer", label: FieldId::PartMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "allowance",
@@ -306,11 +312,11 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "line_weight" => w.line_weight.map(|v| Value::Length(v.0)),
         "label_rule" => w.label_rule.map(|v| Value::Choice(v.word())),
         "label_form" => w.label_form.map(|v| Value::Choice(v.word())),
-        "part_number" => text(w.part_number.as_ref().map(|t| t.as_str())),
-        "maker" => text(w.maker.as_ref().map(|t| t.as_str())),
+        "manufacturer_part_no" => text(w.manufacturer_part_no.as_ref().map(|t| t.as_str())),
+        "manufacturer" => text(w.manufacturer.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
         "allowance" => w.allowance.map(|v| Value::Number(v.0)),
-        "pack" => (!w.packs.is_empty()).then_some(Value::Packs(&w.packs)),
+        "pack_size" => (!w.pack_size.is_empty()).then_some(Value::Packs(&w.pack_size)),
         "on_bom" => w.on_bom.map(Value::Flag),
         "rated_current" => r.rated_current.map(|v| Value::Number(v.0)),
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
@@ -348,8 +354,8 @@ fn no_field(key: &str) -> CmdError {
 /// An unknown field, or text the field does not take, in words.
 pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdError> {
     match key {
-        "pack" => {
-            w.packs = super::packs_of(value)?;
+        "pack_size" => {
+            w.pack_size = super::packs_of(value)?;
             return Ok(());
         }
         "on_bom" => {
@@ -370,8 +376,8 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "line_weight" => w.line_weight = None,
             "label_rule" => w.label_rule = None,
             "label_form" => w.label_form = None,
-            "part_number" => w.part_number = None,
-            "maker" => w.maker = None,
+            "manufacturer_part_no" => w.manufacturer_part_no = None,
+            "manufacturer" => w.manufacturer = None,
             "description" => w.description = None,
             "allowance" => w.allowance = None,
             "rated_current" => r.rated_current = None,
@@ -398,8 +404,8 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "line_weight" => w.line_weight = Some(Mm(number(key, t)?)),
         "label_rule" => w.label_rule = Some(word(key, t)?),
         "label_form" => w.label_form = Some(word(key, t)?),
-        "part_number" => w.part_number = Some(text(t)?),
-        "maker" => w.maker = Some(text(t)?),
+        "manufacturer_part_no" => w.manufacturer_part_no = Some(text(t)?),
+        "manufacturer" => w.manufacturer = Some(text(t)?),
         "description" => w.description = Some(text(t)?),
         "allowance" => w.allowance = Some(Metres(number(key, t)?)),
         "rated_current" => {
@@ -472,7 +478,7 @@ fn text_of(r: &Resolved<'_>) -> Option<String> {
     (!t.trim().is_empty() && !t.eq_ignore_ascii_case(NONE)).then_some(t)
 }
 
-/// A text field with no sentinel (potential, part number, maker, description): `None` when empty.
+/// A text field with no sentinel (potential, part number, manufacturer, description): `None` when empty.
 pub fn filled(r: &Resolved<'_>) -> Option<String> {
     let t = r.text();
     (!t.trim().is_empty()).then_some(t)
@@ -641,11 +647,11 @@ mod tests {
             ("line_weight", "0.35"),
             ("label_rule", "each"),
             ("label_form", "inline"),
-            ("part_number", "H07V-K 2.5"),
-            ("maker", "Maker"),
+            ("manufacturer_part_no", "H07V-K 2.5"),
+            ("manufacturer", "Maker"),
             ("description", "Flexible wire"),
             ("allowance", "0.2"),
-            ("pack", "25, 100"),
+            ("pack_size", "25, 100"),
             ("on_bom", "yes"),
             ("rated_current", "24"),
             ("rated_at", "30"),

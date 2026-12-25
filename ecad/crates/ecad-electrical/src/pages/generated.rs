@@ -579,10 +579,10 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
                 C::Tag => lines.first().cloned().unwrap_or_default(),
                 C::Description => lang.said(&r.description_shown()),
                 C::PartType => lang.said(&r.part_type_said()),
-                C::Maker => q(&r.maker),
-                C::PartNumber => q(&r.part_number),
+                C::Manufacturer => q(&r.manufacturer),
+                C::ManufacturerPartNo => q(&r.manufacturer_part_no),
                 C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
-                C::Article => r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
+                C::SupplierPartNo => r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
                 C::Qty => qty.clone(),
                 C::Order => lang.said(&r.order_printed()),
                 C::Unit => unit.clone(),
@@ -710,20 +710,20 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             {
                 return ruled_bom(doc, o, pv);
             }
-            // A Supplier Part No column when `bom.column.article` is on (the
+            // A Supplier Part No column when `bom.column.supplier_part_no` is on (the
             // others narrower, still 390 mm), Qty with its unit, nested lines indented.
             let article = reports.is_some_and(|o| o.view.article);
             // The item number first, then the tag, the description, its quantity (right
             // aligned, [`BOM_QTY_COLUMN`]), manufacturer and part number.
-            let [item, tags, description, qty, order, maker, number] = list_columns(article);
+            let [item, tags, description, qty, order, manufacturer, number] = list_columns(article);
             let mut cols = vec![
                 Col::new("Item", item),
                 Col::new("Tags", tags),
                 Col::of(FieldId::PartDescription, description),
                 Col::of(FieldId::PartQuantity, qty),
                 Col::new(crate::defaults::bom::ORDER_QTY, order),
-                Col::of(FieldId::PartMaker, maker),
-                Col::of(FieldId::PartNumber, number),
+                Col::of(FieldId::PartMaker, manufacturer),
+                Col::of(FieldId::ManufacturerPartNo, number),
             ];
             if article {
                 cols.push(Col::of(FieldId::PartOrderCode, 50.0));
@@ -741,8 +741,15 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 }
                 // A part listed under each device has no order of its own there.
                 let order = if o.view.nested { String::new() } else { lang.said(&r.order_printed()) };
-                let mut cells =
-                    vec![item.to_string(), r.tags.join(", "), lang.said(&r.description_shown()), r.qty_text(), order, q(&r.maker), q(&r.part_number)];
+                let mut cells = vec![
+                    item.to_string(),
+                    r.tags.join(", "),
+                    lang.said(&r.description_shown()),
+                    r.qty_text(),
+                    order,
+                    q(&r.manufacturer),
+                    q(&r.manufacturer_part_no),
+                ];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
@@ -767,15 +774,15 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);
             let widths = if supplier { [12.0, 25.0, 70.0, 50.0, 25.0, 35.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 45.0, 60.0] };
-            let [item, fuse, description, kind, rating, maker, number] = widths;
+            let [item, fuse, description, kind, rating, manufacturer, number] = widths;
             let mut cols = vec![
                 Col::new("Item", item),
                 Col::new("Fuse", fuse),
                 Col::of(FieldId::DeviceDescription, description),
                 Col::new("Device type", kind),
                 Col::new("Rating", rating),
-                Col::of(FieldId::PartMaker, maker),
-                Col::of(FieldId::PartNumber, number),
+                Col::of(FieldId::PartMaker, manufacturer),
+                Col::of(FieldId::ManufacturerPartNo, number),
             ];
             if supplier {
                 cols.extend([Col::of(FieldId::PartSupplier, 45.0), Col::of(FieldId::PartOrderCode, 45.0), Col::new("Location", 33.0)]);
@@ -786,7 +793,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 .into_iter()
                 .zip(1..)
                 .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.maker, r.part_number];
+                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.manufacturer, r.manufacturer_part_no];
                     if supplier {
                         cells.extend([r.supplier, r.supplier_part]);
                     }
@@ -936,10 +943,10 @@ impl CableListLayout {
                 C::Tag => q(&r.tag),
                 C::Type => q(&r.kind),
                 C::Description => blank(&r.description),
-                C::Maker => blank(&r.maker),
-                C::PartNumber => blank(&r.part_number),
+                C::Manufacturer => blank(&r.manufacturer),
+                C::ManufacturerPartNo => blank(&r.manufacturer_part_no),
                 C::Supplier => crate::cables::supplier_of(doc, r.cable).0,
-                C::Article => crate::cables::supplier_of(doc, r.cable).1,
+                C::SupplierPartNo => crate::cables::supplier_of(doc, r.cable).1,
                 C::Cores => r.core_total().to_string(),
                 C::Used => r.count.used().to_string(),
                 // Its cores less the used ones; nothing to count from when the core count is unknown.
@@ -1007,10 +1014,10 @@ fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
             match c {
                 C::Type => r.cable_type.clone().unwrap_or_else(|| lang.say("(no type)").into()),
                 C::Description => r.description.clone(),
-                C::Maker => r.maker.clone(),
-                C::PartNumber => r.part_number.clone(),
+                C::Manufacturer => r.manufacturer.clone(),
+                C::ManufacturerPartNo => r.manufacturer_part_no.clone(),
                 C::Supplier => r.supplier.clone(),
-                C::Article => r.supplier_part.clone(),
+                C::SupplierPartNo => r.supplier_part.clone(),
                 C::UsedLength => lang.said(&r.used_length()),
                 C::Cables => r.cables.to_string(),
             }
@@ -1173,12 +1180,12 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
     let mut rows = Vec::new();
     for s in strips_shown(doc, page, o) {
         let mut head = format!("{}  {}  {}", s.tag, s.location.clone().unwrap_or_else(|| "?".into()), lang.said(&s.counts()));
-        if let Some(pn) = &s.part_number {
+        if let Some(pn) = &s.manufacturer_part_no {
             head.push_str(&format!("  {}", lang.said(&Sentence::new("(part: {part})").with("part", pn.as_str()))));
         }
         // The terminals that are another part than their type's.
         for p in &s.own_parts {
-            if let Some(pn) = &p.bought.part_number {
+            if let Some(pn) = &p.bought.manufacturer_part_no {
                 let said = match p.positions.as_slice() {
                     [one] => Sentence::new("terminal {terminal} (part: {part})").with("terminal", one.as_str()),
                     several => Sentence::new("terminals {terminals} (part: {part})").with("terminals", several.join(", ")),

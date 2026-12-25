@@ -11,10 +11,10 @@ for_shielded = "no"
 for_armoured = "no"
 on_bom = "yes"
 consumable = "no"
-maker = ""
-part_number = ""
+manufacturer = ""
+manufacturer_part_no = ""
 supplier = ""
-article_number = ""
+supplier_part_no = ""
 description = ""
 
 [styles.gland.m12]

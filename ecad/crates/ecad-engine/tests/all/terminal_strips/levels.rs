@@ -92,7 +92,7 @@ fn lnpe_fences_fill_positions_and_label_each_level() {
     assert_eq!(rows[0]["state"], "drawn");
     assert_eq!(s["drawn"], 3, "three positions");
     // Bought, so the type has its BOM row.
-    h.run("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-4"})).unwrap();
+    h.run("strippart", json!({"project": true, "item": "LNPE", "manufacturer_part_no": "LNPE-4"})).unwrap();
     let bom = h.run("bom", json!({})).unwrap();
     let x_rows: Vec<&Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").collect();
     assert_eq!(x_rows.len(), 1, "{bom}");
@@ -266,7 +266,7 @@ fn offers_by_type_give_spare_positions_and_bom_rows() {
     assert_eq!(rows.iter().filter(|r| r["state"] == "spare" && r["type"] == "x3").count(), 12, "4 spare three-level positions, 3 rows each");
     // Every type bought, so each has its BOM row.
     for item in ["feed-through", "PE", "x3"] {
-        h.run("strippart", json!({"project": true, "item": item, "part_number": format!("{item}-1")})).unwrap();
+        h.run("strippart", json!({"project": true, "item": item, "manufacturer_part_no": format!("{item}-1")})).unwrap();
     }
     let bom = h.run("bom", json!({})).unwrap();
     let qty: Vec<u64> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").map(|r| r["qty"].as_u64().unwrap()).collect();
@@ -332,10 +332,10 @@ fn nothing_is_lost_silently() {
     assert!(f["message"].as_str().unwrap().contains("no longer carry wire number 24V-07"), "{f}");
     // toposition lists what goes with the device.
     let dev: DeviceId = id(&h.run("place", json!({"symbol": "fuse_terminal_block", "at": [200, 100]})).unwrap(), "device");
-    h.run("partset", json!({"device": dev.hex(), "made_by": {"company": "Maker", "part_number": "FT-4"}})).unwrap();
+    h.run("partset", json!({"device": dev.hex(), "manufacturer": "Maker", "manufacturer_part_no": "FT-4"})).unwrap();
     let v = h.run("toposition", json!({"device": dev.hex(), "strip": x1.hex()})).unwrap();
     let lost: Vec<&str> = v["lost"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    assert!(lost.contains(&"part_number") && lost.contains(&"tag"), "{v}");
+    assert!(lost.contains(&"manufacturer_part_no") && lost.contains(&"tag"), "{v}");
     h.check();
 }
 
@@ -376,7 +376,7 @@ fn relabel_moves_every_position_keyed_property() {
 fn a_part_line_follows_a_terminal_given_another_number() {
     let bought = |h: &mut H| {
         let v = h.run("bom", json!({})).unwrap();
-        let row = v["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "SL-1").cloned();
+        let row = v["rows"].as_array().unwrap().iter().find(|r| r["manufacturer_part_no"] == "SL-1").cloned();
         row.map(|r| (r["qty"].clone(), r["tags"].clone())).unwrap_or_default()
     };
     let cases = [
@@ -392,7 +392,7 @@ fn a_part_line_follows_a_terminal_given_another_number() {
         let x1: DeviceId = id(&f, "strip");
         let t2 = connection_points(&f)[1];
         h.run("accessory", json!({"strip": x1.hex(), "at": "2", "on": true, "items": ["marker"]})).unwrap();
-        h.run("partline", json!({"device": x1.hex(), "add": {"part_number": "SL-1", "for": "2, 3"}})).unwrap();
+        h.run("partline", json!({"device": x1.hex(), "add": {"manufacturer_part_no": "SL-1", "for": "2, 3"}})).unwrap();
         let (was, before) = (bought(&mut h), h.doc());
         let mut p = change.clone();
         p["connection_point"] = json!(t2.hex());
@@ -576,7 +576,7 @@ fn bom(h: &mut H) -> Vec<Value> {
 }
 
 fn bom_qty(h: &mut H, part: &str) -> u64 {
-    bom(h).iter().filter(|r| r["part_number"] == part).map(|r| qty(&r["qty"])).sum()
+    bom(h).iter().filter(|r| r["manufacturer_part_no"] == part).map(|r| qty(&r["qty"])).sum()
 }
 
 fn checks_of(h: &mut H, kind: &str) -> Vec<Value> {
@@ -799,7 +799,7 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
     let types = plan_levels["types"].as_array().cloned().unwrap_or_default();
     assert!(types.iter().any(|t| s(&t["code"]).eq_ignore_ascii_case("LNPE") && qty(&t["drawn"]) == 3), "strip types: {plan_levels}");
     // BOM: one row, 3 positions (never 9).
-    m.h.run("strippart", json!({"project": true, "item": "LNPE", "part_number": "LNPE-4"})).unwrap();
+    m.h.run("strippart", json!({"project": true, "item": "LNPE", "manufacturer_part_no": "LNPE-4"})).unwrap();
     let rows: Vec<Value> = bom(&mut m.h).into_iter().filter(|r| s(&r["tags"]).contains("-X01")).collect();
     let lnpe: Vec<&Value> = rows.iter().filter(|r| s(&r["description"]).contains("L/N/PE")).collect();
     assert_eq!(lnpe.len(), 1, "{rows:?}");
@@ -934,7 +934,7 @@ fn old_one_level_strip_reads_the_same() {
     let v = h.run("terminalblocks", json!({"from": [90, 200], "to": [140, 200]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     let t = ids(&v);
-    h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
+    h.run("partset", json!({"device": x1.hex(), "manufacturer": "Maker", "manufacturer_part_no": "FT-1"})).unwrap();
     h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1-4"})).unwrap();
     let d = h.doc();
     assert!(t.iter().all(|x| d.connection_points()[x].key.as_ref().is_none_or(|k| k.level().is_none())), "one-level terminals keep old keys");
@@ -1134,9 +1134,9 @@ fn offer_type_codes_spares_and_bom() {
     // `-X03`: one feed-through drawn.
     let v = m.h.run("terminalblocks", json!({"from": [95, 200], "to": [105, 200]})).unwrap();
     let x3: DeviceId = id(&v, "strip");
-    m.h.run("partset", json!({"device": x3.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
+    m.h.run("partset", json!({"device": x3.hex(), "manufacturer": "Maker", "manufacturer_part_no": "FT-1"})).unwrap();
     for (item, part) in [("PE", "PE-1"), ("x3", "X3-1")] {
-        m.h.run("strippart", json!({"strip": x3.hex(), "item": item, "part_number": part})).unwrap();
+        m.h.run("strippart", json!({"strip": x3.hex(), "item": item, "manufacturer_part_no": part})).unwrap();
     }
     step(&mut m.h, "strip", json!({"strip": x3.hex(), "offer": "12+2PE+4x3"}));
     let p = plan_levels(&mut m.h, x3);
@@ -1159,8 +1159,8 @@ fn offer_type_codes_spares_and_bom() {
     // One-level offers unchanged; case-insensitive codes; a project part per type.
     m.h.run("strip", json!({"strip": x3.hex(), "offer": "12+2pe+4X3"})).unwrap();
     assert_eq!(bom_qty(&mut m.h, "X3-1"), 4);
-    m.h.run("strippart", json!({"strip": x3.hex(), "item": "x3", "part_number": null})).unwrap();
-    step(&mut m.h, "strippart", json!({"project": true, "item": "terminal_block3", "part_number": "X3-P"}));
+    m.h.run("strippart", json!({"strip": x3.hex(), "item": "x3", "manufacturer_part_no": null})).unwrap();
+    step(&mut m.h, "strippart", json!({"project": true, "item": "terminal_block3", "manufacturer_part_no": "X3-P"}));
     assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type");
     m.h.run("strip", json!({"strip": x3.hex(), "offer": "12+2PE"})).unwrap();
     assert_eq!((bom_qty(&mut m.h, "FT-1"), bom_qty(&mut m.h, "PE-1")), (12, 2));
@@ -1523,8 +1523,8 @@ fn hostile_input_never_panics() {
         "rating.1",
         "rating.99",
         "rating.",
-        "part_number.zz",
-        "part_number.",
+        "manufacturer_part_no.zz",
+        "manufacturer_part_no.",
     ] {
         survives(&mut m.h, "setprop", json!({"device": s1, "key": k, "value": "x"}));
     }
@@ -1601,8 +1601,8 @@ fn kept_strips_equal_a_rebuild_through_level_edits() {
         ("terminalblocklabel", json!({"strip": x1.hex(), "at": "1", "level": 1, "text": "A"})),
         ("jumperbar", json!({"strip": x2.hex(), "positions": "1.2-4.2"})),
         ("strip", json!({"strip": x2.hex(), "offer": "4SEN+2x2B"})),
-        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_lnpe", "part_number": "LN-1"})),
-        ("strippart", json!({"project": true, "item": "SEN", "part_number": "SEN-1"})),
+        ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_lnpe", "manufacturer_part_no": "LN-1"})),
+        ("strippart", json!({"project": true, "item": "SEN", "manufacturer_part_no": "SEN-1"})),
         ("projectprops", json!({"props": {"terminal_block.level.separator": ":"}})),
         ("projectprops", json!({"props": {"terminal_block.terminal_block_sensor.description": "Sensorklemme"}})),
     ];
@@ -1647,13 +1647,13 @@ fn a_link_between_levels_is_a_piece_of_a_bar_however_it_is_written() {
     let bought = |written: [&str; 3]| {
         let (mut m, x1) = with_lnpe(0x7036_0020);
         m.h.run("strip", json!({"strip": x1.hex(), "bar_length": 2})).unwrap();
-        m.h.run("strippart", json!({"strip": x1.hex(), "item": "jumper_bar", "maker": "Maker", "part_number": "JB-2"})).unwrap();
+        m.h.run("strippart", json!({"strip": x1.hex(), "item": "jumper_bar", "manufacturer": "Maker", "manufacturer_part_no": "JB-2"})).unwrap();
         for positions in written {
             m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": positions})).unwrap();
         }
         let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
         let rows = bom["rows"].as_array().unwrap().clone();
-        let row = rows.iter().find(|r| r["part_number"] == "JB-2").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
+        let row = rows.iter().find(|r| r["manufacturer_part_no"] == "JB-2").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
         row["qty"].as_f64().unwrap()
     };
     let ranges = bought(["1.1-1.3", "2.1-2.3", "3.1-3.3"]);
@@ -1671,13 +1671,13 @@ fn rows_are_bought_whole_and_links_cut_from_their_offcuts() {
         let mut m = fixture_m(0x7036_0021);
         let x2 = with_sensor(&mut m);
         m.h.run("strip", json!({"strip": x2.hex(), "bar_length": bar})).unwrap();
-        m.h.run("strippart", json!({"strip": x2.hex(), "item": "jumper_bar", "maker": "Maker", "part_number": "JB-R"})).unwrap();
+        m.h.run("strippart", json!({"strip": x2.hex(), "item": "jumper_bar", "manufacturer": "Maker", "manufacturer_part_no": "JB-R"})).unwrap();
         for positions in written {
             m.h.run("jumperbar", json!({"strip": x2.hex(), "positions": positions})).unwrap();
         }
         let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
         let rows = bom["rows"].as_array().unwrap().clone();
-        let row = rows.iter().find(|r| r["part_number"] == "JB-R").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
+        let row = rows.iter().find(|r| r["manufacturer_part_no"] == "JB-R").unwrap_or_else(|| panic!("a jumper row: {rows:#?}"));
         row["qty"].as_f64().unwrap()
     };
     // Bars of 3: each 4-position row takes 2 bars and leaves an offcut of 2.
