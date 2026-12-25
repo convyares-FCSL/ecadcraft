@@ -8,27 +8,29 @@ command, check and the file follow them. What the app does not do yet is on the 
 
 | Thing | What it is | Belongs to | Holds |
 | --- | --- | --- | --- |
-| **Node** | A collection of slots headed by a CPU or a bus coupler; or one device on a fieldbus or Ethernet network, which may have no slots | The project | Tag (`N01`), location, function, its CPU, network connections, slots, accessories |
+| **Node** | A collection of slots | The project | Tag (`N01`), location, function, the CPU that controls it, slots, accessories |
+| **Network connection** | One place a device joins a network | Any device, a slot included | Network, address, ports |
 | **Slot** | One collection of terminals: what "16x DI" or "2x AI" names | A node | Tag (`N01S05`), number, PLC type, main part, accessories, terminals, channels, network connections, input start and output start |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety and so on | A slot | One stated value |
-| **Channel** | One signal, or one IO-Link port | A slot, or a node without slots | Number, direction, signal, range (values), description, PLC variable, address, safety, safe state (outputs) |
-| **Terminal** | One printed wiring point | A slot, or a node without slots | Its printed text, its role, and its channel or none |
+| **Channel** | One signal, or one IO-Link port | A slot | Number, direction, signal, range (values), description, PLC variable, address, safety, safe state (outputs) |
+| **Terminal** | One printed wiring point | A slot | Its printed text, its role, and its channel or none |
 | **Accessory** | A part bought with a slot (terminals, a front connector, labels) or with a node (end plates, brackets) | A slot or a node | The same part fields as any accessory |
 
 ## The rules
 
-- **A CPU is a PLC type like any other.** A CPU or a coupler can have channels of its own, stand alone, or head a node
-  of slots.
+- **A CPU is a slot like any other;** its PLC type says that it is a CPU. A CPU or a coupler has its own number, part, terminals
+  and channels, and can be the only slot of its node.
+- **A slot prints its full tag** (`N01S00`). A setting leaves the first slot's number off the drawing; the tag kept is always the
+  full one.
 - **One CPU controls a whole node.** A node headed by a CPU is controlled by it; any other node names its CPU, and is on its own
   while it names none. One slot cannot name a different one. The nodes of one CPU share one range of addresses and one
   list of PLC variables.
 - **An extension rack is a node**, headed by its bus coupler.
-- **A device on a fieldbus or Ethernet network is a node**: a remote I/O station, a drive, a valve block, a networked
-  IO-Link master. One without slots has its channels and terminals directly.
-- **An IO-Link port is a channel** of its slot or node, and is not split further. An IO-Link device or hub on the port
+- **A drive or a valve block is a device, not a node.** What puts it on a network is its network connection, as for any device.
+- **A networked box you wire field devices to** (a remote I/O box, an IO-Link master) is a node with one slot.
+- **An IO-Link port is a channel** of its slot, and is not split further. An IO-Link device or hub on the port
   is not a node.
-- **A slot can have a network of its own**: a PROFIBUS master in a slot, for example. The devices on that network are
-  nodes.
+- **A slot can have a network of its own**: a PROFIBUS master in a slot, for example.
 - **A slot is normally one part and one type.** Where a maker sells it in pieces, such as a base unit and the module
   that plugs into it, it is still one slot with one tag, and every piece is on the BOM.
 - **An empty slot** is a slot with no PLC type.
