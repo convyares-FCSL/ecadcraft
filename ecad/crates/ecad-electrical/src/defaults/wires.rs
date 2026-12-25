@@ -25,6 +25,18 @@ pub static WIRE_JOIN: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.tee_direction`: whether a T shows which way its wires run (on).
+pub static WIRING_TEE_DIRECTION: Entry = Entry {
+    key: "wiring.tee_direction",
+    label: "Show which way the wires run at a T",
+    group: "Wires",
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
@@ -371,6 +383,7 @@ pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
+    &WIRING_TEE_DIRECTION,
     &INCOMING_SUPPLY,
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,

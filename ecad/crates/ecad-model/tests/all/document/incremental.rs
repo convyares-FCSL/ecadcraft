@@ -219,6 +219,7 @@ pub(crate) fn base() -> Base {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     // More connection points of the device, for the wires' other ends.
@@ -230,6 +231,7 @@ pub(crate) fn base() -> Base {
         accepts: Default::default(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     let sym = ids.fresh();
@@ -434,6 +436,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -848,6 +851,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         },
@@ -1254,6 +1258,7 @@ impl Gen {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 }
@@ -1268,6 +1273,7 @@ impl Gen {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     }),
                 },
@@ -1280,6 +1286,7 @@ impl Gen {
                         accepts: Default::default(),
                         polarity: None,
                         protective_earth: false,
+                        not_used: false,
                         role: None,
                     },
                 },

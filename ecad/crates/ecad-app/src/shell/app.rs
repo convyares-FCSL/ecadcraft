@@ -299,6 +299,8 @@ pub struct Hover {
     pub(crate) lines: Option<Vec<ecad_engine::pointer::hover::HoverLine>>,
     /// How long the pointer rests on an object before its description shows, in seconds.
     pub delay: f64,
+    /// The other page of the reference under the pointer, pictured under its description.
+    pub(crate) other: Option<crate::pages::preview::Preview>,
 }
 
 /// The branch facts and the revision shown.
@@ -508,7 +510,7 @@ impl App {
                 open_serial: 0,
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
-            hover: Hover { under: None, lines: None, delay: HOVER_DELAY },
+            hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
             branch: BranchView { info: None, seen: None, rev: 0, panel_revision: None, revisions_seen: 0 },
             seen: Seen {
                 events: 0,

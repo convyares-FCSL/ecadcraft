@@ -349,6 +349,18 @@ impl FlagShape {
         }
     }
 
+    /// Where its mark on screen stands: a text height `h` past its point, clear of its text.
+    pub fn mark_at(&self, side: FlagSide, h: f64) -> Pt {
+        let (lo, hi) = self.covers();
+        let mid = Pt::new(lo.x + 0.5 * (hi.x - lo.x), lo.y + 0.5 * (hi.y - lo.y));
+        match side {
+            FlagSide::Right => Pt::new(hi.x + h, mid.y),
+            FlagSide::Left => Pt::new(lo.x - h, mid.y),
+            FlagSide::Up => Pt::new(mid.x, hi.y + h),
+            FlagSide::Down => Pt::new(mid.x, lo.y - h),
+        }
+    }
+
     /// The box it covers, its point included: what a pick of the marker hits.
     pub fn covers(&self) -> (Pt, Pt) {
         let lo = self.outline.iter().fold(self.lo, |a, p| Pt::new(a.x.min(p.x), a.y.min(p.y)));

@@ -66,7 +66,7 @@ pub(crate) fn set_accepts(doc: &Document, ts: &[ConnectionPointId], accepts: Acc
 }
 
 /// The points of device `c` called `point`: more than one where a terminal shows one point on several sides.
-fn points_named(doc: &Document, c: DeviceId, point: &str) -> Result<Vec<ConnectionPointId>, CmdError> {
+pub(super) fn points_named(doc: &Document, c: DeviceId, point: &str) -> Result<Vec<ConnectionPointId>, CmdError> {
     super::point_role::point_named(doc, c, point)?;
     let called = |t: &ConnectionPointId| crate::devices::merge::label_of(doc, *t) == point.trim();
     Ok(doc.connection_points_of(c).map(|(t, _)| t).filter(called).collect())

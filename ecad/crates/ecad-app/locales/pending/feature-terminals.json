@@ -73,7 +73,20 @@
     "reports.panel.after_custom": "After {at}: custom",
     "reports.panel.at_end_custom": "At end: custom",
     "reports.panel.custom_name": "Its name, then Enter",
-    "checks.which.target_on_clamp": "{target} (clamp {clamp})"
+    "checks.which.wire_on_clamp": "clamp {clamp}: {wire}",
+    "cmd.pointnotused": "Point Not Used",
+    "inspector.points.not_used_of": "{point} not used",
+    "registry.label.show_which_way_wires_run": "Show which way the wires run at a T",
+    "commands.actions.cable_reference_moves_with_flag": "A cable's reference is part of its flag: drag the flag.",
+    "commands.actions.not_an_arrow": "Only a continuation arrow has a head.",
+    "registry.label.arrow_head": "Arrow head",
+    "registry.label.open_head": "Open head",
+    "registry.label.solid_head": "Solid head",
+    "cmd.potentialline": "Draw a Potential",
+    "cmd.showonpage": "Show on the Page",
+    "prompt.wires.interact.potential_to_draw_pick_one_or_type": "Potential to draw (pick one, or type a new name)",
+    "prompt.wires.interact.specify_where_the_line_starts": "Specify where the line starts",
+    "prompt.wires.interact.specify_where_the_line_ends": "Specify where the line ends"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -136,7 +149,20 @@
     "reports.panel.after_custom": "Après {at} : personnalisé",
     "reports.panel.at_end_custom": "À la fin : personnalisé",
     "reports.panel.custom_name": "Son nom, puis Entrée",
-    "checks.which.target_on_clamp": "{target} (serrage {clamp})"
+    "checks.which.wire_on_clamp": "serrage {clamp} : {wire}",
+    "cmd.pointnotused": "Point non utilisé",
+    "inspector.points.not_used_of": "{point} non utilisé",
+    "registry.label.show_which_way_wires_run": "Montrer le sens des fils à un T",
+    "commands.actions.cable_reference_moves_with_flag": "Le renvoi d'un câble fait partie de son drapeau : faites glisser le drapeau.",
+    "commands.actions.not_an_arrow": "Seule une flèche de continuation a une pointe.",
+    "registry.label.arrow_head": "Pointe de flèche",
+    "registry.label.open_head": "Pointe ouverte",
+    "registry.label.solid_head": "Pointe pleine",
+    "cmd.potentialline": "Dessiner un potentiel",
+    "cmd.showonpage": "Montrer sur la page",
+    "prompt.wires.interact.potential_to_draw_pick_one_or_type": "Potentiel à dessiner (choisissez-en un, ou tapez un nouveau nom)",
+    "prompt.wires.interact.specify_where_the_line_starts": "Indiquez où la ligne commence",
+    "prompt.wires.interact.specify_where_the_line_ends": "Indiquez où la ligne se termine"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -199,6 +225,19 @@
     "reports.panel.after_custom": "Nach {at}: benutzerdefiniert",
     "reports.panel.at_end_custom": "Am Ende: benutzerdefiniert",
     "reports.panel.custom_name": "Name, dann Enter",
-    "checks.which.target_on_clamp": "{target} (Klemmstelle {clamp})"
+    "checks.which.wire_on_clamp": "Klemmstelle {clamp}: {wire}",
+    "cmd.pointnotused": "Anschluss nicht benutzt",
+    "inspector.points.not_used_of": "{point} nicht benutzt",
+    "registry.label.show_which_way_wires_run": "Zeigen, wie die Drähte an einem T verlaufen",
+    "commands.actions.cable_reference_moves_with_flag": "Der Verweis eines Kabels gehört zu seiner Fahne: ziehen Sie die Fahne.",
+    "commands.actions.not_an_arrow": "Nur ein Fortsetzungspfeil hat eine Spitze.",
+    "registry.label.arrow_head": "Pfeilspitze",
+    "registry.label.open_head": "Offene Spitze",
+    "registry.label.solid_head": "Gefüllte Spitze",
+    "cmd.potentialline": "Potenzial zeichnen",
+    "cmd.showonpage": "Auf der Seite zeigen",
+    "prompt.wires.interact.potential_to_draw_pick_one_or_type": "Zu zeichnendes Potenzial (wählen oder neuen Namen eingeben)",
+    "prompt.wires.interact.specify_where_the_line_starts": "Angeben, wo die Linie beginnt",
+    "prompt.wires.interact.specify_where_the_line_ends": "Angeben, wo die Linie endet"
   }
 }

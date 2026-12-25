@@ -478,32 +478,32 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[&SideCell], cx: f64, from: f64, 
         pen.line((x, from), (x, to));
         pen.dot((x, from), DOT_MM);
         let core = c.colour.as_deref().or(c.core.as_deref());
-        let target = c.target_said().map(|t| Language::of(doc).said(&t));
         // A lead drawn on to its cable's bar: its target sits beside it; past the targets is the bar, or an end device.
         let cabled = c.cable.is_some() && fr.shows.cable_box;
         let named = c.cable.is_some() && fr.shows.core_colours;
         let short = cabled || fr.shows.end_devices;
         // A cable core the project does not number prints its colour only (no missing mark).
-        let numbered = c.wire.is_some() || c.takes_number;
+        let number = c.number_said().map(|t| Language::of(doc).said(&t));
+        let numbered = number.as_deref() != Some("");
         if up {
             if numbered {
-                pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.45));
+                pen.value(doc, (x - 1.0, from + 1.5), lk.wire, number.as_deref(), HAlign::Left, Some(lead * 0.45));
             }
             if named {
                 pen.value(doc, (x + 1.0, from + lead * 0.55), lk.cable, core, HAlign::Left, Some(lead * 0.4));
             }
             let room = (fr.t - to - 2.0).clamp(5.0, if short { OUT_TARGET_MM } else { IN_TARGET_MM });
             let tx = if cabled { x - 1.0 } else { x };
-            pen.value(doc, (tx, to + 1.0), lk.reference, target.as_deref(), HAlign::Left, Some(room));
+            pen.value(doc, (tx, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
         } else {
             if numbered {
-                pen.value(doc, (x - 1.0, from - 1.5), lk.wire, c.wire.as_deref(), HAlign::Right, Some(lead * 0.45));
+                pen.value(doc, (x - 1.0, from - 1.5), lk.wire, number.as_deref(), HAlign::Right, Some(lead * 0.45));
             }
             if named {
                 pen.value(doc, (x + 1.0, from - lead * 0.55), lk.cable, core, HAlign::Right, Some(lead * 0.4));
             }
             let tx = if cabled { x - 1.0 } else { x };
-            pen.value(doc, (tx, to - 1.0), lk.reference, target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
+            pen.value(doc, (tx, to - 1.0), lk.reference, c.target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
         }
     }
     if cells.len() > MAX_LEADS_PER_SIDE {

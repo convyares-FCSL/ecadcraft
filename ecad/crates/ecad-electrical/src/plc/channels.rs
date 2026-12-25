@@ -412,6 +412,7 @@ pub fn plan_cell(
                 accepts: Default::default(),
                 polarity: role.polarity(),
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });

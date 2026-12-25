@@ -220,6 +220,18 @@ pub fn reference_at_measured(doc: &Document, page: PageId, p: Pt, radius: f64, m
     boxes.into_iter().find(|(_, b)| holds(b)).map(|(r, _)| r)
 }
 
+/// The mark of each reference end on `page`, as (orphan, place): just past the point of its flag, so it covers no character of the
+/// reference; at its point where no flag is drawn.
+pub fn marks_on_page(doc: &Document, page: PageId, m: &dyn Look) -> Vec<(bool, Pt)> {
+    let markers = markers_on_page(doc, page, m);
+    if markers.is_empty() {
+        return Vec::new();
+    }
+    let cables: BTreeSet<CableId> = markers.iter().map(|x| x.cable).collect();
+    let places = crate::cables::layout::flag_marks(doc, page, &cables, m);
+    markers.iter().map(|x| (x.orphan, places.get(&x.reference).copied().unwrap_or(x.at))).collect()
+}
+
 /// The pages (in page order) where `conductor` has a route ([`crate::wires::routes::wire_pages`]).
 pub fn route_pages(doc: &Document, conductor: WireId) -> Vec<PageId> {
     let on = crate::wires::routes::wire_pages(doc, conductor);

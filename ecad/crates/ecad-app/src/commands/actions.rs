@@ -405,6 +405,8 @@ pub enum Choices {
     Potentials,
     /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
     Anchors,
+    /// The symbols a continuation arrow can be drawn with (`setprop {aids, key: symbol}`).
+    ArrowHeads,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
     /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
@@ -498,6 +500,24 @@ fn ok(_: &Context) -> Enabled {
 /// Writes need a writable project.
 fn write(c: &Context) -> Enabled {
     if c.writable { Enabled::Ok } else { Enabled::Greyed { why: crate::text::label(READ_ONLY).into(), next: None } }
+}
+
+/// A cable's reference is part of its flag, so it does not move on its own.
+fn movable(c: &Context) -> Enabled {
+    match c.target {
+        Some(t) if t.kind == ObjectKind::Reference && t.cable.is_some() => {
+            Enabled::Greyed { why: tr!("commands.actions.cable_reference_moves_with_flag").into(), next: None }
+        }
+        _ => write(c),
+    }
+}
+
+/// Only a continuation arrow has a head.
+fn on_arrow(c: &Context) -> Enabled {
+    match c.target {
+        Some(t) if t.arrow.is_none() => Enabled::Greyed { why: tr!("commands.actions.not_an_arrow").into(), next: None },
+        _ => write(c),
+    }
 }
 
 /// Only free text is deleted here; generated text is hidden instead.
@@ -720,6 +740,15 @@ pub const ACTIONS: &[Action] = &[
         &["continuation", "arrow"],
         write,
     ),
+    tool(
+        "wire.potentialline",
+        "potentialline",
+        "Potential",
+        Icon::Line,
+        ToolGroup::Wire,
+        3,
+        &["draw a potential", "rail", "supply line", "bus", "24V", "L1"],
+    ),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
@@ -745,7 +774,7 @@ pub const ACTIONS: &[Action] = &[
         Params::App(App::Properties),
         "Properties",
         Icon::Properties,
-        &[(K::Device, S::TopRight), (K::Aid, S::TopRight)],
+        &[(K::Device, S::TopRight), (K::Aid, S::TopRight), (K::SymbolLink, S::TopRight)],
         ok,
     ),
     slot("device.goto", "contacts", Params::App(App::GotoOther), "Go to contacts", Icon::GoTo, &[(K::Device, S::Right)], has_other),
@@ -950,8 +979,35 @@ pub const ACTIONS: &[Action] = &[
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.showhide", "showtext", Params::StartAt, "Show or hide", Icon::Eye, &[(K::Text, S::TopRight)], write),
-    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
-    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopLeft)], write),
+    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left), (K::Reference, S::Left)], movable),
+    slot(
+        "text.position",
+        "textplace",
+        Params::Choose(Choices::Anchors),
+        "Position",
+        Icon::Move,
+        &[(K::Text, S::TopLeft), (K::Reference, S::TopLeft)],
+        movable,
+    ),
+    // ---- Continuation arrow.
+    slot(
+        "arrow.head",
+        "setprop",
+        Params::Choose(Choices::ArrowHeads),
+        "Arrow head",
+        Icon::GoTo,
+        &[(K::Aid, S::Top), (K::Reference, S::BottomLeft)],
+        on_arrow,
+    ),
+    slot(
+        "device.unlinksymbols",
+        "unlinksymbols",
+        Params::Id(IdOf::Representation),
+        "Unlink symbols",
+        Icon::Disconnect,
+        &[(K::SymbolLink, S::Top)],
+        write,
+    ),
     // ---- Reference.
     slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Top), (K::Reference, S::Right)], ok),
     slot(
@@ -1083,6 +1139,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),
     search_only("wire.connecttool", "connect", Params::Start, "Connect", Icon::Connect, &["attach"]),
     search_only("wire.disconnecttool", "disconnect", Params::Start, "Disconnect", Icon::Disconnect, &["detach"]),
+    search_only("point.notused", "pointnotused", Params::Start, "Not used", Icon::Close, &["connection point", "spare", "unused", "no connection"]),
     search_only("wire.numbertool", "wirenumber", Params::Start, "Fix wire number", Icon::Number, &["number"]),
     // The terminal wheel holds strip terminals only (its jumper, plan
     // and accessory slots do not apply to a connector pin), so Rename pin is a Ctrl+K action.
@@ -1099,7 +1156,6 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.viewtool", "cableview", Params::Start, "Cable view", Icon::Eye, &["fan", "traditional"]),
     // A mechanical link between symbols of one device: pick the one keeping the tag, then the others.
     search_only("device.linksymbols", "linksymbols", Params::Start, "Link symbols", Icon::Connect, &["mechanical link", "dashed line"]),
-    search_only("device.unlinksymbols", "unlinksymbols", Params::Id(IdOf::Representation), "Unlink symbols", Icon::Disconnect, &["mechanical link"]),
     search_only("cable.astext", "cableview", Params::CableView(ViewParam::Text), "Draw cable as text", Icon::Cable, &["no slash", "core text"]),
     search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),
@@ -1264,6 +1320,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
     ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
+    ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),

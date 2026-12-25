@@ -122,8 +122,8 @@ pub enum Op {
         id: ConnectionPointId,
         connection_point: ConnectionPoint,
     },
-    /// A connection point's values change, the whole struct recorded. Only its role may change: its
-    /// owner, label, key, accepts and protective earth stay (a point with other values is another
+    /// A connection point's values change, the whole struct recorded. Only its role, its polarity and whether it is
+    /// marked not used may change: its owner, label, key, accepts and protective earth stay (a point with other values is another
     /// point).
     ModifyConnectionPoint {
         id: ConnectionPointId,
@@ -735,7 +735,7 @@ impl Op {
             }
             Op::ModifyConnectionPoint { id, before, after } => {
                 if !before.same_point(after) {
-                    return Err(pre(format!("connection point {id}: only its role changes")));
+                    return Err(pre(format!("connection point {id}: only its role, polarity and not used mark change")));
                 }
                 let x = doc.connection_points.get_mut(id).ok_or_else(|| pre(format!("connection point {id} does not exist")))?;
                 if checked && *before != *x {

@@ -65,8 +65,9 @@ Every level has two **clamps**, the places a conductor lands: clamp 1 on the top
 the bottom or right. A level placed on a wire splits it there: the part from the top or left lands on clamp 1, the
 rest on clamp 2. A terminal block has no inside or outside: the terminal plan lists each conductor, with its cable and core, under the
 clamp it lands on (the printed plan has a Cable and a Core column each side of the terminal). Every built-in terminal has two clamps a level; a
-symbol of your own edited from one may have more, its further connection point named `.1.3` (level 1, clamp 3). The wires there are listed on
-clamp 2's side, each with its clamp after where it goes: `-K01:A1 (clamp 3)`. A level drawn with a symbol that has only one clamp is a Checks error (**Terminal level with one
+symbol of your own edited from one may have more, its further connection point named `.1.3` (level 1, clamp 3). The clamps of one level stay
+joined inside, a new one too; in a fuse or a disconnect it is joined to clamp 2. The wires there are listed on
+clamp 2's side, each with the terminal's clamp before its number: `clamp 3: L1-01`. A level drawn with a symbol that has only one clamp is a Checks error (**Terminal level with one
 clamp**): draw it with a symbol that has two.
 
 Hovering a terminal block shows its label, its type and level, and what each clamp reaches (`clamp 1  -K01:A1
@@ -225,7 +226,7 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
   your own: type its name and press Enter, and it goes after the picked terminal, or at the strip's end when none is picked.
 - All of one name on a strip are bought as one part, once each. The strip page draws a test plug, a shield clamp and a part of your own as a
-  narrow box with its name in it.
+  narrow box with its name in it; the printed table names it in its row, between the terminals.
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",

@@ -135,3 +135,53 @@ fn a_tee_dot_shows_in_the_raster_and_the_print() {
     assert!(after > before + 5, "the dot is drawn: {before} inked pixels before, {after} after");
     assert_eq!(circles(&mut h), printed + ecad_electrical::wires::TEE_DOT_RADII.len(), "the dot prints");
 }
+
+/// A T whose line comes from a device's point has a stroke towards the end its wire shares a terminal with, whichever
+/// end that is; a line that carries no wire has none; `wiring.tee_direction` takes them off.
+#[test]
+fn a_tee_shows_which_end_its_wire_goes_to() {
+    use ecad_electrical::wires::tee_marks::{TeeStroke, strokes_on_page};
+    let mut h = H::new(0x0002_1119);
+    for at in [(50.0, 100.0), (250.0, 100.0), (150.0, 200.0)] {
+        crate::common::place(&mut h, "coil", at);
+    }
+    let page = h.first_page();
+    let doc = h.doc();
+    let point = |tag: &str, label: &str| {
+        let c = doc.components_tagged(tag)[0];
+        let t = doc.connection_points_of(c).find(|(_, t)| t.label.as_deref() == Some(label)).unwrap().0;
+        (t, ecad_model::connectivity::derive::connection_point_positions(&doc, page).into_iter().find(|(x, _, _)| *x == t).unwrap().2)
+    };
+    let ((a, pa), (b, pb), (c, pc)) = (point("-K01", "A1"), point("-K02", "A1"), point("-K03", "A2"));
+    let y = pa.y + 20.0;
+    h.run("wire", json!({"points": pts(&[(pa.x, pa.y), (pa.x, y), (pb.x, y), (pb.x, pb.y)])})).unwrap();
+    for (x, near, side) in [(pa.x + 20.0, a, -1.0), (pb.x - 20.0, b, 1.0)] {
+        // From the coil down, across, and down onto the line, `x` along it.
+        let v = h.run("wire", json!({"points": pts(&[(pc.x, pc.y), (pc.x, y + 20.0), (x, y + 20.0), (x, y)])})).unwrap();
+        let tee: RouteId = id(&v, "route");
+        let doc = h.doc();
+        assert!(doc.wires().values().any(|w| w.ends.contains(&near) && w.ends.contains(&c)), "it shares the nearer end's terminal");
+        let strokes = strokes_on_page(&doc, page);
+        let [TeeStroke { route, from, to, .. }] = strokes[..] else { panic!("{strokes:?}") };
+        assert_eq!(route, tee);
+        assert!(from.y > y && (to.y - y).abs() < 1e-6 && (to.x - x) * side > 0.0, "{strokes:?}");
+        let drawn = h
+            .pv(|p, pg| pg.entities_of(p, page))
+            .iter()
+            .filter(|e| matches!(&e.kind, EntityKind::Line(l) if (l.b.x - to.x).abs() < 1e-6 && (l.b.y - y).abs() < 1e-6))
+            .count();
+        assert_eq!(drawn, 1);
+        h.check();
+        h.cmdline("u");
+        assert!(strokes_on_page(&h.doc(), page).is_empty());
+    }
+    // A line with a free end carries no wire.
+    h.run("wire", json!({"points": pts(&[(150.0, y + 15.0), (150.0, y)])})).unwrap();
+    assert!(strokes_on_page(&h.doc(), page).is_empty());
+    h.cmdline("u");
+    h.run("wire", json!({"points": pts(&[(pc.x, pc.y), (pc.x, y)])})).unwrap();
+    assert_eq!(strokes_on_page(&h.doc(), page).len(), 1);
+    h.run("setdefault", json!({"key": "wiring.tee_direction", "value": "no"})).unwrap();
+    assert!(strokes_on_page(&h.doc(), page).is_empty());
+    h.check();
+}

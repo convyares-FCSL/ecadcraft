@@ -10,6 +10,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt
 
 use super::*;
 use crate::checks::{Fill, Sentence};
+use crate::pages::generated::MISSING;
 use crate::reports::PageCx;
 use crate::reports::bom::Qty;
 use crate::reports::kept::ReportModels;
@@ -38,19 +39,18 @@ pub struct SideCell {
 }
 
 impl SideCell {
-    /// The far end as every terminal plan shows it: with its clamp from the third on, as clamp 2's side holds those too.
-    pub fn target_said(&self) -> Option<Sentence> {
-        let target = self.target.as_deref()?;
-        Some(if self.clamp < 3 {
-            Sentence::subject(target)
-        } else {
-            Sentence::new("{target} (clamp {clamp})").with("target", target).with("clamp", usize::from(self.clamp))
+    /// The wire number as every terminal plan shows it: empty where none is due, `None` where one is missing. From the third
+    /// clamp on it says the terminal's clamp first, as clamp 2's side holds those too: beside the wire, where the terminal
+    /// is, never by the far end, which has clamps of its own.
+    pub fn number_said(&self) -> Option<Sentence> {
+        let number = self.wire.as_deref().or((!self.takes_number).then_some(""));
+        if self.clamp < 3 {
+            return number.map(Sentence::subject);
+        }
+        Some(match number {
+            Some("") => on_clamp(self.clamp.to_string()),
+            n => Sentence::new("clamp {clamp}: {wire}").with("clamp", usize::from(self.clamp)).with("wire", n.unwrap_or(MISSING)),
         })
-    }
-
-    /// The wire number as every terminal plan shows it: empty where none is due, `None` where one is missing.
-    pub fn number_shown(&self) -> Option<String> {
-        self.wire.clone().or_else(|| (!self.takes_number).then(String::new))
     }
 }
 
@@ -107,7 +107,8 @@ pub struct BlockRow {
     pub pe: bool,
     /// A fuse position's rating (`rating.<p>`).
     pub rating: Option<String>,
-    /// The potential each clamp's net carries (clamp 1, clamp 2), as one text; several joined in one net are all named.
+    /// The potential each side's net carries (clamp 1; clamp 2 and any after it), as one text; several joined in one net are
+    /// all named.
     pub potentials: [Option<String>; 2],
     /// The internal bridge group of the position's type this level is in (1…).
     pub internal_bridge: Option<usize>,
@@ -972,8 +973,8 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                     d.one_clamp.push((row.shown.clone(), t));
                 }
                 for x in &points {
-                    let clamp = usize::from(tt::level_of(doc, *x).1.max(1)) - 1;
-                    if let Some(p) = row.potentials.get_mut(clamp).filter(|p| p.is_none()) {
+                    let side = usize::from(tt::level_of(doc, *x).1 > 1);
+                    if let Some(p) = row.potentials.get_mut(side).filter(|p| p.is_none()) {
                         *p = potential_at(doc, *x);
                     }
                 }

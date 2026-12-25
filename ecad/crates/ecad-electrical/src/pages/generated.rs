@@ -364,6 +364,8 @@ pub struct TRow {
 pub struct Marks {
     /// Column of the terminal box (its label centred in a 6 × 4 mm box).
     pub terminal_block_box: Option<usize>,
+    /// The cell that runs on over the next one, which is empty.
+    pub spans: Option<usize>,
     /// The bridge column and the bridges whose dots this row carries there: each one's lane and group.
     pub bridges: Option<(usize, Vec<(usize, usize)>)>,
     /// Each cable column whose cable has a core on this row, and whether the row starts the cable's bracket or carries it on.
@@ -1205,24 +1207,24 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         for item in s.plan(true) {
             let (ri, r) = match item {
                 crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
-                // A gap row is a full row, the word in Clamp 1 target,
-                // a mark across Terminal, the part in Place.
+                // A gap row is a full row, the part in Place: an end stop, an end plate or a partition is a mark across
+                // Terminal and its word in Clamp 1 target; anything else says there what it is, between the terminals.
                 crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
                     let words = lang.said(&s.gap_words(acc));
-                    let mark = match acc {
-                        Acc::Gap(GapItem::EndStop) => "||",
-                        Acc::Gap(GapItem::EndPlate) => "|",
-                        Acc::Gap(GapItem::Partition) => "==",
-                        _ => "[ ]",
+                    let (words, mark, spans) = match acc {
+                        Acc::Gap(GapItem::EndStop) => (words, "||".to_string(), None),
+                        Acc::Gap(GapItem::EndPlate) => (words, "|".to_string(), None),
+                        Acc::Gap(GapItem::Partition) => (words, "==".to_string(), None),
+                        _ => (String::new(), words, Some(TERMINAL_COLUMN)),
                     };
                     let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
-                    for (i, v) in [(0, words), (TERMINAL_COLUMN, mark.to_string()), (TERMINAL_BLOCK_COLUMNS.len() - 1, part)] {
+                    for (i, v) in [(0, words), (TERMINAL_COLUMN, mark), (TERMINAL_BLOCK_COLUMNS.len() - 1, part)] {
                         if let Some(c) = cells.get_mut(i) {
                             *c = v;
                         }
                     }
-                    rows.push(TRow { cells, heading: false, marks: Marks::default() });
+                    rows.push(TRow { cells, heading: false, marks: Marks { spans, ..Marks::default() } });
                     last_cable = [None, None];
                     continue;
                 }
@@ -1274,8 +1276,8 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
             for i in 0..lines {
                 let c1 = above.get(i).copied();
                 let c2 = below.get(i).copied();
-                let target = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
-                    c.map_or_else(String::new, |c| c.target_said().map_or_else(|| "?".into(), |t| lang.said(&t)))
+                let number = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                    c.map_or_else(String::new, |c| c.number_said().map_or_else(|| MISSING.into(), |t| lang.said(&t)))
                 };
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
@@ -1295,16 +1297,16 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 let (cable1, core1, mark1) = side(0, c1);
                 let (cable2, core2, mark2) = side(1, c2);
                 let cells = vec![
-                    target(c1),
+                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
                     cable1,
                     core1,
-                    c1.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
+                    number(c1),
                     label,
                     if i == 0 { joins.clone() } else { String::new() },
-                    c2.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
+                    number(c2),
                     cable2,
                     core2,
-                    target(c2),
+                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {

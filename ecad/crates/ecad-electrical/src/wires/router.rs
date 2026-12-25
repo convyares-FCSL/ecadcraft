@@ -233,6 +233,11 @@ fn doubles_back(a: Pt, c: &[Pt], b: Pt) -> bool {
     })
 }
 
+/// Where a potential's line from `from` towards `to` ends: straight across or straight up, whichever is longer.
+pub fn squared(from: Pt, to: Pt) -> Pt {
+    if (to.x - from.x).abs() >= (to.y - from.y).abs() { Pt::new(to.x, from.y) } else { Pt::new(from.x, to.y) }
+}
+
 /// Whether the path from `a` through `c` to `b` has only straight pieces across or up.
 fn orthogonal(a: Pt, c: &[Pt], b: Pt) -> bool {
     let path: Vec<Pt> = std::iter::once(a).chain(c.iter().copied()).chain(std::iter::once(b)).collect();

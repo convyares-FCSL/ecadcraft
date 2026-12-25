@@ -16,9 +16,11 @@
 //! This module adds no ECAD meaning: no new transaction kinds, nothing stored. It contains no UI
 //! toolkit code.
 
+pub mod follow;
 pub mod hover;
 pub mod intent;
 pub mod kind;
 pub mod marks;
 pub mod pick;
 pub(crate) mod preview;
+pub mod shown;

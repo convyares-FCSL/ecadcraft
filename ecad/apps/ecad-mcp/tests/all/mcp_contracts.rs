@@ -118,6 +118,7 @@ impl Client {
                                 accepts: Default::default(),
                                 polarity: None,
                                 protective_earth: false,
+                                not_used: false,
                                 role: None,
                             },
                         });

@@ -105,6 +105,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
         accepts: Accepts::new(12).unwrap(),
         polarity: None,
         protective_earth: false,
+        not_used: false,
         role: None,
     };
     f.ledger

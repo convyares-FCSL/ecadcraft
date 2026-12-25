@@ -93,6 +93,7 @@ impl Fixture {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -105,6 +106,7 @@ impl Fixture {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             },
@@ -359,11 +361,13 @@ pub(crate) fn fixture() -> Fixture {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         }],
     );
-    // A symbol's text places: an anchored tag, a hidden label at a point and a hidden rating at an anchor.
+    // A symbol's text places: an anchored tag, a hidden label at a point, a hidden rating at an anchor and a reference
+    // above.
     let (rid, before) = f
         .ledger
         .document()
@@ -374,6 +378,7 @@ pub(crate) fn fixture() -> Fixture {
     let mut after = before.clone();
     after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: ecad_model::TextTurn::Quarter });
     after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false, ..TextPlace::default() });
+    after.texts.reference = Some(TextPlace { place: Some(Place::Anchor(Compass8::N)), ..TextPlace::default() });
     after.texts.labels.insert(
         PointKey::def("A1"),
         TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false, ..TextPlace::default() },
@@ -610,6 +615,7 @@ pub(crate) fn fixture() -> Fixture {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             },
         });
@@ -777,6 +783,7 @@ pub(crate) fn fixture() -> Fixture {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 },
             });
@@ -1362,14 +1369,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
-    // One of its points marked as an output: a connection point's role and polarity and the op that sets them.
+    // One of its points marked as an output and not used: a connection point's role, polarity and mark and the op that sets them.
     let (role_point, point_before) = doc
         .connection_points()
         .iter()
         .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
         .map(|(t, x)| (*t, x.clone()))
         .expect("a device's point");
-    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), ..point_before.clone() };
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), not_used: true, ..point_before.clone() };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings

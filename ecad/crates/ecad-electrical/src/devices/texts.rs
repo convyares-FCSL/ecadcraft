@@ -11,6 +11,8 @@ pub enum TextOf {
     Name,
     /// A continuation's other places.
     Places,
+    /// The place under a contact that says where its coil is.
+    Reference,
     /// A device's description under its tag (hidden by default).
     Description,
     /// A device's part number under its tag (hidden by default).
@@ -95,7 +97,7 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         TextOf::Tag => TextKind::Tag,
         TextOf::ConnectionPoint(_) => TextKind::PointLabel,
         TextOf::Name => TextKind::ContinuationName,
-        TextOf::Places => TextKind::Reference,
+        TextOf::Places | TextOf::Reference => TextKind::Reference,
         TextOf::Description => TextKind::Description,
         // The card's caption is a name-block line; channel functions
         // and addresses have text styles of their own.
@@ -482,11 +484,13 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // A motor or indicator drawn without text slots shows its rating line beside the symbol; the tag
         // block keeps clear of it.
         if def.texts.is_empty()
-            && let Some(t) = rating_text(doc, c, rid, def, &pl, m, own(c, TextKind::Description))
+            && let Some(t) = rating_text(doc, c, rid, r, def, &pl, sizes, m, own(c, TextKind::Description))
         {
-            let style = ecad_model::look::TextStyle { height: t.text.height, ..m.text_style(doc, TextKind::Description) };
-            let w = m.width(doc, TextKind::Description, style, &t.text.value);
-            fixed.push(crate::devices::text_place::text_box(w, t.text.height, t.text.at, t.text.halign, t.text.valign));
+            if t.shown {
+                let style = ecad_model::look::TextStyle { height: t.text.height, ..m.text_style(doc, TextKind::Description) };
+                let w = m.width(doc, TextKind::Description, style, &t.text.value);
+                fixed.push(crate::devices::text_place::text_box(w, t.text.height, t.text.at, t.text.halign, t.text.valign));
+            }
             out.push(t);
         }
         // A symbol with text slots places each device text at its
@@ -652,9 +656,11 @@ fn page_marks(doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)], texts: &[
 /// The rating line of representation `rid` of device `c`, a motor or an indicator drawn by a symbol
 /// without text slots: the fields the project's template for its group shows
 /// ([`crate::devices::ratings::line`]), to the right of the symbol on the page (the anchor rule of
-/// the symbol catalogue's rating text), however the symbol is turned or mirrored.
+/// the symbol catalogue's rating text), however the symbol is turned or mirrored; or where it was placed on the symbol.
+#[allow(clippy::too_many_arguments)]
 fn rating_text(
-    doc: &Document, c: DeviceId, rid: RepresentationId, def: &Definition, pl: &Placement, m: &dyn Look, own: Option<ecad_model::look::OwnStyle>,
+    doc: &Document, c: DeviceId, rid: RepresentationId, r: &Representation, def: &Definition, pl: &Placement, sizes: TagSizes, m: &dyn Look,
+    own: Option<ecad_model::look::OwnStyle>,
 ) -> Option<PageText> {
     let d = doc.devices().get(&c)?;
     if !d.device_type.group().draws_rating_text() {
@@ -662,7 +668,11 @@ fn rating_text(
     }
     let value = crate::devices::ratings::line(doc, d).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
     let (lo, hi) = placed_box(def, pl)?;
-    let at = Pt::new(hi.x + crate::symbols::anchors::ANCHOR_GAP, (lo.y + hi.y) / 2.0);
+    let mine = rating_place(doc, r);
+    let (at, halign, valign) = match mine.place.filter(|_| mine.stored) {
+        Some(p) => crate::devices::text_place::placed(p, pl, lo, hi, sizes.gap)?,
+        None => (Pt::new(hi.x + crate::symbols::anchors::ANCHOR_GAP, (lo.y + hi.y) / 2.0), HAlign::Left, VAlign::Middle),
+    };
     let height = own.as_ref().map_or_else(|| m.text_style(doc, ecad_model::look::TextKind::Description).height, |o| o.style.height);
     Some(PageText {
         text: DerivedText {
@@ -671,15 +681,15 @@ fn rating_text(
             value,
             at,
             height,
-            halign: HAlign::Left,
-            valign: VAlign::Middle,
+            halign,
+            valign,
             aci: None,
             own,
             kind: kind_of(TextOf::Rating),
             rotation: ecad_model::TextTurn::Upright,
         },
-        shown: true,
-        moved: false,
+        shown: mine.shown,
+        moved: mine.stored,
         overlaps: false,
     })
 }
@@ -833,15 +843,23 @@ pub(crate) fn tag_place(doc: &Document, r: &Representation) -> OwnPlace {
     OwnPlace::of(r.texts.tag.as_ref(), default)
 }
 
-/// Whether symbol `r` shows a rating of its own, which `textplace` places (a fuse terminal).
+/// Whether symbol `r` shows a rating of its own, which `textplace` places (a fuse terminal, a motor, an indicator).
 pub fn shows_own_rating(doc: &Document, r: &Representation) -> bool {
     rating_place(doc, r).place.is_some()
 }
 
 /// Where symbol `r`'s rating goes and whether it hides it: `place: None` for a symbol that shows no rating (its starter
-/// has no default rating place).
+/// has no default rating place, and its device draws no rating line beside it).
 pub(crate) fn rating_place(doc: &Document, r: &Representation) -> OwnPlace {
-    let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).rating);
+    let line = || match r.subject {
+        ecad_model::Subject::Device(c) => {
+            doc.devices().get(&c).is_some_and(|d| d.device_type.group().draws_rating_text())
+                && crate::devices::tags::rep_definition(doc, r).is_some_and(|(def, _)| def.texts.is_empty())
+        }
+        _ => false,
+    };
+    let default =
+        rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).rating).or_else(|| line().then_some(ecad_model::Compass8::E));
     let mine = OwnPlace::of(r.texts.rating.as_ref(), default);
     OwnPlace { place: default.and(mine.place), ..mine }
 }

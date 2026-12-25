@@ -592,7 +592,7 @@ impl Draft {
             points: self.shape.points.clone(),
             slots: self.shape.slots.clone(),
             defaults: self.typed_defaults(),
-            bridges: Vec::new(),
+            bridges: None,
             device_type: ecad_model::DeviceType::General,
         }
     }

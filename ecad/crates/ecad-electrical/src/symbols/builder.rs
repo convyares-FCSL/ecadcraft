@@ -162,7 +162,7 @@ impl ContentFields {
             points: points.collect(),
             slots: slots.collect(),
             defaults: self.defaults.unwrap_or_default(),
-            bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()).unwrap_or_default(),
+            bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()),
         })
     }
 }
@@ -189,7 +189,7 @@ pub struct NewParams {
     /// Its defaults: prefix, description, rating, join (device or part), aliases, family, has_polarity (yes or no).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
-    /// Groups of point keys bridged inside the device.
+    /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
     /// The definition it is copied from (a built-in).
@@ -222,7 +222,7 @@ pub struct ImpactParams {
     /// Its defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
-    /// Groups of point keys bridged inside the device.
+    /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
     /// Also the copies of an edited built-in.
@@ -255,7 +255,7 @@ pub struct EditParams {
     /// Its defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<BTreeMap<String, String>>,
-    /// Groups of point keys bridged inside the device.
+    /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
     /// Which placed copies to update: all (default), selected, none, or new (a new symbol).

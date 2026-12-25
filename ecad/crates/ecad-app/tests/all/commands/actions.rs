@@ -72,6 +72,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "numbering",
     "contacts",
     "refgoto",
+    "showonpage",
+    "potentialline",
     "mirrormove",
     "references",
     "bom",
@@ -143,6 +145,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "canvassheet",
     // PLC racks, channels and the I/O list.
     "plcslot",
+    "pointnotused",
     "plcracks",
     "plcchannels",
     "plcchannel",
@@ -320,7 +323,19 @@ fn slots_mean_the_same_on_every_wheel() {
 fn a_kind_with_fewer_actions_leaves_its_slots_empty() {
     let r = actions::wheel(ObjectKind::Reference);
     let ids: Vec<Option<&str>> = r.iter().map(|a| a.map(|a| a.id)).collect();
-    assert_eq!(ids, [Some("reference.goto"), Some("reference.preview"), Some("reference.goto"), None, None, None, None, None]);
+    assert_eq!(
+        ids,
+        [
+            Some("reference.goto"),
+            Some("reference.preview"),
+            Some("reference.goto"),
+            None,
+            None,
+            Some("arrow.head"),
+            Some("text.move"),
+            Some("text.position")
+        ]
+    );
     // A wire's Show row waits for the Wires list: the slot stays empty, nothing moves into it.
     assert!(actions::wheel(ObjectKind::Wire)[Slot::BottomRight.index()].is_none());
     let d: Vec<&str> = actions::wheel(ObjectKind::Device).iter().map(|a| a.map_or("-", |a| a.id)).collect();
@@ -347,7 +362,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
-            vec!["Wire", "Bridge", "Continuation"],
+            vec!["Wire", "Bridge", "Continuation", "Potential"],
             vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],

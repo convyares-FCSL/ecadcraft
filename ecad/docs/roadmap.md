@@ -426,7 +426,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | --- | --- | --- | --- |
 | DRW-1 | Grab: move a symbol and its wires stay joined and follow | Greyed | Design |
 | DRW-2 | Mirror top to bottom in one click | Greyed | Design |
-| DRW-3 | Mark a connection point not used, so it is not reported as open | Greyed | Design |
+| DRW-3 W | Mark a connection point not used, so it is not reported as open | Built | Design |
 | DRW-4 | Duplicate a page | Greyed | Design |
 | DRW-5 | Notes and text with several lines | Greyed | Owner |
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs | Not built | Owner |
@@ -434,17 +434,17 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor | Three separate sets | Owner |
 | DRW-9 | Measure a distance or an area | Not built | Owner |
 | DRW-10 | Find and replace in free text | Not built | Owner |
-| DRW-11 | Draw a potential as a line you hang things from | Greyed; set from a wire | Design |
-| DRW-12 | Show a whole potential, all open ends or a device's other symbols on the page | Greyed | Design |
+| DRW-11 W | Draw a potential as a line you hang things from | Built | Design |
+| DRW-12 W | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
 | DRW-13 | Selection filters, and zoom to what is selected | Greyed | Design |
 | DRW-14 | One box for function and location, drawn by dragging, and an outline box for a device or PLC | Greyed | Design |
 | DRW-32 | A location and a function each have a **Tag** (`+CP1`, IEC 81346) and a **Description** (Main room), named so everywhere; a box shows its tag, its description or both, by project setting and per box | Both are kept, but the tag is called Code on screen, and a box always shows both. To check: words typed as a tag are offered as the description. With DRW-14 | Owner |
 | DRW-15 | A symbol locked in place, or changed to another variant | Shown, does nothing | Design |
 | DRW-16 | A drawn table that stays a table, from a button | Command only, drawn as plain lines | Owner |
 | DRW-17 | A symbol dropped on a wire's free end joins it | To check | Use |
-| DRW-18 | Double-click a reference to follow it, and see the other page when hovering | Text only | Owner |
-| DRW-19 | Show which way the wires run at a T | Not built | Design |
-| DRW-20 | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Partly | Use |
+| DRW-18 W | Double-click a reference to follow it, and see the other page when hovering | Built | Owner |
+| DRW-19 W | Show which way the wires run at a T | Built | Design |
+| DRW-20 W | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Built | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page | Partly | Use |
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
 | DRW-30 | Labels that keep clear of wires, symbols and each other without tidying them by hand | Placed by rule, moved by hand; they can overlap on a crowded page | Review |
@@ -457,7 +457,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
 | DRW-33 | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | The dots are painted last, so each one makes a gap in a line on the grid and hides the middle of a green wire end dot | Found by the format lane |
 | DRW-34 | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | The typing box covers most of it | Found by the format lane |
-| DRW-35 | A cable's own texts and marks keep clear of each other | On a slash the top core number lies on the cable's type; on a flag pointing right the reference ring, and the error disc of one with no other end, cover the first character | Found by the format lane |
+| DRW-35 W | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 
 **Libraries and symbols**
 
@@ -665,6 +665,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings | IEC only | Owner |
 | SYM-6 | Symbols and terminal types come from libraries; the program ships none of its own | In the code | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project; with SYM-6, when the types come from libraries | Not built | Use |
+| TER-42 | A fuse, disconnect or multi-level terminal symbol edited in the project keeps its terminal type on the strip | Read as a feed-through terminal once edited | Use |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-8 | Symbols in grid units, right in both inch and millimetres, with units and inch sheets to match | Millimetres only | Owner |
 | SYM-9 | US symbols and tag letters | Not built | Owner |

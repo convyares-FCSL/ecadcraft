@@ -242,6 +242,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("partline", |_, f| json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic"}})),
     ("partset", |_, f| json!({"device": f.coil, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),
     ("subpart", |c, f| {
         let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");

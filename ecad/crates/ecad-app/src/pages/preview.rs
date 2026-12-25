@@ -73,6 +73,8 @@ pub struct Preview {
     asked: Option<Shown>,
     /// Make the next picture at once: the project's lists are built inline too, or an agent takes a screenshot.
     pub at_once: bool,
+    /// Make the first picture off the thread too, the sheet's colour standing in for it (a hover never holds a frame up).
+    pub patient: bool,
     texture: Option<egui::TextureHandle>,
     /// Image size wanted now (the window's image area, in pixels).
     size: [u32; 2],
@@ -106,6 +108,7 @@ impl Preview {
             pictures: Jobs::default(),
             asked: None,
             at_once: false,
+            patient: false,
             texture: None,
             size: [DEFAULT_SIZE[0] as u32, DEFAULT_SIZE[1] as u32],
             image_rect: None,
@@ -224,7 +227,7 @@ impl Preview {
         let bg = [paper.r, paper.g, paper.b];
         let make = move |d: &Drawing| rasterise(d, now.2, now.1[0], now.1[1], bg, 96.0 / 25.4);
         let same_view = self.drawn.is_some_and(|(_, size, view)| (size, view) == (now.1, now.2)) && self.texture.is_some();
-        if at_once || !same_view {
+        if at_once || !(same_view || self.patient) {
             let picture = make(d);
             self.show_picture(ctx, now, picture);
             return;
@@ -275,6 +278,21 @@ impl Preview {
             None => {
                 ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(self.sheet.sheet));
             }
+        }
+    }
+
+    /// Paint what is around the place it looks at in `rect`, with the ring on it (a reference's hover): no pan or zoom.
+    pub(crate) fn paint_around(&mut self, ui: &egui::Ui, rect: Rect) {
+        let ppp = ui.ctx().pixels_per_point();
+        self.size = [((rect.width() * ppp).round() as u32).clamp(16, 4096), ((rect.height() * ppp).round() as u32).clamp(16, 4096)];
+        self.redraw(ui.ctx());
+        ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(self.sheet.sheet));
+        if let Some(tex) = &self.texture {
+            ui.painter().image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), ecad_widgets::style::NO_TINT);
+        }
+        if let Some(at) = self.ring {
+            let ring = Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(self.sheet.selection));
+            ui.painter().circle_stroke(self.to_screen(rect, at), RING_PX / 2.0, ring);
         }
     }
 

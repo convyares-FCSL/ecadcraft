@@ -61,7 +61,8 @@ pub(crate) const CAPTION_TEXT_GAP_MM: f64 = 1.0;
 /// Hover lines listing other ends before `+N more`.
 pub(crate) const HOVER_ENDS: usize = 6;
 /// Refusal of an edit of an arrow's reference text, bracket or caption (11).
-pub const TEXT_DERIVED: &str = "The continuation reference is derived; move or rename the continuation instead.";
+pub const TEXT_DERIVED: &str =
+    "The continuation reference says where the other arrow is and goes with its arrow: drag it, or hide it with Place Text (textplace).";
 /// The caption rule, in words.
 pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters; \\n breaks it into lines.";
 
@@ -1011,6 +1012,17 @@ pub fn arrow_symbol(doc: &Document, key: &str) -> Result<ArrowSymbol, CmdError> 
     })?;
     check_arrow_definition(v.def)?;
     Ok(ArrowSymbol::Project(v.id))
+}
+
+/// The project's own symbols an arrow can be drawn with: each one's name and key, by name.
+pub fn project_arrow_symbols(doc: &Document) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = crate::symbols::project::project_symbols(doc)
+        .into_iter()
+        .filter(|v| check_arrow_definition(v.def).is_ok())
+        .filter_map(|v| Some((v.def.name.to_string(), v.key()?.to_string())))
+        .collect();
+    out.sort();
+    out
 }
 
 /// Whether `key` could name an arrow's symbol (so `place` takes it as an arrow rather than a device symbol).

@@ -147,6 +147,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                 accepts: doc.connection_points().get(&old).map(|p| p.accepts).unwrap_or_default(),
                 polarity: doc.connection_points().get(&old).and_then(|p| p.polarity),
                 protective_earth: doc.connection_points().get(&old).is_some_and(|p| p.protective_earth),
+                not_used: doc.connection_points().get(&old).is_some_and(|p| p.not_used),
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },
         });

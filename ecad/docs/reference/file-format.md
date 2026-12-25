@@ -476,7 +476,9 @@ breaks a rule here is a read error, naming the field.
 ### Connection points
 
 - `role` is `supply` or `output`, left out when not known. A symbol definition's connection point may have one: each point
-  made from it starts with it; left out, the point's marking says. `ModifyConnectionPoint` changes only the role and the polarity.
+  made from it starts with it; left out, the point's marking says. `ModifyConnectionPoint` changes only the role, the
+  polarity and `not_used`.
+- `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.
 - `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
   of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
   definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a
@@ -572,14 +574,15 @@ Each field is left out while empty.
 
 ### Symbols and what is drawn
 
-- A symbol representation's `texts` (left out while empty) says where its tag, its rating and its connection point labels
-  go and which are hidden: `{"tag": {"place": …, "shown": false}, "rating": {…}, "labels": {"<point key>": {…}}}`. A `place`
+- A symbol representation's `texts` (left out while empty) says where its tag, its rating, its reference and its connection point
+  labels go and which are hidden: `{"tag": {"place": …, "shown": false}, "rating": {…}, "reference": {…}, "labels": {"<point key>": {…}}}`. A `place`
   is `{"anchor": "n"}` (one of `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`: a side of the symbol, or of the point for a label,
   before the symbol is turned) or `{"at": {"x": …, "y": …}, "justify": "lt"}` (a point in the symbol's own frame; `lt`, `ct`,
   `rt`, `lm`, `cm`, `rm`, `lb`, `cb`, `rb`). `rotation` is `90` for a text turned to read upwards on the page, whatever the
   symbol's turn. A label is keyed by its point's key in the symbol definition (`A1`, `.edge.n`). `place` is left out at the
   default place, `shown` while true and `rotation` when 0. Only a symbol has `texts`.
-- A fuse terminal prints its block's rating (`6.3A T`) at the `rating` place; other symbols draw none.
+- A fuse terminal prints its block's rating (`6.3A T`) at the `rating` place, a motor or an indicator its rating line; other
+  symbols draw none. A contact prints the place of its coil (`100/C2`) at the `reference` place.
 - A representation's `role` may be `additional`: the device's main symbol drawn again elsewhere. Its `connection_points`
   name the device's points it shows; a label the device has is the same point. `cable-mark` is a mark drawn on a cable's
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.

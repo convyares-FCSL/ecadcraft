@@ -39,6 +39,12 @@ screen and in print. The dot is drawn from the lines, never stored: it moves and
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins
 (`End B joins wire 3 (a T).`). Crossing lines never join.
 
+**Which way it goes at a T.** Three ends meet at a T, but a wire runs from one terminal to one other. A short slanted stroke
+across a corner of the T, on screen and in print, says which: follow the T's line and turn where the stroke turns, and the terminal at that
+end is the one with two wires in it. With a stroke on both sides, the wire goes out to the T's end and back. There is
+none where the lines leave it open: lines in a loop, or two T's in one place; the wire list has the answer there. **Settings ▸ Standards ▸
+Wires**, **Show which way the wires run at a T** turns the strokes off (`setdefault {"key": "wiring.tee_direction", "value": "no"}`).
+
 **Across pages.** A continuation arrow (**Wire ▸ Continuation**) joins its net to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
@@ -49,6 +55,13 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), o
 `pointwires {"device": "-X01", "point": "PE", "wires": 6}`; set every new copy of a symbol of your own in the
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
+
+**A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Draw ▸
+Not used**, then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
+**Properties ▸ Symbol ▸ Connection points**, or type `pointnotused {"device": "-K01", "point": "14"}` (`"not_used": false` takes it
+off). The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
+lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
+comes back when the wire goes.
 
 ### Which points are + and -
 
@@ -99,6 +112,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   project setting `continuation.symbol` names the one new arrows use (default `continuation`); `place {symbol:
   "continuation"}` draws that one, `continuation_open`, `continuation_filled` or a project symbol's key override it, and
   `setprop {aids, key:"symbol", value}` switches a placed arrow, keeping its pairing, name and landing.
+  Right-click the arrow or its reference and choose **Arrow head** to change that one.
   The tip is where the symbol's pin `2` is, so a longer arrow made as a project symbol ends further on.
   A caption can hold line breaks: type `\n` in the command or the prompt (a real new line in JSON works too), and the
   caption prints as separate lines, each wrapped on its own.
@@ -143,6 +157,20 @@ draw on from the free end to a connection point, or place a symbol on it), the w
 lines carrying different potentials are not joined, as for wires. Select such a line and Properties shows it as a
 **Line**: its potential, which you can change there, and what each end lands on. Typed:
 `potential {"line":"<id>","value":"24V"}`.
+
+### Draw a potential as a line
+
+**Draw ▸ Connect ▸ Potential** draws a potential as one line across the page (or up it), to hang things from:
+
+1. Pick the potential, or type a new name.
+2. Click where the line starts and where it ends. It is always straight. The next line is of the same potential;
+   **Potential** at the prompt (or `P`) asks again, and Enter or Esc ends.
+3. End wires on it, or on its end, as on any line: each is a [T](#draw-a-wire), and joins the potential.
+
+What hangs from it is wired terminal to terminal in the net's wire order, as at any T, and the strokes there show which way
+each wire goes. The line may
+stop where you drew it to: from the second wire on it Checks does not call its ends open. Typed:
+`potentialline {"potential": "24V", "from": [50, 260], "to": [250, 260]}`.
 
 ### The potentials table
 
@@ -395,7 +423,6 @@ nets**.
 - A label sits on its wire's longest segment, clear of other labels, wires, the symbols' tags, labels and
   references, and cable slashes with their core numbers. Where no place is clear (a short segment between busy
   symbols) it takes the place that covers the least.
-- The marker showing which way a T's wire order runs is not drawn yet.
 - No built-in symbol accepts more than two wires on a point yet.
 
 ## The Wires table

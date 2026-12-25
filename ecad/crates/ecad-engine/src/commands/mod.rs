@@ -50,6 +50,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::history::specs());
     v.extend(crate::history::merging::specs());
     v.extend(crate::references::commands::devices::specs());
+    v.extend(crate::pointer::shown::specs());
     v.extend(crate::reports::commands::specs());
     v.extend(crate::export::commands::specs());
     v.extend(crate::terminal_strips::commands::specs());
@@ -201,6 +202,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Tagsettings>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
+    Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
     Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),
@@ -244,6 +246,9 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
+            .noundo(),
+        CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
+            .interactive(crate::wires::interact::potentialline)
             .noundo(),
         CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
             .interactive(crate::cables::interact::slash::cableslash)
@@ -422,6 +427,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::styles::commands::TYPED,
             crate::symbols::commands::TYPED,
             crate::references::commands::devices::TYPED,
+            crate::pointer::shown::TYPED,
             crate::terminal_strips::commands::TYPED,
             crate::plc::commands::TYPED,
             crate::title_blocks::commands::TYPED,

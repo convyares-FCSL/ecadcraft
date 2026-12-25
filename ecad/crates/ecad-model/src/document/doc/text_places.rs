@@ -310,12 +310,15 @@ pub struct TextPlaces {
     /// The rating's place, where the symbol shows one (a fuse terminal: its position's rating).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<TextPlace>,
+    /// The place of the text under a contact that says where its coil is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<TextPlace>,
 }
 
 impl TextPlaces {
     /// Whether nothing is stored.
     pub fn is_empty(&self) -> bool {
-        self.tag.is_none() && self.labels.is_empty() && self.rating.is_none()
+        self.tag.is_none() && self.labels.is_empty() && self.rating.is_none() && self.reference.is_none()
     }
 
     /// The label place of the point keyed `key`.
@@ -333,6 +336,11 @@ impl TextPlaces {
         self.rating = t.filter(|t| !t.is_default());
     }
 
+    /// Set the reference's place (`None` or a default one removes it).
+    pub fn set_reference(&mut self, t: Option<TextPlace>) {
+        self.reference = t.filter(|t| !t.is_default());
+    }
+
     /// Set the label place of the point keyed `key` (`None` or a default one removes it).
     pub fn set_label(&mut self, key: PointKey, t: Option<TextPlace>) {
         match t.filter(|t| !t.is_default()) {
@@ -347,6 +355,11 @@ impl TextPlaces {
 
     /// Whether every stored place is usable.
     pub fn is_finite(&self) -> bool {
-        self.tag.iter().chain(self.rating.iter()).chain(self.labels.values()).all(|t| t.place.is_none_or(|p| p.is_finite()))
+        self.tag
+            .iter()
+            .chain(self.rating.iter())
+            .chain(self.reference.iter())
+            .chain(self.labels.values())
+            .all(|t| t.place.is_none_or(|p| p.is_finite()))
     }
 }

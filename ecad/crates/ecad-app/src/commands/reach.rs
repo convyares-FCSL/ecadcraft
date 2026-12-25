@@ -187,6 +187,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Checks => Command("checks"),
         ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::Split => Window(VIEW),
+        ShellRun::Show(_) => Command("showonpage"),
         ShellRun::NewPage => Command("newpage"),
         ShellRun::NewFolder => Command("newfolder"),
         ShellRun::RenamePage => Command("renamepage"),

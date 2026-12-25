@@ -329,6 +329,13 @@ impl HandleMap {
     pub fn device_reference_part(&self, h: Handle) -> Option<(RepresentationId, u32)> {
         self.device_reference_parts.get(&h).copied()
     }
+    /// The symbol whose reference text of its own is drawn as `h`: the place under a contact, or a continuation arrow's.
+    pub fn reference_text_of(&self, doc: &ecad_model::Document, h: Handle) -> Option<(RepresentationId, ecad_electrical::devices::texts::TextOf)> {
+        let (rep, index) = self.device_reference_part(h)?;
+        (index == ecad_electrical::continuations::REF_INDEX
+            && ecad_electrical::references::devices::table::own_reference(doc, rep, &crate::styles::draw::LOOK).is_some())
+        .then_some((rep, ecad_electrical::devices::texts::TextOf::Reference))
+    }
     /// Every handle of a cross-reference part.
     pub fn device_reference_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.references.values().copied()

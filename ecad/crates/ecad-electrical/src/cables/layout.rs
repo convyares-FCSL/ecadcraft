@@ -540,6 +540,15 @@ pub fn flag_boxes(doc: &Document, page: PageId, cables: &BTreeSet<CableId>, look
     cables.iter().flat_map(|c| markers_of(doc, &idx, *c, look)).map(|m| (m.id, m.shape().covers())).collect()
 }
 
+/// Where the mark of each reference end's flag on `page` stands ([`FlagShape::mark_at`]).
+pub fn flag_marks(doc: &Document, page: PageId, cables: &BTreeSet<CableId>, look: &dyn ecad_model::look::Look) -> BTreeMap<RepresentationId, Pt> {
+    if cables.is_empty() {
+        return BTreeMap::new();
+    }
+    let idx = PageIndex::new(doc, page);
+    cables.iter().flat_map(|c| markers_of(doc, &idx, *c, look)).map(|m| (m.id, m.shape().mark_at(m.side, m.h))).collect()
+}
+
 /// One fanned end's spine (with a movable join): origin O (the reference
 /// member's end), `u` towards the spine (snapped to an axis), `v` along it, the spine on the line
 /// a = `c`, and the cores' range `tmin..=tmax` along `v`. The trunk joins the spine somewhere in

@@ -27,6 +27,7 @@ impl Board {
                 accepts: Default::default(),
                 polarity: None,
                 protective_earth: false,
+                not_used: false,
                 role: None,
             };
             self.doc.edit_parts(|p| {

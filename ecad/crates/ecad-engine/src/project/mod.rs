@@ -404,6 +404,9 @@ pub fn project_page_pending(
     project_page_kept(doc, page, base, prev, fan, tol, &frame, hidden_text, reports, None, colours)
 }
 
+/// The first part number of a T's strokes, after its dot's rings.
+const TEE_STROKE: u8 = 8;
+
 /// [`project_page_framed`] with Show Hidden Text (see [`project_page_pending`]), the report models a panel layout page's
 /// BOM refs and cable entries read, and the PLC model its channels' addresses read (none: worked out here).
 ///
@@ -641,6 +644,12 @@ pub(crate) fn project_page_kept(
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
     }
+    // The cross on each connection point marked not used, derived the same way.
+    for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
     // Jumper bar lines: derived on every draw, never stored.
     let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
@@ -680,6 +689,8 @@ pub(crate) fn project_page_kept(
     // T dots: where a route ends on another route, derived on every draw of the
     // page, never stored; in the T route's own colour, layer and weight. A route hidden by a fan
     // view draws none.
+    // The strokes across a T's corners, showing which way its wires run, are drawn as the dot is.
+    let strokes = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page);
     for (r, end, at) in ecad_electrical::wires::routes::tees_on_page(doc, page) {
         let Some((_, item, _)) = ecad_electrical::wires::routes::route_item(doc, r) else { continue };
         if hidden.contains(&item) {
@@ -695,6 +706,13 @@ pub(crate) fn project_page_kept(
             let kind = kind_for_primitive(&ecad_model::Primitive::Circle { center: at, radius });
             ents.push(Entity { handle: h, common: common.clone(), kind });
             map.insert_tee(r, end, ring, h);
+        }
+        for s in strokes.iter().filter(|s| (s.route, s.end) == (r, end)) {
+            let part = TEE_STROKE + s.towards;
+            let h = prev.tee(r, end, part).unwrap_or_else(|| d.new_handle());
+            let kind = kind_for_primitive(&ecad_model::Primitive::Line { a: s.from, b: s.to });
+            ents.push(Entity { handle: h, common: common.clone(), kind });
+            map.insert_tee(r, end, part, h);
         }
     }
     // Location box labels: derived on every draw, never stored.

@@ -287,6 +287,7 @@ impl Circuit {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 };
                 d.connection_points.insert(point(t), p);
@@ -358,6 +359,7 @@ impl Circuit {
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,
+                    not_used: false,
                     role: None,
                 };
                 d.connection_points.insert(point(self.points.len() + k), p);

@@ -133,6 +133,7 @@ pub fn verify_page_pending(
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
     let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
+    let mut strokes_shown: Vec<(ecad_model::RouteId, Pt, Pt)> = Vec::new();
     let draw = crate::styles::draw::DrawStyles::new(doc, colours);
     for f in fans.values() {
         for part in &f.parts {
@@ -172,6 +173,10 @@ pub fn verify_page_pending(
     }
     // Level ticks, derived the same way.
     for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
+        *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
+    }
+    // The crosses on points marked not used, derived the same way.
+    for part in ecad_electrical::devices::commands::point_not_used::crosses_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
     // Jumper bar lines, derived the same way.
@@ -316,10 +321,11 @@ pub fn verify_page_pending(
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
-        // A T's dot: a ring at a point where its route ends on another route.
+        // A T's dot: a ring at a point where its route ends on another route; and its strokes, one across a corner.
         if let Some(Mapped::Tee(r)) = map.get(e.handle) {
             match &e.kind {
                 EntityKind::Circle(c) => tees_shown.push((r, Pt::new(c.center.x, c.center.y))),
+                EntityKind::Line(l) => strokes_shown.push((r, Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y))),
                 _ => problems.push(format!("a T dot of {r} is not a circle")),
             }
             continue;
@@ -372,6 +378,12 @@ pub fn verify_page_pending(
     let rings = ecad_electrical::wires::TEE_DOT_RADII.len();
     if tees_shown.len() != tees.len() * rings || !tees_shown.iter().all(|(r, at)| tees.iter().any(|(x, p)| x == r && near(*p, *at))) {
         problems.push("the T dots drawn differ from the T's of the document".into());
+    }
+    let strokes: Vec<ecad_electrical::wires::tee_marks::TeeStroke> =
+        ecad_electrical::wires::tee_marks::strokes_on_page(doc, page).into_iter().filter(|s| tees.iter().any(|(r, _)| *r == s.route)).collect();
+    let as_worked_out = |(r, a, b): &(ecad_model::RouteId, Pt, Pt)| strokes.iter().any(|s| s.route == *r && near(s.from, *a) && near(s.to, *b));
+    if strokes_shown.len() != strokes.len() || !strokes_shown.iter().all(as_worked_out) {
+        problems.push("the strokes at the T's differ from the way the wires run".into());
     }
     if fan_shown != fan_expected {
         problems.push("what the page works out (fans, texts, references, the frame, a panel) differs from what the document gives".into());

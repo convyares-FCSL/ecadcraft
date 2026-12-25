@@ -195,6 +195,9 @@ impl TextPlace {
         read(s, |p, page| {
             let doc = p.ledger.document();
             let map = &p.pages.get(&page).ok_or(ProjectError::refused(PICK_TO_MOVE))?.map;
+            if let Some((rep, of)) = map.reference_text_of(doc, h) {
+                return Ok((rep, of, "Reference".to_string()));
+            }
             match map.tag_text_of(h) {
                 Some((rep, of)) => {
                     let r = doc.representations().get(&rep).ok_or(ProjectError::refused(PICK_TO_MOVE))?;

@@ -208,6 +208,7 @@ pub fn level_symbol(
                 accepts: td.accepts,
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
+                not_used: false,
                 role: None,
             },
         });
