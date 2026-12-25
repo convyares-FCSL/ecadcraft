@@ -20,8 +20,8 @@
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
-//! - `bench-gate`: the medium tier against this machine's recorded baseline, measured on the same
-//!   project files; fails when a step is more than its ratio slower (`bench_gate`).
+//! - `bench-gate`: the medium and the large project against the figures recorded for this machine
+//!   (`bench_gate`).
 //! - `test-changed`: the fast tests of the crates changed since the last push (the upstream
 //!   branch; `--base` for another ref), and with `--with-dependents` of every crate that depends
 //!   on them. The worker's default check; CI's quick
@@ -34,7 +34,7 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -283,9 +283,9 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         program still holds one
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
         project load benchmark (release build), run on demand only; not part of ci
-  bench-gate [record]
-        the medium tier on the projects recorded with `record`, failing when a step is more than
-        1.5x and 1 ms slower than that baseline (kept in ecad/target/bench, one per machine)";
+  bench-gate <machine> [--results <file>] [--record <version>]
+        the medium and the large project against the figures recorded for that machine in
+        docs/reference/benchmarks.md: which steps are above them and by how much";
 
 /// The demo project (`ecad-demo`, built from `ecad/examples/demo/commands.jsonl` through the MCP
 /// `execute` tool), with `args` passed through: `[<path.ecad>] [--force]`.
@@ -296,8 +296,10 @@ fn demo(args: &[String]) -> Result<(), String> {
         .current_dir(ecad_root()))
 }
 
-/// The load benchmark in release, with `args` passed through. Never called by [`ci`].
+/// The load benchmark in release, with `args` passed through. Never called by [`ci`]. It times whole calls through the
+/// `ecad-mcp` program, which is built first.
 fn bench(args: &[String]) -> Result<(), String> {
+    run(Command::new(env!("CARGO")).args(["build", "--release", "--package", "ecad-mcp", "--bin", "ecad-mcp"]).current_dir(ecad_root()))?;
     run(Command::new(env!("CARGO")).args(["run", "--release", "--package", "ecad-bench", "--"]).args(args).current_dir(ecad_root()))
 }
 
@@ -1198,28 +1200,48 @@ ui.add_space(4.0);"
         );
     }
 
-    /// The bench gate fails a step over the ratio and the floor, passes noise, and refuses another project.
+    /// The gate names a step above the lowest figure of its row and by how much, lets a figure stand that has its reason,
+    /// and holds nothing against another machine's list.
     #[test]
-    fn the_bench_gate_fails_a_slower_step_on_the_same_project_only() {
-        let row = |sha: &str, nets: f64, open: f64, bom: f64| serde_json::json!({"tier": "medium", "variant": "lean", "workload": {"sha256": sha, "bytes": 1}, "nets_ms": nets, "open_ms": open, "pages": 99, "bom": {"bomline_ms": bom}});
-        let file = |r: Value| serde_json::json!({"rows": [r]});
-        let was = file(row("a", 6.0, 0.4, 2.0));
-        let rows: &[(Value, &[&str])] = &[
-            (file(row("a", 6.5, 0.4, 2.0)), &[]),
-            (file(row("a", 14.5, 0.4, 2.0)), &["medium lean nets_ms: 6.0 → 14.5 ms"]),
-            // Under a millisecond slower: timer noise, whatever the ratio.
-            (file(row("a", 6.0, 1.2, 2.0)), &[]),
-            (file(row("a", 6.0, 0.4, 3.5)), &["medium lean bom.bomline_ms: 2.0 → 3.5 ms"]),
-        ];
-        for (now, want) in rows {
-            assert_eq!(bench_gate::slower_steps(&was, now).unwrap(), *want, "{now}");
-        }
-        // Over in one run only is noise; over in both fails, with the second run's figures.
-        let first = ["medium lean nets_ms: 6.0 → 14.5 ms".to_string(), "medium churned draw_move_ms: 2.1 → 3.3 ms".to_string()];
-        let second = ["medium lean nets_ms: 6.0 → 14.1 ms".to_string(), "medium lean v2_save_ms: 3.0 → 4.6 ms".to_string()];
-        assert_eq!(bench_gate::confirmed(&first, &second), ["medium lean nets_ms: 6.0 → 14.1 ms"]);
-        let other = bench_gate::slower_steps(&was, &file(row("b", 6.0, 0.4, 2.0))).unwrap_err();
-        assert!(other.contains("different project file"), "{other}");
+    fn the_bench_gate_holds_a_build_against_the_list_of_its_machine() {
+        let doc = |reason: &str| {
+            let table =
+                format!("| Step | 1.0 | 1.1 | Reason |\n| --- | ---: | ---: | --- |\n| nets | 6.00 | 9.00 | {reason} |\n| bom.line | – | 0.20 | |\n");
+            format!(
+                "# Speed\n\n## Machine: desk\n\nSystem: windows\n\n### medium\n\n{table}\n### large\n\n{table}\n## Machine: shelf\n\nSystem: linux\n"
+            )
+        };
+        let results = |os: &str, nets: f64| {
+            let row = |tier: &str, nets: f64| serde_json::json!({"tier": tier, "variant": "churned", "nets_ms": nets, "pages": 99, "bom": {"line_ms": 0.45, "new_ms": 1.0}});
+            serde_json::json!({"profile": "release", "machine": {"os": os}, "rows": [row("medium", 6.5), row("large", nets)]})
+        };
+        let list = |reason: &str| bench_gate::List::of(&doc(reason), "desk").unwrap();
+        // 6.5 is within the mark, and so is a quarter of a millisecond, whatever the ratio.
+        let said = list("").judge(&results("windows", 6.5)).unwrap();
+        assert!(said.contains("bom.new"), "a step without a figure is named: {said}");
+        let above = list("").judge(&results("windows", 9.5)).unwrap_err();
+        assert!(above.contains("large nets: 9.50 ms, 3.50 above the 6.00 of 1.0") && !above.contains("medium nets"), "{above}");
+        assert!(list("1.1: it does more").judge(&results("windows", 9.5)).is_ok());
+        assert!(list("1.1: it does more").judge(&results("windows", 12.0)).is_err());
+        assert!(bench_gate::List::of(&doc("it does more"), "desk").is_err(), "a reason says whose figure stands");
+        let other = list("").judge(&results("linux", 6.5)).unwrap_err();
+        assert!(other.contains("desk") && other.contains("windows") && other.contains("linux"), "{other}");
+        assert!(bench_gate::List::of(&doc(""), "bench").unwrap_err().contains("desk, shelf"));
+        // A recorded run is a column more, and is read back as it was written.
+        let mut l = list("");
+        l.record(&results("windows", 5.0), "1.2").unwrap();
+        let written = l.written(&doc(""));
+        assert_eq!(bench_gate::List::of(&written, "desk").unwrap(), l);
+        assert!(written.contains("| nets | 6.00 | 9.00 | 5.00 | |") && written.ends_with("System: linux\n"), "{written}");
+        assert!(l.judge(&results("windows", 6.5)).is_err(), "the lowest figure is the target");
+    }
+
+    /// The recorded list itself is laid out as the gate reads it.
+    #[test]
+    fn the_recorded_figures_are_read() {
+        let text = std::fs::read_to_string(ecad_root().join("docs/reference/benchmarks.md")).unwrap();
+        let list = bench_gate::List::of(&text, "windows-pc").unwrap();
+        assert_eq!(list.written(&text), text);
     }
 
     /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.

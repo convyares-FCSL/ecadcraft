@@ -345,6 +345,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-11 | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | A note: Mixed potentials in one net | Use |
 | CHK-12 | The Release button's error and warning counts are those of the Checks screen | They leave out the PLC rows and the arrows' rows, until a check is off or a row ignored; the Checks screen and the release itself have them | Review |
 
+**Project and tests**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-15 W | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
+
 ## Release 0.2.10: PLC, network and tests
 
 A PLC described as it is built, the network drawn from it, and the panel tested from the same data.

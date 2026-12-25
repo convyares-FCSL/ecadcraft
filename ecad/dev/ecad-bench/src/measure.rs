@@ -150,8 +150,16 @@ pub fn median(samples: &mut [f64]) -> f64 {
     samples.get(samples.len() / 2).copied().unwrap_or(0.0)
 }
 
-fn ms(since: Instant) -> f64 {
+pub(crate) fn ms(since: Instant) -> f64 {
     since.elapsed().as_secs_f64() * 1000.0
+}
+
+/// A copy of the project at `path` in `scratch`, called `name`, replacing an earlier one.
+pub(crate) fn copied(path: &Path, scratch: &Path, name: &str) -> Result<PathBuf, String> {
+    let to = scratch.join(name);
+    remove(&to);
+    std::fs::copy(path, &to).map_err(|e| format!("copying {} to {}: {e}", path.display(), to.display()))?;
+    Ok(to)
 }
 
 pub(crate) fn path_text(path: &Path) -> Result<&str, String> {
