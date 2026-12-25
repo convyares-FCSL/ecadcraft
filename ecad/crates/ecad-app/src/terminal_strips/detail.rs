@@ -49,8 +49,8 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
                 note: Some(tr!("terminal_strips.detail.what_they_are")),
                 ..Section::default()
             },
-            // A terminal's part comes from its type: read here.
-            parts_section(Parts { owner: PartsOwner::Read, lines: part_lines(("", part, row.ty.name), &[]) }),
+            // What it is bought as: its type's part, until one is typed here for this terminal alone.
+            parts_section(Parts { owner: PartsOwner::Terminal(k, row.label.clone()), lines: vec![terminal_part(part, row.ty.name)] }),
             symbol_section(vec![(
                 row.ty.name.to_string(),
                 place.clone(),

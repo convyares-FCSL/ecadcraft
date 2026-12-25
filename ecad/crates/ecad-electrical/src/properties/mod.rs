@@ -925,8 +925,14 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         }
     }
     rows.push(Row::ro("acc.placed", "Accessories placed", placed_words(strip)));
-    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part).
-    for slot in parts::panel_slots(doc, c) {
+    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part), then
+    // the picked terminal's own.
+    let picked = symbol.and_then(|r| doc.representations().get(&r)).and_then(|r| r.connection_points.keys().next());
+    let picked = picked
+        .and_then(|t| doc.connection_points().get(t))
+        .and_then(|t| t.label.as_ref())
+        .filter(|l| strip.is_some_and(|s| s.block(l.as_str()).is_some()));
+    for slot in parts::panel_slots(doc, c).into_iter().chain(picked.map(|l| parts::Slot::Terminal(l.as_str()))) {
         let line = parts::resolved(doc, c, slot);
         let inherited = parts::inherited(doc, c, slot);
         let words = slot.words();

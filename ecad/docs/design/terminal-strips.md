@@ -24,7 +24,7 @@ clips onto the rail, with an id of its own that never changes, and it says what 
 
 | Item | What it holds |
 |---|---|
-| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; whether a terminal plan starts a new sheet at it; its own numbering, when it differs from the strip's; its levels' own labels |
+| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; whether a terminal plan starts a new sheet at it; its own part, when it is not bought as its type is; its own numbering, when it differs from the strip's; its levels' own labels |
 | **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added) |
 
 - An accessory is where it is in the list. "After 4" is what a person says for "the next thing on the rail after 4"; it is
@@ -182,7 +182,8 @@ once in `objects/parts.rs`), and the Device panel shows the fields that came fro
 project's supplier, order code and description go with its part number: a strip part with no part number of its own
 takes them, and one with its own part number takes them only when it is the project's (another part number is another
 part).
-Feed-through's part is the strip's main part.
+Feed-through's part is the strip's main part. One terminal may have a part of its own (`TerminalBlock.part`), over its type's by the same
+rule: the BOM counts it as that part and its type as one fewer. It goes when the terminal is drawn as another type.
 
 A terminal type is named by its library entry (the same identity a symbol uses), not by a list of catalogue
 types compiled in: from 0.4.0 the base ships no terminals and they are imported. The commands refuse an entry the

@@ -10,6 +10,7 @@
 
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::commands::accessories::{Jumper, JumperBarParam, JumperParams};
@@ -17,6 +18,7 @@ use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Strippositi
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
 use ecad_model::DeviceId;
+use ecad_model::objects::parts::PartLine;
 use ecad_widgets::table::{
     Align, Cell, Changed, Column, ColumnId, GroupHead, Lane, LaneCell, MenuItem, Table, TableEvent, TableSource, TerminalCell, Width,
 };
@@ -109,8 +111,8 @@ pub enum PlanRow {
         place: String,
         /// How it is drawn in the strip column.
         term: TerminalCell,
-        /// Its type's part number, from the strip's part set.
-        part: String,
+        /// What it is bought as: its own part, else its type's.
+        part: Arc<PartLine>,
         /// The jumper bars on this level.
         bars: Vec<BarHere>,
         /// Whether a terminal plan goes on to a new sheet at its position; `None` for the first, which starts one anyway.
@@ -166,6 +168,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
         let n = levels.entry(r.label.as_str()).or_default();
         *n = (*n).max(r.level);
     }
+    let by_type: Vec<_> = s.types.iter().map(|t| (t.ty, Arc::new(t.line.clone()))).collect();
     let sheets_at: BTreeSet<&str> = s.rows.iter().filter(|r| r.new_sheet).map(|r| r.label.as_str()).collect();
     let first_row = s.rows.first().map(|r| (r.label.clone(), r.level));
     let last_row = s.rows.last().map(|r| (r.label.clone(), r.level));
@@ -207,7 +210,10 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                     marker: s.acc.markers.contains(&r.label),
                     lanes: LaneCell { lanes, text },
                     place: r.place.as_ref().map(|p| p.text(style)).unwrap_or_default(),
-                    part: s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).and_then(|t| t.part_number.clone()).unwrap_or_default(),
+                    part: match &r.part {
+                        Some(own) => Arc::new((**own).clone()),
+                        None => by_type.iter().find(|(ty, _)| std::ptr::eq(*ty, r.ty)).map(|(_, p)| p.clone()).unwrap_or_default(),
+                    },
                     term: {
                         let n = levels.get(r.label.as_str()).copied().unwrap_or(1);
                         let at = Some((r.label.clone(), r.level));
@@ -275,7 +281,9 @@ impl TerminalStripPlanSource {
         let Some(PlanRow::Block { row, new_sheet, bars, .. }) = self.rows.get(&k).filter(|_| self.writable) else { return Vec::new() };
         let mut out: Vec<(String, ListAction)> = Vec::new();
         for o in &row.open {
-            out.push((tr!("terminal_strips.plan.join_it").to_string(), ListAction::JoinEnd(*o)));
+            // By the column its button is under.
+            let side = if o.clamp < 2 { tr!("cables.list.from") } else { tr!("cables.list.to") };
+            out.push((format!("{} \u{b7} {side}", tr!("terminal_strips.plan.join_it")), ListAction::JoinEnd(*o)));
         }
         for b in bars {
             let words = if b.shown {
@@ -336,7 +344,7 @@ impl TableSource for TerminalStripPlanSource {
                 }
                 if col == TYPE {
                     // Its part number (the type is in Properties).
-                    return Cell::read(part.clone());
+                    return Cell::read(part.part_number().unwrap_or_default().to_string());
                 }
                 if col == IN_CABLE || col == IN_CORE {
                     return side_cable(row.clamp(1), col == IN_CORE);

@@ -1026,17 +1026,17 @@ fn same(v: Option<impl AsRef<str>>, want: &str) -> bool {
 
 /// Where `article` writes one article number.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum ArticleTarget {
+pub(crate) enum ArticleTarget<'a> {
     /// A key of an object (a device's field or part line, a strip's part, the project's strip
     /// default) and what it is (`device`, `line`, `strip`).
     Key(ObjectRef, String, &'static str),
     /// A strip's part slot, or the project's default for it, at the level its part number is stored at.
-    Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot),
+    Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot<'a>),
     /// An item: its `article_number`.
     Item(LoosePartId),
 }
 
-impl ArticleTarget {
+impl ArticleTarget<'_> {
     /// What it is, in words: `device`, `line`, `strip` or `item`.
     pub(crate) fn what(&self) -> &'static str {
         match self {
@@ -1050,7 +1050,7 @@ impl ArticleTarget {
 /// The article keys `article` writes for part number `pn` (and maker `maker`) on `doc`. A strip's
 /// terminal, accessory and jumper parts are written at the level their part number is stored at:
 /// the strip's own line, else the project's default (a jumper bar's own part: else the strip's jumper part).
-pub(crate) fn article_targets(keyed: &crate::reports::accessories::Keyed<'_>, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
+pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget<'a>> {
     let doc = keyed.doc;
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {

@@ -1244,7 +1244,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
     ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
-    ("strippart", "the Device panel's strip part rows run it on a strip; None yet for the project's defaults: commands and agents"),
+    (
+        "strippart",
+        "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
+    ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),

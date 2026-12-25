@@ -1540,6 +1540,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
                 b.levels.insert(1, LevelLabel::new("2L").unwrap());
             }
             3 => b.new_sheet = true,
+            4 => b.part = Some(Box::new(strip_part("WDU-4"))),
             5 => b.function = BlockFunction::ProtectiveEarth,
             6 => b.function = BlockFunction::Disconnect,
             7 => b.function = BlockFunction::Fuse(Fuse::default()),

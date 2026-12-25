@@ -1,7 +1,9 @@
-//! What a row of the Terminals table offers on the demo: joining a line that ends on nothing, where a sheet starts, and hiding a jumper bar.
+//! What a row of the Terminals table offers on the demo: joining a line that ends on nothing, where a sheet starts,
+//! hiding a jumper bar, and a part of its own.
 
 use super::strip_tags_on_the_demo::{demo_page, terminals, wires};
 use crate::canvas::mouse::doc;
+use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_app::terminal_strips::plan::PlanRow;
@@ -10,7 +12,7 @@ use ecad_canvas::geom::Vec2;
 use ecad_electrical::terminal_strips::strip_model::BlockRow;
 use ecad_model::DeviceId;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 type H = Harness<'static, App>;
@@ -116,4 +118,24 @@ fn a_jumper_bar_is_hidden_and_shown_by_a_right_click() {
     let hide = ecad_app::commands::actions::wheel_for(&t).into_iter().flatten().find(|a| a.id == "jumper.hide").expect("on its wheel");
     h.state_mut().run_action(hide, Some(&t), None).unwrap();
     assert!(!bar(&mut h).shown);
+}
+
+/// A part number typed in a terminal's Properties is that terminal's alone; cleared, it is its type's again.
+#[test]
+fn a_part_typed_in_a_terminals_properties_is_that_terminals_alone() {
+    let (_tmp, mut h, _) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
+    let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
+    h.state_mut().cad.run("strippart", json!({"strip": strip.hex(), "item": "feedthrough", "part_number": "TB-2"})).unwrap();
+    show(&mut h, strip);
+    h.query_all_by_label_contains(":2").next().expect("the terminal's row").click();
+    h.run_steps(6);
+    let number = "ecad.project.detail.part.0.part_number";
+    assert_eq!(h.get_by_id(number).accesskit_node().value().as_deref(), Some("TB-2"), "its type's");
+    let own = |h: &H, l: &str| row(h, strip, l).part.and_then(|p| p.part_number().map(str::to_string));
+    crate::reports::part_lines::type_into(&mut h, number, "TB-4");
+    assert_eq!((own(&h, "1"), own(&h, "2")), (None, Some("TB-4".to_string())));
+    crate::reports::part_lines::type_into(&mut h, number, "");
+    assert_eq!(own(&h, "2"), None);
+    assert_eq!(h.get_by_id(number).accesskit_node().value().as_deref(), Some("TB-2"));
 }
