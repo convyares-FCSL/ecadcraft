@@ -510,7 +510,7 @@ pub(crate) fn after_blocks(s: &TerminalStrip) -> BTreeMap<StripItemId, Vec<Acc>>
             StripItemKind::TerminalBlock(_) => last = Some(i.id),
             StripItemKind::Accessory(a) if !a.closes => {
                 if let Some(id) = last {
-                    out.entry(id).or_default().push(Acc::of_gap(a.item));
+                    out.entry(id).or_default().push(Acc::Gap(a.item.clone()));
                 }
             }
             StripItemKind::Accessory(_) => {}
@@ -529,7 +529,7 @@ pub(crate) fn change_lines(tag: &str, was: &TerminalStrip, now: &TerminalStrip, 
     let after = after_blocks(was);
     for (id, b, to) in &moved {
         if let Some(items) = after.get(id) {
-            let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
+            let words: Vec<String> = items.iter().map(|a| a.words().english()).collect();
             lines.push(format!("{tag}: {} after {} \u{2192} after {to}", words.join(", "), b.label));
         }
     }

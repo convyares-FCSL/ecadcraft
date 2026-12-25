@@ -40,16 +40,18 @@ fn picked(s: &Session, p: Vec2) -> R<(ConnectionPointId, DeviceId, String, Pt)> 
 /// `accessory`: a terminal (or Start/End), then the item; repeats until Enter or Esc.
 pub(crate) fn accessory(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(StripAccessory { at: None, last_strip: None })))
+    Ok(Box::new(Safe(StripAccessory { at: None, last_strip: None, naming: false })))
 }
 
 struct StripAccessory {
     /// The strip, the place (`start`, `end` or a label), its words and where to put the base.
     at: Option<(DeviceId, String, String, Option<Pt>)>,
     last_strip: Option<(DeviceId, String)>,
+    /// Custom was chosen: the next text is its name.
+    naming: bool,
 }
 
-const ITEMS: [&str; 6] = ["Partition", "Endplate", "endStop", "Marker", "Label", "Remove"];
+const ITEMS: [&str; 9] = ["Partition", "Endplate", "endStop", "Marker", "Label", "Testplug", "shieldClamp", "cUstom", "Remove"];
 
 impl StripAccessory {
     fn place(&mut self, s: &mut Session, word: &str) -> R<Step> {
@@ -60,6 +62,12 @@ impl StripAccessory {
             "" | "p" | "partition" => json!({"strip": c.hex(), "at": at, "add": ["partition"]}),
             "e" | "endplate" | "end_plate" => json!({"strip": c.hex(), "at": at, "add": ["end_plate"]}),
             "s" | "endstop" | "end_stop" | "stop" => json!({"strip": c.hex(), "at": at, "add": ["end_stop"]}),
+            "t" | "testplug" | "test_plug" => json!({"strip": c.hex(), "at": at, "add": ["test_plug"]}),
+            "c" | "shieldclamp" | "shield_clamp" => json!({"strip": c.hex(), "at": at, "add": ["shield_clamp"]}),
+            "u" | "custom" => {
+                self.naming = true;
+                return Ok(Step::Continue);
+            }
             "l" | "label" => json!({"strip": c.hex(), "at": at, "add": ["strip_label"]}),
             "m" | "marker" if gap => json!({"strip": c.hex(), "at": at, "on": true, "items": ["marker"]}),
             "m" | "marker" => return Err(other("A marker goes on a terminal; pick a terminal, not Start or End.")),
@@ -76,13 +84,16 @@ impl StripAccessory {
                     Ok(ecad_electrical::terminal_strips::strip_of(doc, c).map(|x| spot.items(x, &order)).unwrap_or_default())
                 })
                 .unwrap_or_default();
-                match doc_items.last().map(|a| a.key()) {
+                match doc_items.last().map(ToString::to_string) {
                     Some(last) => json!({"strip": c.hex(), "at": at, "remove": [last]}),
                     None => json!({"strip": c.hex(), "at": at, "on": true, "items": null}),
                 }
             }
             _ => {
-                return Err(other(format!("\"{}\" is not an accessory. Choose Partition, Endplate, endStop, Marker, Label or Remove.", word.trim())));
+                return Err(other(format!(
+                    "\"{}\" is not an accessory. Choose Partition, Endplate, endStop, Marker, Label, Testplug, shieldClamp, cUstom or Remove.",
+                    word.trim()
+                )));
             }
         };
         commit(s, "accessory", &params)?;
@@ -91,7 +102,23 @@ impl StripAccessory {
         Ok(Step::Continue)
     }
 
+    /// One of a name of its own.
+    fn place_named(&mut self, s: &mut Session, name: &str) -> R<Step> {
+        let Some((c, at, _, _)) = self.at.clone() else { return Ok(Step::Continue) };
+        commit(s, "accessory", &json!({"strip": c.hex(), "at": at, "add": [format!("custom:{name}")]}))?;
+        self.last_strip = Some((c, String::new()));
+        self.at = None;
+        self.naming = false;
+        Ok(Step::Continue)
+    }
+
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        if self.naming {
+            return match i {
+                Input::Keyword(k) | Input::Text(k) if !k.trim().is_empty() => self.place_named(s, k.trim()),
+                _ => Ok(Step::Continue),
+            };
+        }
         if self.at.is_some() {
             return match i {
                 Input::Keyword(k) | Input::Text(k) => self.place(s, &k),
@@ -128,6 +155,7 @@ impl Interactive for StripAccessory {
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         match &self.at {
+            Some((_, _, w, _)) if self.naming => Prompt::new(format!("Name of the accessory at {w}"), Accept::TEXT),
             None => Prompt::new("Select terminal", Accept::POINT).kw(&["Start", "End"]),
             Some((_, _, w, base)) => {
                 let p = Prompt::new(format!("Accessory at {w} <Partition>"), Accept::TEXT).kw(&ITEMS);

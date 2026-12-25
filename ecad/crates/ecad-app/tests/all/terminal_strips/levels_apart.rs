@@ -87,7 +87,7 @@ fn a_bridged_three_level_terminal_is_one_net_with_no_jumper_pieces() {
     assert!(levels_joined(&mut h, s), "the levels are joined inside the block, on two pages");
     let data = strip_data(&mut h, s);
     assert_eq!(data.acc.bar_count, 0, "no jumper bar pieces");
-    assert!(data.acc.bom.iter().all(|a| a.accessory != "jumper"), "no jumper bar on the BOM");
+    assert!(data.acc.bom.iter().all(|a| a.accessory != ecad_model::objects::devices::StripPart::Jumper), "no jumper bar on the BOM");
     // The plan marks every level of the position as bridged inside, the drawn ones and the one not drawn.
     let bridged: Vec<(String, Option<usize>)> = data.rows.iter().map(|r| (r.shown.clone(), r.internal_bridge)).collect();
     assert_eq!(bridged.len(), 3, "{bridged:?}");

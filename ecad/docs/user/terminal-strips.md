@@ -93,7 +93,7 @@ Select a terminal block or its strip:
   example, `3 drawn, 6 spare`. Drawing more than the offer gives the Checks row **More terminals than
   the strip offers**, with **Offer drawn**.
 - **Parts (BOM)** has a line for the strip's terminals of each type, each kind of accessory and its jumper bars, each under its own
-  name with every field a part has ([Accessories](#accessories)).
+  name with every field a part has (a test plug, a shield clamp and a part of your own once the strip has one) ([Accessories](#accessories)).
 - **Accessories placed**, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
   Terminals and connectors) shows faint.
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
@@ -158,8 +158,8 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Remove jumper bar** takes off the one on the terminals picked. Where several meet, pick every terminal of the one
   to remove.
 - **Place by rule** puts end stops, end plates and partitions on the strips picked ([Place by rule](#place-by-rule)).
-- **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
-  it, and the strip's own ends and markers.
+- **Accessory** opens a menu: a partition, end plate, end stop, strip label, test plug or shield clamp after the picked terminal, a
+  marker on it, the strip's own ends and markers, and a part under a name you type.
 
 A terminal keeps its rating, marker, the accessory after it and its jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.
@@ -212,14 +212,18 @@ One undo puts both strips back.
 
 ## Accessories
 
-End stops, end plates, partitions, strip labels and markers are parts you place where you want them.
+End stops, end plates, partitions, strip labels, test plugs, shield clamps and markers are parts you place where you want them, and so is
+any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
 - **Strip accessory** (search with Ctrl+K, or **Accessory** on a terminal block's wheel): pick a
-  position and choose what goes after it, for example a partition.
+  position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
-  stop**, **At start: strip label**, …) and **Marker on every position**.
+  stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
+  your own: type its name and press Enter, and it goes after the picked terminal, or at the strip's end when none is picked.
+- All of one name on a strip are bought as one part, once each. The strip page draws a test plug, a shield clamp and a part of your own as a
+  narrow box with its name in it.
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
@@ -346,7 +350,7 @@ follows when the strip's tag changes. A page you rename keeps your name.
   where a fuse or disconnect terminal is on it, at its clamps as a bar is, next to the bars. The name of the potential a terminal carries stands over it, once for a group of neighbours on the same potential, with a line on to the last of
   them; terminals with none have no name, and a net that joins two potentials names both (`L1 + L3`). Where a fuse's or
   disconnect's clamp 2 carries another potential, that one stands below. Accessories (end plates, end stops,
-  partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
+  partitions, test plugs, shield clamps, parts of your own) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
   A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
   (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the
   cable's bar; a core the project gives no wire number prints its colour and far end only. A box past the bar holds the cable's
@@ -409,6 +413,7 @@ placebyrule {"strips": ["<id>"]}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
+accessory {"strip": "<id>", "at": "4", "add": ["shield_clamp", "custom:Cable foot"]}
 jumper {"connection_points": ["<id>", "<id>"]}
 jumper {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
 jumper {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
@@ -417,6 +422,7 @@ strippart {"strip": "<strip id>", "item": "PE", "part_number": "PE-4", "maker": 
 strippart {"strip": "<strip id>", "at": "5", "part_number": "WDU 4"}
 strippart {"strip": "<strip id>", "jumper_bar": 1, "part_number": "JB-10"}
 strippart {"project": true, "item": "partition", "part_number": "TP-1"}
+strippart {"strip": "<strip id>", "item": "custom:Cable foot", "part_number": "CF-1"}
 stripplan {}
 newpage {"generated": "terminal_blocks", "style": "graphic", "strip": "<strip id>"}
 renumber {"kind": "terminal_blocks", "preview": true}
@@ -428,7 +434,7 @@ with accessories, the default). Each edit is one transaction.
 
 ## Limits
 
-- There are no test plugs or rail parts, and marker text is not printed.
+- Marker text is not printed. A part of your own has a project default only once `strippart` with `project` sets one.
 - A multi-level terminal drawn as one symbol with every level on it cannot be demoted or promoted; draw it level by level.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

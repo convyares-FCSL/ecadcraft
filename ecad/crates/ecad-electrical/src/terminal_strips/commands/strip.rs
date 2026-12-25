@@ -31,8 +31,8 @@ pub struct StrippartParams {
     /// The project's default for every strip, in place of a strip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<bool>,
-    /// The accessory (end_stop, end_plate, end_plate_pe, partition, marker, strip_label, jumper) or terminal type (PE,
-    /// x2, x3, …).
+    /// The accessory (end_stop, end_plate, end_plate_pe, partition, marker, strip_label, jumper, test_plug,
+    /// shield_clamp, or custom: and its name) or terminal type (PE, x2, x3, …).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
     /// A jumper bar's number, for that bar's own part (over the strip's jumper part).
@@ -182,7 +182,7 @@ pub(super) fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, Cmd
 }
 
 /// The reply's line and inherited fields, read in `doc`.
-fn read(doc: &Document, owner: Owner, slot: Slot<'_>) -> (PartLine, Vec<String>) {
+fn read(doc: &Document, owner: Owner, slot: &Slot<'_>) -> (PartLine, Vec<String>) {
     use ecad_model::naming::words::Word;
     match owner {
         Owner::Strip(c) => (parts::resolved(doc, c, slot), parts::inherited(doc, c, slot).into_iter().map(|f| f.word().to_string()).collect()),
@@ -190,7 +190,7 @@ fn read(doc: &Document, owner: Owner, slot: Slot<'_>) -> (PartLine, Vec<String>)
     }
 }
 
-fn reply(doc: &Document, owner: Owner, slot: Slot<'_>, changed: bool) -> StrippartReply {
+fn reply(doc: &Document, owner: Owner, slot: &Slot<'_>, changed: bool) -> StrippartReply {
     let (line, inherited) = read(doc, owner, slot);
     let who = owner_words(doc, owner);
     let item = slot.words();
@@ -233,11 +233,11 @@ impl Generic for Strippart {
         let doc = cx.doc;
         let owner = owner_of(doc, p.strip, p.project)?;
         let slot = p.slot()?;
-        let line = edited(&p, parts::own(doc, owner, slot))?;
-        let Some(op) = parts::set_op(doc, owner, slot, line)? else {
-            return Ok(Outcome::answer(reply(doc, owner, slot, false)).echo_message());
+        let line = edited(&p, parts::own(doc, owner, &slot))?;
+        let Some(op) = parts::set_op(doc, owner, slot.clone(), line)? else {
+            return Ok(Outcome::answer(reply(doc, owner, &slot, false)).echo_message());
         };
-        Ok(Outcome::edit_then_try("Strip part", vec![op], move |doc| Ok(reply(doc, owner, p.slot()?, true))).echo_message())
+        Ok(Outcome::edit_then_try("Strip part", vec![op], move |doc| Ok(reply(doc, owner, &p.slot()?, true))).echo_message())
     }
 }
 

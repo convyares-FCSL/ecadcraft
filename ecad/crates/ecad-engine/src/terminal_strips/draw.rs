@@ -29,6 +29,7 @@ use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::pages::*;
 use ecad_electrical::terminal_strips::strip_model::{BarSide, BlockRow, BridgeLine, SideCell, StripData};
 use ecad_model::look::TextDraw;
+use ecad_model::objects::devices::GapItem;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
 /// Guard: at most this many cable bar lanes; further cables share the last.
@@ -325,7 +326,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     let mut out_leads: Vec<(f64, &SideCell)> = Vec::new();
     for p in &placed {
         match p.col {
-            Col::Gap(acc) => gap(pen, acc, p, g, yc, s, lk),
+            Col::Gap(acc) => gap(Language::of(doc), pen, acc, p, g, yc, s, lk),
             Col::Block(_, r) => {
                 let up = ecad_electrical::terminal_strips::raise(r);
                 let (bot, top) = (yc - half + up, yc + half + up);
@@ -443,17 +444,22 @@ fn tag_box(lang: Language, pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Fram
 }
 
 /// A gap accessory's column.
-fn gap(pen: &mut Pen, acc: Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &StripData, lk: &Draws) {
+fn gap(lang: Language, pen: &mut Pen, acc: &Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &StripData, lk: &Draws) {
     let half = g.body / 2.0;
     match acc {
-        Acc::EndStop => {
+        Acc::Gap(GapItem::EndStop) => {
             let (y0, y1) = (yc - half - 2.0, yc + half + 2.0);
             pen.bar((p.x + 0.25, y0), (p.x + 1.25, y1));
             pen.bar((p.x + 1.75, y0), (p.x + 2.75, y1));
         }
-        Acc::EndPlate => pen.bar((p.x + 0.25, yc - half), (p.x + p.w - 0.25, yc + half)),
-        Acc::Partition => pen.bar((p.x + 0.4, yc - half - 3.0), (p.x + p.w - 0.4, yc + half + 3.0)),
-        Acc::StripLabel | Acc::Marker => {
+        Acc::Gap(GapItem::EndPlate) => pen.bar((p.x + 0.25, yc - half), (p.x + p.w - 0.25, yc + half)),
+        Acc::Gap(GapItem::Partition) => pen.bar((p.x + 0.4, yc - half - 3.0), (p.x + p.w - 0.4, yc + half + 3.0)),
+        // Any other part says what it is.
+        Acc::Gap(GapItem::TestPlug | GapItem::ShieldClamp | GapItem::Custom(_)) => {
+            pen.rect((p.x + 0.4, yc - half), (p.x + p.w - 0.4, yc + half));
+            pen.text((p.cx(), yc), lk.description, &lang.said(&acc.words()), HAlign::Center, true, Some(g.body - 2.0));
+        }
+        Acc::Gap(GapItem::StripLabel) | Acc::Marker => {
             pen.rect((p.x + 0.5, yc - half * 0.8), (p.x + p.w - 0.5, yc + half * 0.8));
             pen.text((p.cx(), yc), lk.description, &s.tag, HAlign::Center, true, Some(g.body * 0.75));
         }

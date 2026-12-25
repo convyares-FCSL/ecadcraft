@@ -444,7 +444,7 @@ pub(crate) fn plan_toposition(
     }
     lost.sort();
     let strip_part =
-        crate::terminal_strips::parts::resolved(doc, strip, crate::terminal_strips::parts::Slot::Type(ty)).part_number().map(str::to_string);
+        crate::terminal_strips::parts::resolved(doc, strip, &crate::terminal_strips::parts::Slot::Type(ty)).part_number().map(str::to_string);
     let note = match (comp.part_number().map(str::to_string), &strip_part) {
         (Some(a), Some(b)) if a != *b => {
             Some(format!("{tag}'s part {a} differs from {stag}'s fuse terminal part {b}; set {stag}'s part if {a} is right."))

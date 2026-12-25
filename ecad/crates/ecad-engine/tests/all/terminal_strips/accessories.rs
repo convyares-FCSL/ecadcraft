@@ -169,6 +169,47 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     f.same_as_built();
 }
 
+/// A test plug, a shield clamp and a part of one's own stand where they are put, each with its name on the plan and the
+/// sheet, and are bought once each under their own part; the reader refuses a name that is none.
+#[test]
+fn other_rail_parts_are_placed_shown_and_bought() {
+    let mut f = fixture(0x30_41);
+    f.acc(json!({"at": "2", "add": ["test_plug"]}));
+    f.acc(json!({"at": "4", "add": ["Shield clamp", "custom:Cable foot"]}));
+    f.acc(json!({"at": "end", "add": ["custom:Cable foot"]}));
+    let placed: Vec<String> = f.plan()["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "accessory")
+        .map(|r| format!("{} {}", r["gap"].as_str().unwrap(), r["accessory"].as_str().unwrap()))
+        .collect();
+    assert_eq!(placed, ["2 test_plug", "4 shield_clamp", "4 custom:Cable foot", "end custom:Cable foot"]);
+    let strip = f.strip.hex();
+    for (item, number) in [("test_plug", "PS-1"), ("shield_clamp", "SK-1"), ("custom:Cable foot", "CF-1")] {
+        f.h.run("strippart", json!({"strip": strip, "item": item, "part_number": number})).unwrap();
+    }
+    for (accessory, number, qty) in [("test_plug", "PS-1", 1), ("shield_clamp", "SK-1", 1), ("custom:Cable foot", "CF-1", 2)] {
+        let row = f.bom_row(accessory).unwrap_or_else(|| panic!("{accessory} is bought"));
+        assert_eq!((&row["part_number"], &row["qty"]), (&json!(number), &json!(qty)), "{row}");
+    }
+    f.same_as_built();
+    let page: PageId = id(&f.h.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic", "strip": strip})).unwrap(), "page");
+    let kept = f.h.cfg(|p| p.reports().clone());
+    let parts = ecad_engine::pages::generated::parts_of(&f.h.doc(), page, Some(&kept));
+    for name in ["test plug", "shield clamp", "Cable foot"] {
+        assert!(parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == name)), "{name} is drawn");
+    }
+    f.acc(json!({"at": "4", "remove": ["custom:Cable foot"]}));
+    assert_eq!(f.bom_row("custom:Cable foot").unwrap()["qty"], 1);
+    f.same_as_built();
+    for bad in ["custom:", "custom:two\nlines", "clip"] {
+        let e = f.h.run("accessory", json!({"strip": strip, "at": "1", "add": [bad]})).unwrap_err();
+        assert!(e.contains("is not an accessory"), "{e}");
+        assert!(serde_json::from_value::<ecad_model::objects::devices::GapItem>(json!(bad)).is_err());
+    }
+}
+
 /// Renumbering moves `acc.after.*`, `acc.on.*` and rewrites jumper bars, in the same transaction;
 /// the preview lists them; `u` restores all.
 #[test]
@@ -568,9 +609,8 @@ fn props(h: &mut H, c: DeviceId) -> BTreeMap<String, String> {
 
 /// What is on strip `c`'s rail, in order: each block's label, each accessory's word.
 fn rail(doc: &Document, c: DeviceId) -> Vec<String> {
-    use ecad_model::Word;
     let of = |i: &ecad_model::objects::devices::StripItem| match i.as_accessory() {
-        Some(a) => a.item.word().to_string(),
+        Some(a) => a.item.to_string(),
         None => i.as_block().unwrap().label.to_string(),
     };
     doc.devices()[&c].device_type.as_strip().unwrap().items.iter().map(of).collect()
@@ -1482,7 +1522,7 @@ fn a_strip_gets_its_ends_and_partitions_by_rule() {
     let rows = rule_rows(&mut f.h);
     assert_eq!(rows.len(), 1);
     let (said, fix) = &rows[0];
-    assert!(said.contains("1 end stop") && said.contains("3 end plates"), "{said}");
+    assert!(said.contains("1 end stop") && said.contains("2 end plates"), "{said}");
     assert!(!said.contains("partition"), "an end plate closes the side already: {said}");
 
     let (before, head) = (f.h.doc(), f.h.head());
@@ -1492,8 +1532,8 @@ fn a_strip_gets_its_ends_and_partitions_by_rule() {
     let placed: Vec<&str> = k.iter().map(String::as_str).filter(|k| k.contains('@')).collect();
     assert_eq!(
         placed,
-        ["end_stop@start", "partition@3", "end_plate@6", "end_plate@8", "end_plate@14", "end_stop@end"],
-        "the PE terminals are 7 and 8: {k:?}"
+        ["end_stop@start", "partition@3", "end_plate@12", "end_plate@14", "end_stop@end"],
+        "the PE terminals are the last two: {k:?}"
     );
     assert!(rule_rows(&mut f.h).is_empty(), "nothing lacks now");
     let one = std::collections::BTreeSet::from([f.strip]);

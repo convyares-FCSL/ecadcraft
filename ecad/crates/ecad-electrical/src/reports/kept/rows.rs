@@ -128,7 +128,7 @@ impl ReportModels {
                 part_number: a.part_number.clone(),
                 article: a.article_number.clone(),
                 supplier: a.supplier.clone(),
-                accessory: Some(a.accessory),
+                accessory: Some(a.accessory.clone()),
                 ..BomRow::default()
             });
         }

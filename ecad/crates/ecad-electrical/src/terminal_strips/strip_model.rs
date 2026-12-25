@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::derive::Place;
+use ecad_model::objects::devices::GapItem;
 use ecad_model::objects::parts::PartLine;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, RouteEnd, RouteId, WireId};
 
@@ -302,10 +303,12 @@ impl StripData {
     }
 
     /// What accessory `acc` in a gap is called in the plan; the strip label with the strip's tag.
-    pub(crate) fn gap_words(&self, acc: crate::terminal_strips::accessories::Acc) -> Sentence {
+    pub(crate) fn gap_words(&self, acc: &crate::terminal_strips::accessories::Acc) -> Sentence {
         match acc {
-            crate::terminal_strips::accessories::Acc::StripLabel => Sentence::new("strip label {strip}").with("strip", self.tag.as_str()),
-            _ => Sentence::new(acc.words()),
+            crate::terminal_strips::accessories::Acc::Gap(GapItem::StripLabel) => {
+                Sentence::new("strip label {strip}").with("strip", self.tag.as_str())
+            }
+            _ => acc.words(),
         }
     }
 
@@ -382,9 +385,9 @@ impl StripData {
     /// by its `acc.after` items, then `acc.end`'s items. With `accessories` off, the plain rows only.
     pub fn plan(&self, accessories: bool) -> Vec<PlanItem<'_>> {
         let mut out = Vec::with_capacity(self.rows.len() + self.acc.gap_rows());
-        fn gap<'a>(out: &mut Vec<PlanItem<'a>>, on: bool, g: &'a str, items: &[crate::terminal_strips::accessories::Acc]) {
+        fn gap<'a>(out: &mut Vec<PlanItem<'a>>, on: bool, g: &'a str, items: &'a [crate::terminal_strips::accessories::Acc]) {
             if on {
-                out.extend(items.iter().map(|a| PlanItem::Gap { gap: g, acc: *a }));
+                out.extend(items.iter().map(|a| PlanItem::Gap { gap: g, acc: a }));
             }
         }
         gap(&mut out, accessories, "start", &self.acc.start);
@@ -540,7 +543,7 @@ pub enum BarSide {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PlanItem<'a> {
     /// An accessory in a gap: `start`, `end` or the label it follows.
-    Gap { gap: &'a str, acc: crate::terminal_strips::accessories::Acc },
+    Gap { gap: &'a str, acc: &'a crate::terminal_strips::accessories::Acc },
     /// A position (its index in [`StripData::rows`]).
     Block(usize, &'a BlockRow),
 }

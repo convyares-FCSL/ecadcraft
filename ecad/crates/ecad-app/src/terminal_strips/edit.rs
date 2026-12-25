@@ -45,7 +45,7 @@ impl crate::shell::app::App {
         let row = r.connection_points.table.selection.cursor().filter(|k| k.0 == strip).and_then(|k| {
             let picked = match r.connection_points.source.row(k)? {
                 PlanRow::Block { row, .. } => Picked::Position(row.label.clone()),
-                PlanRow::Gap { gap, acc, .. } => Picked::Accessory { gap: gap.clone(), acc: *acc },
+                PlanRow::Gap { gap, acc, .. } => Picked::Accessory { gap: gap.clone(), acc: acc.clone() },
             };
             Some((k, picked))
         });
@@ -242,7 +242,7 @@ impl crate::shell::app::App {
                 let done = self.call::<Accessory>(AccessoryParams {
                     strip: Some(strip),
                     at: Some(WordsParam::Text(gap.clone())),
-                    remove: Some(Some(WordsParam::Text(acc.key().to_string()))),
+                    remove: Some(Some(WordsParam::Text(acc.to_string()))),
                     ..AccessoryParams::default()
                 });
                 self.position_edited(picked.map(|(k, _)| k), done.err().map(|e| e.to_string()));
@@ -298,12 +298,19 @@ impl crate::shell::app::App {
         };
         let here = at.as_deref().map(|l| accessory_menu_at(strip, l, marked(l))).unwrap_or_default();
         let whole = accessory_menu(strip);
+        // One of a name of its own goes after the terminal picked, else at the strip's end.
+        let (custom, place) = match &at {
+            Some(l) => (tr!("reports.panel.after_custom", at = l.clone()), l.clone()),
+            None => (tr!("reports.panel.at_end_custom").to_string(), "end".to_string()),
+        };
+        let name = &mut self.ribbon.accessory_name;
         let mut chosen = None;
         let id = egui::Id::unique("ecad.ribbon.accessories");
         egui::Popup::new(id, ui.ctx().clone(), under, ui.layer_id())
             .kind(egui::PopupKind::Menu)
             .open_bool(&mut self.ribbon.accessories)
             .style(egui::containers::menu::menu_style)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 for (words, params) in &here {
                     if ui.button(words).clicked() {
@@ -317,6 +324,15 @@ impl crate::shell::app::App {
                     if ui.button(*words).clicked() {
                         chosen = Some(params.clone());
                     }
+                }
+                ui.separator();
+                let r = ecad_widgets::control::TextEntry::new(name, &custom)
+                    .placeholder(tr!("reports.panel.custom_name"))
+                    .author_id("ecad.ribbon.accessories.custom")
+                    .show(ui);
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !name.trim().is_empty() {
+                    let own = format!("custom:{}", std::mem::take(name).trim());
+                    chosen = Some(serde_json::json!({"strip": strip.hex(), "at": place, "add": [own]}));
                 }
             });
         let Some(params) = chosen else { return };

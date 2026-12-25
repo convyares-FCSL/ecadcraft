@@ -284,7 +284,7 @@ impl ReportModels {
                             vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
                         row.extend([Cell::default(), Cell::default(), Cell::word("accessory")]);
                         row.extend(std::iter::repeat_n(Cell::default(), 10));
-                        row.extend([Cell::word("accessory"), Cell::word(acc.words()), Cell::ok(gap)]);
+                        row.extend([Cell::word("accessory"), Cell::said(acc.words()), Cell::ok(gap)]);
                         let pe = gap_pe(s, gap);
                         row.push(opt(s.acc.gap_maker(acc, pe)));
                         row.push(Cell::ok(s.acc.gap_part(acc, pe).cloned().unwrap_or_else(|| "?".into())));

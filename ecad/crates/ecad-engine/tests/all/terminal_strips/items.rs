@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::objects::devices::{StripItem, TerminalStrip};
-use ecad_model::{ConnectionPointId, DeviceId, Document, StripItemId, Word};
+use ecad_model::{ConnectionPointId, DeviceId, Document, StripItemId};
 use serde_json::json;
 
 use crate::common::{H, id};
@@ -16,7 +16,7 @@ pub(crate) fn strip(doc: &Document, c: DeviceId) -> TerminalStrip {
 /// What is on strip `c`'s rail, in order: each block's label, each accessory's word (`!` after one that closes it).
 pub(crate) fn rail(doc: &Document, c: DeviceId) -> String {
     let word = |i: &StripItem| match i.as_accessory() {
-        Some(a) => format!("{}{}", a.item.word(), if a.closes { "!" } else { "" }),
+        Some(a) => format!("{}{}", a.item, if a.closes { "!" } else { "" }),
         None => i.as_block().unwrap().label.to_string(),
     };
     strip(doc, c).items.iter().map(word).collect::<Vec<_>>().join(" ")

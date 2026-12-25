@@ -24,6 +24,7 @@
 use crate::checks::{About, Fill, Sentence};
 use crate::language::{Language, Prints, colour as colour_words};
 use ecad_model::objects::bom::Section;
+use ecad_model::objects::devices::GapItem;
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeSet;
 
@@ -34,6 +35,7 @@ use ecad_model::{Document, Op, PageId, Pt};
 use crate::locations::designations::Aspect;
 use crate::reports::Group;
 use crate::reports::kept::ReportModels;
+use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
 /// The reserved layer of generated content (`ecad.generated`), locked.
@@ -1202,9 +1204,9 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
                     let words = lang.said(&s.gap_words(acc));
                     let mark = match acc {
-                        crate::terminal_strips::accessories::Acc::EndStop => "||",
-                        crate::terminal_strips::accessories::Acc::EndPlate => "|",
-                        crate::terminal_strips::accessories::Acc::Partition => "==",
+                        Acc::Gap(GapItem::EndStop) => "||",
+                        Acc::Gap(GapItem::EndPlate) => "|",
+                        Acc::Gap(GapItem::Partition) => "==",
                         _ => "[ ]",
                     };
                     let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());

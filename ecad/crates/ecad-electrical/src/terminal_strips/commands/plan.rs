@@ -372,7 +372,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
         .map(|item| match item {
             PlanItem::Gap { gap, acc } => PlanRow::Accessory(GapPlan {
                 state: RowState::Accessory,
-                accessory: *acc,
+                accessory: (*acc).clone(),
                 gap: (*gap).to_string(),
                 part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
                 maker: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
@@ -403,7 +403,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
         types,
         first_row: (first > 0).then_some(first),
         rows,
-        accessories: accessories.then(|| Acc::ALL.iter().map(|a| (*a, s.acc.count(*a))).collect()),
+        accessories: accessories.then(|| s.acc.placed()),
         jumper_bars: accessories.then(|| s.acc.jumper_bars.iter().map(jumper_bar).collect()),
     }
 }

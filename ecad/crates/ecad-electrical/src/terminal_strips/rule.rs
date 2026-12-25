@@ -123,10 +123,10 @@ impl Due {
         for (place, i) in self.places(strip) {
             match i.as_accessory() {
                 Some(a) if a.by_rule => {
-                    before.insert((place, a.item), i.id);
+                    before.insert((place, a.item.clone()), i.id);
                 }
                 Some(a) => {
-                    own.insert((place, a.item));
+                    own.insert((place, a.item.clone()));
                 }
                 None => {}
             }
@@ -136,8 +136,8 @@ impl Due {
             let here = here.filter(|x| !own.contains(x) && !closed(&own, x));
             here.map(|(p, item)| StripItem {
                 // One that stays where it was is the same item.
-                id: before.get(&(*p, *item)).copied().unwrap_or_else(|| ids.fresh()),
-                kind: StripItemKind::Accessory(Accessory { item: *item, closes: *p == Place::End, by_rule: true }),
+                id: before.get(&(*p, item.clone())).copied().unwrap_or_else(|| ids.fresh()),
+                kind: StripItemKind::Accessory(Accessory { item: item.clone(), closes: *p == Place::End, by_rule: true }),
             })
             .collect()
         };
@@ -154,8 +154,8 @@ impl Due {
 
     /// How many of each the strip does not have where the rule wants it.
     fn lacking(&self, strip: &TerminalStrip) -> BTreeMap<Acc, usize> {
-        let have: BTreeSet<(Place, GapItem)> = self.places(strip).filter_map(|(p, i)| Some((p, i.as_accessory()?.item))).collect();
-        counted(self.at.difference(&have).filter(|x| !closed(&have, x)).map(|(_, item)| *item))
+        let have: BTreeSet<(Place, GapItem)> = self.places(strip).filter_map(|(p, i)| Some((p, i.as_accessory()?.item.clone()))).collect();
+        counted(self.at.difference(&have).filter(|x| !closed(&have, x)).map(|(_, item)| item.clone()))
     }
 }
 
@@ -167,7 +167,7 @@ fn closed(there: &BTreeSet<(Place, GapItem)>, (place, item): &(Place, GapItem)) 
 fn counted(items: impl Iterator<Item = GapItem>) -> BTreeMap<Acc, usize> {
     let mut out = BTreeMap::new();
     for i in items {
-        *out.entry(Acc::of_gap(i)).or_default() += 1;
+        *out.entry(Acc::Gap(i)).or_default() += 1;
     }
     out
 }
@@ -249,11 +249,11 @@ impl Generic for Placebyrule {
             let data = super::strip_model::strip_data(doc, c, &crate::reports::kept::ReportModels::default(), &pages);
             let after = due(rule, &data.rows, &data.acc.jumper_bars).placed(strip, cx.ids);
             let by_rule = |s: &TerminalStrip| -> BTreeMap<StripItemId, GapItem> {
-                s.items.iter().filter_map(|i| Some((i.id, i.as_accessory().filter(|a| a.by_rule)?.item))).collect()
+                s.items.iter().filter_map(|i| Some((i.id, i.as_accessory().filter(|a| a.by_rule)?.item.clone()))).collect()
             };
             let (was, now) = (by_rule(strip), by_rule(&after));
-            let placed = counted(now.iter().filter(|(id, _)| !was.contains_key(id)).map(|(_, i)| *i));
-            let removed = counted(was.iter().filter(|(id, _)| !now.contains_key(id)).map(|(_, i)| *i));
+            let placed = counted(now.iter().filter(|(id, _)| !was.contains_key(id)).map(|(_, i)| i.clone()));
+            let removed = counted(was.iter().filter(|(id, _)| !now.contains_key(id)).map(|(_, i)| i.clone()));
             let words = |of: &BTreeMap<Acc, usize>| said(of).iter().map(Sentence::english).collect::<Vec<_>>().join(", ");
             lines.push(match (placed.is_empty(), removed.is_empty()) {
                 (true, true) => format!("{tag} has all its rule asks for."),
@@ -261,7 +261,7 @@ impl Generic for Placebyrule {
                 (true, false) => format!("Taken off {tag}: {}.", words(&removed)),
                 (false, false) => format!("Placed on {tag}: {}. Taken off: {}.", words(&placed), words(&removed)),
             });
-            let keyed = |of: BTreeMap<Acc, usize>| of.into_iter().map(|(a, n)| (a.key().to_string(), n)).collect();
+            let keyed = |of: BTreeMap<Acc, usize>| of.into_iter().map(|(a, n)| (a.to_string(), n)).collect();
             out.push(Followed { strip: c, placed: keyed(placed), removed: keyed(removed) });
             ops.extend(super::commands::accessories::strip_op(doc, c, after));
         }

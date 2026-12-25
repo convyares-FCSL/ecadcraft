@@ -8,6 +8,7 @@ use ecad_app::terminal_strips::plan::PlanRow;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::terminal_blocks::positions;
 use ecad_model::DeviceId;
+use ecad_model::objects::devices::GapItem;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
@@ -81,7 +82,7 @@ fn the_ribbon_edits_the_picked_strip() {
     // An accessory picked in the table is deleted from its gap; no terminal goes.
     crate::pages::project_panel::ok(&mut h, &format!(r#"accessory {{"strip":"{}","at":"1","add":["partition"]}}"#, strip.hex()));
     h.run_steps(4);
-    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Partition, .. } if gap == "1"));
+    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Gap(GapItem::Partition), .. } if gap == "1"));
     assert!(ribbon_greyed(&h, "Move up"), "an accessory is not moved");
     ribbon(&mut h, "Delete");
     h.run_steps(4);
@@ -158,7 +159,7 @@ fn accessory_goes_after_the_picked_terminal() {
     assert_eq!(head(&mut h), at + 1, "one transaction");
     assert!(h.query_by_label("After 2: partition").is_none(), "the menu closes");
     assert_eq!(picked(&h).as_deref(), Some("2"), "the terminal stays picked");
-    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Partition, .. } if gap == "2"));
+    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Gap(GapItem::Partition), .. } if gap == "2"));
 
     // A marker sits on the terminal and has no row to delete, so the menu takes it off again.
     let marked = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().block("2").unwrap().marker;

@@ -149,7 +149,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
         .iter()
         .map(|r| {
             // An accessory row names its item, and its strip when it is one strip's.
-            let (accessory, strip) = match (r.accessory, r.devices.as_slice()) {
+            let (accessory, strip) = match (&r.accessory, r.devices.as_slice()) {
                 (Some(a), [c]) => (Some(a.to_string()), Some(*c)),
                 (Some(a), _) => (Some(a.to_string()), None),
                 _ => (None, None),

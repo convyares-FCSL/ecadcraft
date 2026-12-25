@@ -796,7 +796,7 @@ fn strip_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     }
     let slots = parts::panel_slots(doc, c).into_iter().filter(|s| *s != Slot::Type(terminal_blocks::feedthrough()));
     let row = |(n, slot): (u8, Slot<'static>)| {
-        let (own, unset) = (parts::own(doc, parts::Owner::Strip(c), slot), parts::own(doc, parts::Owner::Project, slot));
+        let (own, unset) = (parts::own(doc, parts::Owner::Strip(c), &slot), parts::own(doc, parts::Owner::Project, &slot));
         let line = own.over(&unset);
         PartSetRow {
             qty: line.count().to_string(),
@@ -828,7 +828,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let main = comp.main.as_deref();
     let strip = crate::terminal_strips::strip_of(doc, c).is_some();
     let unset = match strip {
-        true => crate::terminal_strips::parts::resolved(doc, c, Slot::Type(crate::terminal_strips::terminal_blocks::feedthrough())),
+        true => crate::terminal_strips::parts::resolved(doc, c, &Slot::Type(crate::terminal_strips::terminal_blocks::feedthrough())),
         false => Default::default(),
     };
     let counted = if strip { Some(&unset) } else { main };
@@ -1307,8 +1307,8 @@ pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>
         if strip {
             use crate::terminal_strips::parts::{self, Owner};
             for slot in parts::slots_of(doc, *c) {
-                let own = parts::own(doc, Owner::Strip(*c), slot);
-                let line = parts::resolved(doc, *c, slot);
+                let own = parts::own(doc, Owner::Strip(*c), &slot);
+                let line = parts::resolved(doc, *c, &slot);
                 if own.part_number().is_some() && same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
                     out.push(ArticleTarget::Strip(Owner::Strip(*c), slot));
                 }
@@ -1321,8 +1321,8 @@ pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>
         }
     }
     // The project's strip part defaults.
-    for slot in crate::terminal_strips::parts::project_slots() {
-        let line = crate::terminal_strips::parts::own(doc, crate::terminal_strips::parts::Owner::Project, slot);
+    for slot in crate::terminal_strips::parts::project_slots(doc) {
+        let line = crate::terminal_strips::parts::own(doc, crate::terminal_strips::parts::Owner::Project, &slot);
         if same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
             out.push(ArticleTarget::Strip(crate::terminal_strips::parts::Owner::Project, slot));
         }

@@ -25,7 +25,7 @@ clips onto the rail, with an id of its own that never changes, and it says what 
 | Item | What it holds |
 |---|---|
 | **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; whether a terminal plan starts a new sheet at it; its own part, when it is not bought as its type is; its own numbering, when it differs from the strip's; its levels' own labels |
-| **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added); whether the strip's rule placed it |
+| **Accessory** (`Accessory`) | which: end stop, end plate, partition, strip label, test plug, shield clamp, or a name typed for any other part (`GapItem::Custom`); whether it closes the strip (it stays last when terminal blocks are added); whether the strip's rule placed it |
 
 - An accessory is where it is in the list. "After 4" is what a person says for "the next thing on the rail after 4"; it is
   read from the order and stored nowhere. Erasing terminal block 4 leaves the partition on the rail, now after 3.
@@ -175,7 +175,7 @@ then the built-in default.
 
 ## Accessories are placed, never inferred
 
-End stops, end plates, partitions and strip labels are items of the strip; a marker is on its terminal block. Nothing is
+End stops, end plates, partitions, strip labels and any other part on the rail are items of the strip; a marker is on its terminal block. Nothing is
 placed until a person asks:
 the designer decides, and the plan, the BOM and the strip pages read what they placed. Missing part
 data and odd placements are Checks rows; nothing is refused because of a check.
@@ -191,7 +191,7 @@ where the rule once wanted one would otherwise be taken off with the rule's.
 ## Strip parts are typed, with one inheritance rule
 
 What a strip buys besides its main part is typed data: `TerminalStrip.parts` (each accessory part, by
-`StripPart`), `terminal_parts` (each terminal type's part, by the type's library entry, `TerminalTypeRef`), and
+`StripPart`; one of a name of its own by that name, so that all of one name are one part), `terminal_parts` (each terminal type's part, by the type's library entry, `TerminalTypeRef`), and
 the sizes `bar_length` and `marker_card`. The project's defaults for every strip are `ProjectSettings.strips`
 (`StripDefaults`). A blank field of a strip's part takes the project's field (`PartLine::over`, the rule written
 once in `objects/parts.rs`), and the Device panel shows the fields that came from the default as inherited. The

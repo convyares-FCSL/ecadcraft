@@ -27,6 +27,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSizes, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
+use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
@@ -645,7 +646,7 @@ pub struct BomRow {
     pub kit: Option<String>,
     /// The accessory a strip's row counts (`end_stop`, `jumper`…); `None` for devices
     /// and terminals.
-    pub accessory: Option<&'static str>,
+    pub accessory: Option<StripPart>,
     /// Its Item numbers on the BOM page, once numbered ([`kept::ReportModels::bom_table_numbered`]).
     pub items: Vec<usize>,
 }

@@ -1594,6 +1594,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
         s.items.push(StripItem::block(StripItemId(n), b));
         if n == 4 {
             s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
+            s.items.push(StripItem::accessory(StripItemId(0x103), GapItem::parse("custom:Cable foot").unwrap(), false));
         }
     }
     let by_rule = Accessory { item: GapItem::EndPlate, closes: true, by_rule: true };
@@ -1604,6 +1605,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     s.jumper_bars.insert(1, JumperBar { part: Some(strip_part("JB-1")), ..bar(1..=4, 1, 1) });
     s.jumper_bars.insert(2, JumperBar { shown: false, ..bar(6..=7, 2, 2) });
     s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
+    s.parts.insert(StripPart::parse("custom:Cable foot").unwrap(), strip_part("CF-1"));
     s.offer = vec![TypeCount { terminal_type: t, count: 12 }];
     s.terminal_parts = vec![TypePart { terminal_type: t, part: strip_part("PE-4") }];
     s.bar_length = Some(10);

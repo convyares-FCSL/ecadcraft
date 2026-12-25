@@ -576,7 +576,7 @@ fn pasted_rows_make_and_change_terminals() {
     let part = ecad_electrical::terminal_strips::parts::own(
         &f.h.doc(),
         ecad_electrical::terminal_strips::parts::Owner::Strip(f.strip),
-        ecad_electrical::terminal_strips::parts::Slot::Terminal("1"),
+        &ecad_electrical::terminal_strips::parts::Slot::Terminal("1"),
     );
     assert_eq!(part.part_number(), Some("WDU-6"));
     f.h.run("undo", json!({})).unwrap();

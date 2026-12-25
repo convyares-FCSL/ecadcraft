@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::connectivity::jumper_bars::{self, Positions};
-use ecad_model::objects::devices::TerminalStrip;
+use ecad_model::objects::devices::{GapItem, TerminalStrip};
 use ecad_model::{ConnectionPointId, DeviceId, Document, IdAllocator, Noun, Op};
 
 use schemars::JsonSchema;
@@ -110,9 +110,12 @@ fn item_list(given: Option<&Option<Words>>, on: bool) -> Result<Option<Vec<Acc>>
     }
 }
 
-fn plural(a: Acc, n: usize) -> String {
-    let w = a.words();
-    let w = if n == 1 { w.to_string() } else { format!("{w}s") };
+fn plural(a: &Acc, n: usize) -> String {
+    if let Acc::Gap(GapItem::Custom(name)) = a {
+        return if n == 1 { name.to_string() } else { format!("{n} \u{d7} {name}") };
+    }
+    let w = a.words().english();
+    let w = if n == 1 { w } else { format!("{w}s") };
     let mut ch = w.chars();
     match ch.next() {
         Some(f) => f.to_uppercase().chain(ch).collect(),
@@ -203,7 +206,7 @@ pub(crate) fn plan_accessory(doc: &Document, ids: &mut IdAllocator, input: Acces
             None => spot.items(&strip, &order),
         };
         if let Some(a) = &add {
-            list.extend(a.iter().copied());
+            list.extend(a.iter().cloned());
         }
         if let Some(r) = &remove {
             for x in r {
@@ -239,8 +242,8 @@ pub(crate) fn plan_accessory(doc: &Document, ids: &mut IdAllocator, input: Acces
     };
     let what = match (&items, &add, &remove) {
         (Some(v), _, _) if v.is_empty() => "Cleared".to_string(),
-        (_, Some(v), _) | (Some(v), _, _) if !v.is_empty() => v.iter().map(|a| plural(*a, spots.len())).collect::<Vec<_>>().join(", "),
-        (_, _, Some(v)) if !v.is_empty() => format!("Removed {}", v.iter().map(|a| a.words()).collect::<Vec<_>>().join(", ")),
+        (_, Some(v), _) | (Some(v), _, _) if !v.is_empty() => v.iter().map(|a| plural(a, spots.len())).collect::<Vec<_>>().join(", "),
+        (_, _, Some(v)) if !v.is_empty() => format!("Removed {}", v.iter().map(|a| a.words().english()).collect::<Vec<_>>().join(", ")),
         _ => "Accessories".to_string(),
     };
     let message = format!("{what} {where_}.");
@@ -705,8 +708,8 @@ pub struct AccessoryParams {
     /// Markers on positions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<bool>,
-    /// The items to put there (replace; null: none): end_stop, end_plate, partition, strip_label;
-    /// with `on`: marker.
+    /// The items to put there (replace; null: none): end_stop, end_plate, partition, strip_label,
+    /// test_plug, shield_clamp, or custom: and a name; with `on`: marker.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub items: Option<Option<WordsParam>>,
     /// Items to add.

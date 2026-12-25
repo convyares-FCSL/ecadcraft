@@ -179,12 +179,12 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
     for item in s.plan(accessories) {
         match item {
             PlanItem::Gap { gap, acc } => {
-                let words = if acc == ecad_electrical::terminal_strips::accessories::Acc::StripLabel {
+                let words = if *acc == ecad_electrical::terminal_strips::accessories::Acc::Gap(ecad_model::objects::devices::GapItem::StripLabel) {
                     tr!("terminal_strips.plan.strip_label_tag", tag = s.tag.to_string())
                 } else {
-                    acc.words().to_string()
+                    crate::text::said(&acc.words())
                 };
-                out.push(PlanRow::Gap { tag: s.tag.clone(), mark: acc.mark().to_string(), words, gap: gap.to_string(), acc });
+                out.push(PlanRow::Gap { tag: s.tag.clone(), mark: acc.mark().to_string(), words, gap: gap.to_string(), acc: acc.clone() });
             }
             PlanItem::Block(i, r) => {
                 let at = s.jumper_bars_at(i);

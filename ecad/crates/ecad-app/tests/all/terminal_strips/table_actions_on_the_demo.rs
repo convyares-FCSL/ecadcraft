@@ -273,9 +273,10 @@ fn pasted_cells_become_terminals_of_the_strip_shown() {
     show(&mut h, strip);
     h.query_all_by_label_contains(":1").next().expect("the terminal's row").click();
     h.run_steps(4);
-    h.event(egui::Event::Paste("2\tPE\n3\tFUSE\n9\n".to_string()));
+    h.event(egui::Event::Paste("2\tPE\n3\tFUSE\n9\n2\n".to_string()));
     h.run_steps(8);
     assert_eq!(row(&h, strip, "2").ty.type_word(), "pe");
     assert_eq!(row(&h, strip, "3").ty.type_word(), "fuse");
-    assert!(h.query_all_by_label_contains("Left out: row 3").next().is_some(), "it says what was not taken");
+    assert_eq!(row(&h, strip, "9").ty.type_word(), "feed-through", "a gap in the numbers is kept");
+    assert!(h.query_all_by_label_contains("Left out: row 4").next().is_some(), "it says what was not taken");
 }
