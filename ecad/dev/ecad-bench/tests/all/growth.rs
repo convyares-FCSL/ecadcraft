@@ -1,4 +1,4 @@
-//! What a small edit costs may grow in step with the project, never faster: the same edits on two generated projects, the
+//! What an edit costs may grow in step with the project, never faster: the same edits on two generated projects, the
 //! second four times the first, counting what is gone through ([`ecad_electrical::views::Work`]) and not the time. And an
 //! edit does no report work at all.
 
@@ -81,10 +81,12 @@ impl Bench {
     }
 }
 
-/// What each small edit went through, by name.
+/// What each edit went through, by name.
 fn edits(tier: Tier) -> Vec<(&'static str, u64)> {
     let mut b = Bench::new(tier);
     let (device, line) = b.drawn();
+    // As many new devices as the project has: with it, this step is four times as large too.
+    let list: String = std::iter::once("Tag,Description\n".into()).chain((0..tier.devices).map(|i| format!("G{},Pump\n", 5000 + i))).collect();
     let steps = [
         ("a wire drawn", "wire", json!({"points": [[600, 40], [600, 60]]}), true),
         ("a wire undone", "u", json!({}), true),
@@ -93,6 +95,8 @@ fn edits(tier: Tier) -> Vec<(&'static str, u64)> {
         ("a device moved", "move", json!({"handles": [device], "delta": [0, 5]}), true),
         ("a device moved back", "u", json!({}), true),
         ("a refused wire", "wire", json!({"points": []}), false),
+        ("a list of devices brought in", "importlist", json!({"text": list}), true),
+        ("the list taken back", "u", json!({}), true),
     ];
     let mut out = Vec::new();
     for (name, command, params, works) in steps {
@@ -104,7 +108,7 @@ fn edits(tier: Tier) -> Vec<(&'static str, u64)> {
 }
 
 #[test]
-fn a_small_edit_goes_through_no_more_than_the_project_grew() {
+fn an_edit_goes_through_no_more_than_the_project_grew() {
     let (small, large) = (edits(SMALL), edits(larger(SMALL)));
     println!("{small:?}\n{large:?}");
     for ((name, few), (_, many)) in small.into_iter().zip(large) {

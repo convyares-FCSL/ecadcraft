@@ -64,7 +64,7 @@ pub(crate) fn plan_unlink(doc: &Document, id: LinkId) -> Result<Vec<Op>, CmdErro
 
 /// The `RemoveDeviceLink`s of every link naming device `d`: deleting it goes after them.
 pub(crate) fn unlink_ops(doc: &Document, d: DeviceId) -> Vec<Op> {
-    doc.device_links().iter().filter(|(_, l)| l.names(d)).map(|(id, l)| Op::RemoveDeviceLink { id: *id, link: *l }).collect()
+    doc.links_of(d).map(|(id, l)| Op::RemoveDeviceLink { id, link: *l }).collect()
 }
 
 /// Links naming device `from` re-pointed at `into` (a merge of two devices): each is removed and
@@ -72,14 +72,14 @@ pub(crate) fn unlink_ops(doc: &Document, d: DeviceId) -> Vec<Op> {
 /// link `into` already has.
 pub(crate) fn repoint_ops(doc: &Document, from: DeviceId, into: DeviceId) -> Vec<Op> {
     let mut ops = Vec::new();
-    let mut kept: Vec<DeviceLink> = doc.device_links().values().filter(|l| !l.names(from)).copied().collect();
-    for (id, l) in doc.device_links().iter().filter(|(_, l)| l.names(from)) {
-        ops.push(Op::RemoveDeviceLink { id: *id, link: *l });
+    let mut kept: Vec<DeviceLink> = doc.links_of(into).map(|(_, l)| *l).filter(|l| !l.names(from)).collect();
+    for (id, l) in doc.links_of(from) {
+        ops.push(Op::RemoveDeviceLink { id, link: *l });
         let swap = |d: DeviceId| if d == from { into } else { d };
         let moved = DeviceLink { kind: l.kind, a: swap(l.a), b: swap(l.b) };
         if moved.a != moved.b && !kept.iter().any(|k| k.same_as(&moved)) {
             kept.push(moved);
-            ops.push(Op::AddDeviceLink { id: *id, link: moved });
+            ops.push(Op::AddDeviceLink { id, link: moved });
         }
     }
     ops
