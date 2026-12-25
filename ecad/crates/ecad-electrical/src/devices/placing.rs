@@ -159,7 +159,8 @@ pub fn plan_place(
         other => other,
     };
     let (target, picked) = match target {
-        Target::Contact(c, labels) if labels.len() == def.connection_points.len() => (Target::Join(c), Some(labels)),
+        // A terminal's points share its one label.
+        Target::Contact(c, labels) if s.kind == Kind::TerminalBlock || labels.len() == def.connection_points.len() => (Target::Join(c), Some(labels)),
         Target::Contact(c, labels) => {
             return Err(CmdError::refused(format!("A {} does not draw {}'s contact {}.", s.name, tag_words(doc, c), labels.join("/"))));
         }

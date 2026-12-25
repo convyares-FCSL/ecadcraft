@@ -44,8 +44,11 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
 - The main symbol comes first (a contactor's coil), then the contacts its part offers. When more than one could be
   next (`+ NO or NC`), the symbol search opens with those to choose from.
-- A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, or its part
-  lists no contacts.
+- A terminal strip shows the next terminal it offers that no page draws (`+ Terminal 2`), a gap before the end, and a PLC
+  slot its next channel, as the symbol its signal is wired as. Typed: `place {"device":"-X01","at":[100,50]}`, or with
+  `pin` the one you want (`"pin":"4"`).
+- A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
+  lists no contacts, or every terminal its strip offers is drawn.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
   page open beside the table (**Split**), drag the row onto it.
 

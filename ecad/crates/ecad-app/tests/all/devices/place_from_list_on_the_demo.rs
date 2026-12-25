@@ -359,3 +359,77 @@ fn a_sub_part_on_no_page_is_listed_and_placed_from_its_row() {
     let waits = t.source.row(plug).is_some_and(|r| r.entry.symbols.is_empty());
     assert!(waits && t.table.view.visible_keys().contains(&plug), "listed in Project too");
 }
+
+/// A strip's undrawn terminals are placed from its row one after another, each as itself: a gap is filled before the end,
+/// with the type the strip still offers.
+#[test]
+fn a_strips_undrawn_terminals_are_placed_from_its_row() {
+    let (_t, mut h, _) = demo("place-terminals");
+    let strip: DeviceId = {
+        let v = h.state_mut().cad.run("stripnew", json!({"offer": "3+1PE"})).unwrap();
+        serde_json::from_value(v["strip"].clone()).unwrap()
+    };
+    let tag = ecad_electrical::devices::tags::tag_words(&doc(&mut h), strip);
+    empty_page(&mut h);
+    h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "device": tag, "at": [40, 40]})).unwrap();
+    h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "device": tag, "at": [40, 60]})).unwrap();
+    h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "device": tag, "at": [40, 80]})).unwrap();
+    // Terminal 2 goes off the page: it is a spare again.
+    let d = doc(&mut h);
+    let of_two = |r: &ecad_model::Representation| r.connection_points.keys().any(|t| d.connection_points()[t].label.as_deref() == Some("2"));
+    let two = d.representations_of(Subject::Device(strip)).find(|(_, r)| of_two(r)).unwrap().0;
+    h.state_mut().goto_symbol(two).unwrap();
+    let picked: Vec<String> = h.state().cad.session.selection().iter().map(|x| x.hex()).collect();
+    h.state_mut().cad.run("erase", json!({"handles": picked})).unwrap();
+    h.run_steps(4);
+    let labels = |h: &mut H| -> Vec<String> {
+        ecad_electrical::terminal_strips::terminal_blocks::positions(&doc(h), strip).into_iter().map(|p| p.label).collect()
+    };
+    assert_eq!(labels(&mut h), ["1", "3"]);
+    h.state_mut().panel.devices.filter = tag.clone();
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains(&format!("Device {tag}")).count() > 0, "the strip's row is in sight");
+    for (what, y) in [("PE terminal 2", 120.0), ("Terminal 4", 140.0)] {
+        let steps = head(&mut h);
+        button(&h, &format!("Place {tag}: {what}")).click();
+        h.run_steps(4);
+        assert!(prompt(&h).contains(&format!("joins {tag}")), "{}", prompt(&h));
+        let p = screen(&h, 100.0, y);
+        click(&mut h, p);
+        assert_eq!(head(&mut h), steps + 1, "{what}: one step");
+    }
+    assert_eq!(labels(&mut h), ["1", "2", "3", "4"]);
+    assert!(button(&h, &format!("Place {tag}")).accesskit_node().is_disabled(), "every terminal it offers is drawn");
+}
+
+/// A PLC slot's undrawn channels are placed from its row one after another, each as the cell it is wired as.
+#[test]
+fn a_slots_undrawn_channels_are_placed_from_its_row() {
+    let (_t, mut h, _) = demo("place-channels");
+    empty_page(&mut h);
+    let slot: DeviceId = {
+        let v = h.state_mut().cad.run("plcadd", json!({"plc_type": "DQ"})).unwrap();
+        serde_json::from_value(v["device"].clone()).unwrap()
+    };
+    let tag = ecad_electrical::devices::tags::tag_words(&doc(&mut h), slot);
+    let next = |h: &mut H| ecad_electrical::devices::next_symbol::next(&doc(h), slot).symbols().first().cloned();
+    let channels = |h: &mut H| ecad_electrical::plc::channels::points(&doc(h), slot).len();
+    // Its own symbol first, when it has one.
+    while next(&mut h).is_some_and(|n| n.key() != "chdq") {
+        h.state_mut().cad.run("place", json!({"device": tag, "at": [200, 60]})).unwrap();
+    }
+    h.run_steps(4);
+    let n = next(&mut h).expect("a channel");
+    let before = channels(&mut h);
+    button(&h, &format!("Place {tag}: {} 0", n.name())).click();
+    h.run_steps(4);
+    let p = screen(&h, 200.0, 150.0);
+    click(&mut h, p);
+    assert_eq!(channels(&mut h), before + 1);
+    assert_ne!(next(&mut h), Some(n), "the next one is offered");
+    // An agent names the one it wants.
+    h.state_mut().cad.run("place", json!({"device": tag, "pin": "5", "at": [200, 170]})).unwrap();
+    assert_eq!(channels(&mut h), before + 2);
+    let why = h.state_mut().cad.run("place", json!({"device": tag, "pin": "5", "at": [200, 190]})).unwrap_err().to_string();
+    assert!(why.contains("no undrawn channel 5"), "{why}");
+}

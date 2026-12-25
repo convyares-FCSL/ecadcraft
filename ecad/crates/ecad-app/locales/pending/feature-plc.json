@@ -332,7 +332,8 @@
     "workspace.rows.n_wires": { "one": "{n} wire", "other": "{n} wires" },
     "workspace.rows.and_n_more": "{tags} and {n} more",
     "workspace.rows.made_copies": "Made {n} copies: {tags}. They are not on a page yet.",
-    "workspace.rows.pick_terminals_alone": "Pick terminals only, or one accessory."
+    "workspace.rows.pick_terminals_alone": "Pick terminals only, or one accessory.",
+    "devices.place.channel_n": "Channel {n}"
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -667,7 +668,8 @@
     "workspace.rows.n_wires": { "one": "{n} Draht", "other": "{n} Drähte" },
     "workspace.rows.and_n_more": "{tags} und {n} weitere",
     "workspace.rows.made_copies": "{n} Kopien angelegt: {tags}. Sie sind noch auf keiner Seite.",
-    "workspace.rows.pick_terminals_alone": "Wählen Sie nur Klemmen oder ein einzelnes Zubehörteil."
+    "workspace.rows.pick_terminals_alone": "Wählen Sie nur Klemmen oder ein einzelnes Zubehörteil.",
+    "devices.place.channel_n": "Kanal {n}"
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -1002,6 +1004,7 @@
     "workspace.rows.n_wires": { "one": "{n} fil", "other": "{n} fils" },
     "workspace.rows.and_n_more": "{tags} et {n} autres",
     "workspace.rows.made_copies": "{n} copies créées : {tags}. Elles ne sont pas encore sur une page.",
-    "workspace.rows.pick_terminals_alone": "Choisissez seulement des bornes, ou un seul accessoire."
+    "workspace.rows.pick_terminals_alone": "Choisissez seulement des bornes, ou un seul accessoire.",
+    "devices.place.channel_n": "Voie {n}"
   }
 }
