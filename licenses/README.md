@@ -1,0 +1,21 @@
+# Licences of other people's code
+
+**What it is.** Licence texts that must travel with ECADCraft because a library it uses asks for it.
+
+**What it is not.** Not ECADCraft's own licence ([`LICENSE-MIT`](../LICENSE-MIT) or [`LICENSE-APACHE`](../LICENSE-APACHE)),
+and not the full list of what we use: that is [`ATTRIBUTION.md`](../ATTRIBUTION.md), with the notices in
+[`NOTICE`](../NOTICE). A font's licence is beside the font, in [`assets/fonts/`](../assets/fonts/README.md).
+
+## What is in it
+
+- `egui-fonts/`: the licences of Hack and Ubuntu Light, two fonts that the interface library builds into the programs.
+- `jpeg-encoder-0.7.1/`: the licences of the library that writes JPEG pictures, one of them from the Independent JPEG Group.
+
+## What it may depend on
+
+Nothing.
+
+## Test or change it
+
+Keep each text exactly as its author published it. When a library changes version or goes, change its folder here, its row in
+`ATTRIBUTION.md` and its part of `NOTICE` together.
