@@ -162,9 +162,9 @@ fn side(cells: Vec<&SideCell>, f: fn(&SideCell) -> Option<String>) -> String {
     said.into_iter().map(dash).collect::<Vec<_>>().join(", ")
 }
 
-/// Where a conductor goes, with its clamp from the third on.
-fn target(c: &SideCell) -> Option<String> {
-    c.target_said().map(|t| crate::text::said(&t))
+/// A conductor's wire number, with its clamp from the third on.
+fn number(c: &SideCell) -> Option<String> {
+    c.number_said().map(|t| crate::text::said(&t))
 }
 
 /// Strip `s`'s plan rows.
@@ -377,8 +377,8 @@ impl TableSource for TerminalStripPlanSource {
             IN_TARGET | OUT_TARGET if self.writable && row.side(clamp_of(col)).is_empty() && open_on(row, col).is_some() => {
                 Cell::Buttons(vec![tr!("terminal_strips.plan.join_it").to_string()])
             }
-            IN_TARGET => Cell::read(side(row.side(1), target)),
-            IN_WIRE => Cell::read(side(row.side(1), SideCell::number_shown)),
+            IN_TARGET => Cell::read(side(row.side(1), |c| c.target.clone())),
+            IN_WIRE => Cell::read(side(row.side(1), number)),
             POSITION if first && drawn => Cell::Input(row.label.clone()),
             POSITION if first => Cell::read(format!("{}{}", row.label, if marker { " \u{25ad}" } else { "" })),
             POSITION => Cell::Empty,
@@ -389,7 +389,7 @@ impl TableSource for TerminalStripPlanSource {
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
-            OUT_WIRE => Cell::read(side(row.side(2), SideCell::number_shown)),
+            OUT_WIRE => Cell::read(side(row.side(2), number)),
             // A marker on the position, a fuse with its rating.
             ACCESSORY => {
                 let mut v = Vec::new();
@@ -407,7 +407,7 @@ impl TableSource for TerminalStripPlanSource {
                 }
                 if v.is_empty() { Cell::Empty } else { Cell::Badge(v.join(" \u{b7} "), ecad_widgets::prim::Tone::Neutral) }
             }
-            OUT_TARGET => Cell::read(side(row.side(2), target)),
+            OUT_TARGET => Cell::read(side(row.side(2), |c| c.target.clone())),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
             _ => Cell::Empty,
         }

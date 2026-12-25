@@ -1267,8 +1267,8 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
             for i in 0..lines {
                 let c1 = above.get(i).copied();
                 let c2 = below.get(i).copied();
-                let target = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
-                    c.map_or_else(String::new, |c| c.target_said().map_or_else(|| "?".into(), |t| lang.said(&t)))
+                let number = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                    c.map_or_else(String::new, |c| c.number_said().map_or_else(|| MISSING.into(), |t| lang.said(&t)))
                 };
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
@@ -1288,16 +1288,16 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 let (cable1, core1, mark1) = side(0, c1);
                 let (cable2, core2, mark2) = side(1, c2);
                 let cells = vec![
-                    target(c1),
+                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
                     cable1,
                     core1,
-                    c1.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
+                    number(c1),
                     label,
                     if i == 0 { joins.clone() } else { String::new() },
-                    c2.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
+                    number(c2),
                     cable2,
                     core2,
-                    target(c2),
+                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {

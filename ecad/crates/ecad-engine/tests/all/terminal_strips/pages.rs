@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::pages::frame::Part;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Op, PageId, PointKey};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, PageId, PointKey};
 use serde_json::{Value, json};
 
 use crate::common::place;
-use crate::common::{H, id, sides_of};
+use crate::common::{H, id};
 
 /// Fixture G's objects.
 struct G {
@@ -405,25 +405,53 @@ fn a_style_switch_moves_the_total_on_the_shown_page() {
     let _ = plain;
 }
 
-/// A wire on a terminal's third clamp is in every plan, on clamp 2's side, and says its clamp there.
+/// A terminal symbol of one's own with a third clamp, made through the symbol builder: the clamp is joined to the others
+/// inside, is on the copy's position, and a wire on it is in every plan, on clamp 2's side. The clamp is said with the wire,
+/// at the terminal, not with the far end, and the terminal keeps its potential's name.
 #[test]
-fn a_wire_on_a_third_clamp_is_shown_with_its_clamp() {
-    let mut g = fixture(0x46_12);
-    let doc = g.h.doc();
-    // The terminal's lower side as a symbol with a third clamp has it.
-    let third = sides_of(&doc, g.terms[0]).into_iter().find(|t| doc.connection_points()[t].key == PointKey::parse(".edge.s").ok()).unwrap();
-    let before = doc.connection_points()[&third].clone();
-    let after = ecad_model::ConnectionPoint { key: PointKey::parse(".1.3").ok(), ..before.clone() };
-    let ops = vec![Op::RemoveConnectionPoint { id: third, connection_point: before }, Op::AddConnectionPoint { id: third, connection_point: after }];
-    g.h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "a third clamp", ops)).unwrap();
-    let want = "-M01:U1 (clamp 3)";
-    let o = reports(&mut g.h);
-    for t in [o.terminal_block_table(Some(g.x1)).0, o.terminal_block_plan_csv()] {
-        let on = t.rows.iter().filter(|r| r.iter().any(|c| c.text == want)).count();
-        assert_eq!(on, 1, "{t:#?}");
+fn a_wire_on_a_third_clamp_says_its_clamp_at_the_terminal() {
+    let mut h = H::new(0x46_12);
+    place(&mut h, "coil", (100.0, 255.0));
+    place(&mut h, "coil", (100.0, 145.0));
+    place(&mut h, "coil", (150.0, 100.0));
+    let w = h.wire_pp(&[(100.0, 250.0), (100.0, 150.0)]).unwrap();
+    h.run("potential", json!({"wire": w["wire"], "value": "L1"})).unwrap();
+    let v = h.run("terminalblocks", json!({"from": [90, 200], "to": [110, 200]})).unwrap();
+    let x1: DeviceId = id(&v, "strip");
+    let doc = h.doc();
+    let def = doc.devices()[&x1].definition.unwrap();
+    // The built-in's four sides on the point grid, and a third clamp.
+    let points = json!([
+        {"key": ".edge.n", "label": "1", "at": [0, 5]}, {"key": ".edge.e", "label": "1", "at": [5, 0]},
+        {"key": ".edge.s", "label": "1", "at": [0, -5]}, {"key": ".edge.w", "label": "1", "at": [-5, 0]},
+        {"key": ".1.3", "at": [5, -5]},
+    ]);
+    let content = json!({
+        "definition": def.hex(), "name": "Three-clamp terminal", "key": "threeclamp", "points": points,
+        "graphics": [{"kind": "circle", "center": [0, 0], "radius": 5}], "slots": [{"text": "tag", "at": [-6, 0]}],
+        "defaults": {"prefix": "X"}, "update": "all", "builtins": true,
+    });
+    h.run("symboledit", content).unwrap();
+    let doc = h.doc();
+    let third = doc.connection_points_of(x1).find(|(_, t)| t.key == PointKey::parse(".1.3").ok()).map(|(t, _)| t).expect("clamp 3");
+    assert_eq!(doc.connection_points()[&third].label.as_deref(), Some("1"), "on the copy's position");
+    h.wire_pp(&[(105.0, 195.0), (150.0, 195.0), (150.0, 105.0)]).unwrap();
+    let doc = h.doc();
+    let first = doc.connection_points_of(x1).find(|(_, t)| t.key == PointKey::parse(".edge.n").ok()).map(|(t, _)| t).unwrap();
+    let net = |t| doc.connectivity().net_of_connection_point(t).unwrap();
+    assert_eq!(net(third), net(first), "one piece of metal inside");
+    let o = reports(&mut h);
+    let row = o.strips.get(x1).unwrap().rows[0].clone();
+    assert_eq!(row.potentials[1].as_deref(), Some("L1"), "{row:#?}");
+    let said = |cells: &[String]| cells.iter().any(|c| c.starts_with("clamp 3")) && cells.iter().any(|c| c == "-K03:A1");
+    for t in [o.terminal_block_table(Some(x1)).0, o.terminal_block_plan_csv()] {
+        assert!(t.rows.iter().any(|r| said(&r.iter().map(|c| c.text.clone()).collect::<Vec<_>>())), "{t:#?}");
     }
-    let page = strip_page(&mut g);
-    assert!(has(&parts(&mut g.h, page), want), "{:?}", texts(&parts(&mut g.h, page)));
-    let plan: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks", "strip": g.x1.hex()})).unwrap(), "page");
-    assert!(has(&parts(&mut g.h, plan), want), "{:?}", texts(&parts(&mut g.h, plan)));
+    let plan: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");
+    for style in ["graphic", "table"] {
+        h.run("setdefault", json!({"key": "terminal_block.plan.style", "level": "project", "value": style})).unwrap();
+        let on: Vec<String> = texts(&parts(&mut h, plan)).into_iter().map(|t| t.0).collect();
+        assert!(said(&on), "{style}: {on:?}");
+        assert!(style == "table" || on.iter().any(|t| t == "L1"), "{on:?}");
+    }
 }
