@@ -207,7 +207,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
 | DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
 | DEV-33 W | The Symbol card's header names what is selected | Built | Use |
-| DEV-34 | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | `place` with a `pinpair` at 180 on a wire across the page leaves the pin upright and draws the wire slanted to it | Use |
+| DEV-34 W | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | Built | Use |
 | DEV-35 | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | The point prompt covers it | Use |
 | DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
 | DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |

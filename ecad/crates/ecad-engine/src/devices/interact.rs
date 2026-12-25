@@ -252,16 +252,22 @@ impl Place {
         Placement { origin: pt(at), rotation: Radians::from(Degrees(f64::from(self.rotation))), mirror: self.mirror, scale: 1.0 }
     }
 
-    /// [`Self::placement`] at the cursor: a terminal over a wire lies along it, as the click will place it.
+    /// [`Self::placement`] at the cursor: a terminal or a connector pin over a wire lies along it, as the click will place it.
     fn shown_placement(&self, s: &Session, cursor: Vec2) -> Placement {
         let pl = self.placement(cursor);
-        if self.project.is_some() || self.symbol().kind != ecad_electrical::symbols::Kind::TerminalBlock {
+        let pin = ecad_electrical::connectors::is_pin_starter(self.symbol());
+        if self.project.is_some() || !(pin || self.symbol().kind == ecad_electrical::symbols::Kind::TerminalBlock) {
             return pl;
         }
         read(s, |p, page| {
             let doc = p.ledger.document();
-            Ok(ecad_electrical::wires::placing::landing_point(doc, page, pl.origin)
-                .map(|on| ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, self.symbol(), &on, pl).0))
+            Ok(ecad_electrical::wires::placing::landing_point(doc, page, pl.origin).map(|on| match pin {
+                true => {
+                    let turned = Degrees(f64::from(self.rotation));
+                    Placement { origin: on.at, rotation: ecad_electrical::connectors::commands::turned_along_wire(doc, &on, turned), ..pl }
+                }
+                false => ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, self.symbol(), &on, pl).0,
+            }))
         })
         .ok()
         .flatten()
