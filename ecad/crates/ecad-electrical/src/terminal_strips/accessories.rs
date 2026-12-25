@@ -76,7 +76,7 @@ impl Acc {
     }
 
     /// `n` of them: `1 end stop`, `2 end stops`.
-    fn counted(self, n: usize) -> Sentence {
+    pub(crate) fn counted(self, n: usize) -> Sentence {
         let many = match self {
             Acc::EndStop => "{n} end stops",
             Acc::EndPlate => "{n} end plates",
@@ -438,6 +438,8 @@ pub struct StripAcc {
     pub markers: BTreeSet<String>,
     pub jumper_bars: Vec<JumperBarInfo>,
     pub bom: Vec<AccBom>,
+    /// What the strip's rule places that it does not have ([`super::rule`]); nothing while no rule is set.
+    pub lacking: BTreeMap<Acc, usize>,
     /// Placed items with no part number (a `required-blank` row, `strip.accessory_part_number`).
     pub no_part: usize,
     /// Bar size in use.

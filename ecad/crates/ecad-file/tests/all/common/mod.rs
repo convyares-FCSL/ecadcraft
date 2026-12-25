@@ -1532,15 +1532,15 @@ pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
 }
 
 /// A terminal strip with each kind of typed data set: on its rail seven blocks (one of each function, one marked with its
-/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate that
-/// closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
+/// own numbering and a level's label) with an end stop before them, a partition after the fourth and an end plate the
+/// rule placed that closes the strip; a jumper bar with its own part, a hidden one on level 2, clamp 2; an accessory part, a terminal
 /// type's offer and part, and both sizes.
 pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     use ecad_model::StripItemId;
     use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
     use ecad_model::objects::devices::{
-        BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip,
-        TerminalTypeRef, TypeCount, TypePart,
+        Accessory, BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering,
+        TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
     };
     let t = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
         library: ecad_model::naming::id::LibraryId(0x11),
@@ -1567,7 +1567,8 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
             s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
         }
     }
-    s.items.push(StripItem::accessory(StripItemId(0x102), GapItem::EndPlate, true));
+    let by_rule = Accessory { item: GapItem::EndPlate, closes: true, by_rule: true };
+    s.items.push(StripItem { id: StripItemId(0x102), kind: StripItemKind::Accessory(by_rule) });
     let bar = |blocks: std::ops::RangeInclusive<u128>, level: u8, clamp: u8| {
         JumperBar::of(blocks.map(|n| BarEnd { item: StripItemId(n), level, clamp }).collect())
     };

@@ -190,6 +190,13 @@ impl StripsView {
             .or_else(|| self.source.keys.first().copied())
     }
 
+    /// The strips picked, in the order shown: the one its table is of when no more are.
+    pub fn picked(&self) -> Vec<DeviceId> {
+        let one = self.selected();
+        let many = self.source.keys.iter().copied().filter(|k| self.table.selection.contains(*k)).collect::<Vec<_>>();
+        if one.is_some_and(|c| many.contains(&c)) { many } else { one.into_iter().collect() }
+    }
+
     /// Draw the list. Returns whether the person picked another strip this frame, and the plan page
     /// to show when its go-to was clicked.
     pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> (bool, Option<ecad_model::PageId>) {

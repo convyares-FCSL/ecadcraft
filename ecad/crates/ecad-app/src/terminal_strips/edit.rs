@@ -19,6 +19,7 @@ use crate::commands::ribbon::TerminalsRun;
 use crate::reports::panel::{accessory_menu, accessory_menu_at};
 use crate::shell::ribbon::Greyed;
 use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams};
+use ecad_electrical::terminal_strips::rule::{Placebyrule, PlacebyruleParams};
 
 /// The plan row picked: a position, or an accessory in a gap.
 enum Picked {
@@ -102,7 +103,7 @@ impl crate::shell::app::App {
         match (run, self.picked_position()) {
             (TerminalsRun::New, _) | (TerminalsRun::Renumber | TerminalsRun::Insert, Some(_)) => Ok(()),
             (_, None) => no(tr!("terminal_strips.edit.no_strip_yet")),
-            (TerminalsRun::Accessory, Some(_)) => Ok(()),
+            (TerminalsRun::Accessory | TerminalsRun::PlaceByRule, Some(_)) => Ok(()),
             (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
             (TerminalsRun::JumperBar, Some(_)) => Ok(()),
             (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
@@ -137,6 +138,7 @@ impl crate::shell::app::App {
             TerminalsRun::Demote => PositionEdit::Demote,
             TerminalsRun::Promote => return self.promote_picked(strip, picked.map(|(k, _)| k)),
             TerminalsRun::Swap => return self.edit_picked_positions(PositionEdit::Swap),
+            TerminalsRun::PlaceByRule => return self.place_by_rule(),
             TerminalsRun::Accessory => {
                 self.ribbon.accessories = true;
                 return;
@@ -152,6 +154,15 @@ impl crate::shell::app::App {
             }
         };
         self.edit_position(strip, picked, edit);
+    }
+
+    /// Place what the rule asks for on the strips picked; the ribbon says what, or why not.
+    fn place_by_rule(&mut self) {
+        let strips = self.dialogs.reports.as_ref().map(|r| r.strip_list.picked()).unwrap_or_default();
+        match self.call::<Placebyrule>(PlacebyruleParams { strips }) {
+            Ok(done) => self.ribbon.said = Some(done.message),
+            Err(e) => self.ribbon.said = Some(e.to_string()),
+        }
     }
 
     /// The level at `row` becomes a terminal of its own, and a fuse terminal a device; a refusal shows at the row.

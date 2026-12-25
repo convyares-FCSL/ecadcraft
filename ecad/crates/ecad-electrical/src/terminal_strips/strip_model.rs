@@ -1054,6 +1054,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
     }
     d.rows = rows;
     d.acc = crate::terminal_strips::accessories::strip_acc(doc, &typed, &d.rows);
+    d.acc.lacking = crate::terminal_strips::rule::lacking(doc, c, &typed, &d.rows, &d.acc.jumper_bars);
     d.finish();
     d
 }

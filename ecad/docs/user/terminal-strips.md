@@ -155,6 +155,7 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
   an error when it is a short circuit ([Two potentials joined on a strip](checks.md#two-potentials-joined-on-a-strip)).
 - **Remove jumper bar** takes off the one on the terminals picked. Where several meet, pick every terminal of the one
   to remove.
+- **Place by rule** puts end stops, end plates and partitions on the strips picked ([Place by rule](#place-by-rule)).
 - **Accessory** opens a menu: a partition, end plate, end stop or strip label after the picked terminal, a marker on
   it, and the strip's own ends and markers.
 
@@ -175,7 +176,7 @@ the **Accessory ▾** menu for a strip's ends and markers.
 ## Accessories
 
 End stops, end plates, partitions, strip labels and markers are parts you place where you want them.
-ECAD adds nothing by a rule. They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
+ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
 - **Strip accessory** (search with Ctrl+K, or **Accessory** on a terminal block's wheel): pick a
@@ -191,6 +192,28 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
   when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
   part are cut together: where two of them name another supplier, the BOM's Supplier shows `?` and says which bar has which. An accessory without one is counted in Checks (**strip accessories
   have no Manufacturer Part No**) and left off the BOM.
+
+### Place by rule
+
+In **Settings ▸ Terminals and connectors**, tick what a strip gets: an end stop at each end, an end plate after each row of one
+terminal type, a partition between two potentials, a partition between two terminal types. All four are off until you tick
+them. A company standard can set them for every project, and one strip can have its own (`setprop` on the strip).
+
+Pick one or more strips and press **Place by rule** on the Terminals tab (`placebyrule`). The ribbon says what was placed on
+each strip, and one undo takes it all back.
+
+- Nothing is placed until you press it. After you add terminals or change the rule, press it again: what the rule placed goes
+  where it belongs now, and what is no longer wanted comes off.
+- What you placed yourself is never moved or removed, and counts: with an end stop of yours at the start, only the other end
+  gets one.
+- Two neighbours are on different potentials when both potentials are known and they share none, so a fuse terminal beside
+  its own feed gets no partition. A terminal with no known potential gets none either.
+- No partition goes where a jumper bar passes.
+
+Checks lists **Strip without the accessories its rule places**, with what is missing and **Place them**. With no rule set
+there is no such row, and it can be turned off or ignored like any other.
+
+### Parts of one terminal
 
 - **One terminal that is another part**: pick it in Project ▸ Terminals and type its part in Properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
@@ -343,6 +366,8 @@ stripposition {"strip": "<id>", "edit": "demote", "at": "5"}
 stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
+setdefault {"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"}
+placebyrule {"strips": ["<id>"]}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
@@ -365,7 +390,7 @@ with accessories, the default). Each edit is one transaction.
 
 ## Limits
 
-- Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
+- There are no test plugs or rail parts, and marker text is not printed.
 - A multi-level terminal drawn as one symbol with every level on it cannot be demoted or promoted; draw it level by level.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

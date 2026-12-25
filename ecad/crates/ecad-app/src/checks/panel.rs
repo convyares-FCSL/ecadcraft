@@ -81,6 +81,7 @@ pub(crate) const DROP_MISSING_LEVELS: &str = "Drop missing levels";
 pub(crate) const USE_FOR_ALL: &str = "Use for all";
 /// Fix button for a part listed twice; the other says the quantity it makes.
 pub(crate) const REMOVE_REPEAT: &str = "Remove the repeat";
+pub(crate) const PLACE_THEM: &str = "Place them";
 pub(crate) const MAKE_STRIP_POSITION: &str = "Make strip position";
 /// The PLC rows' buttons.
 pub(crate) const MOVE_TO_FREE_SLOT: &str = "Move to free slot";
@@ -399,6 +400,7 @@ impl ChecksPanel {
                 | Fix::SetPins(..)
                 | Fix::JumperBarAcrossPartition(..)
                 | Fix::JumperBarOrphan(..)
+                | Fix::PlaceByRule(_)
                 | Fix::LevelMissing(..)
                 | Fix::UseArticle(..)
                 | Fix::DropMissingFor(..),

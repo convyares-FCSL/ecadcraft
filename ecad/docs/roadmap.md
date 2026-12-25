@@ -241,7 +241,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-3 | Type or paste terminals from a spreadsheet | Not built | Design |
 | TER-4 ✓ | Add jumpers and accessories from the table | Built | Owner |
 | TER-5 W | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Built | Design |
-| TER-6 | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Placed by hand | Owner |
+| TER-6 W | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Built | Owner |
 | TER-7 | Test plugs, shield clamps and other rail parts on a strip | Not built | Design |
 | TER-8 W | A part typed for one terminal, and the project's usual strip parts set in the app | Built | Design |
 | TER-9 W | "Join it" on an open terminal in the table | Built | Design |

@@ -31,6 +31,7 @@ pub mod jumper_bars;
 pub mod numbering;
 pub mod pages;
 pub mod parts;
+pub mod rule;
 pub mod strip_model;
 pub mod terminal_blocks;
 

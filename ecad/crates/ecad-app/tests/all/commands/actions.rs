@@ -126,6 +126,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "terminalblocklabel",
     "toposition",
     "todevice",
+    "placebyrule",
     "stripnew",
     "stripposition",
     "setdefault",

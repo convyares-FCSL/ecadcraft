@@ -48,7 +48,16 @@
     "terminal_strips.plan.make_it_a_level": "Make it a level of the terminal before it",
     "terminal_strips.plan.make_it_a_terminal": "Make it a terminal of its own",
     "terminal_strips.plan.make_it_a_device": "Make it a device",
-    "cmd.todevice": "Make Fuse Terminal Device"
+    "cmd.todevice": "Make Fuse Terminal Device",
+    "shell.ribbon.place_by_rule": "Place by rule",
+    "cmd.placebyrule": "Place End Stops, End Plates and Partitions by Rule",
+    "checks.kind.strip_rule_not_followed": "Strip without the accessories its rule places",
+    "checks.which.strip_does_not_have_what_its_rule_places_what": "{strip} does not have what its rule places: {what}",
+    "checks.panel.place_them": "Place them",
+    "settings.defaults.rule_end_stops": "Rule: an end stop at each end of a strip",
+    "settings.defaults.rule_end_plates": "Rule: an end plate after each row of one terminal type",
+    "settings.defaults.rule_between_potentials": "Rule: a partition between two potentials",
+    "settings.defaults.rule_between_types": "Rule: a partition between two terminal types"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -86,7 +95,16 @@
     "terminal_strips.plan.make_it_a_level": "En faire un étage de la borne précédente",
     "terminal_strips.plan.make_it_a_terminal": "En faire une borne à part",
     "terminal_strips.plan.make_it_a_device": "En faire un appareil",
-    "cmd.todevice": "Créer un appareil borne à fusible"
+    "cmd.todevice": "Créer un appareil borne à fusible",
+    "shell.ribbon.place_by_rule": "Poser selon la règle",
+    "cmd.placebyrule": "Poser butées, flasques et cloisons selon la règle",
+    "checks.kind.strip_rule_not_followed": "Bornier sans les accessoires que sa règle pose",
+    "checks.which.strip_does_not_have_what_its_rule_places_what": "{strip} n'a pas ce que sa règle pose : {what}",
+    "checks.panel.place_them": "Les poser",
+    "settings.defaults.rule_end_stops": "Règle : une butée à chaque extrémité d'un bornier",
+    "settings.defaults.rule_end_plates": "Règle : une flasque après chaque rangée d'un même type de borne",
+    "settings.defaults.rule_between_potentials": "Règle : une cloison entre deux potentiels",
+    "settings.defaults.rule_between_types": "Règle : une cloison entre deux types de borne"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -124,6 +142,15 @@
     "terminal_strips.plan.make_it_a_level": "Zur Etage der Klemme davor machen",
     "terminal_strips.plan.make_it_a_terminal": "Zu einer eigenen Klemme machen",
     "terminal_strips.plan.make_it_a_device": "Zu einem Betriebsmittel machen",
-    "cmd.todevice": "Betriebsmittel aus Sicherungsklemme erstellen"
+    "cmd.todevice": "Betriebsmittel aus Sicherungsklemme erstellen",
+    "shell.ribbon.place_by_rule": "Nach Regel setzen",
+    "cmd.placebyrule": "Endhalter, Abschlussdeckel und Trennplatten nach Regel setzen",
+    "checks.kind.strip_rule_not_followed": "Leiste ohne das Zubehör, das ihre Regel setzt",
+    "checks.which.strip_does_not_have_what_its_rule_places_what": "{strip} hat nicht, was ihre Regel setzt: {what}",
+    "checks.panel.place_them": "Setzen",
+    "settings.defaults.rule_end_stops": "Regel: ein Endhalter an jedem Ende einer Leiste",
+    "settings.defaults.rule_end_plates": "Regel: ein Abschlussdeckel nach jeder Reihe eines Klemmentyps",
+    "settings.defaults.rule_between_potentials": "Regel: eine Trennplatte zwischen zwei Potentialen",
+    "settings.defaults.rule_between_types": "Regel: eine Trennplatte zwischen zwei Klemmentypen"
   }
 }

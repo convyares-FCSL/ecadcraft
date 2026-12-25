@@ -25,7 +25,7 @@ clips onto the rail, with an id of its own that never changes, and it says what 
 | Item | What it holds |
 |---|---|
 | **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; whether a terminal plan starts a new sheet at it; its own part, when it is not bought as its type is; its own numbering, when it differs from the strip's; its levels' own labels |
-| **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added) |
+| **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added); whether the strip's rule placed it |
 
 - An accessory is where it is in the list. "After 4" is what a person says for "the next thing on the rail after 4"; it is
   read from the order and stored nowhere. Erasing terminal block 4 leaves the partition on the rail, now after 3.
@@ -175,9 +175,17 @@ then the built-in default.
 ## Accessories are placed, never inferred
 
 End stops, end plates, partitions and strip labels are items of the strip; a marker is on its terminal block. Nothing is
-placed by a rule:
+placed until a person asks:
 the designer decides, and the plan, the BOM and the strip pages read what they placed. Missing part
 data and odd placements are Checks rows; nothing is refused because of a check.
+
+**By rule, when asked.** Four defaults (`terminal_block.rule.*`, company standard, project or strip, each off until ticked)
+say what a strip gets: an end stop at each end, an end plate after each row of one type, a partition between two potentials or
+two types. `placebyrule` places them on the strips named and marks each one (`Accessory.by_rule`), so asking again moves or
+takes off only those; what a person placed stays, and where it is what the rule wants no second one is added. A partition is
+never put where a jumper bar passes. The strip's model counts what it lacks against its rule, which is the check
+`strip-rule-not-followed`; with no rule set there is nothing to lack. Why a mark and not a comparison: a partition a person put
+where the rule once wanted one would otherwise be taken off with the rule's.
 
 ## Strip parts are typed, with one inheritance rule
 

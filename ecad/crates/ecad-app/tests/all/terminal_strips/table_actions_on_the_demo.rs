@@ -231,3 +231,22 @@ fn promote_and_demote_change_the_picked_terminal() {
     assert_eq!(types(&mut h), ["feed-through", "feed-through"]);
     assert_eq!(doc(&mut h).devices().len(), devices + 1);
 }
+
+/// Place by rule puts what the project's rule asks for on the strip picked, and says why when no rule is set.
+#[test]
+fn place_by_rule_dresses_the_picked_strip() {
+    let (_tmp, mut h, _) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210]]);
+    let strip = terminals(&mut h, [90, 160], [110, 160], json!({}));
+    show(&mut h, strip);
+    let press = |h: &mut H| {
+        h.query_by_label("Place by rule").expect("on the ribbon").click();
+        h.run_steps(8);
+        doc(h).devices()[&strip].device_type.as_strip().unwrap().items.iter().filter(|i| i.as_accessory().is_some_and(|a| a.by_rule)).count()
+    };
+    assert_eq!(press(&mut h), 0);
+    assert!(h.query_all_by_label_contains("No rule is set").next().is_some(), "it says why");
+    h.state_mut().cad.run("setdefault", json!({"key": "terminal_block.rule.end_stops", "level": "project", "value": "yes"})).unwrap();
+    h.run_steps(4);
+    assert_eq!(press(&mut h), 2);
+}

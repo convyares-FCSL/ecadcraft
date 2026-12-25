@@ -994,7 +994,7 @@ fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> 
             Some(l) => format!("after {l}"),
             None => "start".to_string(),
         };
-        let words = a.item.word().replace('_', " ");
+        let words = a.item.word().replace('_', " ") + if a.by_rule { " (by rule)" } else { "" };
         match parts.last_mut().filter(|_| place.as_ref() == Some(&here)) {
             Some(p) => {
                 p.push_str(", ");

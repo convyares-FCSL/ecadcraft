@@ -248,6 +248,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
             TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumper"),
             TerminalsRun::Accessory => Command("accessory"),
+            TerminalsRun::PlaceByRule => Command("placebyrule"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
         ShellRun::PanelLabel(l) => Command(match l {

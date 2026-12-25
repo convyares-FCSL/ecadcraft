@@ -317,6 +317,8 @@ pub enum TerminalsRun {
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
     RemoveJumperBar,
+    /// Place the end stops, end plates and partitions the picked strips' rule asks for.
+    PlaceByRule,
     /// Open the accessory menu for the picked terminal and its strip.
     Accessory,
 }
@@ -844,6 +846,7 @@ const TERMINALS: &[Group] = &[
             b("Jumper bar", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::JumperBar))),
             b("Remove jumper bar", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
             b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
+            b("Place by rule", Icon::Checks, None, Run::Shell(ShellRun::Terminals(TerminalsRun::PlaceByRule))),
         ],
         &[],
     ),
