@@ -750,7 +750,14 @@ impl Scope {
         }
     }
 
+    /// Add the rows of the PLC model when `reached`: some effect changes it ([`crate::plc::kept::touched`]).
+    pub(crate) fn note_plc(&mut self, reached: bool) {
+        self.bought.plc |= reached;
+    }
+
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
+    ///
+    /// Whether the PLC model is among it is told apart, once for all the effects ([`Scope::note_plc`]).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use ecad_model::Node;
         let conn = doc.connectivity();

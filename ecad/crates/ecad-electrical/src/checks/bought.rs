@@ -483,7 +483,7 @@ pub(super) struct Scope {
     pub(super) definitions: bool,
     /// Which fields are required, and what they are called.
     pub(super) rules: bool,
-    /// The nodes and slots ([`crate::plc::kept::touches`]).
+    /// The nodes and slots ([`crate::plc::kept::touched`]).
     pub(super) plc: bool,
 }
 
@@ -506,7 +506,6 @@ impl Scope {
     /// Add what `effect` reaches, looked up in `doc` (the state before it, then the state after).
     pub(super) fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use crate::locations::designations::{Aspect, changed_entries, default_key, device_keys};
-        self.plc = self.plc || crate::plc::kept::touches(doc, effect);
         match effect {
             Effect::Device { id, before, after } => {
                 self.devices.insert(*id);

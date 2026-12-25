@@ -174,7 +174,9 @@ struct After {
 }
 
 impl After {
-    fn note(&mut self, doc: &Document, effects: &Effects<'_>) {
+    /// `plc`: whether the PLC model is among what they reach in `doc` ([`crate::plc::kept::touched`]).
+    fn note(&mut self, doc: &Document, effects: &Effects<'_>, plc: bool) {
+        self.checks.note_plc(plc);
         for effect in effects {
             self.rating.note(doc, effect);
             self.power.note(doc, effect);
@@ -580,10 +582,10 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut pending.connectors);
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pending.pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut pending.frame);
+        pending.plc = crate::plc::kept::touched(before, &effects);
         if self.follows() {
-            pending.after.get_or_insert_default().note(before, &effects);
+            pending.after.get_or_insert_default().note(before, &effects, pending.plc);
         }
-        pending.plc = effects.iter().any(|e| crate::plc::kept::touches(before, e));
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut pending.tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut pending.devices);
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut pending.props);
@@ -605,8 +607,9 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut connectors);
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut frame);
+        let plc_after = crate::plc::kept::touched(after, &effects);
         if let Some(mut noted) = noted {
-            noted.note(after, &effects);
+            noted.note(after, &effects, plc_after);
             if let Some(building) = &mut self.building {
                 building.extend(noted.clone());
             }
@@ -615,7 +618,7 @@ impl Views {
         }
         self.reports.stale();
         self.pages_stale = true;
-        if plc || effects.iter().any(|e| crate::plc::kept::touches(after, e)) {
+        if plc || plc_after {
             self.plc.stale();
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut tree);
