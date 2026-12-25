@@ -201,7 +201,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-26 W | Each connector half has a full part: supplier, quantity and pack included | Built | Review |
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 W | A loose BOM item has one description, and its function can be set | Built | Review |
-| DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
+| DEV-29 W | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Built: typed values on the device, in a PLC channel's own words; ten plain symbols | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |

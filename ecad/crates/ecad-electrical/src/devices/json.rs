@@ -253,6 +253,8 @@ pub struct RatingFieldRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RatingSource {
+    /// What the device is: from its symbol, or changed by a person.
+    Kind,
     /// The nameplate.
     Nameplate,
     /// The design.
@@ -324,6 +326,7 @@ fn rating_fields(t: &ecad_model::DeviceType, figures: Option<crate::circuits::mo
             key: format!("{RATING_OF_PREFIX}{}", f.word),
             label: f.label.to_string(),
             source: match f.source {
+                FieldSource::Kind => RatingSource::Kind,
                 FieldSource::Plate => RatingSource::Nameplate,
                 FieldSource::Design => RatingSource::Design,
                 FieldSource::Datasheet => RatingSource::Datasheet,

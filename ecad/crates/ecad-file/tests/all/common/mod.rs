@@ -1038,6 +1038,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
             DeviceType::Sensor(Sensor {
                 sensing: Sensing::Proximity,
                 output: Output::Pnp,
+                signal: Some(ecad_model::objects::plc::Signal::AnalogIn(ecad_model::objects::plc::AnalogSignal::Current4To20)),
+                range: ecad_model::objects::signal_range::SignalRange::parse("0..10 bar").ok(),
+                safety: Some(ecad_model::objects::plc::ChannelSafety::Safety),
                 supply: v(24.0, Current::Dc),
                 contacts: contacts(),
                 output_current: None,

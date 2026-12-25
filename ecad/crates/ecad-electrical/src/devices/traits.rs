@@ -371,7 +371,7 @@ impl Protects for Protection {
 
 impl Senses for Sensor {
     fn sensing(&self) -> Sensing {
-        self.sensing
+        self.sensing.clone()
     }
 
     fn output(&self) -> Output {

@@ -44,6 +44,8 @@ crate::word_enum! {
 /// it by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldSource {
+    /// What the device is (what a sensor senses): its symbol gives it, a person changes it, and it is no rating.
+    Kind,
     /// The nameplate: shown by default.
     Plate,
     /// How the device is used in this design (a motor's starting, a lamp's flashing): shown by
@@ -143,7 +145,7 @@ impl DeviceGroup {
 
     /// The fields its rating line shows by default: the plate and design fields, in order.
     pub fn default_template(self) -> Vec<&'static str> {
-        self.rating_fields().iter().filter(|f| f.source != FieldSource::Datasheet).map(|f| f.word).collect()
+        self.rating_fields().iter().filter(|f| matches!(f.source, FieldSource::Plate | FieldSource::Design)).map(|f| f.word).collect()
     }
 
     /// Whether a symbol of the group draws its rating line beside it as a text of its own (a
@@ -291,7 +293,7 @@ impl DeviceType {
     /// Its set rating fields as shown, each with its field word ([`DeviceGroup::rating_fields`]),
     /// in the order [`DeviceType::rating`] writes them.
     pub fn rating_parts(&self) -> Vec<(&'static str, String)> {
-        self.group().rating_fields().iter().filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
+        self.group().rating_fields().iter().filter(|f| f.source != FieldSource::Kind).filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
     }
 
     /// Its rating line by a template: the set fields named by `words`, in that order, joined by

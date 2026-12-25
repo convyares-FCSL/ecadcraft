@@ -257,6 +257,25 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
   supply. Behind a transformer or a drive, name the potential after it and give it a supply, or type the voltage.
 - Figures that cannot go together (a power factor over 1) give nothing.
 
+### A sensor's signal and range
+
+The library's sensors are proximity, float, position, interlock, pressure and flow switches, a photoelectric sensor,
+pressure, flow and level transmitters, a gas detector, a thermocouple and a resistance thermometer. The Device panel's
+**Notes and attributes** has what the sensor is and gives:
+
+- **Senses**: pressure sensor, flow sensor, level sensor, light sensor, gas sensor and the rest, first as its symbol says.
+  Type anything that is not in the list and it is kept as your own.
+- **Output**: a contact, PNP, NPN, a thermocouple, or a signal.
+- **Output signal**: what a PLC channel for it reads, by the names the [PLC channels](plc.md) have: `4..20 mA`, `0..10 V`,
+  `Pt100`, `IO-Link`. One of your own is kept as typed. A sensor with a switched output can have a signal too.
+- **Measuring range**: what the two ends of the signal stand for, as `0..10 bar`.
+- **Safety**: whether its output is part of a safety function. A light curtain's two safety outputs are PNP and Safety.
+
+A sensor that gives a signal can have a supply voltage; nothing asks for one. None of these prints on the page unless the
+sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can have a column for each but the first two.
+Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
+`rating.range` and `rating.safety` the same way.
+
 ## Find and list devices
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or

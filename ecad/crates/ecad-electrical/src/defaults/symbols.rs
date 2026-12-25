@@ -112,6 +112,16 @@ prefixes! {
     VALVE = Valve "valve", "Solenoid valve";
     VALVE2 = Valve2 "valve2", "Dual solenoid valve";
     TC = Tc "tc", "Thermocouple";
+    PRESSURENO = Pressureno "pressureno", "Pressure switch, NO";
+    PRESSURENC = Pressurenc "pressurenc", "Pressure switch, NC";
+    FLOWNO = Flowno "flowno", "Flow switch, NO";
+    FLOWNC = Flownc "flownc", "Flow switch, NC";
+    PHOTO3 = Photo3 "photo3", "Photoelectric sensor, 3-wire PNP";
+    PRESSURETX = Pressuretx "pressuretx", "Pressure transmitter, 2-wire";
+    FLOWTX = Flowtx "flowtx", "Flow transmitter, 2-wire";
+    LEVELTX = Leveltx "leveltx", "Level transmitter, 2-wire";
+    GASTX = Gastx "gastx", "Gas detector, 3-wire";
+    RTD3 = Rtd3 "rtd3", "Resistance thermometer, 3-wire";
     HEATER = Heater "heater", "Heater";
     SOCKET2 = Socket2 "socket2", "Socket, 2-pin";
     SOCKET3 = Socket3 "socket3", "Socket, 3-pin";

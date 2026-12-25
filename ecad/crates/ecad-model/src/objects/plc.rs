@@ -676,6 +676,9 @@ macro_rules! signals {
             /// Every one with a name here.
             pub const LISTED: &'static [$name] = &[$($name::$v),*];
 
+            /// The exact names of those.
+            pub const LABELS: &'static [&'static str] = &[$($label),*];
+
             /// As it is written in a command: its word (`pt100`), or `custom:` and its name.
             pub fn text(&self) -> String {
                 match self {
@@ -693,7 +696,7 @@ macro_rules! signals {
             }
 
             /// The one `text` names: a word or an exact name in any case, or `custom:` and a name.
-            fn parse(text: &str) -> Option<$name> {
+            pub fn parse(text: &str) -> Option<$name> {
                 let t = text.trim();
                 if let Some(own) = t.get(..CUSTOM_SIGNAL.len()).filter(|p| p.eq_ignore_ascii_case(CUSTOM_SIGNAL)).and_then(|p| t.get(p.len()..)) {
                     return SignalText::new(own).ok().map($name::Custom);
@@ -703,6 +706,8 @@ macro_rules! signals {
         }
     };
 }
+
+pub(crate) use signals;
 
 signals! {
     /// What a digital channel carries.
