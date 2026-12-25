@@ -8,7 +8,7 @@
 //! - **End plates**: one after the last terminal of each row of one type, where the block's side is open.
 //! - **Partitions**: one between two neighbours on different potentials, or of different types. Potentials differ when both
 //!   are known and the two terminals have none in common, so a fuse beside its own feed gets none. A partition is never put
-//!   where a jumper bar passes.
+//!   where a jumper bar passes, nor where an end plate stands or is placed: it closes that side already.
 //! - Nothing is placed until a person asks. What the rule places is marked ([`Accessory::by_rule`]); asked again it goes
 //!   where it belongs now and the rest is taken off. What a person placed is never moved or taken off, and where it is what
 //!   the rule wants, no second one is added.
@@ -89,7 +89,7 @@ fn due(rule: Rule, rows: &[BlockRow], bars: &[JumperBarInfo]) -> Due {
             at.insert((Place::After(i), GapItem::EndPlate));
         }
         let parted = next.is_some_and(|n| rule.between_potentials && apart(here, n)) || rule.between_types && another_type;
-        if parted && over == 0 {
+        if parted && over == 0 && !at.contains(&(Place::After(i), GapItem::EndPlate)) {
             at.insert((Place::After(i), GapItem::Partition));
         }
     }
@@ -132,7 +132,8 @@ impl Due {
             }
         }
         let mut new = |place: Place| -> Vec<StripItem> {
-            let here = self.at.range((place, GapItem::EndStop)..).take_while(|(p, _)| *p == place).filter(|x| !own.contains(x));
+            let here = self.at.range((place, GapItem::EndStop)..).take_while(|(p, _)| *p == place);
+            let here = here.filter(|x| !own.contains(x) && !closed(&own, x));
             here.map(|(p, item)| StripItem {
                 // One that stays where it was is the same item.
                 id: before.get(&(*p, *item)).copied().unwrap_or_else(|| ids.fresh()),
@@ -154,8 +155,13 @@ impl Due {
     /// How many of each the strip does not have where the rule wants it.
     fn lacking(&self, strip: &TerminalStrip) -> BTreeMap<Acc, usize> {
         let have: BTreeSet<(Place, GapItem)> = self.places(strip).filter_map(|(p, i)| Some((p, i.as_accessory()?.item))).collect();
-        counted(self.at.difference(&have).map(|(_, item)| *item))
+        counted(self.at.difference(&have).filter(|x| !closed(&have, x)).map(|(_, item)| *item))
     }
+}
+
+/// Whether `wanted` is a partition where one of `there` is an end plate.
+fn closed(there: &BTreeSet<(Place, GapItem)>, (place, item): &(Place, GapItem)) -> bool {
+    *item == GapItem::Partition && there.contains(&(*place, GapItem::EndPlate))
 }
 
 fn counted(items: impl Iterator<Item = GapItem>) -> BTreeMap<Acc, usize> {

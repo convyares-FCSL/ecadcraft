@@ -1482,7 +1482,8 @@ fn a_strip_gets_its_ends_and_partitions_by_rule() {
     let rows = rule_rows(&mut f.h);
     assert_eq!(rows.len(), 1);
     let (said, fix) = &rows[0];
-    assert!(said.contains("1 end stop") && said.contains("3 end plates") && said.contains("2 partitions"), "{said}");
+    assert!(said.contains("1 end stop") && said.contains("3 end plates"), "{said}");
+    assert!(!said.contains("partition"), "an end plate closes the side already: {said}");
 
     let (before, head) = (f.h.doc(), f.h.head());
     f.h.run(fix[0].1, fix[0].2.clone()).unwrap();
@@ -1491,7 +1492,7 @@ fn a_strip_gets_its_ends_and_partitions_by_rule() {
     let placed: Vec<&str> = k.iter().map(String::as_str).filter(|k| k.contains('@')).collect();
     assert_eq!(
         placed,
-        ["end_stop@start", "partition@3", "end_plate@6", "partition@6", "end_plate@8", "partition@8", "end_plate@14", "end_stop@end"],
+        ["end_stop@start", "partition@3", "end_plate@6", "end_plate@8", "end_plate@14", "end_stop@end"],
         "the PE terminals are 7 and 8: {k:?}"
     );
     assert!(rule_rows(&mut f.h).is_empty(), "nothing lacks now");
@@ -1533,6 +1534,12 @@ fn a_partition_by_rule_parts_potentials_and_no_jumper_bar() {
         kinds(&plan).into_iter().filter(|k| k.contains('@')).collect::<Vec<_>>()
     };
     assert_eq!(parted(&mut h), ["partition@2", "partition@4"], "the last terminal's potential is not known");
+    // Where a person put an end plate, that side is closed.
+    h.run("accessory", json!({"strip": s, "at": "2", "items": ["end_plate"]})).unwrap();
+    assert_eq!(parted(&mut h), ["end_plate@2", "partition@4"]);
+    assert!(rule_rows(&mut h).is_empty(), "and none is missing there");
+    h.run("accessory", json!({"strip": s, "at": "2", "remove": ["end_plate"]})).unwrap();
+    assert_eq!(rule_rows(&mut h).len(), 1);
     rule(&mut h, "between_types", "yes");
     h.run("strip", json!({"strip": s, "offer": "6+1DIS"})).unwrap();
     assert_eq!(parted(&mut h), ["partition@2", "partition@4", "partition@6"]);

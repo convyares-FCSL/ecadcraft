@@ -246,7 +246,8 @@ each strip, and one undo takes it all back.
   gets one.
 - Two neighbours are on different potentials when both potentials are known and they share none, so a fuse terminal beside
   its own feed gets no partition. A terminal with no known potential gets none either.
-- No partition goes where a jumper bar passes.
+- No partition goes where a jumper bar passes, nor where an end plate stands or the rule places one: that side is closed
+  already.
 
 Checks lists **Strip without the accessories its rule places**, with what is missing and **Place them**. With no rule set
 there is no such row, and it can be turned off or ignored like any other.
