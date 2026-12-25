@@ -277,7 +277,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | WIR-1 | A ferrule on each wire end, and wire length, in the Wires table | Columns show a dash | Design |
-| WIR-2 | A cable referenced across more than two pages, or twice on one page | Two at most | Use |
+| WIR-2 W | A cable referenced across more than two pages, or twice on one page | Built | Use |
 | WIR-3 ✓ | Renumber wires from the Wires table | Built | Design |
 | WIR-4 | Other wire-numbering styles: point to point, or the customer's own | Not built | Owner |
 | WIR-5 | Choose what a wire label and a cable tag show | Partly: one rule and form | Use |

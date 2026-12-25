@@ -3,8 +3,8 @@
 //!
 //! # Semantics
 //! - A **reference end** is an ordinary drawn representation of the cable with role
-//!   [`ecad_model::Role::Reference`] and one Point item. Nothing else is stored for it: no
-//!   pairing, no text. A cable has at most two references in this version (one continuation).
+//!   [`ecad_model::Role::Reference`], one Point item and the named points of the cores that go on through it. Its text and
+//!   its other ends are worked out from those. A cable may have several references, also on one page.
 //! - Everything a reference **says** (the other end's page number and column, its partner, whether
 //!   it is an orphan) is derived on every draw by [`ecad_model::connectivity::derive::cable_references`] and never
 //!   stored. Renaming, reordering or moving pages changes it with no transaction of its own.
@@ -254,12 +254,19 @@ pub(crate) fn cable_words(doc: &Document, cable: CableId) -> String {
 // ---------------------------------------------------------------- refusals
 
 /// R1.
-pub(crate) fn already_here(doc: &Document, cable: CableId) -> String {
-    format!("{} already has a reference on this page.", cable_words(doc, cable))
+pub(crate) fn too_many_references(doc: &Document, cable: CableId) -> String {
+    format!("{} already has {MAX_REFERENCES_PER_CABLE} references, the most a cable can have.", cable_words(doc, cable))
 }
 /// R2.
-pub(crate) fn already_continues(doc: &Document, cable: CableId) -> String {
-    format!("{} already continues to another page; a cable can have only two references in this version.", cable_words(doc, cable))
+pub(crate) fn all_continued(doc: &Document, cable: CableId) -> String {
+    format!(
+        "{} already goes on to another page from each of its references; place a Cable Reference where it leaves for this page first.",
+        cable_words(doc, cable)
+    )
+}
+/// Of a reference named to continue from.
+pub(crate) fn continued_from(doc: &Document, r: &CableReference) -> String {
+    format!("That reference of cable {} already goes on to {}.", crate::cables::cable_title(doc, r.cable), r.text)
 }
 /// R3.
 pub(crate) fn no_wires_here(doc: &Document, cable: CableId) -> String {
@@ -296,14 +303,10 @@ pub(crate) const TOWARD_EQUAL: &str = "`toward` must differ from `at`";
 /// `no such cable`, or the refusal's words.
 pub fn check_reference(doc: &Document, page: PageId, cable: CableId) -> Result<(), CmdError> {
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
-    let references = references_of(doc, cable);
-    if references.iter().any(|(_, r)| r.page == page) {
-        return Err(CmdError::refused(already_here(doc, cable)));
+    if references_of(doc, cable).len() >= MAX_REFERENCES_PER_CABLE {
+        return Err(CmdError::refused(too_many_references(doc, cable)));
     }
-    if references.len() >= MAX_REFERENCES_PER_CABLE {
-        return Err(CmdError::refused(already_continues(doc, cable)));
-    }
-    if !c.cores.iter().any(|m| crate::cables::member_pages(doc, m).contains(&page)) {
+    if !c.cores.iter().any(|m| core_is_on(doc, m, page)) {
         return Err(CmdError::refused(no_wires_here(doc, cable)));
     }
     Ok(())
@@ -328,6 +331,49 @@ impl Skip {
     }
 }
 
+/// The lines of core `m` on `page` that no wire need run on yet: the loose line it sits on, and those landing on a point
+/// that names it.
+fn core_lines<'a>(doc: &'a Document, m: &'a ecad_model::Core, page: PageId) -> impl Iterator<Item = (RouteId, &'a ecad_model::Route)> {
+    let named = m.through.iter().flat_map(|t| doc.routes_at(*t));
+    m.route().into_iter().chain(named).filter_map(|r| Some((r, doc.routes().get(&r)?))).filter(move |(_, r)| r.page == page)
+}
+
+/// Whether core `m` has a line on `page`.
+fn core_is_on(doc: &Document, m: &ecad_model::Core, page: PageId) -> bool {
+    core_lines(doc, m, page).next().is_some() || crate::cables::member_pages(doc, m).contains(&page)
+}
+
+/// The references of `cable` that a continuation on `page` may start from, in page order: those on other pages no core
+/// goes on through yet, or `from` alone.
+///
+/// # Errors
+/// The cable has no reference, `from` is not one of them or goes on already, or none is waiting on another page.
+fn sources(doc: &Document, page: PageId, cable: CableId, from: Option<RepresentationId>) -> Result<Vec<CableReference>, CmdError> {
+    let mut references = cable_references_of(doc, &BTreeSet::from([cable]));
+    if references.is_empty() {
+        return Err(CmdError::refused(no_reference(doc, cable)));
+    }
+    if references.len() >= MAX_REFERENCES_PER_CABLE {
+        return Err(CmdError::refused(too_many_references(doc, cable)));
+    }
+    if let Some(from) = from {
+        let r = references.iter().find(|r| r.reference == from).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
+        if r.linked {
+            return Err(CmdError::refused(continued_from(doc, r)));
+        }
+        references.retain(|r| r.reference == from);
+    }
+    references.retain(|r| !r.linked);
+    if references.is_empty() {
+        return Err(CmdError::refused(all_continued(doc, cable)));
+    }
+    references.retain(|r| r.page != page);
+    if references.is_empty() {
+        return Err(CmdError::refused(drawn_here(doc, cable)));
+    }
+    Ok(references)
+}
+
 /// One continued core: the source page's loose line it sits on, that line's free end (which lands
 /// on the core's named point there), its stub here and which of the stub's ends is free (the outer
 /// one; the other lands on the core's named point here).
@@ -339,10 +385,22 @@ pub struct Stub {
     pub line: RouteId,
     pub line_end: usize,
     pub line_at: Pt,
+    /// The core's named point the line lands on there already, left by a continuation that was erased.
+    pub named: Option<ConnectionPointId>,
     /// The stub's first vertex (End A) and last (End B).
     pub a: Pt,
     pub b: Pt,
     pub free_end: End,
+}
+
+/// A core that goes on, before its stub is laid: the fields of [`Stub`].
+#[derive(Debug, Clone, Copy)]
+struct Going {
+    core: usize,
+    line: RouteId,
+    line_end: usize,
+    line_at: Pt,
+    named: Option<ConnectionPointId>,
 }
 
 /// What `cablecontinue` draws.
@@ -363,13 +421,16 @@ fn in_range(p: Pt) -> bool {
 }
 
 /// Plan the continuation of `cable` on `page` from `at` toward `toward`: which
-/// members continue (`members` restricts and orders them), their stubs, and the slash. Pure: reads
+/// members continue (`members` restricts and orders them), from which reference (`from`, else the first in page order a
+/// core can go on from), their stubs, and the slash. Pure: reads
 /// the document only. Bounded by the cable's members ([`crate::cables::slash::MAX_CABLE_MEMBERS`]).
 ///
 /// # Errors
 /// The refusals in words.
+#[allow(clippy::too_many_arguments)]
 pub fn plan_continue(
-    doc: &Document, page: PageId, cable: CableId, members: Option<&[WireId]>, at: Pt, toward: Pt, tol: f64, look: &dyn Look,
+    doc: &Document, page: PageId, cable: CableId, from: Option<RepresentationId>, members: Option<&[WireId]>, at: Pt, toward: Pt, tol: f64,
+    look: &dyn Look,
 ) -> Result<Plan, CmdError> {
     let tol = if tol.is_finite() && tol >= 0.0 { tol } else { 0.0 };
     if !(in_range(at) && in_range(toward)) {
@@ -379,18 +440,7 @@ pub fn plan_continue(
         return Err(CmdError::refused(TOWARD_EQUAL));
     }
     let c = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
-    let references = references_of(doc, cable);
-    let Some((source, s)) = references.first().map(|(id, r)| (*id, *r)) else { return Err(CmdError::refused(no_reference(doc, cable))) };
-    if references.len() >= MAX_REFERENCES_PER_CABLE {
-        return Err(CmdError::refused(already_continues(doc, cable)));
-    }
-    if s.page == page {
-        return Err(CmdError::refused(drawn_here(doc, cable)));
-    }
-    let source_at = s.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
-        ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at }) if at.is_finite() => Some(*at),
-        _ => None,
-    });
+    let sources = sources(doc, page, cable, from)?;
     // A core is named by its wire, or by its line while it has no wire yet.
     let core_id = |m: &ecad_model::Core| m.wire().map(WireId::hex).or_else(|| m.route().map(RouteId::hex));
     let placed: Vec<(usize, String)> = c.cores.iter().enumerate().filter_map(|(i, m)| Some((i, core_id(m)?))).collect();
@@ -424,40 +474,45 @@ pub fn plan_continue(
             out
         }
     };
-    let drawn_on = |i: usize, pg: PageId| match c.cores.get(i).map(|m| m.position) {
-        Some(ecad_model::CorePosition::Wire(w)) => crate::wires::routes::wire_pages(doc, w).contains(&pg),
-        Some(ecad_model::CorePosition::Route { route, .. }) => doc.routes().get(&route).is_some_and(|r| r.page == pg),
-        _ => false,
-    };
-    if !candidates.is_empty() && candidates.iter().all(|(i, _)| drawn_on(*i, page)) {
+    let here: BTreeSet<usize> = candidates.iter().map(|(i, _)| *i).filter(|i| c.cores.get(*i).is_some_and(|m| core_is_on(doc, m, page))).collect();
+    if !candidates.is_empty() && candidates.iter().all(|(i, _)| here.contains(i)) {
         return Err(CmdError::refused(drawn_here(doc, cable)));
     }
     // Only a core on a loose line of the source page continues: its free end goes on through the
     // reference. A wire already runs between two device points.
-    let mut going: Vec<(usize, RouteId, usize, Pt)> = Vec::new();
-    let mut skipped = Vec::new();
-    for (i, h) in &candidates {
-        if drawn_on(*i, page) {
-            skipped.push((h.clone(), Skip::DrawnHere));
-            continue;
+    let from_source = |s: &CableReference| {
+        // Another reference waiting on that page has the loose ends nearer to it, unless the cores were named.
+        let nearer = |p: Pt| {
+            let d = s.at.map_or(0.0, |x| x.dist(p));
+            members.is_none() && sources.iter().any(|o| o.page == s.page && o.reference != s.reference && o.at.is_some_and(|x| x.dist(p) < d))
+        };
+        let own = |t: &ConnectionPointId| doc.representations().get(&s.reference).is_some_and(|r| r.connection_points.contains_key(t));
+        let mut going: Vec<Going> = Vec::new();
+        let mut skipped = Vec::new();
+        for (i, h) in &candidates {
+            if here.contains(i) {
+                skipped.push((h.clone(), Skip::DrawnHere));
+                continue;
+            }
+            let Some(m) = c.cores.get(*i) else { continue };
+            let free = core_lines(doc, m, s.page).find_map(|(line, r)| {
+                let ends = r.end_points()?;
+                // Free, or left on this reference's own point by a continuation that was erased.
+                let named = |k: usize| r.ends[k].point().filter(|t| m.through.contains(t) && own(t));
+                let d = |k: usize| s.at.map_or(0.0, |p| ends[k].dist(p));
+                let k = (0..2).filter(|k| r.ends[*k] == RouteEnd::Free || named(*k).is_some()).min_by(|x, y| d(*x).total_cmp(&d(*y)))?;
+                (!nearer(ends[k])).then_some(Going { core: *i, line, line_end: k, line_at: ends[k], named: named(k) })
+            });
+            match free {
+                Some(g) => going.push(g),
+                None => skipped.push((h.clone(), Skip::BothConnected)),
+            }
         }
-        let line = c.cores.get(*i).and_then(|m| m.route()).and_then(|r| Some((r, doc.routes().get(&r)?)));
-        let free = line.filter(|(_, r)| r.page == s.page).and_then(|(id, r)| {
-            let ends = r.end_points()?;
-            let k = (0..2).filter(|k| r.ends[*k] == RouteEnd::Free).min_by(|x, y| {
-                let d = |k: usize| source_at.map_or(0.0, |p| ends[k].dist(p));
-                d(*x).total_cmp(&d(*y))
-            })?;
-            Some((id, k, ends[k]))
-        });
-        match free {
-            Some((id, k, at)) => going.push((*i, id, k, at)),
-            None => skipped.push((h.clone(), Skip::BothConnected)),
-        }
-    }
-    if going.is_empty() {
+        (s.clone(), going, skipped)
+    };
+    let Some((source, going, skipped)) = sources.iter().map(from_source).find(|(_, going, _)| !going.is_empty()) else {
         return Err(CmdError::refused(none_can_continue(doc, cable)));
-    }
+    };
     let spacing = sizes(doc, look).spacing;
     let (dx, dy) = (toward.x - at.x, toward.y - at.y);
     let l = dx.hypot(dy);
@@ -468,14 +523,15 @@ pub fn plan_continue(
     let n = Pt::new(-d.y, d.x);
     let k = going.len() as f64;
     let mut stubs = Vec::with_capacity(going.len());
-    for (i, (core, line, line_end, line_at)) in going.iter().enumerate() {
+    for (i, g) in going.iter().enumerate() {
         let off = spacing * (i as f64 - (k - 1.0) / 2.0);
         let s0 = Pt::new(at.x + n.x * off, at.y + n.y * off);
         let o = Pt::new(s0.x + d.x * l, s0.y + d.y * l);
         if !(in_range(s0) && in_range(o)) {
             return Err(CmdError::refused(crate::commands::input::OUT_OF_RANGE));
         }
-        stubs.push(Stub { core: *core, line: *line, line_end: *line_end, line_at: *line_at, a: s0, b: o, free_end: End::B });
+        let Going { core, line, line_end, line_at, named } = *g;
+        stubs.push(Stub { core, line, line_end, line_at, named, a: s0, b: o, free_end: End::B });
     }
     let m = Pt::new(at.x + d.x * l / 2.0, at.y + d.y * l / 2.0);
     let h = spacing * (k - 1.0) / 2.0 + spacing / 2.0;
@@ -484,7 +540,7 @@ pub fn plan_continue(
     if !(in_range(slash.0) && in_range(slash.1)) {
         return Err(CmdError::refused(crate::commands::input::OUT_OF_RANGE));
     }
-    Ok(Plan { source, source_page: s.page, stubs, skipped, slash })
+    Ok(Plan { source: source.reference, source_page: source.page, stubs, skipped, slash })
 }
 
 /// The lines echoed after `cablecontinue`.
@@ -827,27 +883,27 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<cr
         format!("Cable {title}   id {}", reference.hex()).into(),
         format!("This end: {}", place(r)).into(),
     ];
-    match r.partner().and_then(|p| references.iter().find(|x| x.reference == p)) {
-        None => lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".into()),
-        Some(o) => {
-            lines.push(format!("Other end: {}", place(o)).into());
-            // Built once per hover; the lines stop one past the hover's cap, so the caller still
-            // says `… and N more`.
-            let shown: BTreeSet<ecad_model::ConnectionPointId> =
-                ecad_model::connectivity::derive::connection_point_positions(doc, o.page).into_iter().map(|(t, _, _)| t).collect();
-            let members = doc.cables().get(&r.cable).map(|c| c.cores.as_slice()).unwrap_or_default();
-            for m in members.iter().filter(|m| crate::cables::member_pages(doc, m).contains(&o.page)) {
-                if lines.len() > MAX_HOVER_LINES {
-                    break;
-                }
-                let connection_point = m.wire().and_then(|w| doc.wires().get(&w)).and_then(|c| connection_point_on(doc, &shown, c));
-                let open = connection_point.is_none();
-                let to = connection_point.unwrap_or_else(|| "(not connected)".into());
-                lines.push(crate::hover::HoverLine {
-                    text: format!("  {} -> {to}", crate::cables::slash::position_name(doc, m.position)),
-                    quiet: open,
-                });
+    if r.orphan {
+        lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".into());
+    }
+    for o in r.partners.iter().filter_map(|p| references.iter().find(|x| x.reference == *p)) {
+        lines.push(format!("Other end: {}", place(o)).into());
+        // Built once per hover; the lines stop one past the hover's cap, so the caller still
+        // says `… and N more`.
+        let shown: BTreeSet<ecad_model::ConnectionPointId> =
+            ecad_model::connectivity::derive::connection_point_positions(doc, o.page).into_iter().map(|(t, _, _)| t).collect();
+        let members = doc.cables().get(&r.cable).map(|c| c.cores.as_slice()).unwrap_or_default();
+        // Of a reference cores go on through, its own cores.
+        let own = doc.representations().get(&reference).filter(|_| r.linked).map(|x| &x.connection_points);
+        let goes_on = |m: &ecad_model::Core| own.is_none_or(|own| m.through.iter().any(|t| own.contains_key(t)));
+        for m in members.iter().filter(|m| goes_on(m) && crate::cables::member_pages(doc, m).contains(&o.page)) {
+            if lines.len() > MAX_HOVER_LINES {
+                break;
             }
+            let connection_point = m.wire().and_then(|w| doc.wires().get(&w)).and_then(|c| connection_point_on(doc, &shown, c));
+            let open = connection_point.is_none();
+            let to = connection_point.unwrap_or_else(|| "(not connected)".into());
+            lines.push(crate::hover::HoverLine { text: format!("  {} -> {to}", crate::cables::slash::position_name(doc, m.position)), quiet: open });
         }
     }
     Some(lines)
@@ -884,7 +940,7 @@ pub fn diagnostics(doc: &Document) -> Vec<String> {
         *counts.entry(r.cable).or_default() += 1;
     }
     for (k, n) in counts.into_iter().filter(|(_, n)| *n > MAX_REFERENCES_PER_CABLE) {
-        out.push(format!("{} has {n} references; only two are supported.", cable_words(doc, k)));
+        out.push(format!("{} has {n} references; at most {MAX_REFERENCES_PER_CABLE} are supported.", cable_words(doc, k)));
     }
     out
 }
@@ -1145,10 +1201,10 @@ pub fn reference_rows(doc: &Document, references: &[CableReference]) -> Vec<Cabl
         })
         .collect()
 }
-/// The text cable `cable`'s next reference would show: its existing reference's place, or `/?`
-/// (and `true`) when it has none.
-pub fn next_text(doc: &Document, cable: CableId) -> (String, bool) {
-    match all(doc).into_iter().find(|r| r.cable == cable) {
+/// The text a new reference of `cable` on `page` would show: the place of the first one waiting on another page, or `/?`
+/// (and `true`) when none is.
+pub fn next_text(doc: &Document, page: PageId, cable: CableId) -> (String, bool) {
+    match cable_references_of(doc, &BTreeSet::from([cable])).into_iter().find(|r| !r.linked && r.page != page) {
         Some(r) => (r.locator(), false),
         None => ("/?".into(), true),
     }
