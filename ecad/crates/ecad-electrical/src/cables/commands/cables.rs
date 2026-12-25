@@ -11,7 +11,7 @@
 //!
 //! Excludes: the pickers and the UI (the Cables tab).
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
@@ -855,9 +855,24 @@ pub struct PickItem {
     pub kind: Option<String>,
     /// How many cores are spare; `None` for a cable that does not say its cores (it takes any number of wires).
     pub spare: Option<usize>,
+    /// The cores a wire can take: spare, and not marked Spare. Each with its colour where the cable type gives one.
+    pub cores: Vec<(String, Option<String>)>,
     pub drawn: bool,
     /// A cable not drawn whose planned end location is this page's (or one of its location boxes').
     pub matches: bool,
+}
+
+/// Cable `k`'s cores a wire can take, in core order, with their colours.
+fn free_cores(doc: &Document, k: CableId, count: &crate::cables::cores::CoreCount) -> Vec<(String, Option<String>)> {
+    let Some(cab) = doc.cables().get(&k).filter(|_| !count.spare.is_empty()) else { return Vec::new() };
+    let colours = crate::styles::cable::core_colours(doc, k);
+    let place: BTreeMap<&str, usize> = count.offer.iter().flatten().enumerate().map(|(i, l)| (l.as_str(), i)).collect();
+    let free = cab.cores.iter().filter(|c| c.position == ecad_model::CorePosition::Unplaced && !c.is_spare());
+    free.filter_map(|c| {
+        let l = c.label_str()?;
+        Some((l.to_string(), place.get(l).and_then(|i| crate::cables::words::core_colour(l, *i, &colours))))
+    })
+    .collect()
 }
 
 /// The picker's cables on `page`: not drawn first (those whose planned end location matches
@@ -886,8 +901,8 @@ pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
             Some(t) => format!("{tag}  {t} \u{b7} {ends}"),
             None => format!("{tag}  {ends}"),
         };
-        let spare = crate::cables::cores::cable_cores(doc, *k).and_then(|c| c.spare_count());
-        out.push(PickItem { cable: *k, tag, line, kind, spare, drawn, matches });
+        let count = crate::cables::cores::cable_cores(doc, *k).unwrap_or_default();
+        out.push(PickItem { cable: *k, tag, line, kind, spare: count.spare_count(), cores: free_cores(doc, *k, &count), drawn, matches });
     }
     out.sort_by(|a, b| (a.drawn, !a.matches).cmp(&(b.drawn, !b.matches)).then_with(|| crate::locations::natural_cmp(&a.tag, &b.tag)));
     out

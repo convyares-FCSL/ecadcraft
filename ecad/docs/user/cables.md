@@ -57,11 +57,13 @@ Right-click the slash for the cable's wheel:
 | **Core labels** | Gives each core a number or colour |
 | **Add reference** | Marks where the cable leaves the page |
 
-- **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag, type
-  and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's next spare
-  core. A cable with none spare is listed but can't be picked. A click on the slot itself makes a new cable with the
-  wire. On a wire already in a cable the slot is greyed and says which cable. Typed: `cableadd {"wires":["<id>"]}`,
-  with `"cable":"<id>"` for a cable that exists.
+- **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
+  type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's
+  next spare core. Resting on a cable opens its spare cores beside it, with their colours; click one to take
+  that core. A core marked **Spare** is not offered. A cable with none spare is listed but can't be picked. A
+  click on the slot itself makes a new cable with the wire. On a wire already in a cable the slot is greyed and
+  says which cable. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
+  `"cores":["3"]` for the core each wire takes.
 - **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
   slashes also takes off the cores only that page shows, unless another slash there shows them too. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
@@ -75,17 +77,18 @@ Right-click the slash for the cable's wheel:
 ## Drain core
 
 A screened cable's drain, the bare conductor touching its screen, is a core of the cable: tick it **Drain**
-(`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond
-the cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does
-not have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
-offer. A drain core must land at both ends like an in-use core. A cable with a drain core and no screen is a
-check row, **Drain core on a cable with no screen**, with **Show** on its Shield field.
+(`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond the
+cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does not
+have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
+offer. A drain
+core must land at both ends like an in-use core. A cable with a drain core and no screen is a check row, **Drain
+core on a cable with no screen**, with **Show** on its Shield field.
 
 A drain drawn onto another line (a T, also through a pair of arrows), as where two cables' screens meet at one
-connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the connector
-the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A wire that is no
-drain keeps the nearer end of the line it lands on. With arrows, slash the cable on the line that lands on the
-connector: the one between the arrow and the T gives a core no ends yet.
+connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the
+connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
+wire that is no drain keeps the nearer end of the line it lands on. With arrows, slash the cable on the line that
+lands on the connector: the one between the arrow and the T gives a core no ends yet.
 
 ## Screen, pairs and length
 
@@ -345,7 +348,6 @@ hover, Properties and the cable list all read that one list.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
 - One gland for each end: a gland that takes several cables is not known.
-- **Add to cable** has no cable picker of its own; it follows the next-spare-core rule.
 - A twist or screen mark sits on two cores; a screen round more than two cores is the slash's own oval.
 
 ## The Cables workspace

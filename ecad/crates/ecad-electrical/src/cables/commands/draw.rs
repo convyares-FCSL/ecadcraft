@@ -15,6 +15,7 @@ use ecad_model::{
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
+use crate::numbering::commands::plural;
 
 /// How near a slash already drawn must pass a wire to cross it, in drawing units.
 const ON_LINE: f64 = 1e-6;
@@ -186,15 +187,16 @@ pub fn plan_slash_assign(
 
 /// The ops of `cableadd`: `wires` become members of `existing`, or of a new cable tagged
 /// `tag` (or the next free tag). A cable with a core offer gives each new member the next free
-/// core, in the order given. A slash of the cable that crosses an added wire shows it from now on. Returns the cable
+/// core, in the order given, or with `cores` the core named for it. A slash of the cable that crosses an added wire shows it from now on. Returns the cable
 /// and the ops.
 ///
 /// # Errors
 /// A wire already in a cable or listed twice; no cable with the ID given; more members than a
-/// cable holds; more wires than free cores onto a cable not drawn yet; a tag that
+/// cable holds; more wires than free cores onto a cable not drawn yet; a core named that is not spare; a tag that
 /// does not read or is taken. Nothing is changed then.
 pub fn add_to_cable(
-    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, existing: Option<CableId>, conductors: &[WireId], tag: Option<&str>,
+    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, existing: Option<CableId>, conductors: &[WireId], cores: Option<&[String]>,
+    tag: Option<&str>,
 ) -> Result<(CableId, Vec<Op>), CmdError> {
     let doc = ledger.document();
     // A conductor is in at most one cable (several are not supported).
@@ -231,6 +233,9 @@ pub fn add_to_cable(
     }
     let mut spare: VecDeque<String> =
         existing.and_then(|k| crate::cables::cores::cable_cores(doc, k)).map(|c| c.spare.into_iter().collect()).unwrap_or_default();
+    if let Some(named) = cores {
+        spare = named_cores(doc, existing, named, conductors.len())?;
+    }
     let (cable, before, mut after) = match existing.and_then(|c| doc.cables().get(&c).map(|x| (c, x))) {
         Some((c, x)) => (c, Some(x), x.clone()),
         None => {
@@ -256,6 +261,50 @@ pub fn add_to_cable(
         None => ops.push(Op::CreateCable { id: cable, cable: after }),
     }
     Ok((cable, ops))
+}
+
+/// The cores `named` for `wires` wires joining cable `existing`, as the cable writes them.
+///
+/// # Errors
+/// No cable with it, not one core for each wire, a core named twice, or one that is not free.
+fn named_cores(doc: &Document, existing: Option<CableId>, named: &[String], wires: usize) -> Result<VecDeque<String>, CmdError> {
+    let refused = |why: String| Err(CmdError::refused(format!("{why} Nothing was changed.")));
+    let Some((k, cab)) = existing.and_then(|k| doc.cables().get(&k).map(|c| (k, c))) else {
+        return refused("`cores` names the cores of a cable that exists: give its `cable` too.".into());
+    };
+    if named.len() != wires {
+        let (cores, wires) = (plural(named.len(), "core", "cores"), plural(wires, "wire", "wires"));
+        return refused(format!("`cores` names {cores} for {wires}: give one core for each wire."));
+    }
+    let title = crate::cables::cable_title(doc, k);
+    // Each label's core; of two with one label, the one with no wire.
+    let mut at: BTreeMap<String, &Core> = BTreeMap::new();
+    for c in &cab.cores {
+        let Some(l) = c.label_str() else { continue };
+        let free = c.position == CorePosition::Unplaced;
+        at.entry(l.trim().to_uppercase())
+            .and_modify(|x| {
+                if free {
+                    *x = c
+                }
+            })
+            .or_insert(c);
+    }
+    let mut taken = BTreeSet::new();
+    let mut out = VecDeque::new();
+    for n in named {
+        let key = n.trim().to_uppercase();
+        match at.get(&key) {
+            None => return refused(format!("{title} has no core {}.", n.trim())),
+            Some(c) if c.position != CorePosition::Unplaced => return refused(format!("Core {} of {title} has a wire already.", n.trim())),
+            Some(c) if c.is_spare() => {
+                return refused(format!("Core {} of {title} is marked Spare, left open on purpose: untick Spare first.", n.trim()));
+            }
+            Some(_) if !taken.insert(key) => return refused(format!("`cores` names core {} twice.", n.trim())),
+            Some(c) => out.extend(c.label_str().map(str::to_string)),
+        }
+    }
+    Ok(out)
 }
 
 /// Each slash of `cable` that crosses one of the cores just `added` (by where they sit) shows it too.

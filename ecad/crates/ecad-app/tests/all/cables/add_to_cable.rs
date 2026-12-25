@@ -110,3 +110,27 @@ fn add_to_cable_lists_the_cables_and_a_plain_click_still_makes_one() {
     assert_eq!(head(&mut h), before);
     assert_eq!(doc(&mut h).cables_of(wires[0]), &[five]);
 }
+
+/// Resting on a cable in the list opens its spare cores; the wire takes the one clicked.
+#[test]
+fn the_core_picked_beside_a_cable_is_the_one_the_wire_takes() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, wires, five) = wires_and_cables(&deltas);
+    let slot = wheel(&mut h, 135.0);
+    pointer_to(&mut h, slot);
+    h.run_steps(3);
+    let (_, _, at) = row(&h, "-W05").expect("-W05 is listed");
+    pointer_to(&mut h, at);
+    h.run_steps(3);
+    if let Some(dir) = crate::pages::project_panel::shots() {
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &dir.join("wires-core-picked.png"));
+    }
+    let core = h.query_all_by_label_contains("core 3").next().expect("its spare cores are listed").rect().center();
+    pointer_to(&mut h, core);
+    h.run_steps(2);
+    click(&mut h, core);
+    let d = doc(&mut h);
+    let on = d.cables()[&five].cores.iter().find(|c| c.wire() == Some(wires[0])).and_then(|c| c.label_str());
+    assert_eq!(on, Some("3"));
+    assert!(h.state().wheel_target().is_none(), "the wheel closed");
+}

@@ -131,3 +131,31 @@ fn a_slash_by_a_continuation_with_no_partner_takes_the_line_it_crosses() {
     assert_eq!(ends, want, "the wire from the terminal block across the arrows, not the one from {d}");
     h.check();
 }
+
+/// A wire joins a cable on the core named; one that is not free is refused, and nothing changes.
+#[test]
+fn a_wire_takes_the_core_named() {
+    let mut h = H::new(0x72_e2);
+    let mut wires = Vec::new();
+    for y in [0.0, 10.0] {
+        h.points_at(&[(0.0, y), (60.0, y)]);
+        wires.push(h.run("wire", json!({"points": [[0, y], [60, y]]})).unwrap()["wire"].clone());
+    }
+    let k = h.run("cablenew", json!({"tag": "-W01", "cores": "4"})).unwrap()["cable"].clone();
+    h.run("setprop", json!({"cable": k, "key": "unused.4", "value": "yes"})).unwrap();
+    h.run("cableadd", json!({"cable": k, "wires": [wires[0]], "cores": ["3"]})).unwrap();
+    let cable: CableId = serde_json::from_value(k.clone()).unwrap();
+    let on = |h: &mut H, w: &Value| {
+        let core = h.doc().cables()[&cable].cores.iter().find(|c| c.wire().is_some_and(|x| json!(x) == *w)).cloned();
+        core.and_then(|c| c.label_str().map(str::to_string))
+    };
+    assert_eq!(on(&mut h, &wires[0]).as_deref(), Some("3"));
+    for (cores, says) in
+        [(json!(["3"]), "has a wire"), (json!(["9"]), "no core 9"), (json!(["4"]), "marked Spare"), (json!(["1", "2"]), "2 cores for 1 wire")]
+    {
+        let e = h.run("cableadd", json!({"cable": k, "wires": [wires[1]], "cores": cores})).unwrap_err();
+        assert!(e.contains(says), "{e}");
+    }
+    assert_eq!(on(&mut h, &wires[1]), None);
+    h.check();
+}
