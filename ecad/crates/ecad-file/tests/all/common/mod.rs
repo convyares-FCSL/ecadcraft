@@ -484,6 +484,9 @@ pub(crate) fn fixture() -> Fixture {
                             ..Default::default()
                         }),
                         armoured: Some(true),
+                        rated_voltage: ecad_model::objects::styles::cable::CableVoltage::parse("0.6/1 kV"),
+                        sheath: Some("PVC".parse().unwrap()),
+                        approval: Some("VDE".parse().unwrap()),
                         supplied: Some(ecad_model::objects::styles::cable::Supplied::Reel),
                         ..Default::default()
                     }),

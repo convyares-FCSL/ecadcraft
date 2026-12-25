@@ -300,8 +300,8 @@ Checks under **No part chosen**. Typed:
 `null` has it chosen.
 
 **Custom.** For a cable or a gland that is on no list, choose **Custom** at the end of its **Cable type** or **Gland**
-list. Its values are typed in the boxes under it, for that one cable or that one end: size, core colours, outer diameter
-and ratings for a cable (its cores, shield and part have rows of their own); size, diameters, ticks and part for a gland.
+list. Its values are typed in the boxes under it, for that one cable or that one end: size, core colours, outer diameter,
+ratings, sheath and approval for a cable (its cores, shield and part have rows of their own); size, diameters, ticks and part for a gland.
 Leave blank what you do not know: it gives no result where it would be used, and no check asks for it. **Save as type**
 keeps the values under a name, on the list for the next one; a core count, a shield or a part typed on the cable goes
 with them, and the cable reads as before. Choosing another type drops the values (Undo brings them back). A wire's
@@ -311,6 +311,14 @@ with them, and the cable reads as before. Choosing another type drops the values
 
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
 type's. A type in use cannot be deleted. See [Styles](styles.md).
+
+**Rated voltage, sheath and approval.** A cable type keeps the **Rated voltage** on its datasheet (`300/500 V`: a core to
+earth, then between cores; `0.6/1 kV`; or one voltage, `600 V`), its **Sheath** (`PVC`, `PUR`) and its **Approval** (`VDE`,
+`UL/CSA`). Checks warns when the supply typed for a potential is above the rated voltage, for a cable on that potential or
+fed from it through terminals, contacts and breakers: `-W03 is rated 300/500 V, below the supply of L1, L2, L3
+(690 V 3~)`. A voltage typed in the cable's **Rating** is used in place of the potentials'. With no rated voltage or no
+supply typed nothing is said, and a project can switch the check off (**Cable rated below its supply's voltage**). A
+cable with **Custom** values is checked when they include a size or a rated current.
 
 **Part.** A cable takes its part from its cable type field by field, the way a strip's part takes the project's.
 A blank **Manufacturer** or **Manufacturer Part No** fills from the type, shown `inherited`. The type's supplier, supplier part

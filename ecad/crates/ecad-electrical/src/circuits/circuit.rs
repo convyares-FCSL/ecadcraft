@@ -531,6 +531,7 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
         return !ecad_model::registry::styles::is_custom(doc, cat, &id)
             || sheet(doc, cat, Some(&id)).rated.is_some()
             || cable::type_text(doc, &id, "size").is_some()
+            || cable::type_text(doc, &id, cable::TYPE_RATED_VOLTAGE).is_some()
             || x.notation_size().is_some();
     }
     ctx.table.is_some() && x.notation_size().is_some()
@@ -650,6 +651,12 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     };
     let method: &'static str =
         if is_cable { inp.method.map(|m| m.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::METHOD)) } else { "B1" };
+    if let RatedSubject::Cable(k) = s
+        && let Some(rated) = crate::cables::rated_voltage(doc, k)
+        && let Some(over) = super::supply::above(doc, k, rated, inp.voltage)
+    {
+        issues.push(Issue::VoltageLow { rated, over });
+    }
     let cores = super::supply::of_nets(doc, super::supply::nets_of(doc, s));
     if is_cable && !cores.mixed.is_empty() {
         // The potentials left out of the checks are not told apart from the rest.

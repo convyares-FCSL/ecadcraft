@@ -448,6 +448,11 @@ fn outer_diameter(doc: &Document, k: CableId) -> Option<f64> {
     cable::type_text(doc, &type_of(doc, k)?, cable::TYPE_OUTER_DIAMETER).and_then(|d| cable::outer_diameter(&d))
 }
 
+/// The voltage cable `k`'s type is made for.
+pub(crate) fn rated_voltage(doc: &Document, k: CableId) -> Option<ecad_model::objects::styles::cable::CableVoltage> {
+    cable::type_text(doc, &type_of(doc, k)?, cable::TYPE_RATED_VOLTAGE).and_then(|t| ecad_model::objects::styles::cable::CableVoltage::parse(&t))
+}
+
 /// Whether cable `k` is armoured, from its cable type.
 fn armoured(doc: &Document, k: CableId) -> bool {
     let flag = |id| cable::type_text(doc, &id, cable::TYPE_ARMOURED).and_then(|t| ecad_model::naming::words::flag(&t));

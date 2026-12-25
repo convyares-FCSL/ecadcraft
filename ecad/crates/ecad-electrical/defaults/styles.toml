@@ -58,6 +58,9 @@ cores = ""
 shield = "none"
 armoured = "no"
 outer_diameter = ""
+rated_voltage = ""
+sheath = ""
+approval = ""
 
 [fields.ratingtable]
 source = ""

@@ -279,6 +279,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Cables with no cable type (values assumed) | `rating-assumed` | Note |
 | Cables with no load and no device (no volt drop) | `rating-no-current` | Note |
 | Wires and cables with no volt drop (a value is missing) | `voltdrop-missing` | Note |
+| Cable rated below its supply's voltage | `rating-cable-voltage` | Warning |
 | Cable cores on different supplies | `rating-supply-mixed` | Note |
 | Cable supply with no line-to-neutral voltage | `rating-supply-no-voltage` | Note |
 | Rating value ECAD does not read | `rating-bad-value` | Note |

@@ -251,6 +251,8 @@ pub(crate) fn trace_subject(doc: &Document, s: RatedSubject) -> Found {
             if !all.devices.is_empty() {
                 all.bounded = false;
             }
+            // Its supply is read beyond its protective device.
+            all.path.extend(super::supply::passed(doc, super::supply::nets_of(doc, s)));
             all
         }
     }

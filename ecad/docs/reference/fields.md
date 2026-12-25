@@ -200,6 +200,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | manufacturer and manufacturer part number: yes |
 | Size, cores offered, core colours or scheme | typed | yes |
 | Shield, armoured, outer diameter | typed | no |
+| Rated voltage (`300/500 V`), sheath, approval | typed | no |
 | Rating (material, temperature, conductor class, current, rated at) | typed | no |
 
 ## Gland type

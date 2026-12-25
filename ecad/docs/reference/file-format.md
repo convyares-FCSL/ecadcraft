@@ -550,6 +550,8 @@ Each field is left out while empty.
   lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
+- A cable type may have `rated_voltage` (`{"to_earth": 300.0, "between": 500.0}`; `to_earth` left out when its datasheet gives
+  one voltage), `sheath` and `approval` (texts of up to 64 characters), each left out when not set.
 
 ### Symbols and what is drawn
 

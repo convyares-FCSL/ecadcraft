@@ -31,6 +31,8 @@ use std::collections::BTreeSet;
 use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
+use ecad_model::geometry::units::Volts;
+use ecad_model::objects::styles::cable::CableVoltage;
 use ecad_model::objects::wire::{CircuitInputs, SupplySystem};
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node};
 
@@ -236,14 +238,14 @@ pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
 /// The named nets a side of a load on net `n` gets its potential from: itself, else the nearest traced back through
 /// terminals, plugs, contacts, fuses and breakers; none when the trace comes to none.
 fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
-    trace_back(doc, n, &mut |_| ())
+    trace_back(doc, n, &mut |_| (), &mut BTreeSet::new())
 }
 
 /// Whether nothing drawn says what feeds device `c` by its `nets`: the trace back from them comes to no named potential, and
 /// to nothing that gives a supply of its own (a transformer, a power supply, a drive).
 pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool {
     let mut stopped: BTreeSet<DeviceId> = BTreeSet::new();
-    let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d])).is_empty());
+    let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
     let gives = |d: &DeviceId| {
         let ty = doc.devices().get(d).map(|x| &x.device_type);
         *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::General))
@@ -251,14 +253,15 @@ pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool
     !named && !stopped.iter().any(gives)
 }
 
-/// [`fed_from`], telling `stopped` each device the trace does not go through.
-fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId)) -> Vec<NetKey> {
+/// [`fed_from`], telling `stopped` each device the trace does not go through and adding the nets it reads to `passed`.
+fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
     use super::trace::{MAX_TRACE_NETS, Step, pair, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
     let mut level = vec![n];
     while !level.is_empty() && seen.len() <= MAX_TRACE_NETS {
         let named: Vec<NetKey> = level.iter().copied().filter(|n| row_of(doc, *n).is_some()).collect();
+        passed.extend(&level);
         if !named.is_empty() {
             return named;
         }
@@ -321,6 +324,43 @@ pub(crate) fn between_lines(doc: &Document, c: DeviceId) -> Option<Result<f64, N
         nets = own.filter_map(|(t, _)| on(t)).collect();
     }
     of_load(doc, nets).filter(|g| g.between.is_some()).map(|g| g.volts)
+}
+
+/// What gives a cable more voltage than it is made for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fed {
+    /// The voltage typed on the cable.
+    SetHere(f64),
+    /// These line potentials, of one supply.
+    Potentials(Vec<String>, Supply),
+}
+
+/// The first supply cable `k` is on that is above `rated`: the voltage `typed` on the cable, else the supply of each
+/// line potential its cores are on or are traced back to, in the table's order. A potential left out of the checks, or
+/// with no supply typed, says nothing. A direct voltage is compared as the voltage between conductors.
+pub(crate) fn above(doc: &Document, k: CableId, rated: CableVoltage, typed: Option<Volts>) -> Option<Fed> {
+    if let Some(v) = typed {
+        return (!rated.covers(v, None)).then_some(Fed::SetHere(v.0));
+    }
+    let on = Lines::of(doc, core_nets(doc, k).into_iter().flat_map(|n| fed_from(doc, n)));
+    let checked = |name: &str| doc.settings().wiring.potential(name).is_none_or(|p| p.checked);
+    let covers = |s: &Supply| match *s {
+        Supply::Ac3 { line_to_line, line_to_neutral, .. } => rated.covers(line_to_line, line_to_neutral),
+        Supply::Ac1 { line_to_neutral, line_to_line, .. } => rated.covers(line_to_line.unwrap_or(line_to_neutral), Some(line_to_neutral)),
+        Supply::Dc { nominal } => rated.covers(nominal, None),
+    };
+    let (_, over) = on.lines.iter().find(|(name, s)| checked(name) && !covers(s))?;
+    let names = on.lines.iter().filter(|(name, s)| s == over && checked(name)).map(|(name, _)| name.clone()).collect();
+    Some(Fed::Potentials(names, *over))
+}
+
+/// The nets passed on the way back from `nets` to the named ones ([`fed_from`]): what a cable's supply is read from.
+pub(crate) fn passed(doc: &Document, nets: impl IntoIterator<Item = NetKey>) -> BTreeSet<NetKey> {
+    let mut seen = BTreeSet::new();
+    for n in nets {
+        trace_back(doc, n, &mut |_| (), &mut seen);
+    }
+    seen
 }
 
 /// Whether the volt drop of subject `s` is checked: no line it is on, or is traced back to, is left out of the checks.

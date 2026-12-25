@@ -6,8 +6,8 @@ use std::time::Duration;
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::document::doc::cable::{EndGland, EndPlan};
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::styles::cable::Shield;
-use ecad_model::objects::styles::{GlandType, StyleBody};
+use ecad_model::objects::styles::cable::{CableVoltage, Shield};
+use ecad_model::objects::styles::{CableType, GlandType, StyleBody};
 use ecad_model::{Author, Cable, CableEnds, IdAllocator, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 
 use crate::common::*;
@@ -42,7 +42,12 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
         catalogue: StyleCatalogue::Cable,
         id: StyleRef::Own(0x92),
         before: None,
-        after: Some(StyleRecord::custom(StyleBody::empty(StyleCatalogue::Cable))),
+        after: Some(StyleRecord::custom(StyleBody::Cable(CableType {
+            rated_voltage: CableVoltage::parse("300/500 V"),
+            sheath: Some("PVC".parse().unwrap()),
+            approval: Some("VDE".parse().unwrap()),
+            ..CableType::default()
+        }))),
     };
     l.commit(Author::User, "glands", vec![style, cable, own]).unwrap();
     let path = written(&dir, &l);
@@ -63,6 +68,9 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
         "\"shield_inside\":true",
         "\"gland\":\"none\"",
         "\"shield_earthed\":\"overall+pairs\"",
+        "\"to_earth\":300",
+        "\"sheath\":\"PVC\"",
+        "\"approval\":\"VDE\"",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
