@@ -188,7 +188,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
 | DEV-15 ✓ | Set the contacts while placing a device | Built | Use |
 | DEV-14 ✓ | A breaker's own rated current in the Devices list | Built | Design |
-| DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
+| DEV-16 W | Merge two connectors that each hold one half | Built | Owner |
 | DEV-17 ✓ | Printed names accepted everywhere, a connector on its device and a pin included | Built | Use |
 | DEV-18 W | Sub-parts follow their device's function as well as its location, and can nest | Built | Use |
 | DEV-19 W | A connector's own location, and its plug direction taken from the drawing | Built: each half has its own location, else the connector's; which half a wire is on is where its pin is drawn, and nothing else states it | Use |

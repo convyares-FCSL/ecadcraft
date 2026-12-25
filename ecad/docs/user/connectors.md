@@ -38,6 +38,11 @@ To draw the second half on another page, run **Connector** again there and type 
 **Connector**: **Halves** then offers the missing half. A half that already exists is refused:
 `-X10 already has a socket half. Place a plug half, or Enter for a new connector.`
 
+Two halves drawn as two connectors (the socket as `-X10`, the plug as `-X11`) are made one by giving the second the
+first's tag and choosing **Merge** (`setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}`): pin 3
+of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location. When both draw
+the same pin of the same half, it is refused with that pin named.
+
 Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,
 `pins`, `pinp`, and others); give **Device** to join an existing connector.
 
