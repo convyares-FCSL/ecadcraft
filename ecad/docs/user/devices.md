@@ -173,6 +173,8 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 - A part both have, main part or accessory, is listed once, with the larger quantity.
 - Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
 - Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
+- A device that joins a terminal strip keeps its part as an accessory of the strip; the strip's terminals keep the part they had.
+  The other way round, a strip into a coil or a breaker, is refused: merge the device into the strip instead.
 
 Two terminal strips become one the same way: see [One strip out of two](terminal-strips.md#one-strip-out-of-two).
 
