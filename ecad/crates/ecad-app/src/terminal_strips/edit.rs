@@ -326,6 +326,7 @@ impl crate::shell::app::App {
                     }
                 }
                 ui.separator();
+                ui.label(&custom);
                 let r = ecad_widgets::control::TextEntry::new(name, &custom)
                     .placeholder(tr!("reports.panel.custom_name"))
                     .author_id("ecad.ribbon.accessories.custom")
@@ -335,6 +336,9 @@ impl crate::shell::app::App {
                     chosen = Some(serde_json::json!({"strip": strip.hex(), "at": place, "add": [own]}));
                 }
             });
+        if crate::shell::keys::escape_pressed(ui.ctx()) {
+            self.ribbon.accessories = false;
+        }
         let Some(params) = chosen else { return };
         self.ribbon.accessories = false;
         match self.run_value("accessory", params) {
