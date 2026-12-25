@@ -230,7 +230,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-61 W | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Built | Found by the devices lane |
 | DEV-62 | Make an accessory the main part, and the main part an accessory, in one step | Type both again | Found by the devices lane |
 | DEV-64 | The reference to a connector's other half stands clear of the half's pin numbers | On a plug with its pins below, it is printed over them | Found by the format lane |
-| DEV-65 | Merging two devices keeps the parts of the one merged away, or says they go | Its parts leave the BOM without a word; a connector half's own part is kept | Found by the format lane |
+| DEV-65 W | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 
 **Terminals**
 

@@ -40,7 +40,8 @@ To draw the second half on another page, run **Connector** again there and type 
 
 Two halves drawn as two connectors (the socket as `-X10`, the plug as `-X11`) are made one by giving the second the
 first's tag and choosing **Merge** (`setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}`): pin 3
-of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location. When both draw
+of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location; a second part typed
+on the whole connector becomes an accessory of the half ([devices](devices.md#tags)). When both draw
 the same pin of the same half, it is refused with that pin named.
 
 Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,

@@ -403,7 +403,8 @@ pub(crate) enum DeviceSet {
     /// One op, with its undo label.
     Set { op: Box<Op>, label: &'static str, value: Option<String> },
     /// The device becomes part of `holder` (a tag another device holds, with `merge`).
-    Merged { ops: Vec<Op>, holder: DeviceId, into: String, before: Option<String> },
+    /// `parts` says what became of its parts.
+    Merged { ops: Vec<Op>, holder: DeviceId, into: String, before: Option<String>, parts: String },
 }
 
 /// `setprop {device, key, value, merge?}` of a device property
@@ -437,8 +438,8 @@ pub(crate) fn plan_device(
             };
             return Err(CmdError::refused(crate::devices::tags::duplicate_words(doc, t, holder, &way)));
         }
-        let ops = crate::devices::merge::plan_merge(doc, ids, c, holder)?;
-        return Ok(DeviceSet::Merged { ops, holder, into: crate::devices::tags::tag_words(doc, holder), before });
+        let crate::devices::merge::Merged { ops, parts } = crate::devices::merge::plan_merge(doc, ids, c, holder)?;
+        return Ok(DeviceSet::Merged { ops, holder, into: crate::devices::tags::tag_words(doc, holder), before, parts });
     }
     if before == value {
         return Ok(DeviceSet::Unchanged(value));
@@ -1125,8 +1126,8 @@ fn set_device(cx: &mut Cx<'_>, c: DeviceId, key: &str, typed: Option<&str>, merg
     Ok(match plan_device(cx.doc, cx.registry, cx.ids, cx.tag_high, c, key, typed, merge)? {
         DeviceSet::Unchanged(v) => Outcome::answer(value(false, v)),
         DeviceSet::Set { op, label, value: v } => Outcome::edit(label, vec![*op], value(true, v)),
-        DeviceSet::Merged { ops, holder, into, before } => Outcome::edit_then(format!("Merge into {into}"), ops, move |doc| {
-            let message = merged_device_words(doc, before.as_deref(), holder, &into);
+        DeviceSet::Merged { ops, holder, into, before, parts } => Outcome::edit_then(format!("Merge into {into}"), ops, move |doc| {
+            let message = format!("{} {parts}", merged_device_words(doc, before.as_deref(), holder, &into)).trim_end().to_string();
             SetpropReply::MergedDevice(MergedDevice { changed: true, merged: true, device: holder, tag: into, message })
         }),
     })

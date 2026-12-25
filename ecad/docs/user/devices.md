@@ -166,6 +166,16 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
+**The parts when two devices become one.** Nothing bought is lost, and nothing is bought twice:
+
+- The device that stays keeps its main part. With none, it takes the other's.
+- A part both have, main part or accessory, is listed once, with the larger quantity.
+- Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
+- Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
+
+The answer on the command line says which of these happened, and names what was given differently and not kept (a supplier,
+a pack size).
+
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
 any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01 Slot03`, as
 `plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
