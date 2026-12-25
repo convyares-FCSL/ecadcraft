@@ -520,7 +520,12 @@ impl CablesView {
             self.seen = Some(key);
             self.source.rows.take(o.cable_table());
             let rows = o.cables();
-            self.ids = rows.iter().map(|r| r.cable).collect();
+            let was = std::mem::replace(&mut self.ids, rows.iter().map(|r| r.cable).collect());
+            // The rows are in tag order, so a new tag moves them: the same cables stay picked.
+            if was != self.ids && !self.table.selection.is_empty() {
+                let now: std::collections::BTreeMap<_, _> = self.ids.iter().enumerate().map(|(k, c)| (*c, k)).collect();
+                self.table.selection.remap(|k| was.get(k).and_then(|c| now.get(c)).copied());
+            }
             self.source.ids = self.ids.clone();
             self.gos = rows.iter().map(|r| r.go).collect();
             self.source.info = rows

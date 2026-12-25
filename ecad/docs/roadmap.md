@@ -295,7 +295,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-20 ✓ | A cable screen drawn as a tee listed with its own two ends in the wire list | Built | Use |
 | WIR-21 W | A net split into two equal halves gives the same half its old number every time | Built | Use |
 | WIR-22 W | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | Built | Use |
-| WIR-23 | The Cables table keeps the same cable picked when a rename or a deletion moves the rows | The highlight stays on the row, so another cable is picked | Use |
+| WIR-23 W | The Cables table keeps the same cable picked when a rename or a deletion moves the rows | Built | Use |
 | WIR-24 | Add to cable takes the core picked, not only the cable | The cable's next spare core; `cableadd` takes none | Use |
 | WIR-25 | A cable's drain core listed as its drain in the core table and the cable list | Listed as a core over the offer | Use |
 | WIR-26 | A cable slashed only on the line between an arrow and a T gives its core both ends | The core is listed with no ends; slash the line on the connector's side of the arrow | Use |

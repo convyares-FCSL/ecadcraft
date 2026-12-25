@@ -355,7 +355,8 @@ grip at its left (drag it up or down to reorder the panels), its name with a fol
 right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
 
 - **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, Checks), with
-  its filter in the head (it narrows by tag, type or end). Pick a row. Cable, Cable type and Length are typed in
+  its filter in the head (it narrows by tag, type or end). Pick a row; the cable stays picked when a new tag or a deletion
+  moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
   **Settings ▸ Standards ▸ Cable types**. The table shows a page at a time,
