@@ -69,8 +69,8 @@ pub fn columns() -> Vec<Column> {
         // its type and its part number.
         Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
         Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.jumper_bars_bridges"), Width::Initial(130.0)),
-        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(130.0)).groupable(),
-        Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(150.0)).groupable(),
+        Column::read(TYPE.0, en!("terminal_strips.detail.terminal_type"), Width::Initial(160.0)).groupable(),
+        Column::read(PART.0, ecad_model::objects::fields::FieldId::StripNumber.label(), Width::Initial(130.0)).groupable(),
         Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(120.0)),
         Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
         Column::read(CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_core")),
