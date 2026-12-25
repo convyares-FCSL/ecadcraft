@@ -45,11 +45,17 @@ fn no_text_covers_another_or_the_title_block() {
                     })
                     .collect();
                 let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
-                let wire_labels: Vec<(String, Box2)> =
-                    ecad_electrical::wires::labels::labels_measured(doc, page, &Default::default(), &ecad_engine::styles::draw::LOOK, &draws)
-                        .iter()
-                        .map(|l| (l.text.clone(), ecad_electrical::wires::labels::label_box(l)))
-                        .collect();
+                let wire_labels: Vec<(String, Box2)> = ecad_electrical::wires::labels::labels_measured(
+                    doc,
+                    &ecad_electrical::wires::routes::LineWires::new(doc),
+                    page,
+                    &Default::default(),
+                    &ecad_engine::styles::draw::LOOK,
+                    &draws,
+                )
+                .iter()
+                .map(|l| (l.text.clone(), ecad_electrical::wires::labels::label_box(l)))
+                .collect();
                 let texts = ecad_electrical::devices::text_place::shown_text_boxes(doc, page, &ecad_engine::styles::draw::LOOK);
                 // The title block band: up to the top of the frame's lowest texts (its captions and values).
                 let d = pg.drawing_of(p, page).unwrap();

@@ -148,7 +148,14 @@ fn texts_clear(h: &mut H, s: DeviceId, pieces: &[Piece]) {
         texts.push((t["value"].to_string(), Pt::new(n(0, 0), n(0, 1)), Pt::new(n(1, 0), n(1, 1))));
     }
     let draws = ecad_electrical::styles::wire::WireDraws::new(&d);
-    for l in ecad_electrical::wires::labels::labels_measured(&d, page, &BTreeSet::new(), &ecad_engine::styles::draw::LOOK, &draws) {
+    for l in ecad_electrical::wires::labels::labels_measured(
+        &d,
+        &ecad_electrical::wires::routes::LineWires::new(&d),
+        page,
+        &BTreeSet::new(),
+        &ecad_engine::styles::draw::LOOK,
+        &draws,
+    ) {
         let (a, b) = ecad_electrical::wires::labels::label_box(&l);
         texts.push((l.text.clone(), a, b));
     }

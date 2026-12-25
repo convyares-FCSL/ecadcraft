@@ -552,6 +552,7 @@ pub(crate) fn first_wire(doc: &Document, net: &NetData) -> Option<WireId> {
 /// With `wiring.number_cores` off ([`Numbering`]) every cable core is left out of its group, and a group left with no
 /// wire is no group.
 pub fn units<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
+    crate::connectivity::wire_order::walked(net.wires.len());
     let all = units_all(doc, net);
     if Numbering::of(doc).cores {
         return all;
@@ -1255,6 +1256,14 @@ pub fn label(doc: &Document, c: WireId) -> Option<Label> {
 /// [`label`] with the cross-section and colour (a colour code, written in the project's colour
 /// style) given by the caller, which resolves them (the wire category's); `potential`: whether it shows the potential.
 pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>, potential: bool) -> Option<Label> {
+    label_numbered(doc, c, wire_number(doc, c), cross_section, colour, potential)
+}
+
+/// [`label_with`] with the number wire `c` shows ([`wire_number`]) given by the caller, which reads each net once for
+/// all its wires ([`shown_on`]).
+pub fn label_numbered(
+    doc: &Document, c: WireId, number: Option<String>, cross_section: Option<String>, colour: Option<String>, potential: bool,
+) -> Option<Label> {
     let cond = doc.wires.get(&c)?;
     // A busbar run shows its busbar, not a wire label.
     if cond.busbar.is_some() {
@@ -1262,7 +1271,6 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
     }
     let conn = doc.connectivity();
     let net = conn.net_of_conductor(c).and_then(|id| conn.net(id).map(|n| (id, n)));
-    let number = wire_number(doc, c);
     // With provisional tags on, an unnumbered net shows its prefix and `?` (`24V-?`).
     let provisional = number.is_none() && crate::naming::numbering::provisional_on(doc);
     let rules = Numbering::of(doc);

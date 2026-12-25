@@ -192,18 +192,17 @@ pub struct DashBudget {
     pub left_out: Vec<WireId>,
 }
 
-/// The [`DashBudget`] of `page`, with the project's wire categories `draws` read once for the page.
-pub fn dash_budget(doc: &Document, page: PageId, draws: &crate::styles::wire::WireDraws) -> DashBudget {
+/// The [`DashBudget`] of `page`, with the project's wire categories `draws` and the wires of its `lines` read once for the
+/// page.
+pub fn dash_budget(doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, draws: &crate::styles::wire::WireDraws) -> DashBudget {
     let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
     let mut out = DashBudget::default();
     let mut total: usize = 0;
     // Each route on the page (the page index), in the colour of the wire it stands for.
     for route in doc.routes_on(page) {
-        let (Some(points), Some((rep, _, _)), Some(c)) = (
-            doc.routes().get(&route).map(|x| x.points.clone()),
-            crate::wires::routes::route_item(doc, route),
-            crate::wires::routes::wire_of_route(doc, route),
-        ) else {
+        let (Some(points), Some((rep, _, _)), Some(c)) =
+            (doc.routes().get(&route).map(|x| x.points.clone()), crate::wires::routes::route_item(doc, route), lines.wire(route))
+        else {
             continue;
         };
         // Only two-colour codes have dashes.
