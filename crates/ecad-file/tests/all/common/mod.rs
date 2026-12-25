@@ -956,6 +956,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 input: v(400.0, Current::Ac),
                 output: v(230.0, Current::Ac),
                 rated_power: Some(VoltAmps(630.0)),
+                output_current: Some(Amps(2.7)),
+                phases: Some(Phases::Single),
                 rated_frequency: None,
                 impedance_voltage: None,
             })),

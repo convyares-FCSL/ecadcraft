@@ -147,6 +147,11 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+    /// What the protective device ahead of its own supply is rated, when typed: what comes from it is sized for that up to
+    /// the first protective device drawn. One that follows the incoming supply goes by that one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "protected at")]
+    pub protected_at: Option<crate::geometry::units::Amps>,
     /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PotentialText>,
@@ -342,6 +347,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         name_at_ends: false,
         kind: Some(kind),
         fed_by: None,
+        protected_at: None,
         description: None,
     }
 }

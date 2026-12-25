@@ -63,6 +63,7 @@ pub(crate) mod protection;
 pub mod rows;
 pub mod supply;
 pub mod trace;
+pub mod upstream;
 pub(crate) mod view;
 mod ways;
 pub(crate) mod wire_loads;
@@ -291,7 +292,7 @@ pub const VD_LIMIT: &str = "rating.vd_limit";
 /// A problem a result raises (one Checks row each; the count kinds are summed project-wide).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Issue {
-    /// Iz < In.
+    /// Iz is below the current it is sized for.
     Under {
         larger: Option<f64>,
     },

@@ -1,6 +1,7 @@
 //! A subject's results as Checks rows.
 
 use super::kept::*;
+use super::upstream::{Breakers, Limit, Upstream};
 use super::*;
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind as CheckKind, Object, Sentence};
@@ -17,6 +18,7 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
             | CheckKind::RatingBundlingUnset
             | CheckKind::RatingDeviceMissing
             | CheckKind::RatingNoDevice
+            | CheckKind::RatingFedBreakers
             | CheckKind::RatingTwoDevices
             | CheckKind::RatingDeviceUnread
             | CheckKind::RatingNamedDevice
@@ -42,6 +44,40 @@ fn line_fill(doc: &Document, line: &str) -> Fill {
         None => line.split_once('\u{2013}').and_then(|(a, b)| Some(vec![id(a)?, id(b)?])).unwrap_or_default(),
     };
     Fill::names(of, line.to_string())
+}
+
+/// The device upstream as a row names it.
+fn upstream_fill(d: &Device) -> Fill {
+    match d.of {
+        Upstream::Incoming => Fill::Word(super::upstream::INCOMING),
+        of => Fill::names(of.device().map(About::Device), d.tag.clone()),
+    }
+}
+
+/// That a conductor carries `iz` and is sized for more, `amps`: by `limit`, with `d` upstream.
+fn under(d: &Device, limit: &Limit) -> Sentence {
+    let whole = || fmt_amps(limit.whole, None);
+    let breakers = |b: &Breakers| Fill::names(b.first.iter().map(|(c, _)| About::Device(*c)), b.words());
+    let Some(share) = limit.share else {
+        return match &limit.breakers {
+            Some(b) => Sentence::new("{who} carries {iz} A; the breakers it feeds from {device} are {amps} A together: {breakers}")
+                .with("breakers", breakers(b)),
+            None if d.of.device().is_none() => Sentence::new("{who} carries {iz} A; {device} is protected at {amps} A"),
+            None => Sentence::new("{who} carries {iz} A; {device} is {amps} A"),
+        }
+        .with("device", upstream_fill(d));
+    };
+    let of = match &limit.breakers {
+        Some(b) => Sentence::new("the {whole} A of the breakers it feeds ({breakers})").with("breakers", breakers(b)),
+        None => Sentence::new("{device}'s {whole} A").with("device", upstream_fill(d)),
+    };
+    if share.taken_as_equal {
+        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, {n} in parallel taken as equal: a size or a length is not known")
+    } else {
+        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, by the size and length of {n} in parallel")
+    }
+    .with("of", of.with("whole", whole()))
+    .with("n", share.among)
 }
 
 /// Where a subject's rows point.
@@ -72,7 +108,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
     for i in &r.issues {
         match i {
             Issue::Under { larger } => {
-                let (Some(iz), Some(d), Some(a)) = (r.iz, dev, i_n) else { continue };
+                let (Some(iz), Some(d), Some(limit)) = (r.iz, dev, &r.limit) else { continue };
                 let fix = match (larger, s) {
                     (Some(sz), RatedSubject::Wire(c)) => Some(Fix::UseSize(c, *sz)),
                     (Some(sz), RatedSubject::Cable(k)) => Some(Fix::PickCableType(k, *sz)),
@@ -80,11 +116,11 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 };
                 row(
                     CheckKind::RatingUnder,
-                    Sentence::new("{who} carries {iz} A; {device} is {amps} A")
-                        .with("who", who.clone())
-                        .with("iz", fmt_amps(iz, Some(a)))
-                        .with("device", Fill::name(About::Device(d.component), d.tag.clone()))
-                        .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
+                    under(d, limit).with("who", who.clone()).with("iz", fmt_amps(iz, Some(limit.amps))).with(
+                        "amps",
+                        // In is shown as typed, a share of it rounded.
+                        limit.share.map_or_else(|| crate::devices::ratings::dataset::fmt_num(limit.amps), |_| fmt_amps(limit.amps, Some(iz))),
+                    ),
                     fix,
                 );
             }
@@ -109,7 +145,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     .also(if l.whole { "" } else { KNOWN_LOADS_ONLY })
                     .with("who", who.clone())
                     .with("load", crate::devices::ratings::dataset::fmt_num(l.amps))
-                    .with("device", Fill::name(About::Device(d.component), d.tag.clone()))
+                    .with("device", upstream_fill(d))
                     .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     show,
                 );
@@ -118,7 +154,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 let Ok(v) = &r.voltdrop else { continue };
                 use super::circuit::{Larger, RestsOn};
                 // The device whose rating it rests on is the one that protects it.
-                let protects = |tag: &String| Fill::names(dev.map(|d| About::Device(d.component)), tag.clone());
+                let protects = |tag: &String| Fill::names(dev.and_then(|d| d.of.device()).map(About::Device), tag.clone());
                 let said = match (&v.rests_on, v.larger) {
                     (RestsOn::KnownLoads, _) => Sentence::new(
                         "{who} drops at least {percent} % at {amps} A, the loads whose current is known; limit {limit} %",
@@ -369,6 +405,18 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             row(CheckKind::VoltdropMissing, said.with("n", n), Some(fix));
         }
     }
+    // Never silent: a wire sized for less than what is upstream of it can give.
+    for (c, together, output) in k.sized_for_breakers() {
+        let (page, at) =
+            ecad_model::naming::numbering::rep_anchor(doc, ecad_model::Subject::Device(c)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
+        let said = Sentence::new(
+            "Wires from {device} are sized for the breakers they feed, {together} A together, not for its {output} A output; keep them short.",
+        )
+        .with("device", Fill::own(crate::devices::tags::tag_words(doc, c)))
+        .with("together", fmt_amps(together, None))
+        .with("output", fmt_amps(output, None));
+        out.push(Check { kind: CheckKind::RatingFedBreakers, page, at, object: Object::Device(c), said, fix: Some(Fix::ShowRatedWires) });
+    }
     for (c, tag, n) in k.load_unchecked(doc) {
         let (page, at) =
             ecad_model::naming::numbering::rep_anchor(doc, ecad_model::Subject::Device(c)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
@@ -393,6 +441,8 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             object: Object::Device(c),
             said: if super::trace::is_power_supply(doc, c) {
                 Sentence::new("{tag} has no output current")
+            } else if matches!(Upstream::of(doc, c), Upstream::Transformer(_)) {
+                Sentence::new("{tag}'s secondary current is not known: type its power, secondary voltage and phases, or its output current")
             } else if text.is_empty() {
                 Sentence::new("{tag} has no rated current")
             } else {

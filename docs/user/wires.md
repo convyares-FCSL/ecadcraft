@@ -218,6 +218,17 @@ Type both, `120/240 V 1~ 60 Hz`, on both lines, or pick one of the usual ones: `
 line to the neutral is then at the lower voltage and one between the two lines at the higher ([Circuits](circuits.md),
 "Volt drop"). With one voltage typed, the other is not known and never worked out from it.
 
+### What a supply is protected at
+
+**Protected at**, beside **Incoming supply**, is the rating of the breaker or fuse ahead of the panel, which is on no page:
+`32 A`. Every wire and cable from the incoming supply, up to the first breaker or fuse drawn, is then sized for it in full
+([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
+Clear it to go back to that. A company can set it in its standard: **Incoming supply protected at** under **Wires**.
+
+It counts for the potentials that follow the incoming supply, and for `L` and `L1`–`L3` while they have no supply. A potential with a
+supply of its own has a **Protected at** of its own in its row; it goes when that supply does. One with a device under **Fed
+by** is fed by that device, not by the incoming supply.
+
 ### Leaving a potential out
 
 Clear a potential's **Check** and Checks says nothing about its supply, its volt drops or its short circuits. It is on
@@ -225,7 +236,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Check (a tick), Load, Line pattern, Name at open ends (a toggle), Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -237,9 +248,9 @@ potential and Remove say why. A Checks row about a potential's supply offers **O
 potentials**, which opens this table.
 
 Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
-not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it, the usual ones and which rows follow it.
+not chosen, `"level":"standard"` for the company's), and `wiring.incoming_protected_at` with `"32 A"` what it is protected at. `wiresettings {}` shows it, the usual ones and which rows follow it.
 `wiresettings {"potentials": [...]}` writes the whole table; each row is
-`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "description"?}` (`fed_by` is a tag such as
+`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "description"?}` (`fed_by` is a tag such as
 `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
 potential out of the checks.
 A row that wires, or lines with a free end, carry cannot be left out: `L1 is on 38 wires. Rename it into another

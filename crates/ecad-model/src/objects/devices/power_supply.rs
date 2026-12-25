@@ -5,9 +5,9 @@
 //!   stored when the device is created; the rating text never changes it. Each kind carries only
 //!   its own fields, so a transformer can hold neither a DC voltage nor watts.
 //! - A power supply has an input and an output [`RatedVoltage`] (each AC or DC), an output current
-//!   and an output power. A transformer has an input and an output voltage (always AC) and a rated
-//!   apparent power in [`VoltAmps`]. A transformer's ratio is worked out from its two voltages
-//!   ([`Transformer::ratio`]), never stored.
+//!   and an output power. A transformer has an input and an output voltage (always AC), a rated
+//!   apparent power in [`VoltAmps`], its phases and, when its nameplate gives one, a rated secondary current. Its ratio is
+//!   worked out from its two voltages ([`Transformer::ratio`]), never stored.
 //! - A transformer's nameplate also gives its rated frequency (`50 Hz`: one made for 50 Hz is
 //!   wrong on 60 Hz, and the reverse) and its impedance voltage `uk` in percent (`uk 4 %`: what
 //!   sets the prospective fault current on its secondary).
@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
 use crate::objects::devices::fields::{FieldError, FieldType};
-use crate::objects::devices::{FieldSource, RatingField};
+use crate::objects::devices::{FieldSource, Phases, RatingField};
 
 use crate::geometry::units::{Amps, Current, Hertz, Percent, RatedVoltage, VoltAmps, Volts, Watts};
 
@@ -40,6 +40,8 @@ pub const MAX_VOLTS: f64 = 1000.0;
 pub const MAX_AMPS: f64 = 1000.0;
 /// The largest output power of a power supply, in watts.
 pub const MAX_POWER_WATTS: f64 = 100_000.0;
+/// The largest secondary current of a transformer, in amps.
+pub const MAX_SECONDARY_AMPS: f64 = 100_000.0;
 /// The largest rated power of a transformer, in volt-amperes.
 pub const MAX_VOLT_AMPS: f64 = 10_000_000.0;
 /// The largest rated frequency of a transformer, in hertz.
@@ -113,6 +115,13 @@ pub struct Transformer {
     /// Its rated apparent power.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_power: Option<VoltAmps>,
+    /// Its rated secondary current, when typed: the current of each line. Else its power, voltage and phases give it
+    /// ([`Transformer::secondary_current`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_current: Option<Amps>,
+    /// Its phases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phases: Option<Phases>,
     /// Its rated frequency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_frequency: Option<Hertz>,
@@ -128,6 +137,20 @@ impl Transformer {
             (Some(i), Some(o)) if o.volts.0 > 0.0 => Some(i.volts.0 / o.volts.0),
             (Some(_) | None, Some(_) | None) => None,
         }
+    }
+
+    /// Its rated secondary current: as typed, else S / U for one phase and S / (√3 U) for three, U being the voltage
+    /// between two lines. `blank` is what it counts as with no phases typed; none when a value is missing.
+    pub fn secondary_current(&self, blank: Option<Phases>) -> Option<Amps> {
+        let worked_out = || {
+            let volts = self.output.filter(|o| o.volts.0 > 0.0)?.volts.0;
+            let through = match self.phases.or(blank)? {
+                Phases::Single => volts,
+                Phases::Three => volts * 3f64.sqrt(),
+            };
+            Some(Amps(self.rated_power?.0 / through))
+        };
+        self.output_current.or_else(worked_out)
     }
 }
 
@@ -180,6 +203,7 @@ impl PowerSupply {
                 let bad = volts_bad(t.input)
                     || volts_bad(t.output)
                     || t.rated_power.is_some_and(|va| !within(va.0, MAX_VOLT_AMPS))
+                    || t.output_current.is_some_and(|a| !within(a.0, MAX_SECONDARY_AMPS))
                     || t.rated_frequency.is_some_and(|f| !within(f.0, MAX_FREQUENCY_HERTZ))
                     || t.impedance_voltage.is_some_and(|u| !within(u.0, 100.0));
                 bad.then(|| "a rating value of a transformer is out of range".to_string())
@@ -268,8 +292,8 @@ impl fmt::Display for PowerSupply {
 
 /// A power supply's or transformer's rating fields, in the rating line's order. `voltages` is the
 /// input and output in one part ([`FieldType::SupplyVoltages`]); a power supply's power is in
-/// watts, a transformer's in volt-amperes (`apparent_power`), and a transformer has no output current.
-/// A transformer's frequency and impedance voltage are on its nameplate; a power supply's input
+/// watts, a transformer's in volt-amperes (`apparent_power`). `current` is the output's, a transformer's secondary.
+/// A transformer's phases, frequency and impedance voltage are on its nameplate; a power supply's input
 /// current and efficiency come from its datasheet.
 pub(super) static FIELDS: &[RatingField] = &[
     RatingField {
@@ -300,9 +324,17 @@ pub(super) static FIELDS: &[RatingField] = &[
         },
         reads: |v| read_voltages(v, false).is_ok() || read_voltages(v, true).is_ok(),
     },
-    rating_field!("current", "Output current", Plate, Amps, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.output_current),
+    rating_field!(
+        "current",
+        "Output current",
+        Plate,
+        Amps,
+        DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.output_current,
+        DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.output_current
+    ),
     rating_field!("power", "Rated power", Plate, Watts, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.output_power),
     rating_field!("apparent_power", "Rated power", Plate, VoltAmps, DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.rated_power),
+    rating_field!("phases", "Phases", Plate, Phases, DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.phases),
     rating_field!("frequency", "Rated frequency", Plate, Hertz, DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.rated_frequency),
     rating_field!(
         "impedance_voltage",

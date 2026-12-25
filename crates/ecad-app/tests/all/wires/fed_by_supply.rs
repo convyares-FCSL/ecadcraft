@@ -10,7 +10,7 @@ use super::ways_to_a_load::line;
 use crate::cables::worst_line::pin;
 use crate::canvas::mouse::Deltas;
 
-fn manual(h: &mut H, w: WireId, amps: &str) {
+pub(super) fn manual(h: &mut H, w: WireId, amps: &str) {
     run(h, "rating", json!({"wire": w.hex(), "basis": "manual", "manual": amps}));
 }
 
@@ -61,8 +61,9 @@ fn a_wire_with_no_breaker_is_judged_by_its_supply() {
     output_current(h, json!("20 A"));
     assert!(of_supply(rows(h, "rating-device-unread")).is_empty());
     let under = of_supply(rows(h, "rating-under"));
-    assert_eq!(under.len(), 2, "the wire to the lamp and the one to the breaker: {under:?}");
-    assert!(under.iter().all(|r| r.contains("carries 3 A; -G95 is 20 A")), "{under:?}");
+    assert_eq!(under.len(), 1, "the wire to the lamp; the one to the breaker is sized for its 2 A: {under:?}");
+    assert!(under[0].contains("carries 3 A; -G95 is 20 A"), "{under:?}");
+    assert_eq!(protected(h, to_breaker), json!("-G95"));
     assert_eq!(protected(h, past_breaker), json!("-F95"), "a breaker between comes first");
     assert_eq!(protected(h, returned), Value::Null, "the way back is fed through the + side");
     run(h, "rating", named);

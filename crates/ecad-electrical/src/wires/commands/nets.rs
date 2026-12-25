@@ -16,7 +16,7 @@ use serde_json::Value;
 use super::wires::{self as rules, Conflict, NetChoice, Numbered, PotentialRow, WireSettingsChange, Wires};
 use crate::checks::CheckRow;
 use crate::commands::input::MAX_HANDLES;
-use crate::commands::input::{Bounded, nullable};
+use crate::commands::input::{Bounded, TextOrNumber, nullable};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
@@ -357,6 +357,10 @@ pub struct PotentialRowParam {
     /// source on their own wires. Absent: Power finds the source from the wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fed_by: Option<String>,
+    /// What its own supply is protected at (`"32 A"`): every wire and cable from it up to the first protective device drawn
+    /// is sized for that. Only with a `supply` of its own. Absent: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protected_at: Option<TextOrNumber>,
     /// What you say of it (`55-0-55, centre tapped`), one line; nothing reads it. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -462,6 +466,9 @@ pub struct PotentialSetting {
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
     pub fed_by: Option<String>,
+    /// What its own supply is protected at, in amperes (none: not typed, or it follows the incoming supply).
+    #[serde(default)]
+    pub protected_at: Option<ecad_model::geometry::units::Amps>,
     /// What a person says of it (none: nothing typed).
     #[serde(default)]
     pub description: Option<wiring::PotentialText>,
@@ -772,7 +779,14 @@ impl Generic for Wiresettings {
                             None | Some("") => None,
                             Some(t) => Some(crate::devices::tags::device_named(cx.doc, t)?),
                         };
+                        let protected_at = match r.protected_at.as_ref().map(TextOrNumber::text) {
+                            Some(t) if !t.trim().is_empty() => {
+                                crate::wires::incoming::read_amps(&t).map_err(|e| CmdError::refused(format!("{}: {e}", r.name.trim())))?
+                            }
+                            _ => None,
+                        };
                         Ok(PotentialRow {
+                            protected_at,
                             name: r.name,
                             prefix: r.prefix,
                             numbered: r.numbered,

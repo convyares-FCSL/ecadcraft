@@ -603,6 +603,8 @@ pub(crate) struct PotentialRow {
     pub kind: Option<wiring::PotentialKind>,
     /// The device typed as feeding it.
     pub fed_by: Option<ecad_model::DeviceId>,
+    /// What its own supply is protected at.
+    pub protected_at: Option<ecad_model::geometry::units::Amps>,
     /// What a person says of it; empty: nothing.
     pub description: String,
     /// A colour or cross-section was given (they belong to wire types now).
@@ -683,6 +685,13 @@ pub(crate) fn wire_settings(
                 return Err(CmdError::refused(format!("{name}: {problem}")));
             }
             let supply = if r.follows_incoming { wires::incoming::followed(&name, r.kind, r.supply, incoming)? } else { r.supply };
+            if r.protected_at.is_some() && (r.follows_incoming || supply.is_none()) {
+                return Err(CmdError::refused(if r.follows_incoming {
+                    format!("{name} follows the incoming supply, and is protected at what that is. Give it a supply of its own first.")
+                } else {
+                    format!("{name} has no supply of its own: type it first, then what it is protected at.")
+                }));
+            }
             // A row kept by name keeps its id; a new one takes one made from its name.
             let mut table = w.clone();
             table.potentials.extend(rows.iter().cloned());
@@ -695,6 +704,7 @@ pub(crate) fn wire_settings(
                 name_at_ends: r.name_at_ends,
                 kind: r.kind,
                 fed_by: r.fed_by,
+                protected_at: r.protected_at,
                 description: Some(r.description.trim())
                     .filter(|d| !d.is_empty())
                     .map(wiring::PotentialText::new)
@@ -859,6 +869,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 checked: p.checked,
                 name_at_ends: p.name_at_ends,
                 kind: p.kind,
+                protected_at: p.protected_at,
                 description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })

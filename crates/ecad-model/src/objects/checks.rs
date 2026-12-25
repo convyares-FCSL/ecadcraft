@@ -399,6 +399,9 @@ check_kinds! {
     RatingBundlingUnset = "rating-bundling-unset", Ratings, Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Ratings, Warning, "Protected by names no device";
     RatingNoDevice = "rating-no-device", Ratings, Note, "Rated wires and cables with no protective device";
+    /// The wires of a DC power supply that feed protective devices only are judged by those, not by all it can give: one row
+    /// per supply.
+    RatingFedBreakers = "rating-fed-breakers", Ratings, Note, "Wires sized for the breakers they feed, not for the power supply";
     RatingTwoDevices = "rating-two-devices", Ratings, Note, "Fed by two protective devices";
     RatingDeviceUnread = "rating-device-unread", Ratings, Note, "Device rating has no readable current";
     RatingNamedDevice = "rating-named-device", Ratings, Note, "Protected by a device that is not a protective kind";
