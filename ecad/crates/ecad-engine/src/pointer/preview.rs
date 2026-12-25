@@ -52,9 +52,9 @@ pub(crate) fn capture_preview(s: &Session, c: &Capture, aci: u8) -> Vec<Entity> 
     out
 }
 
-/// How far below the cursor the base line of what a tool says there is: under the pointer, as the prompt and its value
-/// boxes stand above it.
-const CURSOR_WORDS_PX: f64 = 28.0;
+/// How far below the cursor the base line of what a tool says there is: the prompt and its value boxes stand above the
+/// pointer, and the tracking label (`Polar: 40 < 0°`) right under it.
+const CURSOR_WORDS_PX: f64 = 56.0;
 
 /// What the running tool says at the cursor: `value`, in red when a click there is refused.
 pub(crate) fn cursor_words(s: &Session, cursor: Pt, px: f64, value: String, refused: bool) -> Entity {

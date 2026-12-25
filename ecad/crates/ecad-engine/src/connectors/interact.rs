@@ -331,16 +331,11 @@ impl PlaceConnector {
             if n > cn::MAX_PINS {
                 return Ok(Some((format!("-> refused: {n} wires, at most {}", cn::MAX_PINS), true)));
             }
-            let names: Vec<String> = found.members.iter().take(6).map(|m| ecad_electrical::cables::slash::position_name(doc, m.position)).collect();
+            let number = |m: &ecad_electrical::cables::slash::Crossing| doc.wires().get(&m.position.wire()?)?.number_text().map(str::to_string);
+            let names: Vec<String> = found.members.iter().filter_map(number).take(6).collect();
+            let named = if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
             let who = if new { tag.clone() } else { format!("{tag} (next free pins)") };
-            Ok(Some((
-                format!(
-                    "cuts {n} wire{}: {}; {who}; socket side keeps the number, plug side is the same net",
-                    if n == 1 { "" } else { "s" },
-                    names.join(", ")
-                ),
-                false,
-            )))
+            Ok(Some((format!("cuts {n} wire{}{named}; {who}", if n == 1 { "" } else { "s" }), false)))
         })
         .ok()
         .flatten()
