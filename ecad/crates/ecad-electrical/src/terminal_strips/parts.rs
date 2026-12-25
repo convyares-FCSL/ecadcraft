@@ -129,7 +129,7 @@ pub fn inherited(doc: &Document, c: DeviceId, slot: Slot<'_>) -> Vec<PartField> 
 }
 
 /// `strip` with the slot's own line set to `line` (blank: removed).
-fn put(strip: &mut TerminalStrip, slot: Slot<'_>, line: PartLine) {
+pub(crate) fn put(strip: &mut TerminalStrip, slot: Slot<'_>, line: PartLine) {
     match slot {
         Slot::Part(p) => {
             if line.is_blank() {

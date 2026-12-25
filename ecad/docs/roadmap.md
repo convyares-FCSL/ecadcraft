@@ -232,6 +232,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-64 W | The reference to a connector's other half stands clear of the half's pin numbers | Built: beside the half where its pins are below, and none on two halves drawn together | Found by the format lane |
 | DEV-66 W | Which half of its connector an accessory is for is picked in the panel | Built | Found by the devices lane |
 | DEV-67 W | A Qty a strip's part takes from the project shows greyed in its empty field, as its other fields do | Built | Found by the devices lane |
+| DEV-68 W | Two terminal strips merge into one, with the terminals, jumper bars and parts of both | Built: numbers in common are numbered on, and the answer names a part not kept | Found by the devices lane |
+| DEV-69 | A device merged into a terminal strip keeps its part as an accessory | Its part becomes the feed-through terminals' part when the strip has none, so the BOM buys one per terminal | Found by the devices lane |
+| DEV-70 | The tests of refusal words say what `ecaddelete` and `bomitem` answer now | Two in `typed_inputs` expect the words from before DEV-23 and DEV-36, and fail | Found by the devices lane |
 | DEV-65 W | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 
 **Terminals**

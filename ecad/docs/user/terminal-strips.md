@@ -157,6 +157,23 @@ Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hid
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
+### One strip out of two
+
+Give a strip the tag of another and choose **Make it the same device**. The strip that had the tag keeps its terminals as they are
+and the other's come after them, each with its wires, part, fuse rating, marker, the accessory after it and its jumper bars. When
+the two have a number in common, the other's are numbered on from the highest there (a spare counts too), and the answer says so:
+`-X02's terminals are numbered on from the others: its 1 is now 13, its 8 is now 20.` Numbers that do not meet stay.
+
+- **Terminals offered** is what both offer together.
+- A part only one strip has is the merged strip's.
+- Where both have a part for the same terminal type or for their jumper bars, and it is another one, the terminals and jumper bars
+  that move keep theirs as a part of their own.
+- A strip buys one part for each kind of accessory. Where the two differ, the part of the strip that keeps its tag is used for all, and
+  the answer names the one not kept.
+- An end stop or end plate that both strips start or end with is there once, and so is the strip label.
+
+One undo puts both strips back.
+
 ## Accessories
 
 End stops, end plates, partitions, strip labels and markers are parts you place where you want them.
