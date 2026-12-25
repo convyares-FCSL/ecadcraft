@@ -101,7 +101,8 @@ pub(crate) fn rows(
                 .map_or_else(|| tr!("references.drawn.drawn_form").to_string(), |(d, _)| crate::text::label(&d.name).to_lowercase())
         };
         let labels = rep_labels(doc, c, r);
-        let first = if dev.head == Some(id) { tr!("references.drawn.coil_labels", labels = pins(&labels).to_string()) } else { pins(&labels) };
+        let coil = dev.head == Some(id) && ecad_electrical::references::devices::classify::has_coil(doc, c);
+        let first = if coil { tr!("references.drawn.coil_labels", labels = pins(&labels).to_string()) } else { pins(&labels) };
         out.push(DrawnRow { pins: first, what, at: place_of(places, r), rep: Some(id), this: id == rep, place: None });
     }
     let offer = ecad_electrical::references::devices::parse::offer_of(doc, c);

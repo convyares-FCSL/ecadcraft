@@ -35,7 +35,8 @@ the device:
 - the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
 - and a **Row** button that opens the device's row in **Project ▸ Devices**.
 
-**Symbol** shows this one drawing of it:
+**Symbol** shows this one drawing of it. Its header names the symbol and its points: `coil A1–A2`, `contact 13–14`,
+or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
@@ -47,7 +48,8 @@ the device:
 - **Connections**: each connection point of this symbol, its wire and what else is on that wire;
 - **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
   transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md));
-- the **Contact table** under a coil (Below, Right, Hidden; [references.md](references.md));
+- the **Contact table** of a coil, or of another device with contacts drawn or offered (Below, Right, Hidden;
+  [references.md](references.md));
 - **Line and colour** (folded), from the symbol;
 - the checks about this symbol's connection points.
 

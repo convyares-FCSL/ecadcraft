@@ -742,7 +742,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
     rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
     rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
-    if dev.head.is_some() {
+    if devices::classify::takes_contact_table(doc, &dev) {
         let project = doc.settings().contact_mirror.word();
         let said = Sentence::new("Project default ({value})").with("value", Fill::Word(project));
         let default = said.english();
