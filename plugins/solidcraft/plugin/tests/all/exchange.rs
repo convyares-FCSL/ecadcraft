@@ -32,9 +32,11 @@ fn a_file_changed_after_export_is_refused() {
 #[test]
 fn another_format_or_version_is_refused_before_its_shape() {
     let mut v = example_value();
-    v["version"] = json!(2);
+    v["version"] = json!(3);
     v["surprise"] = json!(1);
-    assert!(refused(&v).contains("version"));
+    assert!(refused(&v).contains("update the plugin"));
+    v["version"] = json!(1);
+    assert!(refused(&v).contains("version 1") && refused(&v).contains("export the panel again"), "{}", refused(&v));
     let mut v = example_value();
     v["format"] = json!("ecad.panel-drawing");
     assert!(refused(&v).contains("format"));
@@ -95,8 +97,11 @@ fn the_fingerprint_covers_what_ecads_covers() {
         assert!(refused(&v).contains("fingerprint"), "a device's {path} is in the fingerprint");
     }
     let mut v = example_value();
-    v["enclosure"]["location"] = json!("+CP2");
+    v["enclosure"]["location"]["designation"] = json!("+CP2");
     assert!(refused(&v).contains("fingerprint"), "the enclosure's location is in the fingerprint");
+    let mut v = example_value();
+    v["devices"][1]["location"]["designation"] = json!("+CP1+DOOR");
+    assert!(refused(&v).contains("fingerprint"), "a device's location is in the fingerprint");
 }
 
 /// A file ECAD's `panelexport` wrote (a panel of three rail devices, a door device and one not in panel yet, as
@@ -107,4 +112,36 @@ fn a_real_ecad_export_reads_with_its_fingerprint() {
     let x = read(include_bytes!("../fixtures/ecad-export.panel.json")).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(x.location_name(), "+CP1");
     assert_eq!(x.devices.len(), 5);
+}
+
+/// One file is one enclosure, whatever its location is called; an entry of another is refused, and so is a location that is
+/// not an id and a designation.
+#[test]
+fn an_entry_of_another_enclosure_and_a_broken_location_are_refused_in_words() {
+    for (list, name) in [("devices", "-K01"), ("runs", "pni-00000000000000000000000000000041")] {
+        let mut v = example_value();
+        v[list][1]["enclosure"] = json!("enc-000000000000000000000000000000ff");
+        assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains(&format!("{name} is in enclosure enc-"))), "{list}");
+    }
+    for (key, value) in [("id", "+CP1"), ("designation", " ")] {
+        let mut v = example_value();
+        v["devices"][1]["location"][key] = json!(value);
+        assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("the location")), "{key}");
+    }
+    let mut v = example_value();
+    v["enclosure"]["location"]["designation"] = json!("+CP1+A");
+    assert_eq!(read(sealed(v).as_bytes()).unwrap().location_name(), "+CP1+A", "a cabinet under another location");
+}
+
+/// A face is one of ECAD's six words; one the plugin does not build is refused as such, not as an unknown word.
+#[test]
+fn a_face_the_plugin_does_not_build_is_refused_by_name() {
+    for (word, said) in [("left", "left side"), ("right", "right side"), ("top", "top"), ("bottom", "bottom")] {
+        let mut v = example_value();
+        v["devices"][1]["placement"]["face"] = json!(word);
+        assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains(&format!("on the enclosure's {said}"))), "{word}");
+    }
+    let mut v = example_value();
+    v["devices"][1]["placement"]["face"] = json!("roof");
+    assert!(read(sealed(v).as_bytes()).is_err());
 }

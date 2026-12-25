@@ -25,7 +25,8 @@ A device whose size has no depth (typed from a front view) is named: the 3D prog
 size out, as for a device with none.
 
 The file holds the enclosure, its plate and door, its rails, trunking and cut-outs, and every device of `+CP1`
-except those mounted elsewhere, each with its id, tag, part, datasheet values and footprint. A device not in
+and the locations under it (`+CP1+DOOR`) except those mounted elsewhere, each with its id, its own location, tag, part,
+datasheet values and footprint. A device not in
 panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing
 changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
 
@@ -50,14 +51,16 @@ the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside
 1. In a new SolidCraft design, run **Import a panel from ECAD** and give the file's name in that
    folder (`+CP1.panel.json`). It builds the enclosure, the mounting plate, the door, the rails and trunking, and
    one box per device at its footprint, named by tag (`-K01`), with the device's part number and its ECAD id
-   (the property `ecad.device`):
+   (the property `ecad.device`). Each also carries its own location (`ecad.location`, `+CP1+DOOR`) and its cabinet, so
+   you make and rename locations in ECAD only and never type one in SolidCraft:
 
    `Built panel +CP1 with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-out is not built in 3D.`
 
    A device with no size is a 50 mm cube marked `ecad.placeholder`; a device not in panel yet stands in a row
    on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
    imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
-   them is refused in words.
+   them is refused in words. So is a file from an older ECAD, and a drawing of a panel imported from one: export the panel
+   again and import it into a new design.
 2. Lay the panel out in 3D: move, replace or reshape the boxes as needed. A device ECAD had not placed is laid out the
    same way: move it onto the plate or to the door. To put a maker's model in place of a box, activate the device's component
    (`-G1`), insert the model there and delete the box; the model is then `-G1`. While both are there, the drawing shows the
@@ -230,6 +233,7 @@ measure a drawing from 3D yet. `underlayinfo {"page":…}` says the same and rec
 | Moved | `-K01 moved from rail 1 to rail 2`; on the same rail or face, `-K01 moved on rail 1 from x 100, y 600 mm to x 140, y 600 mm` |
 | Resized | `-Q02 was 18 × 90 mm, now 36 × 90 mm`; the depth is given only when that is what changed |
 | Another part | `-G01: another part, PSU-5A → PSU-10A`, with the Manufacturer when that is another one too |
+| Another location | `-K01: location +CP1+DOOR → +CP1+RAIL1`; one renamed in ECAD, `-K01: location renamed, +CP1+DOOR → +CP1+FRONT` |
 | Added, removed, another tag | `-K07: added`, `-K03: removed`, `-K07: tag (was -K01)` |
 
 - A line on its own is a change made in ECAD since the export. One that says **in 3D** (`-K01 moved in 3D from rail 1 to
@@ -237,6 +241,9 @@ measure a drawing from 3D yet. `underlayinfo {"page":…}` says the same and rec
   ECAD changes nothing by itself. When both sides have the same value now, nothing is said.
 - Lengths within **0.5 mm** of each other are the same, so rounding is not a difference.
 - A value that one side does not have (no size, no Manufacturer Part No, not in panel yet) is not compared.
+- A location is compared with the map's file, as the project keeps no copy of it. With that file gone or changed, or for a
+  drawing placed from data (an agent's), **Changes** says `something else changed` and not whose location. Renaming the
+  cabinet's own location names every device in it.
 - Rails are named by their numbers now; one deleted since is `a rail that is gone`.
 
 `reloadunderlay {"page":…}` reads the files again (a map whose file is gone is kept): unchanged files record nothing

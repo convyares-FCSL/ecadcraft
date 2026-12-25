@@ -20,7 +20,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::drawing_map::Home;
 use crate::entries::MAX_COMMANDS;
+use crate::exchange::Location;
 use crate::layout::Block;
 use crate::{Error, Host};
 
@@ -50,6 +52,8 @@ pub(crate) struct Built {
     pub(crate) role: String,
     /// The ECAD id it carries, for a device.
     pub(crate) device: Option<String>,
+    /// The enclosure and location it carries, for a device.
+    pub(crate) home: Option<Home>,
     pub(crate) manufacturer_part_no: Option<String>,
     /// Its placement: the ids of the occurrences from the design down to it.
     pub(crate) path: Vec<Value>,
@@ -103,7 +107,15 @@ impl Built {
 struct Tagged {
     role: String,
     device: Option<String>,
+    home: Option<Home>,
     manufacturer_part_no: Option<String>,
+}
+
+/// The enclosure and location a component's properties name, when they name both.
+fn home_of(props: &Value) -> Option<Home> {
+    let text = |key: &str| props[key].as_str().map(str::to_string);
+    let location = Location { id: text("ecad.location_id")?, designation: text("ecad.location")? };
+    Some(Home { enclosure: text("ecad.enclosure")?, location })
 }
 
 /// One placement still to be walked: its component, the way to it and the panel component that holds it.
@@ -158,6 +170,7 @@ pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Err
                 Tagged {
                     role: role.to_string(),
                     device: props["ecad.device"].as_str().map(str::to_string),
+                    home: home_of(props),
                     manufacturer_part_no: meta["part_number"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string),
                 },
             );
@@ -194,6 +207,7 @@ pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Err
                 name: component["name"].as_str().unwrap_or_default().to_string(),
                 role: t.role.clone(),
                 device: t.device.clone(),
+                home: t.home.clone(),
                 manufacturer_part_no: t.manufacturer_part_no.clone(),
                 path: step.path.clone(),
                 bodies: Vec::new(),

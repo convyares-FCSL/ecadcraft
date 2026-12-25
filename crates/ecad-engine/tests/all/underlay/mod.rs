@@ -2,3 +2,4 @@
 mod changes;
 mod commands;
 mod dxf_reader;
+mod locations;

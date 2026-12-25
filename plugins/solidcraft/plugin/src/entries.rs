@@ -3,9 +3,11 @@
 //! # Semantics
 //! - **import** reads one panel exchange file, refuses a design that already holds an imported panel, makes
 //!   every component of [`layout::plan`] (a component per part, its boxes, its properties) and keeps a summary
-//!   of the export in the design's plugin data: the fingerprint, the enclosure, the plate and door and each
-//!   device's id, tag, turn, place, size and part. Every component carries `ecad.role`; a device's also `ecad.device` (its ECAD id),
-//!   `ecad.face` (where the import put it; the drawing does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
+//!   of the export in the design's plugin data: the exchange file's version, the fingerprint, the enclosure, the plate and door
+//!   and each device's id, enclosure, location, tag, turn, place, size and part. Every component carries `ecad.role` and
+//!   `ecad.enclosure` (the cabinet's ECAD id); a device's also `ecad.device` (its ECAD id), `ecad.location` and
+//!   `ecad.location_id` (its own location's full designation and ECAD id), `ecad.face` (where the import put it; the drawing
+//!   does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
 //!   One run is one undo step.
 //! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines follow the 3D
 //!   layout, not the export. It brings the drawing of the asked detail up to date (`page`), made the first time: the plate's
@@ -16,6 +18,8 @@
 //! - It writes `<name>.dxf` and `<name>.map.json` into the approved folder. The outline's DXF comes as text and gets each tag and
 //!   view title as text (`dxf_tags`); full detail is written by SolidCraft itself, so its size is no matter. Either way a DXF
 //!   that cannot be replaced leaves the earlier pair.
+//! - Every device in the map has its enclosure and location: as exported, or, for one the export does not hold (copied from
+//!   another design), as its component carries them. One that carries none, or another cabinet's, is named as not drawn.
 //! - The map's `built_from` is the fingerprint of the export the panel was imported from; a device with no tag has none in the
 //!   map. It also says, for each device of the export, its place, size and part as exported and as they are in 3D now. Its
 //!   drawing area is the views and their titles with a little paper round them, or, with anything of the person's on the
@@ -34,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::design::{self, Built, Design};
-use crate::drawing_map::{BuiltDevice, LooksAt, Map, MapDevice, MapView, State};
+use crate::drawing_map::{BuiltDevice, Home, LooksAt, Map, MapDevice, MapView, State};
 use crate::dxf_tags::{self, Tag};
 use crate::exchange::{self, Exchange, Face};
 use crate::layout::{self, Block, Role};
@@ -104,11 +108,7 @@ fn role_word(r: &Role) -> &'static str {
 }
 
 fn face_word(f: Option<Face>) -> &'static str {
-    match f {
-        Some(Face::Plate) => "plate",
-        Some(Face::Door) => "door",
-        None => "not in panel",
-    }
+    f.map_or("not in panel", Face::word)
 }
 
 /// The exchange named by `import`'s parameters: `exchange` (its JSON, as text or as an object) or `file` (a
@@ -129,7 +129,7 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<Exchange, Error> {
 /// Device `d` as the export gives it.
 fn exported(d: &exchange::Device) -> State {
     State {
-        placement: d.placement.as_ref().map(|p| (face_word(Some(p.face)).to_string(), p.at, p.rail.clone())),
+        placement: d.placement.as_ref().map(|p| (p.face, p.at, p.rail.clone())),
         size: d.size,
         manufacturer: d.part.manufacturer.clone(),
         manufacturer_part_no: d.part.manufacturer_part_no.clone(),
@@ -139,9 +139,11 @@ fn exported(d: &exchange::Device) -> State {
 /// What the design keeps of the export it was built from.
 fn summary(x: &Exchange) -> Value {
     let turn = |d: &exchange::Device| d.placement.as_ref().map_or(0, |p| p.turn);
-    let devices: Vec<Value> =
-        x.devices.iter().map(|d| json!({"id": d.id, "tag": d.tag, "turn": turn(d), "exported": exported(d).to_json()})).collect();
+    let devices: Vec<Value> = (x.devices.iter())
+        .map(|d| json!({"id": d.id, "enclosure": d.enclosure, "location": d.location, "tag": d.tag, "turn": turn(d), "exported": exported(d).to_json()}))
+        .collect();
     json!({
+        "version": x.version,
         "fingerprint": x.fingerprint,
         "enclosure": x.enclosure.id,
         "location": x.location_name(),
@@ -199,9 +201,11 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             let s = b.size().map(|v| v.max(MIN_SIDE_MM));
             host.run("solid.box", &json!({"length": s[0], "width": s[1], "height": s[2], "corner": b.min, "name": b.name, "body_name": b.name}))?;
         }
-        let mut props = json!({"ecad.role": role_word(&piece.role)});
-        if let Role::Device { id, face, placeholder } = &piece.role {
+        let mut props = json!({"ecad.role": role_word(&piece.role), "ecad.enclosure": x.enclosure.id});
+        if let Role::Device { id, location, face, placeholder } = &piece.role {
             props["ecad.device"] = json!(id);
+            props["ecad.location"] = json!(location.designation);
+            props["ecad.location_id"] = json!(location.id);
             props["ecad.face"] = json!(face_word(*face));
             if *placeholder {
                 props["ecad.placeholder"] = json!(format!("no datasheet size: a {} mm placeholder", layout::PLACEHOLDER_MM));
@@ -262,7 +266,7 @@ fn built_devices(panel: &Value, stood: &[Stood], built: &[Built]) -> Vec<BuiltDe
         // The map holds one place: for a device on both faces, the one ECAD has it on.
         let on = s.faces.as_ref().ok().and_then(|f| f.iter().find(|f| d["exported"]["placement"]["face"] == face_word(Some(**f))).or(f.first()));
         Some(State {
-            placement: on.map(|f| (face_word(Some(*f)).to_string(), layout::centre_on(*f, &b, plate, door), None)),
+            placement: on.map(|f| (*f, layout::centre_on(*f, &b, plate, door), None)),
             size: d["exported"]["size"].is_array().then_some([w, h, y]),
             manufacturer: None,
             manufacturer_part_no: c.manufacturer_part_no.clone(),
@@ -274,7 +278,12 @@ fn built_devices(panel: &Value, stood: &[Stood], built: &[Built]) -> Vec<BuiltDe
     kept.filter_map(|d| {
         let id = d["id"].as_str()?;
         let s = stood.iter().find(|s| s.id == id);
-        Some(BuiltDevice { id: id.to_string(), exported: d.get("exported")?.clone(), in_3d: s.and_then(|s| state(d, s)).or_else(|| several(id)) })
+        Some(BuiltDevice {
+            id: id.to_string(),
+            home: home_in(d)?,
+            exported: d.get("exported")?.clone(),
+            in_3d: s.and_then(|s| state(d, s)).or_else(|| several(id)),
+        })
     })
     .collect()
 }
@@ -286,19 +295,27 @@ struct Stood {
     /// Its tag, or its id with none.
     name: String,
     tag: Option<String>,
+    /// Its enclosure and location; `None` only for a device on no face.
+    home: Option<Home>,
     /// The one component that is this device, by its place in the list read.
     component: Option<usize>,
     /// The faces it is on, or why it is on none.
     faces: Result<&'static [Face], String>,
 }
 
+/// The enclosure and location of a device of the export, as [`summary`] keeps them.
+fn home_in(d: &Value) -> Option<Home> {
+    serde_json::from_value(json!({"enclosure": d["enclosure"], "location": d["location"]})).ok()
+}
+
 /// Every device kept in `panel`, then any other that carries an ECAD id, each with where it stands. A device's box
-/// left from the import is set aside in `built` when its model is there too.
+/// left from the import is set aside in `built` when its model is there too. One the export does not hold belongs where
+/// its component says: with no cabinet and location on it, or another cabinet's, it is on no face.
 fn stand(panel: &Value, built: &mut [Built], plate: &Sheet, door: &Sheet) -> Vec<Stood> {
-    let mut devices: Vec<(String, Option<String>)> = Vec::new();
+    let mut devices: Vec<(String, Option<String>, Option<Home>)> = Vec::new();
     for d in panel["devices"].as_array().into_iter().flatten() {
         if let Some(id) = d["id"].as_str() {
-            devices.push((id.to_string(), d["tag"].as_str().map(str::to_string)));
+            devices.push((id.to_string(), d["tag"].as_str().map(str::to_string), home_in(d)));
         }
     }
     let mut holders: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -307,10 +324,13 @@ fn stand(panel: &Value, built: &mut [Built], plate: &Sheet, door: &Sheet) -> Vec
             holders.entry(id.clone()).or_default().push(i);
         }
     }
-    let known: BTreeSet<String> = devices.iter().map(|(id, _)| id.clone()).collect();
-    devices.extend(holders.keys().filter(|id| !known.contains(*id)).map(|id| (id.clone(), None)));
+    let known: BTreeSet<String> = devices.iter().map(|(id, _, _)| id.clone()).collect();
+    for (id, carriers) in holders.iter().filter(|(id, _)| !known.contains(*id)) {
+        let home = carriers.first().and_then(|i| built.get(*i)).and_then(|c| c.home.clone());
+        devices.push((id.clone(), None, home));
+    }
     let mut stood = Vec::new();
-    for (id, tag) in devices {
+    for (id, tag, home) in devices {
         let name = tag.clone().unwrap_or_else(|| id.clone());
         let carriers = holders.get(&id).map(Vec::as_slice).unwrap_or_default();
         let mut boxes = Vec::new();
@@ -326,7 +346,12 @@ fn stand(panel: &Value, built: &mut [Built], plate: &Sheet, door: &Sheet) -> Vec
             [] => (None, Err("has no body in 3D".to_string())),
             several => (None, Err(format!("is in 3D {} times", several.len()))),
         };
-        stood.push(Stood { id, name, tag, component, faces });
+        let faces = faces.and_then(|f| match &home {
+            None => Err("carries no ECAD location, as it did not come from this panel's import".to_string()),
+            Some(h) if panel["enclosure"] != h.enclosure.as_str() => Err(format!("belongs to another cabinet, at {}", h.location.designation)),
+            Some(_) => Ok(f),
+        });
+        stood.push(Stood { id, name, tag, home, component, faces });
     }
     stood
 }
@@ -470,8 +495,8 @@ impl Panel<'_> {
 /// `drawing`: bring the panel's drawing in this design up to date, made the first time, and write its DXF and map.
 ///
 /// # Errors
-/// `unsupported` for a design with no imported panel, with neither its mounting plate nor its door in 3D, with both of
-/// the drawing's views deleted, with a view kept of a face that is no longer in 3D, or, for the outline, with changes its active configuration does not hold; `limit` when
+/// `unsupported` for a design with no imported panel or one imported from an older export, with neither its mounting plate
+/// nor its door in 3D, with both of the drawing's views deleted, with a view kept of a face that is no longer in 3D, or, for the outline, with changes its active configuration does not hold; `limit` when
 /// the reply (the map, and the DXF when asked for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]),
 /// checked before any file is written; whatever a command or the approved folder refuses.
 pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
@@ -479,6 +504,11 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let panel = Some(document["panel"].clone())
         .filter(Value::is_object)
         .ok_or_else(|| Error::Unsupported("this design holds no panel imported from ECAD: run the plugin's import entry first".into()))?;
+    if panel["version"] != exchange::VERSION {
+        return Err(Error::Unsupported(
+            "this panel was imported from an older export, which does not say where each device belongs: export the panel again in ECAD and import it into a new design".into(),
+        ));
+    }
     let location = panel["location"].as_str().unwrap_or("panel").to_string();
     let fingerprint = panel["fingerprint"].as_str().unwrap_or_default().to_string();
     let enclosure = panel["enclosure"].as_str().unwrap_or_default().to_string();
@@ -638,12 +668,12 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         let mut devices = Vec::new();
         for s in &stood {
             let Some((i, _)) = members.iter().find(|(i, _)| s.component == Some(*i)) else { continue };
-            let Some(outline) = on.block(*i).and_then(|b| stands.frame.outline(b, size)) else { continue };
+            let (Some(outline), Some(home)) = (on.block(*i).and_then(|b| stands.frame.outline(b, size)), &s.home) else { continue };
             // A device with no tag has none in the map: its name in 3D is its id, never a tag.
             if let Some(t) = s.tag.as_deref().and_then(|t| dxf_tags::tag_in(t, &outline)) {
                 tags.push((stands.clone(), t));
             }
-            devices.push(MapDevice { id: s.id.clone(), tag: s.tag.clone(), outline });
+            devices.push(MapDevice { id: s.id.clone(), home: home.clone(), tag: s.tag.clone(), outline });
             drawn.insert(&s.id);
         }
         let view_name = match looks {

@@ -1,25 +1,30 @@
 //! The drawing map reader: a good map reads and writes back the same; every hostile file is refused in its own
 //! words, none panics.
 
-use ecad_electrical::panel::drawing_map::{self, MAX_BYTES};
+use ecad_electrical::panel::drawing_map::{self, MAX_BYTES, MapFile};
 use serde_json::{Value, json};
+
+/// `+CP1+DOOR`, under the cabinet's location.
+fn door() -> Value {
+    json!({ "id": format!("loc-{:032x}", 0x11), "designation": "+CP1+DOOR" })
+}
 
 fn good() -> Value {
     json!({
         "format": "ecad.panel-drawing",
-        "version": 1,
+        "version": 2,
         "made_by": "A 3D program 1.0",
         "built_from": "9f2c".repeat(16),
         "enclosure": format!("enc-{:032x}", 0x20),
         "sheet": { "name": "Panel +CP1", "size": [420, 297], "drawing_area": [[10, 10], [410, 240]] },
         "views": [
             { "name": "Front", "looks_at": "plate", "scale": 0.2,
-              "devices": [ { "id": format!("cmp-{:032x}", 0x51), "tag": "-K01", "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
+              "devices": [ { "id": format!("cmp-{:032x}", 0x51), "enclosure": format!("enc-{:032x}", 0x20), "location": door(), "tag": "-K01", "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
             { "name": "Door", "looks_at": "door", "devices": [] },
             { "name": "Section A-A", "looks_at": "other", "devices": [] }
         ],
         "devices": [
-            { "id": format!("cmp-{:032x}", 0x51),
+            { "id": format!("cmp-{:032x}", 0x51), "enclosure": format!("enc-{:032x}", 0x20), "location": door(),
               "exported": { "placement": { "face": "plate", "at": [62.5, 600], "rail": format!("pni-{:032x}", 0x40) }, "size": [45, 90, 75],
                             "manufacturer": "ACME", "manufacturer_part_no": null },
               "in_3d": { "placement": { "face": "door", "at": [102.5, 600] } } }
@@ -27,13 +32,15 @@ fn good() -> Value {
     })
 }
 
-fn read(v: &Value) -> Result<ecad_model::DrawingMap, String> {
+fn read(v: &Value) -> Result<MapFile, String> {
     drawing_map::read(v.to_string().as_bytes()).map_err(|e| e.to_string())
 }
 
 #[test]
 fn a_good_map_reads_and_writes_back_the_same() {
-    let map = read(&good()).unwrap();
+    let file = read(&good()).unwrap();
+    let map = &file.map;
+    assert_eq!(file.locations[&ecad_model::DeviceId(0x51)].designation, "+CP1+DOOR");
     assert_eq!(map.views.len(), 3);
     assert_eq!(map.views.iter().map(|v| v.scale).collect::<Vec<_>>(), [Some(0.2), None, None], "a view without a scale reads as none");
     assert_eq!(map.enclosure, ecad_model::EnclosureId(0x20));
@@ -41,8 +48,31 @@ fn a_good_map_reads_and_writes_back_the_same() {
     let (was, now) = (&map.devices[0].exported, map.devices[0].in_3d.as_ref().unwrap());
     assert_eq!(was.place.as_ref().unwrap().rail, Some(ecad_model::PanelItemId(0x40)));
     assert!(was.manufacturer_part_no.is_none() && now.size.is_none(), "a null and a missing value are both not known");
-    let text = drawing_map::text(&map).unwrap();
-    assert_eq!(drawing_map::read(text.as_bytes()).unwrap(), map);
+    let text = drawing_map::text(&file).unwrap();
+    assert_eq!(drawing_map::read(text.as_bytes()).unwrap(), file);
+}
+
+/// Every face of an enclosure is a word both a view and a place can say. ECAD keeps the plate and the door; the other four
+/// are a view of something else and a place it does not know.
+#[test]
+fn a_view_and_a_place_on_any_face_read() {
+    use ecad_model::objects::{panel::Face, underlay::LooksAt};
+    let cases = [
+        ("plate", LooksAt::Plate, Some(Face::Plate)),
+        ("door", LooksAt::Door, Some(Face::Door)),
+        ("left", LooksAt::Other, None),
+        ("right", LooksAt::Other, None),
+        ("top", LooksAt::Other, None),
+        ("bottom", LooksAt::Other, None),
+    ];
+    for (word, looks_at, face) in cases {
+        let mut v = good();
+        v["views"][0]["looks_at"] = json!(word);
+        v["devices"][0]["in_3d"]["placement"]["face"] = json!(word);
+        let map = read(&v).unwrap().map;
+        let place = map.devices[0].in_3d.as_ref().unwrap().place.as_ref().map(|p| p.face);
+        assert_eq!((map.views[0].looks_at, place), (looks_at, face), "{word}");
+    }
 }
 
 #[test]
@@ -55,7 +85,8 @@ fn hostile_maps_are_refused_in_words() {
     let outline = |n: usize| Value::Array((0..n).map(|i| json!([i as f64, (i % 7) as f64])).collect());
     let cases: Vec<(&str, Value, &str)> = vec![
         ("wrong format", with(&|v| v["format"] = json!("ecad.panel-exchange")), "format is not"),
-        ("version 2", with(&|v| v["version"] = json!(2)), "only version 1"),
+        ("version 3", with(&|v| v["version"] = json!(3)), "only version 2"),
+        ("an older version", with(&|v| v["version"] = json!(1)), "it is version 1 and only version 2 is read: export the panel again"),
         ("unknown field", with(&|v| v["sheet"]["colour"] = json!("red")), "unknown field"),
         ("65 views", with(&|v| v["views"] = Value::Array(vec![v["views"][1].clone(); 65])), "more than 64 views"),
         ("65-point outline", with(&|v| v["views"][0]["devices"][0]["outline"] = outline(65)), "outline of 65 points"),
@@ -74,7 +105,17 @@ fn hostile_maps_are_refused_in_words() {
         ("not a device id", with(&|v| v["views"][0]["devices"][0]["id"] = json!("dev-1")), "not a device id"),
         ("not an enclosure id", with(&|v| v["enclosure"] = json!("enc-zz")), "not an enclosure id"),
         ("not a fingerprint", with(&|v| v["built_from"] = json!("9f2c")), "not a fingerprint"),
-        ("a word not known", with(&|v| v["views"][0]["looks_at"] = json!("roof")), "allowed: plate, door, other"),
+        ("a word not known", with(&|v| v["views"][0]["looks_at"] = json!("roof")), "unknown variant `roof`"),
+        ("a face not in the list", with(&|v| v["devices"][0]["in_3d"]["placement"]["face"] = json!("back")), "unknown variant `back`"),
+        (
+            "a view entry of another cabinet",
+            with(&|v| v["views"][0]["devices"][0]["enclosure"] = json!(format!("enc-{:032x}", 0x21))),
+            "is in enclosure",
+        ),
+        ("a device of another cabinet", with(&|v| v["devices"][0]["enclosure"] = json!(format!("enc-{:032x}", 0x21))), "is in enclosure"),
+        ("a location with no id", with(&|v| v["devices"][0]["location"]["id"] = json!("+CP1")), "not an id and a designation"),
+        ("one device in two locations", with(&|v| v["devices"][0]["location"]["designation"] = json!("+CP1")), "two locations"),
+        ("no location", with(&|v| drop(v["devices"][0].as_object_mut().unwrap().remove("location"))), "missing field `location`"),
         ("a string for a number", with(&|v| v["sheet"]["size"] = json!(["420", 297])), "can read"),
         (
             "an area past the sheet",
@@ -123,7 +164,7 @@ fn the_reference_example_reads() {
     let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/reference/panel-exchange.md")).unwrap();
     let section = doc.split("## The drawing map").nth(1).expect("the drawing map section");
     let example = section.split("```json").nth(1).and_then(|s| s.split("```").next()).expect("its example");
-    let map = drawing_map::read(example.as_bytes()).unwrap();
+    let map = drawing_map::read(example.as_bytes()).unwrap().map;
     assert_eq!(map.views.len(), 2);
     assert_eq!(map.views[0].scale, Some(0.2));
     assert_eq!(map.made_by.as_ref().map(|t| t.as_str()), Some("A 3D program 1.0"));

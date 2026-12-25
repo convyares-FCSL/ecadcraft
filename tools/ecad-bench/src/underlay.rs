@@ -145,11 +145,11 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
     }
     let x = run(&mut s, "panelexport", json!({"location": LOCATION}))?;
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +UL", "size": [420, 297]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": [
-            {"id": format!("cmp-{device}"), "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
+            {"id": format!("cmp-{device}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"], "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
     });
     std::fs::write(scratch.join("+UL.map.json"), map.to_string()).map_err(|e| format!("writing the map: {e}"))?;
     run(&mut s, "underlay", json!({"location": LOCATION, "path": path_text(&big)?}))?;

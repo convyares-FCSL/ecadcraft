@@ -122,7 +122,7 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
                     }
                 }
             };
-            let map = map_text.map(|b| drawing_map::read(&b)).transpose()?;
+            let map = map_text.map(|b| drawing_map::read(&b)).transpose()?.map(|f| f.map);
             Ok(Input { dxf, map, source: Some(source(p, path)?), map_source })
         }
         (None, Some(text)) => {
@@ -130,7 +130,7 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
                 return Err(CmdError::input("Give the map as `map` (its JSON) with `dxf`."));
             }
             let dxf = dxf_of(text.into_bytes())?;
-            let map = map.map(|m| drawing_map::read(m.as_bytes())).transpose()?;
+            let map = map.map(|m| drawing_map::read(m.as_bytes())).transpose()?.map(|f| f.map);
             Ok(Input { dxf, map, source: None, map_source: None })
         }
         (Some(_), Some(_)) => Err(CmdError::input("Give `path` or `dxf`, not both.")),
@@ -544,7 +544,8 @@ impl Command for Deleteunderlay {
 /// `out of date` (the panel changed since the map was built), `differs` (devices changed in 3D only),
 /// `unknown devices`, `no device map` or `from data`.
 /// `changes` lists what differs between the 3D and the panel now, by tag: added, removed, another tag, moved, resized
-/// or another part, here since the export or `in 3D`. A length within 0.5 mm is the same.
+/// or another part, here since the export or `in 3D`. A length within 0.5 mm is the same. A location renamed or changed here
+/// since the export is named while the map's file is there; a drawing placed from data does not say whose it was.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UnderlayinfoParams {
@@ -605,7 +606,7 @@ impl Request for Underlayinfo {
 pub fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
     let path = u.source.as_ref()?;
     let at = resolve(p, path.as_str());
-    let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, map_there: true, changed: false }) };
+    let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { map_there: true, ..Default::default() }) };
     let kept = p.ledger.kept_asset(&u.dxf).map(|a| a.bytes.len() as u64);
     // A DXF the ledger did not keep (brought back from the file's history) is compared by its bytes only.
     let dxf_changed = kept.is_some_and(|k| k != len)
@@ -614,12 +615,14 @@ pub fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
             .is_none_or(|b| AssetHash(ecad_file::schema::asset_hash(&b)) != u.dxf);
     let map_at = u.map_source.as_ref().map(|m| resolve(p, m.as_str()));
     let map_there = map_at.as_ref().is_none_or(|m| ecad_store::disk::is_file(m));
-    let map_changed = map_there
-        && map_at.is_some_and(|m| {
-            let now = ecad_store::disk::read_all(&m, drawing_map::MAX_BYTES as u64).ok().and_then(|b| drawing_map::read(&b).ok());
-            now.as_ref() != u.map.as_ref()
-        });
-    Some(rules::OnDisk { dxf_there: true, map_there, changed: dxf_changed || map_changed })
+    let (mut map_changed, mut locations) = (false, Default::default());
+    if let Some(m) = map_at.filter(|_| map_there) {
+        let now = ecad_store::disk::read_all(&m, drawing_map::MAX_BYTES as u64).ok().and_then(|b| drawing_map::read(&b).ok());
+        map_changed = now.as_ref().map(|f| &f.map) != u.map.as_ref();
+        // The kept map has no locations; the same map's file gives them.
+        locations = now.filter(|_| !map_changed).map(|f| f.locations).unwrap_or_default();
+    }
+    Some(rules::OnDisk { dxf_there: true, map_there, changed: dxf_changed || map_changed, locations })
 }
 
 /// The status of underlay `u` now: its files on disk and the project.
@@ -637,7 +640,10 @@ impl Command for Underlayinfo {
         in_any_page(s, |p, _| {
             let doc = p.ledger.document();
             let (id, u) = rules::named(doc, params.underlay, params.page)?;
-            let status = status_of(p, &u);
+            let (status, changes) = status_and_changes_of(p, &u);
+            // A file's status comes first and says nothing of the panel, so what changed is worked out on its own then.
+            let by_file = matches!(status, rules::Status::Changed | rules::Status::Missing | rules::Status::MapMissing);
+            let changes = if by_file { rules::changes(doc, &u) } else { changes };
             let devices = u
                 .map
                 .iter()
@@ -673,7 +679,7 @@ impl Command for Underlayinfo {
                 built_from: u.map.as_ref().map(|m| m.built_from.hex()),
                 devices,
                 skipped,
-                changes: rules::changes(doc, &u).iter().map(|c| c.said.english()).collect(),
+                changes: changes.iter().map(|c| c.said.english()).collect(),
             })
         })
     }

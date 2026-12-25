@@ -89,11 +89,11 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     )
     .unwrap();
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [150, 200]]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": [
-            {"id": format!("cmp-{device}"), "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
+            {"id": format!("cmp-{device}"), "enclosure": x["enclosure"]["id"], "location": x["enclosure"]["location"], "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
     });
     std::fs::write(dir.join("+CP1.map.json"), map.to_string()).unwrap();
     type_into(&mut h, DRAWING_PATH, dxf.to_str().unwrap());
@@ -160,14 +160,14 @@ fn the_section_lists_what_was_moved_resized_and_given_another_part_on_the_demo()
         for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
             dxf += &line("VISIBLE", a, b);
         }
-        outlines.push(json!({"id": d["id"], "tag": d["tag"], "outline": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}));
+        outlines.push(json!({"id": d["id"], "enclosure": d["enclosure"], "location": d["location"], "tag": d["tag"], "outline": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}));
         let p = &d["placement"];
-        built.push(json!({"id": d["id"], "exported": {
+        built.push(json!({"id": d["id"], "enclosure": d["enclosure"], "location": d["location"], "exported": {
             "placement": {"face": p["face"], "at": p["at"], "rail": p["rail"]}, "size": d["size"], "manufacturer_part_no": d["part"]["manufacturer_part_no"]}}));
     }
     dxf += "0\nENDSEC\n0\nEOF\n";
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 1,
+        "format": "ecad.panel-drawing", "version": 2,
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [210, 200]},
         "views": [{"name": "Plate", "looks_at": "plate", "scale": 0.2, "devices": outlines}], "devices": built

@@ -1,6 +1,7 @@
 //! The drawing map stays within the reference's limits whatever the views hold.
 
-use ecad_solidcraft_plugin::drawing_map::{LooksAt, Map, MapDevice, MapView};
+use ecad_solidcraft_plugin::drawing_map::{Home, LooksAt, Map, MapDevice, MapView};
+use ecad_solidcraft_plugin::exchange::Location;
 
 fn map(devices: Vec<MapDevice>) -> Map {
     Map {
@@ -16,7 +17,8 @@ fn map(devices: Vec<MapDevice>) -> Map {
 }
 
 fn dev(id: &str, tag: &str, outline: Vec<[f64; 2]>) -> MapDevice {
-    MapDevice { id: id.into(), tag: Some(tag.into()), outline }
+    let location = Location { id: format!("loc-{}", "0".repeat(32)), designation: "+CP1".into() };
+    MapDevice { id: id.into(), home: Home { enclosure: format!("enc-{}", "0".repeat(32)), location }, tag: Some(tag.into()), outline }
 }
 
 #[test]

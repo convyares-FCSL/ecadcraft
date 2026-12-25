@@ -23,7 +23,7 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 
 | Entry | Effect | What it does |
 | --- | --- | --- |
-| `import` | edit | Reads a panel exchange file by its name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, a device on a rail the file does not hold, or a size below zero. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id. A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
+| `import` | edit | Reads a panel exchange file by its name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as `<name>.dxf` with its map `<name>.map.json` into the approved folder and returns the map. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made; `name` defaults to the location (`+CP1`). For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
@@ -45,7 +45,7 @@ Cut-outs are not built in 3D; `import` says how many it left out.
   ECAD, which draws the tags from the map) and `ECAD-TITLES` (shown). In full detail SolidCraft writes the file: the titles are in it as
   SolidCraft draws them, and the tags are put on the sheet after it, so they are not twice in ECAD.
 - **The map** has `built_from` = the export's fingerprint; each view's `scale` (0.2 for 1:5); the box round each device's
-  bodies as its outline; and `devices` = each device's place, size and part as exported and as they are in 3D now, so ECAD can
+  bodies as its outline; each device's cabinet and own location, on every entry; and `devices` = each device's place, size and part as exported and as they are in 3D now, so ECAD can
   name one changed on either side. `drawing_area` is the views and their titles with 2 mm round them, or all of the space inside
   the sheet's border once anything on the sheet is not the plugin's.
 - **Two files, together.** SolidCraft publishes what a plugin writes only when the run has succeeded, and what its own export writes
@@ -81,6 +81,27 @@ World X is the plate's x and world Z its y, from the plate's bottom-left corner;
 towards the door, at negative world Y, so SolidCraft's front view shows the plate as ECAD's panel layout page
 does. A door device's body is on the door's inside. In full detail
 only what comes through the door is drawn of it, with its tag, unless the view's hidden lines are on.
+
+### What each component carries
+
+ECAD makes the locations; the plugin keeps them on the components and writes them to the map, so nobody types one here.
+
+| Property | On | Holds |
+| --- | --- | --- |
+| `ecad.role` | every component of the panel | What it is: `enclosure`, `plate`, `door`, `plate runs`, `door runs`, `device` |
+| `ecad.enclosure` | every component of the panel | The ECAD id of the cabinet it is of (`enc-…`) |
+| `ecad.device` | a device | Its ECAD id (`cmp-…`) |
+| `ecad.location`, `ecad.location_id` | a device | Its own location: the full designation (`+CP1+DOOR`) and its ECAD id (`loc-…`) |
+| `ecad.face` | a device | Where the import put it: `plate`, `door` or `not in panel` |
+| `ecad.placeholder` | a device with no size | Why it is a 50 mm cube |
+
+- Every device in the map, in a view and in `devices`, has its cabinet and location as the export gave them. Editing the properties
+  of a device of the export changes nothing in the map: rename the location in ECAD and export again.
+- A device the export does not hold, copied in from another design, belongs where its component says. One with no cabinet and
+  location on it, or with another cabinet's, is not drawn, and is named with that reason.
+- A location is not read for its parts: a cabinet may be at `+CP1` or at `+CP1+A`, and cabinets are never taken to belong together
+  because their names start alike.
+- A design imported from an older export has none of this: its drawing is refused, asking for a new export and a new design.
 
 ### Which bodies are a device
 
