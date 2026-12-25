@@ -115,6 +115,10 @@ plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the st
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
+**Join it** stands under **From** or **To** where a line is drawn from that clamp and its other end is on nothing. If the end
+lies on another line, the two are joined at once. Otherwise the page opens at the open end: click the connection point it goes
+to. A supply's feed that ends open is meant, so it has no button.
+
 The ribbon edits the strip shown and the terminal picked in the table. Each is one undo step:
 
 - **New strip** makes a strip with the next tag and one spare position, before anything is drawn. Set how many

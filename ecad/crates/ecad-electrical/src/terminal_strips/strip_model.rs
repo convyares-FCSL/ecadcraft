@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::derive::Place;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, WireId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, RouteEnd, RouteId, WireId};
 
 use super::*;
 use crate::checks::{Fill, Sentence};
@@ -58,6 +58,17 @@ pub struct BridgeLine {
     pub points: Vec<(usize, BarSide)>,
 }
 
+/// A line drawn from a terminal whose far end is on nothing: it carries no wire until it is joined.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpenLine {
+    /// The clamp it is drawn from.
+    pub clamp: u8,
+    pub route: RouteId,
+    /// Where its free end is.
+    pub page: PageId,
+    pub at: Pt,
+}
+
 /// One row of a strip's plan: one level of a position (a one-level position is
 /// one row).
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +98,8 @@ pub struct BlockRow {
     pub internal_bridge: Option<usize>,
     /// The conductors on each clamp: `clamps[0]` is clamp 1. As many entries as the level's highest clamp drawn.
     pub clamps: Vec<Vec<SideCell>>,
+    /// The lines drawn from it that end on nothing.
+    pub open: Vec<OpenLine>,
     /// The wire bridges it is on, clamp 1's first; at most one unless the terminal breaks the net.
     pub bridges: Vec<RowBridge>,
     pub place: Option<Place>,
@@ -148,6 +161,7 @@ impl BlockRow {
             potentials: [None, None],
             internal_bridge: None,
             clamps: Vec::new(),
+            open: Vec::new(),
             bridges: Vec::new(),
             place: None,
             go: None,
@@ -567,6 +581,35 @@ fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
     (!names.is_empty()).then(|| names.into_iter().collect::<Vec<_>>().join(" + "))
 }
 
+/// The lines from a level's connection points `points` that end on nothing, by the rule of the Checks list's open ends: a
+/// supply's feed is none.
+fn open_lines(doc: &Document, points: &[ConnectionPointId]) -> Vec<OpenLine> {
+    let on_a_side = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some());
+    let mut out = Vec::new();
+    for t in points {
+        for r in doc.routes_at(*t) {
+            let Some(route) = doc.routes().get(&r) else { continue };
+            let free = match route.ends {
+                [RouteEnd::Free, RouteEnd::Point(_)] => route.points.first(),
+                [RouteEnd::Point(_), RouteEnd::Free] => route.points.last(),
+                _ => None,
+            };
+            let Some(at) = free.copied() else { continue };
+            // The sides of a terminal's circle are one point.
+            let feed = if on_a_side(t) {
+                points.iter().filter(|x| on_a_side(x)).any(|x| crate::checks::nets::feeds(doc, *x))
+            } else {
+                crate::checks::nets::feeds(doc, *t)
+            };
+            if !feed {
+                let clamp = crate::terminal_strips::terminal_blocks::level_of(doc, *t).1.max(1);
+                out.push(OpenLine { clamp, route: r, page: route.page, at });
+            }
+        }
+    }
+    out
+}
+
 fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
@@ -847,6 +890,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
                         *p = potential_at(doc, *x);
                     }
                 }
+                row.open = open_lines(doc, &points);
                 row.points = points;
                 if k > 0 || !seen_levels.insert(n) {
                     d.twice.push((row.shown.clone(), t));

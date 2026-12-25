@@ -47,6 +47,8 @@ pub enum ListAction {
     Run(String),
     /// Show this page, centred on this point.
     GoTo(ecad_model::PageId, ecad_model::Pt),
+    /// Join the open end of a line drawn from a terminal ([`App::join_open_end`]).
+    JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
     /// Say this in the status line (the command line's echo).
     Say(String),
     /// Lists ▸ PLC's own steps, answered by the view ([`crate::plc::list::IoView::handle`]).

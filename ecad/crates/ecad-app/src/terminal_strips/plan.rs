@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
-use ecad_electrical::terminal_strips::strip_model::{BlockRow, PlanItem, SideCell, StripData};
+use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
 use ecad_model::DeviceId;
 use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, GroupHead, Lane, LaneCell, Table, TableEvent, TableSource, TerminalCell, Width};
 use serde_json::json;
@@ -121,11 +121,13 @@ pub struct TerminalStripPlanSource {
     by_strip: BTreeMap<DeviceId, Vec<BlockKey>>,
     /// Each strip's header line, by its tag (the group the rows are under).
     heads: HashMap<String, GroupHead>,
+    /// Whether the project can be edited, so a row offers what it can do.
+    writable: bool,
 }
 
 impl Default for TerminalStripPlanSource {
     fn default() -> Self {
-        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), by_strip: BTreeMap::new(), heads: HashMap::new() }
+        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), by_strip: BTreeMap::new(), heads: HashMap::new(), writable: false }
     }
 }
 
@@ -298,6 +300,10 @@ impl TableSource for TerminalStripPlanSource {
         let drawn = row.connection_point.is_some();
         match col {
             STRIP => Cell::read(tag.clone()),
+            // Where nothing else is on the clamp, a line that ends on nothing is offered to be joined.
+            IN_TARGET | OUT_TARGET if self.writable && row.clamp(clamp_of(col)).is_empty() && open_on(row, col).is_some() => {
+                Cell::Buttons(vec![tr!("terminal_strips.plan.join_it").to_string()])
+            }
             IN_TARGET => Cell::read(side(row.clamp(1), |c| c.target.clone())),
             IN_WIRE => Cell::read(side(row.clamp(1), SideCell::number_shown)),
             POSITION if first && drawn => Cell::Input(row.label.clone()),
@@ -346,6 +352,16 @@ impl TableSource for TerminalStripPlanSource {
             None => String::new(),
         }
     }
+}
+
+/// The clamp whose conductors column `col` shows.
+fn clamp_of(col: ColumnId) -> usize {
+    if col == IN_TARGET { 1 } else { 2 }
+}
+
+/// The first open line on the side of `row` column `col` shows.
+fn open_on(row: &BlockRow, col: ColumnId) -> Option<OpenLine> {
+    row.open.iter().find(|o| (o.clamp < 2) == (clamp_of(col) < 2)).copied()
 }
 
 /// A side's cable, or its core (a colour bar when the core is named by its colour).
@@ -517,6 +533,7 @@ impl TerminalStripPlanView {
     /// Draw the table. Returns what it asks for.
     pub fn show(&mut self, ui: &mut eframe::egui::Ui, writable: bool) -> Vec<ListAction> {
         let mut out = Vec::new();
+        self.source.writable = writable;
         for e in self.table.show(ui, &self.source) {
             match e {
                 TableEvent::Commit { key, col, value } if writable => {
@@ -535,7 +552,12 @@ impl TerminalStripPlanView {
                     }
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                TableEvent::Commit { .. } | TableEvent::Selected(_) | TableEvent::Button { .. } => {}
+                TableEvent::Button { key, col, .. } => {
+                    if let Some(PlanRow::Block { row, .. }) = self.source.row(key) {
+                        out.extend(open_on(row, col).map(ListAction::JoinEnd));
+                    }
+                }
+                TableEvent::Commit { .. } | TableEvent::Selected(_) => {}
             }
         }
         out

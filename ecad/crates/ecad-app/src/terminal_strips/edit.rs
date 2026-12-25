@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 
 use eframe::egui;
 
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, Jumper, JumperBarParam, JumperParams, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripnew, StripnewParams, Stripposition, StrippositionParams};
+use ecad_electrical::terminal_strips::strip_model::OpenLine;
 use ecad_electrical::terminal_strips::terminal_blocks::jumper_bar_text;
 use ecad_model::DeviceId;
 use ecad_text_macros::tr;
@@ -248,6 +251,33 @@ impl crate::shell::app::App {
             }
             Err(e) => self.position_edited(row, Some(e.to_string())),
         }
+    }
+
+    /// Join it on a line drawn from a terminal that ends on nothing. Where its end lies on another line the two are joined
+    /// (`joinwires`); anywhere else its page shows, and Connect waits for the connection point it goes to.
+    pub(crate) fn join_open_end(&mut self, open: OpenLine) {
+        let Some(p) = self.project.clone() else { return };
+        self.goto_place(open.page, open.at);
+        let meets = p.read(&mut self.cad.session, |p, _| {
+            ecad_electrical::wires::placing::route_at(p.ledger.document(), open.page, open.at, ecad_electrical::wires::ON_WIRE, Some(open.route))
+                .is_some()
+        });
+        let at = [open.at.x, open.at.y];
+        let done = match meets {
+            Ok(true) => self.run_value("joinwires", serde_json::json!({ "at": at })).map(|_| ()).map_err(|e| e.to_string()),
+            Ok(false) => {
+                if self.cad.session.running.is_some() {
+                    self.cad.session.cancel();
+                }
+                let start = self.start_command("connect").map_err(|e| e.to_string());
+                start.and_then(|()| self.cad.session.input(Input::Point(Vec2::new(at[0], at[1]))).map_err(|e| e.to_string()))
+            }
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(why) = done {
+            self.refuse(tr!("terminal_strips.plan.join_it"), why, None);
+        }
+        self.after_logic();
     }
 
     /// Show a refused edit under the number of the row it was for.

@@ -241,7 +241,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-6 | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Placed by hand | Owner |
 | TER-7 | Test plugs, shield clamps and other rail parts on a strip | Not built | Design |
 | TER-8 | A part typed for one terminal, and the project's usual strip parts set in the app | Partly: strip parts; the default is a command | Design |
-| TER-9 | "Join it" on an open terminal in the table | Not built | Design |
+| TER-9 W | "Join it" on an open terminal in the table | Built | Design |
 | TER-10 | Choose where a long terminal plan starts a new sheet | Not built | Use |
 | TER-11 | Hide a jumper lane by right-click | Not built | Use |
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |

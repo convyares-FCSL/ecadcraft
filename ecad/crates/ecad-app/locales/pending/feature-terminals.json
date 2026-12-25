@@ -4,6 +4,7 @@
     "pages.add_page.all_strips": "All strips",
     "cmd.stripnew": "New Terminal Strip",
     "cmd.stripposition": "Strip Position",
+    "terminal_strips.plan.join_it": "Join it",
     "terminal_strips.plan.on_clamp": "clamp {clamps}",
     "terminal_strips.edit.no_strip_yet": "There is no terminal strip yet: make one with New strip.",
     "terminal_strips.edit.pick_a_terminal_first": "Pick a terminal in the table first.",
@@ -37,6 +38,7 @@
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
     "pages.add_page.all_strips": "Tous les borniers",
+    "terminal_strips.plan.join_it": "Relier",
     "terminal_strips.plan.on_clamp": "serrage {clamps}",
     "shell.ribbon.remove_jumper_bar": "Retirer la barrette de pontage",
     "checks.kind.potentials_to_check": "Bornes de deux potentiels reliées",
@@ -59,6 +61,7 @@
   "de": {
     "library.parts.device_size": "Gerätegröße",
     "pages.add_page.all_strips": "Alle Klemmleisten",
+    "terminal_strips.plan.join_it": "Verbinden",
     "terminal_strips.plan.on_clamp": "Klemmstelle {clamps}",
     "shell.ribbon.remove_jumper_bar": "Steckbrücke entfernen",
     "checks.kind.potentials_to_check": "Klemmen zweier Potenziale verbunden",
