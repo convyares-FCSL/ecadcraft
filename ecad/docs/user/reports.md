@@ -160,8 +160,9 @@ Device card (**+ Accessory** under Parts; a click on a line's card shows its fie
 (**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
 bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
 device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
-line; `2.5 m` counts metres, and a bare number keeps the unit), and the total the BOM buys is shown under it when the
-two differ (`1 each, 3 in all`).
+line; `2.5 m` counts metres, and a bare number keeps the unit), **Unit** makes a length pieces again (`each`) or pieces a length (`m`), and the total the BOM buys is shown under it when the
+two differ (`1 each, 3 in all`). **Kit** names the kit an accessory belongs to, and **For**, on a fuse bank or a strip, the fuses or
+terminals it serves (`1-3, 5`).
 **Part type** says what an accessory is: Contact block, Suppressor, Operator or handle, Fuse, Memory card, Plug or connector, Marker
 or label, Cover or barrier, Mounting, Spare, or **Custom** with a name you type. **Save as type** under that name puts it on
 the list for the next one (Settings ▸ Standards ▸ **Part types** lists yours: rename one there and every accessory that has it follows; delete one and they keep the name). Left alone it reads **Accessory**, and nothing asks for
@@ -446,6 +447,5 @@ The BOM table and its CSV keep their own columns, with Supplier beside Supplier 
 - The report generator is not built: each report has one built-in table layout; its layout, place
   in the book and settings show a dash or are greyed in Project ▸ Reports.
 - No XLSX export.
-- A part line's kit and `for` have no field yet, nor has a length's way back to pieces: they are the `partline`
-  command; the parts catalogue comes later.
+- The parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.

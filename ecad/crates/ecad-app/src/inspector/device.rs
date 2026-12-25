@@ -261,7 +261,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             // A terminal strip is bought by its terminals: its own part has no supplier or pack here.
             let skip: &[&str] = match (picked, insp.main_qty.is_some()) {
                 (0, true) => &["maker", "part_number", "qty"],
-                (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack", "on_bom", "stock_length"],
+                (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack", "on_bom", "stock_length", "unit"],
                 _ => &[],
             };
             let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);

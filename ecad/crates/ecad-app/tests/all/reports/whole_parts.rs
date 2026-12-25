@@ -39,3 +39,25 @@ fn the_panel_makes_an_accessory_the_main_part() {
     assert_eq!(after.description, d.description);
     assert_eq!(after.main.unwrap().description.unwrap().as_str(), "Aux block");
 }
+
+#[test]
+fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
+    let (_tmp, mut h, _) = demo("kit-for-unit");
+    run(&mut h, "newpage", json!({"title": "Fuse bank"}));
+    run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
+    let bank = doc(&mut h).components_tagged("-F20")[0];
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "INS-5", "qty": "2", "unit": "m"}}));
+    accessory(&mut h, bank, "INS-5");
+    type_into(&mut h, "ecad.project.detail.part.1.kit", "Starter set");
+    type_into(&mut h, "ecad.project.detail.part.1.for", "1-3");
+    super::part_types::pick(&mut h, "ecad.project.detail.part.1.unit", "each");
+    let line = doc(&mut h).devices()[&bank].accessories[0].clone();
+    assert_eq!(line.kit.map(|k| k.to_string()).as_deref(), Some("Starter set"));
+    assert_eq!(line.applies_to.len(), 3);
+    assert_eq!(line.line.counted_in(), ecad_model::objects::loose_part::ItemUnit::Pcs);
+    // The main part serves the whole device and is in no kit.
+    h.get_by_id("ecad.project.detail.part.make_main").click();
+    h.run_steps(6);
+    assert!(!has_key(&h, "ecad.project.detail.part.0.for") && !has_key(&h, "ecad.project.detail.part.0.kit"));
+    assert_eq!(doc(&mut h).devices()[&bank].main.as_deref().unwrap().count().to_string(), "6", "two for each of three fuses");
+}

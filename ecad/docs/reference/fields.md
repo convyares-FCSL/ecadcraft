@@ -37,6 +37,8 @@ language has a second word for a part's field.
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
+| Kit | The name of the parts bought together as one kit | |
+| For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
 | Pack size | The sizes a part is sold in: `1, 5, 10`, or a reel's metres | Pack |
 | Include in BOM | Whether the BOM lists it | Exclude from BOM |
 | Supplied | Whether a cable is bought premade or cut from a reel | |
@@ -97,12 +99,12 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Supplier Part No | typed | no |
 | Description | typed (a main part may use the device's) | no (yes for an accessory) |
 | Qty | typed | yes |
-| Unit (pcs, m) | typed | yes |
+| Unit (each, m) | typed | yes |
 | Pack size (one or several) | typed | no |
 | Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
-| Kit, sub-items, half (accessory) | typed | no |
+| Kit, For (the sub-items), half (accessory) | typed | no |
 | Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
 
 #### Part type

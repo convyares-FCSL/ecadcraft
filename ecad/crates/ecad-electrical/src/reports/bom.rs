@@ -641,6 +641,11 @@ pub struct PartSetRow {
     pub metres: bool,
     /// Whether it can be made the main part: an accessory of anything but a strip, whose main part is its terminals.
     pub can_be_main: bool,
+    /// The kit it belongs to, and the fuses or positions it serves, as typed (`1-3, 5`).
+    pub kit: Option<String>,
+    pub serves: Option<String>,
+    /// Whether the device has fuses or positions a line can serve.
+    pub can_serve: bool,
     /// `kit Starter set`, `for 1,2,4`.
     pub note: Option<String>,
 }
@@ -700,8 +705,12 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         stock_length: main.and_then(|m| m.stock_length).map(|l| l.to_string()),
         metres,
         can_be_main: false,
+        kit: None,
+        serves: None,
+        can_serve: false,
         note: None,
     }];
+    let can_serve = !lines.is_empty() && sub_items(doc, c) != Subs::None;
     for l in lines {
         let n_subs = l.subs.len();
         let total = if l.for_text.is_some() { l.qty.checked_mul(n_subs).unwrap_or(l.qty) } else { l.qty };
@@ -729,6 +738,9 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             stock_length: l.stock_length.map(|l| l.to_string()),
             metres: l.metres,
             can_be_main: !strip,
+            kit: l.kit,
+            serves: l.for_text,
+            can_serve,
             note,
         });
     }

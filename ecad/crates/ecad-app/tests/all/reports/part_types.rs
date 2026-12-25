@@ -15,7 +15,7 @@ fn stored(h: &mut H, n: usize) -> Option<String> {
 }
 
 /// Pick `name` on the list with the stable id `id`.
-fn pick(h: &mut H, id: &str, name: &str) {
+pub(super) fn pick(h: &mut H, id: &str, name: &str) {
     get_by_key(h, id).click();
     h.run_steps(4);
     let hits: Vec<_> = h.query_all_by_label(name).collect();

@@ -1,5 +1,10 @@
 {
   "en": {
+    "workspace.detail.each": "each",
+    "workspace.detail.kit": "Kit",
+    "workspace.detail.kit_hint": "The name of the parts bought together as one kit.",
+    "workspace.detail.for": "For",
+    "workspace.detail.for_hint": "The fuses or terminals it is for, such as 1-3, 5. Qty is then how many each one takes.",
     "workspace.detail.make_main_part": "Make main part",
     "workspace.detail.make_main_part_hint": "This part becomes the device's main part, and the main part takes its place as an accessory.",
     "inspector.images.x": "Middle from the left",

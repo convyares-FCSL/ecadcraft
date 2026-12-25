@@ -249,6 +249,9 @@ pub fn part_rows(
         stock_length: None,
         metres: false,
         can_be_main: false,
+        kit: None,
+        serves: None,
+        can_serve: false,
         note: Some(crate::text::label(MAIN_PART).into()),
     };
     std::iter::once(main)
