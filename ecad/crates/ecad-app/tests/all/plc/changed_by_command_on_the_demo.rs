@@ -67,7 +67,7 @@ fn what_a_command_changes_shows_in_the_plc_workspace_at_once() {
         (di, prop(di, "plc.channels", "6")),
         (di, prop(di, "plc.channel.first", "1")),
         (dq, prop(dq, "plc.safety_rated", "yes")),
-        (dq, prop(dq, "plc.addr.start", "40")),
+        (dq, prop(dq, "plc.addr.start.output", "40")),
         (ai, prop(ai, "plc.address.analog.bytes", "4")),
         (cm, prop(cm, "plc.protocol", "profibus")),
         (n, prop(n, "plc.network", "Line 1")),

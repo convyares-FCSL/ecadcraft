@@ -273,7 +273,8 @@ pub const RESERVED: &[PropKey] = &[
     PropKey("plc.rack"),
     PropKey("plc.slot"),
     PropKey("plc.channels"),
-    PropKey("plc.addr.start"),
+    PropKey("plc.addr.start.input"),
+    PropKey("plc.addr.start.output"),
     PropKey("plc.addr.size"),
     PropKey("plc.kind"),
 ];

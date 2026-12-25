@@ -10,7 +10,7 @@
 //! | `plc.channels` | module | how many channels it has (`16`), or how many of each kind (`4 DI, 2 DQ`) |
 //! | `plc.groups` | module with channels of several kinds | `separate`: its inputs and its outputs are addressed each from their own bit 0; `by_place`: a channel by its place |
 //! | `plc.signal` | module with channels of one kind | the signal of every channel |
-//! | `plc.addr.start`, `plc.addr.size` | module | its pinned block |
+//! | `plc.addr.start.input`, `.output`, `plc.addr.size` | module | the bytes its inputs and outputs are pinned at, and their size |
 //! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.kind`, `.signal`, `.range`, `.min`, `.max`, `.unit`, `.safety`, `.not_used` | module | channel `i`'s own data |
 //! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | module | its attributes (yes/no) |
 //! | `plc.protocol` | station with a coupler, communication module | its protocol |
@@ -56,13 +56,14 @@ pub(crate) const ADDRESS_STYLE: &str = "plc.address.style";
 use crate::defaults::plc as d;
 
 /// The PLC module keys `setprop` sets here (besides the channel keys).
-const MODULE_KEYS: [&str; 14] = [
+const MODULE_KEYS: [&str; 15] = [
     rack::RACK_KEY,
     rack::SLOT_KEY,
     rack::CHANNELS_KEY,
     SIGNAL,
     GROUPS,
-    address::START_KEY,
+    address::START_INPUT_KEY,
+    address::START_OUTPUT_KEY,
     address::SIZE_KEY,
     SAFETY_RATED,
     EX_I,
@@ -269,20 +270,21 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
                 g.set_signal(s.clone());
             }
         }
-        address::START_KEY | address::SIZE_KEY => {
-            let max = if key == address::START_KEY { address::MAX_BYTE } else { address::MAX_SIZE };
+        address::START_INPUT_KEY | address::START_OUTPUT_KEY | address::SIZE_KEY => {
+            let size = key == address::SIZE_KEY;
+            let max = if size { address::MAX_SIZE } else { address::MAX_BYTE };
             let n = match v {
                 None => None,
                 Some(t) => Some(
                     ecad_model::naming::words::uint(t, max)
-                        .filter(|n| t.len() <= 5 && (key == address::START_KEY || *n >= 1))
+                        .filter(|n| t.len() <= 5 && (!size || *n >= 1))
                         .ok_or_else(|| CmdError::refused(format!("{key} is a whole number of bytes from 0 to {max}.")))?,
                 ),
             };
-            if key == address::START_KEY {
-                module.address.start = n;
-            } else {
-                module.address.size = n;
+            match key {
+                address::START_INPUT_KEY => module.address.start.input = n,
+                address::START_OUTPUT_KEY => module.address.start.output = n,
+                _ => module.address.size = n,
             }
         }
         SAFETY_RATED => {

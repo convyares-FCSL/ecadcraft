@@ -504,7 +504,7 @@ impl Plc {
                             .with("earlier", Fill::name(About::Device(e.id), e.tag.clone()))
                             .with("earlier_block", address::block_words(style, output, *span))
                             .with("rack", Fill::name(About::Device(rack.id), rack.tag.clone())),
-                        fix: Some(Fix::Plc(later.id, PlcFix::Overlap(free))),
+                        fix: Some(Fix::Plc(later.id, PlcFix::Overlap { output, free })),
                     });
                 }
             }
@@ -696,11 +696,14 @@ impl Plc {
                 }
                 vec![(format!("Raise to {n} channels"), "setprop", json!({"device": c.hex(), "key": rack::CHANNELS_KEY, "value": n.to_string()}))]
             }
-            PlcFix::Overlap(free) => vec![
-                (format!("Move {tag} after the others (pin at byte {free})"), "plcaddress", json!({"card": c.hex(), "start": free})),
-                (format!("Unpin {tag}"), "plcaddress", json!({"card": c.hex(), "start": null})),
-            ],
-            PlcFix::Unpin => vec![(format!("Unpin {tag}"), "plcaddress", json!({"card": c.hex(), "start": null}))],
+            PlcFix::Overlap { output, free } => {
+                let start = if output { "output_start" } else { "input_start" };
+                vec![
+                    (format!("Move {tag} after the others (pin at byte {free})"), "plcaddress", json!({"card": c.hex(), start: free})),
+                    (format!("Unpin {tag}"), "plcaddress", json!({"card": c.hex(), start: null})),
+                ]
+            }
+            PlcFix::Unpin => vec![(format!("Unpin {tag}"), "plcaddress", json!({"card": c.hex(), "input_start": null, "output_start": null}))],
             PlcFix::ClearTyped(i) => {
                 let first = self.first_of(c);
                 vec![("Clear the typed address".to_string(), "plcchannel", json!({"card": c.hex(), "channel": i + first, "address": null}))]
@@ -801,7 +804,7 @@ impl Plc {
             kind_words: card.kind.english(),
             inputs: span(block.and_then(|b| b.input)),
             outputs: span(block.and_then(|b| b.output)),
-            pinned: block.is_some_and(|b| b.pinned),
+            pinned: block.is_some_and(|b| !b.pinned.is_none()),
             part_number: card.part_number.clone(),
             maker: card.maker.clone(),
             pages: tile.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect(),

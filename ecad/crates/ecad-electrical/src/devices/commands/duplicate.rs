@@ -145,7 +145,7 @@ fn undrawn(device: &Device) -> Device {
 
 /// `m` as a slot of node `rack`'s `slot`: what it is stays, what its channels are wired to does not.
 fn slot_copy(m: &PlcModule, rack: Option<DeviceId>, slot: Option<u16>) -> PlcModule {
-    let mut m = PlcModule { rack, slot, address: AddressPin { start: None, ..m.address }, ..m.clone() };
+    let mut m = PlcModule { rack, slot, address: AddressPin { start: IoStart::default(), ..m.address }, ..m.clone() };
     for g in &mut m.groups {
         for x in g.channels.values_mut() {
             *x = Channel { signal: x.signal.clone(), safe: x.safe.clone(), safety: x.safety, ..Channel::default() };

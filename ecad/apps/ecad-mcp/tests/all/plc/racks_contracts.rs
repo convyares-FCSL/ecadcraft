@@ -125,7 +125,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
         ("plcaddress starts", json!({"rack": rack, "input_start": 10, "output_start": 20})),
         ("plcaddress fix", json!({"rack": rack, "fix": true})),
         ("plcaddress clear", json!({"rack": rack, "clear": true})),
-        ("plcaddress card", json!({"card": ai, "start": 40, "size": 16})),
+        ("plcaddress card", json!({"card": ai, "input_start": 40, "size": 16})),
     ] {
         let n = c.log().len();
         c.exec("plcaddress", p);
@@ -200,7 +200,7 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
         ("plcchannels", json!({"card": ids.di, "rest": true})),
         ("plcchannel", json!({"card": ids.di, "channel": 0, "text": "x"})),
         ("plcaddress", json!({"rack": ids.rack, "fix": true})),
-        ("plcaddress", json!({"card": ids.ai, "start": null})),
+        ("plcaddress", json!({"card": ids.ai, "input_start": null})),
     ] {
         let m = r.refused("execute", json!({"command": cmd, "params": p}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
@@ -222,7 +222,7 @@ fn hostile_plc_params_are_refused_and_record_nothing() {
         ("plcslot", json!({"card": "not hex"})),
         ("plcchannel", json!({"card": card, "channel": 999, "text": "x"})),
         ("plcchannel", json!({"card": card, "channel": 0, "text": "x".repeat(10_000)})),
-        ("plcaddress", json!({"card": card, "start": 70000})),
+        ("plcaddress", json!({"card": card, "input_start": 70000})),
         ("plcaddress", json!({"rack": rack, "style": "vendor"})),
         ("plcchannels", json!({"card": card, "from": [0, 0]})),
         ("setprop", json!({"device": card, "key": "plc.slot", "value": "1000"})),
@@ -319,7 +319,7 @@ fn the_plc_commands_describe_and_answer_as_their_types() {
     assert_eq!(drawn.channels.len(), 4, "{drawn:?}");
     let ch: PlcchannelReply = read(c.exec("plcchannel", json!({"card": ids.di, "channel": 1, "text": "Door closed"})));
     assert!(ch.changed && ch.channel == 1, "{ch:?}");
-    let address: PlcaddressReply = read(c.exec("plcaddress", json!({"card": ids.ai, "start": 40})));
+    let address: PlcaddressReply = read(c.exec("plcaddress", json!({"card": ids.ai, "input_start": 40})));
     assert!(address.changed, "{address:?}");
     let tags: PlcmaketagsReply = read(c.exec("plcmaketags", json!({"card": ids.di})));
     assert!(tags.made >= 1 && tags.cards.len() == 1, "{tags:?}");

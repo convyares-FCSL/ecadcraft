@@ -4,9 +4,11 @@
 //! # Semantics
 //! - Per rack, cards in slot order; one input and one output byte counter, starting at the rack's
 //!   `plc.address.start.input` / `.output`. Each card takes a block (a card's
-//!   `plc.addr.size` overrides its size); its block starts at its pinned `plc.addr.start` when set,
-//!   else at the counter (the next even byte for a slot with values of two bytes or more), and the counter then moves to the end of that block if that is further.
+//!   `plc.addr.size` overrides its size); its inputs start at its pinned `plc.addr.start.input` when set, its outputs at
+//!   `plc.addr.start.output`, else at the counter (the next even byte for a slot with values of two bytes or more), and the counter then moves to the end of that block if that is further.
 //! - Formats by the rack's `plc.address.style`: `byte.bit`, `iec`, `slot`, `none`.
+//! - A value's letter is its width: `B` one byte, `W` two, `D` four; one of any other width is written by its first
+//!   byte (`IB12`).
 //! - A typed `plc.ch.<i>.address` wins everywhere.
 //! - Checked arithmetic: a block passing byte 65 535 has no address (`address-overflow`), never a
 //!   panic.
@@ -19,11 +21,12 @@ use ecad_model::{DeviceId, Document};
 
 use crate::defaults::{self};
 use crate::plc::rack::{self, RackRef};
-use ecad_model::objects::plc::{ChannelGroup, ChannelKind, Direction, PlcModule, Signal};
+use ecad_model::objects::plc::{ChannelGroup, ChannelKind, Direction, IoStart, PlcModule, Signal};
 use ecad_model::registry::Scope;
 
-/// The `setprop` name of a module's pinned start byte.
-pub(crate) const START_KEY: &str = "plc.addr.start";
+/// The `setprop` names of the first byte a module's inputs and its outputs are pinned at.
+pub(crate) const START_INPUT_KEY: &str = "plc.addr.start.input";
+pub(crate) const START_OUTPUT_KEY: &str = "plc.addr.start.output";
 /// The `setprop` name of a module's own block size in bytes.
 pub(crate) const SIZE_KEY: &str = "plc.addr.size";
 /// The highest byte an address may use.
@@ -119,9 +122,10 @@ impl crate::commands::input::Words for Style {
     }
 }
 
-/// A card's pinned start, when set.
-pub fn pinned(doc: &Document, c: DeviceId) -> Option<u32> {
-    crate::plc::edit::module_of(doc, c).and_then(|m| m.address.start).filter(|n| *n <= MAX_BYTE)
+/// Where slot `c`'s inputs and outputs are pinned, each when set.
+pub fn pinned(doc: &Document, c: DeviceId) -> IoStart {
+    let start = crate::plc::edit::module_of(doc, c).map(|m| m.address.start).unwrap_or_default();
+    IoStart { input: start.input.filter(|n| *n <= MAX_BYTE), output: start.output.filter(|n| *n <= MAX_BYTE) }
 }
 
 /// The bytes one channel that is not a bit takes: an IO-Link port, and any other.
@@ -282,7 +286,8 @@ pub struct Block {
     /// (start byte, size) of its inputs and outputs.
     pub input: Option<(u32, u32)>,
     pub output: Option<(u32, u32)>,
-    pub pinned: bool,
+    /// Where each is pinned, when it is.
+    pub pinned: IoStart,
     /// It would pass byte 65 535: no address.
     pub overflow: bool,
 }
@@ -320,8 +325,8 @@ fn node_blocks(doc: &Document, members: &[Member], from: (u32, u32), out: &mut B
     for (c, _) in members {
         let [(si, wi), (so, wo)] = sizes(doc, *c);
         let pin = pinned(doc, *c);
-        let mut b = Block { pinned: pin.is_some(), ..Block::default() };
-        for (size, wide, counter, slot) in [(si, wi, &mut cin, &mut b.input), (so, wo, &mut cout, &mut b.output)] {
+        let mut b = Block { pinned: pin, ..Block::default() };
+        for (size, wide, pin, counter, slot) in [(si, wi, pin.input, &mut cin, &mut b.input), (so, wo, pin.output, &mut cout, &mut b.output)] {
             if size == 0 {
                 continue;
             }
@@ -368,8 +373,18 @@ pub fn automatic(style: Style, block: &Block, slot: u32, place: Place, shown: u3
             if byte.checked_add(word)? > start.saturating_add(size) {
                 return None;
             }
-            Some(if matches!(style, Style::Iec | Style::Percent) { format!("{iec}W{byte}") } else { format!("{letter}W{byte}") })
+            let width = width_letter(word);
+            Some(if matches!(style, Style::Iec | Style::Percent) { format!("{iec}{width}{byte}") } else { format!("{letter}{width}{byte}") })
         }
+    }
+}
+
+/// The letter of a value of `bytes` bytes. One of a width that has no letter is written by its first byte.
+fn width_letter(bytes: u32) -> char {
+    match bytes {
+        2 => 'W',
+        4 => 'D',
+        _ => 'B',
     }
 }
 

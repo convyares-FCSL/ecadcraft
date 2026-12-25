@@ -182,6 +182,9 @@ Addresses are automatic by slot and channel, over all the nodes of a CPU, in the
 | `slot` | `I:3/04` |
 | `none` | no address |
 
+A value is written by its width: `IB4` one byte, `IW4` two, `ID4` four. One of any other width, as an IO-Link port of
+eight bytes, is written by its first byte (`IB4`).
+
 A slot can have its own style over its node's, so one slot prints its addresses where the rest show none:
 `plcaddress {"card": "-N01S04", "style": "slot"}` (`null` follows the node's again).
 
@@ -191,7 +194,7 @@ A whole node is addressed in one go in its Properties, under **Addresses** (the 
 **Address style**, **First input byte** and **First output byte**; where the node sets none, it goes on after the CPU's nodes before it, and
 the first counts from the project's. What would change is listed before it does, slot by slot (`-N01S01: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
 **Cancel** leaves everything as it is. An address typed by hand stays, and the list says how many do; tick **Replace
-them too** to have them follow like the rest. A slot with a typed **Start** stays where it is. An address that two channels of the CPU would share is named in the list, and
+them too** to have them follow like the rest. A slot with a typed **First input byte** or **First output byte** stays where it is. An address that two channels of the CPU would share is named in the list, and
 is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and `I2.0` are the same address.
 `plcaddress` does the same: `dry_run` says what would change (`slots`, `typed`, `twice`) and writes nothing, and
 `clear_typed` takes the typed addresses off too.
@@ -250,7 +253,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
   from the head's datasheet: see [Datasheet fields](#datasheet-fields).
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
-  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
+  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -320,7 +323,8 @@ out in [Importing a list](../design/lists.md).
 - **Import PLC variables** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
   found by address, takes the row's name as its PLC variable and its comment as its description, in one step. It fills
   the CPU of the node in view; **Every CPU** fills all of them, and is refused when an address of the table is on two of
-  them. Rows at an address no slot has are named in the echo. If the result would give two channels of one PLC the same PLC variable,
+  them. An IO-Link port is at two addresses, its input's and its output's: a row at either fills it. Where the table names the
+  two otherwise, the input's name counts and the output's row is named in the echo, as are rows at an address no slot has. If the result would give two channels of one PLC the same PLC variable,
   nothing is imported.
 
 This is a one-way exchange: nothing of an imported table is kept, and nothing is compared afterwards.
@@ -398,6 +402,7 @@ plcaddress {"rack": "-N01", "style": "iec"}
 plcaddress {"rack": "-N01", "fix": true}
 plcaddress {"rack": "-N01", "input_start": 4, "dry_run": true}
 plcaddress {"card": "-N01S04", "style": "slot"}
+plcaddress {"card": "-N01S05", "input_start": 100, "output_start": 200}
 plccardtype {"card": "<id>", "type": "dq"}
 plccardtype {"card": "<id>", "type": "safety logic"}
 plcchannel {"card": "-N01S01", "channels": [4, 5], "not_used": true}
@@ -424,7 +429,8 @@ slot's own first channel, pin layout and bytes a channel, are set with `setprop`
 keys (`plc.slots`, `plc.slot.first`, `plc.address.start.input`, `plc.address.start.output`,
 `plc.channel.first`, `plc.pins`, `plc.address.analog.bytes` on a slot whose channels are not IO-Link ports,
 `plc.address.iol.bytes` on an IO-Link master); an empty value goes back to the project's. `plcaddress` sets a
-node's starts too (`input_start`, `output_start`). They are typed values of the node or slot, so
+node's starts too (`input_start`, `output_start`), and with `card` where a slot's inputs and outputs are pinned
+(`plc.addr.start.input`, `plc.addr.start.output` on the slot). They are typed values of the node or slot, so
 `setdefault` at object level refuses them and names `setprop`.
 
 `plcracks`, `iolist`, `plcexport`, and `plcaddress` and `plcimport` with `dry_run`, only read. `plcimport` also takes

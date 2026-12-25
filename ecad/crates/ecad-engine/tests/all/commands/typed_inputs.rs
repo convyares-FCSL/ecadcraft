@@ -889,7 +889,7 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcchannel", json!({"card": "-A1", "channel": 0, "pins": {"in": 4}}), "`pins` must be an object, or null"),
         ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", \"not_used\", or null"),
         ("iolist", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
-        ("plcaddress", json!({"card": "-A1", "start": true}), "`start` must be text, or null"),
+        ("plcaddress", json!({"card": "-A1", "input_start": true}), "`input_start` must be text, or null"),
         ("plcpage", json!({}), "`card` (text) is required"),
         ("plcpage", json!({"card": "-A1", "after": []}), "`after` must be text, or null"),
         ("plcmaketags", json!({"card": 1}), "`card` must be text, or null"),
@@ -962,9 +962,9 @@ fn the_typed_plc_commands_still_work() {
     assert_eq!(pins, json!("Channel 0 of -N01S03 has no in point."), "an undrawn channel has no points to relabel");
     let io = h.run("iolist", json!({"state": "used", "limit": 5})).unwrap_or_else(|e| json!(e));
     assert_eq!(io["cards"].as_array().map(Vec::len), Some(1), "{io}");
-    let addr = h.run("plcaddress", json!({"card": card, "start": 8})).unwrap_or_else(|e| json!(e));
+    let addr = h.run("plcaddress", json!({"card": card, "input_start": 8})).unwrap_or_else(|e| json!(e));
     assert_eq!(addr["changed"], json!(true), "{addr}");
-    let unpin = h.run("plcaddress", json!({"card": card, "start": null})).unwrap_or_else(|e| json!(e));
+    let unpin = h.run("plcaddress", json!({"card": card, "input_start": null})).unwrap_or_else(|e| json!(e));
     assert_eq!(unpin["changed"], json!(true), "{unpin}");
     let ty = h.run("plccardtype", json!({"card": card, "type": "di"})).unwrap_or_else(|e| json!(e));
     assert_eq!(ty["changed"], json!(false), "{ty}");
@@ -1888,7 +1888,7 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
         ("connector fields", [&socket, &socket2], "pins", "99"),
         ("strip terminal defaults", [&strip, &strip2], "terminal_block.level.separator", "abcd"),
         ("strip data", [&strip, &strip2], "block_label.1", &long),
-        ("PLC slot fields", [&card, &card2], "plc.addr.start", "x"),
+        ("PLC slot fields", [&card, &card2], "plc.addr.start.input", "x"),
         ("rating", [&coil, &coil2], "rating.1", "10A"),
         ("parts and items", [&coil, &coil2], "part.1.qty", "lots"),
         ("strip data", [&strip, &strip2], "jumper_bar.1", "zz"),

@@ -1,5 +1,5 @@
-//! `plcaddress`: a node's address style and starts, a slot's pinned
-//! start. The rules are [`crate::plc::address`] and [`super::plan_address`]; the command is
+//! `plcaddress`: a node's address style and starts, and where a slot's
+//! inputs and outputs are pinned. The rules are [`crate::plc::address`] and [`super::plan_address`]; the command is
 //! generic ([`crate::commands::run`]), one definition ([`Plcaddress`]).
 
 use crate::checks::Sentence;
@@ -16,7 +16,7 @@ use crate::error::CmdError;
 use crate::plc::address::*;
 
 /// A PLC node's addressing (`{rack, style?, input_start?, output_start?, fix?, clear?}`) or one slot's (`{card, style?,
-/// start?, size?}`). One transaction.
+/// input_start?, output_start?, size?}`). One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddressParams {
@@ -29,15 +29,14 @@ pub struct PlcaddressParams {
     /// The node's address style (null: the project's), or with `card` the slot's own, over its node's (null: the node's).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", serialize_with = "style_word")]
     pub style: Option<Option<Said<Style>>>,
-    /// The node's first input byte; null: after the CPU's other nodes, or the default.
+    /// The node's first input byte; null: after the CPU's other nodes, or the default. With `card`, the byte the slot's
+    /// inputs are pinned at; null unpins them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub input_start: Option<Option<TextOrNumber>>,
-    /// The node's first output byte; null: after the CPU's other nodes, or the default.
+    /// The node's first output byte; null: after the CPU's other nodes, or the default. With `card`, the byte the slot's
+    /// outputs are pinned at; null unpins them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub output_start: Option<Option<TextOrNumber>>,
-    /// The slot's pinned start byte; null unpins it.
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub start: Option<Option<TextOrNumber>>,
     /// The slot's size in bytes; null: by its type.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub size: Option<Option<TextOrNumber>>,
@@ -142,7 +141,6 @@ fn input_of(p: &PlcaddressParams) -> AddressInput {
         style: p.style.map(|s| s.map(|s| s.0)),
         input_start: text(&p.input_start),
         output_start: text(&p.output_start),
-        start: text(&p.start),
         size: text(&p.size),
         fix: p.fix.unwrap_or(false),
         clear: p.clear.unwrap_or(false),

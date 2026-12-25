@@ -55,8 +55,8 @@ pub enum PlcFix {
     ChannelTwice(u32),
     /// `channel-over`: **Raise to n channels** (the highest drawn index).
     ChannelOver(u32),
-    /// `address-overlap`: **Move after** (pin at this byte), **Unpin**.
-    Overlap(u32),
+    /// `address-overlap`: **Move after** (pin its inputs or outputs at this byte), **Unpin**.
+    Overlap { output: bool, free: u32 },
     /// `address-overflow`: **Unpin**.
     Unpin,
     /// `address-twice`: **Clear the typed address** (the channel's index).

@@ -106,7 +106,7 @@ pub struct PlcRack {
     pub start: IoStart,
 }
 
-/// A station's first input and output byte (0–[`MAX_BYTE`]), each when set.
+/// The first input and output byte of a station or a module (0–[`MAX_BYTE`]), each when set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IoStart {
@@ -389,13 +389,13 @@ impl Default for PlcModule {
     }
 }
 
-/// A pinned address block: its first byte (0–[`MAX_BYTE`]) and its size in bytes
+/// A module's pinned address blocks: the first byte of its inputs and of its outputs, and their size in bytes
 /// (1–[`MAX_SIZE`]), each when set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddressPin {
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "start_in_range")]
-    pub start: Option<u32>,
+    #[serde(default, skip_serializing_if = "IoStart::is_none")]
+    pub start: IoStart,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "size_in_range")]
     pub size: Option<u32>,
 }

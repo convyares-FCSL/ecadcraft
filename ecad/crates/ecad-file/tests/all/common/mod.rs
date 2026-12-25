@@ -896,7 +896,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 plc_type: PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
                 groups: Vec::new(),
                 attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
-                address: AddressPin { start: Some(4), size: Some(8) },
+                address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),

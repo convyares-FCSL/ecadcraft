@@ -95,7 +95,7 @@ fn setprop_writes_the_fields() {
     set(&mut h, di, "plc.ex_i", "yes").unwrap();
     set(&mut h, di, "plc.channels", "8").unwrap();
     set(&mut h, di, "plc.signal", "48 V").unwrap();
-    set(&mut h, di, "plc.addr.start", "10").unwrap();
+    set(&mut h, di, "plc.addr.start.input", "10").unwrap();
     set(&mut h, cpu, "plc.network", "Line 1").unwrap();
     set(&mut h, cpu, "plc.network.address", "192.168.0.10").unwrap();
     set(&mut h, cpu, "plc.cpu.family", "S7-1500").unwrap();
@@ -108,7 +108,7 @@ fn setprop_writes_the_fields() {
     assert!(m.attributes.safety_rated && m.attributes.intrinsically_safe && !m.attributes.calibration_certificate);
     assert_eq!(m.channel_count(), 8);
     assert_eq!(m.signal_of(0), Some(&Signal::DigitalIn(DigitalSignal::Dc48v)));
-    assert_eq!(m.address.start, Some(10));
+    assert_eq!(m.address.start.input, Some(10));
     assert_eq!(m.rack, Some(cpu));
     let s = station(&doc, cpu);
     assert_eq!(s.network.as_ref().map(|t| t.as_str()), Some("Line 1"));
@@ -285,4 +285,89 @@ fn a_cpu_copied_with_its_nodes_keeps_them_together() {
     let new: Vec<DeviceId> = ecad_electrical::plc::rack::racks(&d).into_iter().filter(|r| ![cpu, im].contains(r)).collect();
     let (heads, others): (Vec<DeviceId>, Vec<DeviceId>) = new.into_iter().partition(|r| station(&d, *r).head.is_cpu());
     assert_eq!(station(&d, others[0]).head.cpu(), Some(heads[0]));
+}
+
+/// The channel `i` of slot `c` as its addresses say it: the input's, and the output's of a port.
+fn addressed(h: &mut H, c: DeviceId, i: u32) -> [Option<String>; 2] {
+    [false, true].map(|output| h.cfg(|p| p.reports().plc.automatic(c, i, output)))
+}
+
+/// A slot's inputs and outputs are pinned each on its own, and keeping a node's addresses moves none of them.
+#[test]
+fn a_slot_has_an_input_start_and_an_output_start() {
+    let mut h = H::new(0x72_cc);
+    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let mut slot = |symbol: &str, x: f64| {
+        let v = h.run("place", json!({"symbol": symbol, "at": [x, 40.0], "rack": cpu.hex()})).unwrap();
+        id::<DeviceId>(&v, "device")
+    };
+    let (_, iol) = (slot("plcdi", 140.0), slot("plciol", 240.0));
+    let before = addressed(&mut h, iol, 0);
+    assert_ne!(before[0].as_deref().map(|a| &a[1..]), before[1].as_deref().map(|a| &a[1..]), "its inputs come after the DI's");
+    let v = h.run("plcaddress", json!({"rack": cpu.hex(), "fix": true})).unwrap();
+    assert_eq!(v["moved"], 0, "{v}");
+    assert_eq!(addressed(&mut h, iol, 0), before);
+    h.run("plcaddress", json!({"card": iol.hex(), "input_start": 100})).unwrap();
+    let after = addressed(&mut h, iol, 0);
+    assert_eq!((after[0].as_deref(), &after[1]), (Some("IW100"), &before[1]), "the outputs stay");
+    h.run("setprop", json!({"device": iol.hex(), "key": "plc.addr.start.output", "value": "200"})).unwrap();
+    assert_eq!(addressed(&mut h, iol, 0), [Some("IW100".into()), Some("QW200".into())]);
+    super::contracts::same_as_built(&mut h);
+}
+
+/// A value's letter and data type are of its width, and a table that went out fills the same project the same: a port's
+/// two rows too.
+#[test]
+fn a_tag_table_of_wide_values_and_ports_comes_back_the_same() {
+    let build = || {
+        let mut h = H::new(0x72_cd);
+        let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+        let slots = [("plcai", "4"), ("plciol", "1"), ("plciol", "2"), ("plciol", "4"), ("plciol", "8")].map(|(symbol, bytes)| {
+            let v = h.run("plcadd", json!({"symbol": symbol, "rack": cpu.hex()})).unwrap();
+            let c = id::<DeviceId>(&v, "device");
+            let key = if symbol == "plcai" { "plc.address.analog.bytes" } else { "plc.address.iol.bytes" };
+            h.run("setprop", json!({"device": c.hex(), "key": key, "value": bytes})).unwrap();
+            c
+        });
+        (h, slots)
+    };
+    let export = |h: &mut H| h.run("plcexport", json!({})).unwrap()["text"].as_str().unwrap().to_string();
+    let (mut h, slots) = build();
+    for (n, c) in slots.iter().enumerate() {
+        h.run("plcchannel", json!({"card": c.hex(), "channel": 1, "tag": format!("Value_{n}"), "text": format!("Value {n}")})).unwrap();
+    }
+    let table = export(&mut h);
+    let said: Vec<(char, char, &str)> = table
+        .lines()
+        .skip(1)
+        .map(|l| {
+            let f: Vec<&str> = l.split(',').collect();
+            let a: Vec<char> = f[1].chars().collect();
+            (a[1], a[2], f[2])
+        })
+        .collect();
+    let port = |w: char, t: &'static str| [('I', w, t), ('Q', w, t)];
+    let want = [
+        vec![('I', 'D', "DInt")],
+        port('B', "Byte").into(),
+        port('W', "Word").into(),
+        port('D', "DWord").into(),
+        port('B', "Array[0..7] of Byte").into(),
+    ];
+    assert_eq!(said, want.concat(), "{table}");
+
+    let (mut again, _) = build();
+    let v = again.run("plcimport", json!({"text": table})).unwrap();
+    assert!(!v["message"].as_str().unwrap().contains("no slot"), "{v}");
+    assert_eq!(export(&mut again), table);
+
+    // Only the output's row: it fills the port. Another name at the output than at the input: said, and the input's counts.
+    let (mut one, slots) = build();
+    let port = addressed(&mut one, slots[2], 0).map(Option::unwrap);
+    one.run("plcimport", json!({"text": format!("name,address\nOut,%{}\n", port[1])})).unwrap();
+    let tag = |h: &mut H| module(&h.doc(), slots[2]).channel(0).and_then(|x| x.tag.as_ref()).map(ToString::to_string);
+    assert_eq!(tag(&mut one).as_deref(), Some("Out"));
+    let v = one.run("plcimport", json!({"text": format!("name,address\nOut,%{}\nIn,%{}\n", port[1], port[0])})).unwrap();
+    assert_eq!(tag(&mut one).as_deref(), Some("In"));
+    assert!(v["message"].as_str().unwrap().contains("another name"), "{v}");
 }

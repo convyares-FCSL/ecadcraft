@@ -296,7 +296,7 @@ pub struct CardPlan {
     pub inputs: Option<[u32; 2]>,
     /// Its output bytes, first and last.
     pub outputs: Option<[u32; 2]>,
-    /// Whether its start is pinned.
+    /// Whether its inputs or its outputs are pinned at a byte.
     pub pinned: bool,
     /// Its part number.
     pub part_number: Option<String>,

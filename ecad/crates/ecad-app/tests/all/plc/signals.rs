@@ -249,7 +249,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     h.run_steps(4);
     let a03 = tagged(&mut h, "-N01S02");
     // A slot's Identity: what a device has, then its type, its node, its slot and where its addresses start.
-    for label in ["tag", "description", "type", "rack", "slot", "start"] {
+    for label in ["tag", "description", "type", "rack", "slot", "output_start"] {
         assert!(h.query_by_id(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
     }
     assert!(h.query_by_id("ecad.project.detail.part").is_some(), "its parts are picked from one line, as a device's are");

@@ -254,13 +254,13 @@ fn a_slot_move_shifts_later_cards_until_the_rack_is_fixed() {
     h.cmdline("u");
     let v = h.run("plcaddress", json!({"rack": "-N01", "fix": true})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("5 slots pinned at their current addresses"), "{v}");
-    assert_eq!(prop(&mut h, ai, "plc.addr.start"), Some("4".into()));
+    assert_eq!(prop(&mut h, ai, "plc.addr.start.input"), Some("4".into()));
     let v = h.run("plcslot", json!({"card": di.hex(), "slot": 9})).unwrap();
     assert!(!v["message"].as_str().unwrap().contains("addresses of"), "{v}");
     assert_eq!(addr(&mut h, di2, 0).as_deref(), Some("I2.0"));
     assert_eq!(addr(&mut h, di, 0).as_deref(), Some("I0.0"), "pinned at its start");
     h.run("plcaddress", json!({"rack": "-N01", "clear": true})).unwrap();
-    assert_eq!(prop(&mut h, ai, "plc.addr.start"), None);
+    assert_eq!(prop(&mut h, ai, "plc.addr.start.input"), None);
     same_as_built(&mut h);
 }
 
@@ -321,13 +321,13 @@ fn channel_and_address_rows_have_working_fixes() {
     assert_eq!(prop(&mut h, di, "plc.channels"), Some("8".into()));
     assert!(checks_of(&mut h, "channel-over").is_empty());
     // address-overlap: the AI pinned onto the DI's bytes.
-    h.run("plcaddress", json!({"card": ai.hex(), "start": 0})).unwrap();
+    h.run("plcaddress", json!({"card": ai.hex(), "input_start": 0})).unwrap();
     let rows = checks_of(&mut h, "address-overlap");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    run_fix(&mut h, Fix::Plc(ai, PlcFix::Overlap(0)), 1);
+    run_fix(&mut h, Fix::Plc(ai, PlcFix::Overlap { output: false, free: 0 }), 1);
     assert!(checks_of(&mut h, "address-overlap").is_empty(), "Unpin");
     // address-overflow: a block past byte 65535.
-    h.run("plcaddress", json!({"card": ai.hex(), "start": 65535, "size": 4096})).unwrap();
+    h.run("plcaddress", json!({"card": ai.hex(), "input_start": 65535, "size": 4096})).unwrap();
     assert_eq!(checks_of(&mut h, "address-overflow").len(), 1);
     run_fix(&mut h, Fix::Plc(ai, PlcFix::Unpin), 0);
     assert!(checks_of(&mut h, "address-overflow").is_empty());
@@ -367,7 +367,7 @@ fn hostile_keys_counts_and_values_never_panic() {
     assert!(!e.is_empty());
     let e = h.run("plcchannel", json!({"card": "-N01S01", "channel": 99_999})).unwrap_err();
     assert!(e.contains("whole number"), "{e}");
-    let e = h.run("setprop", json!({"device": di.hex(), "key": "plc.addr.start", "value": "70000"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": di.hex(), "key": "plc.addr.start.input", "value": "70000"})).unwrap_err();
     assert!(e.contains("0 to 65535"), "{e}");
     let d = h.doc();
     let ts: Vec<(ConnectionPointId, ConnectionPoint)> = d
@@ -383,7 +383,7 @@ fn hostile_keys_counts_and_values_never_panic() {
     }
     // The longest values the module's fields hold.
     let mut d2 = d.clone();
-    for (k, v) in [("plc.ch.0.text", "x".repeat(80)), ("plc.addr.start", "65535".into()), ("plc.addr.size", "4096".into())] {
+    for (k, v) in [("plc.ch.0.text", "x".repeat(80)), ("plc.addr.start.input", "65535".into()), ("plc.addr.size", "4096".into())] {
         let op = crate::common::plc_raw(&d2, di, k, Some(&v));
         op.apply(&mut d2).unwrap();
         ops.push(op);

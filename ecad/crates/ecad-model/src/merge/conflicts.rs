@@ -283,7 +283,7 @@ pub(super) fn merge_device_type(
                     format!("{x:?}")
                 }),
                 address: field(ctx, obj, "plc.addr", format!("{what} · pinned address"), &a.address, &t.address, &s.address, &|x| {
-                    words(&|| x.start.map(|n| n.to_string()))
+                    starts_words(&x.start)
                 }),
                 supply: field(ctx, obj, "plc.supply", format!("{what} · supply"), &a.supply, &t.supply, &s.supply, &|x| {
                     words(&|| x.map(|v| v.to_string()))
@@ -379,17 +379,17 @@ pub(super) fn merge_device_type(
             first_slot: field(ctx, obj, "plc.slot.first", format!("{what} · first slot"), &a.first_slot, &t.first_slot, &s.first_slot, &|x| {
                 words(&|| x.map(|v| crate::Word::word(v).to_string()))
             }),
-            start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &|x| {
-                format!(
-                    "{} / {}",
-                    x.input.map_or_else(|| "(none)".into(), |n| n.to_string()),
-                    x.output.map_or_else(|| "(none)".into(), |n| n.to_string())
-                )
-            }),
+            start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &starts_words),
         }),
         (T::TerminalStrip(a), T::TerminalStrip(t), T::TerminalStrip(s)) => T::TerminalStrip(super::strips::merge_strip(ctx, obj, what, a, t, s)),
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }
+}
+
+/// `4 / (none)`: a first input and output byte in words.
+fn starts_words(x: &crate::objects::plc::IoStart) -> String {
+    let word = |n: Option<u32>| n.map_or_else(|| "(none)".to_string(), |n| n.to_string());
+    format!("{} / {}", word(x.input), word(x.output))
 }
 
 /// Merge one object: whole when it resolves, else by `fields` when both sides kept it, else a
