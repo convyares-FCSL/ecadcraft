@@ -36,6 +36,9 @@ pub struct StrippartParams {
     /// A jumper bar's number, for that bar's own part (over the strip's jumper part).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jumper_bar: Option<u32>,
+    /// A terminal's position label, for that one terminal's own part (over its type's part).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
     /// The maker (null: none of its own).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub maker: Option<Option<String>>,
@@ -62,6 +65,13 @@ pub struct StrippartParams {
     pub clear: Option<bool>,
 }
 
+impl StrippartParams {
+    /// The slot it names.
+    fn slot(&self) -> Result<Slot<'_>, CmdError> {
+        Slot::read(self.item.as_deref(), self.jumper_bar, self.at.as_deref())
+    }
+}
+
 /// `strippart`'s answer: the slot's line as the BOM reads it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StrippartReply {
@@ -78,7 +88,7 @@ pub struct StrippartReply {
     pub pack: Option<String>,
     /// Where the BOM lists it, when that was chosen.
     pub on_bom: Option<ecad_model::objects::parts::OnBom>,
-    /// The fields taken from the default (the project's; a jumper bar's: the strip's jumper part).
+    /// The fields taken from the default (the project's; a jumper bar's: the strip's jumper part; a terminal's: its type's).
     pub inherited: Vec<String>,
     pub changed: bool,
     /// What to tell the person.
@@ -86,7 +96,7 @@ pub struct StrippartReply {
 }
 impl Reply for StrippartReply {}
 
-/// `strippart`: what a strip's accessory, terminal type or jumper bar is bought as.
+/// `strippart`: what a strip's accessory, terminal type, jumper bar or one terminal is bought as.
 pub enum Strippart {}
 impl Request for Strippart {
     const ID: &'static str = "strippart";
@@ -160,7 +170,7 @@ fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
 }
 
 /// The reply's line and inherited fields, read in `doc`.
-fn read(doc: &Document, owner: Owner, slot: Slot) -> (PartLine, Vec<String>) {
+fn read(doc: &Document, owner: Owner, slot: Slot<'_>) -> (PartLine, Vec<String>) {
     use ecad_model::naming::words::Word;
     match owner {
         Owner::Strip(c) => (parts::resolved(doc, c, slot), parts::inherited(doc, c, slot).into_iter().map(|f| f.word().to_string()).collect()),
@@ -168,7 +178,7 @@ fn read(doc: &Document, owner: Owner, slot: Slot) -> (PartLine, Vec<String>) {
     }
 }
 
-fn reply(doc: &Document, owner: Owner, slot: Slot, changed: bool) -> StrippartReply {
+fn reply(doc: &Document, owner: Owner, slot: Slot<'_>, changed: bool) -> StrippartReply {
     let (line, inherited) = read(doc, owner, slot);
     let who = owner_words(doc, owner);
     let item = slot.words();
@@ -209,12 +219,12 @@ impl Generic for Strippart {
     fn run(p: StrippartParams, cx: &mut Cx<'_>) -> Result<Outcome<StrippartReply>, CmdError> {
         let doc = cx.doc;
         let owner = owner_of(doc, p.strip, p.project)?;
-        let slot = Slot::read(p.item.as_deref(), p.jumper_bar)?;
+        let slot = p.slot()?;
         let line = edited(&p, parts::own(doc, owner, slot))?;
         let Some(op) = parts::set_op(doc, owner, slot, line)? else {
             return Ok(Outcome::answer(reply(doc, owner, slot, false)).echo_message());
         };
-        Ok(Outcome::edit_then("Strip part", vec![op], move |doc| reply(doc, owner, slot, true)).echo_message())
+        Ok(Outcome::edit_then_try("Strip part", vec![op], move |doc| Ok(reply(doc, owner, p.slot()?, true))).echo_message())
     }
 }
 

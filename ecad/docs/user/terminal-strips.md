@@ -115,6 +115,10 @@ plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the st
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
+**Join it** stands under **From** or **To** where a line is drawn from that clamp and its other end is on nothing. If the end
+lies on another line, the two are joined at once. Otherwise the page opens at the open end: click the connection point it goes
+to. A supply's feed that ends open is meant, so it has no button.
+
 The ribbon edits the strip shown and the terminals picked in the table. Each is one undo step. **Duplicate** and **Delete**
 take every terminal picked (typed: `stripposition` with a list in `at`), or every strip picked in the upper list:
 
@@ -146,6 +150,10 @@ the terminals it is for. An inserted spare never joins a jumper bar.
 Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
 would leave a spare somewhere else, and says why.
 
+Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
+**Show jumper bar** (see [Jumper bars](#jumper-bars)) and **Start a new sheet of the plan here** (see
+[Strip pages](#strip-pages)).
+
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
@@ -165,6 +173,13 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
   project's supplier, supplier part number and description come with its manufacturer part number only: a strip with a part number of
   its own takes none of them. An accessory without one is counted in Checks (**strip accessories
   have no Manufacturer Part No**) and left off the BOM.
+
+- **One terminal that is another part**: pick it in Project ▸ Terminals and type its part in Properties ▸ **Parts (BOM)**, such as
+  a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
+  A part number of its own takes no supplier part number from the type. The BOM counts it as its own part and one fewer of
+  the type's, and the printed terminal plan names it in the strip's heading (`5 (part: WDU 4)`). The part stays with the terminal
+  when its number changes, and goes when you change its type. On the page, select the terminal: its part number and
+  manufacturer are in the Device panel.
 
 ## Jumper bars
 
@@ -188,7 +203,11 @@ drawn at different heights. A bar that would run through a PE terminal's earth m
 terminal it does not join (the next level of a multi-level terminal placed whole), is drawn beside the terminals too,
 with a dot on each it joins.
 
-To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper bar tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
+To keep a jumper bar but stop drawing it on the schematic pages, hide it: right-click its line and pick **Hide jumper bar**,
+or right-click one of its terminals in Project ▸ Terminals and pick **Hide jumper bar 1-4 on the pages**. **Hide** in the
+Jumper bar tool does it before you finish. A hidden jumper bar still joins its positions into one net and is still on the
+parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
+**1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumper {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper bar** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
@@ -257,6 +276,11 @@ follows when the strip's tag changes. A page you rename keeps your name.
   position: a sheet takes as many columns as fit its width (11 mm a column by default). Each sheet is a page of
   the book with its own number, titled by its strip and which of the strip's sheets it is: `-X01 <description> (2/5)`.
 
+**Where a sheet starts.** Both kinds go on to a new sheet when one is full. To choose the place yourself, right-click the
+terminal in Project ▸ Terminals and pick **Start a new sheet of the plan here**: at the first terminal of the next voltage,
+say, or of the next machine. The row then says **New sheet**, the choice stays with the terminal when its number changes, and
+**No new sheet of the plan here** takes it back.
+
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
 follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
@@ -294,6 +318,8 @@ stripnew {"offer": "12+2PE"}
 stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
 stripposition {"strip": "<id>", "edit": "up", "at": "6"}
+stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
+stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
@@ -302,6 +328,7 @@ jumper {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
 jumper {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
 strip {"strip": "<strip id>", "bar_length": 4, "marker_card": 10}
 strippart {"strip": "<strip id>", "item": "PE", "part_number": "PE-4", "maker": "Acme"}
+strippart {"strip": "<strip id>", "at": "5", "part_number": "WDU 4"}
 strippart {"strip": "<strip id>", "jumper_bar": 1, "part_number": "JB-10"}
 strippart {"project": true, "item": "partition", "part_number": "TP-1"}
 stripplan {}

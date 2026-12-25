@@ -67,6 +67,9 @@ impl Strip<'_, '_, '_> {
             terminal_type,
             function,
             marker: self.field(&key("marker"), &at("marker"), [&a.marker, &t.marker, &s.marker], &|m| if *m { "yes" } else { "no" }.into()),
+            new_sheet: self
+                .field(&key("new_sheet"), &at("new sheet"), [&a.new_sheet, &t.new_sheet, &s.new_sheet], &|m| if *m { "yes" } else { "no" }.into()),
+            part: self.field(&key("part"), &at("part"), [&a.part, &t.part, &s.part], &|p| part_words(p.as_deref())),
             numbering: self.field(&key("numbering"), &at("numbering"), [&a.numbering, &t.numbering, &s.numbering], &|n| {
                 none(n.map(|n| n.word().replace('_', " ")))
             }),

@@ -971,8 +971,11 @@ impl Hand {
             28 => {
                 let (d, before) = (self.device(h), h.doc());
                 if self.log.run(h, "ecadduplicate", json!({"device": d.hex()})).is_some() {
-                    let with_sub_parts = before.devices().iter().filter(|(c, x)| **c == d || x.part_of.as_ref().is_some_and(|p| p.device == d));
-                    same_parts(&before, with_sub_parts.map(|(c, _)| *c).collect(), h);
+                    // Its slots, when it is a PLC node, and every sub-part of them all go with it.
+                    let slots = before.devices().iter().filter(|(_, x)| matches!(&x.device_type, DeviceType::PlcModule(m) if m.rack == Some(d)));
+                    let own = std::iter::once(d).chain(slots.map(|(c, _)| *c));
+                    let copied = own.flat_map(|c| std::iter::once(c).chain(before.all_sub_parts_of(c))).collect();
+                    same_parts(&before, copied, h);
                 }
             }
             29 => {

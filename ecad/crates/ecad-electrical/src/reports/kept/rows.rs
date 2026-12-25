@@ -86,17 +86,18 @@ impl ReportModels {
     }
 
     /// A strip's BOM rows: one row per terminal type, Qty
-    /// in positions (a three-level terminal is one part), in catalogue order.
+    /// in positions (a three-level terminal is one part), in catalogue order; then one per part some terminals have of
+    /// their own.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
         let tags = if s.tagged { vec![s.tag.clone()] } else { Vec::new() };
-        for t in &s.types {
+        for t in s.bought() {
             let Some(section) = t.on_bom().then(|| section_of(t.on_bom.unwrap_or(OnBom::Listed))).flatten() else { continue };
             out.push(BomRow {
                 location: location.clone(),
                 section,
                 packs: t.packs.clone(),
-                qty: Qty::count(t.qty()),
+                qty: Qty::count(t.bought()),
                 tags: tags.clone(),
                 devices: vec![s.component],
                 roles: BTreeSet::from([Role::Main]),

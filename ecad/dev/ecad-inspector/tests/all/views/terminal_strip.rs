@@ -28,7 +28,7 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
     let block = |l: &str| TerminalBlock::new(PositionLabel::new(l).unwrap(), feedthrough);
     let marked = TerminalBlock { marker: true, levels: [(1, LevelLabel::new("2L").unwrap())].into(), ..block("2") };
     let rating = Fuse { rated_current: Some(ecad_model::geometry::units::Amps(4.0)), ..Fuse::default() };
-    let fuse = TerminalBlock { function: BlockFunction::Fuse(rating), ..block("3") };
+    let fuse = TerminalBlock { function: BlockFunction::Fuse(rating), new_sheet: true, part: Some(Box::new(part("FT-5"))), ..block("3") };
     let items = vec![
         StripItem::accessory(StripItemId(0xa1), GapItem::EndStop, false),
         StripItem::block(StripItemId(0xb2), marked),
@@ -58,6 +58,8 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
         "\"accessory\":{\"item\":\"partition\"}",
         "\"label\":\"2\"",
         "\"marker\":true",
+        "\"new_sheet\":true",
+        "\"FT-5\"",
         "\"fuse\":{\"rated_current\":4}",
         "\"ends\":[{\"item\":\"000000000000000000000000000000b2\"},{\"item\":\"000000000000000000000000000000b3\"}]",
         "\"end_stop\":{",

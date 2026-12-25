@@ -141,6 +141,12 @@ pub(super) fn looks_connected_fix(at: Pt) -> Fix {
     Fix::Join(at)
 }
 
+/// Whether a wire on connection point `t` carries a potential: a line that runs on from there with a free end is a
+/// supply's feed, not an open end.
+pub(crate) fn feeds(doc: &Document, t: ConnectionPointId) -> bool {
+    doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some()))
+}
+
 /// Which end of a line a row is about.
 fn end_word(end: End) -> Fill {
     Fill::Word(if end == End::A { "start" } else { "end" })
@@ -159,13 +165,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     let loose: Vec<End> = End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect();
     // A supply's feed: one end free, the other on a connection point whose wires carry a potential (a terminal's
     // sides are one point: a wire on any side counts). Its open end is where the supply goes on, not a mistake.
-    let feed = loose.len() == 1
-        && route
-            .ends
-            .iter()
-            .filter_map(|e| e.point())
-            .flat_map(|t| one_point(doc, t))
-            .any(|t| doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some())));
+    let feed = loose.len() == 1 && route.ends.iter().filter_map(|e| e.point()).flat_map(|t| one_point(doc, t)).any(|t| feeds(doc, t));
     match loose.len() {
         2 => {
             let (page, at) = route_place(doc, r, None);

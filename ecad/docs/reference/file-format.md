@@ -471,8 +471,9 @@ breaks a rule here is a read error, naming the field.
 Each field is left out while empty.
 
 - `items`: its rail in order, each `{"id", "kind"}`. The kind is `{"terminal_block": {"label", "terminal_type",
-  "function"?, "marker"?, "numbering"?, "levels"?}}` (`function` is `"protective_earth"`, `"disconnect"` or
-  `{"fuse": {<rating>}}`, left out for feed-through; `levels` the levels' own labels by level, from 1) or
+  "function"?, "marker"?, "new_sheet"?, "part"?, "numbering"?, "levels"?}}` (`function` is `"protective_earth"`, `"disconnect"` or
+  `{"fuse": {<rating>}}`, left out for feed-through; `new_sheet` is `true` where a terminal plan goes on to a new sheet at
+  it; `part` is a part line of its own, over its type's; `levels` the levels' own labels by level, from 1) or
   `{"accessory": {"item", "closes"?}}` (`item` is `end_stop`, `end_plate`, `partition` or `strip_label`; `closes` when it
   stays last). No two items share an id, and no two blocks a label.
 - `numbering`, on the strip and on a block: `pass_through` (a strip's default, left out) or `new_number`: the wires on its

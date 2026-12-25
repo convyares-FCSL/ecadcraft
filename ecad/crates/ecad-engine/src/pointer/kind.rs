@@ -51,6 +51,8 @@ pub struct Target {
     /// A device's representation clicked is a drawing (from Convert
     /// to Device), so its wheel offers Make symbol where a symbol's offers Edit symbol.
     pub drawn: bool,
+    /// The number of the jumper bar whose line was clicked; `component` is its strip.
+    pub jumper_bar: Option<u32>,
 }
 
 impl Target {
@@ -73,6 +75,7 @@ impl Target {
             others: 0,
             pointed: false,
             drawn: false,
+            jumper_bar: None,
         }
     }
 }
@@ -243,7 +246,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.name = format!("label of {}", ecad_electrical::wires::words::wire_called(doc, w));
             t.handles = vec![h];
         }
-        Some(Mapped::JumperBar(strip, _)) => return connection_point(p, page, t, strip, None),
+        Some(Mapped::JumperBar(strip, n)) => {
+            t.jumper_bar = Some(n);
+            return connection_point(p, page, t, strip, None);
+        }
         Some(Mapped::SymbolLink(c, _)) => return device(p, page, t, c, None),
         Some(Mapped::Marker(rep, term)) => match ecad_electrical::terminal_strips::strip_of_connection_point(doc, term) {
             Some(strip) => return connection_point(p, page, t, strip, Some(term)),

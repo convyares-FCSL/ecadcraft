@@ -236,3 +236,33 @@ fn several_positions_are_deleted_and_inserted_in_one_edit() {
         assert_eq!(holds(&mut together), holds(&mut apart), "{edit}: what the terminals hold follows them");
     }
 }
+
+/// A part typed for one terminal is bought in place of its type's, goes with the terminal, and is its type's again when
+/// cleared.
+#[test]
+fn a_terminal_with_a_part_of_its_own_is_bought_as_that_part() {
+    let mut f = fixture(0x5e_08);
+    let s = f.strip.hex();
+    f.h.run("strippart", json!({"strip": s, "item": "feedthrough", "part_number": "TB-2", "maker": "Acme", "order_code": "O-2"})).unwrap();
+    let bought = |f: &mut F| -> Vec<(String, Option<String>, usize)> {
+        f.same_as_built();
+        let o = f.h.cfg(|p| p.reports().clone());
+        let strip = o.strips.get(f.strip).unwrap();
+        strip.bought().map(|t| (t.part_number.clone().unwrap(), t.article_number.clone(), t.bought())).collect()
+    };
+    let all = ("TB-2".to_string(), Some("O-2".to_string()), 8);
+    assert_eq!(bought(&mut f), std::slice::from_ref(&all));
+
+    let v = f.h.run("strippart", json!({"strip": s, "at": "3", "part_number": "TB-4"})).unwrap();
+    assert_eq!((v["maker"].as_str(), v["order_code"].as_str()), (Some("Acme"), None), "another part has another order code");
+    let own = |n: usize| vec![("TB-2".to_string(), Some("O-2".to_string()), n), ("TB-4".to_string(), None, 1)];
+    assert_eq!(bought(&mut f), own(7));
+    f.edit("insert", "1");
+    let doc = f.h.doc();
+    let strip = ecad_electrical::terminal_strips::strip_of(&doc, f.strip).unwrap();
+    assert_eq!(strip.blocks().filter(|(_, b)| b.part.is_some()).map(|(_, b)| b.label.as_str()).collect::<Vec<_>>(), ["4"]);
+
+    refused(&mut f.h, "strippart", json!({"strip": s, "at": "99", "part_number": "X"}), &["no position 99"]);
+    f.h.run("strippart", json!({"strip": s, "at": "4", "clear": true})).unwrap();
+    assert_eq!(bought(&mut f).len(), 1);
+}

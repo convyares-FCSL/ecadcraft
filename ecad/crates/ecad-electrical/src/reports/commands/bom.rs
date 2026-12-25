@@ -472,8 +472,8 @@ pub(crate) fn plan_article(
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut ops = Vec::new();
     // A strip's slots (and the project's) change in one op per owner.
-    type Edits = Vec<(crate::terminal_strips::parts::Slot, ecad_model::objects::parts::PartLine)>;
-    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits)> = Vec::new();
+    type Edits<'a> = Vec<(crate::terminal_strips::parts::Slot<'a>, ecad_model::objects::parts::PartLine)>;
+    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits<'_>)> = Vec::new();
     for t in &targets {
         *counts.entry(t.what()).or_default() += 1;
         let (object, key) = match t {

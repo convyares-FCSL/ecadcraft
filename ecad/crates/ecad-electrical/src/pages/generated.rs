@@ -139,23 +139,24 @@ pub fn paginate(heads: &[Option<String>], per: usize) -> Vec<(usize, usize, Opti
 
 /// Where a table may go on to the next sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Breaks {
+pub enum Breaks<'a> {
     /// After any row, once the sheet is full.
     Anywhere,
-    /// Before every heading, and where a sheet is full (the terminal plan: each strip from a new sheet).
-    EveryHeading,
+    /// Before every heading and each of these rows (in order), and where a sheet is full (the terminal plan: each strip
+    /// from a new sheet, and each terminal chosen to start one).
+    EveryHeading(&'a [usize]),
     /// Between groups: a group that fits on one sheet is never split. One too long for a sheet starts where the last
     /// ended, with at least `lead` of its rows (its heading, a ruled table's header row, a row) on that sheet.
     BetweenGroups { lead: usize },
 }
 
-impl Breaks {
+impl Breaks<'_> {
     /// The BOM's groups under headings.
-    pub(crate) const TOGETHER: Breaks = Breaks::BetweenGroups { lead: 2 };
+    pub(crate) const TOGETHER: Breaks<'static> = Breaks::BetweenGroups { lead: 2 };
 }
 
 /// [`paginate`], going on to the next sheet where `breaks` says.
-pub fn paginate_with(heads: &[Option<String>], breaks: Breaks, per: usize) -> Vec<(usize, usize, Option<String>)> {
+pub fn paginate_with(heads: &[Option<String>], breaks: Breaks<'_>, per: usize) -> Vec<(usize, usize, Option<String>)> {
     let n = heads.len();
     let mut out = Vec::new();
     let mut start = 0;
@@ -167,7 +168,7 @@ pub fn paginate_with(heads: &[Option<String>], breaks: Breaks, per: usize) -> Ve
         let is_head = |i: &usize| heads.get(*i).is_some_and(Option::is_some);
         match breaks {
             Breaks::Anywhere => {}
-            Breaks::EveryHeading => end = (start + 1..end).find(is_head).unwrap_or(end),
+            Breaks::EveryHeading(rows) => end = (start + 1..end).find(|i| is_head(i) || rows.binary_search(i).is_ok()).unwrap_or(end),
             // The group the sheet would break off in, if it begins on this sheet below others.
             Breaks::BetweenGroups { lead } if end < n && !is_head(&end) => {
                 if let Some(head) = (start + 1..end).rev().find(is_head) {
@@ -371,6 +372,8 @@ pub struct Marks {
     pub header: bool,
     /// The next row carries on this one's cells (a long list of tags on more lines): no rule under it.
     pub continues: bool,
+    /// A terminal plan goes on to a new sheet at this row.
+    pub new_sheet: bool,
 }
 
 /// What a generated page shows: (columns with A3 widths, rows).
@@ -1171,6 +1174,13 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         if let Some(pn) = &s.part_number {
             head.push_str(&format!("  {}", lang.said(&Sentence::new("(part: {part})").with("part", pn.as_str()))));
         }
+        // The terminals that are another part than their type's.
+        for p in &s.own_parts {
+            if let Some(pn) = &p.bought.part_number {
+                let said = lang.said(&Sentence::new("(part: {part})").with("part", pn.as_str()));
+                head.push_str(&format!("  {} {said}", p.positions.join(", ")));
+            }
+        }
         // The accessory totals.
         let acc = s.acc.summary().iter().map(|a| lang.said(a)).collect::<Vec<_>>().join(", ");
         if !acc.is_empty() {
@@ -1239,7 +1249,11 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 if let Some(c) = cells.get_mut(TERMINAL_COLUMN + 1) {
                     *c = joins.clone();
                 }
-                rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), ..Marks::default() } });
+                rows.push(TRow {
+                    cells,
+                    heading: false,
+                    marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), new_sheet: r.new_sheet, ..Marks::default() },
+                });
                 last_cable = [None, None];
                 continue;
             }
@@ -1281,6 +1295,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     terminal_block_box: (i == 0).then_some(TERMINAL_COLUMN),
                     bridges: (i == 0 && !dots.is_empty()).then(|| (TERMINAL_COLUMN + 1, dots.clone())),
                     cables: CABLE_COLUMNS.into_iter().zip([mark1, mark2]).filter_map(|(c, starts)| Some((c, starts?))).collect(),
+                    new_sheet: i == 0 && r.new_sheet,
                     ..Marks::default()
                 };
                 rows.push(TRow { cells, heading: false, marks });
@@ -1313,8 +1328,9 @@ impl Laid {
         // A ruled table carried onto a sheet repeats its header row there: one row fewer per sheet.
         let ruled = rows.iter().any(|r| r.marks.ruled);
         let per = rows_per_sheet(doc, page);
+        let new_sheets: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.marks.new_sheet).map(|(i, _)| i).collect();
         let breaks = match kind {
-            GenKind::TerminalBlocks => Breaks::EveryHeading,
+            GenKind::TerminalBlocks => Breaks::EveryHeading(&new_sheets),
             GenKind::BomLocation if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::BomLocation => Breaks::TOGETHER,
             _ => Breaks::Anywhere,
