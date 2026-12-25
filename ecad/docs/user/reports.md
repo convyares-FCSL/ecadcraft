@@ -442,7 +442,7 @@ another way than the page, a row lists every number its part has there (`7, 19`)
   [Consumables](#consumables) follow in a group of their own, then what has no part, whatever the grouping.
 - **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
 
-The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers and packs](#suppliers-and-packs)). Typed:
+The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers](#suppliers)). Typed:
 `setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
 
 ## Limits

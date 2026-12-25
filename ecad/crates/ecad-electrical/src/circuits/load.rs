@@ -494,6 +494,11 @@ impl NetLoads {
         self.drawn.get(&c).map_or(Drawn::NoLoad, |d| budget::drawn(doc, c, d.clone()))
     }
 
+    /// Whether a motor's current hangs on what its wires come from, however far back.
+    pub(crate) fn follow_a_motor(&self) -> bool {
+        self.drawn.values().any(|(_, from)| matches!(from, CurrentFrom::Motor { .. } | CurrentFrom::MotorNoCurrent))
+    }
+
     /// The devices whose current `self` and `other` have different.
     pub fn redrawn(&self, other: &NetLoads) -> BTreeSet<DeviceId> {
         let all = self.drawn.keys().chain(other.drawn.keys());

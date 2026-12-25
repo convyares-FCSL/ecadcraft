@@ -22,6 +22,10 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
     Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles, either_way: false }
 }
 
+/// One normally-open power pole.
+const POWER1: &[(PoleKind, bool)] = &[(PoleKind::No, true)];
+/// Two normally-open power poles.
+const POWER2: &[(PoleKind, bool)] = &[(PoleKind::No, true); 2];
 /// Three normally-open power poles: a contactor's main contacts.
 const POWER3: &[(PoleKind, bool)] = &[(PoleKind::No, true); 3];
 /// Four normally-open power poles.
@@ -154,6 +158,8 @@ pub const STARTERS: &[Starter] = &[
     st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
         .of(SymbolFamily::Contacts),
     st(K::Swco, "Switch, change-over", &["change-over", "switch", "toggle"], Kind::ChangeOver, cp(2)).of(SymbolFamily::Contacts),
+    st(K::Power1, "Power contact, 1-pole", &["main contacts", "contactor", "1-pole"], PART, cp(19)).with_poles(POWER1).of(SymbolFamily::Contacts),
+    st(K::Power2, "Power contacts, 2-pole", &["main contacts", "contactor", "2-pole"], PART, cp(20)).with_poles(POWER2).of(SymbolFamily::Contacts),
     st(K::Power4, "Power contacts, 4-pole", &["main contacts", "contactor", "4-pole"], PART, cp(3)).with_poles(POWER4).of(SymbolFamily::Contacts),
     st(K::Rcbo2, "RCBO, 1P+N", &["rcbo", "residual current", "breaker", "protection"], HEAD, cp(4)).of(SymbolFamily::Protection),
     st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(SymbolFamily::Protection),

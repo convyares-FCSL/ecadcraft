@@ -54,7 +54,7 @@ fn families() {
     for k in old {
         assert!(matches!(s(k).family, SymbolFamily::Basic), "{k}");
     }
-    for k in ["co", "swco", "power4", "ssrin", "ssrout"] {
+    for k in ["co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"] {
         assert!(matches!(s(k).family, SymbolFamily::Contacts), "{k}");
     }
     for k in [
@@ -94,7 +94,7 @@ fn kinds() {
     for k in ["co", "swco"] {
         assert_eq!(s(k).kind, Kind::ChangeOver, "{k}");
     }
-    for k in ["power4", "ssrout"] {
+    for k in ["power1", "power2", "power4", "ssrout"] {
         assert_eq!(s(k).kind, Kind::Fixed { exclusive: false }, "{k}");
     }
     for k in ["floatno", "rollerno", "interlockno"] {
@@ -109,7 +109,9 @@ fn kinds() {
             assert!(e.key.contains("socket") || e.key.contains("plug") || e.key.starts_with("dsub") || e.key.starts_with("m12"), "{}", e.key);
             continue;
         }
-        if !["co", "swco", "power4", "ssrout", "floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc"].contains(&e.key.as_str()) {
+        if !["co", "swco", "power1", "power2", "power4", "ssrout", "floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc"]
+            .contains(&e.key.as_str())
+        {
             assert_eq!(s(&e.key).kind, Kind::Fixed { exclusive: true }, "{}", e.key);
         }
     }

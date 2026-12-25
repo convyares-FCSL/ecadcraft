@@ -300,7 +300,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         for row in rest {
             let channel = ecad_electrical::plc::channels::parse_ch_key(&row.key);
             let hint = match channel {
-                _ if !row.inherited => "",
+                _ if !row.inherited || row.key.starts_with(ecad_model::objects::devices::RATING_OF_PREFIX) => "",
                 Some((_, ecad_electrical::plc::signals::SAFETY)) => tr!("inspector.device.from_its_slot"),
                 Some(_) | None => tr!("inspector.device.from_project"),
             };

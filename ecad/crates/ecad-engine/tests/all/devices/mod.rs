@@ -5,6 +5,7 @@ pub(crate) mod contact_description;
 pub(crate) mod contracts;
 pub(crate) mod device_tab;
 pub(crate) mod fuse_bank;
+pub(crate) mod merged_parts;
 pub(crate) mod protective_earth;
 pub(crate) mod rating_fields;
 pub(crate) mod rating_line;

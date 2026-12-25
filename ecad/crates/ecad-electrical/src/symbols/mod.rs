@@ -177,6 +177,8 @@ ecad_model::word_enum! {
         ContinuationFilled,
         Co,
         Swco,
+        Power1,
+        Power2,
         Power4,
         Rcbo2,
         Rcd2,
@@ -343,9 +345,21 @@ impl StarterKey {
             | K::Mcb3
             | K::Mpcb3
             | K::Overload3 => DeviceGroup::Protection,
-            K::Coil | K::No | K::Nc | K::Co | K::Power3 | K::Power4 | K::Ssrin | K::Ssrout | K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3 => {
-                DeviceGroup::Switching
-            }
+            K::Coil
+            | K::No
+            | K::Nc
+            | K::Co
+            | K::Power1
+            | K::Power2
+            | K::Power3
+            | K::Power4
+            | K::Ssrin
+            | K::Ssrout
+            | K::Pbno
+            | K::Pbnc
+            | K::Sel
+            | K::Swco
+            | K::Isolator3 => DeviceGroup::Switching,
             K::Prox3 | K::Floatno | K::Floatnc | K::Rollerno | K::Rollernc | K::Interlockno | K::Interlocknc | K::Tc => DeviceGroup::Sensor,
             K::Motor1 | K::Motor3 => DeviceGroup::Motor,
             K::Heater | K::Valve | K::Valve2 => DeviceGroup::Load,
@@ -473,6 +487,8 @@ impl StarterKey {
             | K::ContinuationFilled
             | K::Co
             | K::Swco
+            | K::Power1
+            | K::Power2
             | K::Power4
             | K::Rcbo2
             | K::Rcd2
@@ -706,7 +722,7 @@ impl Starter {
     }
 
     /// A placed copy's part in its device: the part its definition
-    /// declares. The power pole sets (`power3`, `power4`) are a contactor's contacts.
+    /// declares. The power pole sets (`power1` to `power4`) are a contactor's contacts.
     pub fn part_role(&self) -> PartRole {
         match self.kind {
             Kind::ConnectorHalf { .. } if crate::connectors::is_pin_starter(self) => PartRole::Pin,

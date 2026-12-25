@@ -1165,7 +1165,7 @@ fn copy_batch(
             let from = from.ok_or(ProjectError::refused("That image is no longer in the project."))?;
             let placed = crate::images::draw::edited(doc, from, e).map_err(|e| ProjectError::refused(e.to_string()))?;
             let id: PlacedImageId = cx.ids.fresh();
-            t.ops.push(Op::CreatePlacedImage { id, placed: Box::new(placed) });
+            t.ops.push(Op::CreatePlacedImage { id, placed: Box::new(PlacedImage { page: cx.page, ..placed }) });
             t.new_images.push((id, *new));
             t.amended.insert(*new);
             counts[0] += 1;

@@ -336,7 +336,7 @@ pub(crate) fn plan(p: &mut Project, prep: &Prepared, choices: &BTreeMap<String, 
         let ids = std::cell::RefCell::new(&mut p.ids);
         let join = |d: &Document, from: ecad_model::DeviceId, into: ecad_model::DeviceId| {
             let mut ids = ids.borrow_mut();
-            ecad_electrical::devices::merge::plan_merge(d, &mut ids, from, into).map_err(state::RuleError::from)
+            ecad_electrical::devices::merge::plan_merge(d, &mut ids, from, into).map(|m| m.ops).map_err(state::RuleError::from)
         };
         let inp = Inputs {
             ancestor: &prep.ancestor_doc,

@@ -32,7 +32,7 @@ A device with no manufacturer part number is not listed; the panel's head counts
 ## Built-in symbols
 
 The built-in set covers a control panel without hand-drawn boxes: coils and contacts (NO, NC,
-change-over, 3- and 4-pole power contacts), a main isolator (switch-disconnector, 3-pole), MCBs (1-, 2- and
+change-over, 1- to 4-pole power contacts), a main isolator (switch-disconnector, 3-pole), MCBs (1-, 2- and
 3-pole), motor circuit breakers and overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors, a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,

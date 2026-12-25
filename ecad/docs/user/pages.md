@@ -138,7 +138,7 @@ The kinds:
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
-| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-form) |
+| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-columns) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | Wire list, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
 | PLC nodes, I/O list | See [PLC](plc.md#plc-pages-and-lists) |

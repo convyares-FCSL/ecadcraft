@@ -244,6 +244,9 @@ pub struct RatingFieldRow {
     pub choices: Vec<String>,
     /// Its value as shown (none: not set).
     pub value: Option<String>,
+    /// What the rest of a motor's plate and its supply give for it when it is not set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worked_out: Option<String>,
 }
 
 /// Where a rating field's value comes from.
@@ -304,15 +307,16 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
         location_from: loc.source.word().to_string(),
         representations: reps.into_iter().map(|(_, _, x)| x).collect(),
         connection_points: doc.connection_points_of(c).map(|(t, _)| DevicePoint { connection_point: t, label: label_of(doc, t) }).collect(),
-        rating_fields: rating_fields(&comp.device_type),
+        rating_fields: rating_fields(&comp.device_type, crate::circuits::motor_figures::of(doc, c)),
         tag: comp.tag,
     }
 }
 
 /// The rating fields of a device's group, each with its `setprop` key, label, source, type, unit,
-/// an example it reads, its choices and value as shown (none when not set).
-pub(crate) fn rating_fields(t: &ecad_model::DeviceType) -> Vec<RatingFieldRow> {
+/// an example it reads, its choices and value as shown (none when not set); `figures` a motor's worked out.
+fn rating_fields(t: &ecad_model::DeviceType, figures: Option<crate::circuits::motor_figures::Figures>) -> Vec<RatingFieldRow> {
     use ecad_model::objects::devices::{FieldSource, RATING_OF_PREFIX};
+    let filled = figures.map(|f| ecad_model::DeviceType::Motor(f.motor));
     t.group()
         .rating_fields()
         .iter()
@@ -329,6 +333,7 @@ pub(crate) fn rating_fields(t: &ecad_model::DeviceType) -> Vec<RatingFieldRow> {
             example: f.ty.example().to_string(),
             choices: f.ty.choices().iter().map(|c| (*c).to_string()).collect(),
             value: (f.get)(t),
+            worked_out: if (f.get)(t).is_none() { filled.as_ref().and_then(|x| (f.get)(x)) } else { None },
         })
         .collect()
 }

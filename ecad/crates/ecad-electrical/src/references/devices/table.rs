@@ -738,8 +738,12 @@ fn segments(graphics: &[ecad_model::Primitive]) -> Vec<(Pt, Pt)> {
 /// Most places one connector reference lists before `+n` (hover lists all).
 pub(crate) const MAX_CONNECTOR_PLACES: usize = 3;
 
-/// The reference texts of connector `c`: under each member with targets, their
-/// places (`/102.C4`), at most [`MAX_CONNECTOR_PLACES`] then `+n`. O(the connector's symbols).
+/// How near two symbols' boxes, or a point and its box's edge, are taken as touching (drawing units).
+const TOUCH: f64 = 0.01;
+
+/// The reference texts of connector `c`: at each member with targets, their places (`/102.C4`), at most
+/// [`MAX_CONNECTOR_PLACES`] then `+n`: under it, or right of it where its pins leave it downwards, whose numbers and wires
+/// are below. A half drawn against its mate shows none: the mate is seen beside it. O(the connector's symbols).
 pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: DeviceId, look: &dyn Look) -> Vec<(PageId, Part)> {
     let list = crate::connectors::ref_classes(doc, c);
     let edges = crate::connectors::ref_edges(doc, c, &list);
@@ -748,9 +752,21 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
         targets.entry(s).or_default().push(t);
     }
     let k = unit(doc);
+    let box_of = |r: &ecad_model::Representation| match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
+        (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl),
+        _ => None,
+    };
     let mut out = Vec::new();
     for (rid, ts) in targets {
         let Some(r) = doc.representations().get(&rid) else { continue };
+        let Some((lo, hi)) = box_of(r) else { continue };
+        let against = |t: &RepresentationId| {
+            let mate = doc.representations().get(t).filter(|m| m.page == r.page);
+            mate.and_then(box_of).is_some_and(|(a, b)| a.x < hi.x + TOUCH && b.x > lo.x - TOUCH && a.y < hi.y + TOUCH && b.y > lo.y - TOUCH)
+        };
+        if ts.iter().any(against) {
+            continue;
+        }
         let mut texts: Vec<String> = ts.iter().filter_map(|t| doc.representations().get(t)).map(|t| places.text(t.page, anchor(doc, t))).collect();
         texts.sort();
         texts.dedup();
@@ -760,13 +776,12 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
             texts.push(format!("+{more}"));
         }
         let value = texts.join(", ");
-        let Some((lo, hi)) = (match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
-            (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl),
-            _ => None,
-        }) else {
-            continue;
+        let downwards = connection_point_points(doc, c, r).iter().any(|(_, p)| p.y < lo.y + TOUCH);
+        let (at, halign, valign) = if downwards {
+            (Pt::new(hi.x + 1.5 * k, (lo.y + hi.y) / 2.0), HAlign::Left, VAlign::Middle)
+        } else {
+            (Pt::new((lo.x + hi.x) / 2.0, lo.y - 1.5 * k), HAlign::Center, VAlign::Top)
         };
-        let at = Pt::new((lo.x + hi.x) / 2.0, lo.y - 1.5 * k);
         if !at.is_finite() {
             continue;
         }
@@ -775,15 +790,7 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
             Part {
                 rep: rid,
                 index: 0,
-                shape: Shape::Text {
-                    kind: REF,
-                    at,
-                    value,
-                    height: ref_height(doc, look),
-                    halign: HAlign::Center,
-                    valign: VAlign::Top,
-                    rotation: 0.0,
-                },
+                shape: Shape::Text { kind: REF, at, value, height: ref_height(doc, look), halign, valign, rotation: 0.0 },
                 aci: None,
                 row: None,
                 bar: false,

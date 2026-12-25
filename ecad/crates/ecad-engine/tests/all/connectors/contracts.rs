@@ -302,6 +302,69 @@ fn halves_reference_each_other_across_pages() {
     assert!(connectors::hover_words(&d, c, Side::Socket).unwrap().contains("mates with"));
 }
 
+/// The place of the other half never lies over the pin numbers of its half, however it is turned, and two halves drawn
+/// against each other need none.
+#[test]
+fn a_halfs_reference_is_clear_of_its_pin_numbers() {
+    use ecad_electrical::references::devices::table::Shape;
+    use ecad_engine::references::draw::devices::parts_on_page;
+    let mut h = H::new(4413);
+    let p1 = h.first_page();
+    let both: DeviceId = id(&row(&mut h, json!({"at": [50, 200]})), "device");
+    let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
+    for (n, turn) in [0, 90, 180, 270].into_iter().enumerate() {
+        let at = json!([50 + 60 * n, 100]);
+        h.activate(p1);
+        let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "at": at, "rotation": turn})), "device");
+        h.activate(p2);
+        row(&mut h, json!({"halves": "plug", "device": c.hex(), "at": at, "rotation": turn}));
+    }
+    let d = h.doc();
+    // Upright texts near enough: 0.6 of their height for each character.
+    let clear = |a: Pt, wa: f64, ha: f64, b: Pt, wb: f64, hb: f64| (a.x - b.x).abs() > (wa + wb) / 2.0 || (a.y - b.y).abs() > (ha + hb) / 2.0;
+    let mut seen = 0;
+    for page in [p1, p2] {
+        let labels: Vec<_> = ecad_engine::devices::draw::texts_on_page(&d, page)
+            .into_iter()
+            .filter(|t| matches!(t.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
+            .collect();
+        for part in parts_on_page(&d, page) {
+            let Shape::Text { at, value, height, halign, valign, .. } = &part.shape else { continue };
+            seen += 1;
+            assert_ne!(d.representations()[&part.rep].subject, Subject::Device(both), "two halves drawn together show no reference");
+            // The middle of a text of width `w` at its anchor.
+            let mid = |at: Pt, w: f64, h: f64, across: String, up: String| {
+                let dx = if across == "Left" {
+                    w / 2.0
+                } else if across == "Right" {
+                    -w / 2.0
+                } else {
+                    0.0
+                };
+                let dy = if up == "Top" {
+                    -h / 2.0
+                } else if up == "Middle" {
+                    0.0
+                } else {
+                    h / 2.0
+                };
+                Pt::new(at.x + dx, at.y + dy)
+            };
+            let w = 0.6 * height * value.chars().count() as f64;
+            let r = mid(*at, w, *height, format!("{halign:?}"), format!("{valign:?}"));
+            for l in labels.iter().filter(|l| l.rep == part.rep) {
+                let lw = 0.6 * l.height * l.value.chars().count() as f64;
+                assert!(
+                    clear(r, w, *height, mid(l.at, lw, l.height, format!("{:?}", l.halign), format!("{:?}", l.valign)), lw, l.height),
+                    "{value} lies over pin {}",
+                    l.value
+                );
+            }
+        }
+    }
+    assert_eq!(seen, 8, "each half on its own page shows its mate's place");
+}
+
 #[test]
 fn pinlabel_renames_a_pin_on_both_halves() {
     let mut h = H::new(4411);

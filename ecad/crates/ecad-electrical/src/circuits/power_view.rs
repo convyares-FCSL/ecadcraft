@@ -131,6 +131,7 @@ impl PowerView {
             self.by_point.contains_key(t) || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
         };
         self.reached = scope.values || scope.all || !scope.devices.is_empty() || scope.points.iter().any(on_net);
+        self.reached |= !scope.points.is_empty() && self.loads.follow_a_motor();
         if !scope.is_empty() {
             self.update_with(doc, scope);
         }
