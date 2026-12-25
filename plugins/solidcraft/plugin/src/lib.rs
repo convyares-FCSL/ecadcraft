@@ -4,7 +4,8 @@
 //! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `command-plugin`) with two entries:
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
 //!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
-//! - `drawing`: makes a sheet with the plate and door views, projects each device's box to an outline, and
+//! - `drawing`: makes a sheet with the plate and door views, projects each device's box to an outline
+//!   on the face it stands on now, and
 //!   writes `<name>.dxf`, with each device's tag as text in its outline, and `<name>.map.json` (and returns the
 //!   map, and the DXF on request).
 //!
@@ -14,12 +15,14 @@
 //!
 //! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date) and cut-outs in 3D.
 
+mod design;
 pub mod drawing_map;
 pub mod dxf_tags;
 pub mod entries;
 pub mod exchange;
 pub mod layout;
 pub mod projection;
+pub mod standing;
 
 // The only `unsafe` in the plugin: the Component Model glue wit-bindgen generates, alone in its module, which
 // allows it itself (`cargo xtask layers` refuses an allowance anywhere else).

@@ -5,17 +5,19 @@
 //!   every component of [`layout::plan`] (a component per part, its boxes, its properties) and keeps a summary
 //!   of the export in the design's plugin data: the fingerprint, the enclosure, the plate and door and each
 //!   device's id, tag, turn, place, size and part. Every component carries `ecad.role`; a device's also `ecad.device` (its ECAD id),
-//!   `ecad.face` and, for a 50 mm placeholder, `ecad.placeholder`. One run is one undo step.
+//!   `ecad.face` (where the import put it; the drawing does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
+//!   One run is one undo step.
 //! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines
 //!   follow the 3D layout, not the export. It makes a drawing `Panel <location>` (replacing one of that name)
 //!   with the plate's front view and, when there is a door, the door seen from outside, both at the largest
 //!   ISO scale at which each whole view (everything in it, wherever it was moved) fits its share of the sheet;
-//!   projects each device's box to an outline in its view; exports the sheet as DXF with each drawn device's tag
-//!   added as text in its outline and each view's title ("Mounting plate", "Door") under the view (`dxf_tags`);
+//!   projects each device's box to an outline in the view of the face it stands on now (`standing`), whatever face it
+//!   was imported on, with the bodies of any model nested in its component (`design`); exports the sheet as DXF
+//!   with each drawn device's tag added as text in its outline and each view's title ("Mounting plate", "Door") under the view (`dxf_tags`);
 //!   and writes `<name>.dxf` and `<name>.map.json` into the approved folder. The map's `built_from` is the
 //!   fingerprint of the export the panel was imported from; a device with no tag has no tag in the map. Its
-//!   `message` says in words how many devices it drew, which placed devices it could not, and any view that runs
-//!   past its place. The map also says, for each device of the export, its place, size and part as exported and as
+//!   `message` says in words how many devices it drew, names every other device of the panel with why it is not on the
+//!   sheet, and names any view that runs past its place. The map also says, for each device of the export, its place, size and part as exported and as
 //!   they are in 3D now, so ECAD can name what was changed on either side. Each map view gives the scale `drawing.view.inspect` reports for it. The map's drawing area
 //!   is the views and their titles with a little paper round them, inside SolidCraft's sheet border, so ECAD
 //!   crops the border off; SolidCraft has no sheet without a border, and the plugin leaves out its title block.
@@ -26,15 +28,17 @@
 //!
 //! Excludes: the projection itself (`projection`) and the map's shape (`drawing_map`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::design::{self, Built};
 use crate::drawing_map::{BuiltDevice, LooksAt, Map, MapDevice, MapView, State};
 use crate::dxf_tags::{self, Tag};
 use crate::exchange::{self, Exchange, Face};
 use crate::layout::{self, Block, Role};
 use crate::projection::{ViewFrame, fitting_scale};
+use crate::standing::{self, Sheet};
 use crate::{Error, Host};
 
 /// The folder grant the plugin reads exchange files from and writes drawings to.
@@ -223,48 +227,97 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     }))
 }
 
-/// One component of the design as it is now.
-#[derive(Debug, Clone)]
-struct Built {
-    name: String,
-    occurrence: Value,
-    role: String,
-    device: Option<String>,
-    face: Option<String>,
-    bodies: Vec<String>,
-    manufacturer_part_no: Option<String>,
-}
-
-/// Every device of the export kept in `panel` ([`summary`]), with its state in 3D now: its box from `block_of`, on the
-/// face it was imported on, and its part number.
-fn built_devices(panel: &Value, built: &[Built], block_of: &dyn Fn(&Built) -> Option<Block>) -> Vec<BuiltDevice> {
+/// Every device of the export kept in `panel` ([`summary`]), with its state in 3D now: its box on the face it stands
+/// on, no place for one on neither face or in several components, and its part number.
+fn built_devices(panel: &Value, stood: &[Stood], built: &[Built]) -> Vec<BuiltDevice> {
     let side = |v: &Value| Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?]);
     let plate = side(&panel["plate"]).unwrap_or_default();
     let door = side(&panel["door"]).unwrap_or(plate);
-    let state = |d: &Value, c: &Built| -> Option<State> {
-        let b = block_of(c)?;
-        let face = match c.face.as_deref() {
-            Some("plate") => Some(Face::Plate),
-            Some("door") => Some(Face::Door),
-            _ => None,
-        };
+    let state = |d: &Value, s: &Stood| -> Option<State> {
+        let (c, b) = s.component.and_then(|i| built.get(i)).and_then(|c| Some((c, c.block()?)))?;
         let [x, y, z] = b.size();
         // The box as it stands is the device's own size turned; a placeholder's size says nothing.
         let (w, h) = if d["turn"].as_u64().is_some_and(|t| t % 180 == 90) { (z, x) } else { (x, z) };
         Some(State {
-            placement: face.map(|f| (face_word(Some(f)).to_string(), layout::centre_on(f, &b, plate, door), None)),
+            placement: s.face.as_ref().ok().map(|f| (face_word(Some(*f)).to_string(), layout::centre_on(*f, &b, plate, door), None)),
             size: d["exported"]["size"].is_array().then_some([w, h, y]),
             manufacturer: None,
             manufacturer_part_no: c.manufacturer_part_no.clone(),
         })
     };
+    // In several components: it is there, but which place, size and part are its own is not known.
+    let several = |id: &str| built.iter().any(|c| c.device.as_deref() == Some(id) && !c.bodies.is_empty()).then(State::default);
     let kept = panel["devices"].as_array().into_iter().flatten();
     kept.filter_map(|d| {
         let id = d["id"].as_str()?;
-        let c = built.iter().find(|c| c.device.as_deref() == Some(id));
-        Some(BuiltDevice { id: id.to_string(), exported: d.get("exported")?.clone(), in_3d: c.and_then(|c| state(d, c)) })
+        let s = stood.iter().find(|s| s.id == id);
+        Some(BuiltDevice { id: id.to_string(), exported: d.get("exported")?.clone(), in_3d: s.and_then(|s| state(d, s)).or_else(|| several(id)) })
     })
     .collect()
+}
+
+/// One device of the panel and where it stands in 3D now.
+#[derive(Debug, Clone)]
+struct Stood {
+    id: String,
+    /// Its tag, or its id with none.
+    name: String,
+    tag: Option<String>,
+    /// The one component that is this device, by its place in the list read.
+    component: Option<usize>,
+    /// The face it is on, or why it is on none.
+    face: Result<Face, String>,
+}
+
+/// Every device kept in `panel`, then any other that carries an ECAD id, each with where it stands. A device's box
+/// left from the import is set aside in `built` when its model is there too.
+fn stand(panel: &Value, built: &mut [Built], plate: &Sheet, door: &Sheet) -> Vec<Stood> {
+    let mut devices: Vec<(String, Option<String>)> = Vec::new();
+    for d in panel["devices"].as_array().into_iter().flatten() {
+        if let Some(id) = d["id"].as_str() {
+            devices.push((id.to_string(), d["tag"].as_str().map(str::to_string)));
+        }
+    }
+    let mut holders: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, c) in built.iter().enumerate().filter(|(_, c)| c.role == "device") {
+        if let Some(id) = &c.device {
+            holders.entry(id.clone()).or_default().push(i);
+        }
+    }
+    let known: BTreeSet<String> = devices.iter().map(|(id, _)| id.clone()).collect();
+    devices.extend(holders.keys().filter(|id| !known.contains(*id)).map(|id| (id.clone(), None)));
+    let mut stood = Vec::new();
+    for (id, tag) in devices {
+        let name = tag.clone().unwrap_or_else(|| id.clone());
+        let carriers = holders.get(&id).map(Vec::as_slice).unwrap_or_default();
+        let mut boxes = Vec::new();
+        for i in carriers {
+            if let Some(c) = built.get_mut(*i) {
+                c.set_box_aside(&name);
+                boxes.extend(c.block().map(|b| (*i, b)));
+            }
+        }
+        let (component, face) = match boxes.as_slice() {
+            [(i, b)] => (Some(*i), standing::face_of(b, plate, door)),
+            [] if carriers.is_empty() => (None, Err("is no longer in 3D".to_string())),
+            [] => (None, Err("has no body in 3D".to_string())),
+            several => (None, Err(format!("is in 3D {} times", several.len()))),
+        };
+        stood.push(Stood { id, name, tag, component, face });
+    }
+    stood
+}
+
+/// The devices left off the sheet, each named, those left off for one reason together: `-K1, -K2 (why); -K3 (why)`.
+fn left_off(devices: &[(String, String)]) -> String {
+    let mut reasons: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (name, why) in devices {
+        match reasons.iter_mut().find(|(w, _)| w == why) {
+            Some((_, names)) => names.push(name),
+            None => reasons.push((why, vec![name])),
+        }
+    }
+    reasons.iter().map(|(why, names)| format!("{} ({why})", names.join(", "))).collect::<Vec<_>>().join("; ")
 }
 
 /// The file name a drawing is written under: `name` without anything a file name may not hold.
@@ -274,15 +327,10 @@ fn file_stem(name: &str) -> String {
     if s.is_empty() { "panel".into() } else { s }
 }
 
-fn bbox_of(v: &Value) -> Option<([f64; 3], [f64; 3])> {
-    let p = |v: &Value| -> Option<[f64; 3]> { Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?, v.get(2)?.as_f64()?]) };
-    Some((p(&v["min"])?, p(&v["max"])?))
-}
-
 /// `drawing`: draw the panel this design holds and write its DXF and map.
 ///
 /// # Errors
-/// `unsupported` for a design with no imported panel; `limit` when the reply (the map, and the DXF when asked
+/// `unsupported` for a design with no imported panel, or with neither its mounting plate nor its door in 3D; `limit` when the reply (the map, and the DXF when asked
 /// for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]), checked before any file is written;
 /// whatever a command or the approved folder refuses (SolidCraft refuses a sheet whose DXF alone passes 1 MiB at
 /// `drawing.export`).
@@ -292,10 +340,6 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let location = panel["location"].as_str().unwrap_or("panel").to_string();
     let fingerprint = panel["fingerprint"].as_str().unwrap_or_default().to_string();
     let enclosure = panel["enclosure"].as_str().unwrap_or_default().to_string();
-    let tags: BTreeMap<String, Option<String>> = panel["devices"]
-        .as_array()
-        .map(|a| a.iter().filter_map(|d| Some((d["id"].as_str()?.to_string(), d["tag"].as_str().map(str::to_string)))).collect())
-        .unwrap_or_default();
     let write_files = params.get("files").and_then(Value::as_bool).unwrap_or(true);
     let include_dxf = params.get("include_dxf").and_then(Value::as_bool).unwrap_or(false);
     let stem = file_stem(params.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).unwrap_or(&location));
@@ -304,67 +348,41 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         return Err(Error::invalid("paper", "one of a4, a3, a2, a1 and a0"));
     }
 
-    // The components as they are now.
-    let list = host.run("component.list", &json!({"bodies": true}))?;
-    let comps: Vec<Value> = list["components"].as_array().cloned().unwrap_or_default();
-    if comps.len() + 16 > MAX_COMMANDS {
-        return Err(Error::Unsupported(format!(
-            "this design has {} components and one run of the plugin may make {MAX_COMMANDS} commands",
-            comps.len()
-        )));
-    }
-    let mut built = Vec::new();
-    for c in comps.iter().filter(|c| c["id"].as_i64() != Some(0)) {
-        if host.cancelled() {
-            return Err(Error::Cancelled);
-        }
-        let Some(occ) = c["occurrences"].get(0).and_then(|o| o.get("id")).cloned() else { continue };
-        let meta = host.run("component.metadata", &json!({"component": c["id"]}))?;
-        let props = &meta["properties"];
-        let Some(role) = props["ecad.role"].as_str() else { continue };
-        built.push(Built {
-            name: c["name"].as_str().unwrap_or_default().to_string(),
-            occurrence: occ,
-            role: role.to_string(),
-            device: props["ecad.device"].as_str().map(str::to_string),
-            face: props["ecad.face"].as_str().map(str::to_string),
-            bodies: c["bodies"].as_array().map(|a| a.iter().filter_map(|b| b.as_str().map(str::to_string)).collect()).unwrap_or_default(),
-            manufacturer_part_no: meta["part_number"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string),
-        });
-    }
-    let measured = host.run("inspect.measure", &json!({}))?;
-    let mut boxes: BTreeMap<String, ([f64; 3], [f64; 3])> = BTreeMap::new();
-    for b in measured["bodies"].as_array().into_iter().flatten() {
-        if let (Some(name), Some(bb)) = (b["name"].as_str(), bbox_of(&b["bbox"])) {
-            boxes.insert(name.to_string(), bb);
-        }
-    }
-    let block_of = |c: &Built| -> Option<Block> {
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for (l, h) in c.bodies.iter().filter_map(|b| boxes.get(b)) {
-            for k in 0..3 {
-                lo[k] = lo[k].min(l[k]);
-                hi[k] = hi[k].max(h[k]);
-            }
-        }
-        (lo[0] <= hi[0]).then(|| Block { name: c.name.clone(), min: lo, max: hi })
+    // The components as they are now, and the face each device stands on.
+    let mut built = design::read(host)?;
+    let sheet_of = |role: &str, name: &str| {
+        let parts: Vec<Block> = built.iter().filter(|c| c.role == role).flat_map(|c| c.bodies.iter().map(|b| b.block.clone())).collect();
+        Sheet::of(name, &parts)
     };
+    let plate = sheet_of("plate", "mounting plate");
+    let door = if panel["door"].is_array() || built.iter().any(|c| c.role == "door") { sheet_of("door", "door") } else { Sheet::Absent };
+    let stood = stand(&panel, &mut built, &plate, &door);
+    let face_at: BTreeMap<usize, Face> = stood.iter().filter_map(|s| Some((s.component?, *s.face.as_ref().ok()?))).collect();
+    let blocks: Vec<Option<Block>> = built.iter().map(Built::block).collect();
 
-    // Which components each view draws.
-    let in_view = |c: &Built, face: &str| -> bool {
-        match c.role.as_str() {
-            "plate" => face == "plate",
-            "door" => face == "door",
-            "plate runs" => face == "plate",
-            "door runs" => face == "door",
-            "device" => c.face.as_deref() == Some(face),
-            _ => false,
-        }
+    // Which components each view draws: those of its face that have a body.
+    let in_view = |i: usize, c: &Built, looks: LooksAt| -> bool {
+        let face = match looks {
+            LooksAt::Plate => Face::Plate,
+            LooksAt::Door => Face::Door,
+        };
+        let on = match c.role.as_str() {
+            "plate" | "plate runs" => Some(Face::Plate),
+            "door" | "door runs" => Some(Face::Door),
+            "device" => face_at.get(&i).copied(),
+            _ => None,
+        };
+        on == Some(face) && blocks.get(i).is_some_and(Option::is_some)
     };
-    let has_door = built.iter().any(|c| c.role == "door");
+    let members_of = |looks: LooksAt| -> Vec<(usize, &Built)> { built.iter().enumerate().filter(|(i, c)| in_view(*i, c, looks)).collect() };
+    let has = |role: &str| built.iter().zip(&blocks).any(|(c, b)| c.role == role && b.is_some());
+    if !has("plate") && !has("door") {
+        return Err(Error::Unsupported(
+            "neither the mounting plate nor the door has a body in 3D, so no device can be drawn on them: put the plate's model in the component `Mounting plate` and the door's in `Door`".into(),
+        ));
+    }
     let mut faces = vec![("Plate", LooksAt::Plate)];
-    if has_door {
+    if has("door") {
         faces.push(("Door", LooksAt::Door));
     }
 
@@ -392,10 +410,9 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     // a device moved past its edge), not its largest part.
     let mut need = [1.0_f64, 1.0_f64];
     for (_, looks) in &faces {
-        let word = looks.word();
         let mut lo = [f64::INFINITY; 2];
         let mut hi = [f64::NEG_INFINITY; 2];
-        for b in built.iter().filter(|c| in_view(c, word)).filter_map(block_of) {
+        for b in members_of(*looks).iter().filter_map(|(i, _)| blocks.get(*i)?.as_ref()) {
             for (k, axis) in [(0, 0), (1, 2)] {
                 lo[k] = lo[k].min(b.min[axis]);
                 hi[k] = hi[k].max(b.max[axis]);
@@ -409,22 +426,33 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
 
     let mut views = Vec::new();
     let mut warnings = Vec::new();
-    let mut drawn: BTreeMap<String, ()> = BTreeMap::new();
+    let mut drawn: BTreeSet<&str> = BTreeSet::new();
     let mut tag_texts: Vec<Tag> = Vec::new();
     let mut titles: Vec<Tag> = Vec::new();
     let mut area_lo = [f64::INFINITY; 2];
     let mut area_hi = [f64::NEG_INFINITY; 2];
     for (i, (view_name, looks)) in faces.iter().enumerate() {
         let word = looks.word();
-        let members: Vec<&Built> = built.iter().filter(|c| in_view(c, word)).collect();
+        let members = members_of(*looks);
         if members.is_empty() {
             continue;
         }
-        let occurrences: Vec<Value> = members.iter().map(|c| json!([c.occurrence])).collect();
+        // A component brings everything nested in it, so one nested in another member is there already, and one that
+        // does not belong in this view is hidden.
+        let inside = |c: &Built| members.iter().any(|(_, m)| c.is_inside(m));
+        let occurrences: Vec<&Vec<Value>> = members.iter().filter(|(_, c)| !inside(c)).map(|(_, c)| &c.path).collect();
+        let hidden: Vec<&Vec<Value>> = built.iter().enumerate().filter(|(i, c)| inside(c) && !in_view(*i, c, *looks)).map(|(_, c)| &c.path).collect();
+        let boxes: Vec<Value> = members.iter().filter_map(|(_, c)| Some(json!({"body": c.set_aside.as_ref()?, "path": c.path}))).collect();
         let left = MARGIN_MM + i as f64 * (share[0] + MARGIN_MM);
         let centre = [left + share[0] / 2.0, size[1] / 2.0];
         let mut args =
             json!({"sheet": sheet_id, "view": "front", "scale": scale_text, "position_mm": centre, "source": {"occurrences": occurrences}});
+        if !hidden.is_empty() {
+            args["hide"] = json!(hidden);
+        }
+        if !boxes.is_empty() {
+            args["hide_bodies"] = json!(boxes);
+        }
         if *looks == LooksAt::Door {
             // A door device's body is behind the door, as the operator sees it: its lines show dashed.
             args["visual_style"] = json!("visible_hidden");
@@ -448,17 +476,15 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             warnings.push(format!("the {word} view runs past its place on the sheet, so it may overlap the next view or be cut at the edge"));
         }
         let mut devices = Vec::new();
-        for c in members.iter().filter(|c| c.role == "device") {
-            let (Some(id), Some(b)) = (&c.device, block_of(c)) else { continue };
-            if let Some(outline) = frame.outline(&b, size) {
-                // A device with no tag has none in the map: its name in 3D is its id, never a tag.
-                let tag = tags.get(id).cloned().flatten();
-                if let Some(t) = tag.as_deref().and_then(|t| dxf_tags::tag_in(t, &outline)) {
-                    tag_texts.push(t);
-                }
-                devices.push(MapDevice { id: id.clone(), tag, outline });
-                drawn.insert(id.clone(), ());
+        for s in &stood {
+            let Some((i, _)) = members.iter().find(|(i, _)| s.component == Some(*i)) else { continue };
+            let Some(outline) = blocks.get(*i).and_then(Option::as_ref).and_then(|b| frame.outline(b, size)) else { continue };
+            // A device with no tag has none in the map: its name in 3D is its id, never a tag.
+            if let Some(t) = s.tag.as_deref().and_then(|t| dxf_tags::tag_in(t, &outline)) {
+                tag_texts.push(t);
             }
+            devices.push(MapDevice { id: s.id.clone(), tag: s.tag.clone(), outline });
+            drawn.insert(&s.id);
         }
         views.push(MapView { name: (*view_name).to_string(), looks_at: *looks, scale: frame.scale, devices });
     }
@@ -480,19 +506,29 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         sheet_size: size,
         drawing_area,
         views,
-        devices: built_devices(&panel, &built, &block_of),
+        devices: built_devices(&panel, &stood, &built),
     };
     let exported = host.run("drawing.export", &json!({"sheet": sheet_id, "format": "dxf"}))?;
     let dxf = exported["dxf"].as_str().ok_or_else(|| Error::command("drawing.export", "its reply holds no DXF"))?;
     let dxf = dxf_tags::add(dxf, &tag_texts, &titles)?;
     let files: Vec<String> = if write_files { vec![format!("{stem}.dxf"), format!("{stem}.map.json")] } else { Vec::new() };
-    let placed: Vec<&Built> = built.iter().filter(|c| c.role == "device" && c.face.as_deref() != Some("not in panel")).collect();
-    let not_drawn: Vec<String> =
-        placed.iter().filter(|c| c.device.as_ref().is_none_or(|id| !drawn.contains_key(id))).map(|c| c.name.clone()).collect();
+    let off_sheet: Vec<(String, String)> = stood
+        .iter()
+        .filter(|s| !drawn.contains(s.id.as_str()))
+        .map(|s| (s.name.clone(), s.face.as_ref().err().cloned().unwrap_or_else(|| "shows no outline on the sheet".into())))
+        .collect();
     let mut words = format!("Drew {name} at {scale_text} with {}", count(drawn.len(), "device", "devices"));
-    if !not_drawn.is_empty() {
-        let verb = if not_drawn.len() == 1 { "is" } else { "are" };
-        words.push_str(&format!("; {} {verb} not on the sheet: {}", count(not_drawn.len(), "placed device", "placed devices"), not_drawn.join(", ")));
+    if stood.is_empty() {
+        words.push_str("; the panel has no devices");
+    }
+    if !off_sheet.is_empty() {
+        let verb = if off_sheet.len() == 1 { "is" } else { "are" };
+        words.push_str(&format!("; {} {verb} not on the sheet: {}", count(off_sheet.len(), "device", "devices"), left_off(&off_sheet)));
+    }
+    let modelled: Vec<&str> =
+        stood.iter().filter(|s| s.component.and_then(|i| built.get(i)).is_some_and(|c| c.set_aside.is_some())).map(|s| s.name.as_str()).collect();
+    if !modelled.is_empty() {
+        words.push_str(&format!("; the import's box is left out where a model is there too: {}", modelled.join(", ")));
     }
     for w in &warnings {
         words.push_str(&format!("; {w}"));
@@ -503,7 +539,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         "sheet": sheet_id,
         "scale": scale_text,
         "devices_drawn": drawn.len(),
-        "not_drawn": not_drawn,
+        "not_drawn": off_sheet.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         "files": files,
         "map": map.to_json(),
         "message": words,

@@ -213,7 +213,7 @@ is shown as lines only.
 | `enclosure` | The enclosure's `enc-…` id. |
 | `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, or the part of it the views take up, which ECAD can crop to; both within the sheet, the first below and left of the second. |
 | `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`), `scale` (optional: the scale the view is drawn at, sheet mm per real mm, so `0.2` is 1:5; more than 0 and at most 1; a 3D program should always give it) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
-| `devices` | Optional: every device of the exchange file the 3D was built from, once each. `id` (`cmp-…`); `exported`, as the exchange file gave it; `in_3d`, as it stands in 3D now, left out when it is no longer there. Each side holds `placement` (`face`, `at`, and `rail` when known), `size` (width, height, depth, before any turn on the face), `manufacturer` and `manufacturer_part_no`; what is not known is left out or `null`. |
+| `devices` | Optional: every device of the exchange file the 3D was built from, once each. `id` (`cmp-…`); `exported`, as the exchange file gave it; `in_3d`, as it stands in 3D now, left out when it is no longer there (its `placement` is left out when it stands on neither face). Each side holds `placement` (`face`, `at`, and `rail` when known), `size` (width, height, depth, before any turn on the face), `manufacturer` and `manufacturer_part_no`; what is not known is left out or `null`. |
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
 

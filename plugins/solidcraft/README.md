@@ -24,7 +24,7 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 | Entry | Effect | What it does |
 | --- | --- | --- |
 | `import` | edit | Reads a panel exchange file, given as its text (`exchange`) or as a file name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, a device on a rail the file does not hold, or a size below zero. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id. A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
-| `drawing` | edit | Reads the components as they are now (after any moves in 3D) and makes a drawing `Panel <location>`: the plate's front view and the door seen from outside, at the largest ISO scale at which each whole view fits its half of the sheet (A3 unless `paper` says otherwise), so a box moved past the plate shrinks the drawing rather than running off it. Projects each device's box to an outline and writes each drawn device's tag as DXF text centred in it (layer `ECAD-TAGS`, 1.8 to 3.5 mm high, for other DXF viewers: ECAD hides that layer and draws the tags from the map) and each view's title (`Mounting plate`, `Door`) as text under the view on the layer `ECAD-TITLES`, 3.5 mm high, which ECAD shows, then writes `<name>.dxf` and `<name>.map.json` into the approved folder (`name` defaults to the location, `+CP1`), with `built_from` = the export's fingerprint, each view's `scale` (paper mm per real mm, as SolidCraft reports it: 0.2 for 1:5) and a device with no tag given no tag in the map, and `devices` = each device's place, size and part as exported and as they are in 3D now (its box, on the face it was imported on, and its part number), so ECAD can name one that was changed on either side, and returns the map (and the DXF with `include_dxf: true`). The sheet has no title block; SolidCraft has no sheet without its border, so the map's `drawing_area` is the views and their titles with 2 mm round them, kept 12 mm inside the paper's edges (inside the 10 mm border), and ECAD crops the border off. Its `message` says how many devices it drew and names any placed device it could not. |
+| `drawing` | edit | Reads the components as they are now (after any moves in 3D) and makes a drawing `Panel <location>`: the plate's front view and the door seen from outside, at the largest ISO scale at which each whole view fits its half of the sheet (A3 unless `paper` says otherwise), so a box moved past the plate shrinks the drawing rather than running off it. Each device is drawn on the face it stands on in 3D now ([below](#which-face-a-device-is-on)), whatever face it had at import. Projects the box round each device's bodies to an outline and writes each drawn device's tag as DXF text centred in it (layer `ECAD-TAGS`, 1.8 to 3.5 mm high, for other DXF viewers: ECAD hides that layer and draws the tags from the map) and each view's title (`Mounting plate`, `Door`) as text under the view on the layer `ECAD-TITLES`, 3.5 mm high, which ECAD shows, then writes `<name>.dxf` and `<name>.map.json` into the approved folder (`name` defaults to the location, `+CP1`), with `built_from` = the export's fingerprint, each view's `scale` (paper mm per real mm, as SolidCraft reports it: 0.2 for 1:5) and a device with no tag given no tag in the map, and `devices` = each device's place, size and part as exported and as they are in 3D now (its box, on the face it stands on, with no place when it is on none, and its part number), so ECAD can name one that was changed on either side, and returns the map (and the DXF with `include_dxf: true`). The sheet has no title block; SolidCraft has no sheet without its border, so the map's `drawing_area` is the views and their titles with 2 mm round them, kept 12 mm inside the paper's edges (inside the 10 mm border), and ECAD crops the border off. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
 Cut-outs are not built in 3D; `import` says how many it left out.
 
@@ -34,6 +34,42 @@ World X is the plate's x and world Z its y, from the plate's bottom-left corner;
 towards the door, at negative world Y, so SolidCraft's front view shows the plate as ECAD's panel layout page
 does. The door is drawn as the operator sees it; a door device's body is on its inside and shows dashed in the
 door view.
+
+### Which bodies are a device
+
+- Every body in the component that carries the device's `ecad.device`, and in the components nested in it at any depth,
+  placed any number of times. So a maker's model inserted into `-G1` is `-G1`. A nested component that has its own
+  `ecad.role` is not part of the one it lies in. The plate, the door, the rails and trunking count the same way.
+- The import's box is a stand-in. While the device holds any other body, the box is left out of the outline and of the
+  picture, and the message says so. The box is known by its name and by still being a plain box, of any size. A box with
+  a model joined to it is the model.
+- A small part added beside the box (a label, a handle) therefore replaces it too: join it to the box to keep both.
+
+### Which face a device is on
+
+`drawing` measures from the `Mounting plate` and `Door` components as they are now, so the walls can be replaced or
+deleted, and a maker's plate or door put in those components counts wherever it stands. Each face is the box round its large
+bodies (at least half the size of the largest), so screws, hinges and a lock do not move it.
+
+1. The middle of the device's box, seen from the front, must lie within the face.
+2. The device is **at** the face when its box overlaps it, or is at most **20 mm** clear of it: the deepest rail (15 mm)
+   and a little play. A push button through the door overlaps it. A device wholly behind the plate's front is not at the
+   plate.
+3. At one face only: it is on that face. At both: it is not drawn, but named.
+4. At neither, but at most **60 mm** off the plate and at least twice as far from the door (a rail on brackets): it is on the
+   plate.
+5. Anything else is not drawn, but named with the distances, or as outside the panel.
+
+It is also named when it is no longer in 3D, has no body, or is there more than once.
+
+Limits of the rule:
+
+- It uses boxes, so in a shallow enclosure a device that comes within 20 mm of both faces, or a switch on the plate with its
+  handle through the door, is named and not drawn. There is no way to tell the plugin the face by hand.
+- A door left open is not a face to measure from: close it before drawing. A device at the plate is still drawn.
+- A maker's plate or door left outside those two components is not found. With neither of them in 3D the drawing is refused.
+- A device on a side wall is drawn only if it also meets the rule for the plate or the door.
+- Only the middle has to be in front of the face, so a device hanging past the plate's edge is drawn.
 
 ## Build
 
@@ -92,7 +128,7 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, the projection, the map, the tags and view titles added to the DXF, and both entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, and both entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
   ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws

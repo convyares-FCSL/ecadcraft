@@ -56,12 +56,16 @@ to (the plugin reads and writes only there), and first raise SolidCraft's **Max 
    on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
    imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
    them is refused in words.
-2. Lay the panel out in 3D: move, replace or reshape the boxes as needed.
+2. Lay the panel out in 3D: move, replace or reshape the boxes as needed. A device ECAD had not placed is laid out the
+   same way: move it onto the plate or to the door. To put a maker's model in place of a box, activate the device's component
+   (`-G1`), insert the model there and delete the box; the model is then `-G1`. While both are there, the drawing shows the
+   model only. A maker's plate or door goes in the component `Mounting plate` or `Door` the same way; the walls can be
+   replaced freely.
 3. Run **ECAD Panel › drawing**. It makes the drawing `Panel +CP1` (replacing an earlier one of that name) with
    the plate's front view and the door seen from outside, at the largest standard scale that fits an A3 sheet
    (`paper` picks another size), and writes `+CP1.dxf` and `+CP1.map.json` into the folder (`name` sets another
    file name). The scale fits each whole view, so a box moved past the plate's edge makes the drawing smaller,
-   not cut off. The outlines follow the boxes where they are now, and the map names the export it was built from,
+   not cut off. The outlines follow the devices where they are now, each in the view of the face it stands on now, and the map names the export it was built from,
    so ECAD can tell when the panel has changed since. The map also says what each device was exported as and how it
    stands in 3D, so ECAD can name one that was moved, resized or given another part. Each drawn
    device's tag is text in the DXF, centred in its outline on the layer `ECAD-TAGS`, 1.8 to 3.5 mm high on the sheet, for other DXF viewers; ECAD hides that layer
@@ -73,8 +77,13 @@ to (the plugin reads and writes only there), and first raise SolidCraft's **Max 
 
    `Drew Panel +CP1 at 1:5 with 12 devices.`
 
-   A placed device it could not draw (one with no body left in 3D) is named: `…; 1 placed device is not on the
-   sheet: -K07.`
+   Every other device of the panel is named with the reason: `…; 3 devices are not on the sheet: -K05, -K06 (stands
+   outside the panel); -K07 (is no longer in 3D).`
+
+   A device is on the plate or the door when it is in front of that face and touches it, or is within 20 mm of it (it may
+   stand on a rail, or go through the door). One on a raised rail, up to 60 mm off the plate and well clear of the door, is
+   on the plate. A device that reaches both, or stands clear of both, is not guessed: move it and draw again. Close the door
+   before drawing. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#which-face-a-device-is-on).
 
 **Limits.** One run of the plugin may make 4000 SolidCraft commands, so import handles a panel of up to about
 1,300 devices and refuses a larger one before building anything. A plugin's reply is at most 1 MiB: SolidCraft
@@ -178,8 +187,8 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 - When the panel changed since the export but no device is named, **Changes** says `something else changed (rails,
   trunking, the enclosure or a detail of a device)`: a turned device, or one moved by less than 0.5 mm, is such a detail.
 - A device moved, resized or given another part is named only when the 3D program's map says what each device was built
-  from, as ECAD Panel's does. ECAD Panel keeps a device on the face it was imported on, and knows its
-  Manufacturer Part No in 3D but not its Manufacturer.
+  from, as ECAD Panel's does. ECAD Panel gives no place for a device it could not put on the plate or the
+  door, so that move is not listed here, and knows its Manufacturer Part No in 3D but not its Manufacturer.
 - Cropping keeps only the shapes wholly inside the drawing area: a line that crosses its edge is left out, and
   an arc is judged by its whole circle.
 - A DXF over 16 MB, 200,000 shapes or 4,000,000 points, or one whose blocks explode to more than 2,000,000

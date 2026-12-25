@@ -13,19 +13,35 @@ use crate::common::{door_device, dxf_texts, example_text, example_value, plate_d
 const MANIFEST: &str = include_str!("../../../package/plugin.json");
 const SHEET: [f64; 2] = [420.0, 297.0];
 
-#[derive(Default)]
 struct Component {
     id: i64,
+    /// The component it is in; 0 is the design.
+    parent: i64,
     name: String,
     bodies: Vec<String>,
     properties: Value,
     manufacturer_part_no: Value,
+    /// Each placement: its occurrence's id and how far it stands from where its bodies were made.
+    placements: Vec<(i64, [f64; 3])>,
 }
+
+/// One placement of a component in the world: the occurrences down to it, by id and name, and its offset.
+#[derive(Clone)]
+struct Placed {
+    path: Vec<i64>,
+    names: Vec<String>,
+    component: usize,
+    offset: [f64; 3],
+}
+
+type Corners = ([f64; 3], [f64; 3]);
 
 /// One view the stand-in drew: the model box it shows (x and z) and where that lands on the sheet.
 #[derive(Debug, Clone)]
 struct View {
     scale: String,
+    /// The bodies it shows.
+    drawn: Vec<String>,
     extents: ([f64; 2], [f64; 2]),
     boundary: ([f64; 2], [f64; 2]),
 }
@@ -36,7 +52,9 @@ struct View {
 struct Stand {
     calls: Vec<(String, Value)>,
     components: Vec<Component>,
-    bodies: BTreeMap<String, ([f64; 3], [f64; 3])>,
+    bodies: BTreeMap<String, Corners>,
+    /// Bodies that are not plain boxes.
+    shaped: Vec<String>,
     stored: Option<Value>,
     views: Vec<View>,
     writes: Vec<String>,
@@ -59,18 +77,96 @@ impl Stand {
         execute(self, "drawing", &params.to_string()).map(|r| serde_json::from_str(&r).unwrap())
     }
 
-    /// Move every body of the component named `name` by `dx` along world X, as a person moving it in 3D would.
-    fn shift(&mut self, name: &str, dx: f64) {
-        let c = self.components.iter().find(|c| c.name == name).unwrap();
-        for b in &c.bodies {
-            let bb = self.bodies.get_mut(b).unwrap();
-            bb.0[0] += dx;
-            bb.1[0] += dx;
+    fn at(&self, name: &str) -> usize {
+        self.components.iter().position(|c| c.name == name).unwrap()
+    }
+
+    /// Move every body of the component named `name`, as a person moving it in 3D would.
+    fn shift(&mut self, name: &str, by: [f64; 3]) {
+        for b in self.components[self.at(name)].bodies.clone() {
+            let (lo, hi) = self.bodies.get_mut(&b).unwrap();
+            for k in 0..3 {
+                lo[k] += by[k];
+                hi[k] += by[k];
+            }
         }
     }
 
-    fn component_of_occurrence(&self, occ: &Value) -> Option<&Component> {
-        self.components.iter().find(|c| json!(c.id + 1) == *occ)
+    /// Where the only body of component `name` is.
+    fn corners(&self, name: &str) -> Corners {
+        self.bodies[&self.components[self.at(name)].bodies[0]]
+    }
+
+    /// Move the box of component `name` so its middle is at `x`, `z` and its back at `y`.
+    fn stand_at(&mut self, name: &str, x: f64, z: f64, y: f64) {
+        let (lo, hi) = self.corners(name);
+        self.shift(name, [x - (lo[0] + hi[0]) / 2.0, y - hi[1], z - (lo[2] + hi[2]) / 2.0]);
+    }
+
+    fn add(&mut self, parent: i64, name: &str) -> i64 {
+        let id = 100 * (self.components.len() as i64 + 1);
+        let placements = vec![(id + 1, [0.0; 3])];
+        self.components.push(Component {
+            id,
+            parent,
+            name: name.into(),
+            bodies: vec![],
+            properties: json!({}),
+            manufacturer_part_no: Value::Null,
+            placements,
+        });
+        id
+    }
+
+    /// Insert a model as a person does: a component of its own inside the component named `into`, with one body.
+    fn insert_model(&mut self, into: &str, name: &str, body: Corners) {
+        let parent = self.components[self.at(into)].id;
+        self.add(parent, name);
+        self.components.last_mut().unwrap().bodies.push(name.into());
+        self.bodies.insert(name.into(), body);
+        self.shaped.push(name.into());
+    }
+
+    fn delete_bodies(&mut self, name: &str) {
+        let at = self.at(name);
+        for b in std::mem::take(&mut self.components[at].bodies) {
+            self.bodies.remove(&b);
+        }
+    }
+
+    fn placed(&self) -> Vec<Placed> {
+        let mut out = Vec::new();
+        let mut todo = vec![(0, Placed { path: vec![], names: vec![], component: 0, offset: [0.0; 3] })];
+        while let Some((id, p)) = todo.pop() {
+            for (i, c) in self.components.iter().enumerate().filter(|(_, c)| c.parent == id) {
+                for (n, (occ, by)) in c.placements.iter().enumerate() {
+                    let mut q = p.clone();
+                    q.path.push(*occ);
+                    q.names.push(format!("{}:{}", c.name, n + 1));
+                    q.component = i;
+                    q.offset = [0, 1, 2].map(|k| p.offset[k] + by[k]);
+                    out.push(q.clone());
+                    todo.push((c.id, q));
+                }
+            }
+        }
+        out
+    }
+
+    /// Every body in the world: its name there, its name in its component, its placement and its corners. A body of
+    /// a further placement is named with the way to it, as SolidCraft names it.
+    fn world(&self) -> Vec<(String, String, Vec<i64>, Corners)> {
+        let moved = |p: [f64; 3], by: [f64; 3]| [0, 1, 2].map(|k| p[k] + by[k]);
+        let mut out = Vec::new();
+        for p in self.placed() {
+            for b in &self.components[p.component].bodies {
+                let Some((lo, hi)) = self.bodies.get(b) else { continue };
+                let first = p.names.iter().all(|n| n.ends_with(":1"));
+                let name = if first { b.clone() } else { format!("{b} ({})", p.names.join("/")) };
+                out.push((name, b.clone(), p.path.clone(), (moved(*lo, p.offset), moved(*hi, p.offset))));
+            }
+        }
+        out
     }
 }
 
@@ -83,8 +179,7 @@ impl Host for Stand {
         self.calls.push((command.into(), args.clone()));
         Ok(match command {
             "component.create" => {
-                let id = 2 * (self.components.len() as i64 + 1);
-                self.components.push(Component { id, name: args["name"].as_str().unwrap().into(), ..Component::default() });
+                let id = self.add(args["parent"].as_i64().unwrap(), args["name"].as_str().unwrap());
                 json!({"component": id, "occurrence": id + 1})
             }
             "solid.box" => {
@@ -108,13 +203,21 @@ impl Host for Stand {
             }
             "component.list" => {
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
-                list.extend(
-                    self.components.iter().map(|c| json!({"id": c.id, "name": c.name, "bodies": c.bodies, "occurrences": [{"id": c.id + 1}]})),
-                );
+                list.extend(self.components.iter().map(|c| {
+                    let occurrences: Vec<Value> = (c.placements.iter().enumerate())
+                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1)}))
+                        .collect();
+                    json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": c.bodies, "occurrences": occurrences})
+                }));
                 json!({"components": list})
             }
             "inspect.measure" => {
-                let bodies: Vec<Value> = self.bodies.iter().map(|(n, (lo, hi))| json!({"name": n, "bbox": {"min": lo, "max": hi}})).collect();
+                let bodies: Vec<Value> = (self.world().iter())
+                    .map(|(n, body, _, (lo, hi))| {
+                        let faces = if self.shaped.contains(body) { 9 } else { 6 };
+                        json!({"name": n, "bbox": {"min": lo, "max": hi}, "faces": faces, "face_types": {"plane": faces}})
+                    })
+                    .collect();
                 json!({"bodies": bodies})
             }
             "storage.get" => json!({"document": self.stored}),
@@ -128,11 +231,18 @@ impl Host for Stand {
             "drawing.view.base" => {
                 let mut lo = [f64::INFINITY; 2];
                 let mut hi = [f64::NEG_INFINITY; 2];
-                for occ in args["source"]["occurrences"].as_array().unwrap() {
-                    let c = self.component_of_occurrence(&occ[0]).unwrap();
-                    for (blo, bhi) in c.bodies.iter().filter_map(|b| self.bodies.get(b).copied()) {
+                let paths = |v: &Value| -> Vec<Vec<i64>> { serde_json::from_value(v.clone()).unwrap_or_default() };
+                let (shown, hidden) = (paths(&args["source"]["occurrences"]), paths(&args["hide"]));
+                let left_out = |body: &str, path: &[i64]| {
+                    args["hide_bodies"].as_array().is_some_and(|a| a.iter().any(|h| h["body"] == body && h["path"] == json!(path)))
+                };
+                let mut drawn = Vec::new();
+                for (_, body, path, (blo, bhi)) in self.world() {
+                    let under = |list: &[Vec<i64>]| list.iter().any(|p| path.starts_with(p));
+                    if under(&shown) && !under(&hidden) && !left_out(&body, &path) {
                         lo = [lo[0].min(blo[0]), lo[1].min(blo[2])];
                         hi = [hi[0].max(bhi[0]), hi[1].max(bhi[2])];
+                        drawn.push(body);
                     }
                 }
                 let text = args["scale"].as_str().unwrap().to_string();
@@ -141,6 +251,7 @@ impl Host for Stand {
                 let half = [(hi[0] - lo[0]) * s / 2.0, (hi[1] - lo[1]) * s / 2.0];
                 self.views.push(View {
                     scale: text,
+                    drawn,
                     extents: (lo, hi),
                     boundary: ([at[0] - half[0], at[1] - half[1]], [at[0] + half[0], at[1] + half[1]]),
                 });
@@ -262,7 +373,7 @@ fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
     assert_eq!(in_view(plate, k01).unwrap()["tag"], "-K01");
     let nameless = in_view(plate, &untagged).expect("the untagged device is drawn");
     assert!(nameless.get("tag").is_none(), "a device with no tag has none in the map: {nameless}");
-    assert_eq!(reply["not_drawn"], json!([]));
+    assert_eq!(reply["not_drawn"], json!(["-F01"]), "the device not in panel is named");
     assert_eq!(h.writes, ["+CP1.dxf", "+CP1.map.json"]);
     assert!(reply["message"].as_str().unwrap().contains("3 devices"), "{}", reply["message"]);
     for (v, drawn) in [plate, door].into_iter().zip(&h.views) {
@@ -320,18 +431,157 @@ fn each_drawn_tag_is_text_in_its_outline_and_the_drawing_area_leaves_the_border_
 }
 
 #[test]
-fn a_device_moved_past_the_plate_still_leaves_each_view_in_its_place() {
+fn a_device_hanging_past_the_plate_still_leaves_each_view_in_its_place() {
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
-    h.import(&example_text());
+    h.import(&with_devices(vec![plate_device(1, [265.0, 300.0], Some([500.0, 90.0, 75.0]), 0, false)]));
     let first = h.drawing(json!({})).unwrap();
-    // The person drags the contactor 900 mm to the right of the plate in 3D.
-    h.shift("-K01", 900.0);
+    // The person drags the wide device to the right until nearly half of it hangs past the plate, and lengthens it.
+    h.shift("-K1", [260.0, 0.0, 0.0]);
+    let b = h.bodies.get_mut("-K1").unwrap();
+    (b.0[0], b.1[0]) = (b.0[0] - 250.0, b.1[0] + 250.0);
     h.views.clear();
     let moved = h.drawing(json!({})).unwrap();
     assert_views_fit(&h);
     let s = |r: &Value| scale_of(r["scale"].as_str().unwrap()).unwrap();
     assert!(s(&moved) < s(&first), "a wider plate view is drawn smaller");
-    assert!(in_view(view(&moved["map"], "plate"), "cmp-00000000000000000000000000000051").is_some(), "the moved device is still drawn");
+    assert!(in_view(view(&moved["map"], "plate"), &id(1)).is_some(), "the moved device is still drawn");
+}
+
+/// The ECAD id of the fixtures' device `n`.
+fn id(n: u32) -> String {
+    format!("cmp-{n:032x}")
+}
+
+/// `d` with no place in ECAD: not in panel yet.
+fn unplaced(mut d: Value) -> Value {
+    d["placement"] = Value::Null;
+    d
+}
+
+/// The corners of `c`, `by` further on.
+fn moved_by(c: Corners, by: [f64; 3]) -> Corners {
+    ([0, 1, 2].map(|k| c.0[k] + by[k]), [0, 1, 2].map(|k| c.1[k] + by[k]))
+}
+
+const SMALL: Option<[f64; 3]> = Some([45.0, 90.0, 60.0]);
+
+/// Three devices ECAD never placed: moved onto the plate, moved through the door and left beside the enclosure.
+#[test]
+fn devices_laid_out_only_in_3d_are_drawn_where_they_stand_and_one_still_outside_is_named() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices((1..=3).map(|n| unplaced(plate_device(n, [0.0, 0.0], SMALL, 0, false))).collect()));
+    let none = h.drawing(json!({})).unwrap();
+    assert_eq!(none["not_drawn"], json!(["-K1", "-K2", "-K3"]));
+    let said = none["message"].as_str().unwrap();
+    assert!(said.contains("-K1, -K2, -K3 (stands outside the panel)"), "a drawing with no device says which and why: {said}");
+
+    // A little into the plate, as real models are.
+    let front = h.corners("Mounting plate").0[1];
+    h.stand_at("-K1", 100.0, 300.0, front + 1.5);
+    // Half in front of the door and half behind it.
+    let door = h.corners("Door").1[1];
+    h.stand_at("-K2", 300.0, 400.0, door + 30.0);
+    let reply = h.drawing(json!({})).unwrap();
+    let (plate, door) = (view(&reply["map"], "plate"), view(&reply["map"], "door"));
+    assert!(in_view(plate, &id(1)).is_some() && in_view(door, &id(1)).is_none(), "on the plate view only");
+    assert!(in_view(door, &id(2)).is_some() && in_view(plate, &id(2)).is_none(), "on the door view only");
+    assert_eq!(reply["not_drawn"], json!(["-K3"]));
+    let in_3d = |i: usize| reply["map"]["devices"][i]["in_3d"]["placement"]["face"].clone();
+    assert_eq!((in_3d(0), in_3d(1), in_3d(2)), (json!("plate"), json!("door"), Value::Null), "the map says the face it stands on");
+}
+
+#[test]
+fn a_device_moved_from_the_plate_to_the_door_changes_view() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices(vec![plate_device(1, [200.0, 300.0], SMALL, 0, true)]));
+    assert!(in_view(view(&h.drawing(json!({})).unwrap()["map"], "plate"), &id(1)).is_some());
+    let door = h.corners("Door").1[1];
+    h.stand_at("-K1", 200.0, 300.0, door + 60.0);
+    let map = h.drawing(json!({})).unwrap()["map"].clone();
+    assert!(in_view(view(&map, "door"), &id(1)).is_some() && in_view(view(&map, "plate"), &id(1)).is_none(), "{map}");
+}
+
+/// A maker's model inserted into a device, at first beside the import's box and then alone.
+#[test]
+fn a_model_nested_in_a_device_is_the_device_and_the_box_it_replaces_is_left_out() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices(vec![plate_device(1, [200.0, 300.0], SMALL, 0, false)]));
+    let of = |r: &Value| in_view(view(&r["map"], "plate"), &id(1)).cloned().expect("the device is drawn");
+    let boxed = of(&h.drawing(json!({})).unwrap());
+    // Half as high again as the box, and beside it.
+    let (lo, hi) = moved_by(h.corners("-K1"), [100.0, 0.0, 0.0]);
+    h.insert_model("-K1", "Maker's model", (lo, [hi[0], hi[1], hi[2] + 45.0]));
+    h.views.clear();
+    let both = h.drawing(json!({})).unwrap();
+    assert!(!h.views[0].drawn.contains(&"-K1".to_string()), "the box is not in the picture: {:?}", h.views[0]);
+    assert!(h.views[0].drawn.contains(&"Maker's model".to_string()));
+    assert!(both["message"].as_str().unwrap().contains("left out where a model is there too: -K1"), "{}", both["message"]);
+    h.delete_bodies("-K1");
+    let alone = h.drawing(json!({})).unwrap();
+    assert_eq!(of(&both)["outline"], of(&alone)["outline"], "the model's outline, with the box and without");
+    assert_eq!(of(&alone)["tag"], "-K1");
+    assert_ne!(of(&alone)["outline"], boxed["outline"]);
+    assert_eq!(alone["not_drawn"], json!([]));
+}
+
+/// A terminal strip made of one block's model placed several times is as wide as all of them, and a device kept inside
+/// another is itself.
+#[test]
+fn every_placement_nested_in_a_device_counts_and_a_device_inside_another_is_its_own() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices(vec![plate_device(1, [100.0, 300.0], SMALL, 0, false), door_device(2, [300.0, 500.0], SMALL)]));
+    let first = h.corners("-K1");
+    h.delete_bodies("-K1");
+    h.insert_model("-K1", "Block", first);
+    let block = h.at("Block");
+    h.components[block].placements.extend([(901, [45.0, 0.0, 0.0]), (902, [90.0, 0.0, 0.0])]);
+    let (strip, inner) = (h.at("-K1"), h.at("-K2"));
+    h.components[inner].parent = h.components[strip].id;
+    let reply = h.drawing(json!({})).unwrap();
+    let width = |v: &Value| v["in_3d"]["size"][0].as_f64().unwrap();
+    assert!((width(&reply["map"]["devices"][0]) - 3.0 * width(&reply["map"]["devices"][1])).abs() < 0.01, "{}", reply["map"]["devices"]);
+    assert!(in_view(view(&reply["map"], "door"), &id(2)).is_some());
+    assert!(!h.views[0].drawn.contains(&"-K2".to_string()), "the door device is not in the plate's picture: {:?}", h.views[0]);
+}
+
+/// The walls and the plate replaced by a maker's enclosure, whose plate stands further from the back.
+#[test]
+fn a_makers_enclosure_in_place_of_ours_still_has_a_plate_and_a_door() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices(vec![unplaced(plate_device(1, [0.0, 0.0], SMALL, 0, false))]));
+    let plate = moved_by(h.corners("Mounting plate"), [0.0, -40.0, 0.0]);
+    h.delete_bodies("Mounting plate");
+    h.delete_bodies("Enclosure");
+    h.insert_model("Mounting plate", "Maker's plate", plate);
+    // A stud on the plate does not bring the plate forward.
+    h.insert_model("Mounting plate", "Stud", ([10.0, plate.0[1] - 80.0, 10.0], [18.0, plate.0[1], 18.0]));
+    h.stand_at("-K1", 100.0, 300.0, plate.0[1]);
+    let reply = h.drawing(json!({})).unwrap();
+    assert!(in_view(view(&reply["map"], "plate"), &id(1)).is_some(), "{}", reply["message"]);
+}
+
+#[test]
+fn a_device_deleted_or_copied_in_3d_is_named_with_the_reason() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices((1..=3).map(|n| plate_device(n, [100.0 * n as f64, 300.0], SMALL, 0, false)).collect()));
+    let gone = h.at("-K1");
+    h.components.remove(gone);
+    let copied = h.at("-K2");
+    h.components[copied].placements.push((900, [0.0, 0.0, 150.0]));
+    let reply = h.drawing(json!({})).unwrap();
+    assert_eq!((&reply["devices_drawn"], &reply["not_drawn"]), (&json!(1), &json!(["-K1", "-K2"])));
+    let said = reply["message"].as_str().unwrap();
+    assert!(said.contains("-K1 (is no longer in 3D)") && said.contains("-K2 (is in 3D 2 times)"), "{said}");
+}
+
+#[test]
+fn a_design_with_neither_plate_nor_door_is_refused_before_its_drawing_is_replaced() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&example_text());
+    h.delete_bodies("Mounting plate");
+    h.delete_bodies("Door");
+    assert!(matches!(h.drawing(json!({})), Err(Error::Unsupported(s)) if s.contains("Mounting plate")));
+    assert!(h.calls.iter().all(|(c, _)| !c.starts_with("drawing.")));
 }
 
 /// The map says each device as exported and as it stands in 3D: the same, on both faces and turned, until the person
@@ -353,7 +603,7 @@ fn the_map_says_what_each_device_was_built_from_and_how_it_stands_in_3d() {
         assert_eq!(d["in_3d"]["size"], d["exported"]["size"], "its own size, before its turn; none for a placeholder: {d}");
         assert_eq!(d["in_3d"]["manufacturer_part_no"], d["exported"]["manufacturer_part_no"], "{d}");
     }
-    h.shift("-K96", 25.0);
+    h.shift("-K96", [25.0, 0.0, 0.0]);
     h.components.iter_mut().find(|c| c.name == "-K96").unwrap().manufacturer_part_no = json!("PSU-10A");
     let moved = devices(&mut h);
     let d = &moved[0];
@@ -366,13 +616,10 @@ fn the_map_says_what_each_device_was_built_from_and_how_it_stands_in_3d() {
 fn a_device_with_nothing_to_draw_is_named_in_the_message() {
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
     h.import(&example_text());
-    let k01 = h.components.iter().find(|c| c.name == "-K01").unwrap().bodies.clone();
-    for b in k01 {
-        h.bodies.remove(&b);
-    }
+    h.delete_bodies("-K01");
     let reply = h.drawing(json!({})).unwrap();
-    assert_eq!(reply["not_drawn"], json!(["-K01"]));
-    assert!(reply["message"].as_str().unwrap().contains("not on the sheet: -K01"), "{}", reply["message"]);
+    assert_eq!(reply["not_drawn"], json!(["-F01", "-K01"]));
+    assert!(reply["message"].as_str().unwrap().contains("; -K01 (has no body in 3D)"), "{}", reply["message"]);
 }
 
 #[test]
