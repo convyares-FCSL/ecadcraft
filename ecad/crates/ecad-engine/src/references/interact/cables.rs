@@ -302,8 +302,8 @@ impl Continue {
                         Self::list(s);
                         return Ok(Step::Continue);
                     }
-                    let k =
-                        read(s, |p, _| ecad_electrical::cables::cable_typed(p.ledger.document(), &t).map_err(ProjectError::from)).map_err(other)?;
+                    let named = |p: &crate::Project| ecad_electrical::cables::commands::cables::cable_named(p.ledger.document(), &t);
+                    let k = read(s, |p, _| named(p).map_err(ProjectError::from)).map_err(other)?;
                     self.pick_cable(s, k)
                 }
                 _ => Ok(Step::Continue),

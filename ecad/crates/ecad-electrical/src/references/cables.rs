@@ -246,7 +246,7 @@ pub fn page_number_words(doc: &Document, page: PageId) -> String {
     format!("page {}", page_number(doc, page))
 }
 
-/// `Cable C1` in messages: its tag, else `8a3f19c0…`.
+/// `Cable C1` in messages: its tag, else `Cable (no tag)`.
 pub(crate) fn cable_words(doc: &Document, cable: CableId) -> String {
     format!("Cable {}", crate::cables::cable_title(doc, cable))
 }
@@ -407,12 +407,17 @@ pub fn plan_continue(
             }
             let mut seen = BTreeSet::new();
             let mut out = Vec::with_capacity(list.len());
+            // A wire as people know it; one that is not in the project, as given.
+            let said = |w: &str| match WireId::parse(w).filter(|w| doc.wires().contains_key(w)) {
+                Some(w) => crate::cables::slash::bare_wire_name(doc, w),
+                None => w.to_string(),
+            };
             for w in list.iter().map(|w| w.hex()) {
                 let Some(place) = place_of.get(w.as_str()) else {
-                    return Err(CmdError::refused(format!("conductor {w} is not a member of cable {}", cable.hex())));
+                    return Err(CmdError::refused(format!("wire {} is not a member of cable {}", said(&w), crate::cables::cable_title(doc, cable))));
                 };
                 if !seen.insert(w.clone()) {
-                    return Err(CmdError::refused(format!("conductor {w} is listed twice")));
+                    return Err(CmdError::refused(format!("wire {} is listed twice", said(&w))));
                 }
                 out.push((*place, w));
             }
@@ -857,7 +862,7 @@ fn connection_point_on(doc: &Document, shown: &BTreeSet<ecad_model::ConnectionPo
     }
     let term = doc.connection_points().get(&t)?;
     let c = term.device()?;
-    let comp = crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| format!("{}…", c.hex().get(..8).unwrap_or_default()));
+    let comp = crate::devices::tags::tag_words(doc, c);
     Some(format!("{comp}:{}", crate::terminal_strips::terminal_blocks::connection_point_name(doc, t)))
 }
 
@@ -950,7 +955,7 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[CorePositi
         match crate::cables::slash::cable_at(doc, *at) {
             Some(other) => not.push(match at {
                 CorePosition::Wire(w) => {
-                    format!("Wire {} is a core of {}.", crate::cables::slash::wire_name(doc, *w), title(doc, other))
+                    format!("Wire {} is a core of {}.", crate::cables::slash::bare_wire_name(doc, *w), title(doc, other))
                 }
                 CorePosition::Route { .. } | CorePosition::Unplaced => format!("A line it crosses is a core of {}.", title(doc, other)),
             }),

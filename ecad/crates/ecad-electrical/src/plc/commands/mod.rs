@@ -598,7 +598,7 @@ pub fn plan_channels(
             let on = crate::wires::placing::on_route_of(doc, m.route, at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
             let tid = cell.connection_points.iter().find(|x| x.0 == *role).map(|x| x.1).ok_or(CmdError::refused(NO_POINT))?;
             let land = land_cell(doc, ids, on, tid, &mut edits)
-                .map_err(|e| CmdError::refused(format!("{e} (wire {})", crate::cables::slash::position_name(doc, m.position))))?;
+                .map_err(|e| CmdError::refused(format!("{e} ({})", crate::cables::slash::position_name(doc, m.position))))?;
             ops.extend(land);
         }
         all_pins.extend(pins);

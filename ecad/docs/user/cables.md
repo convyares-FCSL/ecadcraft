@@ -73,7 +73,8 @@ Right-click the slash for the cable's wheel:
   slashes also takes off the cores only that page shows, unless another slash there shows them too. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
 - **Hover** the slash: the cable's tag and view, and the wires of the cores this slash shows (`Shows 2 of its 5 cores`
-  when the cable has more). On a wire: `In cable …`, with its core.
+  when the cable has more). On a wire: `In cable …`, with its core. A wire with no number is named by where it runs
+  (`wire -K1:A1 to -X1:3`), here and in every answer, and a cable with no tag reads `(no tag)`.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
   `H07RN-F 4G1.5`; with no type, its cores as typed).
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
