@@ -256,8 +256,9 @@ agent gets it as `from_supply` in `ratings`, and for each load of one source in 
 - Percents are added, each of the voltage its own figure is of. A three-phase cable counts by its worst line, so a load on
   another line reads a little high.
 - Where contacts give several ways, any of them can be the closed one: the worst way counts.
-- A cable passed a second time (out to a button and back in the same cable) adds half its two-wire figure, which already is
-  there and back; a three-phase one adds all of it.
+- A cable that goes out to a button and comes back in the same cable counts once: its two-wire figure already is there and
+  back. A load past the button at the cable's far end counts it twice, for the way to the button and for the load's own. A
+  three-phase cable counts each time it is passed.
 - Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
   terminals or cable.
 - A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.

@@ -110,7 +110,7 @@ fn a_fuse_terminal_counts_what_is_past_the_other_terminals_of_its_strip() {
 }
 
 /// A normally open contact at `at`: its upper and its lower point.
-fn contact(h: &mut H, page: PageId, tag: &str, at: [f64; 2]) -> [[f64; 2]; 2] {
+pub(super) fn contact(h: &mut H, page: PageId, tag: &str, at: [f64; 2]) -> [[f64; 2]; 2] {
     run(h, "place", json!({"symbol": "no", "at": at, "tag": tag}));
     let (d, c) = (doc(h), device(h, tag));
     let mut points: Vec<[f64; 2]> = d

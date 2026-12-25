@@ -341,7 +341,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-66 ✓ | The next core a wire takes is never one marked **Spare** | Built | Use |
 | WIR-67 ✓ | A continued cable's type, under its tag, keeps clear of the number of its top core | Built | Review |
 | WIR-68 ✓ | The wires above the first breaker have their current and their phases from the loads below them | Built. A panel wire that feeds single- and three-phase loads has its phases when the wires of the other lines run beside it, from device to device | Use |
-| WIR-69 | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Seen in the code, not yet tried: it may be counted twice, so the figure reads too high | Found joining wave 3 |
+| WIR-69 W | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Built | Found joining wave 3 |
 | WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
 | WIR-71 | Continuing a cable onto another page takes time that grows with its cores, not with their square | About the square from 250 cores on | Use |
 | WIR-72 | An edit on a page with a large net (0V, PE) takes time that grows with the net, not with its square: the net is read once for each redraw, not once for each wire | 118 ms for one wire on a page of 300 landed terminals, 10 ms with none of them wired | Use |
