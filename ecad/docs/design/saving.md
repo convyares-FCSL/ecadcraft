@@ -197,6 +197,7 @@ before its snapshot), on a busy 14-core computer (load 13 to 18):
 | --- | --- | ---: |
 | the steps opening reads, and the snapshot's parts, against their hashes | while opening | part of reading them |
 | the drawing against the model's rules | while opening | 0.09 s |
+| whether a save could be written to the file | while opening | 0.003 s |
 | the steps before the snapshot, and whether they give the snapshot | in the background, once the project is shown | 9 s |
 | the indexes and nets, tag numbers and undo stacks against fresh ones | only in **Verify** | 0.4 s and more |
 
@@ -207,8 +208,16 @@ before its snapshot), on a busy 14-core computer (load 13 to 18):
   it can take minutes, and work that stays out of the file that long is a greater risk than one more write to a file that
   may be damaged already: a write only adds. So the check stops and the write is made. The check starts again, from the
   beginning, once the file has everything and nothing has been changed for 60 s.
-- **When it finds damage** the project becomes read-only and says so once, in one sentence. Save As keeps the drawing
-  in a new, sound file, without the history.
+- **Whether the file can be written is tried, not guessed.** A damaged page can leave the whole drawing readable and still stop
+  every save. So opening writes one: a change, a snapshot and the file's own rows, through the storage engine as
+  ever, but what it writes stays in memory and is dropped. Then it goes to each picture, drawing part and snapshot, where the
+  next one may come to stand beside it, and reads the place and not the content. That takes 1.4 ms on the medium project and
+  2.8 ms on the large one. A file that fails is damaged, as if part of the drawing did not read. A file that was not
+  closed cleanly is read whole by the repair and is not asked again.
+- **When it finds damage** the project becomes read-only and says so once, in one sentence. So it does when a page turns out
+  damaged later, by an undo or a picture shown: a storage engine that stopped at one does nothing more with the file, so
+  waiting and trying again would be no help. Save As then reads the file again, row by row, as for one found damaged
+  at opening, and keeps the history if what is left of it proves the drawing. Otherwise the new file has the drawing alone.
 - **The last row is not for the released app.** Those are worked out by the program from the drawing, and opening builds the
   indexes and nets afresh, so a difference would be a fault of the program in a sound file.
 
@@ -221,8 +230,9 @@ drawing keeps the model's rules. ECAD never shows a guess.
 2. One sentence says which state it is: when its last change was made, and how many changes after it are missing, or
    that this is not known. An underlay whose kept drawing is lost is named by its page. A picture whose bytes are damaged
    makes no file read-only: it is found when it is shown, Checks and Library ▸ Images name it, and **Replace** mends it.
-   The first page of a picture is the exception: it also holds the row's place in the file, so the storage engine writes
-   nothing more to that file. The work stays in the journal, and the bar says that the file is not written.
+   The first page of a picture is the exception: it also holds the picture's place in the file, so nothing more could be
+   written there. The project opens read-only, the sentence names the picture, and in the file made by Save As
+   everything else is there and **Replace** puts the picture back.
 3. The rest follows from the project being read-only: the file is never written, not even by the storage engine's own repair,
    which is tried on a copy in memory. Its journal is put on top only when it goes on from exactly the state shown;
    otherwise it stays where it is, and that is said.

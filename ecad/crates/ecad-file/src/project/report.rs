@@ -94,6 +94,8 @@ pub struct Report {
     pub damage: Option<Damage>,
     /// The numbers of the pages with an underlay whose kept drawing the file has lost.
     pub lost_underlays: Vec<String>,
+    /// The names of the pictures whose bytes a damaged file has lost.
+    pub lost_pictures: Vec<String>,
     /// Which state is shown, when the file did not open whole ([`super::Project::open_sound`]).
     pub shown: Option<Shown>,
 }
@@ -139,13 +141,23 @@ impl Report {
             (None, None) => s.push_str(", and whether its last changes are here is not known"),
         }
         match self.lost_underlays.as_slice() {
-            [] => s.push_str(". Save As makes a sound new file from it."),
+            [] if self.lost_pictures.is_empty() => s.push_str(". Save As makes a sound new file from it."),
+            [] => {}
             [page] => s.push_str(&format!(
                 ". The kept drawing of the underlay on page {page} is lost. Save As makes a sound new file from the rest, without that underlay."
             )),
             pages => s.push_str(&format!(
                 ". The kept drawings of underlays on pages {} are lost. Save As makes a sound new file from the rest, without those underlays.",
                 pages.join(", ")
+            )),
+        }
+        let names: Vec<String> = self.lost_pictures.iter().map(|n| format!("\"{n}\"")).collect();
+        match names.as_slice() {
+            [] => {}
+            [name] => s.push_str(&format!(". The picture {name} is lost: Save As makes a sound new file, and Replace puts the picture back there.")),
+            names => s.push_str(&format!(
+                ". The pictures {} are lost: Save As makes a sound new file, and Replace puts each picture back there.",
+                names.join(", ")
             )),
         }
         Some(s)

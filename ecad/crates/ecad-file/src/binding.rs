@@ -302,7 +302,12 @@ impl Binding {
         }
     }
 
-    /// Whether the history of the file was found damaged; Save As then leaves it out.
+    /// Write nothing more to a file whose damage stopped the storage engine ([`crate::disk::DiskProject::refuse_if_stopped`]).
+    pub fn refuse_if_stopped(&mut self) -> bool {
+        self.disk.as_mut().is_some_and(|d| d.refuse_if_stopped())
+    }
+
+    /// Whether the history of the file was found damaged.
     pub fn history_damaged(&self) -> bool {
         self.disk.as_ref().is_some_and(|d| d.history_damaged())
     }

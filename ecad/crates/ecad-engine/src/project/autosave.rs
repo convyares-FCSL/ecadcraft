@@ -165,6 +165,7 @@ impl Project {
     /// `None` when nothing waits.
     pub(crate) fn autosave(&mut self, pg: &mut Pages<'_>, now: Instant) -> Option<Duration> {
         self.take_history_check(pg);
+        self.notice_damage(pg);
         let checking = self.storage.history_check.running().then_some(LOOK_AGAIN);
         if !self.writes_itself() {
             return checking;
@@ -248,6 +249,7 @@ impl Project {
     /// Start writing everything the file does not have, unless a write is under way or there is nothing to write. After
     /// a write that failed the file is opened again first, and written by the call after that.
     pub(crate) fn start_write(&mut self, pg: &mut Pages<'_>, now: Instant) {
+        self.notice_damage(pg);
         if self.storage.autosave.job.is_some() || !self.writes_itself() || !self.waits_for_file() {
             return;
         }

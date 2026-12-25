@@ -96,6 +96,14 @@ impl Project {
         self.sync_saved(pg);
     }
 
+    /// A read or a write met a damaged page of the file since it was opened: the project is read-only from here on.
+    pub(super) fn notice_damage(&mut self, pg: &mut Pages<'_>) {
+        if self.storage.file.refuse_if_stopped() {
+            pg.echo(FILE_DAMAGED.to_string());
+            self.sync_saved(pg);
+        }
+    }
+
     /// Wait for the check's answer, at most `timeout`, and take it.
     pub(crate) fn settle_history_check(&mut self, pg: &mut Pages<'_>, timeout: Duration) {
         if let Some(job) = &mut self.storage.history_check.0 {
@@ -105,5 +113,9 @@ impl Project {
     }
 }
 
+/// What is said when the file turns out to be damaged while the project is open.
+const FILE_DAMAGED: &str =
+    "The file is damaged, so the project is now read-only and the file is kept as it is: Save As makes a sound new file from it.";
+
 /// What is said when the history of an opened file is damaged.
-const HISTORY_DAMAGED: &str = "The file is damaged (its history does not lead to the drawing it holds), so the project is now read-only and the file is kept as it is: Save As makes a sound copy, without the history.";
+const HISTORY_DAMAGED: &str = "The file is damaged (its history does not lead to the drawing it holds), so the project is now read-only and the file is kept as it is: Save As makes a sound copy, with as much of the history as can be proved.";

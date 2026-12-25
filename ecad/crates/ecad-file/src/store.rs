@@ -177,6 +177,44 @@ impl Store {
         txn.commit().map_err(engine)
     }
 
+    /// Why a save could not be written to the file at `path`: a damaged page where the storage engine would have to go. A
+    /// save is tried, with one more change on every branch, and nothing of it reaches the file. Then every place where a
+    /// picture or a drawing from 3D can come to stand is looked at, its bytes unread. `None` as well when the file cannot
+    /// be asked now, because another session is writing it. The caller has the file open for reading, which on Windows
+    /// keeps others from locking what is read here.
+    ///
+    /// `ours`: this session has the file's lock, so nothing changes it meanwhile.
+    pub fn unwritable(path: &std::path::Path, ours: bool) -> Option<StoreError> {
+        let stops = |tried: Result<(), StoreError>| tried.err().filter(|e| !matches!(e, StoreError::Busy | StoreError::Denied(_)));
+        let dry = match Database::open_dry(path, ours) {
+            Ok(Some(db)) => stops(Self { db }.try_a_save()),
+            Ok(None) => None,
+            Err(e) => stops(Err(e.into())),
+        };
+        dry.or_else(|| stops(Self { db: Database::open_places(path).ok()? }.reader().and_then(|r| r.places())))
+    }
+
+    /// Write every row that a save writes over, and one new one where a save adds one.
+    fn try_a_save(&self) -> Result<(), StoreError> {
+        let r = self.reader()?;
+        let (meta, branches) = (r.meta_all()?, r.branches()?);
+        let last = branches.iter().map(|(id, _)| Ok((*id, r.last_seq(*id)?.unwrap_or(0)))).collect::<Result<Vec<_>, StoreError>>()?;
+        drop(r);
+        let mut w = self.writer()?;
+        for (name, value) in &meta {
+            w.put_row("meta", name.as_bytes(), value)?;
+        }
+        for (id, rec) in &branches {
+            w.put_branch(*id, rec)?;
+        }
+        for (id, seq) in last {
+            let next = seq.saturating_add(1);
+            w.put_row("transactions", &crate::schema::tx_key(id, next), b"tried")?;
+            w.put_row("versions", &version_key(id, RowKind::Auto, &crate::schema::auto_name(next)), b"tried")?;
+        }
+        w.commit()
+    }
+
     /// Whether this handle may write.
     pub fn writable(&self) -> bool {
         self.db.writable()
@@ -288,6 +326,24 @@ fn table_stat<K: redb::Key + 'static, V: redb::Value + 'static>(txn: &ReadTransa
 }
 
 impl Reader {
+    /// Go to every row that a save may come to stand beside: its key and its length, through all that leads there. The
+    /// steps and the branches need no look: their new rows were tried.
+    fn places(&self) -> Result<(), StoreError> {
+        fn each<K: redb::Key + 'static>(txn: &ReadTransaction, def: TableDefinition<K, &'static [u8]>) -> Result<(), StoreError> {
+            for row in txn.open_table(def).map_err(engine)?.iter().map_err(engine)? {
+                let (key, value) = row.map_err(engine)?;
+                std::hint::black_box((key.value(), value.value().len()));
+            }
+            Ok(())
+        }
+        guard(&self.halt, || {
+            let txn = live(&self.txn)?;
+            each(txn, ASSETS)?;
+            each(txn, VERSIONS)?;
+            each(txn, CHUNKS)
+        })
+    }
+
     /// A `meta` value, as stored (JSON).
     ///
     /// # Errors

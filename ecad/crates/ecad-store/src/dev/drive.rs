@@ -8,7 +8,7 @@
 //!   the server has let go of their locks, so another session can take them.
 //! - A folder flush can be one the drive does not have ([`Drive::has_no_folder_flush`]), and reads can be slow
 //!   ([`Drive::read_takes`]). Flushes of databases or journals, and writes of journals,
-//!   can be made to wait ([`Drive::hold`]).
+//!   can be made to wait ([`Drive::hold`]), and a part of a database can be lost ([`Drive::damage`]).
 //! - Only paths under the folder are touched, so tests beside each other do not meet.
 //!
 //! Excluded: what a server does with writes it had not confirmed (`dev::power` has torn and lost writes).
@@ -43,6 +43,8 @@ struct Inner {
     no_folder_flush: bool,
     folder_flush_fails: bool,
     read_takes: Duration,
+    /// These places read as zeros.
+    damaged: Vec<(PathBuf, std::ops::Range<u64>)>,
     /// These wait.
     waiting: Vec<Held>,
     locks: Vec<File>,
@@ -149,6 +151,12 @@ impl Drive {
         Hold(self.0.clone(), what)
     }
 
+    /// From here on `bytes` of the database at `path` read as zeros, as from a disk that lost them, also through a handle
+    /// that is open. The file itself is not touched: Windows lets nobody write to one that is being read.
+    pub fn damage(&self, path: &Path, bytes: std::ops::Range<u64>) {
+        held(&self.0.inner).damaged.push((path.to_path_buf(), bytes));
+    }
+
     /// How long each read of a database takes.
     pub fn read_takes(&self, time: Duration) {
         held(&self.0.inner).read_takes = time;
@@ -246,13 +254,14 @@ pub(crate) fn storage(path: &Path, file: File) -> io::Result<Result<Storage, Fil
     i.databases.retain(|w| w.strong_count() > 0);
     i.databases.push(Arc::downgrade(&backend));
     drop(i);
-    Ok(Ok(Storage { drive: d, backend }))
+    Ok(Ok(Storage { drive: d, path: path.to_path_buf(), backend }))
 }
 
 /// A database's file on a drive.
 #[derive(Debug)]
 pub(crate) struct Storage {
     drive: Arc<State>,
+    path: PathBuf,
     backend: Arc<RwLock<Option<Arc<FileBackend>>>>,
 }
 
@@ -272,7 +281,15 @@ impl StorageBackend for Storage {
         if !takes.is_zero() {
             std::thread::sleep(takes);
         }
-        self.file()?.read(offset, out)
+        self.file()?.read(offset, out)?;
+        for (_, bytes) in held(&self.drive.inner).damaged.iter().filter(|(p, _)| *p == self.path) {
+            for (at, b) in (offset..).zip(out.iter_mut()) {
+                if bytes.contains(&at) {
+                    *b = 0;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn set_len(&self, len: u64) -> io::Result<()> {

@@ -239,6 +239,7 @@ pub(super) fn load_branch(
         repaired: store.repaired(),
         damage,
         lost_underlays,
+        lost_pictures: Vec::new(),
         shown: None,
     };
     Ok(Loaded {
@@ -502,11 +503,15 @@ impl Project {
 
     /// [`Project::open`], and when the project does not open whole, what can be proved of it ([`super::salvage`]):
     /// read-only, with [`Report::shown`] saying which state it is. `again` opens the same file once more, for reading
-    /// only; the file is let go of before this returns the project, which then lives in a copy in memory.
+    /// only; the file is let go of before this returns the project, which then lives in a copy in memory. `unwritable` is
+    /// asked about a project that did open whole: why a save could not reach the file ([`Store::unwritable`]), which is
+    /// damage like any other.
     ///
     /// # Errors
     /// As [`Project::open`], but for damage: [`OpenError::NothingSound`] when no state can be proved.
-    pub fn open_sound(store: Store, again: Again<'_>, seed: u64, writer: &str) -> Result<Opened, OpenError> {
+    pub fn open_sound(
+        store: Store, again: Again<'_>, unwritable: &dyn Fn() -> Option<StoreError>, seed: u64, writer: &str,
+    ) -> Result<Opened, OpenError> {
         let store = Arc::new(store);
         let view = store.reader();
         let found = match view.as_ref().map_err(|e| OpenError::Store(e.clone())).and_then(|r| Self::open_at(&store, r, seed, writer)) {
@@ -514,9 +519,21 @@ impl Project {
             Err(OpenError::Store(e @ (StoreError::Busy | StoreError::Denied(_)))) => return Err(OpenError::Store(e)),
             Err(OpenError::Store(e)) => Damage { seq: None, detail: store.halted().unwrap_or(e).to_string() },
             Err(OpenError::Damaged(e)) => Damage { seq: None, detail: store.halted().map_or(e.to_string(), |h| h.to_string()) },
-            whole => return whole,
+            Ok(whole) => match unwritable() {
+                Some(why) => Damage { seq: None, detail: why.to_string() },
+                None => return Ok(whole),
+            },
+            refused => return refused,
         };
         salvage::open(view.ok().map(|r| (r, store)), again, seed, writer, found)
+    }
+
+    /// What can be read of a file found damaged after it was opened ([`Project::open_sound`]).
+    ///
+    /// # Errors
+    /// [`OpenError::NothingSound`].
+    pub(crate) fn read_damaged(again: Again<'_>, writer: &str) -> Result<Opened, OpenError> {
+        salvage::open(None, again, 0, writer, Damage { seq: None, detail: "it was found damaged after it was opened".into() })
     }
 
     fn open_store(store: &Arc<Store>, seed: u64, writer: &str) -> Result<Opened, OpenError> {
