@@ -249,12 +249,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-4 ✓ | Add jumpers and accessories from the table | Built | Owner |
 | TER-5 W | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Built | Design |
 | TER-6 W | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Built | Owner |
-| TER-7 | Test plugs, shield clamps and other rail parts on a strip | Not built | Design |
+| TER-7 W | Test plugs, shield clamps and other rail parts on a strip | Built | Design |
 | TER-8 W | A part typed for one terminal, and the project's usual strip parts set in the app | Built | Design |
 | TER-9 W | "Join it" on an open terminal in the table | Built | Design |
 | TER-10 W | Choose where a long terminal plan starts a new sheet | Built | Use |
 | TER-11 W | Hide a jumper lane by right-click | Built | Use |
-| TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
+| TER-12 W | Wires on each side of every level, and on a third clamp | Built | Use |
 | TER-13 ✓ | A terminal plan printed as a table as well as a drawn strip | Built | Owner |
 | TER-18 ✓ | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | Built | Use |
 | TER-19 ✓ | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Built | Use |
@@ -262,9 +262,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-16 ✓ | A strip's tag printed clear of the wires, left of its first terminal | Built | Use |
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
-| TER-40 | Every terminal type's part in one list on the strip, so its main part can be a strip bought ready made | The strip's main part means the feed-through terminal's part | Review |
-| TER-41 | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | It takes the lowest free number, so a pasted row past a gap or with a name is left out | Use |
-| TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
+| TER-41 W | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
+| TER-22 W | The stored and command names say jumper bar and bridge as the screens do: the command `jumperbar`, the strip part `jumper_bar`, the check `strip-not-joined`, `stripplan`'s `bridge` | Built | Review |
 | TER-23 W | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |
 | TER-38 ✓ | The release's terminal plan CSV has a cable and core for each clamp, and an accessory's part number in a column of its own | Built | Use |
@@ -297,7 +296,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
 | WIR-12 ✓ | Continuation arrows take the new name when a potential is renamed | Built | Use |
 | WIR-13 | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Set on each device in Properties; a new copy takes it from the point's marking. Agreed: a new field on a symbol's stored point, made with the other file changes. | Design |
-| WIR-15 | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Each cable and each wire on its own. Above the first breaker Power gives no current, so those wires need a typed load | Use |
+| WIR-15 W | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Built: **From the supply** in the Rating section, `at least` with what is missing. Above the first breaker Power gives no current: WIR-68 | Use |
 | WIR-18 ✓ | Joining two numbered wires keeps the same number every time, and says which | Built | Use |
 | WIR-19 W | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Built | Use |
 | WIR-20 ✓ | A cable screen drawn as a tee listed with its own two ends in the wire list | Built | Use |
@@ -329,22 +328,23 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-49 W | The larger size offered for a volt drop stays within what is worked out | Built | Use |
 | WIR-50 ✓ | A net on a second way to a load, through other contacts, carries that load's current | Built | Use |
 | WIR-51 ✓ | A fuse terminal counts a load fed through another fuse or disconnect terminal of its own strip | Built | Use |
-| WIR-52 | Contacts in parallel with a net's own wire carry a share of what that wire carries | A start button and its sealing contact fed from two places of one net are a second path beside the wire between those places. Their leads read the coil only | Use |
+| WIR-52 W | Contacts in parallel with a net's own wire carry a share of what that wire carries | Built: the share depends on the resistances, which are not known, so **In parallel** says the most it can be (`up to 5 A`) beside the load | Use |
 | WIR-53 ✓ | A wire between fuses or supplies that feed each other in a loop says that a draw is left out | Built | Use |
 | WIR-54 ✓ | A load fed through two poles of one breaker in series counts in the wire between the poles and in all that feeds the breaker | Built | Use |
 | WIR-57 ✓ | A ring closed through arrows of one name counts as a ring | Built | Use |
 | WIR-56 ✓ | A load fed by two fuses in parallel counts once in what feeds both | Built | Use |
-| WIR-55 | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | No figure: `single- or three-phase not known`; type its voltage and system | Use |
-| WIR-58 | A lead to one pole of a breaker reads what that pole feeds, also when another pole of it is fed from the same net | It reads what all the poles fed from that net give, so it can read high | Use |
+| WIR-55 W | A split-phase cable that feeds loads to the neutral and loads between its two lines has a volt drop, line by line, as a three-phase cable has | Built | Use |
+| WIR-58 W | A lead to one pole of a breaker reads what that pole feeds, also when another pole of it is fed from the same net | Built | Use |
 | WIR-59 | The flag of a cable that goes on to another page is sized for the text in it, whatever height References are set to | Sized for the Cable text height; a taller reference runs over its edge | Review |
-| WIR-60 | Power names the loads that no source reaches | Nothing says that a load counts nowhere, unless its potential is one no supply gives | Use |
-| WIR-61 | A wire that feeds a fuse with a contact round it reads only what can come through it | What the contact leads back to counts too, so it can read high | Use |
-| WIR-62 | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | The way is not followed: what feeds it says `at least`, and Checks names the device | Use |
+| WIR-60 W | Power names the loads that no source reaches | Built | Use |
+| WIR-61 W | A wire that feeds a fuse with a contact round it reads only what can come through it | Built | Use |
+| WIR-62 W | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | Built, for a PNP sensor and a slot's digital outputs. A relay or analogue output, and a slot with two supply points of different names, still say `at least` | Use |
 | WIR-63 ✓ | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built | Owner |
 | WIR-64 ✓ | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | Built | Owner |
 | WIR-65 ✓ | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
 | WIR-66 W | The next core a wire takes is never one marked **Spare** | Built | Use |
 | WIR-67 | A continued cable's type, under its tag, keeps clear of the number of its top core | The two are drawn over each other where the slash ends close above the top core | Review |
+| WIR-68 | The wires above the first breaker have their current and their phases from the loads below them | They have none, so **From the supply** reads `at least` past any panel wire there; a cable there needs its load, voltage and system typed | Use |
 
 **Checks**
 
@@ -822,7 +822,8 @@ SolidCraft, through the panel exchange file.
 
 Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
-files before the first public release.
+files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
+and pack); a PLC channel that stores which device it is for (its wires say it).
 
 ## Released
 

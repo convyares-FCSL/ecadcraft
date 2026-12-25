@@ -1226,6 +1226,11 @@ impl Project {
         self.derived.rating(self.ledger.document())
     }
 
+    /// The volt drop added up from the supply to the far end of a wire or cable, worked out now.
+    pub fn from_supply(&mut self, s: ecad_electrical::circuits::RatedSubject) -> Option<ecad_electrical::circuits::from_supply::Dropped> {
+        self.derived.from_supply(self.ledger.document(), s)
+    }
+
     /// The load tree Project ▸ Power shows, built on its first show and kept after that by the views'
     /// pipeline (`ecad_electrical::views::PowerView`).
     /// `f` gets the document with it.

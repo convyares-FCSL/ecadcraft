@@ -494,14 +494,15 @@ Each field is left out while empty.
   "function"?, "marker"?, "new_sheet"?, "part"?, "numbering"?, "levels"?}}` (`function` is `"protective_earth"`, `"disconnect"` or
   `{"fuse": {<rating>}}`, left out for feed-through; `new_sheet` is `true` where a terminal plan goes on to a new sheet at
   it; `part` is a part line of its own, over its type's; `levels` the levels' own labels by level, from 1) or
-  `{"accessory": {"item", "closes"?, "by_rule"?}}` (`item` is `end_stop`, `end_plate`, `partition` or `strip_label`; `closes` when it
-  stays last; `by_rule` when the strip's rule placed it, so that the rule may move it or take it off). No two items share an id, and no two blocks a label.
+  `{"accessory": {"item", "closes"?, "by_rule"?}}` (`item` is `end_stop`, `end_plate`, `partition`, `strip_label`, `test_plug`,
+  `shield_clamp`, or `custom:` and the name typed, one line of 1 to 64 characters with no comma; `closes` when it stays last; `by_rule` when the strip's rule placed it, so that the rule may move it or take it off). No two items share an id, and no two blocks a label.
 - `numbering`, on the strip and on a block: `pass_through` (a strip's default, left out) or `new_number`: the wires on its
   second clamp take a number of their own.
 - `jumper_bars`, by number (1 to 999): `{"ends": [{"item": "<item id>", "level"?, "clamp"?}], "part"?, "shown"?}`,
   `level` and `clamp` left out when 1, at most 999 ends, each a block of the strip. `shown` is `false` for a hidden bar,
   else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
-- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper": <part line>}`.
+- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
+  <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
 - `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
   (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.
 - `bar_length` (2 to 50) and `marker_card` (1 to 100).

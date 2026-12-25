@@ -72,7 +72,7 @@ impl F {
 fn dressed(seed: u64) -> F {
     let mut f = fixture(seed);
     let s = f.strip.hex();
-    f.h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "1-4"})).unwrap();
     f.h.run("accessory", json!({"strip": s, "at": "3", "items": ["partition"]})).unwrap();
     f.h.run("accessory", json!({"strip": s, "at": "4", "on": true, "items": ["marker"]})).unwrap();
     f.h.run("partline", json!({"device": s, "add": {"part_number": "SL-1", "for": "2, 4"}})).unwrap();
@@ -170,7 +170,7 @@ fn a_new_strip_needs_no_drawing() {
     f.same_as_built();
 }
 
-/// A copy of a strip has its terminals undrawn, and what each one held goes with it, to its new number where types mix.
+/// A copy of a strip has its terminals undrawn, each with its number, its type and what it held.
 #[test]
 fn a_copied_strip_keeps_what_its_terminals_hold() {
     let mut f = dressed(0x0360_0c01);
@@ -191,29 +191,20 @@ fn a_copied_strip_keeps_what_its_terminals_hold() {
     assert_eq!(read(&mut f.h, c), read(&mut f.h, s), "all of one type: the same numbers");
     f.same_as_built();
 
-    // With a fuse terminal first on the rail the copy numbers it after the feed-through ones.
+    // A fuse terminal between feed-through ones too.
     f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
     f.h.run("terminalblocks", json!({"strip": s.hex(), "type": "FUSE", "from": [390, 160], "to": [410, 160]})).unwrap();
     f.edit("up", "7");
     f.edit("up", "6");
     let c = copy(&mut f.h);
-    let (labels, bars, marked, _) = read(&mut f.h, c);
-    assert_eq!(labels.len(), read(&mut f.h, s).0.len());
-    let (d, joined) = (f.h.doc(), bars.concat());
-    let strip = d.devices()[&c].device_type.as_strip().unwrap();
-    let fuse = strip
-        .blocks()
-        .find(|(_, b)| matches!(b.function, ecad_model::objects::devices::BlockFunction::Fuse(_)))
-        .expect("its fuse terminal")
-        .1
-        .label
-        .to_string();
-    assert_eq!(labels.last(), Some(&fuse), "spares are numbered by type");
-    assert_eq!((marked.len(), joined.is_empty()), (1, false), "the marker and the jumper bar went along");
+    assert_eq!(read(&mut f.h, c), read(&mut f.h, s), "of mixed types: the same numbers");
+    let types =
+        |h: &mut H, c: DeviceId| -> Vec<_> { h.doc().devices()[&c].device_type.as_strip().unwrap().blocks().map(|(_, b)| b.terminal_type).collect() };
+    assert_eq!(types(&mut f.h, c), types(&mut f.h, s));
     f.same_as_built();
 }
 
-/// A copy's undrawn terminals keep their fuse rating, level label, own part and new sheet, at their new numbers; drawn, a
+/// A copy's undrawn terminals keep their number, fuse rating, level label, own part and new sheet; drawn, a
 /// terminal still has them; its drawing erased, the rating and the label go.
 #[test]
 fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
@@ -230,7 +221,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
 
     let v = f.h.run("ecadduplicate", json!({"device": s})).unwrap();
     let message = v["message"].as_str().unwrap();
-    assert!(message.contains("another number") && !message.contains("not copied"), "{message}");
+    assert!(!message.contains("another number") && !message.contains("not copied"), "{message}");
     let c: DeviceId = serde_json::from_value(v["made"][0]["device"].clone()).unwrap();
     let held = |f: &mut F| {
         f.same_as_built();
@@ -240,7 +231,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
         b.map(|b| (b.label.to_string(), b.levels.len(), b.part.as_ref().and_then(|p| p.part_number().map(|n| n.to_string())), b.new_sheet))
     };
     let copied = held(&mut f).expect("the fuse terminal kept what it holds");
-    assert_ne!(copied.0, "6");
+    assert_eq!(copied.0, "6");
     assert_eq!((copied.1, copied.2.as_deref(), copied.3), (1, Some("TB-F"), true));
 
     f.h.wire_pp(&[(500.0, 220.0), (500.0, 100.0)]).unwrap();
@@ -407,7 +398,7 @@ fn a_bar_on_swapped_fuse_terminals_keeps_the_circuit() {
     let s = f.strip.hex();
     f.h.run("strip", json!({"strip": s, "offer": null})).unwrap();
     f.h.run("terminalblocks", json!({"strip": s, "type": "FUSE", "from": [290, 160], "to": [350, 160]})).unwrap();
-    f.h.run("jumper", json!({"strip": s, "positions": "7-8"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "7-8"})).unwrap();
     let nets = |h: &mut H| {
         let d = h.doc();
         let mut n: Vec<Vec<_>> = Vec::new();
@@ -528,7 +519,7 @@ fn a_fuse_terminal_becomes_a_device_and_goes_back() {
     f.h.run("toposition", json!({"device": d.hex(), "strip": s})).unwrap();
     f.same_as_built();
     assert_eq!(f.held("rating.8").as_deref(), Some("4 A"));
-    f.h.run("jumper", json!({"strip": s, "positions": "7-8"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "7-8"})).unwrap();
     refused(&mut f.h, "todevice", json!({"strip": s, "position": "7"}), &["umper bar"]);
     refused(&mut f.h, "todevice", json!({"strip": s, "position": "1"}), &["fuse"]);
 }
@@ -570,25 +561,68 @@ fn pasted_rows_make_and_change_terminals() {
         "L1",
         "11\tnonsense",
         "2\tfeed-through",
+        "L 2",
     ];
     let head = f.h.head();
     let v = f.h.run("strippaste", json!({"strip": s, "text": rows.join("\r\n")})).unwrap();
     assert_eq!(f.h.head(), head + 1, "one transaction");
-    assert_eq!((&v["made"], &v["changed"], &v["same"]), (&json!(["9", "10"]), &json!(["1", "7"]), &json!(1)), "{v}");
+    assert_eq!((&v["made"], &v["changed"], &v["same"]), (&json!(["9", "10", "12", "L1"]), &json!(["1", "7"]), &json!(1)), "{v}");
     let left: Vec<(u64, &str)> = v["left_out"].as_array().unwrap().iter().map(|l| (l["row"].as_u64().unwrap(), l["why"].as_str().unwrap())).collect();
-    let why = [(3, "is drawn as feed-through"), (7, "has no 11"), (8, "in row 4 already"), (9, "plain number"), (10, "no type of terminal")];
+    let why = [(3, "is drawn as feed-through"), (8, "in row 4 already"), (10, "no type of terminal"), (12, "no terminal number or name")];
     assert!(left.len() == why.len() && left.iter().zip(why).all(|(l, w)| l.0 == w.0 && l.1.contains(w.1)), "{left:?}");
     assert!(v["message"].as_str().unwrap().contains("Not read: column D (Note)"), "{v}");
     f.same_as_built();
-    assert_eq!(rail(&mut f.h, f.strip)[6..], ["7 pe", "8 feed-through", "9 x2", "10 fuse"]);
+    assert_eq!(rail(&mut f.h, f.strip)[6..], ["7 pe", "8 feed-through", "9 x2", "10 fuse", "12 feed-through", "L1 feed-through"]);
     let part = ecad_electrical::terminal_strips::parts::own(
         &f.h.doc(),
         ecad_electrical::terminal_strips::parts::Owner::Strip(f.strip),
-        ecad_electrical::terminal_strips::parts::Slot::Terminal("1"),
+        &ecad_electrical::terminal_strips::parts::Slot::Terminal("1"),
     );
     assert_eq!(part.part_number(), Some("WDU-6"));
     f.h.run("undo", json!({})).unwrap();
     assert!(f.h.doc() == before, "one undo takes it all back");
+}
+
+/// A terminal that is not drawn has any number or name, typed or pasted, and keeps it: through other edits, on a copy, when
+/// others are drawn, and until it is drawn itself.
+#[test]
+fn a_spare_keeps_the_number_or_name_it_is_given() {
+    let mut f = fixture(0x5e_37);
+    let s = f.strip.hex();
+    let name = |f: &mut F, at: &str, to: &str| f.h.run("terminalblocklabel", json!({"strip": s, "at": at, "position": to}));
+    f.h.run("strippart", json!({"strip": s, "at": "7", "part_number": "TB-BU"})).unwrap();
+    let v = name(&mut f, "7", "N").unwrap();
+    assert_eq!(v["message"], "-X01:7 is now -X01:N.");
+    name(&mut f, "8", "20").unwrap();
+    f.h.run("strippaste", json!({"strip": s, "text": "PE1\tPE\nF9\tFUSE"})).unwrap();
+    f.same_as_built();
+    let spares = |h: &mut H, c: DeviceId| rail(h, c).into_iter().filter(|r| !r.starts_with(['1', '3', '4', '5', '6'])).collect::<Vec<_>>();
+    let named = ["2 feed-through", "20 feed-through", "F9 fuse", "N feed-through", "PE1 pe"];
+    assert_eq!(spares(&mut f.h, f.strip), named);
+    let e = name(&mut f, "20", "N").unwrap_err();
+    assert!(e.contains("already has a position N"), "{e}");
+    // Another inserted and taken off, and a copy.
+    f.edit("insert", "2");
+    f.edit("delete", "3");
+    assert_eq!(spares(&mut f.h, f.strip), named);
+    let v = f.h.run("ecadduplicate", json!({"device": s})).unwrap();
+    let copy: DeviceId = serde_json::from_value(v["made"][0]["device"].clone()).unwrap();
+    assert_eq!(rail(&mut f.h, copy), rail(&mut f.h, f.strip));
+    // A terminal drawn with no number given is the next spare of its type.
+    for (i, (ty, takes)) in [("PE", "PE1"), ("FUSE", "F9"), ("1", "20"), ("1", "N")].into_iter().enumerate() {
+        let x = 400.0 + 40.0 * i as f64;
+        f.h.wire_pp(&[(x, 220.0), (x, 100.0)]).unwrap();
+        let mut ask = json!({"strip": s, "from": [x - 10.0, 160], "to": [x + 10.0, 160]});
+        if ty != "1" {
+            ask["type"] = json!(ty);
+        }
+        let v = f.h.run("terminalblocks", ask).unwrap();
+        assert_eq!(v["connection_points"][0]["position"], takes, "{v}");
+    }
+    f.same_as_built();
+    assert_eq!(spares(&mut f.h, f.strip), named);
+    let strip = f.h.doc().devices()[&f.strip].device_type.as_strip().unwrap().clone();
+    assert_eq!(strip.block("N").unwrap().part.as_ref().unwrap().part_number(), Some("TB-BU"));
 }
 
 /// With no headings the columns are the number and the type, on a strip with nothing drawn and on one with a terminal that

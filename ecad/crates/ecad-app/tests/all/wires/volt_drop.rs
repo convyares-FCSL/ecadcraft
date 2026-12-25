@@ -45,7 +45,7 @@ pub(crate) fn wire(h: &mut H, a: &str, b: &str) -> WireId {
         .unwrap_or_else(|| panic!("a wire {a} to {b}"))
 }
 
-fn length(h: &mut H, w: WireId, metres: Option<&str>) {
+pub(super) fn length(h: &mut H, w: WireId, metres: Option<&str>) {
     run(h, "setprop", json!({"wire": w.hex(), "key": "length", "value": metres}));
 }
 
@@ -89,7 +89,7 @@ fn wires_missing(h: &mut H) -> Vec<String> {
 }
 
 /// The supplies of the demo's potentials, as Wiring ▸ Potentials takes them.
-fn supplies(h: &mut H, set: &[(&str, &str)]) {
+pub(crate) fn supplies(h: &mut H, set: &[(&str, &str)]) {
     let mut rows = run(h, "wiresettings", json!({}))["potentials"].clone();
     for r in rows.as_array_mut().unwrap() {
         let r = r.as_object_mut().unwrap();

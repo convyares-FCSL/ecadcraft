@@ -1,5 +1,5 @@
 //! A terminal strip's typed data (its rail in order: an end stop, a marked block with a level's own label, a fuse with its
-//! rating, a partition; a jumper bar with its own part, an accessory part, a terminal type's offer) is shown in the
+//! rating, a partition, a part of one's own; a jumper bar with its own part, an accessory part, a terminal type's offer) is shown in the
 //! Readable view of the transaction that creates it, and the Raw view is the stored bytes. Every number is made up.
 
 use std::time::Duration;
@@ -34,6 +34,7 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
         StripItem::block(StripItemId(0xb2), marked),
         StripItem::block(StripItemId(0xb3), fuse),
         StripItem::accessory(StripItemId(0xa4), GapItem::Partition, false),
+        StripItem::accessory(StripItemId(0xa5), GapItem::parse("custom:Cable foot").unwrap(), false),
     ];
     let mut s = TerminalStrip { items, ..TerminalStrip::default() };
     let ends = [0xb2, 0xb3].map(|n| BarEnd { item: StripItemId(n), level: 1, clamp: 1 }).to_vec();
@@ -56,6 +57,7 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
         "\"JB-7\"",
         "\"accessory\":{\"item\":\"end_stop\"}",
         "\"accessory\":{\"item\":\"partition\"}",
+        "\"accessory\":{\"item\":\"custom:Cable foot\"}",
         "\"label\":\"2\"",
         "\"marker\":true",
         "\"new_sheet\":true",

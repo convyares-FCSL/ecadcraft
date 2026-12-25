@@ -135,7 +135,7 @@ fn the_strip_commands_describe_and_answer_as_their_types() {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
     let mut c = writer(WRITER_SEED);
-    for id in ["terminalblocks", "bridge", "stripplan", "cablecores", "accessory", "jumper", "terminalblocklabel", "toposition"] {
+    for id in ["terminalblocks", "bridge", "stripplan", "cablecores", "accessory", "jumperbar", "terminalblocklabel", "toposition"] {
         let d = c.ok("describe_command", json!({"id": id}));
         assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
     }
@@ -151,7 +151,7 @@ fn the_strip_commands_describe_and_answer_as_their_types() {
     assert!(bridged.bridge && bridged.changed, "{bridged:?}");
     let acc: AccessoryReply = read(c.exec("accessory", json!({"strip": strip, "at": "start", "items": "end_stop"})));
     assert!(acc.changed, "{acc:?}");
-    let jumper: JumperReply = read(c.exec("jumper", json!({"strip": strip, "positions": "2-3"})));
+    let jumper: JumperReply = read(c.exec("jumperbar", json!({"strip": strip, "positions": "2-3"})));
     assert!(jumper.changed && jumper.positions.is_some(), "{jumper:?}");
     let label: TerminalblocklabelReply = read(c.exec("terminalblocklabel", json!({"strip": strip, "at": "1", "position": "9"})));
     assert!(label.changed, "{label:?}");

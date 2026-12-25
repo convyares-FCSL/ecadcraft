@@ -159,6 +159,25 @@ fn each_of_two_ways_to_a_load_carries_all_of_it() {
     assert_eq!(source(&mut h, "-Q92")["running"], json!(5.0));
 }
 
+/// As [`parallel`], in which -K91 and -K92 leave the feed at two terminals: with all three contacts closed they are a second
+/// way beside the wire between the terminals, and part of -H93's 1 A comes back by them to its terminal. The part is not
+/// known, so each wire on that way is told to carry up to 4 + 1 = 5 A. The leads that are off it are told nothing.
+#[test]
+fn a_way_beside_a_nets_own_wire_says_the_most_it_can_carry() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let wires = parallel(&mut h).map(|(w, _)| w);
+    let beside = |h: &mut H, w: WireId| load(h, w)["beside"].clone();
+    let said: Vec<Value> = wires.iter().map(|w| beside(&mut h, *w)["amps"].clone()).collect();
+    let up = json!(5.0);
+    assert_eq!(
+        said,
+        [Value::Null, Value::Null, up.clone(), up.clone(), up.clone(), up.clone(), up, Value::Null],
+        "the feed, the wire itself and -H93's lead"
+    );
+    draws(&mut h, "H93", None);
+    assert_eq!(beside(&mut h, wires[2]), json!({"amps": 4.0, "whole": false}), "-H93 has no current");
+}
+
 /// A loop from lamp to lamp, -H95 (4 A), -H96 (2 A), -H97 (1 A), drawn back to the first. The lamp -H98 (0.5 A) hangs from
 /// -H96. The wires along the ring count all 7.5 A, as either way round may feed each lamp; the lead to -H98 is no part of it.
 #[test]

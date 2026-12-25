@@ -130,7 +130,7 @@ pub struct BomRowIds {
     pub row: Option<ecad_model::objects::bom::BomRowId>,
     /// The devices it lists.
     pub devices: Vec<DeviceId>,
-    /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
+    /// An accessory row: the accessory it counts (`end_stop`, `jumper_bar`…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<String>,
     /// An accessory row: its strip, when the row is one strip's (else `devices`).
@@ -149,7 +149,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
         .iter()
         .map(|r| {
             // An accessory row names its item, and its strip when it is one strip's.
-            let (accessory, strip) = match (r.accessory, r.devices.as_slice()) {
+            let (accessory, strip) = match (&r.accessory, r.devices.as_slice()) {
                 (Some(a), [c]) => (Some(a.to_string()), Some(*c)),
                 (Some(a), _) => (Some(a.to_string()), None),
                 _ => (None, None),

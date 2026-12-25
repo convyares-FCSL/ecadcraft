@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::objects::devices::{StripItem, TerminalStrip};
-use ecad_model::{ConnectionPointId, DeviceId, Document, StripItemId, Word};
+use ecad_model::{ConnectionPointId, DeviceId, Document, StripItemId};
 use serde_json::json;
 
 use crate::common::{H, id};
@@ -16,7 +16,7 @@ pub(crate) fn strip(doc: &Document, c: DeviceId) -> TerminalStrip {
 /// What is on strip `c`'s rail, in order: each block's label, each accessory's word (`!` after one that closes it).
 pub(crate) fn rail(doc: &Document, c: DeviceId) -> String {
     let word = |i: &StripItem| match i.as_accessory() {
-        Some(a) => format!("{}{}", a.item.word(), if a.closes { "!" } else { "" }),
+        Some(a) => format!("{}{}", a.item, if a.closes { "!" } else { "" }),
         None => i.as_block().unwrap().label.to_string(),
     };
     strip(doc, c).items.iter().map(word).collect::<Vec<_>>().join(" ")
@@ -49,7 +49,7 @@ fn four(seed: u64) -> (H, DeviceId, Vec<ConnectionPointId>) {
     h.run("accessory", json!({"strip": s, "at": "2", "items": ["partition"]})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "end", "items": ["end_plate"]})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "3", "on": true, "items": ["marker"]})).unwrap();
-    h.run("jumper", json!({"strip": s, "positions": "2-3"})).unwrap();
+    h.run("jumperbar", json!({"strip": s, "positions": "2-3"})).unwrap();
     assert_eq!(rail(&h.doc(), c), "1 2 partition 3 4 5 6 end_plate!");
     (h, c, points)
 }
@@ -92,7 +92,7 @@ fn an_erased_terminal_leaves_the_accessory_after_it_on_the_rail() {
     let (mut h, c, points) = four(0x2100_0003);
     h.run("strip", json!({"strip": c.hex(), "offer": null})).unwrap();
     assert_eq!(rail(&h.doc(), c), "1 2 partition 3 4 end_plate!", "no spares without an offer");
-    h.run("jumper", json!({"jumper_bar": {"strip": c.hex(), "n": 1}, "delete": true})).unwrap();
+    h.run("jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": 1}, "delete": true})).unwrap();
     let doc = h.doc();
     let (_, rep) = doc.representations_showing(points[1]).next().unwrap();
     let handle = h.handle_of(rep.page, rep.items[0]);
@@ -107,7 +107,7 @@ fn an_erased_terminal_leaves_the_accessory_after_it_on_the_rail() {
 fn a_position_a_jumper_bar_names_before_it_is_drawn_is_the_one_drawn_later() {
     let (mut h, c, points) = four(0x2100_0004);
     h.run("strip", json!({"strip": c.hex(), "offer": null})).unwrap();
-    h.run("jumper", json!({"strip": c.hex(), "positions": "4, 9"})).unwrap();
+    h.run("jumperbar", json!({"strip": c.hex(), "positions": "4, 9"})).unwrap();
     let named = ids(&h.doc(), c)["9"];
     // Terminal 1 relabelled 9 is another block: the bar does not join it unasked.
     h.run("terminalblocklabel", json!({"connection_point": points[0].hex(), "position": "9"})).unwrap();

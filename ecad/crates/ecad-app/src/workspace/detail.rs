@@ -880,7 +880,7 @@ fn terminal_part_line(c: DeviceId, label: &str, key: &str, v: &str) -> Option<St
     use ecad_electrical::terminal_strips::parts::{Slot, edit_line, part_row};
     use ecad_model::objects::parts::PartField;
     let field = if key == "article_number" { PartField::OrderCode } else { ecad_model::Word::parse(key)? };
-    edit_line(c, &part_row(Slot::Terminal(label), field), Some(v))
+    edit_line(c, &part_row(&Slot::Terminal(label), field), Some(v))
 }
 
 /// The one part line of a terminal: what it is bought as, `described` where it has no words of its own.
@@ -908,7 +908,7 @@ fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<Str
     use ecad_electrical::commands::input::{Said, TextOrNumber};
     use ecad_electrical::reports::commands::{bom, parts};
     let own = || (!v.trim().is_empty()).then(|| v.trim().to_string());
-    if let PartOf::Strip(slot) = l.of {
+    if let PartOf::Strip(slot) = l.of.clone() {
         return crate::settings::strip_defaults::part_line(Owner::Strip(c), slot, key, v);
     }
     if key == "qty" && l.n == 0 {
@@ -1053,7 +1053,7 @@ pub(crate) fn part_names(lines: &[PartLine]) -> Vec<String> {
 pub(crate) fn part_kind(n: u8, of: &PartOf, part_type: Option<&ecad_model::objects::parts::PartType>) -> String {
     match of {
         PartOf::Half(_, tag) => tag.clone(),
-        PartOf::Strip(slot) => crate::settings::strip_defaults::slot_name(*slot).to_string(),
+        PartOf::Strip(slot) => crate::settings::strip_defaults::slot_name(slot).into_owned(),
         PartOf::Line => part_type::words(n, part_type),
     }
 }
@@ -1639,13 +1639,13 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
 /// The Rating section, after Made as or Part; its folded line is the
 /// result. A wire or cable with no rating data shows none, so a project that does not rate is
 /// not nagged.
-pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::circuit::Rating>, methods: &[&'static str]) -> Section {
+pub(crate) fn rating_section(r: Option<&ecad_electrical::circuits::circuit::Rating>, copy: &crate::wires::list::RatingCopy) -> Section {
     let Some(r) = r else { return Section::default() };
-    let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
+    let methods = if copy.methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { copy.methods.clone() };
     Section {
         title: tr!("cables.detail.rating"),
         hint: if r.iz.is_none() && r.voltdrop.is_err() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
-        rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
+        rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, from_supply: copy.drop_from_supply(r.subject), writable: false }),
         ..Section::default()
     }
 }

@@ -239,6 +239,8 @@ pub struct VoltDrop {
     pub line: Option<String>,
     /// The current counted in a three-phase cable's neutral (A), when there is some.
     pub neutral: Option<f64>,
+    /// It counts the way back over the same length (any but three-phase).
+    pub there_and_back: bool,
     /// The supply it is worked out on: `400 V 3~`, `24 V DC`; `400/230 V 3~` where one line's drop is against the second.
     pub supply: String,
     /// Where the supply's voltage came from.
@@ -273,6 +275,9 @@ pub struct Rating {
     /// The net all of whose current the load counts, as which way the wire is fed is not known ([`Load::all_of`]): `L1-03`, or
     /// nothing for a net with no name.
     pub all_of: Option<String>,
+    /// The most it can carry with the contacts beside it closed too ([`NetLoads::beside`](super::load::NetLoads::beside)); none
+    /// when a load is typed.
+    pub beside: Option<super::load::Beside>,
     /// Its length (m).
     pub metres: Option<f64>,
     /// A cable's voltage (V) and system typed on it; either alone counts only with potentials that agree.
@@ -324,6 +329,11 @@ impl Rating {
             NoDrop::Size => !self.custom,
             NoDrop::Length | NoDrop::Potential | NoDrop::Supply | NoDrop::LineVoltage | NoDrop::Phases | NoDrop::Voltage => true,
         })
+    }
+
+    /// Whether a volt drop is its own to have: not a return's or an earth's.
+    pub fn has_drop(&self) -> bool {
+        !matches!(&self.voltdrop, Err(why) if why.iter().any(|w| !w.is_missing()))
     }
 
     /// Whether Iz is below In.
@@ -378,6 +388,13 @@ impl Context {
 
     pub fn new(doc: &Document) -> Self {
         let mut c = Context::new_inner(doc);
+        c.table = ratingtable::chosen_table(doc).map(std::sync::Arc::new);
+        c
+    }
+
+    /// As [`Context::new`], with no current from Power until [`Context::set_power`].
+    pub(super) fn new_without_power(doc: &Document) -> Self {
+        let mut c = Context::with_boxes(doc, &box_temps(doc));
         c.table = ratingtable::chosen_table(doc).map(std::sync::Arc::new);
         c
     }
@@ -887,6 +904,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         device,
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
+        beside: ctx.loads.power.0.beside(doc, s).filter(|_| load.is_none_or(|l| l.from == LoadFrom::Power)),
         metres: circuit.and_then(|c| c.length()),
         typed_supply: (inp.voltage.map(|v| v.0), inp.system),
         voltdrop,
@@ -939,13 +957,16 @@ fn volt_drop_of(
         return Err(vec![why]);
     }
     let currents = currents(s, load, device, issues);
-    // Each current with its way out and back. A cable on three lines goes by its worst one, but for a voltage and system
+    // Each current with its way out and back. A cable on several lines goes by its worst one, but for a voltage and system
     // typed on it, which say how it is fed.
     let nets = super::supply::nets_of(doc, s);
     let lines = match &supply {
-        Ok((_, system, SupplyFrom::Potentials(_))) if *system == "ac3" && matches!(s, RatedSubject::Cable(_)) => {
-            super::supply::three_phase_of(doc, &nets).and_then(|on| super::worst_line::Lines::of(doc, s, power, on))
-        }
+        Ok((_, system, SupplyFrom::Potentials(_))) if matches!(s, RatedSubject::Cable(_)) => super::supply::one_supply_of(doc, &nets)
+            .filter(|on| {
+                use ecad_model::connectivity::supply::Supply;
+                matches!((on, *system), (Supply::Ac3 { .. }, "ac3") | (Supply::Ac1 { .. }, "ac1"))
+            })
+            .and_then(|on| super::worst_line::Lines::of(doc, s, power, on)),
         _ => None,
     };
     let ways = supply.and_then(|(volts, system, from)| {
@@ -961,7 +982,7 @@ fn volt_drop_of(
             Some(l) if ways.iter().any(|(w, _)| w.neutral.is_some()) => l.supply_words(),
             _ => super::supply::supply_words(volts, system),
         };
-        Ok((ways, words, from))
+        Ok((ways, words, from, lines.is_none() && system != "ac3"))
     });
     let is_cable = matches!(s, RatedSubject::Cable(_));
     let mut no: Vec<NoDrop> = Vec::new();
@@ -1009,7 +1030,7 @@ fn volt_drop_of(
         let own = (*why == NoDrop::NeutralVoltage).then_some(cores.given.as_ref()).flatten();
         lacks(*why, own.map(|g| Issue::SupplyNoVoltage(g.names.clone(), cores.supply.map(|s| s.to_string()))));
     }
-    let (Some(metres), Some(size), Some(t), Some(r20), Ok((ways, supply, supply_from))) = (metres, size, table, r20, ways) else {
+    let (Some(metres), Some(size), Some(t), Some(r20), Ok((ways, supply, supply_from, there_and_back))) = (metres, size, table, r20, ways) else {
         return Err(no);
     };
     let (limit, limit_from) = match inp.vd_limit.map(|p| p.0) {
@@ -1049,6 +1070,7 @@ fn volt_drop_of(
         larger,
         line: way.line,
         neutral: way.neutral,
+        there_and_back,
         supply,
         supply_from,
     })

@@ -47,6 +47,7 @@
 pub mod budget;
 pub mod circuit;
 pub mod commands;
+pub mod from_supply;
 mod graph;
 pub mod heat_command;
 pub mod kept;

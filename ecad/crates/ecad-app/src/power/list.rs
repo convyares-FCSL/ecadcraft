@@ -263,6 +263,8 @@ pub struct PowerView {
     pub mode: usize,
     /// The mode a go-to asked for, taken by the frame to show that tab.
     pub go_mode: Option<usize>,
+    /// The tags of the loads no source reaches.
+    pub unreached: Vec<String>,
     /// Each source device's derating as it is typed (`40C 2%/K`).
     pub derating: BTreeMap<DeviceId, String>,
     /// Each device's tag as shown, for the right panel's Feeds, fans and heaters.
@@ -304,6 +306,7 @@ impl Default for PowerView {
         Self {
             mode: 0,
             go_mode: None,
+            unreached: Vec::new(),
             derating: BTreeMap::new(),
             tags: BTreeMap::new(),
             pages: BTreeMap::new(),
@@ -456,7 +459,7 @@ impl PowerView {
         self.seen = Some(key);
         self.copies += 1;
         let (peak, diversity) = (self.peak, self.diversity);
-        let (lines, budget, heat, warn, cards, tags) = p.power(|doc, view| {
+        let (lines, budget, heat, warn, cards, (tags, unreached)) = p.power(|doc, view| {
             use ecad_electrical::circuits::{budget, heat_command, power_command};
             let opts = Options { diversity, all_start: ecad_electrical::defaults::power::all_start(doc) };
             let warn = ecad_electrical::defaults::power::warn_level(doc);
@@ -507,7 +510,8 @@ impl PowerView {
             // Every tag, read from the project (not from a list another workspace keeps).
             let tags: BTreeMap<DeviceId, String> =
                 doc.devices().keys().filter_map(|c| ecad_electrical::devices::tags::tag_shown_of(doc, *c).map(|t| (*c, t))).collect();
-            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers), tags)
+            let unreached: Vec<String> = power_command::unreached_rows(doc, view.tree()).into_iter().map(|r| r.device).collect();
+            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers), (tags, unreached))
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
@@ -524,6 +528,7 @@ impl PowerView {
         let (cards, sizes, derating, pages, transfers) = cards;
         self.derating = derating;
         self.tags = tags;
+        self.unreached = unreached;
         self.pages = pages;
         self.transfers = transfers;
         self.sizes = sizes;
@@ -671,6 +676,14 @@ impl PowerView {
         }
         if no_data > 0 {
             v.push((tr!("power.list.n_load_with_no_data", n = no_data as u64), Tone::Neutral));
+        }
+        // Named, not only counted: nothing else in the table shows them.
+        const NAMED: usize = 3;
+        let named = self.unreached.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+        match self.unreached.len() {
+            0 => {}
+            n if n <= NAMED => v.push((tr!("power.list.unreached", tags = named), Tone::Warning)),
+            n => v.push((tr!("power.list.unreached_more", tags = named, n = (n - NAMED).to_string()), Tone::Warning)),
         }
         v
     }

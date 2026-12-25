@@ -130,10 +130,10 @@ fn a_third_potential_brings_the_row_back_and_taking_it_away_ignores_it_again() {
         d.live(&[[x, 255.0], [x, 205.0]], p);
     }
     let x = d.run("terminalblocks", json!({"from": [95, 230], "to": [165, 230]}))["strip"].clone();
-    d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
     ignore(&mut d, Kind::JoinsPotentials, "(L1)", "One phase at a time");
     let open = counts(&mut d, Kind::JoinsPotentials).0;
-    d.run("jumper", json!({"strip": x, "positions": "2-3"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "2-3"}));
     let (after, ignored, _) = answer(&mut d, Kind::JoinsPotentials);
     assert_eq!((after.len(), ignored.len()), (open + 1, 0), "{after:?}");
     assert!(after.iter().any(|r| r["which"].as_str().unwrap().contains("(L3)")), "{after:?}");

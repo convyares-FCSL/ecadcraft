@@ -2,26 +2,18 @@
 //!
 //! # Semantics
 //! - The copy offers every terminal the strip has, drawn and spare, so all of its own are spare until they are drawn.
-//! - Spares are numbered by type ([`crate::terminal_strips::strip_model::spare_positions`]). On a strip whose types are
-//!   mixed along the rail, a terminal's number changes, and all it holds goes with it: its fuse rating, level labels, own
-//!   part and numbering, marker and new sheet, the accessories after it, its jumper bars and the part lines for it.
+//! - A terminal keeps its number or name, its type and all it holds: its fuse rating, level labels, own part and
+//!   numbering, marker and new sheet, the accessories after it, its jumper bars and the part lines for it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::devices::TerminalStrip;
 use ecad_model::{Device, DeviceId, DeviceType, Document, Op};
 
-use super::edit::{Held, spares};
+use super::edit::Held;
 use crate::error::CmdError;
-use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
-use crate::terminal_strips::{Offer, items};
-
-/// What a strip's copy is, and how it differs from the strip.
-pub(crate) struct StripCopy {
-    pub(crate) device: Device,
-    /// How many terminals have another number than on the strip.
-    pub(crate) renumbered: usize,
-}
+use crate::terminal_strips::items;
+use crate::terminal_strips::terminal_blocks as tt;
 
 /// `strip` offering exactly the positions of `held`.
 fn offering(strip: &TerminalStrip, held: &Held) -> TerminalStrip {
@@ -30,39 +22,25 @@ fn offering(strip: &TerminalStrip, held: &Held) -> TerminalStrip {
     TerminalStrip { offer, ..strip.clone() }
 }
 
-/// Each position of `held` that has another number on the copy: the first of a type takes the first spare of that type.
-fn renumbering(held: &Held, copy: &TerminalStrip) -> BTreeMap<String, String> {
-    let mut free: BTreeMap<usize, std::collections::VecDeque<String>> = BTreeMap::new();
-    for (label, ty) in spares(Offer::of_entries(&copy.offer).as_ref(), &[]) {
-        free.entry(tt::index_of(ty)).or_default().push_back(label);
-    }
-    let types: BTreeMap<&str, &'static BlockType> = held.drawn.iter().chain(&held.spare).map(|(l, t)| (l.as_str(), *t)).collect();
-    held.order
-        .iter()
-        .filter_map(|l| Some((l.clone(), free.get_mut(&tt::index_of(types.get(l.as_str())?))?.pop_front()?)))
-        .filter(|(was, now)| was != now)
-        .collect()
-}
-
 /// Strip `c` as a new one with nothing drawn.
 ///
 /// # Errors
 /// A part line that does not read.
-pub(crate) fn copy_of(doc: &Document, c: DeviceId, device: &Device, strip: &TerminalStrip) -> Result<StripCopy, CmdError> {
+pub(crate) fn copy_of(doc: &Document, c: DeviceId, device: &Device, strip: &TerminalStrip) -> Result<Device, CmdError> {
     let held = Held::of(doc, c);
     let mut copy = offering(strip, &held);
-    let map = renumbering(&held, &copy);
     // A block only a jumper bar keeps on the list is no position of the strip.
     let on: BTreeSet<&str> = held.order.iter().map(String::as_str).collect();
     let gone: BTreeSet<String> = strip.blocks().map(|(_, b)| b.label.to_string()).filter(|l| !on.contains(l.as_str())).collect();
-    items::relabel(&mut copy, &map, &gone);
+    let as_they_are = BTreeMap::new();
+    items::relabel(&mut copy, &as_they_are, &gone);
     let keyed = crate::reports::accessories::keyed(doc, Some(&[c]));
     let mut lines = Vec::new();
-    crate::reports::bom::moved_for_ops(&keyed, c, &map, &gone, &mut lines, &mut Vec::new());
+    crate::reports::bom::moved_for_ops(&keyed, c, &as_they_are, &gone, &mut lines, &mut Vec::new());
     let mut after = match crate::reports::accessories::fold(&keyed, lines)?.into_iter().next() {
         Some(Op::ModifyDevice { after, .. }) => after,
         _ => device.clone(),
     };
     after.device_type = DeviceType::TerminalStrip(copy);
-    Ok(StripCopy { device: after, renumbered: map.len() })
+    Ok(after)
 }

@@ -2,7 +2,8 @@
 //! and Heat rows read it) and then kept from each commit's effects.
 //!
 //! # Update map
-//! Kept per source: its walk from its outputs, and the connection points of the nets it walked.
+//! Kept per source: its walk from its outputs, and the connection points of the nets it walked, and of the net it is fed on
+//! where it came back to it.
 //! Before the commit, on the state before, and after it, on the state after, each effect notes what
 //! it reaches ([`PowerScope`]):
 //!
@@ -87,8 +88,10 @@ impl PowerView {
         self.forget(&key);
         let walk = load_tree::walk_source(doc, &key, ty);
         let conn = doc.connectivity();
+        // The net it is fed on, where it stopped, may be cut in two there.
+        let stopped = walk.fed_on.values().filter(|n| !walk.nets.contains(n)).collect::<BTreeSet<_>>();
         let points: Vec<ConnectionPointId> =
-            walk.nets.iter().filter_map(|n| conn.net(*n)).flat_map(|net| net.connection_points.iter().copied()).collect();
+            walk.nets.iter().chain(stopped).filter_map(|n| conn.net(*n)).flat_map(|net| net.connection_points.iter().copied()).collect();
         for p in &points {
             self.by_point.entry(*p).or_default().insert(key.clone());
         }

@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use ecad_electrical::reports::kept::ReportModels;
-use ecad_electrical::terminal_strips::commands::accessories::{Jumper, JumperBarParam, JumperParams, WordsParam};
+use ecad_electrical::terminal_strips::commands::accessories::{JumperBarParam, JumperParams, Jumperbar, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
@@ -152,14 +152,19 @@ impl Default for TerminalStripPlanSource {
     }
 }
 
-fn side(cells: &[SideCell], f: fn(&SideCell) -> Option<String>) -> String {
-    let said: Vec<String> = cells.iter().map(|c| f(c).unwrap_or_else(|| "?".into())).collect();
+fn side(cells: Vec<&SideCell>, f: fn(&SideCell) -> Option<String>) -> String {
+    let said: Vec<String> = cells.into_iter().map(|c| f(c).unwrap_or_else(|| "?".into())).collect();
     if said.iter().all(String::is_empty) {
         return String::new();
     }
     // Beside others, one with nothing due keeps its place.
     let dash = |s: String| if s.is_empty() { crate::reports::report::DASH.to_string() } else { s };
     said.into_iter().map(dash).collect::<Vec<_>>().join(", ")
+}
+
+/// Where a conductor goes, with its clamp from the third on.
+fn target(c: &SideCell) -> Option<String> {
+    c.target_said().map(|t| crate::text::said(&t))
 }
 
 /// Strip `s`'s plan rows.
@@ -179,12 +184,12 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
     for item in s.plan(accessories) {
         match item {
             PlanItem::Gap { gap, acc } => {
-                let words = if acc == ecad_electrical::terminal_strips::accessories::Acc::StripLabel {
+                let words = if *acc == ecad_electrical::terminal_strips::accessories::Acc::Gap(ecad_model::objects::devices::GapItem::StripLabel) {
                     tr!("terminal_strips.plan.strip_label_tag", tag = s.tag.to_string())
                 } else {
-                    acc.words().to_string()
+                    crate::text::said(&acc.words())
                 };
-                out.push(PlanRow::Gap { tag: s.tag.clone(), mark: acc.mark().to_string(), words, gap: gap.to_string(), acc });
+                out.push(PlanRow::Gap { tag: s.tag.clone(), mark: acc.mark().to_string(), words, gap: gap.to_string(), acc: acc.clone() });
             }
             PlanItem::Block(i, r) => {
                 let at = s.jumper_bars_at(i);
@@ -228,8 +233,8 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                             last: at == last_row,
                             joins_next: r.level < n,
                             faint: r.connection_point.is_none(),
-                            // The position's number is typed on its first level, once it is drawn.
-                            editable: s.first_of_position(i) && r.connection_point.is_some(),
+                            // The position's number or name is typed on its first level.
+                            editable: s.first_of_position(i),
                         }
                     },
                     row: Box::new(r.clone()),
@@ -296,7 +301,7 @@ impl TerminalStripPlanSource {
             };
             let jumper_bar = Some(JumperBarParam { strip: Some(k.0), n: Some(u64::from(b.n)) });
             let params = JumperParams { jumper_bar, shown: Some(!b.shown), ..JumperParams::default() };
-            out.extend(ecad_engine::commands::line::<Jumper>(&params).ok().map(|l| (words, ListAction::Run(l))));
+            out.extend(ecad_engine::commands::line::<Jumperbar>(&params).ok().map(|l| (words, ListAction::Run(l))));
         }
         if let Some(on) = new_sheet {
             let (words, edit) = if *on {
@@ -357,10 +362,10 @@ impl TableSource for TerminalStripPlanSource {
                     return Cell::read(part.part_number().unwrap_or_default().to_string());
                 }
                 if col == IN_CABLE || col == IN_CORE {
-                    return side_cable(row.clamp(1), col == IN_CORE);
+                    return side_cable(row.side(1), col == IN_CORE);
                 }
                 if col == CABLE || col == CORE {
-                    return side_cable(row.clamp(2), col == CORE);
+                    return side_cable(row.side(2), col == CORE);
                 }
                 (tag, row, *first, *marker, lanes, place)
             }
@@ -369,11 +374,11 @@ impl TableSource for TerminalStripPlanSource {
         match col {
             STRIP => Cell::read(tag.clone()),
             // Where nothing else is on the clamp, a line that ends on nothing is offered to be joined.
-            IN_TARGET | OUT_TARGET if self.writable && row.clamp(clamp_of(col)).is_empty() && open_on(row, col).is_some() => {
+            IN_TARGET | OUT_TARGET if self.writable && row.side(clamp_of(col)).is_empty() && open_on(row, col).is_some() => {
                 Cell::Buttons(vec![tr!("terminal_strips.plan.join_it").to_string()])
             }
-            IN_TARGET => Cell::read(side(row.clamp(1), |c| c.target.clone())),
-            IN_WIRE => Cell::read(side(row.clamp(1), SideCell::number_shown)),
+            IN_TARGET => Cell::read(side(row.side(1), target)),
+            IN_WIRE => Cell::read(side(row.side(1), SideCell::number_shown)),
             POSITION if first && drawn => Cell::Input(row.label.clone()),
             POSITION if first => Cell::read(format!("{}{}", row.label, if marker { " \u{25ad}" } else { "" })),
             POSITION => Cell::Empty,
@@ -384,7 +389,7 @@ impl TableSource for TerminalStripPlanSource {
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
-            OUT_WIRE => Cell::read(side(row.clamp(2), SideCell::number_shown)),
+            OUT_WIRE => Cell::read(side(row.side(2), SideCell::number_shown)),
             // A marker on the position, a fuse with its rating.
             ACCESSORY => {
                 let mut v = Vec::new();
@@ -402,7 +407,7 @@ impl TableSource for TerminalStripPlanSource {
                 }
                 if v.is_empty() { Cell::Empty } else { Cell::Badge(v.join(" \u{b7} "), ecad_widgets::prim::Tone::Neutral) }
             }
-            OUT_TARGET => Cell::read(side(row.clamp(2), |c| c.target.clone())),
+            OUT_TARGET => Cell::read(side(row.side(2), target)),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
             _ => Cell::Empty,
         }
@@ -477,8 +482,8 @@ fn open_on(row: &BlockRow, col: ColumnId) -> Option<OpenLine> {
 }
 
 /// A side's cable, or its core (a colour bar when the core is named by its colour).
-fn side_cable(cells: &[SideCell], core: bool) -> Cell {
-    let cabled: Vec<&SideCell> = cells.iter().filter(|c| c.cable.is_some()).collect();
+fn side_cable(cells: Vec<&SideCell>, core: bool) -> Cell {
+    let cabled: Vec<&SideCell> = cells.into_iter().filter(|c| c.cable.is_some()).collect();
     if !core {
         return Cell::read(
             cabled.iter().map(|c| c.cable.as_ref().and_then(|(_, t)| t.clone()).unwrap_or_else(|| "?".into())).collect::<Vec<_>>().join(", "),

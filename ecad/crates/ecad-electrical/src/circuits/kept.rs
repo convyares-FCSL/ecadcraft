@@ -285,6 +285,14 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// The volt drop from the supply to the far end of `s`, on the load tree `tree` these results are of.
+    pub fn from_supply(&self, doc: &Document, tree: &super::load_tree::LoadTree, s: RatedSubject) -> Option<super::from_supply::Dropped> {
+        use super::from_supply::{FromSupply, Own};
+        self.results.get(&s).filter(|r| r.has_drop())?;
+        let to = super::supply::nets_of(doc, s).into_iter().collect();
+        FromSupply::new(doc, tree, &to, &mut |s| Own::of(self.results.get(&s))).of(doc, s)
+    }
+
     /// Every subject, from scratch, the load tree traced now.
     pub fn build(doc: &Document) -> Self {
         Kept::build_with(doc, std::sync::Arc::new(NetLoads::of(doc, &super::load_tree::tree(doc))))
@@ -491,7 +499,7 @@ impl Kept {
             && *power != *self.power
         {
             let conn = doc.connectivity();
-            for n in power.changed(&self.power) {
+            for n in power.changed(doc, &self.power) {
                 for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
                     loaded.insert(RatedSubject::Wire(*c));
                     loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));

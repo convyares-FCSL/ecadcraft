@@ -24,6 +24,7 @@
 use crate::checks::{About, Fill, Sentence};
 use crate::language::{Language, Prints, colour as colour_words};
 use ecad_model::objects::bom::Section;
+use ecad_model::objects::devices::GapItem;
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeSet;
 
@@ -34,6 +35,7 @@ use ecad_model::{Document, Op, PageId, Pt};
 use crate::locations::designations::Aspect;
 use crate::reports::Group;
 use crate::reports::kept::ReportModels;
+use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
 /// The reserved layer of generated content (`ecad.generated`), locked.
@@ -1202,9 +1204,9 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
                     let words = lang.said(&s.gap_words(acc));
                     let mark = match acc {
-                        crate::terminal_strips::accessories::Acc::EndStop => "||",
-                        crate::terminal_strips::accessories::Acc::EndPlate => "|",
-                        crate::terminal_strips::accessories::Acc::Partition => "==",
+                        Acc::Gap(GapItem::EndStop) => "||",
+                        Acc::Gap(GapItem::EndPlate) => "|",
+                        Acc::Gap(GapItem::Partition) => "==",
                         _ => "[ ]",
                     };
                     let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
@@ -1261,9 +1263,13 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 continue;
             }
             let lines = r.lines();
+            let (above, below) = (r.side(1), r.side(2));
             for i in 0..lines {
-                let c1 = r.clamp(1).get(i);
-                let c2 = r.clamp(2).get(i);
+                let c1 = above.get(i).copied();
+                let c2 = below.get(i).copied();
+                let target = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                    c.map_or_else(String::new, |c| c.target_said().map_or_else(|| "?".into(), |t| lang.said(&t)))
+                };
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                 let label = if pe_mark { format!("{label} PE") } else { label };
@@ -1282,7 +1288,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 let (cable1, core1, mark1) = side(0, c1);
                 let (cable2, core2, mark2) = side(1, c2);
                 let cells = vec![
-                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    target(c1),
                     cable1,
                     core1,
                     c1.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
@@ -1291,7 +1297,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     c2.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
                     cable2,
                     core2,
-                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    target(c2),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {

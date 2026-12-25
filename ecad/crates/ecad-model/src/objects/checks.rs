@@ -205,7 +205,7 @@ check_kinds! {
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
-    StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
+    StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
     /// A DC device's + on a return, or its - on a line.
@@ -499,6 +499,8 @@ check_kinds! {
     PowerLoadMissing = "power-load-missing", Power, Note, "Supply not checked against its load (a load's current is not known)";
     /// A load fed by more than one source.
     PowerTwoSources = "power-two-sources", Power, Warning, "Load fed by two sources";
+    /// A load with a wire on it that no source reaches: it counts nowhere.
+    PowerLoadUnreached = "power-load-unreached", Power, Note, "Load reached by no source";
     /// A source with loads and no rated current.
     PowerNoCapacity = "power-no-capacity", Power, Note, "Supply with loads but no rated current";
     /// Loads under sources with no current, power or supply current (one count row).

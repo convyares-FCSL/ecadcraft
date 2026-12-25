@@ -318,7 +318,7 @@ fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_bl
     same_as_built(&mut f.h);
     // The strip's own order code, a jumper bar's own part.
     part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "order_code": "A-0202"}));
-    f.h.run("jumper", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
     part(&mut f.h, json!({"strip": f.x05.hex(), "jumper_bar": 1, "part_number": "JB-1", "order_code": "A-0300"}));
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "EP-2")["article_number"], "A-0202");
@@ -824,6 +824,35 @@ fn a_nested_line_of_a_half_elsewhere_is_listed_where_the_half_is() {
     }
 }
 
+/// One part number in upper and lower case is one part in every layout: a row of two connector halves says that only one
+/// of them has a supplier, and jumper bars are cut from one bar.
+#[test]
+fn a_part_number_in_two_cases_is_one_part() {
+    let F { mut h, x05, .. } = fixture(0xb0_1007);
+    let x = id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap(), "device");
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+    let bought = json!({"company": "Shop", "part_number": "S-1"});
+    h.run("partset", json!({"device": format!("{tag}.S"), "made_by": {"company": "Generic", "part_number": "HALF-1"}, "bought_from": bought}))
+        .unwrap();
+    h.run("partset", json!({"device": format!("{tag}.P"), "made_by": {"company": "GENERIC", "part_number": "half-1"}})).unwrap();
+    for (n, positions, pn) in [(1, "1-2", "BAR-1"), (2, "4-5", "bar-1")] {
+        h.run("jumperbar", json!({"strip": x05.hex(), "positions": positions})).unwrap();
+        h.run("strippart", json!({"strip": x05.hex(), "jumper_bar": n, "part_number": pn})).unwrap();
+    }
+    h.cfg(|p| {
+        for nested in [false, true] {
+            let rows = p.reports().bom_with(Group::Location, nested);
+            let of = |pn: &str| -> Vec<_> { rows.iter().filter(|r| r.part_number.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(pn))).collect() };
+            let [half] = of("HALF-1")[..] else { panic!("one row, nested {nested}: {rows:#?}") };
+            assert_eq!((half.qty.to_string().as_str(), half.tags.len()), ("2", 2));
+            let differ = |v: &Option<ecad_electrical::reports::Agreed>| matches!(v, Some(ecad_electrical::reports::Agreed::Differ(_)));
+            assert!(differ(&half.supplier) && differ(&half.article), "nested {nested}: {half:#?}");
+            let [bar] = of("BAR-1")[..] else { panic!("one row, nested {nested}: {rows:#?}") };
+            assert_eq!(bar.qty.to_string(), "1", "two short bars are cut from one, nested {nested}");
+        }
+    });
+}
+
 /// A strip's parts are bought by the same rule as every other part: a manufacturer, manufacturer part number, supplier
 /// or supplier part number each names something to buy.
 #[test]
@@ -831,17 +860,21 @@ fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
     let F { mut h, x05, .. } = fixture(0xb0_1004);
     h.run("accessory", json!({"strip": x05.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     h.run("accessory", json!({"strip": x05.hex(), "at": ["1", "2", "3"], "items": ["marker"], "on": true})).unwrap();
-    h.run("jumper", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
-    for (item, part) in
-        [("end_stop", json!({"supplier": "Stop shop"})), ("marker", json!({"maker": "Marker maker"})), ("jumper", json!({"supplier": "Jumper shop"}))]
-    {
+    h.run("jumperbar", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
+    for (item, part) in [
+        ("end_stop", json!({"supplier": "Stop shop"})),
+        ("marker", json!({"maker": "Marker maker"})),
+        ("jumper_bar", json!({"supplier": "Jumper shop"})),
+    ] {
         let mut p = json!({"strip": x05.hex(), "item": item});
         p.as_object_mut().unwrap().extend(part.as_object().unwrap().clone());
         h.run("strippart", p).unwrap();
     }
     let rows = h.cfg(|p| p.reports().bom_with(Group::Location, false));
-    let qty = |accessory: &str| rows.iter().filter(|r| r.accessory == Some(accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>();
-    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
+    let qty = |accessory: &str| {
+        rows.iter().filter(|r| r.accessory.as_ref().is_some_and(|a| a.to_string() == accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper_bar")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
 }
 
 /// Two rails of two manufacturers, with no part number yet, are two things to buy: neither is added to the other's row.

@@ -58,10 +58,10 @@ fn two_strips_with_the_same_numbers_become_one_that_buys_what_both_did() {
     }
     part(&mut h, b, "end_stop", "ES-2");
     part(&mut h, b, "partition", "PT-2");
-    part(&mut h, b, "jumper", "JB-2");
+    part(&mut h, b, "jumper_bar", "JB-2");
     h.run("accessory", json!({"strip": b.hex(), "at": "1", "items": ["partition"]})).unwrap();
-    h.run("jumper", json!({"strip": a.hex(), "positions": "1-2"})).unwrap();
-    h.run("jumper", json!({"strip": b.hex(), "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": a.hex(), "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": b.hex(), "positions": "1-2"})).unwrap();
     let before = h.doc();
     let nets = before.routes().len();
     let said = merge(&mut h, b, "-X01");

@@ -500,5 +500,5 @@ fn unlinked(doc: &Document, c: DeviceId, potential: &str, g: &Group) -> Option<C
         .with("terminals", Fill::names(ids, names.join(", ")))
         .with("potential", potential.to_string());
     let (page, at) = connection_point_place(doc, first);
-    Some(Check { kind: Kind::StripNotLinked, page, at, object: Object::ConnectionPoint(first), said, fix: None })
+    Some(Check { kind: Kind::StripNotJoined, page, at, object: Object::ConnectionPoint(first), said, fix: None })
 }

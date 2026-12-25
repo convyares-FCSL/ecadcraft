@@ -836,7 +836,8 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
     let d = doc.devices().get(&c)?;
     let Some(s) = d.device_type.as_strip() else { return d.value(key) };
     use ecad_electrical::terminal_strips::accessories::{Spot, positions};
-    let at = |spot: Spot| Some(spot.items(s, &positions(doc, c)).iter().map(|a| a.key()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
+    let at =
+        |spot: Spot| Some(spot.items(s, &positions(doc, c)).iter().map(|a| a.to_string()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
     if key == "offer" {
         return ecad_electrical::terminal_strips::offer_of(doc, c).map(|o| o.text());
     }
