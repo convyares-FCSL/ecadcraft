@@ -689,6 +689,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 ## Release 0.5.0: manufacturer data and the first public release
 
 Real makers' data, and the app given to people we don't know, marked as a preview.
+It also holds what is wanted later and has no release yet: such a row says so, and the first public release does not wait for it.
 
 **PLC and network**
 
@@ -710,7 +711,7 @@ Real makers' data, and the app given to people we don't know, marked as a previe
 | TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed, and signed if a free signing scheme accepts it | A release build command | Review |
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
-| TOOL-20 | Plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
+| TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
 
 **Files, history and format**
 
