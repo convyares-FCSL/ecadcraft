@@ -740,7 +740,7 @@ mod tests {
                 "ecad-widgets"
             ]
         );
-        assert_eq!(pick("ecad/crates/ecad-app/src/lib.rs"), ["ecad-app", "ecad-desktop", "ecad-mcp"]);
+        assert_eq!(pick("ecad/crates/ecad-app/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-desktop", "ecad-mcp"]);
         assert_eq!(
             pick("ecad/crates/ecad-store/src/lib.rs"),
             [
@@ -759,7 +759,7 @@ mod tests {
         assert_eq!(pick("ecad/crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("ecad/docs/user/quick-start.md").is_empty());
         // The demo's command list is embedded by ecad-mcp.
-        assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-mcp"]);
+        assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-bench", "ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
     }
 

@@ -193,7 +193,7 @@ pub fn verify_page_pending(
     }
     // The page's images.
     for (_, placed) in ecad_electrical::images::on_page(doc, page) {
-        if let Some(e) = crate::images::draw::entity(doc, placed, Handle(0)) {
+        if let Some(e) = crate::images::draw::entity(doc, placed, Handle(0), &Default::default()) {
             *fan_expected.entry(image_key(&e)).or_default() += 1;
         }
     }

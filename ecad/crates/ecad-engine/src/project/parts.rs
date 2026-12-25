@@ -32,6 +32,8 @@ pub struct Storage {
     pub(super) baseline: u64,
     /// Points `DocState::saved` away from the drawing while the project is unsaved.
     pub(super) unsaved_marker: Arc<Drawing>,
+    /// The images its drawings hold.
+    pub(crate) images: crate::images::draw::Held,
     /// Whether opening found nothing to tell a person beyond changes put back from the journal.
     pub open_plain: bool,
     /// The step each branch was at when this session first showed it.
