@@ -10,8 +10,8 @@ fn two_contactors(seed: u64) -> H {
     for (i, tag) in ["K01", "K02"].into_iter().enumerate() {
         let c = h.run("place", json!({"symbol": "coil", "at": [40 + 40 * i, 150], "tag": tag})).unwrap();
         let _: ecad_model::DeviceId = id(&c, "device");
-        h.run("partset", json!({"device": tag, "made_by": {"company": "Generic", "part_number": "CT-9A"}})).unwrap();
-        h.run("partline", json!({"device": tag, "add": {"maker": "Generic", "part_number": "AB-1", "qty": 2 - i}})).unwrap();
+        h.run("partset", json!({"device": tag, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})).unwrap();
+        h.run("partline", json!({"device": tag, "add": {"manufacturer": "Generic", "manufacturer_part_no": "AB-1", "qty": 2 - i}})).unwrap();
     }
     h
 }
@@ -95,12 +95,12 @@ fn one_part_of_two_types_is_one_row_that_lists_both() {
     set(&mut h, "K01", json!("spare")).unwrap();
     set(&mut h, "K02", json!("custom:Brake")).unwrap();
     // CT-9A is -K01's and -K02's main part, and a spare of -K02's.
-    h.run("partline", json!({"device": "K02", "add": {"maker": "Generic", "part_number": "CT-9A", "type": "spare"}})).unwrap();
+    h.run("partline", json!({"device": "K02", "add": {"manufacturer": "Generic", "manufacturer_part_no": "CT-9A", "type": "spare"}})).unwrap();
     assert!(bought(&mut h, json!({})).iter().all(|r| r.get("part_type").is_none()), "a column that is asked for");
     let types = |h: &mut H| -> Vec<(String, String, Value)> {
         let rows = bought(h, json!({"columns": ["part_type"]}));
         let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-        rows.iter().map(|r| (text(&r["part_number"]), text(&r["part_type"]), r["qty"].clone())).collect()
+        rows.iter().map(|r| (text(&r["manufacturer_part_no"]), text(&r["part_type"]), r["qty"].clone())).collect()
     };
     let rows = types(&mut h);
     assert!(rows.contains(&("AB-1".into(), "Spare, Brake".into(), json!(3))), "{rows:?}");
@@ -113,7 +113,7 @@ fn one_part_of_two_types_is_one_row_that_lists_both() {
 /// The BOM's Part type cell of AB-1.
 fn cell(h: &mut H) -> String {
     let rows = bought(h, json!({"columns": ["part_type"]}));
-    rows.iter().find(|r| r["part_number"] == "AB-1").unwrap()["part_type"].as_str().unwrap().to_string()
+    rows.iter().find(|r| r["manufacturer_part_no"] == "AB-1").unwrap()["part_type"].as_str().unwrap().to_string()
 }
 
 #[test]

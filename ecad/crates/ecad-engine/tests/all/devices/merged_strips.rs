@@ -32,14 +32,14 @@ fn merge(h: &mut H, from: DeviceId, into: &str) -> String {
 
 /// Sets part field `key` of what strip `c` buys `item` as.
 fn part(h: &mut H, c: DeviceId, item: &str, number: &str) {
-    h.run("strippart", json!({"strip": c.hex(), "item": item, "maker": "Generic", "part_number": number})).unwrap();
+    h.run("strippart", json!({"strip": c.hex(), "item": item, "manufacturer": "Generic", "manufacturer_part_no": number})).unwrap();
 }
 
 /// Each part number the BOM buys and how many.
 fn bought(h: &mut H) -> Vec<(String, String)> {
     let b = h.run("bom", json!({})).unwrap();
     let text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
-    let mut v: Vec<(String, String)> = b["rows"].as_array().unwrap().iter().map(|r| (text(&r["part_number"]), text(&r["qty"]))).collect();
+    let mut v: Vec<(String, String)> = b["rows"].as_array().unwrap().iter().map(|r| (text(&r["manufacturer_part_no"]), text(&r["qty"]))).collect();
     v.sort();
     v
 }
@@ -85,13 +85,13 @@ fn a_strip_that_is_not_drawn_gives_its_parts_and_its_positions_too() {
     h.run("strip", json!({"strip": b.hex(), "offer": "3"})).unwrap();
     let kept = |h: &mut H, c: DeviceId| strip(&h.doc(), c).terminal_parts.len();
     part(&mut h, b, "PE", "PE-2");
-    h.run("strippart", json!({"strip": b.hex(), "at": "3", "part_number": "OWN-3"})).unwrap();
+    h.run("strippart", json!({"strip": b.hex(), "at": "3", "manufacturer_part_no": "OWN-3"})).unwrap();
     merge(&mut h, b, "-X01");
     assert_eq!(rail(&h.doc(), a), "1 2 3 4 5 6");
     assert_eq!(strip(&h.doc(), a).offered_total(), 6);
     assert_eq!(kept(&mut h, a), 1);
     let own = strip(&h.doc(), a).block("6").unwrap().part.clone().unwrap();
-    assert_eq!(own.part_number(), Some("OWN-3"), "a spare's own part goes with it");
+    assert_eq!(own.manufacturer_part_no(), Some("OWN-3"), "a spare's own part goes with it");
     h.check();
 }
 
@@ -103,7 +103,7 @@ fn a_strip_whose_numbers_are_free_keeps_them_and_each_terminals_levels() {
     let a = strip_at(&mut h, 0.0, 2, "feedthrough");
     let b = strip_at(&mut h, 400.0, 2, "x3");
     h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [b.hex()], "start": 11})).unwrap();
-    h.run("partline", json!({"device": b.hex(), "add": {"part_number": "TP-1", "for": "12"}})).unwrap();
+    h.run("partline", json!({"device": b.hex(), "add": {"manufacturer_part_no": "TP-1", "for": "12"}})).unwrap();
     let levels = |h: &mut H, c: DeviceId| {
         let mut v: Vec<_> = h.doc().connection_points_of(c).map(|(_, p)| (p.label.clone(), p.key.clone())).collect();
         v.sort();

@@ -301,7 +301,7 @@ the type's manufacturer still fills. Its **Supplier**, **Supplier Part No** and 
 Wiring ▸ Cables. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
-(`maker`, `part_number`, `supplier`, `order_code`, `description`).
+(`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`).
 
 **Reports ▸ Cables** has **Include not-drawn cables** (on by default). Typed:
 `cablelist {"include_not_drawn": false}`.

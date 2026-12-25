@@ -39,11 +39,11 @@ impl ReportModels {
                 worked: said.is_none().then(|| Sentence::new("Cable")),
                 description: said.or_else(|| Some("Cable".into())),
                 described: r.type_description.is_some(),
-                maker: r.maker.clone(),
-                part_number: r.part_number.clone(),
-                article: r.buys.article_number.clone().map(Agreed::All),
+                manufacturer: r.manufacturer.clone(),
+                manufacturer_part_no: r.manufacturer_part_no.clone(),
+                article: r.buys.supplier_part_no.clone().map(Agreed::All),
                 supplier: r.buys.supplier.clone().map(Agreed::All),
-                packs: r.buys.packs.clone(),
+                pack_size: r.buys.pack_size.clone(),
                 supply: Some(Supply::Cable(r.cable)),
                 cables: vec![r.cable],
                 item: true,
@@ -84,15 +84,20 @@ impl ReportModels {
         let mut groups: BTreeMap<_, (WireMetres, Option<String>, PackSizes)> = BTreeMap::new();
         for w in self.wires.values() {
             let Some(p) = w.part.as_ref().filter(|p| p.listed(setup)) else { continue };
-            let key = (p.part_number.clone(), p.maker.clone(), w.colour.clone().unwrap_or_default(), w.cross_section.clone().unwrap_or_default());
+            let key = (
+                p.manufacturer_part_no.clone(),
+                p.manufacturer.clone(),
+                w.colour.clone().unwrap_or_default(),
+                w.cross_section.clone().unwrap_or_default(),
+            );
             let g = groups.entry(key).or_insert_with(|| (WireMetres::default(), p.description.clone(), PackSizes::default()));
             g.0.add(w.length, p.allowance);
-            g.2.add(&p.packs);
+            g.2.add(&p.pack_size);
         }
         let given = |t: String| (!t.is_empty()).then_some(t);
         groups
             .into_iter()
-            .map(|((pn, maker, colour, size), (metres, description, packs))| {
+            .map(|((pn, manufacturer, colour, size), (metres, description, pack_size))| {
                 let (colour, size) = (given(colour), given(size));
                 let shown = colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(self.colour_style, c));
                 let what = description.map_or(Fill::Word("Wire"), Fill::Text);
@@ -111,9 +116,9 @@ impl ReportModels {
                     description: Some(words.english()),
                     worked: Some(words),
                     described: true,
-                    maker,
-                    part_number: Some(pn),
-                    packs,
+                    manufacturer,
+                    manufacturer_part_no: Some(pn),
+                    pack_size,
                     supply: Some(Supply::Wire { size, colour }),
                     item: true,
                     ..BomRow::default()

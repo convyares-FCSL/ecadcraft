@@ -387,8 +387,9 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::parts::PartDescription::new("Cable ties").unwrap(),
         ecad_model::objects::loose_part::Qty(2000),
     );
-    packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
-    packed.part.packs = ecad_model::objects::bom::PackSizes::parse("1, 100").unwrap();
+    packed.part.supplier = Some("Example Supplies".parse().unwrap());
+    packed.part.supplier_part_no = None;
+    packed.part.pack_size = ecad_model::objects::bom::PackSizes::parse("1, 100").unwrap();
     packed.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
     // A rail cut from pieces of 2 m.
     let cut: ecad_model::LoosePartId = f.ids.fresh();
@@ -417,14 +418,9 @@ pub(crate) fn fixture() -> Fixture {
                             kind: ecad_model::objects::devices::PoleKind::No,
                             power: true,
                         }]),
-                        bought_from: Some(ecad_model::objects::parts::PartRef {
-                            company: Some("Example Supplies".parse().unwrap()),
-                            part_number: Some("ES-1".parse().unwrap()),
-                        }),
-                        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                            company: Some("Maker".parse().unwrap()),
-                            part_number: Some("CT-9A".parse().unwrap()),
-                        })
+                        supplier: Some("Example Supplies".parse().unwrap()),
+                        supplier_part_no: Some("ES-1".parse().unwrap()),
+                        ..ecad_model::objects::parts::PartLine::one(Some("Maker".parse().unwrap()), Some("CT-9A".parse().unwrap()))
                     })),
                     ..Device::default()
                 },
@@ -439,7 +435,7 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::styles::StyleBody::Wire(ecad_model::objects::styles::wire::WireType {
             label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
             // On the BOM, and sold in reels.
-            packs: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
+            pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
             ..Default::default()
         }),
@@ -465,10 +461,8 @@ pub(crate) fn fixture() -> Fixture {
                     ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
                         // Bought from a supplier, its maker not given yet.
                         part: Some(ecad_model::objects::parts::PartLine {
-                            bought_from: Some(ecad_model::objects::parts::PartRef {
-                                company: Some("Cable Shop".parse().unwrap()),
-                                part_number: Some("CS-1".parse().unwrap()),
-                            }),
+                            supplier: Some("Cable Shop".parse().unwrap()),
+                            supplier_part_no: Some("CS-1".parse().unwrap()),
                             // Not on the BOM: the installer brings it.
                             on_bom: Some(ecad_model::objects::parts::OnBom::LeftOut),
                             ..Default::default()
@@ -494,10 +488,8 @@ pub(crate) fn fixture() -> Fixture {
                         for_shielded: Some(true),
                         for_armoured: Some(false),
                         part: Some(ecad_model::objects::parts::PartLine {
-                            made_by: Some(ecad_model::objects::parts::PartRef {
-                                company: Some("Gland Works".parse().unwrap()),
-                                part_number: Some("GW-20".parse().unwrap()),
-                            }),
+                            manufacturer: Some("Gland Works".parse().unwrap()),
+                            manufacturer_part_no: Some("GW-20".parse().unwrap()),
                             ..Default::default()
                         }),
                     }),
@@ -672,18 +664,23 @@ pub(crate) fn fixture() -> Fixture {
     {
         use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
         let at = f.ledger.document().project().locations.first().map(|l| l.id);
-        let number =
-            |pn: &str, counts| RowPart::Number { maker: Some("acme".parse().unwrap()), part_number: pn.parse().unwrap(), description: None, counts };
+        let number = |pn: &str, counts| RowPart::Number {
+            manufacturer: Some("acme".parse().unwrap()),
+            manufacturer_part_no: pn.parse().unwrap(),
+            description: None,
+            counts,
+        };
         let kept =
             |section, group, part, order| Op::SetBomOrder { row: Box::new(BomRowId { section, group, part }), before: None, after: Some(order) };
         let typed = |text: &str, metres, typed_for| OrderQty::Typed(TypedOrder { amount: OrderAmount::parse(text, metres).unwrap(), typed_for });
-        let packs = OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap());
-        let wire = RowPart::Wire { maker: None, part_number: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
+        let pack_size = OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap());
+        let wire =
+            RowPart::Wire { manufacturer: None, manufacturer_part_no: "w-1".parse().unwrap(), size: Some("1.5".parse().unwrap()), colour: None };
         let own = RowPart::Of { owner: RowOwner::Device(c1), description: None };
         f.commit(
             "BOM orders",
             vec![
-                kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), packs),
+                kept(Section::Parts, BomGroup::Location(at), number("tb-1", RowCounts::Pieces), pack_size),
                 kept(Section::Parts, BomGroup::Project, own, typed("2", false, Total::new(1000))),
                 kept(Section::WiresAndCables, BomGroup::Project, wire, typed("1 x 25 m reel", true, None)),
             ],
@@ -781,10 +778,8 @@ pub(crate) fn fixture() -> Fixture {
                 _ => None,
             })
             .unwrap();
-        let part = ecad_model::objects::parts::PartLine {
-            made_by: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("BB-1".parse().unwrap()) }),
-            ..Default::default()
-        };
+        let part =
+            ecad_model::objects::parts::PartLine { manufacturer: None, manufacturer_part_no: Some("BB-1".parse().unwrap()), ..Default::default() };
         let item = PanelItem {
             enclosure,
             face: ecad_model::objects::panel::Face::Plate,
@@ -1115,28 +1110,18 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 pins: Some(std::num::NonZeroU8::new(9).unwrap()),
                 pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
                 socket: ecad_model::objects::parts::PartLine {
-                    bought_from: Some(ecad_model::objects::parts::PartRef {
-                        company: Some("Shop".parse().unwrap()),
-                        part_number: Some("S-9-X".parse().unwrap()),
-                    }),
+                    supplier: Some("Shop".parse().unwrap()),
+                    supplier_part_no: Some("S-9-X".parse().unwrap()),
                     description: Some("socket".parse().unwrap()),
-                    packs: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
-                    ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                        company: Some("maker".parse().unwrap()),
-                        part_number: Some("S-9".parse().unwrap()),
-                    })
+                    pack_size: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(Some("manufacturer".parse().unwrap()), Some("S-9".parse().unwrap()))
                 },
                 plug: ecad_model::objects::parts::PartLine {
-                    bought_from: Some(ecad_model::objects::parts::PartRef {
-                        company: Some("Shop".parse().unwrap()),
-                        part_number: Some("P-9-X".parse().unwrap()),
-                    }),
+                    supplier: Some("Shop".parse().unwrap()),
+                    supplier_part_no: Some("P-9-X".parse().unwrap()),
                     description: Some("plug".parse().unwrap()),
-                    packs: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
-                    ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                        company: Some("maker".parse().unwrap()),
-                        part_number: Some("P-9".parse().unwrap()),
-                    })
+                    pack_size: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(Some("manufacturer".parse().unwrap()), Some("P-9".parse().unwrap()))
                 },
                 mating: true,
                 rated_current: None,
@@ -1234,13 +1219,13 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
                 place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [62.5, 600.0], rail: Some(rail) }),
                 size: Some([45.0, 90.0, 75.0]),
                 manufacturer: Some("ACME".parse().unwrap()),
-                part_number: Some("PSU-5A".parse().unwrap()),
+                manufacturer_part_no: Some("PSU-5A".parse().unwrap()),
             },
             in_3d: Some(MapState {
                 place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [102.5, 600.0], rail: None }),
                 size: Some([45.0, 90.0, 75.0]),
                 manufacturer: None,
-                part_number: Some("PSU-5A".parse().unwrap()),
+                manufacturer_part_no: Some("PSU-5A".parse().unwrap()),
             }),
         }],
     };
@@ -1316,11 +1301,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     // A detail page of the rail: a view of the plate cropped round it.
     let detail: PageId = f.ids.fresh();
     let part = || ecad_model::objects::parts::PartLine {
-        made_by: Some(ecad_model::objects::parts::PartRef {
-            company: Some("Maker".parse().unwrap()),
-            part_number: Some("NSYS3D8625".parse().unwrap()),
-        }),
-        bought_from: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }),
+        manufacturer: Some("Maker".parse().unwrap()),
+        manufacturer_part_no: Some("NSYS3D8625".parse().unwrap()),
+        supplier: None,
+        supplier_part_no: Some("A-1".parse().unwrap()),
         ..Default::default()
     };
     let doc = f.ledger.document();
@@ -1558,7 +1542,7 @@ fn typed_part(n: &str, part_type: ecad_model::objects::parts::PartType) -> ecad_
 
 /// A part line with only a part number.
 pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
-    ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: Some(n.parse().unwrap()) })
+    ecad_model::objects::parts::PartLine::one(None, Some(n.parse().unwrap()))
 }
 
 /// A terminal strip with each kind of typed data set: on its rail seven blocks (one of each function, one marked with its

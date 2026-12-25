@@ -83,8 +83,8 @@ pub enum VParam {
 /// A text slot of a symbol.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SlotParam {
-    /// The device text it places: tag, description, rating, `rating.<label>`, part_number, maker,
-    /// article_number, function or location.
+    /// The device text it places: tag, description, rating, `rating.<label>`, manufacturer_part_no, manufacturer,
+    /// supplier_part_no, function or location.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// Where it is.

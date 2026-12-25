@@ -71,11 +71,11 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
             .filter(|f| {
                 matches!(
                     f,
-                    F::Maker
-                        | F::PartNumber
+                    F::Manufacturer
+                        | F::ManufacturerPartNo
                         | F::Supplier
-                        | F::ArticleNumber
-                        | F::Pack
+                        | F::SupplierPartNo
+                        | F::PackSize
                         | F::Supplied
                         | F::OnBom
                         | F::Length

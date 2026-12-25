@@ -56,7 +56,8 @@ pub(crate) const PIN_NAMES_KEY: &str = "pin_names";
 pub(crate) const HALF_PREFIX: &str = "half.";
 /// The fields of a half's part. A half's location is the connector's override
 /// `location.socket` / `location.plug` (`half.<s>.location` is retired).
-pub(crate) const HALF_FIELDS: [&str; 8] = ["description", "maker", "part_number", "supplier", "article_number", "qty", "pack", "on_bom"];
+pub(crate) const HALF_FIELDS: [&str; 8] =
+    ["description", "manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "qty", "pack_size", "on_bom"];
 
 /// Connector `c`'s own data (its type's), when it is a connector.
 pub fn connector_of(doc: &Document, c: DeviceId) -> Option<&Connector> {

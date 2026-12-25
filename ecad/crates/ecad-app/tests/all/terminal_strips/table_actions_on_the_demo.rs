@@ -127,11 +127,11 @@ fn a_part_typed_in_a_terminals_properties_is_that_terminals_alone() {
     let (_tmp, mut h, _) = demo_page();
     wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
     let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
-    h.state_mut().cad.run("strippart", json!({"strip": strip.hex(), "item": "feedthrough", "part_number": "TB-2"})).unwrap();
+    h.state_mut().cad.run("strippart", json!({"strip": strip.hex(), "item": "feedthrough", "manufacturer_part_no": "TB-2"})).unwrap();
     show(&mut h, strip);
     h.query_all_by_label_contains(":2").next().expect("the terminal's row").click();
     h.run_steps(6);
-    let number = "ecad.project.detail.part.0.part_number";
+    let number = "ecad.project.detail.part.0.manufacturer_part_no";
     // Its type and its part number are each a column.
     let columns = |h: &H, l: &str| {
         use ecad_widgets::table::TableSource as _;
@@ -143,7 +143,7 @@ fn a_part_typed_in_a_terminals_properties_is_that_terminals_alone() {
         (of("Terminal type"), of("Manufacturer Part No"))
     };
     assert_eq!(h.get_by_id(number).accesskit_node().value().as_deref(), Some("TB-2"), "its type's");
-    let own = |h: &H, l: &str| row(h, strip, l).part.and_then(|p| p.part_number().map(str::to_string));
+    let own = |h: &H, l: &str| row(h, strip, l).part.and_then(|p| p.manufacturer_part_no().map(str::to_string));
     crate::reports::part_lines::type_into(&mut h, number, "TB-4");
     assert_eq!((own(&h, "1"), own(&h, "2")), (None, Some("TB-4".to_string())));
     let (one, two) = (columns(&h, "1"), columns(&h, "2"));

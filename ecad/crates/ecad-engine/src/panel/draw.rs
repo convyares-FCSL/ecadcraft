@@ -353,7 +353,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
             let Some((look, place)) = shown.shown(key) else { continue };
             let (text, under) = match shows {
                 LabelShows::Tag => {
-                    let under = size.placeholder.then(|| (lang.say("size?").to_string(), TextKind::PartNumber, Tone::Missing));
+                    let under = size.placeholder.then(|| (lang.say("size?").to_string(), TextKind::ManufacturerPartNo, Tone::Missing));
                     ((ecad_electrical::devices::tags::tag_words(doc, f.device), TextKind::Tag, tone), under)
                 }
                 // Kept off the BOM on purpose: nothing is missing, so there is nothing to say.

@@ -844,9 +844,9 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
         let part = j.part.as_ref();
         return match field {
             None => Some(s.positions_of(j).text()),
-            Some("part_number") => part?.part_number().map(str::to_string),
-            Some("maker") => part?.maker().map(str::to_string),
-            Some("order_code") => part?.order_code().map(str::to_string),
+            Some("manufacturer_part_no") => part?.manufacturer_part_no().map(str::to_string),
+            Some("manufacturer") => part?.manufacturer().map(str::to_string),
+            Some("supplier_part_no") => part?.supplier_part_no().map(str::to_string),
             Some(_) => None,
         };
     }

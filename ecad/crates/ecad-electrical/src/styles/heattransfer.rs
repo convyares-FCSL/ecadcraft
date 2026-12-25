@@ -1,7 +1,7 @@
 //! Heat transfer: the `heattransfer` catalogue.
 //!
 //! An entry is what one square metre of an enclosure's surface loses per kelvin (W/m²K), typed by the
-//! user from the enclosure maker's data, with where the value comes from. It lives in the project or in
+//! user from the enclosure manufacturer's data, with where the value comes from. It lives in the project or in
 //! a standard, like any style. There are **no built-in entries, and ECAD ships no values**. An enclosure
 //! chooses one in its heat conditions; nothing chooses one project-wide.
 //!

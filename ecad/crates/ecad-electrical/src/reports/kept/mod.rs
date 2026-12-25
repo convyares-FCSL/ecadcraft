@@ -45,7 +45,7 @@ pub struct ReportModels {
     nested: BTreeMap<(LocKey, PartKey), BTreeSet<EntrySort>>,
     loc_nested_rows: BTreeMap<LocKey, usize>,
     loc_lines: BTreeMap<LocKey, usize>,
-    /// Part key → its article numbers with how many entries carry each.
+    /// Part key → its supplier part numbers with how many entries carry each.
     articles: BTreeMap<PartKey, BTreeMap<String, usize>>,
     /// Devices on the BOM with nothing bought: no main part, or a drawn connector half with none (Checks `no-part`).
     no_part: BTreeSet<DeviceId>,
@@ -53,7 +53,7 @@ pub struct ReportModels {
     panel_no_part: BTreeMap<Owner, Sentence>,
     /// The cable ends with a gland whose type has no part (Checks `no-part`), with the gland's size.
     gland_no_part: BTreeMap<(CableId, crate::cables::Side), String>,
-    /// The report settings the tables use (`bom.column.article`, `bom.lines`).
+    /// The report settings the tables use (`bom.column.supplier_part_no`, `bom.lines`).
     pub view: BomView,
     /// What people decided about the Order qty of the BOM's rows.
     orders: ecad_model::objects::bom::BomOrders,

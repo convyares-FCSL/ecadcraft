@@ -166,10 +166,10 @@ pub struct DeviceProps {
     pub tag_shown: Option<String>,
     /// Its description.
     pub description: Option<String>,
-    /// Its maker.
-    pub maker: Option<String>,
+    /// Its manufacturer.
+    pub manufacturer: Option<String>,
     /// Its part number.
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     /// Its location, as its code.
     pub location: Option<String>,
     /// Its location as stored.
@@ -303,8 +303,8 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
         user_fields: crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Device, &comp.user),
         tag_shown: crate::devices::tags::tag_shown_of(doc, c),
         description: shown("description"),
-        maker: shown("maker"),
-        part_number: shown("part_number"),
+        manufacturer: shown("manufacturer"),
+        manufacturer_part_no: shown("manufacturer_part_no"),
         location: shown("location"),
         location_key: comp.value("location"),
         function: shown("function"),

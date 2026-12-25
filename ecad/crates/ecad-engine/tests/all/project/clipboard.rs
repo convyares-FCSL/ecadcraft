@@ -37,7 +37,7 @@ fn symbols_of_one_device_copied_together_are_one_device() {
     let page = h.first_page();
     let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [40, 60]})).unwrap(), "device");
     h.run("place", json!({"symbol": "no", "device": k.hex(), "at": [80, 60]})).unwrap();
-    h.run("partset", json!({"device": k.hex(), "made_by": {"company": "Generic", "part_number": "CT-9A"}})).unwrap();
+    h.run("partset", json!({"device": k.hex(), "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})).unwrap();
     let handles = h.rep_handles(page, k);
     let before = h.doc();
     h.run("copy", json!({"handles": handles, "delta": [0, 80]})).unwrap();
@@ -47,7 +47,7 @@ fn symbols_of_one_device_copied_together_are_one_device() {
     assert_eq!(doc.representations_of(Subject::Device(*made[0])).count(), 2, "with both its symbols");
     assert_eq!(doc.connection_points_of(*made[0]).count(), before.connection_points_of(k).count(), "each connection point once");
     let bom = h.run("bom", json!({})).unwrap();
-    let row = bom["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "CT-9A").unwrap();
+    let row = bom["rows"].as_array().unwrap().iter().find(|r| r["manufacturer_part_no"] == "CT-9A").unwrap();
     assert_eq!(row["qty"].to_string().trim_matches('"'), "2");
 }
 

@@ -164,7 +164,7 @@ pub struct Row {
 pub enum DevicePlace {
     /// Tag, function, location (with its overrides), description and the symbol's type.
     Identity,
-    /// Maker and part number.
+    /// Manufacturer and part number.
     Parts,
     /// The datasheet values: size, mounting, door cut-out and a terminal strip's pitch.
     Datasheet,
@@ -519,12 +519,12 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
 const LOCATION_STYLE_KEY: &str = "location.style";
 
 /// The device properties in the order the Device tab shows them: Identity (tag, function,
-/// location with its overrides, description), then Parts (maker, part number). The same keys as
+/// location with its overrides, description), then Parts (manufacturer, part number). The same keys as
 /// [`crate::devices::PROPERTIES`], whose order the Devices list keeps.
 /// A page's folder when it sits at the top level of the book.
 pub const TOP_LEVEL: &str = "(top level)";
 
-pub const DEVICE_TAB: [&str; 6] = ["tag", "function", "location", "description", "maker", "part_number"];
+pub const DEVICE_TAB: [&str; 6] = ["tag", "function", "location", "description", "manufacturer", "manufacturer_part_no"];
 
 /// The key of the read row giving the selected symbol's type ([`DevicePlace::Identity`]).
 pub const REP_TYPE_KEY: &str = "rep_type";
@@ -539,8 +539,8 @@ pub fn device_section(
         let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
         // A part's fields read by the name the project shows them by.
         let label = match key {
-            "maker" => crate::required_fields::heading(doc, FieldId::PartMaker, label),
-            "part_number" => crate::required_fields::heading(doc, FieldId::PartNumber, label),
+            "manufacturer" => crate::required_fields::heading(doc, FieldId::PartMaker, label),
+            "manufacturer_part_no" => crate::required_fields::heading(doc, FieldId::ManufacturerPartNo, label),
             _ => label.to_string(),
         };
         // A tag is shown as drawn, with the `?` of a provisional one, a sub-part's with its device's.
@@ -567,7 +567,7 @@ pub fn device_section(
             r.value = located.value.unwrap_or_else(|| "?".into());
             r.inherited = true;
         }
-        r.place = if matches!(key, "maker" | "part_number") { DevicePlace::Parts } else { DevicePlace::Identity };
+        r.place = if matches!(key, "manufacturer" | "manufacturer_part_no") { DevicePlace::Parts } else { DevicePlace::Identity };
         if key == "tag" && one {
             r.tag_state = devices.iter().next().and_then(|c| doc.devices().get(c)).and_then(|d| d.tag.state());
         }
@@ -983,8 +983,8 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         let inherited = parts::inherited(doc, c, slot);
         let words = slot.words();
         for (field, name, v) in [
-            (ecad_model::objects::parts::PartField::PartNumber, FieldId::PartNumber, line.part_number()),
-            (ecad_model::objects::parts::PartField::Maker, FieldId::PartMaker, line.maker()),
+            (ecad_model::objects::parts::PartField::ManufacturerPartNo, FieldId::ManufacturerPartNo, line.manufacturer_part_no()),
+            (ecad_model::objects::parts::PartField::Manufacturer, FieldId::PartMaker, line.manufacturer()),
         ] {
             // The rows have no heading of their own: each names its item, then the field.
             let mut label = format!("{words}: {}", crate::required_fields::heading(doc, name, name.label()));
@@ -1278,8 +1278,8 @@ fn shown_words(w: &str) -> &'static str {
 fn text_rows(doc: &Document, registry: &ecad_model::registry::data::Registry, at: TextsAt, rows: &mut Vec<Row>) {
     use ecad_model::look::TextKind;
     let kinds: &[TextKind] = match at {
-        TextsAt::Page(_) => &[TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::PartNumber, TextKind::ContinuationName],
-        _ => &[TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::PartNumber],
+        TextsAt::Page(_) => &[TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo, TextKind::ContinuationName],
+        _ => &[TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo],
     };
     let group = match at {
         TextsAt::Symbol(..) => "Texts on this symbol",
@@ -1445,8 +1445,8 @@ pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usiz
     };
     let rows = vec![
         Row::rw(&parts::jumper_row(n), "Positions", positions.clone()),
-        part(PartField::PartNumber, FieldId::PartNumber, line.part_number()),
-        part(PartField::Maker, FieldId::PartMaker, line.maker()),
+        part(PartField::ManufacturerPartNo, FieldId::ManufacturerPartNo, line.manufacturer_part_no()),
+        part(PartField::Manufacturer, FieldId::PartMaker, line.manufacturer()),
         Row::ro("jumper_bar.bars", "Bars", bars.map_or_else(String::new, |b| b.to_string())),
     ];
     Section {

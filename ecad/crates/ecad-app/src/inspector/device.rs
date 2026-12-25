@@ -251,7 +251,8 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     });
     // Parts.
     let parts = insp.parts.clone();
-    let summary = parts_summary(parts.len(), find(s, "maker").map(|r| r.value.as_str()), find(s, "part_number").map(|r| r.value.as_str()));
+    let summary =
+        parts_summary(parts.len(), find(s, "manufacturer").map(|r| r.value.as_str()), find(s, "manufacturer_part_no").map(|r| r.value.as_str()));
     w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts_bom"), &summary, false, |ui| {
         let picked = d.component.map_or(0, |c| insp.part_store.picked_of(c, parts.len().max(1)));
         if parts.iter().any(|p| matches!(p.of, PartOf::Strip(_))) {
@@ -276,7 +277,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("devices.detail.parts_bom")));
             ecad_widgets::prim::author_id(&group, crate::inspector::PARTS);
         }
-        // The picked line's fields. The main part's maker, part number and quantity are the card's own rows.
+        // The picked line's fields. The main part's manufacturer, part number and quantity are the card's own rows.
         if picked == 0 {
             for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
                 fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
@@ -286,7 +287,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             }
         }
         if let Some(c) = d.component {
-            let skip: &[&str] = if picked == 0 { &["maker", "part_number", "qty"] } else { &[] };
+            let skip: &[&str] = if picked == 0 { &["manufacturer", "manufacturer_part_no", "qty"] } else { &[] };
             let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);
             let asked = crate::workspace::detail::device_part(ui, c, lines, skip, &mut insp.part_store, cx.writable);
             out.extend(asked.into_iter().map(|line| InspectorAction::Part(line.map_err(crate::AppError::from))));
@@ -404,17 +405,18 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     insp.folded = folded;
 }
 
-/// The folded Parts section's summary: its part lines, else the main part's maker and number
+/// The folded Parts section's summary: its part lines, else the main part's manufacturer and number
 /// (a device with only a main part has a part), else `none yet`.
-pub(crate) fn parts_summary(lines: usize, maker: Option<&str>, part_number: Option<&str>) -> String {
+pub(crate) fn parts_summary(lines: usize, manufacturer: Option<&str>, manufacturer_part_no: Option<&str>) -> String {
     if lines > 0 {
         return tr!("inspector.device.lines_qty", lines = tr!("devices.detail.n_line", n = lines as u64));
     }
-    let main: Vec<&str> = [maker, part_number].into_iter().flatten().map(str::trim).filter(|v| !v.is_empty() && *v != "*varies*").collect();
+    let main: Vec<&str> =
+        [manufacturer, manufacturer_part_no].into_iter().flatten().map(str::trim).filter(|v| !v.is_empty() && *v != "*varies*").collect();
     if main.is_empty() { tr!("inspector.device.none_yet").to_string() } else { main.join(" \u{b7} ") }
 }
 
-/// A part line as a card: a dot (blue for the main part), its words, its maker and number, and
+/// A part line as a card: a dot (blue for the main part), its words, its manufacturer and number, and
 /// the quantity in a box. The `picked` one is outlined: its fields are below. Returns whether it was clicked.
 pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::PartSetRow, picked: bool) -> bool {
     let s = ecad_widgets::SHELL;
@@ -424,7 +426,7 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
         .description
         .clone()
         .or_else(|| p.described.clone())
-        .or_else(|| p.part_number.clone())
+        .or_else(|| p.manufacturer_part_no.clone())
         .or_else(|| (p.of != PartOf::Line).then(|| crate::workspace::detail::part_kind(p.n, &p.of, None)))
         .unwrap_or_else(|| tr!("cables.editor.part").into());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &title));
@@ -449,12 +451,12 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     if p.part_type.is_some() || p.of != PartOf::Line {
         second.push(crate::workspace::detail::part_kind(p.n, &p.of, p.part_type.as_ref()));
     }
-    second.extend(p.maker.clone());
-    second.push(p.part_number.clone().unwrap_or_else(|| "?".into()));
+    second.extend(p.manufacturer.clone());
+    second.push(p.manufacturer_part_no.clone().unwrap_or_else(|| "?".into()));
     if let Some(n) = &p.note {
         second.push(n.clone());
     }
-    let colour = if p.part_number.is_none() { ecad_widgets::color(s.warning) } else { w::text_2() };
+    let colour = if p.manufacturer_part_no.is_none() { ecad_widgets::color(s.warning) } else { w::text_2() };
     painter.text(
         pos2(rect.left() + 26.0, rect.top() + 33.0),
         egui::Align2::LEFT_CENTER,

@@ -24,12 +24,12 @@ fn page_of(d: &Document, kind: GenKind) -> PageId {
     *d.page_order().iter().find(|p| kind_of(d, **p) == Some(kind)).expect("the report's page")
 }
 
-/// A contactor described as `what`, bought as `part` of `maker`.
-fn contactor(h: &mut H, x: f64, what: &str, maker: &str, part: &str) -> String {
+/// A contactor described as `what`, bought as `part` of `manufacturer`.
+fn contactor(h: &mut H, x: f64, what: &str, manufacturer: &str, part: &str) -> String {
     let c = run(h, "place", json!({"symbol": "coil", "at": [x, 60]}))["device"].as_str().unwrap().to_string();
     run(h, "setprop", json!({"device": c, "key": "description", "value": what}));
     run(h, "setlocation", json!({"device": c, "value": "+CP1"}));
-    run(h, "partset", json!({"device": c, "made_by": {"company": maker, "part_number": part}}));
+    run(h, "partset", json!({"device": c, "manufacturer": manufacturer, "manufacturer_part_no": part}));
     c
 }
 
@@ -44,18 +44,22 @@ fn one_part_is_one_bom_row_in_upper_or_lower_case() {
     let strip = doc(&mut h).components_tagged("-X01")[0].hex();
     run(&mut h, "setlocation", json!({"device": strip, "value": "+CP1"}));
     run(&mut h, "accessory", json!({"strip": strip, "at": "end", "items": ["end_stop"]}));
-    run(&mut h, "strippart", json!({"strip": strip, "item": "end_stop", "maker": "Generic", "part_number": "ZZ-9"}));
+    run(&mut h, "strippart", json!({"strip": strip, "item": "end_stop", "manufacturer": "Generic", "manufacturer_part_no": "ZZ-9"}));
     let d = doc(&mut h);
     let o = reports(&d);
     for group in [Group::Location, Group::Part] {
-        let same = |r: &ecad_electrical::reports::BomRow| r.part_number.as_deref().is_some_and(|p| p.trim().eq_ignore_ascii_case("zz-9"));
+        let same = |r: &ecad_electrical::reports::BomRow| r.manufacturer_part_no.as_deref().is_some_and(|p| p.trim().eq_ignore_ascii_case("zz-9"));
         let rows: Vec<_> = o.bom(group).into_iter().filter(same).collect();
         let hexes = |r: &ecad_electrical::reports::BomRow| r.devices.iter().map(|c| c.hex()).collect::<Vec<_>>();
         assert_eq!(rows.len(), 2, "one row for each manufacturer's part: {rows:?}");
-        let shared = rows.iter().find(|r| r.maker.as_deref() != Some("Other")).unwrap();
+        let shared = rows.iter().find(|r| r.manufacturer.as_deref() != Some("Other")).unwrap();
         assert!([&fan, &conveyor, &strip, &lower].iter().all(|c| hexes(shared).contains(c)) && !hexes(shared).contains(&other), "{shared:?}");
-        assert_eq!((shared.maker.as_deref(), shared.part_number.as_deref()), (Some("Generic"), Some("ZZ-9")), "as most of its lines spell it");
-        assert!(shared.qty > rows.iter().find(|r| r.maker.as_deref() == Some("Other")).unwrap().qty, "the quantities add up");
+        assert_eq!(
+            (shared.manufacturer.as_deref(), shared.manufacturer_part_no.as_deref()),
+            (Some("Generic"), Some("ZZ-9")),
+            "as most of its lines spell it"
+        );
+        assert!(shared.qty > rows.iter().find(|r| r.manufacturer.as_deref() == Some("Other")).unwrap().qty, "the quantities add up");
         assert_eq!(o.bom(group).len(), o.bom_count(group), "the count is the rows listed");
     }
 }
@@ -91,7 +95,7 @@ fn a_row_says_what_a_device_is_for_only_when_all_its_devices_say_it() {
 #[test]
 fn an_items_function_is_typed_and_shown_with_the_devices() {
     let (_tmp, mut h, _) = demo("item-function");
-    let item = run(&mut h, "bomitem", json!({"description": "Cable ties", "part_number": "TIE-100", "function": "=PACK"}))["item"].clone();
+    let item = run(&mut h, "bomitem", json!({"description": "Cable ties", "manufacturer_part_no": "TIE-100", "function": "=PACK"}))["item"].clone();
     let shown = |h: &mut H| {
         let d = doc(h);
         let o = reports(&d);
@@ -99,7 +103,7 @@ fn an_items_function_is_typed_and_shown_with_the_devices() {
         let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap();
         let row = t.rows.iter().find(|r| r[at("Manufacturer Part No")].text == "TIE-100").unwrap();
         let page = o.bom_page(&d, ecad_electrical::defaults::bom::PageGroup::Function);
-        let group = page.into_iter().find(|(_, r)| r.part_number.as_deref() == Some("TIE-100")).unwrap().0;
+        let group = page.into_iter().find(|(_, r)| r.manufacturer_part_no.as_deref() == Some("TIE-100")).unwrap().0;
         // The project's own kept models follow each edit as a fresh build does.
         let t = h.state_mut();
         let p = t.project().unwrap().clone();

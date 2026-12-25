@@ -17,8 +17,8 @@ pub(crate) fn device<'a>(doc: &'a Document, tag: &str) -> &'a Device {
 }
 
 fn made_by(d: &Device) -> (Option<String>, Option<String>) {
-    let r = d.main.as_deref().and_then(|m| m.made_by.clone());
-    (r.as_ref().and_then(|r| r.company.as_ref().map(ToString::to_string)), r.and_then(|r| r.part_number.map(|n| n.to_string())))
+    let m = d.main.as_deref();
+    (m.and_then(|m| m.manufacturer()).map(str::to_string), m.and_then(|m| m.manufacturer_part_no()).map(str::to_string))
 }
 
 pub(crate) fn state(r: &Value, row: u64) -> &str {

@@ -135,7 +135,7 @@ fn the_free_anchors_of_a_tag_keep_clear_of_wires_and_texts() {
             assert!(!crosses(*p, *q, b), "{anchor:?}: the tag {b:?} crosses the wire {p:?}–{q:?}");
         }
         let block = |r: &serde_json::Value| {
-            r["representation"] == json!(rep) && ["tag", "description", "part_number"].contains(&r["kind"].as_str().unwrap_or_default())
+            r["representation"] == json!(rep) && ["tag", "description", "manufacturer_part_no"].contains(&r["kind"].as_str().unwrap_or_default())
         };
         for other in rows.iter().filter(|r| !block(r)) {
             let o = bx(other);

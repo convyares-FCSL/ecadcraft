@@ -14,7 +14,7 @@ pub enum TextOf {
     /// A device's description under its tag (hidden by default).
     Description,
     /// A device's part number under its tag (hidden by default).
-    PartNumber,
+    ManufacturerPartNo,
     /// Another device text a project symbol's text slot places: its
     /// index in the definition's `texts`.
     Slot(u8),
@@ -99,11 +99,11 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         TextOf::Description => TextKind::Description,
         // The card's caption is a name-block line; channel functions
         // and addresses have text styles of their own.
-        TextOf::Caption => TextKind::PartNumber,
+        TextOf::Caption => TextKind::ManufacturerPartNo,
         TextOf::ChannelText => TextKind::ChannelText,
         TextOf::Address => TextKind::Address,
         TextOf::ChannelNo => TextKind::ChannelNumber,
-        TextOf::PartNumber => TextKind::PartNumber,
+        TextOf::ManufacturerPartNo => TextKind::ManufacturerPartNo,
         TextOf::Slot(_) | TextOf::Rating => TextKind::Description,
     }
 }
@@ -517,9 +517,10 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 prov.then_some(PROVISIONAL_ACI),
             ));
         }
-        for (of, key, kind) in
-            [(TextOf::Description, "description", TextKind::Description), (TextOf::PartNumber, "part_number", TextKind::PartNumber)]
-        {
+        for (of, key, kind) in [
+            (TextOf::Description, "description", TextKind::Description),
+            (TextOf::ManufacturerPartNo, "manufacturer_part_no", TextKind::ManufacturerPartNo),
+        ] {
             let value = match half {
                 Some(side @ (crate::symbols::Side::Socket | crate::symbols::Side::Plug)) => crate::connectors::half_prop(doc, c, side, key),
                 Some(crate::symbols::Side::Both) => None,
@@ -741,14 +742,14 @@ fn slot_texts(
                 (TextOf::Tag, TextKind::Tag, t, prov.then_some(PROVISIONAL_ACI))
             }
             SlotText::Description => (TextOf::Description, TextKind::Description, prop("description"), None),
-            SlotText::PartNumber => (TextOf::PartNumber, TextKind::PartNumber, prop("part_number"), None),
+            SlotText::ManufacturerPartNo => (TextOf::ManufacturerPartNo, TextKind::ManufacturerPartNo, prop("manufacturer_part_no"), None),
             SlotText::Rating => (
                 TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)),
                 TextKind::Description,
                 device.and_then(|d| crate::devices::ratings::line(doc, d)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
                 None,
             ),
-            other @ (SlotText::Maker | SlotText::ArticleNumber | SlotText::Function | SlotText::Location | SlotText::PointRating(_)) => {
+            other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location | SlotText::PointRating(_)) => {
                 (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&other.word()), None)
             }
             // A contact table row's texts: only the table fills them.

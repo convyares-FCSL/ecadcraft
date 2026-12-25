@@ -446,15 +446,15 @@ impl Cable {
     /// The text `setprop`'s key `key` names on this cable: its tag, its description, else the
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
-        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
             // Its part's fields, by the words the lists use.
-            MAKER_KEY => self.part.as_ref().and_then(|p| p.maker()),
-            PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
+            MANUFACTURER_KEY => self.part.as_ref().and_then(|p| p.manufacturer()),
+            MANUFACTURER_PART_NO_KEY => self.part.as_ref().and_then(|p| p.manufacturer_part_no()),
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
-            ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
+            SUPPLIER_PART_NO_KEY => self.part.as_ref().and_then(|p| p.supplier_part_no()),
             // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
             _ => self.properties.get(key).map(String::as_str),

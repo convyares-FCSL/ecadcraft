@@ -43,7 +43,7 @@ pub(crate) fn planned(doc: &Document, c: DeviceId, line: u8) -> Result<Swapped, 
     let mut main = new.line;
     if !new.applies_to.is_empty() {
         let all = u64::try_from(new.applies_to.len()).ok().and_then(|n| main.count().0.checked_mul(n)).filter(|q| *q <= MAX_QTY_MILLI);
-        main.quantity = Some(all.map(Qty).ok_or_else(|| CmdError::refused("Together they are more than 9999, the most one line holds."))?);
+        main.qty = Some(all.map(Qty).ok_or_else(|| CmdError::refused("Together they are more than 9999, the most one line holds."))?);
     }
     let had = [(new.part_type.is_some(), "Part type"), (new.kit.is_some(), "Kit"), (!new.applies_to.is_empty(), "For"), (new.half.is_some(), "Half")];
     after.main = Some(Box::new(main));

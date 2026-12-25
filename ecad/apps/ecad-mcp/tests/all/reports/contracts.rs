@@ -19,7 +19,7 @@ fn locations_boxes_and_generated_pages_record_as_the_agent_and_reports_read_with
     let q = c.exec("place", json!({"symbol": "coil", "at": [150, 100]}));
     // Bought, each its own part number, so each has its BOM row.
     for (d, pn) in [(&k, "CT-1"), (&q, "CT-2")] {
-        c.exec("partset", json!({"device": d["device"], "made_by": {"part_number": pn}}));
+        c.exec("partset", json!({"device": d["device"], "manufacturer_part_no": pn}));
     }
     let (k, q) = (k["device"].as_str().unwrap().to_string(), q["device"].as_str().unwrap().to_string());
     let steps = vec![
@@ -103,15 +103,15 @@ fn the_report_commands_replies_read_as_their_types() {
     c.wire_pp(json!({"points": [[0, 0], [30, 0]]}));
 
     // One device changed: its row; several: the devices; nothing changed: changed false.
-    let one: PartlineReply = as_reply(c.exec("partline", json!({"device": k, "add": {"part_number": "AB-1NO", "maker": "Generic"}})));
+    let one: PartlineReply = as_reply(c.exec("partline", json!({"device": k, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic"}})));
     assert!(matches!(&one, PartlineReply::One { lines, changed: true, .. } if lines == &vec![1]), "{one:?}");
-    let several: PartlineReply = as_reply(c.exec("partline", json!({"devices": [k, q], "add": {"part_number": "LBL-1"}})));
+    let several: PartlineReply = as_reply(c.exec("partline", json!({"devices": [k, q], "add": {"manufacturer_part_no": "LBL-1"}})));
     assert!(matches!(&several, PartlineReply::Several { devices, changed: true, message: Some(_) } if devices.len() == 2), "{several:?}");
     let item: BomitemReply = as_reply(c.exec("bomitem", json!({"description": "DIN rail", "qty": 2, "unit": "m"})));
     assert!(item.changed && item.message.is_some());
     let same: BomitemReply = as_reply(c.exec("bomitem", json!({"item": item.item.hex(), "set": {"description": "DIN rail"}})));
     assert!(!same.changed && same.message.is_none(), "{same:?}");
-    let article: ArticleReply = as_reply(c.exec("article", json!({"part_number": "AB-1NO", "article_number": "A-0110"})));
+    let article: ArticleReply = as_reply(c.exec("article", json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"})));
     assert_eq!((article.changed, article.parts), (true, 1));
 
     // A page of rows, with each report's own ids.
@@ -119,7 +119,7 @@ fn the_report_commands_replies_read_as_their_types() {
     let ReportReply::Page { rows, total, .. } = &bom else { panic!("a page: {bom:?}") };
     assert_eq!(rows.len(), *total);
     assert!(rows.iter().any(|r| r.ids.entries.iter().any(|e| matches!(e, BomEntry::Item { item: i, .. } if *i == item.item))), "{bom:?}");
-    let _: ReportReply<BomRowIds> = as_reply(c.exec("bom", json!({"group": "part", "columns": ["article"], "limit": 1})));
+    let _: ReportReply<BomRowIds> = as_reply(c.exec("bom", json!({"group": "part", "columns": ["supplier_part_no"], "limit": 1})));
     let wires: ReportReply<WireRowIds> = as_reply(c.exec("wirelist", json!({})));
     assert!(matches!(&wires, ReportReply::Page { rows, .. } if rows.len() == 1), "{wires:?}");
     let types: ReportReply<WireTypeRowIds> = as_reply(c.exec("wiretypes", json!({})));

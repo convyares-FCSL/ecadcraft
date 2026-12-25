@@ -56,9 +56,9 @@ pub struct Project {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     pub manufacturer: Option<String>,
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

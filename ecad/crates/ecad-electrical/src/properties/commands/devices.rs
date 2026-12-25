@@ -212,7 +212,7 @@ pub(crate) fn with_text(d: &Device, f: TextField, value: Option<&str>) -> Result
     d.with_text(f, value).map_err(|e| text_refusal(f, e))
 }
 
-/// A device's description, part number, maker, article number or type text: one `ModifyDevice`.
+/// A device's description, part number, manufacturer or supplier part number: one `ModifyDevice`.
 ///
 /// # Errors
 /// [`text_refusal`].

@@ -875,7 +875,7 @@ fn from_selection(s: &Session) -> Option<DeviceId> {
 
 // ---------------------------------------------------------------- Device Properties
 
-/// `deviceprops`: pick a device, then change its tag, description, maker, part number, location
+/// `deviceprops`: pick a device, then change its tag, description, manufacturer, part number, location
 /// or function at the command line.
 pub(crate) fn deviceprops(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
@@ -893,8 +893,8 @@ struct Props {
 const KEYWORDS: [(&str, &str); 7] = [
     ("Tag", "tag"),
     ("Description", "description"),
-    ("Manufacturer", "maker"),
-    ("Part", "part_number"),
+    ("Manufacturer", "manufacturer"),
+    ("Part", "manufacturer_part_no"),
     ("Location", "location"),
     ("Function", "function"),
     ("Contacts", ecad_electrical::references::devices::parse::CONTACTS_KEY),

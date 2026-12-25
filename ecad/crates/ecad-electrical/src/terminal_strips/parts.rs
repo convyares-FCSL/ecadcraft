@@ -255,8 +255,8 @@ const PART_ROW: &str = "strippart.";
 const JUMPER_ROW: &str = "jumper.";
 const TERMINAL_ROW: &str = "terminal.";
 
-/// The panel row of one field of a slot's part: `strippart.end_stop.maker`, `strippart.terminal_block_pe.part_number`,
-/// `strippart.jumper_bar.2.maker`, `strippart.terminal.5.maker`.
+/// The panel row of one field of a slot's part: `strippart.end_stop.manufacturer`, `strippart.terminal_block_pe.manufacturer_part_no`,
+/// `strippart.jumper_bar.2.manufacturer`, `strippart.terminal.5.manufacturer`.
 pub fn part_row(slot: Slot<'_>, field: PartField) -> String {
     use ecad_model::naming::words::Word;
     let item = match slot {
@@ -332,14 +332,14 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         p.item = Some(item.to_string());
     }
     match field {
-        PartField::Maker => p.maker = Some(v),
-        PartField::PartNumber => p.part_number = Some(v),
+        PartField::Manufacturer => p.manufacturer = Some(v),
+        PartField::ManufacturerPartNo => p.manufacturer_part_no = Some(v),
         PartField::Supplier => p.supplier = Some(v),
-        PartField::OrderCode => p.order_code = Some(v),
+        PartField::SupplierPartNo => p.supplier_part_no = Some(v),
         PartField::Description => p.description = Some(v),
-        PartField::Pack => p.pack = Some(v),
+        PartField::PackSize => p.pack_size = Some(v),
         PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
-        PartField::Quantity => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),
+        PartField::Qty => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),
         PartField::Unit | PartField::StockLength => return None,
     }
     line::<Strippart>(&p).ok()
@@ -367,10 +367,10 @@ pub fn moved_key(key: &str) -> Option<&'static str> {
         "marker.",
         "strip_label.",
         "jumper.",
-        "part_number.terminal_block",
-        "maker.terminal_block",
+        "manufacturer_part_no.terminal_block",
+        "manufacturer.terminal_block",
         "description.terminal_block",
-        "article_number.terminal_block",
+        "supplier_part_no.terminal_block",
     ]) {
         Some("A strip's accessory and terminal parts are written with `strippart`.")
     } else {

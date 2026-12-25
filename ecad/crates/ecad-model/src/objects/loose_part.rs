@@ -39,17 +39,10 @@ crate::word_enum! {
     pub enum ItemUnit {
         /// Pieces: a whole count.
         #[default]
-        Pcs,
+        Each,
         /// Metres: a length, with up to three decimals.
         #[strum(serialize = "m")]
         Metres,
-    }
-}
-
-impl ItemUnit {
-    /// Whether it counts pieces (the default, left out of records).
-    pub fn is_pcs(&self) -> bool {
-        *self == ItemUnit::Pcs
     }
 }
 
@@ -155,7 +148,7 @@ pub const MAX_PACK: u32 = 10_000;
 /// use ecad_model::objects::loose_part::{LoosePart, Qty};
 /// use ecad_model::objects::parts::PartDescription;
 /// let p = LoosePart::new(PartDescription::new("DIN rail").unwrap(), Qty(2000));
-/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"part":{"description":"DIN rail","quantity":"2","unit":"pcs"}}"#);
+/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"part":{"description":"DIN rail","qty":"2","unit":"each"}}"#);
 /// assert!(serde_json::from_str::<LoosePart>(r#"{"colour":"red"}"#).is_err());
 /// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x"}"#).is_err(), "its description is its part's");
 /// assert!(serde_json::from_str::<LoosePart>("{}").is_ok(), "a blank item is stored");
@@ -166,7 +159,7 @@ pub struct LoosePart {
     /// Its tag (`-WD1`), when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<Tag>,
-    /// What it is and what is bought ([`crate::objects::parts::PartLine`]): its description (blank: a Checks row), maker and part number, supplier and order
+    /// What it is and what is bought ([`crate::objects::parts::PartLine`]): its description (blank: a Checks row), manufacturer and part number, supplier and order
     /// code, quantity, unit and pack.
     #[serde(default, skip_serializing_if = "crate::objects::parts::PartLine::is_blank")]
     pub part: crate::objects::parts::PartLine,
@@ -186,7 +179,7 @@ impl LoosePart {
     pub fn new(description: PartDescription, qty: Qty) -> LoosePart {
         LoosePart {
             tag: None,
-            part: PartLine { description: Some(description), quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..PartLine::default() },
+            part: PartLine { description: Some(description), qty: Some(qty), unit: Some(ItemUnit::Each), ..PartLine::default() },
             location: None,
             function: None,
             user: Default::default(),
@@ -222,15 +215,15 @@ pub struct BomLine {
     /// What it is, in words.
     pub description: Option<String>,
     /// Its part number.
-    pub part_number: Option<String>,
-    /// Its maker.
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer.
     pub manufacturer: Option<String>,
     /// The supplier's order number.
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     /// Who it is ordered from.
     pub supplier: Option<String>,
     /// The sizes it is sold in.
-    pub packs: crate::objects::bom::PackSizes,
+    pub pack_size: crate::objects::bom::PackSizes,
     /// How many, in `unit`.
     pub qty: Qty,
     /// What `qty` counts.
@@ -270,11 +263,11 @@ impl Bom for LoosePart {
         let own = |v: Option<&str>| v.map(str::to_string);
         vec![BomLine {
             description: own(self.description()),
-            part_number: own(self.part.part_number()),
-            manufacturer: own(self.part.maker()),
-            article_number: own(self.part.order_code()),
+            manufacturer_part_no: own(self.part.manufacturer_part_no()),
+            manufacturer: own(self.part.manufacturer()),
+            supplier_part_no: own(self.part.supplier_part_no()),
             supplier: own(self.part.supplier()),
-            packs: self.part.packs.clone(),
+            pack_size: self.part.pack_size.clone(),
             qty: self.qty(),
             unit: self.unit(),
             on_bom: self.part.on_bom,
@@ -291,13 +284,13 @@ impl Bom for Device {
         let m = self.main.as_deref();
         vec![BomLine {
             description: m.and_then(|m| m.description.as_ref()).map(|t| t.as_str().to_string()).or_else(|| text(&self.description)),
-            part_number: own(self.part_number()),
+            manufacturer_part_no: own(self.manufacturer_part_no()),
             manufacturer: own(self.manufacturer()),
-            article_number: own(self.article_number()),
+            supplier_part_no: own(self.supplier_part_no()),
             supplier: own(self.supplier()),
-            packs: m.map(|m| m.packs.clone()).unwrap_or_default(),
+            pack_size: m.map(|m| m.pack_size.clone()).unwrap_or_default(),
             qty: m.map_or(Qty::ONE, |m| m.count()),
-            unit: m.map_or(ItemUnit::Pcs, |m| m.counted_in()),
+            unit: m.map_or(ItemUnit::Each, |m| m.counted_in()),
             on_bom: m.and_then(|m| m.on_bom),
             stock_length: m.and_then(|m| m.stock_length),
         }]

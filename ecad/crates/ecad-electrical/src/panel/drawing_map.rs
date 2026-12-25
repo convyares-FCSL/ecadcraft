@@ -81,7 +81,7 @@ struct FileState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     manufacturer: Option<MapText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    part_number: Option<MapText>,
+    manufacturer_part_no: Option<MapText>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -99,7 +99,7 @@ impl FileState {
             placement: s.place.as_ref().map(|p| FilePlace { face: p.face, at: p.at, rail: p.rail.map(item_text) }),
             size: s.size,
             manufacturer: s.manufacturer.clone(),
-            part_number: s.part_number.clone(),
+            manufacturer_part_no: s.manufacturer_part_no.clone(),
         }
     }
 
@@ -114,7 +114,7 @@ impl FileState {
             }
             None => None,
         };
-        Ok(MapState { place, size: self.size, manufacturer: self.manufacturer, part_number: self.part_number })
+        Ok(MapState { place, size: self.size, manufacturer: self.manufacturer, manufacturer_part_no: self.manufacturer_part_no })
     }
 }
 

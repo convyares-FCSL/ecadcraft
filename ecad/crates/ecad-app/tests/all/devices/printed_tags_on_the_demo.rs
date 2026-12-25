@@ -195,17 +195,19 @@ fn a_connector_half_named_by_its_tag_is_that_half_alone() {
         "the plug follows the connector again"
     );
 
-    run(&mut h, "setprop", json!({"device": plug, "key": "maker", "value": "Example Ltd"})).unwrap();
+    run(&mut h, "setprop", json!({"device": plug, "key": "manufacturer", "value": "Example Ltd"})).unwrap();
     run(&mut h, "setprop", json!({"devices": [plug], "key": "description", "value": "Field plug"})).unwrap();
-    run(&mut h, "partset", json!({"device": plug, "made_by": {"part_number": "EX-2P"}})).unwrap();
+    run(&mut h, "partset", json!({"device": plug, "manufacturer_part_no": "EX-2P"})).unwrap();
     run(&mut h, "setprop", json!({"device": plug, "key": "supplier", "value": "Example Supplies"})).unwrap();
-    for (field, value) in [("maker", "Example Ltd"), ("description", "Field plug"), ("part_number", "EX-2P"), ("supplier", "Example Supplies")] {
+    for (field, value) in
+        [("manufacturer", "Example Ltd"), ("description", "Field plug"), ("manufacturer_part_no", "EX-2P"), ("supplier", "Example Supplies")]
+    {
         assert_eq!(part(&mut h, Side::Plug, field), Some(value.into()), "{field}");
         assert_eq!(part(&mut h, Side::Socket, field), None, "{field}");
     }
     assert!(doc(&mut h).devices()[&c].main.is_none() && doc(&mut h).devices()[&c].description.is_none(), "the connector has no part of its own");
 
-    run(&mut h, "partline", json!({"device": plug, "add": {"part_number": "HOOD-1"}})).unwrap();
+    run(&mut h, "partline", json!({"device": plug, "add": {"manufacturer_part_no": "HOOD-1"}})).unwrap();
     let line = doc(&mut h).devices()[&c].accessories[0].clone();
     assert_eq!(line.half, Some(ecad_model::objects::parts::Half::Plug), "the part line is the plug's");
 
@@ -218,9 +220,9 @@ fn a_connector_half_named_by_its_tag_is_that_half_alone() {
     // What a half does not have is refused, and so is a half other than the one named; nothing changes.
     let before = doc(&mut h).devices().clone();
     for (id, p) in [
-        ("partset", json!({"device": plug, "quantity": "2", "unit": "m"})),
+        ("partset", json!({"device": plug, "qty": "2", "unit": "m"})),
         ("setlocation", json!({"device": plug, "type": "socket", "value": "+CP1"})),
-        ("setprop", json!({"device": plug, "key": "half.s.maker", "value": "Example Ltd"})),
+        ("setprop", json!({"device": plug, "key": "half.s.manufacturer", "value": "Example Ltd"})),
     ] {
         let e = run(&mut h, id, p.clone()).unwrap_err();
         assert!(e.contains(&tag), "{id} {p}: {e}");

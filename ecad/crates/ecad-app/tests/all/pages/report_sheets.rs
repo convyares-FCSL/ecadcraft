@@ -30,7 +30,7 @@ fn the_tree_lists_a_report_pages_sheets_and_a_go_to_shows_the_right_one() {
     }
     // Each bought, so each has its BOM row.
     for (i, c) in doc(&mut h).devices().keys().copied().collect::<Vec<_>>().into_iter().enumerate() {
-        ok(&mut h, &format!("partset {}", json!({"device": c.hex(), "made_by": {"part_number": format!("CT-{i}")}})));
+        ok(&mut h, &format!("partset {}", json!({"device": c.hex(), "manufacturer_part_no": format!("CT-{i}")})));
     }
     // An edit elsewhere leaves the report's count of sheets as it was last worked out.
     h.run_steps(3);

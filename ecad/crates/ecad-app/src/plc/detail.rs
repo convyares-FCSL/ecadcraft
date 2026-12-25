@@ -120,8 +120,10 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
     let info = io.slot_info.as_ref()?;
     let c = info.card?;
     let store = &t.panel.devices.store;
-    let lines =
-        part_lines((&info.maker, &info.part_number, &info.description), if store.part_lines.0 == Some(c) { &store.part_lines.1 } else { &[] });
+    let lines = part_lines(
+        (&info.manufacturer, &info.manufacturer_part_no, &info.description),
+        if store.part_lines.0 == Some(c) { &store.part_lines.1 } else { &[] },
+    );
     let reps = io.symbols.get(i).cloned().unwrap_or_default();
     let head_reps = reps.clone();
     let rows = match &info.page {

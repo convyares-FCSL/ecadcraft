@@ -55,9 +55,9 @@ fn a_comb_busbar_is_one_part_with_a_tag_and_no_wires_to_cut() {
         busbar_rows.iter().all(|r| r["wire_number"].as_str().is_none_or(str::is_empty) && !asked(r)),
         "no number, size or colour asked: {busbar_rows:?}"
     );
-    h.run("partset", json!({"device": bar.hex(), "made_by": {"company": "Maker", "part_number": "COMB-1P-12"}})).unwrap();
+    h.run("partset", json!({"device": bar.hex(), "manufacturer": "Maker", "manufacturer_part_no": "COMB-1P-12"})).unwrap();
     let bom = h.run("bom", json!({})).unwrap();
-    assert_eq!(rows_of(&bom, "part_number", "COMB-1P-12"), 1, "one BOM line: {bom}");
+    assert_eq!(rows_of(&bom, "manufacturer_part_no", "COMB-1P-12"), 1, "one BOM line: {bom}");
     assert_eq!(not_drawn(&mut h), 0);
 
     // Back to wires: numbered again, and the busbar left without runs is listed.

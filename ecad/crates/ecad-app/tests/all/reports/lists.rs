@@ -148,7 +148,7 @@ fn the_fuse_page_types_a_fuse_by_its_part_description_and_rates_it_apart() {
     page(&mut h, json!({"title": "Fuses typed"}));
     let fuse = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fuse", "at": [300, 200], "tag": "F23"})).unwrap(), "device"));
     run(&mut h, "setprop", json!({"device": fuse.hex(), "key": "rating", "value": "5 A"})).unwrap();
-    run(&mut h, "partset", json!({"device": "-F23", "description": "Glass fuse link", "made_by": {"company": "Links"}})).unwrap();
+    run(&mut h, "partset", json!({"device": "-F23", "description": "Glass fuse link", "manufacturer": "Links"})).unwrap();
     let rating = ecad_electrical::reports::fuses::rows(&doc(&mut h)).into_iter().find(|r| r.device == fuse).expect("-F23").rating;
     assert!(!rating.is_empty(), "the fuse has a rating to tell apart from its type");
     let p = page(&mut h, json!({"generated": "fuses"}));
@@ -167,15 +167,20 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     let (_tmp, mut h, _) = demo("lists-fuse-insert");
     page(&mut h, json!({"title": "Fuses inserts"}));
     let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
-    run(&mut h, "partset", json!({"device": "-F20", "description": "Fuse bank with LEDs", "made_by": {"company": "Banks", "part_number": "BANK-1"}}))
-        .unwrap();
+    run(
+        &mut h,
+        "partset",
+        json!({"device": "-F20", "description": "Fuse bank with LEDs", "manufacturer": "Banks", "manufacturer_part_no": "BANK-1"}),
+    )
+    .unwrap();
     run(
         &mut h,
         "partline",
-        json!({"device": bank.hex(), "add": {"description": "5 A cartridge fuse", "maker": "Inserts", "part_number": "INS-5", "for": "1,2"}}),
+        json!({"device": bank.hex(), "add": {"description": "5 A cartridge fuse", "manufacturer": "Inserts", "manufacturer_part_no": "INS-5", "for": "1,2"}}),
     )
     .unwrap();
-    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "2 A cartridge fuse", "part_number": "INS-2", "for": "3"}})).unwrap();
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "2 A cartridge fuse", "manufacturer_part_no": "INS-2", "for": "3"}}))
+        .unwrap();
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9", "description": "Control Panel"})).unwrap();
     run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.2", "value": "F02"})).unwrap();
@@ -217,7 +222,7 @@ fn a_placed_device_stores_no_description_yet_its_bom_row_has_its_name() {
     assert_ne!(rows_of(&mut h, "required-blank"), before, "the part-less device is counted");
     assert!(rows_of(&mut h, "no-part").iter().any(|r| r.to_string().contains("H30")), "and named in a no-part row");
     // Once it has a part with no words of its own, its BOM row is named the same way.
-    run(&mut h, "partset", json!({"device": lamp.hex(), "made_by": {"company": "Generic", "part_number": "LAMP-24"}})).unwrap();
+    run(&mut h, "partset", json!({"device": lamp.hex(), "manufacturer": "Generic", "manufacturer_part_no": "LAMP-24"})).unwrap();
     let bom = run(&mut h, "bom", json!({"limit": 5000})).unwrap()["rows"].as_array().cloned().unwrap_or_default();
     let row = bom.iter().find(|r| r["tags"].as_str().unwrap_or_default().split([',', ' ']).any(|t| t.trim() == "-H30")).expect("-H30 row");
     assert_eq!(row["description"].as_str(), Some(shown.as_str()), "{row}");
@@ -227,7 +232,7 @@ fn a_placed_device_stores_no_description_yet_its_bom_row_has_its_name() {
 fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
     let (_tmp, mut h, _) = demo("lists-blank-item");
     assert!(items_undescribed(&mut h).is_empty(), "the demo's items are described");
-    let item = run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100"})).unwrap()["item"].as_str().unwrap().to_string();
+    let item = run(&mut h, "bomitem", json!({"qty": 2, "manufacturer_part_no": "TIE-100"})).unwrap()["item"].as_str().unwrap().to_string();
     let rows = items_undescribed(&mut h);
     assert_eq!(rows.len(), 1, "one count row: {rows:?}");
     assert!(rows[0].to_string().contains("1 item has no Description"), "{rows:?}");
@@ -242,14 +247,15 @@ fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
 #[test]
 fn an_enclosure_part_is_a_part_line_and_clears_by_half() {
     let (_tmp, mut h, _) = demo("lists-enclosure-part");
-    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "NSY-86", "maker": "Maker", "article_number": "S-1"})).unwrap();
+    run(&mut h, "enclosure", json!({"location": "+CP1", "manufacturer_part_no": "NSY-86", "manufacturer": "Maker", "supplier_part_no": "S-1"}))
+        .unwrap();
     let part = |h: &mut H| doc(h).enclosures().values().next().expect("the enclosure").part.clone();
     let p = part(&mut h);
-    assert_eq!((p.maker(), p.part_number(), p.order_code()), (Some("Maker"), Some("NSY-86"), Some("S-1")));
+    assert_eq!((p.manufacturer(), p.manufacturer_part_no(), p.supplier_part_no()), (Some("Maker"), Some("NSY-86"), Some("S-1")));
     // The supplier's code cleared: that half goes, the maker's stays.
-    run(&mut h, "enclosure", json!({"location": "+CP1", "article_number": ""})).unwrap();
+    run(&mut h, "enclosure", json!({"location": "+CP1", "supplier_part_no": ""})).unwrap();
     let p = part(&mut h);
-    assert!(p.bought_from.is_none() && p.part_number() == Some("NSY-86"), "{p:?}");
+    assert!(p.supplier.is_none() && p.supplier_part_no.is_none() && p.manufacturer_part_no() == Some("NSY-86"), "{p:?}");
 }
 
 #[test]
@@ -280,7 +286,7 @@ fn a_cable_type_names_its_supplier_for_the_lists() {
     run(
         &mut h,
         "setstyle",
-        json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"supplier": "Cable Shop", "article_number": "CS-4G15"}}),
+        json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"supplier": "Cable Shop", "supplier_part_no": "CS-4G15"}}),
     )
     .unwrap();
     let d = doc(&mut h);
@@ -325,7 +331,7 @@ fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
 #[test]
 fn the_cable_list_names_the_type_the_part_and_the_planned_ends_of_an_undrawn_cable() {
     let (_tmp, mut h, _) = demo("lists-cable-list");
-    run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G", "cable_type": "YSLY-JZ 7G1.5", "maker": "Maker", "part_number": "REF-9", "description": "Control cable", "from": {"location": "+CAB1"}, "to": {"location": "+FIELD"}})).unwrap();
+    run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G", "cable_type": "YSLY-JZ 7G1.5", "manufacturer": "Maker", "manufacturer_part_no": "REF-9", "description": "Control cable", "from": {"location": "+CAB1"}, "to": {"location": "+FIELD"}})).unwrap();
     let p = page(&mut h, json!({"generated": "cables"}));
     let (cols, rows) = laid(&mut h, p, GenKind::Cables);
     assert_eq!(cell(&cols, &rows, "-W40", "Cable type"), "YSLY-JZ 7G1.5", "the cable type is the Cable type");

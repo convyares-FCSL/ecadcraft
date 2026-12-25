@@ -199,7 +199,7 @@ pub(crate) fn plan_partline(
                         fields.push((Field::Kit, Some(k.clone())));
                     }
                     if fields.iter().all(|(_, v)| v.as_deref().is_none_or(|t| t.trim().is_empty())) {
-                        return Err(CmdError::refused("A part line needs at least one field: part_number, maker or description."));
+                        return Err(CmdError::refused("A part line needs at least one field: manufacturer_part_no, manufacturer or description."));
                     }
                     if let Some(half) = of.half.map(crate::symbols::Side::from) {
                         let letter = half.letter().map(String::from);
@@ -279,8 +279,21 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 13] =
-    ["tag", "description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "on_bom", "stock_length"];
+pub(crate) const ITEM_FIELDS: [&str; 13] = [
+    "tag",
+    "description",
+    "unit",
+    "qty",
+    "location",
+    "function",
+    "manufacturer_part_no",
+    "manufacturer",
+    SUPPLIER_PART_NO_KEY,
+    "supplier",
+    "pack_size",
+    "on_bom",
+    "stock_length",
+];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
@@ -319,7 +332,7 @@ fn text_refusal(key: &str, max: usize, e: TextError) -> CmdError {
     })
 }
 
-/// A part text (part number, maker, article number): `None` clears it.
+/// A part text (part number, manufacturer, supplier part number): `None` clears it.
 fn part_text(key: &str, t: Option<&str>) -> Result<Option<ecad_model::objects::devices::PartText>, CmdError> {
     t.map(|t| ecad_model::objects::devices::PartText::new(t).map_err(|e| text_refusal(key, MAX_ARTICLE_CHARS, e))).transpose()
 }
@@ -342,8 +355,8 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
             "description" => {
                 p.part.description = t.map(|t| PartDescription::new(t).map_err(|e| text_refusal(key, MAX_PART_DESCRIPTION, e))).transpose()?;
             }
-            UNIT_KEY => p.part.unit = Some(if parse_unit(t.unwrap_or(""))? { ItemUnit::Metres } else { ItemUnit::Pcs }),
-            QTY_KEY => p.part.quantity = Some(t.map_or(Ok(Qty::ONE), |t| parse_qty(t, p.unit() == ItemUnit::Metres).map(|q| Qty(q.0)))?),
+            UNIT_KEY => p.part.unit = Some(if parse_unit(t.unwrap_or(""))? { ItemUnit::Metres } else { ItemUnit::Each }),
+            QTY_KEY => p.part.qty = Some(t.map_or(Ok(Qty::ONE), |t| parse_qty(t, p.unit() == ItemUnit::Metres).map(|q| Qty(q.0)))?),
             // An item's location is an entry of the project's list.
             "location" => {
                 p.location = match t {
@@ -364,33 +377,19 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
                     None => None,
                 }
             }
-            "pack" => p.part.packs = crate::reports::bom::parse_packs(t.unwrap_or_default())?,
+            "pack_size" => p.part.pack_size = crate::reports::bom::parse_packs(t.unwrap_or_default())?,
             "on_bom" => p.part.on_bom = t.map(crate::reports::bom::parse_on_bom).transpose()?,
             "stock_length" => p.part.stock_length = t.map(crate::reports::bom::parse_stock_length).transpose()?.map(|l| Qty(l.0)),
-            // The part's halves, each on its own (any may be blank).
-            _ => {
-                let v = part_text(key, t)?;
-                let blank = || ecad_model::objects::parts::PartRef { company: None, part_number: None };
-                let (slot, company) = match key {
-                    "maker" => (&mut p.part.made_by, true),
-                    "part_number" => (&mut p.part.made_by, false),
-                    "supplier" => (&mut p.part.bought_from, true),
-                    _ => (&mut p.part.bought_from, false),
-                };
-                let mut r = slot.take().unwrap_or_else(blank);
-                if company {
-                    r.company = v
-                } else {
-                    r.part_number = v
-                }
-                *slot = (!r.is_blank()).then_some(r);
-            }
+            "manufacturer" => p.part.manufacturer = part_text(key, t)?,
+            "manufacturer_part_no" => p.part.manufacturer_part_no = part_text(key, t)?,
+            "supplier" => p.part.supplier = part_text(key, t)?,
+            _ => p.part.supplier_part_no = part_text(key, t)?,
         }
     }
-    if p.unit() == ItemUnit::Pcs && !p.qty().whole() {
+    if p.unit() == ItemUnit::Each && !p.qty().whole() {
         return Err(CmdError::refused(format!("The quantity is {}: a count of pieces is whole. Set a whole quantity first.", p.qty())));
     }
-    if fields.get("stock_length").is_some_and(Option::is_some) && p.part.stock_length.is_some() && p.unit() == ItemUnit::Pcs {
+    if fields.get("stock_length").is_some_and(Option::is_some) && p.part.stock_length.is_some() && p.unit() == ItemUnit::Each {
         return Err(CmdError::refused(crate::reports::bom::STOCK_NEEDS_METRES));
     }
     Ok(p)
@@ -428,7 +427,7 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
             }
             let mut part = LoosePart {
                 tag: None,
-                part: ecad_model::objects::parts::PartLine { quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..Default::default() },
+                part: ecad_model::objects::parts::PartLine { qty: Some(Qty::ONE), unit: Some(ItemUnit::Each), ..Default::default() },
                 location: None,
                 function: None,
                 user: Default::default(),
@@ -460,19 +459,19 @@ pub(crate) struct ArticlePlan {
     pub message: String,
 }
 
-/// `article {part_number, maker?, article_number}`: the article number on every part with that
-/// part number (and maker), in one transaction (`None` clears it).
+/// `article {manufacturer_part_no, manufacturer?, supplier_part_no}`: the supplier part number on every part with that
+/// part number (and manufacturer), in one transaction (`None` clears it).
 ///
 /// # Errors
-/// No part number, an article number that does not read, no such part, or too many.
+/// No part number, a supplier part number that does not read, no such part, or too many.
 pub(crate) fn plan_article(
-    keyed: &crate::reports::accessories::Keyed<'_>, part_number: &str, maker: Option<&str>, article_number: Option<&str>,
+    keyed: &crate::reports::accessories::Keyed<'_>, manufacturer_part_no: &str, manufacturer: Option<&str>, supplier_part_no: Option<&str>,
 ) -> Result<ArticlePlan, CmdError> {
     let doc = keyed.doc;
-    let pn = Some(part_number.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`part_number` is required"))?;
-    let maker = maker.map(str::trim).filter(|m| !m.is_empty());
-    let after = plain(ARTICLE_KEY, article_number, MAX_ARTICLE_CHARS)?;
-    let targets = article_targets(keyed, pn, maker);
+    let pn = Some(manufacturer_part_no.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`manufacturer_part_no` is required"))?;
+    let manufacturer = manufacturer.map(str::trim).filter(|m| !m.is_empty());
+    let after = plain(SUPPLIER_PART_NO_KEY, supplier_part_no, MAX_ARTICLE_CHARS)?;
+    let targets = article_targets(keyed, pn, manufacturer);
     if targets.is_empty() {
         return Err(CmdError::refused(format!("No part {pn} in this project.")));
     }
@@ -486,12 +485,8 @@ pub(crate) fn plan_article(
     let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits<'_>)> = Vec::new();
     // A device's own part and a connector's halves change in one op per device.
     let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
-    let code = part_text(ARTICLE_KEY, after.as_deref())?;
-    let put = |line: &mut ecad_model::objects::parts::PartLine| {
-        let mut b = line.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-        b.part_number = code.clone();
-        line.bought_from = (!b.is_blank()).then_some(b);
-    };
+    let code = part_text(SUPPLIER_PART_NO_KEY, after.as_deref())?;
+    let put = |line: &mut ecad_model::objects::parts::PartLine| line.supplier_part_no = code.clone();
     for t in &targets {
         *counts.entry(t.what()).or_default() += 1;
         let (object, key) = match t {
@@ -522,10 +517,10 @@ pub(crate) fn plan_article(
             }
             ArticleTarget::Key(object, key, _) => (object, key),
         };
-        // A device's main article number is its main part's supplier order code: one `ModifyDevice` with its
+        // A device's main supplier part number is its main part's supplier part number: one `ModifyDevice` with its
         // halves', first (the supplier stays as it is, blank or not).
         if let ObjectRef::Device(c) = object
-            && key == ARTICLE_KEY
+            && key == SUPPLIER_PART_NO_KEY
             && let Some(d) = keyed.device(*c)
         {
             if let Some(m) = devices.entry(*c).or_insert_with(|| d.clone()).main.as_deref_mut() {
@@ -576,12 +571,12 @@ type FieldValue = Option<Option<TextOrNumber>>;
 /// A unit as typed: absent (unchanged), null (cleared: pieces) or a unit.
 type UnitValue = Option<Option<Said<ItemUnit>>>;
 
-/// A unit as a call names it: pcs or m, or their long forms (piece, metres, meter…), in any case.
+/// A unit as a call names it: each or m, or their long forms (piece, metres, meter…), in any case.
 impl Words for ItemUnit {
-    const WORDS: &'static [&'static str] = &["pcs", "m"];
+    const WORDS: &'static [&'static str] = &["each", "m"];
 
     fn read(text: &str) -> Option<ItemUnit> {
-        parse_unit(text).ok().map(|metres| if metres { ItemUnit::Metres } else { ItemUnit::Pcs })
+        parse_unit(text).ok().map(|metres| if metres { ItemUnit::Metres } else { ItemUnit::Each })
     }
 }
 
@@ -631,10 +626,10 @@ impl JsonSchema for PartTypeWords {
 pub struct LineParams {
     /// The part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub part_number: FieldValue,
-    /// The maker.
+    pub manufacturer_part_no: FieldValue,
+    /// The manufacturer.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub maker: FieldValue,
+    pub manufacturer: FieldValue,
     /// What the part is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
@@ -648,10 +643,10 @@ pub struct LineParams {
     pub supplier: FieldValue,
     /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: FieldValue,
-    /// The article number.
+    pub pack_size: FieldValue,
+    /// The supplier part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub article_number: FieldValue,
+    pub supplier_part_no: FieldValue,
     /// How many (pieces, or metres with unit m).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub qty: FieldValue,
@@ -755,19 +750,19 @@ pub struct ItemParams {
     pub function: FieldValue,
     /// The part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub part_number: FieldValue,
-    /// The maker.
+    pub manufacturer_part_no: FieldValue,
+    /// The manufacturer.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub maker: FieldValue,
+    pub manufacturer: FieldValue,
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
     /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: FieldValue,
-    /// The article number.
+    pub pack_size: FieldValue,
+    /// The supplier part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub article_number: FieldValue,
+    pub supplier_part_no: FieldValue,
     /// Where the BOM lists it: `listed` (null), `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: OnBomValue,
@@ -776,8 +771,8 @@ pub struct ItemParams {
     pub stock_length: FieldValue,
 }
 
-/// Adds a loose bill-of-materials item (`{description, qty?, unit?, location?, function?, part_number?, maker?,
-/// article_number?}`), edits one (`{item, set}`), or deletes one (`{item, delete: true}`). One transaction.
+/// Adds a loose bill-of-materials item (`{description, qty?, unit?, location?, function?, manufacturer_part_no?, manufacturer?,
+/// supplier_part_no?}`), edits one (`{item, set}`), or deletes one (`{item, delete: true}`). One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct BomitemParams {
@@ -813,19 +808,19 @@ pub struct BomitemParams {
     pub function: FieldValue,
     /// A new item: the part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub part_number: FieldValue,
-    /// A new item: the maker.
+    pub manufacturer_part_no: FieldValue,
+    /// A new item: the manufacturer.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub maker: FieldValue,
+    pub manufacturer: FieldValue,
     /// A new item: who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
     /// A new item: the sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: FieldValue,
-    /// A new item: the article number.
+    pub pack_size: FieldValue,
+    /// A new item: the supplier part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub article_number: FieldValue,
+    pub supplier_part_no: FieldValue,
     /// A new item: where the BOM lists it, `listed`, `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: OnBomValue,
@@ -834,31 +829,31 @@ pub struct BomitemParams {
     pub stock_length: FieldValue,
 }
 
-/// Sets the article number on every part with this part number. One transaction.
+/// Sets the supplier part number on every part with this part number. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ArticleParams {
     /// The part number.
-    pub part_number: String,
-    /// Only parts of this maker.
+    pub manufacturer_part_no: String,
+    /// Only parts of this manufacturer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
-    /// The article number, or null to clear it.
+    pub manufacturer: Option<String>,
+    /// The supplier part number, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<TextOrNumber>")]
-    pub article_number: FieldValue,
+    pub supplier_part_no: FieldValue,
 }
 
 impl LineParams {
     fn fields(self) -> LineFields {
         given([
-            (Field::PartNumber, self.part_number),
-            (Field::Maker, self.maker),
+            (Field::ManufacturerPartNo, self.manufacturer_part_no),
+            (Field::Manufacturer, self.manufacturer),
             (Field::Description, self.description),
             (Field::Type, self.part_type),
-            (Field::ArticleNumber, self.article_number),
+            (Field::SupplierPartNo, self.supplier_part_no),
             (Field::Supplier, self.supplier),
-            (Field::Pack, self.pack),
+            (Field::PackSize, self.pack_size),
             (Field::Qty, self.qty),
             (Field::Unit, unit_text(self.unit)),
             (Field::OnBom, on_bom_text(self.on_bom)),
@@ -880,11 +875,11 @@ impl ItemParams {
             ("qty", self.qty),
             ("location", self.location),
             ("function", self.function),
-            ("part_number", self.part_number),
-            ("maker", self.maker),
-            ("article_number", self.article_number),
+            ("manufacturer_part_no", self.manufacturer_part_no),
+            ("manufacturer", self.manufacturer),
+            ("supplier_part_no", self.supplier_part_no),
             ("supplier", self.supplier),
-            ("pack", self.pack),
+            ("pack_size", self.pack_size),
             ("on_bom", on_bom_text(self.on_bom)),
             ("stock_length", self.stock_length),
         ])
@@ -901,7 +896,7 @@ fn one_line(doc: &Document, cs: &[DeviceId], line: Option<u64>, what: Repeats) -
         let before = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
         let (after, n, kept) = crate::reports::repeats::planned(doc, *c, line, what)?;
         let tag = crate::devices::tags::tag_words(doc, *c);
-        said.push(format!("{tag} has one line of {}, quantity {}.", kept.part_number().unwrap_or_default(), kept.count()));
+        said.push(format!("{tag} has one line of {}, quantity {}.", kept.manufacturer_part_no().unwrap_or_default(), kept.count()));
         ops.push(Op::ModifyDevice { id: *c, before: before.clone(), after });
         rows.push((*c, vec![n]));
     }
@@ -1046,11 +1041,11 @@ impl Generic for Bomitem {
                     qty: p.qty,
                     location: p.location,
                     function: p.function,
-                    part_number: p.part_number,
-                    maker: p.maker,
-                    article_number: p.article_number,
+                    manufacturer_part_no: p.manufacturer_part_no,
+                    manufacturer: p.manufacturer,
+                    supplier_part_no: p.supplier_part_no,
                     supplier: p.supplier,
-                    pack: p.pack,
+                    pack_size: p.pack_size,
                     on_bom: p.on_bom,
                     stock_length: p.stock_length,
                     user: None,
@@ -1085,7 +1080,7 @@ pub struct ArticleReply {
 
 impl Reply for ArticleReply {}
 
-/// `article`: the article number of every part with one part number.
+/// `article`: the supplier part number of every part with one part number.
 pub enum Article {}
 impl Request for Article {
     const ID: &'static str = "article";
@@ -1097,10 +1092,10 @@ impl Generic for Article {
     const TITLE: &'static str = "Set Supplier Part No";
 
     fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
-        let value = p.article_number.flatten().map(|t| t.text());
+        let value = p.supplier_part_no.flatten().map(|t| t.text());
         // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
         let keyed = crate::reports::accessories::keyed(cx.doc, None);
-        let mut plan = plan_article(&keyed, &p.part_number, p.maker.as_deref(), value.as_deref())?;
+        let mut plan = plan_article(&keyed, &p.manufacturer_part_no, p.manufacturer.as_deref(), value.as_deref())?;
         plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };

@@ -13,11 +13,12 @@ fn placed(h: &mut H, starter: &str, tag: &str, x: f64) -> DeviceId {
 }
 
 fn part(h: &mut H, c: DeviceId, number: &str, qty: u32) {
-    h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Generic", "part_number": number}, "quantity": qty.to_string()})).unwrap();
+    h.run("partset", json!({"device": c.hex(), "manufacturer": "Generic", "manufacturer_part_no": number, "qty": qty.to_string()})).unwrap();
 }
 
 fn accessory(h: &mut H, c: DeviceId, number: &str, qty: u32) {
-    h.run("partline", json!({"device": c.hex(), "add": {"maker": "Generic", "part_number": number, "qty": qty.to_string()}})).unwrap();
+    h.run("partline", json!({"device": c.hex(), "add": {"manufacturer": "Generic", "manufacturer_part_no": number, "qty": qty.to_string()}}))
+        .unwrap();
 }
 
 /// Merges `from` into the device tagged `into`; what the answer says.
@@ -30,7 +31,7 @@ fn merge(h: &mut H, from: DeviceId, into: &str) -> String {
 fn bought(h: &mut H) -> Vec<(String, String)> {
     let b = h.run("bom", json!({})).unwrap();
     let text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
-    let mut v: Vec<(String, String)> = b["rows"].as_array().unwrap().iter().map(|r| (text(&r["part_number"]), text(&r["qty"]))).collect();
+    let mut v: Vec<(String, String)> = b["rows"].as_array().unwrap().iter().map(|r| (text(&r["manufacturer_part_no"]), text(&r["qty"]))).collect();
     v.sort();
     v
 }
@@ -76,11 +77,11 @@ fn two_different_parts_are_both_bought_and_the_answer_says_so() {
     let said = merge(&mut h, k2, "-K01");
     assert_eq!(bought(&mut h), of(&[("AUX-22", "3"), ("CT-9A", "1")]));
     let d = h.doc();
-    assert_eq!(d.devices()[&k1].part_number(), Some("CT-9A"), "the device that stays keeps its main part");
+    assert_eq!(d.devices()[&k1].manufacturer_part_no(), Some("CT-9A"), "the device that stays keeps its main part");
     assert_eq!(d.devices()[&k1].accessories.len(), 1);
     assert!(said.contains("AUX-22") && said.contains("accessory"), "{said}");
     h.cmdline("u");
-    assert_eq!(h.doc().devices()[&k2].part_number(), Some("AUX-22"), "one undo");
+    assert_eq!(h.doc().devices()[&k2].manufacturer_part_no(), Some("AUX-22"), "one undo");
 }
 
 /// Two connectors that each draw a half: a part typed on the whole of the one merged away is that half's.
@@ -97,8 +98,8 @@ fn the_part_of_a_connector_merged_away_is_kept_for_the_half_it_drew() {
     let plug = half("plug", "-X11", 150.0);
     part(&mut h, socket, "SOCKET-4", 1);
     part(&mut h, plug, "PLUG-4", 1);
-    h.run("setprop", json!({"device": socket.hex(), "key": "half.p.part_number", "value": "HOOD-1"})).unwrap();
-    h.run("setprop", json!({"device": plug.hex(), "key": "half.p.part_number", "value": "HOOD-2"})).unwrap();
+    h.run("setprop", json!({"device": socket.hex(), "key": "half.p.manufacturer_part_no", "value": "HOOD-1"})).unwrap();
+    h.run("setprop", json!({"device": plug.hex(), "key": "half.p.manufacturer_part_no", "value": "HOOD-2"})).unwrap();
     let said = merge(&mut h, plug, "-X10");
     assert_eq!(bought(&mut h), of(&[("HOOD-1", "1"), ("HOOD-2", "1"), ("PLUG-4", "1"), ("SOCKET-4", "1")]));
     let d = h.doc();

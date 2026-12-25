@@ -43,10 +43,11 @@ fn custom_on_a_cable_takes_values_for_that_cable_alone_and_save_as_type_keeps_th
     // Picking Custom again leaves the values.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": "Custom"}})).unwrap();
     assert_eq!(own(&mut h, on), first);
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"maker": "Cable Works", "part_number": "CW-415", "description": "Pump"}})).unwrap();
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"manufacturer": "Cable Works", "manufacturer_part_no": "CW-415", "description": "Pump"}}))
+        .unwrap();
 
     let shown = |h: &mut H| {
-        [CableField::Cores, CableField::Maker, CableField::PartNumber].map(|f| match f {
+        [CableField::Cores, CableField::Manufacturer, CableField::ManufacturerPartNo].map(|f| match f {
             CableField::Cores => cables::cores_shown(&h.doc(), k).map(|(v, _)| v),
             f => cables::part_value(&h.doc(), k, f).map(|(v, _)| v),
         })
@@ -57,11 +58,11 @@ fn custom_on_a_cable_takes_values_for_that_cable_alone_and_save_as_type_keeps_th
     assert_eq!(shown(&mut h), before, "the cable reads as it did");
     let d = h.doc();
     assert!(on.values(&d).is_none() && on.type_of(&d) == Some(first.clone()));
-    assert_eq!(cables::read(&d, k, CableField::Maker), None, "its part is the type's now");
+    assert_eq!(cables::read(&d, k, CableField::Manufacturer), None, "its part is the type's now");
     assert_eq!(cables::read(&d, k, CableField::Description).as_deref(), Some("Pump"), "what is said of this cable stays with it");
     // The next cable takes it by name.
     let next = cable(&mut h, json!({"cable_type": "CW 4G1.5"}));
-    assert_eq!(cables::part_value(&h.doc(), next, CableField::PartNumber).map(|(v, _)| v).as_deref(), Some("CW-415"));
+    assert_eq!(cables::part_value(&h.doc(), next, CableField::ManufacturerPartNo).map(|(v, _)| v).as_deref(), Some("CW-415"));
     h.run("undo", json!({})).unwrap();
     h.run("undo", json!({})).unwrap();
     assert_eq!(own(&mut h, on), first, "one undo takes the saving back");
@@ -71,7 +72,11 @@ fn custom_on_a_cable_takes_values_for_that_cable_alone_and_save_as_type_keeps_th
 fn custom_on_a_gland_and_on_a_wire() {
     let mut h = H::new(6502);
     let k = cable(&mut h, json!({"to": {"gland": "custom"}}));
-    h.run("customtype", json!({"cable": k.hex(), "end": "to", "fields": {"size": "M20", "maker": "Gland Works", "part_number": "GW-1"}})).unwrap();
+    h.run(
+        "customtype",
+        json!({"cable": k.hex(), "end": "to", "fields": {"size": "M20", "manufacturer": "Gland Works", "manufacturer_part_no": "GW-1"}}),
+    )
+    .unwrap();
     assert_eq!(cables::gland(&h.doc(), k, Side::To), Some(("Custom".into(), Source::Here)));
     let listed = h.cfg(|p| p.reports().cable_row(k).map(|r| r.glands.clone())).unwrap();
     assert_eq!(listed[1].as_deref(), Some("M20"), "the list shows its size");

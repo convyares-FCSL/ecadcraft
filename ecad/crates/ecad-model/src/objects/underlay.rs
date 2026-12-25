@@ -162,7 +162,7 @@ pub struct MapState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<MapText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<MapText>,
+    pub manufacturer_part_no: Option<MapText>,
 }
 
 impl MapState {

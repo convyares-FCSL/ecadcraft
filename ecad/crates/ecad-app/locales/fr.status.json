@@ -3020,7 +3020,7 @@
     "status": "draft"
   },
   "devices.detail.maker_main_part": {
-    "en": "{maker} · main part",
+    "en": "{manufacturer} · main part",
     "status": "draft"
   },
   "devices.detail.n_line": {

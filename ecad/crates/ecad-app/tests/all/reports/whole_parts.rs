@@ -30,13 +30,13 @@ fn picked(h: &mut H, c: DeviceId, name: &str) {
 fn the_panel_makes_an_accessory_the_main_part() {
     let (_tmp, mut h, _) = demo("make-main-part");
     let k = doc(&mut h).components_tagged("-K01")[0];
-    run(&mut h, "partset", json!({"device": k.hex(), "made_by": {"part_number": "CT-9A"}}));
-    run(&mut h, "partline", json!({"device": k.hex(), "add": {"part_number": "AB-1NO"}}));
+    run(&mut h, "partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-9A"}));
+    run(&mut h, "partline", json!({"device": k.hex(), "add": {"manufacturer_part_no": "AB-1NO"}}));
     accessory(&mut h, k, "AB-1NO");
     h.get_by_id("ecad.project.detail.part.make_main").click();
     h.run_steps(6);
     let d = doc(&mut h).devices().get(&k).cloned().unwrap();
-    assert_eq!((d.part_number(), d.accessories[0].line.part_number()), (Some("AB-1NO"), Some("CT-9A")));
+    assert_eq!((d.manufacturer_part_no(), d.accessories[0].line.manufacturer_part_no()), (Some("AB-1NO"), Some("CT-9A")));
     assert!(!has_key(&h, "ecad.project.detail.part.make_main"), "the main part is shown, which is one already");
     // Its words are the part's own, over the device's.
     type_into(&mut h, "ecad.project.detail.part.0.description", "Aux block");
@@ -54,7 +54,7 @@ fn a_parts_contacts_are_typed_in_the_panel_and_shown_as_the_parts() {
     let made = run(&mut h, "place", json!({"symbol": "coil", "at": [300, 100]}));
     let (tag, k) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
     run(&mut h, "partset", json!({"device": tag, "contacts": "3P"}));
-    run(&mut h, "partline", json!({"device": tag, "add": {"part_number": "AB-1NO"}}));
+    run(&mut h, "partline", json!({"device": tag, "add": {"manufacturer_part_no": "AB-1NO"}}));
     accessory(&mut h, k, "AB-1NO");
     type_into(&mut h, "ecad.project.detail.part.1.contacts", "1NO");
     assert_eq!(offer_of(&doc(&mut h), k).map(|(text, _)| text).as_deref(), Some("3P+1NO"));
@@ -73,7 +73,7 @@ fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
     run(&mut h, "newpage", json!({"title": "Fuse bank"}));
     run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"}));
     let bank = doc(&mut h).components_tagged("-F20")[0];
-    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"part_number": "INS-5", "qty": "2", "unit": "m"}}));
+    run(&mut h, "partline", json!({"device": bank.hex(), "add": {"manufacturer_part_no": "INS-5", "qty": "2", "unit": "m"}}));
     accessory(&mut h, bank, "INS-5");
     type_into(&mut h, "ecad.project.detail.part.1.kit", "Starter set");
     type_into(&mut h, "ecad.project.detail.part.1.for", "1-3");
@@ -81,7 +81,7 @@ fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
     let line = doc(&mut h).devices()[&bank].accessories[0].clone();
     assert_eq!(line.kit.map(|k| k.to_string()).as_deref(), Some("Starter set"));
     assert_eq!(line.applies_to.len(), 3);
-    assert_eq!(line.line.counted_in(), ecad_model::objects::loose_part::ItemUnit::Pcs);
+    assert_eq!(line.line.counted_in(), ecad_model::objects::loose_part::ItemUnit::Each);
     // The main part serves the whole device and is in no kit.
     h.get_by_id("ecad.project.detail.part.make_main").click();
     h.run_steps(6);
@@ -94,15 +94,15 @@ fn a_connector_halfs_part_is_set_in_the_panel() {
     let (_tmp, mut h, _) = demo("half-part");
     let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [300, 100]}));
     let (tag, x) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
-    run(&mut h, "partset", json!({"device": format!("{tag}.P"), "made_by": {"part_number": "PLG-4"}}));
+    run(&mut h, "partset", json!({"device": format!("{tag}.P"), "manufacturer_part_no": "PLG-4"}));
     picked(&mut h, x, &format!("{tag}.P \u{b7} PLG-4"));
     let field = |key: &str| format!("ecad.project.detail.part.101.{key}");
     type_into(&mut h, &field("supplier"), "Shop");
     type_into(&mut h, &field("qty"), "3");
-    type_into(&mut h, &field("pack"), "1, 5");
+    type_into(&mut h, &field("pack_size"), "1, 5");
     let d = doc(&mut h).devices()[&x].clone();
     let plug = &d.device_type.as_connector().unwrap().plug;
-    assert_eq!((plug.supplier(), plug.count().to_string().as_str(), plug.packs.to_string().as_str()), (Some("Shop"), "3", "1, 5"));
+    assert_eq!((plug.supplier(), plug.count().to_string().as_str(), plug.pack_size.to_string().as_str()), (Some("Shop"), "3", "1, 5"));
     assert!(d.main.is_none() && d.accessories.is_empty(), "nothing else changed");
 }
 
@@ -111,10 +111,10 @@ fn an_accessorys_connector_half_is_picked_in_the_panel() {
     let (_tmp, mut h, _) = demo("accessory-half");
     let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [300, 100]}));
     let (tag, x) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
-    run(&mut h, "partline", json!({"device": tag, "add": {"part_number": "HOOD-4"}}));
+    run(&mut h, "partline", json!({"device": tag, "add": {"manufacturer_part_no": "HOOD-4"}}));
     let row = |h: &mut H| {
         let b = run(h, "bom", json!({}));
-        b["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "HOOD-4").unwrap().to_string()
+        b["rows"].as_array().unwrap().iter().find(|r| r["manufacturer_part_no"] == "HOOD-4").unwrap().to_string()
     };
     assert!(row(&mut h).contains(&format!("{tag}.S")), "the first half's until one is picked: {}", row(&mut h));
     accessory(&mut h, x, "HOOD-4");
@@ -158,16 +158,18 @@ fn an_items_tag_location_and_function_are_set_in_the_panel() {
 fn a_strips_accessory_is_ticked_in_the_panel_and_its_blanks_show_the_projects() {
     let (_tmp, mut h, _) = demo("strip-parts");
     let x = doc(&mut h).components_tagged("-X01")[0];
-    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"}));
+    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1"}));
     picked(&mut h, x, "End stop \u{b7} ES-1");
-    let slot = |h: &mut H| ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.part_number() == Some("ES-1")).unwrap();
+    let slot = |h: &mut H| {
+        ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.manufacturer_part_no() == Some("ES-1")).unwrap()
+    };
     let id = |n: u8, key: &str| format!("ecad.project.detail.part.{n}.{key}");
     let n = slot(&mut h).n;
     h.get_by_id(&id(n, "consumable")).click();
     h.run_steps(6);
     type_into(&mut h, &id(n, "supplier"), "Shop");
     let r = slot(&mut h);
-    assert_eq!((r.on_bom, r.supplier.as_deref(), r.part_number), (ecad_model::objects::parts::OnBom::Consumables, Some("Shop"), None));
+    assert_eq!((r.on_bom, r.supplier.as_deref(), r.manufacturer_part_no), (ecad_model::objects::parts::OnBom::Consumables, Some("Shop"), None));
     assert!(!has_key(&h, &id(n, "unit")) && !has_key(&h, &id(n, "type")), "a piece of the strip, of no other kind");
 }
 
@@ -176,9 +178,11 @@ fn a_qty_and_pack_a_strips_part_takes_from_the_project_are_not_shown_as_typed() 
     use egui_kittest::kittest::NodeT as _;
     let (_tmp, mut h, _) = demo("strip-part-defaults");
     let x = doc(&mut h).components_tagged("-X01")[0];
-    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1", "qty": "2", "pack": "10"}));
+    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1", "qty": "2", "pack_size": "10"}));
     picked(&mut h, x, "End stop \u{b7} ES-1");
-    let row = |h: &mut H| ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.part_number() == Some("ES-1")).unwrap();
+    let row = |h: &mut H| {
+        ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.manufacturer_part_no() == Some("ES-1")).unwrap()
+    };
     let r = row(&mut h);
     assert_eq!((r.qty.as_str(), r.qty_typed), ("2", false), "two each are bought");
     let field = |key: &str| format!("ecad.project.detail.part.{}.{key}", r.n);
@@ -188,7 +192,7 @@ fn a_qty_and_pack_a_strips_part_takes_from_the_project_are_not_shown_as_typed() 
         (n.value().unwrap_or_default(), n.placeholder().unwrap_or_default().to_string())
     };
     assert_eq!(shown(&h, "qty"), (String::new(), "2".to_string()));
-    assert_eq!(shown(&h, "pack"), (String::new(), "10".to_string()));
+    assert_eq!(shown(&h, "pack_size"), (String::new(), "10".to_string()));
     type_into(&mut h, &field("qty"), "3");
     assert_eq!((shown(&h, "qty").0.as_str(), row(&mut h).qty.as_str()), ("3", "3"));
     type_into(&mut h, &field("qty"), "");

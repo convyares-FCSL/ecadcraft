@@ -422,12 +422,12 @@ pub(crate) fn plan_toposition(
     lost.extend(ecad_model::TextField::ALL.into_iter().filter(|f| comp.text(*f).is_some()).map(|f| f.key().to_string()));
     // Its main part, by the word of its number.
     if comp.main.is_some() {
-        lost.push(ecad_model::objects::devices::PART_NUMBER_KEY.into());
+        lost.push(ecad_model::objects::devices::MANUFACTURER_PART_NO_KEY.into());
     }
     lost.sort();
     let strip_part =
-        crate::terminal_strips::parts::resolved(doc, strip, crate::terminal_strips::parts::Slot::Type(ty)).part_number().map(str::to_string);
-    let note = match (comp.part_number().map(str::to_string), &strip_part) {
+        crate::terminal_strips::parts::resolved(doc, strip, crate::terminal_strips::parts::Slot::Type(ty)).manufacturer_part_no().map(str::to_string);
+    let note = match (comp.manufacturer_part_no().map(str::to_string), &strip_part) {
         (Some(a), Some(b)) if a != *b => {
             Some(format!("{tag}'s part {a} differs from {stag}'s fuse terminal part {b}; set {stag}'s part if {a} is right."))
         }

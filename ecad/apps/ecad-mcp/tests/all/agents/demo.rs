@@ -41,7 +41,7 @@ fn the_demo_command_list_builds_the_control_panel() {
     let k1 = doc.components_tagged("-K01")[0];
     assert_eq!(doc.representations_of(Subject::Device(k1)).count(), 6);
     assert_eq!(ecad_electrical::devices::tags::page_numbers(&doc, k1), [2, 3, 4, 5]);
-    assert_eq!(doc.devices()[&k1].get("part_number"), Some("CT-9A-24VDC"));
+    assert_eq!(doc.devices()[&k1].get("manufacturer_part_no"), Some("CT-9A-24VDC"));
     // Cable -W01 leaves page 2 at its reference and continues on page 4:
     // two linked references, and each -X02 terminal has the motor's wire and the cable core's wire, on the sides of
     // its circle.

@@ -36,15 +36,15 @@ fn agree(a: Option<&str>, b: Option<&str>) -> bool {
 /// Whether two lines name one thing to buy: one manufacturer part number, or one supplier part number where neither has
 /// the other, counted alike and listed in one place. Two lengths to cut are the same only when they are as long.
 pub(super) fn is_same(a: &PartLine, b: &PartLine) -> bool {
-    let named = match (a.part_number(), b.part_number()) {
+    let named = match (a.manufacturer_part_no(), b.manufacturer_part_no()) {
         (Some(x), Some(y)) => low(Some(x)) == low(Some(y)),
-        (None, None) => a.order_code().is_some() && low(a.order_code()) == low(b.order_code()) && agree(a.supplier(), b.supplier()),
+        (None, None) => a.supplier_part_no().is_some() && low(a.supplier_part_no()) == low(b.supplier_part_no()) && agree(a.supplier(), b.supplier()),
         (Some(_), None) | (None, Some(_)) => false,
     };
     named
-        && agree(a.maker(), b.maker())
+        && agree(a.manufacturer(), b.manufacturer())
         && a.counted_in() == b.counted_in()
-        && (a.counted_in() == ItemUnit::Pcs || a.count() == b.count())
+        && (a.counted_in() == ItemUnit::Each || a.count() == b.count())
         && a.on_bom.unwrap_or(OnBom::Listed) == b.on_bom.unwrap_or(OnBom::Listed)
 }
 
@@ -58,7 +58,7 @@ fn same_use(a: &Accessory, b: &Accessory) -> bool {
 /// `ours` and `theirs` as one line, blanks filled from `theirs`; and what `theirs` gave differently, in words.
 fn one_line(ours: &PartLine, theirs: &PartLine) -> (PartLine, Vec<String>) {
     let mut line = ours.over(theirs);
-    line.quantity = Some(ours.count().max(theirs.count()));
+    line.qty = Some(ours.count().max(theirs.count()));
     let lost = not_kept(&line, theirs);
     (line, lost)
 }
@@ -66,13 +66,13 @@ fn one_line(ours: &PartLine, theirs: &PartLine) -> (PartLine, Vec<String>) {
 /// What `theirs` gave that `line`, which stands for it, says differently, in words.
 pub(super) fn not_kept(line: &PartLine, theirs: &PartLine) -> Vec<String> {
     let text = |l: &PartLine| l.description.as_ref().map(ToString::to_string);
-    let packs = |l: &PartLine| (!l.packs.is_empty()).then(|| l.packs.to_string());
+    let pack_size = |l: &PartLine| (!l.pack_size.is_empty()).then(|| l.pack_size.to_string());
     let length = |l: &PartLine| l.stock_length.map(|q| q.to_string());
     let lost = [
         ("Supplier", line.supplier().map(str::to_string), theirs.supplier().map(str::to_string)),
-        ("Supplier Part No", line.order_code().map(str::to_string), theirs.order_code().map(str::to_string)),
+        ("Supplier Part No", line.supplier_part_no().map(str::to_string), theirs.supplier_part_no().map(str::to_string)),
         ("Description", text(line), text(theirs)),
-        ("Pack size", packs(line), packs(theirs)),
+        ("Pack size", pack_size(line), pack_size(theirs)),
         ("Stock length", length(line), length(theirs)),
         ("Contacts", line.text("contacts"), theirs.text("contacts")),
     ];
@@ -83,7 +83,13 @@ pub(super) fn not_kept(line: &PartLine, theirs: &PartLine) -> Vec<String> {
 /// What a line is called in the answer: its part number, else its supplier's, else its words.
 pub(super) fn name(l: &PartLine) -> String {
     let description = l.description.as_ref().map(|t| t.as_str());
-    l.part_number().or(l.order_code()).or(description).or(l.maker()).or(l.supplier()).unwrap_or("a part with no number").to_string()
+    l.manufacturer_part_no()
+        .or(l.supplier_part_no())
+        .or(description)
+        .or(l.manufacturer())
+        .or(l.supplier())
+        .unwrap_or("a part with no number")
+        .to_string()
 }
 
 /// Device `d`'s main part as a line that is listed where the BOM listed it.
@@ -109,8 +115,7 @@ pub(super) fn take(after: &mut Device, sides: &Sides<'_>) -> Result<Vec<String>,
         let mut accessory = |line: &PartLine| {
             let description = line.description.clone();
             let words = || theirs.description.as_ref().and_then(|t| ecad_model::objects::parts::PartDescription::new(t.as_str()).ok());
-            let line =
-                PartLine { quantity: Some(line.count()), unit: Some(line.counted_in()), description: description.or_else(words), ..line.clone() };
+            let line = PartLine { qty: Some(line.count()), unit: Some(line.counted_in()), description: description.or_else(words), ..line.clone() };
             bring.push(Accessory { half: their_half, ..Accessory::of(line) });
         };
         match main_line(after) {

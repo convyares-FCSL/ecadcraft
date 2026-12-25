@@ -77,7 +77,7 @@ fn slot_words(k: TextKind) -> &'static str {
         TextKind::Tag => tr!("cables.editor.tag"),
         TextKind::PointLabel => tr!("inspector.layout_tab.pin_labels"),
         TextKind::Description => tr!("cables.editor.description"),
-        TextKind::PartNumber => crate::text::label(ecad_model::objects::fields::FieldId::PartNumber.label()),
+        TextKind::ManufacturerPartNo => crate::text::label(ecad_model::objects::fields::FieldId::ManufacturerPartNo.label()),
         _ => tr!("commands.actions.text"),
     }
 }

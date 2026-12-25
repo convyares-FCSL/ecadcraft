@@ -206,13 +206,13 @@ impl Device {
     }
 
     /// Its main part's manufacturer part number.
-    pub fn part_number(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.part_number())
+    pub fn manufacturer_part_no(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.manufacturer_part_no())
     }
 
     /// Its main part's manufacturer.
     pub fn manufacturer(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.maker())
+        self.main.as_ref().and_then(|m| m.manufacturer())
     }
 
     /// Who its main part is bought from.
@@ -220,9 +220,9 @@ impl Device {
         self.main.as_ref().and_then(|m| m.supplier())
     }
 
-    /// Its main part's supplier order code (Supplier Part No).
-    pub fn article_number(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.order_code())
+    /// Its main part's supplier part number (Supplier Part No).
+    pub fn supplier_part_no(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.supplier_part_no())
     }
 
     /// The text `setprop`'s key `key` names on this device: its tag, a text field
@@ -232,12 +232,12 @@ impl Device {
             return self.tag();
         }
         // The main part's fields, by the words its columns and exports use.
-        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
-            PART_NUMBER_KEY => return self.part_number(),
-            MAKER_KEY => return self.manufacturer(),
+            MANUFACTURER_PART_NO_KEY => return self.manufacturer_part_no(),
+            MANUFACTURER_KEY => return self.manufacturer(),
             SUPPLIER_KEY => return self.supplier(),
-            ARTICLE_KEY => return self.article_number(),
+            SUPPLIER_PART_NO_KEY => return self.supplier_part_no(),
             _ => {}
         }
         match crate::TextField::of_key(key) {

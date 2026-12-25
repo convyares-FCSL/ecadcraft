@@ -189,10 +189,10 @@ pub struct TypeCount {
     pub own: usize,
     /// The part as resolved: the fields below in one line.
     pub line: PartLine,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     /// Read at the level its part number came from.
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
     pub description: String,
     /// The words of `description`, when ECAD worked them out: they print in the drawing language.
@@ -200,7 +200,7 @@ pub struct TypeCount {
     /// Whether `description` is the part's own words, not the strip's or a default.
     pub described: bool,
     /// The sizes it is sold in.
-    pub packs: ecad_model::objects::bom::PackSizes,
+    pub pack_size: ecad_model::objects::bom::PackSizes,
     /// Where the BOM lists it, when that was chosen.
     pub on_bom: Option<ecad_model::objects::parts::OnBom>,
 }
@@ -216,10 +216,11 @@ impl TypeCount {
         self.qty().saturating_sub(self.own)
     }
 
-    /// Whether it is on the BOM: some positions, and a part that names something to buy (a maker, part number,
-    /// supplier or order code).
+    /// Whether it is on the BOM: some positions, and a part that names something to buy (a manufacturer, part number,
+    /// supplier or supplier part number).
     pub fn on_bom(&self) -> bool {
-        self.bought() > 0 && (self.maker.is_some() || self.part_number.is_some() || self.supplier.is_some() || self.article_number.is_some())
+        self.bought() > 0
+            && (self.manufacturer.is_some() || self.manufacturer_part_no.is_some() || self.supplier.is_some() || self.supplier_part_no.is_some())
     }
 }
 
@@ -246,8 +247,8 @@ pub struct StripData {
     pub spare: usize,
     pub spare_pe: usize,
     pub rows: Vec<BlockRow>,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     pub description: Option<String>,
     /// Terminals drawn with a label an earlier one has: (label, the second terminal); a level
     /// drawn twice (`level-twice`).
@@ -333,17 +334,17 @@ impl StripData {
     }
 
     /// Which of its own fields it leaves blank (the Checks list's `required-blank` counts), in
-    /// [`BLANK_FIELDS`] order: its offer; a terminal manufacturer, part number, supplier or order code of any
+    /// [`BLANK_FIELDS`] order: its offer; a terminal manufacturer, part number, supplier or supplier part number of any
     /// type it has (on a strip with a tag only); a level of a multi-level position
     /// with no label of its own.
     pub fn blanks(&self) -> [bool; 6] {
         let part = |f: fn(&TypeCount) -> bool| self.tagged && self.bought().any(|t| t.bought() > 0 && f(t));
         [
             self.offer.is_none(),
-            part(|t| t.maker.is_none()),
-            part(|t| t.part_number.is_none()),
+            part(|t| t.manufacturer.is_none()),
+            part(|t| t.manufacturer_part_no.is_none()),
             part(|t| t.supplier.is_none()),
-            part(|t| t.article_number.is_none()),
+            part(|t| t.supplier_part_no.is_none()),
             self.rows.iter().any(|r| r.ty.multi() && !r.label_overridden),
         ]
     }
@@ -724,8 +725,8 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
         tagged: crate::locations::is_device(doc, c),
         location: location.clone(),
         offer: strip.device_type.as_strip().and_then(|s| Offer::of_entries(&s.offer)),
-        part_number: clean(strip.part_number()),
-        maker: clean(strip.manufacturer()),
+        manufacturer_part_no: clean(strip.manufacturer_part_no()),
+        manufacturer: clean(strip.manufacturer()),
         description: clean(strip.description.as_ref()),
         drawn: 0,
         drawn_pe: 0,
@@ -1105,9 +1106,9 @@ pub fn type_part(
 
 /// What tells one part from another on the BOM, as one text.
 fn part_key(l: &PartLine) -> String {
-    let said = [l.maker(), l.part_number(), l.supplier(), l.order_code(), l.description.as_ref().map(|d| d.as_str())];
+    let said = [l.manufacturer(), l.manufacturer_part_no(), l.supplier(), l.supplier_part_no(), l.description.as_ref().map(|d| d.as_str())];
     let on = l.on_bom.map(ecad_model::naming::words::Word::word);
-    said.into_iter().chain([on, Some(l.packs.to_string().as_str())]).map(Option::unwrap_or_default).collect::<Vec<_>>().join("\u{1f}")
+    said.into_iter().chain([on, Some(l.pack_size.to_string().as_str())]).map(Option::unwrap_or_default).collect::<Vec<_>>().join("\u{1f}")
 }
 
 /// The BOM part data of `[drawn, spare, own]` positions of type `ty` bought as `line`; a description the line does not give
@@ -1116,9 +1117,9 @@ fn bought_as(
     doc: &Document, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, line: PartLine, strip_says: Option<String>,
     [drawn, spare, own]: [usize; 3],
 ) -> TypeCount {
-    let part_number = clean(line.part_number());
-    let maker = clean(line.maker());
-    let article_number = clean(line.order_code());
+    let manufacturer_part_no = clean(line.manufacturer_part_no());
+    let manufacturer = clean(line.manufacturer());
+    let supplier_part_no = clean(line.supplier_part_no());
     let supplier = clean(line.supplier());
     let part_says = clean(line.description.as_ref().map(|d| d.as_str()));
     let described = part_says.is_some();
@@ -1133,14 +1134,14 @@ fn bought_as(
         drawn,
         spare,
         each: Qty(line.count().0),
-        part_number,
-        maker,
-        article_number,
+        manufacturer_part_no,
+        manufacturer,
+        supplier_part_no,
         supplier,
         description,
         worked,
         described,
-        packs: line.packs.clone(),
+        pack_size: line.pack_size.clone(),
         on_bom: line.on_bom,
         own,
         line,

@@ -137,28 +137,28 @@ fn text_fields_are_written_as_modify_device() {
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{}: {ops:?}", f.key());
     }
     // One field alone makes a part with the rest blank: completeness is a Check, not a refusal.
-    h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Other"})).unwrap();
-    assert_eq!((h.doc().devices()[&c].manufacturer(), h.doc().devices()[&c].part_number()), (Some("Other"), None));
-    h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "v-part_number"}, "bought_from": {"company": "Shop", "part_number": "A-1"}})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "manufacturer", "value": "Other"})).unwrap();
+    assert_eq!((h.doc().devices()[&c].manufacturer(), h.doc().devices()[&c].manufacturer_part_no()), (Some("Other"), None));
+    h.run("partset", json!({"device": c.hex(), "manufacturer": "Maker", "manufacturer_part_no": "v-manufacturer_part_no", "supplier": "Shop", "supplier_part_no": "A-1"})).unwrap();
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{ops:?}");
     let d = h.doc().devices()[&c].clone();
     assert!(TextField::ALL.iter().all(|f| d.text(*f).is_some()) && d.properties.is_empty(), "{d:?}");
     // With a part, one half is edited in place: the same rules as partset.
-    h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Other"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "manufacturer", "value": "Other"})).unwrap();
     assert_eq!(h.doc().devices()[&c].manufacturer(), Some("Other"));
     // `article` writes the supplier order code on every part with that part number.
-    h.run("article", json!({"part_number": "v-part_number", "article_number": "A-77"})).unwrap();
-    assert_eq!(h.doc().devices()[&c].article_number(), Some("A-77"));
+    h.run("article", json!({"manufacturer_part_no": "v-manufacturer_part_no", "supplier_part_no": "A-77"})).unwrap();
+    assert_eq!(h.doc().devices()[&c].supplier_part_no(), Some("A-77"));
     // An item keeps its texts as fields; its description clears like any other field.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
     assert_eq!(h.doc().loose_parts()[&item].description(), Some("Trunking"));
-    h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
-    assert_eq!(h.doc().loose_parts()[&item].part.maker(), Some("Lapp"));
+    h.run("bomitem", json!({"item": item.hex(), "set": {"manufacturer": "Lapp"}})).unwrap();
+    assert_eq!(h.doc().loose_parts()[&item].part.manufacturer(), Some("Lapp"));
     h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).unwrap();
     assert!(h.doc().loose_parts()[&item].description().is_none());
     // Too long for the field: refused with its bound.
-    let e = h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "9".repeat(65)}})).unwrap_err();
+    let e = h.run("partset", json!({"device": c.hex(), "manufacturer": "Maker", "manufacturer_part_no": "9".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64"), "{e}");
 }
 
@@ -208,7 +208,7 @@ fn connector_fields_are_written_as_modify_device() {
         _ => None,
     };
     assert_eq!(family(&mut h), Some(ConnectorFamily::Dsub), "the symbol's family is stored");
-    for (key, value) in [("pins", "8"), ("pin_names", "A,B,C"), ("half.s.maker", "Acme"), ("half.p.part_number", "PLG-9")] {
+    for (key, value) in [("pins", "8"), ("pin_names", "A,B,C"), ("half.s.manufacturer", "Acme"), ("half.p.manufacturer_part_no", "PLG-9")] {
         h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{key}: {ops:?}");
@@ -216,9 +216,12 @@ fn connector_fields_are_written_as_modify_device() {
     }
     let d = h.doc().devices()[&c].clone();
     assert!(d.properties.is_empty(), "{d:?}");
-    for (key, value, want) in
-        [("pins", "65", "1 to 64"), ("pin_names", "A,a", "twice"), ("half.x.maker", "Acme", "no half"), ("half.s.colour", "red", "field is one of")]
-    {
+    for (key, value, want) in [
+        ("pins", "65", "1 to 64"),
+        ("pin_names", "A,a", "twice"),
+        ("half.x.manufacturer", "Acme", "no half"),
+        ("half.s.colour", "red", "field is one of"),
+    ] {
         let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap_err();
         assert!(e.contains(want), "{key}: {e}");
     }

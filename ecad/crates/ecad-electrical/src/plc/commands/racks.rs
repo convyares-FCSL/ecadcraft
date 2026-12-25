@@ -296,9 +296,9 @@ pub struct CardPlan {
     /// Whether its start is pinned.
     pub pinned: bool,
     /// Its part number.
-    pub part_number: Option<String>,
-    /// Its maker.
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer.
+    pub manufacturer: Option<String>,
     /// The pages it is drawn on, by number.
     pub pages: Vec<String>,
     /// Its Checks rows.

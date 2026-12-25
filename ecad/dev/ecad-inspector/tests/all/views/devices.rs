@@ -60,20 +60,26 @@ fn a_device_s_text_fields_and_main_part_are_shown_raw_and_readable() {
     let mut after = before.with_text(TextField::Description, Some("Main pump")).unwrap();
     // Its main part: made by one company, bought from another.
     after.main = Some(Box::new(ecad_model::objects::parts::PartLine {
-        bought_from: Some(ecad_model::objects::parts::PartRef {
-            company: Some("Example Supplies".parse().unwrap()),
-            part_number: Some("A-0400".parse().unwrap()),
-        }),
-        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-            company: Some("Siemens".parse().unwrap()),
-            part_number: Some("3RT2016".parse().unwrap()),
-        })
+        supplier: Some("Example Supplies".parse().unwrap()),
+        supplier_part_no: Some("A-0400".parse().unwrap()),
+        ..ecad_model::objects::parts::PartLine::one(Some("Siemens".parse().unwrap()), Some("3RT2016".parse().unwrap()))
     }));
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "describe", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "description", "Main pump", "made_by", "part_number", "3RT2016", "company", "Siemens", "bought_from", "A-0400"] {
+    for want in [
+        "ModifyDevice",
+        "description",
+        "Main pump",
+        "manufacturer",
+        "manufacturer_part_no",
+        "3RT2016",
+        "Siemens",
+        "supplier",
+        "supplier_part_no",
+        "A-0400",
+    ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -81,7 +87,7 @@ fn a_device_s_text_fields_and_main_part_are_shown_raw_and_readable() {
     let s = Some(&f as &dyn Source);
     let rows = ask(s, serde_json::json!({"op": "devices", "detail": true}));
     let text = rows["ok"].to_string();
-    assert!(text.contains("\"description\":\"Main pump\"") && text.contains("\"maker\":\"Siemens\""), "{text}");
+    assert!(text.contains("\"description\":\"Main pump\"") && text.contains("\"manufacturer\":\"Siemens\""), "{text}");
 }
 
 /// A device's location and function, with their `fixed` flags,
@@ -128,7 +134,7 @@ fn a_device_s_location_and_function_are_shown() {
 #[test]
 fn a_connector_s_data_is_shown() {
     use ecad_model::objects::devices::{Connector, ConnectorFamily, PinCount};
-    use ecad_model::objects::parts::{PartLine, PartRef};
+    use ecad_model::objects::parts::PartLine;
     let dir = TempDir::new("072b-conn");
     let mut l = history();
     let mut ids = IdAllocator::seeded(75);
@@ -136,8 +142,8 @@ fn a_connector_s_data_is_shown() {
     let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::M12))), ..Device::default() };
     let mut x = Connector::of_family(ConnectorFamily::M12);
     x.pins = PinCount::new(5);
-    let code = |company: &str, number: &str| PartRef { company: company.parse().ok(), part_number: number.parse().ok() };
-    x.socket = PartLine { bought_from: Some(code("Shop", "S-9-X")), ..PartLine::one(code("Acme", "S-9")) };
+    x.socket =
+        PartLine { supplier: "Shop".parse().ok(), supplier_part_no: "S-9-X".parse().ok(), ..PartLine::one("Acme".parse().ok(), "S-9".parse().ok()) };
     let after = Device { device_type: DeviceType::Connector(Box::new(x)), ..before.clone() };
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "pins", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();

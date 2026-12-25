@@ -49,7 +49,7 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
 
         // Every strip accessory write, each one transaction by the agent.
         let writes: Vec<(&str, Value, &[&str])> = vec![
-            ("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"}), &["project"]),
+            ("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1"}), &["project"]),
             ("strip", json!({"project": true, "bar_length": 6}), &["project"]),
             ("accessory", json!({"strip": strip, "at": "start", "items": ["end_stop"]}), &["acc.start"]),
             ("accessory", json!({"strip": strip, "at": "end", "add": ["end_plate", "end_stop"]}), &["acc.end"]),
@@ -58,7 +58,7 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
             ("accessory", json!({"strip": strip, "at": ["1", "2", "3"], "on": true, "items": ["marker"]}), &["acc.on.1", "acc.on.2", "acc.on.3"]),
             ("accessory", json!({"strip": strip, "at": "4", "items": ["partition"]}), &["acc.after.4"]),
             ("accessory", json!({"strip": strip, "at": "4", "on": true, "items": ["marker"]}), &["acc.on.4"]),
-            ("strippart", json!({"strip": strip, "item": "partition", "part_number": "TP-1"}), &["partition.part_number"]),
+            ("strippart", json!({"strip": strip, "item": "partition", "manufacturer_part_no": "TP-1"}), &["partition.manufacturer_part_no"]),
             ("jumper", json!({"connection_points": [terms[0], terms[1]]}), &["jumper_bar.1"]),
             ("jumper", json!({"strip": strip, "positions": "3-4"}), &["jumper_bar.2"]),
             ("jumper", json!({"connection_points": [terms[0], terms[2]], "skip": true}), &["jumper_bar.3"]),
@@ -68,7 +68,7 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
             ("jumper", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), &["jumper_bar.3"]),
             ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "1-3"}), &["jumper_bar.1"]),
             ("strip", json!({"strip": strip, "bar_length": 4}), &["jumper.bar"]),
-            ("strippart", json!({"strip": strip, "jumper_bar": 1, "part_number": "JB-RD"}), &["jumper_bar.1.part_number"]),
+            ("strippart", json!({"strip": strip, "jumper_bar": 1, "manufacturer_part_no": "JB-RD"}), &["jumper_bar.1.manufacturer_part_no"]),
             // Renumber with accessory keys and links: labels 1…8 become 5…12.
             ("renumber", json!({"kind": "terminal_blocks", "start": 5}), &["acc.after.8", "acc.on.8", "jumper_bar.1", "jumper_bar.2"]),
         ];
@@ -123,12 +123,12 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
         ("accessory", json!({"strip": strip, "at": ["5", "6"], "on": true, "items": ["marker"]})),
         ("accessory", json!({"connection_point": terms[0], "items": ["partition"]})),
         ("accessory", json!({"strip": strip, "at": "5", "items": ["partition"]})),
-        ("strippart", json!({"strip": strip, "item": "end_stop", "part_number": "X"})),
+        ("strippart", json!({"strip": strip, "item": "end_stop", "manufacturer_part_no": "X"})),
         ("strip", json!({"strip": strip, "marker_card": 5})),
         ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "5-8"})),
-        ("strippart", json!({"strip": strip, "jumper_bar": 1, "maker": "X"})),
+        ("strippart", json!({"strip": strip, "jumper_bar": 1, "manufacturer": "X"})),
         ("strip", json!({"strip": strip, "bar_length": 10})),
-        ("strippart", json!({"project": true, "item": "end_plate", "part_number": "EP-1"})),
+        ("strippart", json!({"project": true, "item": "end_plate", "manufacturer_part_no": "EP-1"})),
         ("strip", json!({"project": true, "bar_length": 8})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 1})),
         ("jumper", json!({"connection_points": [terms[0], terms[3]]})),

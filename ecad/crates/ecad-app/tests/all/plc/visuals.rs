@@ -247,7 +247,7 @@ fn screenshots_of_the_io_and_rack_sheets() {
     let mut h = harness(deltas.clone());
     fixture(&mut h);
     let di = tagged(&mut h, "-A02").hex();
-    ok(&mut h, &format!(r#"partset {{"device":"{di}","made_by":{{"company":"Maker","part_number":"DI-16-24V"}}}}"#));
+    ok(&mut h, &format!(r#"partset {{"device":"{di}","manufacturer":"Maker","manufacturer_part_no":"DI-16-24V"}}"#));
     for (name, kind) in [("051-rack-sheet.png", "plcrack"), ("051-iolist-sheet.png", "iolist")] {
         ok(&mut h, &format!(r#"newpage {{"generated":"{kind}"}}"#));
         h.state_mut().set_workspace(Workspace::Draw);
@@ -274,7 +274,7 @@ fn screenshots_of_the_cards_on_the_page() {
     let mut h = harness(deltas.clone());
     fixture(&mut h);
     let di = tagged(&mut h, "-A02").hex();
-    ok(&mut h, &format!(r#"partset {{"device":"{di}","made_by":{{"company":"Maker A","part_number":"DI-16-24V"}}}}"#));
+    ok(&mut h, &format!(r#"partset {{"device":"{di}","manufacturer":"Maker A","manufacturer_part_no":"DI-16-24V"}}"#));
     ok(&mut h, r#"plcpage {"card":"-A03"}"#);
     let d = doc(&mut h);
     let (first, last) = (d.page_order()[0], *d.page_order().last().unwrap());

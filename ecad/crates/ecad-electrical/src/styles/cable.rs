@@ -2,7 +2,7 @@
 //!
 //! A cable type holds what a field cable's rating needs from its datasheet: the size, the
 //! conductor's material, maximum temperature and class, and a rated current at a reference
-//! temperature; and the part number, maker and description, shown only (2.7 and the BOM later).
+//! temperature; and the part number, manufacturer and description, shown only (2.7 and the BOM later).
 //! There are **no built-in cable types**. A cable chooses one with its field
 //! [`ecad_model::Cable::cable_type`]; the registry has no cable level.
 //! The cable's free `type` text is unchanged and still drives its core offer.
@@ -76,11 +76,17 @@ static FIELDS: [Field; 20] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
-    Field { key: "part_number", label: FieldId::TypeNumber.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "maker", label: FieldId::TypeMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field {
+        key: "manufacturer_part_no",
+        label: FieldId::TypeNumber.label(),
+        kind: TEXT64,
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field { key: "manufacturer", label: FieldId::TypeMaker.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "supplier", label: FieldId::TypeSupplier.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
-    Field { key: "article_number", label: FieldId::TypeOrderCode.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "supplier_part_no", label: FieldId::TypeOrderCode.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     super::pack_field(),
     super::on_bom_field(),
     // The cable's defaults.
@@ -492,7 +498,7 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
         TYPE_ARMOURED => t.armoured.map(Value::Flag),
         TYPE_SUPPLIED => t.supplied.map(|v| Value::Choice(v.word())),
-        "pack" => t.part.as_ref().map(|p| &p.packs).filter(|p| !p.is_empty()).map(Value::Packs),
+        "pack_size" => t.part.as_ref().map(|p| &p.pack_size).filter(|p| !p.is_empty()).map(Value::Packs),
         "on_bom" => t.part.as_ref().and_then(|p| p.on_bom).map(|v| Value::Flag(v != OnBom::LeftOut)),
         TYPE_OUTER_DIAMETER => t.outer_diameter.map(|v| Value::Number(v.0)),
         _ => t.part.as_ref().and_then(|p| super::part_text(p, key)).map(Value::Text),
@@ -510,10 +516,10 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
     if super::PART_KEYS.contains(&key) {
         return super::set_part_text(&mut t.part, key, value);
     }
-    if key == "pack" || key == "on_bom" {
+    if key == "pack_size" || key == "on_bom" {
         let mut line = t.part.take().unwrap_or_default();
-        if key == "pack" {
-            line.packs = super::packs_of(value)?;
+        if key == "pack_size" {
+            line.pack_size = super::packs_of(value)?;
         } else {
             line.on_bom = super::include_of(value)?.map(super::listed);
         }

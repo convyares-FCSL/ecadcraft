@@ -214,7 +214,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     // A part number and no maker: a missing cell (a coil with no part at all has no BOM row).
     let k: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device");
-    h.run("partset", json!({"device": k.hex(), "made_by": {"part_number": "CT-1"}})).unwrap();
+    h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
     // The project's location only proposes; the coil stores it, so the only `?` is the missing maker.
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
@@ -752,7 +752,7 @@ fn bom_with_missing() -> (H, PageId) {
     let mut h = H::new(0x33_03);
     // A part number and no maker: a missing cell.
     let k = h.run("place", json!({"symbol": "coil", "at": [100, 150]})).unwrap()["device"].clone();
-    h.run("partset", json!({"device": k, "made_by": {"part_number": "CT-1"}})).unwrap();
+    h.run("partset", json!({"device": k, "manufacturer_part_no": "CT-1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     (h, bom)
 }

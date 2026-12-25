@@ -36,7 +36,10 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
         None => format!("Device (no tag)   {}", description(doc, c)),
     };
     let name = |f| crate::required_fields::heading(doc, f, f.label());
-    let mut lines = vec![head, format!("{}: {}   {}: {}", name(FieldId::PartMaker), get("maker"), name(FieldId::PartNumber), get("part_number"))];
+    let mut lines = vec![
+        head,
+        format!("{}: {}   {}: {}", name(FieldId::PartMaker), get("manufacturer"), name(FieldId::ManufacturerPartNo), get("manufacturer_part_no")),
+    ];
     // A connector half says where its mate is.
     if let Some(side) = doc.representations().get(&here).and_then(|r| crate::connectors::rep_side(doc, r)) {
         let sides: &[crate::symbols::Side] = match side {

@@ -75,7 +75,7 @@ fn dressed(seed: u64) -> F {
     f.h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
     f.h.run("accessory", json!({"strip": s, "at": "3", "items": ["partition"]})).unwrap();
     f.h.run("accessory", json!({"strip": s, "at": "4", "on": true, "items": ["marker"]})).unwrap();
-    f.h.run("partline", json!({"device": s, "add": {"part_number": "SL-1", "for": "2, 4"}})).unwrap();
+    f.h.run("partline", json!({"device": s, "add": {"manufacturer_part_no": "SL-1", "for": "2, 4"}})).unwrap();
     f
 }
 
@@ -225,7 +225,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
     let point = f.h.doc().connection_points_of(f.strip).find(|(_, p)| p.label.as_ref().is_some_and(|l| l.as_str() == "6")).unwrap().0;
     f.h.run("terminalblocklabel", json!({"connection_point": point.hex(), "text": "F6"})).unwrap();
     f.h.run("setprop", json!({"device": s, "key": "rating.6", "value": "2A"})).unwrap();
-    f.h.run("strippart", json!({"strip": s, "at": "6", "part_number": "TB-F"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "at": "6", "manufacturer_part_no": "TB-F"})).unwrap();
     f.edit("new_sheet", "6");
 
     let v = f.h.run("ecadduplicate", json!({"device": s})).unwrap();
@@ -237,7 +237,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
         let doc = f.h.doc();
         let strip = doc.devices()[&c].device_type.as_strip().unwrap();
         let b = strip.blocks().map(|(_, b)| b).find(|b| b.fuse().is_some() || !b.levels.is_empty());
-        b.map(|b| (b.label.to_string(), b.levels.len(), b.part.as_ref().and_then(|p| p.part_number().map(|n| n.to_string())), b.new_sheet))
+        b.map(|b| (b.label.to_string(), b.levels.len(), b.part.as_ref().and_then(|p| p.manufacturer_part_no().map(|n| n.to_string())), b.new_sheet))
     };
     let copied = held(&mut f).expect("the fuse terminal kept what it holds");
     assert_ne!(copied.0, "6");
@@ -263,7 +263,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
 fn the_terminal_plan_says_terminal_before_the_number_of_another_part() {
     let mut f = fixture(0x0360_0c06);
     let s = f.strip.hex();
-    f.h.run("strippart", json!({"strip": s, "at": "1", "part_number": "TB-10"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "at": "1", "manufacturer_part_no": "TB-10"})).unwrap();
     let page = f.h.run("newpage", json!({"generated": "terminal_blocks", "strip": s})).unwrap();
     let page = serde_json::from_value(page["page"].clone()).unwrap();
     let (texts, _) = crate::pages::shown_sheet::shown(&mut f.h, page);
@@ -298,18 +298,22 @@ fn several_positions_are_deleted_and_inserted_in_one_edit() {
 fn a_terminal_with_a_part_of_its_own_is_bought_as_that_part() {
     let mut f = fixture(0x5e_08);
     let s = f.strip.hex();
-    f.h.run("strippart", json!({"strip": s, "item": "feedthrough", "part_number": "TB-2", "maker": "Acme", "order_code": "O-2"})).unwrap();
+    f.h.run(
+        "strippart",
+        json!({"strip": s, "item": "feedthrough", "manufacturer_part_no": "TB-2", "manufacturer": "Acme", "supplier_part_no": "O-2"}),
+    )
+    .unwrap();
     let bought = |f: &mut F| -> Vec<(String, Option<String>, usize)> {
         f.same_as_built();
         let o = f.h.cfg(|p| p.reports().clone());
         let strip = o.strips.get(f.strip).unwrap();
-        strip.bought().map(|t| (t.part_number.clone().unwrap(), t.article_number.clone(), t.bought())).collect()
+        strip.bought().map(|t| (t.manufacturer_part_no.clone().unwrap(), t.supplier_part_no.clone(), t.bought())).collect()
     };
     let all = ("TB-2".to_string(), Some("O-2".to_string()), 8);
     assert_eq!(bought(&mut f), std::slice::from_ref(&all));
 
-    let v = f.h.run("strippart", json!({"strip": s, "at": "3", "part_number": "TB-4"})).unwrap();
-    assert_eq!((v["maker"].as_str(), v["order_code"].as_str()), (Some("Acme"), None), "another part has another order code");
+    let v = f.h.run("strippart", json!({"strip": s, "at": "3", "manufacturer_part_no": "TB-4"})).unwrap();
+    assert_eq!((v["manufacturer"].as_str(), v["supplier_part_no"].as_str()), (Some("Acme"), None), "another part has another order code");
     let own = |n: usize| vec![("TB-2".to_string(), Some("O-2".to_string()), n), ("TB-4".to_string(), None, 1)];
     assert_eq!(bought(&mut f), own(7));
     f.edit("insert", "1");
@@ -317,7 +321,7 @@ fn a_terminal_with_a_part_of_its_own_is_bought_as_that_part() {
     let strip = ecad_electrical::terminal_strips::strip_of(&doc, f.strip).unwrap();
     assert_eq!(strip.blocks().filter(|(_, b)| b.part.is_some()).map(|(_, b)| b.label.as_str()).collect::<Vec<_>>(), ["4"]);
 
-    refused(&mut f.h, "strippart", json!({"strip": s, "at": "99", "part_number": "X"}), &["no position 99"]);
+    refused(&mut f.h, "strippart", json!({"strip": s, "at": "99", "manufacturer_part_no": "X"}), &["no position 99"]);
     f.h.run("strippart", json!({"strip": s, "at": "4", "clear": true})).unwrap();
     assert_eq!(bought(&mut f).len(), 1);
 }
@@ -516,14 +520,14 @@ fn a_fuse_terminal_becomes_a_device_and_goes_back() {
     }
     f.h.run("terminalblocks", json!({"strip": s, "type": "FUSE", "from": [290, 160], "to": [350, 160]})).unwrap();
     f.h.run("setprop", json!({"device": s, "key": "rating.7", "value": "4 A"})).unwrap();
-    f.h.run("strippart", json!({"strip": s, "item": "fuse", "part_number": "FT-4"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "item": "fuse", "manufacturer_part_no": "FT-4"})).unwrap();
     let (wires, routes) = (f.h.doc().wires().clone(), f.h.doc().routes().clone());
     let v = f.h.run("todevice", json!({"strip": s, "position": "7"})).unwrap();
     f.same_as_built();
     assert_eq!(types(&mut f.h, f.strip).last().unwrap(), "7 fuse", "8 counts down");
     let (d, doc) = (id::<DeviceId>(&v, "device"), f.h.doc());
     assert_eq!(doc.devices()[&d].rating_shown().as_deref(), Some("4 A"));
-    assert_eq!(doc.devices()[&d].part_number(), Some("FT-4"));
+    assert_eq!(doc.devices()[&d].manufacturer_part_no(), Some("FT-4"));
     assert!(*doc.wires() == wires && *doc.routes() == routes);
     f.h.run("toposition", json!({"device": d.hex(), "strip": s})).unwrap();
     f.same_as_built();
@@ -586,7 +590,7 @@ fn pasted_rows_make_and_change_terminals() {
         ecad_electrical::terminal_strips::parts::Owner::Strip(f.strip),
         ecad_electrical::terminal_strips::parts::Slot::Terminal("1"),
     );
-    assert_eq!(part.part_number(), Some("WDU-6"));
+    assert_eq!(part.manufacturer_part_no(), Some("WDU-6"));
     f.h.run("undo", json!({})).unwrap();
     assert!(f.h.doc() == before, "one undo takes it all back");
 }

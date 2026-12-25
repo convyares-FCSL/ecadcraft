@@ -60,21 +60,21 @@ impl Fingerprint {
     }
 }
 
-/// A part: number, maker and article number, each `null` when not set.
+/// A part: number, manufacturer and supplier part number, each `null` when not set.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     pub manufacturer: Option<String>,
-    pub article_number: Option<String>,
+    pub supplier_part_no: Option<String>,
 }
 
 impl Part {
     fn of(p: &ecad_model::objects::parts::PartLine) -> Part {
         Part {
-            part_number: p.part_number().map(str::to_string),
-            manufacturer: p.maker().map(str::to_string),
-            article_number: p.order_code().map(str::to_string),
+            manufacturer_part_no: p.manufacturer_part_no().map(str::to_string),
+            manufacturer: p.manufacturer().map(str::to_string),
+            supplier_part_no: p.supplier_part_no().map(str::to_string),
         }
     }
 }
@@ -305,9 +305,9 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
         tag: crate::devices::tags::tag_shown_of(doc, id),
         description: text_of(&d.description),
         part: Part {
-            part_number: d.part_number().map(str::to_string),
+            manufacturer_part_no: d.manufacturer_part_no().map(str::to_string),
             manufacturer: d.manufacturer().map(str::to_string),
-            article_number: d.article_number().map(str::to_string),
+            supplier_part_no: d.supplier_part_no().map(str::to_string),
         },
         // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
         size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),

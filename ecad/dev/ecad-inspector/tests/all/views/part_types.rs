@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, PoleKind};
-use ecad_model::objects::parts::{Accessory, PartLine, PartRef, PartType};
+use ecad_model::objects::parts::{Accessory, PartLine, PartType};
 use ecad_model::objects::styles::StyleBody;
 use ecad_model::{Author, Device, IdAllocator, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 
@@ -16,9 +16,9 @@ use crate::common::*;
 fn an_accessorys_type_is_shown_raw_and_readable() {
     let dir = TempDir::new("part-types");
     let mut l = history();
-    let accessory = |part_number: &str, part_type: Option<PartType>| Accessory {
+    let accessory = |manufacturer_part_no: &str, part_type: Option<PartType>| Accessory {
         part_type,
-        ..Accessory::of(PartLine::one(PartRef { company: None, part_number: Some(part_number.parse().unwrap()) }))
+        ..Accessory::of(PartLine::one(None, Some(manufacturer_part_no.parse().unwrap())))
     };
     let mut with_contacts = accessory("AB-1", Some(PartType::ContactBlock));
     with_contacts.line.contacts =

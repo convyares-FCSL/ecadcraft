@@ -24,7 +24,7 @@ fn a_socket_and_a_plug_drawn_as_two_connectors_merge_into_one_that_mates() {
     let plug = half(&mut h, "plug", "-X11", 150.0);
     h.run("setlocation", json!({"device": "-X10", "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"device": "-X11", "value": "+FIELD"})).unwrap();
-    h.run("setprop", json!({"device": plug.hex(), "key": "half.p.part_number", "value": "PLUG-4"})).unwrap();
+    h.run("setprop", json!({"device": plug.hex(), "key": "half.p.manufacturer_part_no", "value": "PLUG-4"})).unwrap();
     merge(&mut h, plug, "-X10").unwrap();
 
     let d = h.doc();
@@ -39,7 +39,7 @@ fn a_socket_and_a_plug_drawn_as_two_connectors_merge_into_one_that_mates() {
     }
     let at = |side| ecad_electrical::locations::half_location(&d, socket, side).value;
     assert_eq!((at(Side::Socket).as_deref(), at(Side::Plug).as_deref()), (Some("+CP1"), Some("+FIELD")));
-    assert_eq!(ecad_electrical::connectors::half_prop(&d, socket, Side::Plug, "part_number").as_deref(), Some("PLUG-4"));
+    assert_eq!(ecad_electrical::connectors::half_prop(&d, socket, Side::Plug, "manufacturer_part_no").as_deref(), Some("PLUG-4"));
 
     // Another socket has nowhere to go.
     let other = half(&mut h, "socket", "-X12", 250.0);

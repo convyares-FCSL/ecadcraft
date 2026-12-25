@@ -68,8 +68,8 @@ impl ReportModels {
         } else {
             *self.loc_lines.entry(lk).or_default() += 1;
         }
-        if let Some(a) = &e.article_number
-            && e.part_number.is_some()
+        if let Some(a) = &e.supplier_part_no
+            && e.manufacturer_part_no.is_some()
         {
             *self.articles.entry(pk).or_default().entry(a.clone()).or_default() += 1;
         }
@@ -221,9 +221,9 @@ impl ReportModels {
             from_location: from,
             to_location: to,
             location_reason: reason,
-            maker: part(crate::cables::CableField::Maker),
+            manufacturer: part(crate::cables::CableField::Manufacturer),
             description: clean(cab.description()).or_else(|| part(crate::cables::CableField::Description)),
-            part_number: part(crate::cables::CableField::PartNumber),
+            manufacturer_part_no: part(crate::cables::CableField::ManufacturerPartNo),
             type_description: part(crate::cables::CableField::Description),
             buys: crate::reports::supply::CableBuys::of(doc, k),
             length: cab.length.map(|l| l.to_string()),

@@ -42,7 +42,7 @@ fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
 /// [`place`], and bought: a part number of its own, so it has a BOM row of its own.
 fn bought(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     let c = place(h, symbol, at);
-    h.run("partset", json!({"device": c.hex(), "made_by": {"part_number": format!("PN-{}", c.hex())}})).unwrap();
+    h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": format!("PN-{}", c.hex())})).unwrap();
     c
 }
 
@@ -257,9 +257,9 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     // The project's location proposes; the devices store theirs.
     h.run("setlocation", json!({"devices": [a.hex(), b.hex()], "value": "+CP1"})).unwrap();
     let w = wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
-    h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Phoenix", "part_number": "UT 2.5"}})).unwrap();
+    h.run("partset", json!({"device": a.hex(), "manufacturer": "Phoenix", "manufacturer_part_no": "UT 2.5"})).unwrap();
     // X2 has a part number and no maker (with no part at all it would have no row).
-    h.run("partset", json!({"device": b.hex(), "made_by": {"part_number": "UT 4"}})).unwrap();
+    h.run("partset", json!({"device": b.hex(), "manufacturer_part_no": "UT 4"})).unwrap();
     same_as_built(&mut h);
     let bom = h.run("bom", json!({})).unwrap();
     let rows = bom["rows"].as_array().unwrap();
@@ -270,7 +270,7 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     let (ta, tb) =
         (ecad_electrical::devices::tags::tag_of(&doc, a).unwrap().to_string(), ecad_electrical::devices::tags::tag_of(&doc, b).unwrap().to_string());
     let flagged_row = rows.iter().find(|r| r["tags"] == tb.as_str()).unwrap();
-    assert!(flagged_row["flags"].as_array().unwrap().contains(&json!("maker")));
+    assert!(flagged_row["flags"].as_array().unwrap().contains(&json!("manufacturer")));
     let wires = h.run("wirelist", json!({})).unwrap();
     let wr = &wires["rows"][0];
     assert_eq!(wr["wire"], w.hex());
@@ -528,7 +528,7 @@ fn verify(h: &mut H, what: &str) {
     for r in kept.bom(Group::Location) {
         for d in &r.devices {
             let x = doc.devices().get(d).unwrap_or_else(|| panic!("{what}: a BOM row holds {d:?}, not a device"));
-            let bought = [&r.maker, &r.part_number].iter().any(|v| v.is_some()) || r.supplier.is_some() || !x.accessories.is_empty();
+            let bought = [&r.manufacturer, &r.manufacturer_part_no].iter().any(|v| v.is_some()) || r.supplier.is_some() || !x.accessories.is_empty();
             if ecad_electrical::locations::is_device(&doc, *d) {
                 assert!(!r.tags.is_empty() || r.line.is_some(), "{what}: {d:?} has a tag, its row none: {r:?}");
             } else {
@@ -628,8 +628,8 @@ fn fixture(seed: u64) -> Fx {
     let b = place(&mut h, "terminal_block", (160.0, 220.0));
     h.run("wire", json!({"points": pts(&[(60.0, 220.0), (160.0, 220.0)])})).unwrap();
     h.run("cableslash", json!({"from": [110, 230], "to": [110, 210]})).unwrap();
-    h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Maker", "part_number": "UT 2.5"}})).unwrap();
-    h.run("partset", json!({"device": b.hex(), "made_by": {"company": "Maker", "part_number": "UT 2.5"}})).unwrap();
+    h.run("partset", json!({"device": a.hex(), "manufacturer": "Maker", "manufacturer_part_no": "UT 2.5"})).unwrap();
+    h.run("partset", json!({"device": b.hex(), "manufacturer": "Maker", "manufacturer_part_no": "UT 2.5"})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     for (x, y) in [(50.0, 80.0), (120.0, 150.0), (300.0, 200.0)] {
         place(&mut h, "coil", (x, y));
@@ -723,7 +723,7 @@ fn step(f: &mut Fx, r: &mut Rng, act: Act) -> Result<Value, String> {
         }
         Act::Part => {
             let Some(c) = r.pick(&devices(&doc)) else { return Err("no device".into()) };
-            let key = ["part_number", "maker", "description", "tag"][r.below(4)];
+            let key = ["manufacturer_part_no", "manufacturer", "description", "tag"][r.below(4)];
             let v = match key {
                 "tag" => json!(format!("K{}", 50 + r.below(50))),
                 _ if r.below(4) == 0 => Value::Null,
@@ -1145,7 +1145,7 @@ fn bom_csv_survives_hostile_values_end_to_end() {
     let k = place(&mut h, "coil", (100.0, 100.0));
     let nasty = "=HYPERLINK(\"x\",\"y\"), \"quoted\"\nnext";
     h.run("setprop", json!({"device": k.hex(), "key": "description", "value": nasty})).ok();
-    h.run("partset", json!({"device": k.hex(), "made_by": {"company": "@evil", "part_number": "-1+2"}})).unwrap();
+    h.run("partset", json!({"device": k.hex(), "manufacturer": "@evil", "manufacturer_part_no": "-1+2"})).unwrap();
     let path = dir.join("bom.csv");
     h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
@@ -1254,7 +1254,7 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
     for i in 0..88 {
         let at = json!([10.0 + f64::from(i % 12) * 30.0, 40.0 + f64::from(i / 12) * 30.0]);
         let c = h.s.execute("place", &json!({"symbol": "coil", "at": at})).unwrap();
-        h.s.execute("partset", &json!({"device": c["device"], "made_by": {"part_number": format!("CT-{i}")}})).unwrap();
+        h.s.execute("partset", &json!({"device": c["device"], "manufacturer_part_no": format!("CT-{i}")})).unwrap();
     }
     let doc = h.doc();
     let o = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);

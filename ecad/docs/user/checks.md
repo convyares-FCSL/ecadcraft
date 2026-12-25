@@ -83,7 +83,7 @@ Description, Supplier and Supplier Part No. A name is shown as typed,
 in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over
-them. `fieldrule {"field": "part.order_code", "required": "yes", "name": "Article No"}` sets the
+them. `fieldrule {"field": "part.supplier_part_no", "required": "yes", "name": "Article No"}` sets the
 project's (`"level": "standard"` the company's, once the project has a standard; `"required": "inherit"`
 or `"name": ""` takes the level below's; `"reset": true` removes the level's rule).
 `fieldrules {}` lists every field as the project resolves it and which level said so.

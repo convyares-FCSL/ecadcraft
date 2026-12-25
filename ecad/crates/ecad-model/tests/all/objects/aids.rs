@@ -168,46 +168,46 @@ fn a_loose_part_is_well_formed_and_read_strictly() {
     // Pieces are whole; a quantity is more than 0 and at most 9999.
     let with = |q: u64, unit: ItemUnit| {
         let mut p = rail("1");
-        p.part.quantity = Some(Qty(q));
+        p.part.qty = Some(Qty(q));
         p.part.unit = Some(unit);
         p
     };
-    for bad in [with(3600, ItemUnit::Pcs), with(0, ItemUnit::Pcs), with(10_000_000, ItemUnit::Pcs)] {
+    for bad in [with(3600, ItemUnit::Each), with(0, ItemUnit::Each), with(10_000_000, ItemUnit::Each)] {
         assert!(l.commit(Author::User, "bad", vec![Op::CreateLoosePart { id: a, part: bad.clone() }]).is_err(), "{bad:?} is refused");
     }
     let metres = with(3600, ItemUnit::Metres);
     l.commit(Author::User, "ok", vec![Op::CreateLoosePart { id: a, part: metres.clone() }]).unwrap();
     assert!(
-        l.commit(Author::User, "bad", vec![Op::ModifyLoosePart { id: a, before: metres.clone(), after: with(3600, ItemUnit::Pcs) }]).is_err(),
+        l.commit(Author::User, "bad", vec![Op::ModifyLoosePart { id: a, before: metres.clone(), after: with(3600, ItemUnit::Each) }]).is_err(),
         "3.6 pieces"
     );
 
     let located = LoosePart { location: Some(LocationId(0xc1)), ..with(750, ItemUnit::Metres) };
     let loc = format!("{:032x}", 0xc1);
-    let located_text = format!(r#"{{"part":{{"description":"DIN rail 35 mm","quantity":"0.75","unit":"m"}},"location":"{loc}"}}"#);
+    let located_text = format!(r#"{{"part":{{"description":"DIN rail 35 mm","qty":"0.75","unit":"m"}},"location":"{loc}"}}"#);
     let cases: Vec<(String, LoosePart)> =
-        vec![(r#"{"part":{"description":"DIN rail 35 mm","quantity":"2","unit":"pcs"}}"#.to_string(), rail("2")), (located_text, located)];
+        vec![(r#"{"part":{"description":"DIN rail 35 mm","qty":"2","unit":"each"}}"#.to_string(), rail("2")), (located_text, located)];
     for (text, part) in &cases {
         assert_eq!(&serde_json::from_str::<LoosePart>(text).unwrap(), part, "{text}");
         assert_eq!(&serde_json::to_string(part).unwrap(), text);
     }
     // Its description or part may be left blank: it reads (completeness is a Check).
     assert!(serde_json::from_str::<LoosePart>(r#"{"part":{"description":"DIN rail 35 mm"}}"#).is_ok());
-    assert!(serde_json::from_str::<LoosePart>(r#"{"part":{"quantity":"2"}}"#).is_ok());
+    assert!(serde_json::from_str::<LoosePart>(r#"{"part":{"qty":"2"}}"#).is_ok());
     for not_stored in [
-        r#"{"part":{"description":"","quantity":"2"}}"#,
-        r#"{"part":{"description":" DIN rail","quantity":"2"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":2}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":"0"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":"-1"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":"2.50"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":" 2"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":"1e3"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":"2","unit":"metres"}}"#,
+        r#"{"part":{"description":"","qty":"2"}}"#,
+        r#"{"part":{"description":" DIN rail","qty":"2"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":2}}"#,
+        r#"{"part":{"description":"DIN rail","qty":"0"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":"-1"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":"2.50"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":" 2"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":"1e3"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":"2","unit":"metres"}}"#,
         r#"{"part":{"description":"DIN rail"},"qty":"2"}"#,
         r#"{"part":{"description":"DIN rail"},"tag":""}"#,
-        r#"{"description":"DIN rail","part":{"quantity":"2"}}"#,
-        r#"{"part":{"description":"DIN rail","quantity":"2"},"location":"+CP1"}"#,
+        r#"{"description":"DIN rail","part":{"qty":"2"}}"#,
+        r#"{"part":{"description":"DIN rail","qty":"2"},"location":"+CP1"}"#,
     ] {
         assert!(serde_json::from_str::<LoosePart>(not_stored).is_err(), "{not_stored} is a read error");
     }

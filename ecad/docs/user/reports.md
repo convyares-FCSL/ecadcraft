@@ -61,10 +61,10 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
 - Devices are listed with their quantity, tags, description, manufacturer and manufacturer part number. The description is the part's
   own (`partset {"description": "Stack light, 1 segment"}`), which says what is bought. With none, it is
   the devices' description (else their symbol's name) when they all say the same, and empty when they do not.
-- A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
-  "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
-  clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
-  `part_number`, `supplier`, `article_number`). `"quantity": "2"` and `"unit": "m"` say how many of it
+- A device's main part is set with `partset {"device": "-K01", "manufacturer": "Generic", "manufacturer_part_no":
+  "CT-9A", "supplier": "…", "supplier_part_no": "…"}` (only the fields given change; `"remove": true`
+  clears the part), or one field at a time: `setprop {"device": "-K01", "key": "manufacturer", "value": "Generic"}` (also
+  `manufacturer_part_no`, `supplier`, `supplier_part_no`). `"qty": "2"` and `"unit": "m"` say how many of it
   the device takes, as on a part line; with none given, one. The quantity is also the **Qty** field under Parts in the
   device's panel, in Draw and in Project ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
@@ -173,7 +173,7 @@ filter box and the sort work on it as on any column; a part that is a contact bl
 
 A terminal given another number, typed or by Renumber, keeps its place in a part line's `for`, as in a jumper bar.
 
-Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
+Typed: `partline {"device":"<id>","add":{"manufacturer_part_no":"AB-1NO","manufacturer":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one. `partline {"device":"<id>","line":0,"repeats":"merge"}`
 makes the lines that repeat one part one line with their quantities added up (`"remove"`: with the kept line's own);
 line 0 is the main part. `partline {"device":"<id>","line":1,"main":true}` makes line 1 the main part. `"type"` in `add` or `set` is the part type: `contact_block`, `"custom:Brake"`, a saved one's name, `null` for
@@ -257,7 +257,7 @@ pieces is refused one.
 ### Supplier part numbers
 
 A supplier part number can be set on a device, a part line or an item.
-`article {"part_number":"AB-1NO","article_number":"A-0110"}` sets it on every entry of that part
+`article {"manufacturer_part_no":"AB-1NO","supplier_part_no":"A-0110"}` sets it on every entry of that part
 at once. Terminal strip parts (terminal types, accessories, jumper bars) take supplier part numbers the
 same way, read from the level their part number comes from.
 
@@ -270,8 +270,8 @@ reads `each`, `m` or `length of 2 m`. On a device and its part lines, all three 
 device's panels.
 
 Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
-`partline {"device":"<id>","add":{"part_number":"MS-10","qty":2,"supplier":"Example Supplies","pack":"1, 10"}}`,
-`bomitem {"description":"Cable ties","qty":2,"supplier":"Example Supplies","pack":100}`.
+`partline {"device":"<id>","add":{"manufacturer_part_no":"MS-10","qty":2,"supplier":"Example Supplies","pack_size":"1, 10"}}`,
+`bomitem {"description":"Cable ties","qty":2,"supplier":"Example Supplies","pack_size":100}`.
 
 ### Wires and cables on the BOM
 
@@ -310,7 +310,7 @@ CSV has a `Function` column (the functions of the devices and items in the row),
 
 **Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
 
-Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["article","part_type","rating.current"]}`,
+Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["supplier_part_no","part_type","rating.current"]}`,
 `bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
 the window.
 
@@ -368,7 +368,7 @@ when the wiring reaches none.
 The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
 the fuse list** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier
 Part No** to the fuse list (its device's supplier and supplier part number). The two cable lists take them as columns (below):
-a cable's are its own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
+a cable's are its own `supplier` and `supplier_part_no` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else
 its cable type's.
 
 ### Wire list and wire types
@@ -403,16 +403,16 @@ The cable schedule and the cable-type list each print the columns the project ch
 separated by commas (Settings ▸ Standards ▸ BOM), as the BOM page does. Description is one of them and takes the room
 the others leave; each word once.
 
-- **Cable list columns** (`bom.cables.columns`): `tag` (**Tag**), `type` (**Cable type**), `description`, `maker`
-  (**Manufacturer**), `part_number` (**Manufacturer Part No**), `supplier`, `article` (**Supplier Part No**), `cores`,
+- **Cable list columns** (`bom.cables.columns`): `tag` (**Tag**), `type` (**Cable type**), `description`, `manufacturer`
+  (**Manufacturer**), `manufacturer_part_no` (**Manufacturer Part No**), `supplier`, `supplier_part_no` (**Supplier Part No**), `cores`,
   `used`, `spare`, `from` and `to` (each end as its location and the devices there), `from_location` and
   `to_location` (**From location**, **To location**: the location's code, then ` - ` and its description when the
   location list has one, `+CP1 - Control panel`), and `length` (**Length (m)**). Built in: `tag, type,
-  description, maker, part_number, cores, used, spare, from, to, length`. A drawing pack's set:
-  `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, maker,
-  part_number, length"}`.
-- **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `maker`,
-  `part_number`, `supplier`, `article`, `used_length` and `cables`. Built in: `type, description, maker, part_number,
+  description, manufacturer, manufacturer_part_no, cores, used, spare, from, to, length`. A drawing pack's set:
+  `setdefault {"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, manufacturer,
+  manufacturer_part_no, length"}`.
+- **Cable type list columns** (`bom.cable_types.columns`): `type` (**Cable type**), `description`, `manufacturer`,
+  `manufacturer_part_no`, `supplier`, `supplier_part_no`, `used_length` and `cables`. Built in: `type, description, manufacturer, manufacturer_part_no,
   used_length, cables`.
 
 **Spare** is the cable's cores less the ones it uses; it stays blank when its core count is unknown (set its cores or
@@ -434,10 +434,10 @@ Reports, its CSV and the `bom` command start with the same **Item**: the number 
 another way than the page, a row lists every number its part has there (`7, 19`).
 
 - **BOM page columns:** the columns and their order, as words separated by commas. Built in: `item, tag,
-  description, maker, part_number, supplier, article, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
+  description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
   No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `part_type` (**Part type**), `location` and `function`
   can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
-  set without supplier and unit: `tag, description, maker, part_number, article, qty`. The headings are ECAD's words in the
+  set without supplier and unit: `tag, description, manufacturer, manufacturer_part_no, supplier_part_no, qty`. The headings are ECAD's words in the
   [drawing language](pages.md#drawing-language), and a field renamed in Settings ▸ Checks heads its column by that name (so
   Manufacturer Part No can read Reference).
 - **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). The

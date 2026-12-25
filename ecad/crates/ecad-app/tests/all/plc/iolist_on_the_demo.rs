@@ -27,19 +27,19 @@ fn set(h: &mut H, d: DeviceId, key: &str, value: &str) {
     run(h, "setprop", json!({"device": d.hex(), "key": key, "value": value})).unwrap_or_else(|e| panic!("{key} {value}: {e}"));
 }
 
-fn part(h: &mut H, d: DeviceId, maker: &str, number: &str) {
-    run(h, "partset", json!({"device": d.hex(), "made_by": {"company": maker, "part_number": number}})).unwrap();
+fn part(h: &mut H, d: DeviceId, manufacturer: &str, number: &str) {
+    run(h, "partset", json!({"device": d.hex(), "manufacturer": manufacturer, "manufacturer_part_no": number})).unwrap();
 }
 
 pub(crate) fn nodes(h: &mut H) -> Nodes {
     let place = doc(h).project().locations[0].code.to_string();
     let cpu = node(h, "plccpu", 8);
     let coupler = node(h, "plcim", 4);
-    for (n, address, maker, number) in [(cpu, "192.168.0.10", "Acme", "CPU-15"), (coupler, "192.168.0.11", "Acme", "IM-2")] {
+    for (n, address, manufacturer, number) in [(cpu, "192.168.0.10", "Acme", "CPU-15"), (coupler, "192.168.0.11", "Acme", "IM-2")] {
         set(h, n, "location", &place);
         set(h, n, "plc.network", "Line 1");
         set(h, n, "plc.network.address", address);
-        part(h, n, maker, number);
+        part(h, n, manufacturer, number);
     }
     set(h, cpu, "plc.cpu.family", "S15");
     let di = slot(h, &cpu, "plcdi", 8);

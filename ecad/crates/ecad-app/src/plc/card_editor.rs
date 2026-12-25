@@ -8,7 +8,7 @@
 //! number are `TextEntry`s, and values read from the drawing (a type it can't change) are plain `read_text`. No colour or size of its own.
 //!
 //! Every edit is one command, as typed at the command line: `plccardtype`, `setprop` (`tag`,
-//! `description`, `function`, `location`, `maker`, `part_number`), `plcslot`, `plcaddress`,
+//! `description`, `function`, `location`, `manufacturer`, `manufacturer_part_no`), `plcslot`, `plcaddress`,
 //! `plcchannels {rest}`, `partline {add}`. A refusal shows under its field.
 //!
 //! **Update map.** The card's values are read from the project when the panel draws (one card, a
@@ -90,8 +90,8 @@ pub struct Info {
     pub page: Option<(PageId, String, String)>,
     /// The channels drawn of those used or reserved, and how many those are.
     pub drawn: (usize, usize),
-    pub maker: String,
-    pub part_number: String,
+    pub manufacturer: String,
+    pub manufacturer_part_no: String,
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
 }
 
@@ -172,7 +172,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         let module = ecad_electrical::plc::edit::module_of(doc, c);
         let kinds =
             ecad_electrical::plc::signals::kind_counts(module.into_iter().flat_map(|m| (0..m.channel_count()).filter_map(|i| m.signal_of(i))));
-        let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), kind.clone());
+        let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("manufacturer"), own("manufacturer_part_no"), kind.clone());
         Some(Info {
             card: Some(c),
             tag: card.tag.clone(),
@@ -214,8 +214,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
                 (pg, ecad_electrical::references::cables::page_number(doc, pg), doc.pages().get(&pg).map(|x| x.title.to_string()).unwrap_or_default())
             }),
             drawn: (drawn, used.len()),
-            maker: own("maker").unwrap_or_default(),
-            part_number: own("part_number").unwrap_or_default(),
+            manufacturer: own("manufacturer").unwrap_or_default(),
+            manufacturer_part_no: own("manufacturer_part_no").unwrap_or_default(),
             parts,
         })
     })
@@ -224,12 +224,12 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
 }
 
 /// The Parts rows as shows them: the card's main part (named for what the card is, its
-/// maker and part number, `main part`), then each accessory line, every quantity as `×1`. Empty
-/// only when the card has no part at all (no maker, no part number, no lines).
+/// manufacturer and part number, `main part`), then each accessory line, every quantity as `×1`. Empty
+/// only when the card has no part at all (no manufacturer, no part number, no lines).
 pub fn part_rows(
-    set: Vec<ecad_electrical::reports::bom::PartSetRow>, maker: Option<String>, part_number: Option<String>, what: String,
+    set: Vec<ecad_electrical::reports::bom::PartSetRow>, manufacturer: Option<String>, manufacturer_part_no: Option<String>, what: String,
 ) -> Vec<ecad_electrical::reports::bom::PartSetRow> {
-    if set.is_empty() && maker.is_none() && part_number.is_none() {
+    if set.is_empty() && manufacturer.is_none() && manufacturer_part_no.is_none() {
         return Vec::new();
     }
     let main = ecad_electrical::reports::bom::PartSetRow {
@@ -241,13 +241,13 @@ pub fn part_rows(
         qty: "1".into(),
         qty_typed: true,
         each: None,
-        maker,
-        part_number,
+        manufacturer,
+        manufacturer_part_no,
         description: Some(what),
         described: None,
-        article_number: None,
+        supplier_part_no: None,
         supplier: None,
-        pack: None,
+        pack_size: None,
         on_bom: ecad_model::objects::parts::OnBom::Listed,
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,
         stock_length: None,
@@ -277,7 +277,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         |k: &str| format!("setprop {}", json!({"device": c.hex(), "key": k, "value": if v.is_empty() { serde_json::Value::Null } else { json!(v) }}));
     Some(match key {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
-        "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
+        "description" | "function" | "location" | "manufacturer" | "manufacturer_part_no" => setprop(key),
         "channels" => setprop("plc.channels"),
         "backplane" => setprop("rating.backplane_current"),
         "groups" => setprop("plc.groups"),

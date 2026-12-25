@@ -271,8 +271,8 @@ pub struct RackData {
     pub page: Option<PageId>,
     /// Its own description, and its part's number and manufacturer.
     pub description: Option<String>,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     /// Where it is, its network and its address there.
     pub location: Option<String>,
     pub network: Option<String>,
@@ -305,8 +305,8 @@ pub struct CardData {
     /// Whether it has channels at all, whatever its type ([`rack::has_channels`]).
     pub has_channels: bool,
     pub page: Option<PageId>,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     /// Its channels with points, text or a typed address, by index.
     pub chans: BTreeMap<u32, ChannelData>,
     /// Its first channel number (`plc.channel.first`).

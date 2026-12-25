@@ -14,7 +14,7 @@ fn rows_of(h: &mut H, pn: &str) -> [Vec<BomRow>; 2] {
     [false, true].map(|nested| {
         let rows = kept.bom_with(Group::Location, nested);
         assert_eq!(rows, built.bom_with(Group::Location, nested), "nested {nested}");
-        rows.into_iter().filter(|r| r.part_number.as_deref() == Some(pn)).collect()
+        rows.into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn)).collect()
     })
 }
 
@@ -29,7 +29,7 @@ fn once(h: &mut H, pn: &str, location: Option<&str>, tags: &[&str]) {
 }
 
 fn part(h: &mut H, device: &str, pn: &str) {
-    h.run("partset", json!({"device": device, "made_by": {"company": "Generic", "part_number": pn}})).unwrap();
+    h.run("partset", json!({"device": device, "manufacturer": "Generic", "manufacturer_part_no": pn})).unwrap();
 }
 
 fn connector(h: &mut H, halves: &str) -> String {
@@ -52,7 +52,7 @@ fn the_part_of_the_half_that_is_not_drawn_is_listed() {
     let mut h = H::new(0x47_01);
     let x = connector(&mut h, "plug");
     part(&mut h, "-X10.P", "PLUG-1");
-    h.run("partline", json!({"device": x, "add": {"part_number": "HOOD-1", "maker": "Generic"}})).unwrap();
+    h.run("partline", json!({"device": x, "add": {"manufacturer_part_no": "HOOD-1", "manufacturer": "Generic"}})).unwrap();
     // The other half alone has no part: it is what the plug goes into, and nobody is asked for one.
     assert!(checks(&mut h, "no-part").is_empty());
     part(&mut h, "-X10.S", "SOCKET-1");
@@ -72,7 +72,7 @@ fn the_parts_of_a_device_with_no_tag_are_listed() {
     h.run("subpart", json!({"device": plug, "of": sensor, "name": "X01"})).unwrap();
     h.run("setlocation", json!({"device": plug, "value": "+FIELD"})).unwrap();
     part(&mut h, &plug, "PLUG-4");
-    h.run("partline", json!({"device": plug, "add": {"part_number": "CLIP-1", "maker": "Generic"}})).unwrap();
+    h.run("partline", json!({"device": plug, "add": {"manufacturer_part_no": "CLIP-1", "manufacturer": "Generic"}})).unwrap();
     // Taken off its device it has no name of its own yet; what was bought for it still is.
     h.run("subpart", json!({"device": plug})).unwrap();
     once(&mut h, "PLUG-4", Some("+FIELD"), &[]);
@@ -90,7 +90,7 @@ fn a_connector_with_parts_on_the_whole_and_on_its_halves_is_named_by_checks() {
     // One part typed is one row, on a half or on the whole.
     part(&mut h, "-X10.P", "PLUG-1");
     once(&mut h, "PLUG-1", Some("+CP1"), &["-X10.P"]);
-    h.run("partset", json!({"device": "-X10.P", "made_by": {"company": null, "part_number": null}})).unwrap();
+    h.run("partset", json!({"device": "-X10.P", "manufacturer": null, "manufacturer_part_no": null})).unwrap();
     part(&mut h, &x, "SET-1");
     once(&mut h, "SET-1", Some("+CP1"), &["-X10"]);
     assert!(checks(&mut h, KIND).is_empty());

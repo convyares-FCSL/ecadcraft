@@ -375,8 +375,8 @@ pub struct JumperBarInfo {
 
 impl JumperBarInfo {
     /// Its part number, when known.
-    pub fn part_number(&self) -> Option<String> {
-        self.part.part_number().map(str::to_string)
+    pub fn manufacturer_part_no(&self) -> Option<String> {
+        self.part.manufacturer_part_no().map(str::to_string)
     }
 
     /// The first and last plan row it joins; `None` when the strip has none of the terminals it names.
@@ -413,17 +413,17 @@ pub struct AccBom {
     pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not a default.
     pub described: bool,
-    pub part_number: Option<String>,
-    pub maker: Option<String>,
+    pub manufacturer_part_no: Option<String>,
+    pub manufacturer: Option<String>,
     /// Who it is bought from and its code there: jumper bars cut together may each name their own.
-    pub article_number: Option<Agreed>,
+    pub supplier_part_no: Option<Agreed>,
     pub supplier: Option<Agreed>,
     /// The accessories, marker cards or bars there are.
     pub qty: usize,
     /// How many of the part each of them takes.
     pub each: Qty,
     /// The sizes it is sold in.
-    pub packs: ecad_model::objects::bom::PackSizes,
+    pub pack_size: ecad_model::objects::bom::PackSizes,
     /// Where the BOM lists it, when that was chosen.
     pub on_bom: Option<OnBom>,
 }
@@ -441,7 +441,7 @@ pub struct StripAcc {
     pub bom: Vec<AccBom>,
     /// What the strip's rule places that it does not have ([`super::rule`]); nothing while no rule is set.
     pub lacking: BTreeMap<Acc, usize>,
-    /// Placed items with no part number (a `required-blank` row, `strip.accessory_part_number`).
+    /// Placed items with no part number (a `required-blank` row, `strip.accessory_manufacturer_part_no`).
     pub no_part: usize,
     /// Bar size in use.
     pub bar: usize,
@@ -450,7 +450,7 @@ pub struct StripAcc {
     /// The part number each placed gap item shows (`end_plate_pe` when an end plate follows a PE
     /// position and that part is known).
     pub parts: BTreeMap<StripPart, String>,
-    /// The maker each placed gap item shows.
+    /// The manufacturer each placed gap item shows.
     pub makers: BTreeMap<StripPart, String>,
 }
 
@@ -546,32 +546,32 @@ pub fn marker_card_of(strip: &TerminalStrip, defaults: &StripDefaults) -> Option
 #[derive(Debug, Clone)]
 struct Part {
     number: Option<String>,
-    maker: Option<String>,
+    manufacturer: Option<String>,
     description: Option<String>,
-    order_code: Option<String>,
+    supplier_part_no: Option<String>,
     supplier: Option<String>,
     each: Qty,
-    packs: ecad_model::objects::bom::PackSizes,
+    pack_size: ecad_model::objects::bom::PackSizes,
     on_bom: Option<OnBom>,
 }
 
 fn shown_part(l: &PartLine) -> Part {
     Part {
-        number: l.part_number().map(str::to_string),
-        maker: l.maker().map(str::to_string),
+        number: l.manufacturer_part_no().map(str::to_string),
+        manufacturer: l.manufacturer().map(str::to_string),
         description: l.description.as_ref().map(|d| d.as_str().to_string()),
-        order_code: l.order_code().map(str::to_string),
+        supplier_part_no: l.supplier_part_no().map(str::to_string),
         supplier: l.supplier().map(str::to_string),
         each: Qty(l.count().0),
-        packs: l.packs.clone(),
+        pack_size: l.pack_size.clone(),
         on_bom: l.on_bom,
     }
 }
 
-/// Whether an accessory's part names something to buy: a part number, manufacturer, supplier or order code, as for every
+/// Whether an accessory's part names something to buy: a part number, manufacturer, supplier or supplier part number, as for every
 /// other part ([`PartLine::is_bought`]).
 fn is_bought(p: &Part) -> bool {
-    [&p.number, &p.maker, &p.order_code, &p.supplier].into_iter().any(Option::is_some)
+    [&p.number, &p.manufacturer, &p.supplier_part_no, &p.supplier].into_iter().any(Option::is_some)
 }
 
 /// A strip's accessories on `doc`, from its typed data and its plan rows (label order).
@@ -618,18 +618,18 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     for g in Acc::GAP {
         if a.count(g) > 0 {
             let line = strip_part(strip, defaults, g.part(false));
-            if let Some(pn) = line.part_number() {
+            if let Some(pn) = line.manufacturer_part_no() {
                 a.parts.insert(g.part(false), pn.to_string());
             }
-            if let Some(m) = line.maker() {
+            if let Some(m) = line.manufacturer() {
                 a.makers.insert(g.part(false), m.to_string());
             }
             if g == Acc::EndPlate
                 && let line = strip_part(strip, defaults, StripPart::EndPlatePe)
-                && let Some(pn) = line.part_number()
+                && let Some(pn) = line.manufacturer_part_no()
             {
                 a.parts.insert(StripPart::EndPlatePe, pn.to_string());
-                if let Some(m) = line.maker() {
+                if let Some(m) = line.manufacturer() {
                     a.makers.insert(StripPart::EndPlatePe, m.to_string());
                 }
             }
@@ -771,13 +771,13 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             described: part.description.is_some(),
             worked: part.description.is_none().then(|| words.clone()),
             description: part.description.unwrap_or_else(|| words.english()),
-            part_number: part.number,
-            maker: part.maker,
-            article_number: part.order_code.map(Agreed::All),
+            manufacturer_part_no: part.number,
+            manufacturer: part.manufacturer,
+            supplier_part_no: part.supplier_part_no.map(Agreed::All),
             supplier: part.supplier.map(Agreed::All),
             qty,
             each: part.each,
-            packs: part.packs,
+            pack_size: part.pack_size,
             on_bom: part.on_bom,
         });
     };
@@ -826,7 +826,13 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             continue;
         }
         let p = shown_part(&l.part);
-        let key = (p.number.clone(), p.maker.clone(), p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone())), p.on_bom, p.each);
+        let key = (
+            p.number.clone(),
+            p.manufacturer.clone(),
+            p.number.is_none().then(|| (p.supplier_part_no.clone(), p.supplier.clone())),
+            p.on_bom,
+            p.each,
+        );
         shown.entry(key.clone()).or_default().push((l.n, p));
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;
@@ -868,9 +874,9 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         // Each bar's own supplier and code are said when they differ.
         let said = |v: fn(&Part) -> Option<&str>, name: FieldId| Agreed::of(of.iter().map(|(n, p)| (v(p), format!("jumper bar {n}"))), name.label());
-        let mut packs = ecad_model::objects::bom::PackSizes::default();
+        let mut pack_size = ecad_model::objects::bom::PackSizes::default();
         for (_, p) in &of {
-            packs.add(&p.packs);
+            pack_size.add(&p.pack_size);
         }
         let words = Sentence::new("Jumper bar \u{d7}{positions}").with("positions", a.bar);
         jumpers.push(AccBom {
@@ -878,13 +884,13 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             described: part.description.is_some(),
             worked: part.description.is_none().then(|| words.clone()),
             description: part.description.unwrap_or_else(|| words.english()),
-            part_number: part.number,
-            maker: part.maker,
-            article_number: said(|p| p.order_code.as_deref(), FieldId::PartOrderCode),
+            manufacturer_part_no: part.number,
+            manufacturer: part.manufacturer,
+            supplier_part_no: said(|p| p.supplier_part_no.as_deref(), FieldId::PartOrderCode),
             supplier: said(|p| p.supplier.as_deref(), FieldId::PartSupplier),
             qty,
             each: part.each,
-            packs,
+            pack_size,
             on_bom: part.on_bom,
         });
     }

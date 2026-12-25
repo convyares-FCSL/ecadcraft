@@ -212,11 +212,11 @@ impl Family {
 /// A device's description.
 pub const DESCRIPTION: PropKey = PropKey(crate::objects::devices::DESCRIPTION_KEY);
 /// A device's part number.
-pub const PART_NUMBER: PropKey = PropKey(crate::objects::devices::PART_NUMBER_KEY);
-/// A device's maker.
-pub const MAKER: PropKey = PropKey(crate::objects::devices::MAKER_KEY);
-/// A device's article number.
-pub(crate) const ARTICLE_NUMBER: PropKey = PropKey(crate::objects::devices::ARTICLE_KEY);
+pub const MANUFACTURER_PART_NO: PropKey = PropKey(crate::objects::devices::MANUFACTURER_PART_NO_KEY);
+/// A device's manufacturer.
+pub const MANUFACTURER: PropKey = PropKey(crate::objects::devices::MANUFACTURER_KEY);
+/// A device's supplier part number.
+pub(crate) const SUPPLIER_PART_NO: PropKey = PropKey(crate::objects::devices::SUPPLIER_PART_NO_KEY);
 /// A device's supplier.
 pub(crate) const SUPPLIER: PropKey = PropKey(crate::objects::devices::SUPPLIER_KEY);
 /// A device's or cable's tag.
@@ -354,10 +354,10 @@ pub const RESERVED_PREFIXES: &[(Holder, &str)] = &[
     (Holder::Device, "marker."),
     (Holder::Device, "strip_label."),
     (Holder::Device, "jumper."),
-    (Holder::Device, "part_number.terminal_block"),
-    (Holder::Device, "maker.terminal_block"),
+    (Holder::Device, "manufacturer_part_no.terminal_block"),
+    (Holder::Device, "manufacturer.terminal_block"),
     (Holder::Device, "description.terminal_block"),
-    (Holder::Device, "article_number.terminal_block"),
+    (Holder::Device, "supplier_part_no.terminal_block"),
     (Holder::Project, "strip_"),
 ];
 
@@ -395,7 +395,8 @@ pub const RATING: PropKey = PropKey(crate::objects::devices::RATING_KEY);
 /// Keys that became fields of [`crate::Device`] while other holders still keep
 /// them in their bags (a cable's `tag`): a device's bag holding one is a read error,
 /// and `SetProperty` refuses them on a device.
-pub const DEVICE_FIELDS: &[PropKey] = &[TAG, DESCRIPTION, PART_NUMBER, MAKER, ARTICLE_NUMBER, SUPPLIER, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
+pub const DEVICE_FIELDS: &[PropKey] =
+    &[TAG, DESCRIPTION, MANUFACTURER_PART_NO, MANUFACTURER, SUPPLIER_PART_NO, SUPPLIER, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
 
 /// The area `key` belongs to.
 ///

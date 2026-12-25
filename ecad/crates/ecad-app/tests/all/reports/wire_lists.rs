@@ -99,12 +99,12 @@ fn a_length_shows_only_once_it_is_known() {
 fn bom_and_types(d: &Document) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
     let o = reports(d);
     let mut bom = BTreeMap::new();
-    for r in o.bom(Group::Part).into_iter().filter(|r| r.part_number.as_deref().is_some_and(|p| p.starts_with("WIRE-"))) {
-        *bom.entry(r.part_number.unwrap()).or_default() += r.qty.0;
+    for r in o.bom(Group::Part).into_iter().filter(|r| r.manufacturer_part_no.as_deref().is_some_and(|p| p.starts_with("WIRE-"))) {
+        *bom.entry(r.manufacturer_part_no.unwrap()).or_default() += r.qty.0;
     }
     let mut types = BTreeMap::new();
-    for r in wire_types::rows(d, o.wires()).into_iter().filter(|r| !r.part_number.is_empty()) {
-        *types.entry(r.part_number).or_default() += r.estimate.map_or(0, |q| q.0);
+    for r in wire_types::rows(d, o.wires()).into_iter().filter(|r| !r.manufacturer_part_no.is_empty()) {
+        *types.entry(r.manufacturer_part_no).or_default() += r.estimate.map_or(0, |q| q.0);
     }
     (bom, types)
 }
@@ -116,7 +116,7 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     run(&mut h, "bomsetup", json!({"wires": "in"}));
     let used = types_used(&doc(&mut h));
     for (i, id) in used.iter().enumerate() {
-        let fields = json!({"part_number": format!("WIRE-{i}"), "maker": "Generic", "allowance": 0.7 + i as f64});
+        let fields = json!({"manufacturer_part_no": format!("WIRE-{i}"), "manufacturer": "Generic", "allowance": 0.7 + i as f64});
         run(&mut h, "setstyle", json!({"catalogue": "wire", "id": id.text(), "fields": fields}));
     }
     let d = doc(&mut h);
@@ -145,11 +145,14 @@ fn a_wire_type_with_no_allowance_has_no_estimate() {
     let (_tmp, mut h, _) = demo("wire-types-none");
     let used = types_used(&doc(&mut h));
     let id = used.first().expect("a wire type in use");
-    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": id.text(), "fields": {"part_number": "WIRE-0", "allowance": 0}}));
+    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": id.text(), "fields": {"manufacturer_part_no": "WIRE-0", "allowance": 0}}));
     let d = doc(&mut h);
     let o = reports(&d);
     let types = wire_types::rows(&d, o.wires());
-    assert!(types.iter().any(|r| r.part_number == "WIRE-0") && types.iter().all(|r| r.part_number != "WIRE-0" || r.estimate.is_none()), "{types:?}");
+    assert!(
+        types.iter().any(|r| r.manufacturer_part_no == "WIRE-0") && types.iter().all(|r| r.manufacturer_part_no != "WIRE-0" || r.estimate.is_none()),
+        "{types:?}"
+    );
 }
 
 #[test]

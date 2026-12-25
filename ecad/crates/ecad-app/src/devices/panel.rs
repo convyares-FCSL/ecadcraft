@@ -217,7 +217,7 @@ pub struct Clash {
 pub struct DevicesPanel {
     /// The texts typed in Properties' own fields (part lines, a node's network).
     pub store: crate::workspace::detail::FieldStore,
-    /// The editor is showing a group (a terminal strip): no maker or part number.
+    /// The editor is showing a group (a terminal strip): no manufacturer or part number.
     pub(crate) group: bool,
     /// The search text (the table's search field).
     pub filter: String,
@@ -264,8 +264,8 @@ fn field_of(key: &str) -> Option<ecad_model::objects::fields::FieldId> {
     use ecad_model::objects::fields::FieldId as F;
     match key {
         "description" => Some(F::DeviceDescription),
-        "maker" => Some(F::PartMaker),
-        "part_number" => Some(F::PartNumber),
+        "manufacturer" => Some(F::PartMaker),
+        "manufacturer_part_no" => Some(F::ManufacturerPartNo),
         "location" => Some(F::DeviceLocation),
         "function" => Some(F::DeviceFunction),
         _ => None,
@@ -851,7 +851,7 @@ impl DevicesPanel {
     /// The selected device's properties (Project ▸ Devices shows them in the right
     /// panel); nothing when no device is selected.
     /// [`Self::show_editor`] for a group (a terminal strip): its tag, description, location and
-    /// function; no maker or part number (its terminals carry those).
+    /// function; no manufacturer or part number (its terminals carry those).
     pub fn show_group_editor(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Action> {
         self.group = true;
         let out = self.show_editor(ui, writable);
@@ -1009,7 +1009,7 @@ impl DevicesPanel {
         // Where a blank value comes from: the location box the device is drawn in.
         let derived_location = self.source.row(c).map(|r| r.location.clone()).filter(|l| !l.trim().is_empty());
         for (i, (key, name)) in PROPERTIES.iter().enumerate() {
-            if self.group && matches!(*key, "maker" | "part_number") {
+            if self.group && matches!(*key, "manufacturer" | "manufacturer_part_no") {
                 continue;
             }
             let stored = e.properties.get(i).cloned().flatten().unwrap_or_default();

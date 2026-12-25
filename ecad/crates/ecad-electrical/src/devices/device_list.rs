@@ -197,7 +197,7 @@ fn symbol_entry(doc: &Document, book: &Book, rid: RepresentationId, r: &ecad_mod
 pub const NO_TAG: &str = "No tag";
 
 /// Whether `e` matches the filter `q` (case-insensitive): its tag as Find Symbol matches tags
-/// (`k1` finds `-K01`, `-K10`…), or its description, maker or part number containing `q`.
+/// (`k1` finds `-K01`, `-K10`…), or its description, manufacturer or part number containing `q`.
 pub fn matches(e: &DeviceEntry, q: &str) -> bool {
     let q = q.trim();
     if q.is_empty() {

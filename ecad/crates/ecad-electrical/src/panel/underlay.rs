@@ -386,7 +386,7 @@ fn state_of(x: &exchange::ExchangeDevice) -> MapState {
         place: x.placement.as_ref().map(|p| MapPlace { face: p.face, at: p.at, rail: p.rail.as_deref().and_then(exchange::item_id) }),
         size: x.size,
         manufacturer: text(&x.part.manufacturer),
-        part_number: text(&x.part.part_number),
+        manufacturer_part_no: text(&x.part.manufacturer_part_no),
     }
 }
 
@@ -405,7 +405,7 @@ fn same_size(a: &[f64; 3], b: &[f64; 3]) -> bool {
 /// Whether two parts are the same as far as both sides give them.
 fn same_part(a: &MapState, b: &MapState) -> bool {
     let same = |a: &Option<MapText>, b: &Option<MapText>| a.is_none() || b.is_none() || a == b;
-    same(&a.manufacturer, &b.manufacturer) && same(&a.part_number, &b.part_number)
+    same(&a.manufacturer, &b.manufacturer) && same(&a.manufacturer_part_no, &b.manufacturer_part_no)
 }
 
 /// How the device built as `b` differs from ECAD's `now`: its place, its size, its part, each changed in ECAD since
@@ -485,9 +485,9 @@ fn size_words(s: &[f64; 3], deep: bool) -> Sentence {
 /// The part of `s` as a difference from `other` shows it: its part number, after its manufacturer when that differs too.
 /// A value only one side gives is left out.
 fn part_words(s: &MapState, other: &MapState) -> String {
-    let maker = s.manufacturer.as_ref().filter(|m| other.manufacturer.as_ref().is_some_and(|o| o != *m));
-    let number = s.part_number.as_ref().filter(|_| other.part_number.is_some());
-    maker.into_iter().chain(number).map(ToString::to_string).collect::<Vec<_>>().join(" ")
+    let manufacturer = s.manufacturer.as_ref().filter(|m| other.manufacturer.as_ref().is_some_and(|o| o != *m));
+    let number = s.manufacturer_part_no.as_ref().filter(|_| other.manufacturer_part_no.is_some());
+    manufacturer.into_iter().chain(number).map(ToString::to_string).collect::<Vec<_>>().join(" ")
 }
 
 /// Whether shape `p` lies wholly inside the box `[lo, hi]` (a cropped underlay draws only those).

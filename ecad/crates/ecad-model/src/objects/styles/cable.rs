@@ -241,7 +241,7 @@ pub struct CableType {
     /// The scheme the cores' colours come from, by core count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core_scheme: Option<CoreScheme>,
-    /// What a cable of this type is bought as: maker and part number, supplier and order code, description.
+    /// What a cable of this type is bought as: manufacturer and part number, supplier and supplier part number, description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<crate::objects::parts::PartLine>,
     /// The core offer a cable of this type gets when it has none of its own (`4G`).
@@ -279,12 +279,12 @@ impl CableType {
         put("core_colours", self.core_colours.as_ref().map(ToString::to_string));
         put("core_scheme", self.core_scheme.map(|v| word(&|| crate::naming::words::Word::word(v))));
         let part = self.part.as_ref();
-        put("part_number", part.and_then(|p| p.part_number()).map(str::to_string));
-        put("maker", part.and_then(|p| p.maker()).map(str::to_string));
+        put("manufacturer_part_no", part.and_then(|p| p.manufacturer_part_no()).map(str::to_string));
+        put("manufacturer", part.and_then(|p| p.manufacturer()).map(str::to_string));
         put("description", part.and_then(|p| p.description.as_ref()).map(ToString::to_string));
         put("supplier", part.and_then(|p| p.supplier()).map(str::to_string));
-        put("article_number", part.and_then(|p| p.order_code()).map(str::to_string));
-        put("pack", part.filter(|p| !p.packs.is_empty()).map(|p| p.packs.to_string()));
+        put("supplier_part_no", part.and_then(|p| p.supplier_part_no()).map(str::to_string));
+        put("pack_size", part.filter(|p| !p.pack_size.is_empty()).map(|p| p.pack_size.to_string()));
         put("on_bom", part.and_then(|p| p.on_bom).map(|v| crate::naming::words::flag_word(v != crate::objects::parts::OnBom::LeftOut).to_string()));
         put("supplied", self.supplied.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("cores", self.cores.as_ref().map(ToString::to_string));

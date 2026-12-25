@@ -101,10 +101,7 @@ fn project() -> Document {
             ..Device::default()
         };
         let k1 = dev(Some(Size3::new(45.0, 90.0, 75.0)), Mounting::Rail, None);
-        let main = ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-            company: Some("Maker".parse().unwrap()),
-            part_number: Some("CT-9A".parse().unwrap()),
-        });
+        let main = ecad_model::objects::parts::PartLine::one(Some("Maker".parse().unwrap()), Some("CT-9A".parse().unwrap()));
         p.devices.insert(K1, Device { main: Some(Box::new(main)), ..k1 });
         p.devices.insert(K2, dev(None, Mounting::Rail, None));
         p.devices.insert(S1, dev(Some(Size3::new(30.0, 30.0, 50.0)), Mounting::Door, Some(CutOutShape::Round { diameter: Mm(22.5) })));

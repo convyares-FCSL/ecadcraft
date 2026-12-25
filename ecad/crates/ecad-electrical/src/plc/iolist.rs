@@ -719,15 +719,17 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         let counts = card.counts();
         // The node's and the slot's cells, on every row.
         let mut heads: Vec<String> = match node {
-            Some(n) => vec![n.tag.clone(), lang.say(n.ty.shown()).to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.maker)],
+            Some(n) => {
+                vec![n.tag.clone(), lang.say(n.ty.shown()).to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.manufacturer)]
+            }
             None => vec![String::new(); 6],
         };
         heads.extend([
             card.slot.filter(|_| node.is_some()).map(|s| s.to_string()).unwrap_or_default(),
             card.tag.clone(),
             card.type_code(),
-            own(&card.maker),
-            own(&card.part_number),
+            own(&card.manufacturer),
+            own(&card.manufacturer_part_no),
             counts.used.to_string(),
             counts.reserved.to_string(),
             counts.spare.to_string(),

@@ -68,7 +68,7 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
   Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
   for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back. By command:
-  `partset {"device": "-K01", "contacts": "3P+1NO"}` and `partline {"device": "-K01", "add": {"part_number": "AB-11", "contacts": "1NO+1NC"}}`.
+  `partset {"device": "-K01", "contacts": "3P+1NO"}` and `partline {"device": "-K01", "add": {"manufacturer_part_no": "AB-11", "contacts": "1NO+1NC"}}`.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location

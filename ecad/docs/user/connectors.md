@@ -108,14 +108,14 @@ connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": 
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
 setprop {"device": "<connector id>", "key": "pins", "value": "9"}
-partset {"device": "-X10.S", "made_by": {"company": "Example Ltd", "part_number": "EX-9S"}}
+partset {"device": "-X10.S", "manufacturer": "Example Ltd", "manufacturer_part_no": "EX-9S"}
 setlocation {"device": "-X10.P", "value": "+FIELD"}
 setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
 
 `connector` also takes `rotation` (0, 90, 180 or 270; pins on wires lie along their wire, so 0 or 180, which turns
 them end for end), `swap` (the halves swapped, in a row or on each wire), `wire` (the one wire a pin lands on) and
-`page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part, whole (`partset {"device":"-X10.P","bought_from":{"company":"Example Supplies"},"quantity":"2","pack":"1, 5"}`); a half is counted in
+`page`. A half's tag (`-X10.P`) sets that half alone: its location, and its part, whole (`partset {"device":"-X10.P","supplier":"Example Supplies","qty":"2","pack_size":"1, 5"}`); a half is counted in
 pieces. Each call is one transaction.
 
 ## Limits

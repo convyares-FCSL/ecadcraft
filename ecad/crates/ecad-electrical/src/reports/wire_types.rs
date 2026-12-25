@@ -36,8 +36,8 @@ pub struct WireTypeRow {
     /// The type, and its name; `None` for the wires with no type.
     pub wire_type: Option<(StyleRef, String)>,
     pub description: String,
-    pub maker: String,
-    pub part_number: String,
+    pub manufacturer: String,
+    pub manufacturer_part_no: String,
     pub size: String,
     /// In the project's colour words.
     pub colour: String,
@@ -82,8 +82,8 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
             WireTypeRow {
                 wire_type: ty.as_ref().map(|id| (id.clone(), ecad_model::registry::styles::name(doc, catalogue, id))),
                 description: text("description"),
-                maker: text("maker"),
-                part_number: text("part_number"),
+                manufacturer: text("manufacturer"),
+                manufacturer_part_no: text("manufacturer_part_no"),
                 size,
                 colour: if colour.is_empty() { colour } else { ecad_model::connectivity::wiring::colour_text(words, &colour) },
                 length: lengths.iter().sum(),
@@ -105,8 +105,8 @@ ecad_model::word_enum! {
     pub enum WireTypeColumn {
         WireType,
         Description,
-        Maker,
-        PartNumber,
+        Manufacturer,
+        ManufacturerPartNo,
         Size,
         Colour,
         Wires,
@@ -124,8 +124,8 @@ impl WireTypeColumn {
                 None => return Cell::word("(no type)"),
             },
             WireTypeColumn::Description => r.description.clone(),
-            WireTypeColumn::Maker => r.maker.clone(),
-            WireTypeColumn::PartNumber => r.part_number.clone(),
+            WireTypeColumn::Manufacturer => r.manufacturer.clone(),
+            WireTypeColumn::ManufacturerPartNo => r.manufacturer_part_no.clone(),
             WireTypeColumn::Size => r.size.clone(),
             WireTypeColumn::Colour => return Cell::said(crate::language::colour(&r.colour)),
             WireTypeColumn::Wires => r.wires.len().to_string(),
@@ -139,8 +139,8 @@ impl WireTypeColumn {
         match self {
             WireTypeColumn::WireType => Some(55.0),
             WireTypeColumn::Description => None,
-            WireTypeColumn::Maker => Some(45.0),
-            WireTypeColumn::PartNumber => Some(50.0),
+            WireTypeColumn::Manufacturer => Some(45.0),
+            WireTypeColumn::ManufacturerPartNo => Some(50.0),
             WireTypeColumn::Size | WireTypeColumn::Wires => Some(16.0),
             WireTypeColumn::Colour => Some(24.0),
             WireTypeColumn::RunLength => Some(48.0),
@@ -159,8 +159,8 @@ impl ReportColumn for WireTypeColumn {
         match self {
             WireTypeColumn::WireType => FieldId::WireType.label(),
             WireTypeColumn::Description => "Description",
-            WireTypeColumn::Maker => FieldId::PartMaker.label(),
-            WireTypeColumn::PartNumber => FieldId::PartNumber.label(),
+            WireTypeColumn::Manufacturer => FieldId::PartMaker.label(),
+            WireTypeColumn::ManufacturerPartNo => FieldId::ManufacturerPartNo.label(),
             WireTypeColumn::Size => FieldId::WireSize.label(),
             WireTypeColumn::Colour => "Colour",
             WireTypeColumn::Wires => "Wires",
@@ -171,8 +171,8 @@ impl ReportColumn for WireTypeColumn {
     fn field(self) -> Option<FieldId> {
         match self {
             WireTypeColumn::WireType => Some(FieldId::WireType),
-            WireTypeColumn::Maker => Some(FieldId::PartMaker),
-            WireTypeColumn::PartNumber => Some(FieldId::PartNumber),
+            WireTypeColumn::Manufacturer => Some(FieldId::PartMaker),
+            WireTypeColumn::ManufacturerPartNo => Some(FieldId::ManufacturerPartNo),
             WireTypeColumn::Size => Some(FieldId::WireSize),
             WireTypeColumn::Colour => Some(FieldId::WireColours),
             WireTypeColumn::Description | WireTypeColumn::Wires | WireTypeColumn::RunLength | WireTypeColumn::Estimate => None,

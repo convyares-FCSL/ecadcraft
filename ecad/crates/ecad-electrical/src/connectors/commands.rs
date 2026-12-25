@@ -93,7 +93,7 @@ pub enum NamesInput {
     Word(String),
 }
 
-/// The pin names a call asks for (absent: the registry's `connector.maker.names`).
+/// The pin names a call asks for (absent: the registry's `connector.manufacturer.names`).
 ///
 /// # Errors
 /// The registry asks for a list, or the names do not read.
@@ -143,7 +143,7 @@ impl Words for ConnectorFamily {
     }
 }
 
-/// The halves a call asks for (absent: the registry's `connector.maker.halves`).
+/// The halves a call asks for (absent: the registry's `connector.manufacturer.halves`).
 ///
 /// # Errors
 /// A registry value that is not socket, plug or both.
@@ -160,7 +160,7 @@ pub fn halves(doc: &Document, halves: Option<ConnectorSide>) -> Result<Side, Cmd
     })
 }
 
-/// The family a call asks for (absent: the registry's `connector.maker.family`).
+/// The family a call asks for (absent: the registry's `connector.manufacturer.family`).
 pub fn family(doc: &Document, family: Option<ConnectorFamily>) -> ConnectorFamily {
     family.unwrap_or_else(|| {
         ConnectorFamily::of_typed(ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_FAMILY, Scope::project()).word())
@@ -183,7 +183,7 @@ pub fn pins(pins: Option<u64>) -> Result<Option<usize>, CmdError> {
     }
 }
 
-/// Whether a call asks for the pins layout (absent: the registry's `connector.maker.layout`).
+/// Whether a call asks for the pins layout (absent: the registry's `connector.manufacturer.layout`).
 ///
 /// # Errors
 /// A registry value that is not row or pins.
@@ -227,7 +227,7 @@ pub struct Made {
 }
 
 /// What `connector` is asked to place; absent words take the registry's
-/// `connector.maker.*` answers.
+/// `connector.manufacturer.*` answers.
 #[derive(Debug, Clone, Default)]
 pub struct ConnectorInput {
     /// The page (absent: the active one).

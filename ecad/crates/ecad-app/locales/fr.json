@@ -763,7 +763,7 @@
   "devices.detail.from_catalogue": "Depuis le catalogue",
   "devices.detail.listed_in_project_reports_parts_list": "listé dans Projet ▸ Rapports ▸ Liste des articles",
   "devices.detail.main_part": "article principal",
-  "devices.detail.maker_main_part": "{maker} · article principal",
+  "devices.detail.maker_main_part": "{manufacturer} · article principal",
   "devices.detail.n_line": {
     "one": "{n} ligne",
     "other": "{n} lignes"

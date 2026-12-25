@@ -10,9 +10,9 @@ use serde_json::json;
 #[test]
 fn a_panel_layout_page_writes_no_part_number() {
     let (_tmp, mut h, _) = demo("panel-no-numbers");
-    h.state_mut().cad.run("partset", json!({"device": "-Q01", "made_by": {"company": "Generic", "part_number": "ISO-3"}})).unwrap();
+    h.state_mut().cad.run("partset", json!({"device": "-Q01", "manufacturer": "Generic", "manufacturer_part_no": "ISO-3"})).unwrap();
     let d = doc(&mut h);
-    let numbers: Vec<String> = d.devices().values().filter_map(|x| x.part_number().map(ToString::to_string)).collect();
+    let numbers: Vec<String> = d.devices().values().filter_map(|x| x.manufacturer_part_no().map(ToString::to_string)).collect();
     assert!(numbers.iter().any(|n| n == "ISO-3"), "{numbers:?}");
     let styles = ecad_engine::styles::draw::DrawStyles::new(&d, &ecad_model::palette::sheet::PAPER);
     let mut tags = 0;

@@ -179,7 +179,7 @@ fn the_parts_group_counts_what_has_no_part() {
         group.map_or(0, |g| g["count"].as_u64().unwrap())
     };
     assert_eq!(parts(&mut h), 2);
-    h.run("partset", json!({"device": k.hex(), "made_by": {"company": "Generic", "part_number": "CT-9A"}, "quantity": "1"})).unwrap();
+    h.run("partset", json!({"device": k.hex(), "manufacturer": "Generic", "manufacturer_part_no": "CT-9A", "qty": "1"})).unwrap();
     assert_eq!(parts(&mut h), 1);
 }
 
@@ -830,7 +830,7 @@ fn provisional(h: &mut H) {
     for x in [250, 300] {
         let c = h.run("place", json!({"symbol": "coil", "at": [x, 150]})).unwrap();
         // Bought, so the BOM lists it.
-        h.run("partset", json!({"device": c["device"], "made_by": {"part_number": "CT-1"}})).unwrap();
+        h.run("partset", json!({"device": c["device"], "manufacturer_part_no": "CT-1"})).unwrap();
     }
 }
 

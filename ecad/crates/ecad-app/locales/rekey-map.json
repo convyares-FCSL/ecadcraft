@@ -2394,7 +2394,7 @@
   "{list} · read-only": "library.browser.list_read_only",
   "{loads}, {branches}": "power.detail.loads_branches",
   "{log}, by {author}, {ms}, ID {id}": "developer.debugger.log_by_author_ms_id_id",
-  "{maker} · main part": "devices.detail.maker_main_part",
+  "{manufacturer} · main part": "devices.detail.maker_main_part",
   "{members} assigned": "cables.editor.members_assigned",
   "{mine} after the agent's: {named}. Undoing the agent's session also undoes them.": "agent.undo_session.mine_after_the_agent_s_named",
   "{m} on {at}": "inspector.m_on_at",

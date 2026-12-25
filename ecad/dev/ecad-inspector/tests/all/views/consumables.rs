@@ -17,13 +17,13 @@ fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
     let mut rail = LoosePart::new(PartDescription::new("DIN rail").unwrap(), Qty(1200));
     rail.part.unit = Some(ItemUnit::Metres);
     rail.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
-    rail.part.packs = ecad_model::objects::bom::PackSizes::parse("1, 20").unwrap();
+    rail.part.pack_size = ecad_model::objects::bom::PackSizes::parse("1, 20").unwrap();
     rail.part.stock_length = Some(Qty(2000));
     // With it, a premade cable, and a wire type that is on the BOM and sold in reels.
     let premade = ecad_model::objects::styles::cable::Supplied::Premade;
     let cable = ecad_model::Cable { supplied: Some(premade), ..Default::default() };
     let reels = ecad_model::objects::styles::wire::WireType {
-        packs: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
+        pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
         on_bom: Some(true),
         ..Default::default()
     };
@@ -53,9 +53,9 @@ fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
         "DIN rail",
         "\"on_bom\":\"consumables\"",
         "\"stock_length\"",
-        "\"packs\":[1,20]",
+        "\"pack_size\":[1,20]",
         "\"supplied\":\"premade\"",
-        "\"packs\":[25,100]",
+        "\"pack_size\":[25,100]",
         "\"on_bom\":true",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");

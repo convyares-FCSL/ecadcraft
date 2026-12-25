@@ -292,7 +292,7 @@ fn the_connectors_view_follows_the_document() {
     let side = ecad_electrical::defaults::connectors::SIDE_SOCKET.key;
     h.run("setdefault", json!({"key": side, "value": "B"})).unwrap();
     h.run("setdefault", json!({"key": ecad_electrical::defaults::connectors::SIDE_PLUG.key, "value": "Q"})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "half.s.maker", "value": "ACME"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "half.s.manufacturer", "value": "ACME"})).unwrap();
     h.run("wire", json!({"points": crate::common::pts(&[(300.0, 300.0), (350.0, 300.0)])})).unwrap();
     // Six undos take B away again (its deletion), two redos bring it and its side name back.
     for _ in 0..6 {

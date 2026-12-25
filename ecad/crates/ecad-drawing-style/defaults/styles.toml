@@ -8,7 +8,7 @@
 "text.tag.style" = "tag"
 "text.point_label.style" = "point_label"
 "text.description.style" = "description"
-"text.part_number.style" = "part_number"
+"text.manufacturer_part_no.style" = "manufacturer_part_no"
 "text.continuation_name.style" = "continuation_name"
 "text.reference.style" = "reference"
 "text.continuation_caption.style" = "continuation_caption"

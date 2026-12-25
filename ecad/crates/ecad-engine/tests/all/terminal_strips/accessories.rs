@@ -45,7 +45,7 @@ fn fixture(seed: u64) -> F {
     assert_eq!(terms.len(), 6, "{v}");
     h.run("strip", json!({"strip": strip.hex(), "offer": "12+2PE"})).unwrap();
     for (item, number) in [("end_stop", "ES-1"), ("end_plate", "EP-1"), ("partition", "TP-1"), ("marker", "MK-1")] {
-        h.run("strippart", json!({"project": true, "item": item, "part_number": number})).unwrap();
+        h.run("strippart", json!({"project": true, "item": item, "manufacturer_part_no": number})).unwrap();
     }
     h.run("strip", json!({"project": true, "marker_card": 10})).unwrap();
     F { h, strip, terms }
@@ -135,7 +135,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     assert_eq!(k.first().map(String::as_str), Some("end_stop@start"));
     assert_eq!(k.get(k.len() - 2..).unwrap(), ["end_plate@end", "end_stop@end"]);
     assert_eq!(f.bom_row("end_stop").unwrap()["qty"], 2);
-    assert_eq!(f.bom_row("end_stop").unwrap()["part_number"], "ES-1");
+    assert_eq!(f.bom_row("end_stop").unwrap()["manufacturer_part_no"], "ES-1");
     assert_eq!(f.bom_row("end_plate").unwrap()["qty"], 1);
     f.same_as_built();
     f.h.cmdline("u");
@@ -147,7 +147,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     let k = kinds(&f.plan());
     let at4 = k.iter().position(|x| x == "4").unwrap();
     assert_eq!(k[at4 + 1], "partition@4");
-    assert_eq!(f.bom_row("partition").unwrap()["part_number"], "TP-1");
+    assert_eq!(f.bom_row("partition").unwrap()["manufacturer_part_no"], "TP-1");
     f.acc(json!({"at": "4", "items": null}));
     assert_eq!(f.prop("after.4"), None);
     // Markers on 1…12 in one transaction; cards of 10.
@@ -162,7 +162,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     assert_eq!(plan["accessories"]["marker"], 12);
     let m = f.bom_row("marker").unwrap();
     assert_eq!((m["qty"].clone(), m["description"].clone()), (json!(2), json!("Marker card \u{d7}10")), "{m}");
-    f.h.run("strippart", json!({"project": true, "item": "marker", "part_number": null})).unwrap();
+    f.h.run("strippart", json!({"project": true, "item": "marker", "manufacturer_part_no": null})).unwrap();
     assert!(f.bom_row("marker").is_none(), "markers only with a part number");
     let checks = f.h.run("checks", json!({"kinds": ["required-blank"]})).unwrap();
     assert!(checks.to_string().contains("12 strip accessories have no Manufacturer Part No"), "{checks}");
@@ -276,8 +276,8 @@ fn jumper_bars_make_one_net_and_count_bars() {
     f.h.run("strip", json!({"strip": f.strip.hex(), "bar_length": 4})).unwrap();
     assert_eq!(bars(&mut f), 3);
     // The strip's jumper part (with none, jumper bar 1 names nothing to buy and has no row).
-    f.h.run("strippart", json!({"strip": f.strip.hex(), "item": "jumper", "part_number": "JB-10"})).unwrap();
-    f.h.run("strippart", json!({"strip": f.strip.hex(), "jumper_bar": 2, "part_number": "JB-10-BU"})).unwrap();
+    f.h.run("strippart", json!({"strip": f.strip.hex(), "item": "jumper", "manufacturer_part_no": "JB-10"})).unwrap();
+    f.h.run("strippart", json!({"strip": f.strip.hex(), "jumper_bar": 2, "manufacturer_part_no": "JB-10-BU"})).unwrap();
     let rows: Vec<Value> = f.bom().into_iter().filter(|r| r["accessory"] == "jumper").collect();
     assert_eq!(rows.len(), 2, "a jumper bar's own part gives its own row: {rows:?}");
     let delete = f.jumper(json!({"jumper_bar": n1, "delete": true}));
@@ -299,7 +299,7 @@ fn accessory_edits_reach_the_checks_of_the_strips_they_are_about() {
     }
     let v = f.h.run("terminalblocks", json!({"from": [330, 160], "to": [420, 160]})).unwrap();
     let x2: DeviceId = id(&v, "strip");
-    f.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "part_number": "OWN"})).unwrap();
+    f.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "manufacturer_part_no": "OWN"})).unwrap();
     f.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
     f.h.cfg(|p| {
@@ -307,9 +307,9 @@ fn accessory_edits_reach_the_checks_of_the_strips_they_are_about() {
     });
     f.h.run("accessory", json!({"strip": f.strip.hex(), "at": "2", "items": ["partition"]})).unwrap();
     f.same_as_built();
-    f.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(f.bom_row("end_stop").unwrap()["part_number"], "ES-2");
-    f.h.run("strippart", json!({"project": true, "item": "partition", "maker": "M"})).unwrap();
+    f.h.run("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-2"})).unwrap();
+    assert_eq!(f.bom_row("end_stop").unwrap()["manufacturer_part_no"], "ES-2");
+    f.h.run("strippart", json!({"project": true, "item": "partition", "manufacturer": "M"})).unwrap();
     f.h.wire_pp(&[(500.0, 50.0), (550.0, 50.0)]).unwrap();
     f.same_as_built();
 }
@@ -445,7 +445,7 @@ fn split_keeps_the_part_and_never_drops_a_side() {
     let mut f = fixture(0x30_09);
     let s = f.strip.hex();
     f.jumper(json!({"strip": s, "positions": "1-4"}));
-    f.h.run("strippart", json!({"strip": s, "jumper_bar": 1, "part_number": "JB-RD"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "jumper_bar": 1, "manufacturer_part_no": "JB-RD"})).unwrap();
     let head = f.h.head();
     let e = f.h.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "3"})).unwrap_err();
     assert!(e.contains("would leave 4 alone") && e.contains("Shorten"), "{e}");
@@ -453,7 +453,7 @@ fn split_keeps_the_part_and_never_drops_a_side() {
     f.jumper(json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "2"}));
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-2"));
     assert_eq!(f.prop("jumper_bar.2").as_deref(), Some("3-4"));
-    assert_eq!(f.prop("jumper_bar.2.part_number").as_deref(), Some("JB-RD"));
+    assert_eq!(f.prop("jumper_bar.2.manufacturer_part_no").as_deref(), Some("JB-RD"));
     f.same_as_built();
 }
 
@@ -500,7 +500,7 @@ fn fixture_json(seed: u64, parts: bool) -> A {
     h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
     if parts {
         for (item, number) in [("end_stop", "ES-1"), ("end_plate", "EP-1"), ("partition", "TP-1"), ("marker", "MK-1")] {
-            h.run("strippart", json!({"project": true, "item": item, "part_number": number})).unwrap();
+            h.run("strippart", json!({"project": true, "item": item, "manufacturer_part_no": number})).unwrap();
         }
         h.run("strip", json!({"project": true, "marker_card": 10})).unwrap();
     }
@@ -551,7 +551,7 @@ fn step(h: &mut H, cmd: &str, params: Value) -> Value {
     v
 }
 
-/// The device's properties, with a strip's jumper bars as `jumper_bar.<n>` (positions) and `jumper_bar.<n>.part_number`.
+/// The device's properties, with a strip's jumper bars as `jumper_bar.<n>` (positions) and `jumper_bar.<n>.manufacturer_part_no`.
 fn props(h: &mut H, c: DeviceId) -> BTreeMap<String, String> {
     let doc = h.doc();
     let d = &doc.devices()[&c];
@@ -559,8 +559,8 @@ fn props(h: &mut H, c: DeviceId) -> BTreeMap<String, String> {
     let strip = d.device_type.as_strip();
     for (s, (n, j)) in strip.into_iter().flat_map(|s| s.jumper_bars.iter().map(move |j| (s, j))) {
         out.insert(format!("jumper_bar.{n}"), s.positions_of(j).text());
-        if let Some(p) = j.part.as_ref().and_then(|p| p.part_number()) {
-            out.insert(format!("jumper_bar.{n}.part_number"), p.to_string());
+        if let Some(p) = j.part.as_ref().and_then(|p| p.manufacturer_part_no()) {
+            out.insert(format!("jumper_bar.{n}.manufacturer_part_no"), p.to_string());
         }
     }
     out
@@ -623,7 +623,7 @@ fn qty(v: &Value) -> u64 {
 /// BOM rows (by location) whose part number is `part`.
 fn bom_rows(h: &mut H, part: &str) -> Vec<Value> {
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
-    bom["rows"].as_array().unwrap().iter().filter(|r| r["part_number"] == part).cloned().collect()
+    bom["rows"].as_array().unwrap().iter().filter(|r| r["manufacturer_part_no"] == part).cloned().collect()
 }
 
 fn bom_qty(h: &mut H, part: &str) -> u64 {
@@ -793,7 +793,7 @@ fn placing_accessories_plan_bom_undo_redo() {
     let card = &bom_rows(&mut a.h, "MK-1")[0];
     assert!(card["description"].as_str().unwrap_or("").to_lowercase().contains("card"), "{card}");
     // Clearing the marker part: no marker row; the accessory part number's required-blank row counts the 12 markers.
-    step(&mut a.h, "strippart", json!({"project": true, "item": "marker", "part_number": null}));
+    step(&mut a.h, "strippart", json!({"project": true, "item": "marker", "manufacturer_part_no": null}));
     assert!(bom_rows(&mut a.h, "MK-1").is_empty());
     let rows = accessory_rows(&mut a.h);
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -829,7 +829,7 @@ fn marker_cards_follow_per_card_strip_then_project() {
     a.h.run("strip", json!({"project": true, "marker_card": null})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "MK-1"), 12, "no card size: markers counted singly");
     // A strip part number wins over the project's.
-    a.h.run("strippart", json!({"strip": s, "item": "marker", "part_number": "MK-OWN"})).unwrap();
+    a.h.run("strippart", json!({"strip": s, "item": "marker", "manufacturer_part_no": "MK-OWN"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "MK-OWN"), 12);
     assert!(bom_rows(&mut a.h, "MK-1").is_empty());
     same_as_built(&mut a.h);
@@ -963,7 +963,7 @@ fn an_accessory_key_reaches_its_own_strip_and_a_default_the_strips_that_inherit_
     let (x2, _) = second_strip(&mut a.h);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
-    a.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "part_number": "ES-OWN"})).unwrap();
+    a.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "manufacturer_part_no": "ES-OWN"})).unwrap();
     a.h.cfg(|p| {
         p.checks();
     });
@@ -972,16 +972,16 @@ fn an_accessory_key_reaches_its_own_strip_and_a_default_the_strips_that_inherit_
     assert_eq!(plan(&mut a.h, x2), x2_before);
     same_as_built(&mut a.h);
     // A project default: only -X01 inherits it (-X02 has its own end stop part).
-    a.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
+    a.h.run("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-2"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "ES-2"), 1);
     assert_eq!(bom_qty(&mut a.h, "ES-OWN"), 1);
     same_as_built(&mut a.h);
     // A strip part key recomputes that strip.
-    a.h.run("strippart", json!({"strip": x2.hex(), "item": "partition", "maker": "Acme"})).unwrap();
+    a.h.run("strippart", json!({"strip": x2.hex(), "item": "partition", "manufacturer": "Acme"})).unwrap();
     // Unrelated: a coil wired to no strip (the strips' map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
     let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
-    a.h.run("partset", json!({"device": free.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
+    a.h.run("partset", json!({"device": free.hex(), "manufacturer": "Maker", "manufacturer_part_no": "K-99"})).unwrap();
     let item = a.h.symbol_item(free);
     let hd = a.h.handle_of(a.page, item);
     a.h.run("move", json!({"handles": [hd.hex()], "delta": [0, 5]})).unwrap();
@@ -1154,7 +1154,7 @@ fn extend_shorten_split_delete_each_one_transaction() {
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("3-8"), "{v}");
     step(&mut a.h, "jumper", json!({"jumper_bar": l1, "remove": ["5"]}));
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("3-4,6-8"));
-    a.h.run("strippart", json!({"strip": s, "jumper_bar": 1, "part_number": "JB-RD"})).unwrap();
+    a.h.run("strippart", json!({"strip": s, "jumper_bar": 1, "manufacturer_part_no": "JB-RD"})).unwrap();
     step(&mut a.h, "jumper", json!({"jumper_bar": l1, "split_at": "4"}));
     let jumper_bars: BTreeMap<String, String> =
         props(&mut a.h, a.x1).into_iter().filter(|(k, _)| k.starts_with("jumper_bar.") && k[11..].chars().all(|c| c.is_ascii_digit())).collect();
@@ -1193,7 +1193,7 @@ fn extend_shorten_split_delete_each_one_transaction() {
 fn jumper_bars_on_the_bom() {
     let mut a = fixture_json(0x7030_000b, true);
     let s = a.x1.hex();
-    a.h.run("strippart", json!({"project": true, "item": "jumper", "part_number": "JB-10"})).unwrap();
+    a.h.run("strippart", json!({"project": true, "item": "jumper", "manufacturer_part_no": "JB-10"})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "1-12"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 2, "12 positions, bar 10");
     step(&mut a.h, "strip", json!({"strip": s, "bar_length": 4}));
@@ -1206,7 +1206,7 @@ fn jumper_bars_on_the_bom() {
     // A skip jumper bar's span counts every position between its ends (spares too).
     a.h.run("jumper", json!({"strip": s, "positions": "1, 3, 5", "skip": true})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 2);
-    step(&mut a.h, "strippart", json!({"strip": s, "jumper_bar": 2, "part_number": "JB-10-BU"}));
+    step(&mut a.h, "strippart", json!({"strip": s, "jumper_bar": 2, "manufacturer_part_no": "JB-10-BU"}));
     assert_eq!(bom_qty(&mut a.h, "JB-10-BU"), 1, "its own row");
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 1);
     let p = plan(&mut a.h, a.x1);
@@ -1245,13 +1245,13 @@ fn save_reopen_keeps_everything() {
     a.h.run("accessory", json!({"strip": s, "at": "PE1", "items": ["end_plate"]})).unwrap_or_default();
     a.h.run("accessory", json!({"strip": s, "at": "2", "items": ["partition"]})).unwrap();
     a.h.run("accessory", json!({"strip": s, "at": ["1", "2", "3"], "on": true, "items": ["marker"]})).unwrap();
-    a.h.run("strippart", json!({"strip": s, "item": "end_plate_pe", "part_number": "EP-PE"})).unwrap();
+    a.h.run("strippart", json!({"strip": s, "item": "end_plate_pe", "manufacturer_part_no": "EP-PE"})).unwrap();
     a.h.run("strip", json!({"strip": s, "marker_card": 4})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "1-2"})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "3, 7", "skip": true})).unwrap();
-    a.h.run("strippart", json!({"strip": s, "jumper_bar": 2, "part_number": "JB-BU"})).unwrap();
+    a.h.run("strippart", json!({"strip": s, "jumper_bar": 2, "manufacturer_part_no": "JB-BU"})).unwrap();
     a.h.run("strip", json!({"strip": s, "bar_length": 8})).unwrap();
-    a.h.run("strippart", json!({"project": true, "item": "jumper", "part_number": "JB-10"})).unwrap();
+    a.h.run("strippart", json!({"project": true, "item": "jumper", "manufacturer_part_no": "JB-10"})).unwrap();
     a.h.run("strip", json!({"project": true, "bar_length": 10})).unwrap();
     a.h.check();
     let before_reads = reads(&mut a.h);

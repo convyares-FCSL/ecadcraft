@@ -43,10 +43,10 @@ struct Need {
     /// The tag its row shows, when it has one.
     tag: Option<String>,
     at: Option<String>,
-    maker: String,
-    part_number: String,
+    manufacturer: String,
+    manufacturer_part_no: String,
     supplier: Option<String>,
-    order_code: Option<String>,
+    supplier_part_no: Option<String>,
     counts: Counts,
     section: Section,
     /// Of a stock length: the cuts made from it, in thousandths of a metre.
@@ -86,7 +86,7 @@ impl Count {
         let counts = match (line.counted_in(), line.stock_length) {
             (ItemUnit::Metres, Some(l)) => Counts::Stock(l.0),
             (ItemUnit::Metres, None) => Counts::Metres,
-            (ItemUnit::Pcs, _) => Counts::Each,
+            (ItemUnit::Each, _) => Counts::Each,
         };
         let (cuts, qty) = match counts {
             // How many pieces is said for all the cuts of a part together.
@@ -97,10 +97,10 @@ impl Count {
             whose,
             tag,
             at,
-            maker: low(line.maker()),
-            part_number: low(line.part_number()),
+            manufacturer: low(line.manufacturer()),
+            manufacturer_part_no: low(line.manufacturer_part_no()),
             supplier: line.supplier().map(str::to_string),
-            order_code: line.order_code().map(str::to_string),
+            supplier_part_no: line.supplier_part_no().map(str::to_string),
             counts,
             section,
             cuts,
@@ -256,7 +256,7 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         }
         // Each terminal, accessory, card or bar takes as many of the part as its line says.
         let each = line.count().0;
-        let line = PartLine { quantity: None, ..line };
+        let line = PartLine { qty: None, ..line };
         if line.is_bought() {
             let before = out.needs.len();
             out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, each * least as u64);
@@ -295,7 +295,7 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if let Some(a) = item.as_accessory() {
             let own = StripPart::of_gap(a.item, pe(after));
             // The PE end plate only where one is chosen by number.
-            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(a.item, false) };
+            let one = if parts::resolved(doc, c, Slot::Part(own)).manufacturer_part_no().is_some() { own } else { StripPart::of_gap(a.item, false) };
             *gaps.entry(one).or_default() += 1;
         }
     }
@@ -322,8 +322,8 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
 /// Where it is listed (its location and section), its part and what its quantity counts.
 type Key = (Option<Option<String>>, String, String, Counts, Section);
 
-fn key(at: Option<Option<String>>, maker: &str, pn: &str, counts: Counts, section: Section) -> Key {
-    (at, maker.to_string(), pn.to_string(), counts, section)
+fn key(at: Option<Option<String>>, manufacturer: &str, pn: &str, counts: Counts, section: Section) -> Key {
+    (at, manufacturer.to_string(), pn.to_string(), counts, section)
 }
 
 fn row_counts(r: &BomRow) -> Counts {
@@ -363,7 +363,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
     let mut cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
     for r in rows {
         enough_pieces(r).map_err(|e| format!("{what}: {e}"))?;
-        let k = key(at(&r.location), &low(r.maker.as_deref()), &low(r.part_number.as_deref()), row_counts(r), r.section);
+        let k = key(at(&r.location), &low(r.manufacturer.as_deref()), &low(r.manufacturer_part_no.as_deref()), row_counts(r), r.section);
         if let Some(s) = &r.stock {
             cut.entry(k.clone()).or_default().extend(s.cuts.iter().map(|c| c.0));
         }
@@ -372,7 +372,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
     let mut wanted: BTreeMap<Key, (u64, u64, Vec<&str>)> = BTreeMap::new();
     let mut to_cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
     for n in &c.needs {
-        let k = key(at(&n.at), &n.maker, &n.part_number, n.counts, n.section);
+        let k = key(at(&n.at), &n.manufacturer, &n.manufacturer_part_no, n.counts, n.section);
         if let Counts::Stock(_) = n.counts {
             to_cut.entry(k.clone()).or_default().extend(&n.cuts);
         }
@@ -402,7 +402,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
         if got.is_none() && most > 0 || got.is_some_and(|q| q < least || q > most) {
             let near: Vec<String> = rows
                 .iter()
-                .filter(|r| low(r.maker.as_deref()) == k.1 && low(r.part_number.as_deref()) == k.2)
+                .filter(|r| low(r.manufacturer.as_deref()) == k.1 && low(r.manufacturer_part_no.as_deref()) == k.2)
                 .map(|r| format!("{} of {:?} {:?} {:?} at {:?}", r.qty, r.description, r.tags, r.supplier, r.location))
                 .collect();
             let same: Vec<_> = wanted.iter().filter(|(w, _)| w.1 == k.1 && w.2 == k.2).collect();
@@ -414,8 +414,8 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
     for n in &c.needs {
         let mine = |r: &&BomRow| {
             (!by_location || r.location == n.at)
-                && low(r.maker.as_deref()) == n.maker
-                && low(r.part_number.as_deref()) == n.part_number
+                && low(r.manufacturer.as_deref()) == n.manufacturer
+                && low(r.manufacturer_part_no.as_deref()) == n.manufacturer_part_no
                 && row_counts(r) == n.counts
                 && r.section == n.section
         };
@@ -427,7 +427,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
             Some(Agreed::Differ(_)) => true,
         };
         if (n.most > 0 && n.least > 0 || !n.cuts.is_empty())
-            && !rows.iter().filter(mine).filter(tagged).any(|r| says(&r.supplier, &n.supplier) && says(&r.article, &n.order_code))
+            && !rows.iter().filter(mine).filter(tagged).any(|r| says(&r.supplier, &n.supplier) && says(&r.article, &n.supplier_part_no))
         {
             return Err(format!("{what}: no row of {} names its tag, supplier and supplier part number: {n:?}", n.whose));
         }
@@ -539,20 +539,20 @@ fn wire_metres(doc: &Document, o: &ReportModels) -> Result<(), String> {
             ecad_model::registry::styles::field_of(doc, &ecad_electrical::styles::wire::CATALOGUE, ty, k, None)
                 .map(|r| (r.text().to_string(), r.number()))
         };
-        let Some((pn, _)) = f("part_number").filter(|(t, _)| !t.trim().is_empty() && t != "none") else { continue };
+        let Some((pn, _)) = f("manufacturer_part_no").filter(|(t, _)| !t.trim().is_empty() && t != "none") else { continue };
         let e = want.entry(pn).or_default();
         e.0 += f("allowance").map_or(0.0, |x| x.1);
         e.1 += 1;
     }
     for (pn, (metres, n)) in &want {
-        let rows: Vec<BomRow> = wire().filter(|r| r.part_number.as_ref() == Some(pn)).collect();
+        let rows: Vec<BomRow> = wire().filter(|r| r.manufacturer_part_no.as_ref() == Some(pn)).collect();
         let got = rows.iter().map(|r| r.qty.0 as f64 / 1000.0).sum::<f64>();
         // Rounded up to 0.5 m per colour and size.
         if got < *metres - 1e-6 || got > metres + 0.5 * rows.len() as f64 {
             return Err(format!("{n} wires of {pn} need {metres} m, {got} m listed"));
         }
     }
-    match wire().find(|r| !want.contains_key(r.part_number.as_deref().unwrap_or_default())) {
+    match wire().find(|r| !want.contains_key(r.manufacturer_part_no.as_deref().unwrap_or_default())) {
         Some(r) => Err(format!("no wire is of {r:?}")),
         None => Ok(()),
     }
@@ -581,14 +581,14 @@ impl Rng {
 }
 
 impl Rng {
-    /// `maker`, `part_number`, `supplier`, `article_number` and `description` at random, as most commands take them.
+    /// `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no` and `description` at random, as most commands take them.
     fn fields(&mut self) -> Value {
         let mut v = json!({});
         for (k, from) in [
-            ("maker", &MAKERS[..]),
-            ("part_number", &NUMBERS[..]),
+            ("manufacturer", &MAKERS[..]),
+            ("manufacturer_part_no", &NUMBERS[..]),
             ("supplier", &SUPPLIERS[..]),
-            ("article_number", &CODES[..]),
+            ("supplier_part_no", &CODES[..]),
             ("description", &WORDS[..]),
         ] {
             if self.chance(60) {
@@ -611,10 +611,10 @@ impl Rng {
                 }
             }
             2 => {
-                v["pack"] = json!(10);
+                v["pack_size"] = json!(10);
                 v["qty"] = json!(2);
             }
-            3 => v["pack"] = json!(25),
+            3 => v["pack_size"] = json!(25),
             _ => {}
         }
         self.tick(&mut v);
@@ -727,19 +727,19 @@ impl Hand {
         self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 412.5}));
         self.log.run(h, "trunking", json!({"location": "+CP1", "from": [20, 500], "length": 300}));
         self.busbar(h);
-        self.log.run(h, "bomitem", json!({"description": "Ferrules", "qty": 3, "pack": 100, "part_number": "P-1"}));
-        self.log.run(h, "cablenew", json!({"cores": "3", "part_number": "CBL-1", "maker": "Acme"}));
+        self.log.run(h, "bomitem", json!({"description": "Ferrules", "qty": 3, "pack_size": 100, "manufacturer_part_no": "P-1"}));
+        self.log.run(h, "cablenew", json!({"cores": "3", "manufacturer_part_no": "CBL-1", "manufacturer": "Acme"}));
         if self.r.chance(50) {
             self.log.run(h, "newpage", json!({"generated": "bom_location"}));
             let first = h.first_page();
             h.activate(first);
         }
         for name in ["Red wire", "Blue wire"] {
-            let fields = json!({"part_number": "WIRE-1", "maker": "Acme", "allowance": if name == "Red wire" { "1.2" } else { "3" }});
+            let fields = json!({"manufacturer_part_no": "WIRE-1", "manufacturer": "Acme", "allowance": if name == "Red wire" { "1.2" } else { "3" }});
             self.log.run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": name, "fields": fields}));
         }
         let first = self.device(h);
-        self.log.run(h, "partset", json!({"device": first.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
+        self.log.run(h, "partset", json!({"device": first.hex(), "manufacturer": "Acme", "manufacturer_part_no": "P-1"}));
     }
 
     /// Two coils side by side on a rail of +CP1, under one busbar.
@@ -758,7 +758,11 @@ impl Hand {
             self.log.run(h, "placefootprint", json!({"device": d, "page": page, "at": [x, 800], "rail": rail}));
             ends.push(d);
         }
-        self.log.run(h, "panelbusbar", json!({"from": ends[0], "to": ends[1], "part_number": "P-1", "maker": "Acme", "stock_length": "1"}));
+        self.log.run(
+            h,
+            "panelbusbar",
+            json!({"from": ends[0], "to": ends[1], "manufacturer_part_no": "P-1", "manufacturer": "Acme", "stock_length": "1"}),
+        );
     }
 
     /// One edit at random.
@@ -767,16 +771,19 @@ impl Hand {
             0..=2 => {
                 let d = self.device(h).hex();
                 let (company, pn) = (some(&mut self.r, &MAKERS), some(&mut self.r, &NUMBERS));
-                let mut p = json!({"device": d, "made_by": {"company": company, "part_number": pn}});
+                let mut p = json!({"device": d, "manufacturer": company, "manufacturer_part_no": pn});
                 self.r.tick(&mut p);
                 match self.r.below(6) {
-                    0 => p["quantity"] = json!("3"),
-                    1 => p["pack"] = json!(10),
-                    2 => p["bought_from"] = json!({"company": some(&mut self.r, &SUPPLIERS), "part_number": some(&mut self.r, &CODES)}),
+                    0 => p["qty"] = json!("3"),
+                    1 => p["pack_size"] = json!(10),
+                    2 => {
+                        p["supplier"] = some(&mut self.r, &SUPPLIERS);
+                        p["supplier_part_no"] = some(&mut self.r, &CODES);
+                    }
                     3 => p["description"] = some(&mut self.r, &WORDS),
                     4 => {
                         p["unit"] = json!("m");
-                        p["quantity"] = json!("0.251");
+                        p["qty"] = json!("0.251");
                         p["stock_length"] = json!("1");
                     }
                     _ => {}
@@ -790,10 +797,10 @@ impl Hand {
             4 | 5 => {
                 let d = self.device(h).hex();
                 let (key, from): (_, &[&str]) = *self.r.one(&[
-                    ("maker", &MAKERS[..]),
-                    ("part_number", &NUMBERS[..]),
+                    ("manufacturer", &MAKERS[..]),
+                    ("manufacturer_part_no", &NUMBERS[..]),
                     ("supplier", &SUPPLIERS[..]),
-                    ("article_number", &CODES[..]),
+                    ("supplier_part_no", &CODES[..]),
                     ("description", &WORDS[..]),
                 ]);
                 let value = some(&mut self.r, from);
@@ -833,7 +840,7 @@ impl Hand {
             }
             13 => {
                 let (pn, code) = (*self.r.one(&NUMBERS), some(&mut self.r, &CODES));
-                self.log.run(h, "article", json!({"part_number": pn, "article_number": code}));
+                self.log.run(h, "article", json!({"manufacturer_part_no": pn, "supplier_part_no": code}));
             }
             14..=16 => {
                 let item = *self.r.one(&[
@@ -850,9 +857,9 @@ impl Hand {
                 ]);
                 let mut p = self.r.fields();
                 if let Some(o) = p.as_object_mut()
-                    && let Some(code) = o.remove("article_number")
+                    && let Some(code) = o.remove("supplier_part_no")
                 {
-                    o.insert("order_code".into(), code);
+                    o.insert("supplier_part_no".into(), code);
                 }
                 p["item"] = json!(item);
                 if self.r.chance(30) {
@@ -890,7 +897,7 @@ impl Hand {
                 p["location"] = json!(self.r.one(&LOCATIONS[..2]));
                 self.r.tick(&mut p);
                 if self.r.chance(30) {
-                    p["pack"] = json!(2);
+                    p["pack_size"] = json!(2);
                 }
                 self.log.run(h, "enclosure", nulls_as_blank(p));
             }
@@ -947,7 +954,7 @@ impl Hand {
                     }
                     _ => {
                         let (company, pn) = (some(&mut self.r, &MAKERS), some(&mut self.r, &NUMBERS));
-                        self.log.run(h, "partset", json!({"device": half, "made_by": {"company": company, "part_number": pn}}))
+                        self.log.run(h, "partset", json!({"device": half, "manufacturer": company, "manufacturer_part_no": pn}))
                     }
                 };
             }

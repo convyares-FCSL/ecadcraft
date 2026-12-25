@@ -6,7 +6,7 @@
 //!   more than 15 % over `dev`'s `texts_on_page` on the same page; large at most 25 ms.
 //! - **textstyle**: `textstyle {kind: tag, height}` committed with that page on screen (the commit
 //!   redraws it). Target (large): at most 1.2 × **propredraw**.
-//! - **propredraw**: the baseline, an ordinary property of a device on that page (`setprop maker`)
+//! - **propredraw**: the baseline, an ordinary property of a device on that page (`setprop manufacturer`)
 //!   committed with the page on screen.
 
 use std::path::Path;
@@ -82,7 +82,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredText,
             style.push(t.elapsed().as_secs_f64() * 1e3);
             if let Some(c) = device {
                 let t = Instant::now();
-                s.execute("setprop", &json!({"device": c.hex(), "key": "maker", "value": format!("M{i}")})).map_err(|e| e.to_string())?;
+                s.execute("setprop", &json!({"device": c.hex(), "key": "manufacturer", "value": format!("M{i}")})).map_err(|e| e.to_string())?;
                 prop.push(t.elapsed().as_secs_f64() * 1e3);
             }
         }

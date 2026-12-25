@@ -9,7 +9,7 @@ use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
 use ecad_model::objects::devices::{
     BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripPart, TerminalBlock, TerminalStrip, TerminalTypeRef, TypeCount,
 };
-use ecad_model::objects::parts::{PartLine, PartRef};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::{Author, Device, DeviceId, DeviceType, IdAllocator, Op, StripItemId};
 
 use crate::common::*;
@@ -20,7 +20,7 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(0x0c7);
     let x: DeviceId = ids.fresh();
-    let part = |n: &str| PartLine::one(PartRef { company: None, part_number: Some(n.parse().unwrap()) });
+    let part = |n: &str| PartLine::one(None, Some(n.parse().unwrap()));
     let feedthrough = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
         library: ecad_model::naming::id::LibraryId(0x11),
         definition: ecad_model::naming::id::DefinitionId(0x22),

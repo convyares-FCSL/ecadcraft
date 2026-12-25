@@ -143,9 +143,9 @@ fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part
     let (s, _) = cabled(&mut h);
     let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
     run("accessory", json!({"strip": s.hex(), "at": "end", "items": ["end_stop"]}));
-    run("strippart", json!({"strip": s.hex(), "item": "end_stop", "maker": "Generic", "part_number": "ES-1"}));
+    run("strippart", json!({"strip": s.hex(), "item": "end_stop", "manufacturer": "Generic", "manufacturer_part_no": "ES-1"}));
     let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
-    run("strippart", json!({"strip": s.hex(), "item": "feedthrough", "maker": "Generic", "part_number": "TB-2"}));
+    run("strippart", json!({"strip": s.hex(), "item": "feedthrough", "manufacturer": "Generic", "manufacturer_part_no": "TB-2"}));
     let d = doc(&mut h);
     let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let tag = reports.strips.get(s).unwrap().tag.clone();

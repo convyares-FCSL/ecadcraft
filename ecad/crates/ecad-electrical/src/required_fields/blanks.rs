@@ -42,20 +42,18 @@ fn add(counts: &mut Blank, f: FieldId, blank: bool) {
     }
 }
 
-/// A part line's blank fields among `fields` (maker, part number, supplier, order code, description,
+/// A part line's blank fields among `fields` (manufacturer, part number, supplier, supplier part number, description,
 /// quantity, unit, pack; `None` skips one).
 fn line(counts: &mut Blank, l: &PartLine, f: [Option<FieldId>; 8]) {
-    let made = l.made_by.as_ref();
-    let bought = l.bought_from.as_ref();
     let blanks = [
-        made.is_none_or(|r| r.company.is_none()),
-        made.is_none_or(|r| r.part_number.is_none()),
-        bought.is_none_or(|r| r.company.is_none()),
-        bought.is_none_or(|r| r.part_number.is_none()),
+        l.manufacturer.is_none(),
+        l.manufacturer_part_no.is_none(),
+        l.supplier.is_none(),
+        l.supplier_part_no.is_none(),
         l.description.is_none(),
-        l.quantity.is_none(),
+        l.qty.is_none(),
         l.unit.is_none(),
-        l.packs.is_empty(),
+        l.pack_size.is_empty(),
     ];
     for (field, blank) in f.into_iter().zip(blanks) {
         if let Some(field) = field {
@@ -76,7 +74,7 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     use FieldId as F;
     let part = [
         Some(F::PartMaker),
-        Some(F::PartNumber),
+        Some(F::ManufacturerPartNo),
         Some(F::PartSupplier),
         Some(F::PartOrderCode),
         Some(F::PartDescription),
@@ -86,15 +84,15 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     ];
     match &d.main {
         Some(m) => line(&mut c, m, part),
-        // A device with no part: no maker and no part number (its other part fields are no line's).
+        // A device with no part: no manufacturer and no part number (its other part fields are no line's).
         None => {
             add(&mut c, F::PartMaker, true);
-            add(&mut c, F::PartNumber, true);
+            add(&mut c, F::ManufacturerPartNo, true);
         }
     }
     let acc = [
         Some(F::PartMaker),
-        Some(F::PartNumber),
+        Some(F::ManufacturerPartNo),
         Some(F::PartSupplier),
         Some(F::PartOrderCode),
         Some(F::AccessoryDescription),
@@ -108,7 +106,8 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     if let Some(k) = d.device_type.as_connector() {
         // A half with nothing to buy is not asked for the rest; its words and count have defaults.
         for half in [&k.socket, &k.plug].into_iter().filter(|h| h.is_bought()) {
-            let own = [Some(F::PartMaker), Some(F::PartNumber), Some(F::PartSupplier), Some(F::PartOrderCode), None, None, None, Some(F::PartPack)];
+            let own =
+                [Some(F::PartMaker), Some(F::ManufacturerPartNo), Some(F::PartSupplier), Some(F::PartOrderCode), None, None, None, Some(F::PartPack)];
             line(&mut c, half, own);
         }
         add(&mut c, F::ConnectorSize, k.pins.is_none());
@@ -210,10 +209,10 @@ pub(crate) fn of_cable_types(doc: &Document) -> Blank {
         let has = |key: &str| crate::styles::cable::type_text(doc, id, key).is_some();
         use crate::styles::cable as ct;
         for (f, key) in [
-            (F::TypeMaker, "maker"),
-            (F::TypeNumber, "part_number"),
+            (F::TypeMaker, "manufacturer"),
+            (F::TypeNumber, "manufacturer_part_no"),
             (F::TypeSupplier, "supplier"),
-            (F::TypeOrderCode, "article_number"),
+            (F::TypeOrderCode, "supplier_part_no"),
             (F::TypeDescription, "description"),
             (F::TypeSize, "size"),
             (F::TypeCores, ct::TYPE_CORES),

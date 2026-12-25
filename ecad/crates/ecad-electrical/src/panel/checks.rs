@@ -226,12 +226,12 @@ fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
     for (e, enc) in doc.enclosures() {
         let cp = code(doc, enc);
         let page = page_of(doc, *e);
-        if let Some(pn) = low(enc.part.part_number()) {
+        if let Some(pn) = low(enc.part.manufacturer_part_no()) {
             drawn.push((pn, Object::Enclosure(*e), Sentence::new("{code}'s enclosure").with("code", Fill::own(cp.clone())), page));
         }
         let names = run_names(doc, *e);
         for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == *e) {
-            let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.part_number())) else { continue };
+            let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.manufacturer_part_no())) else { continue };
             let name = names.iter().find(|(i, _)| i == id).map_or_else(|| Sentence::new("a run"), |(_, n)| n.lower());
             drawn.push((pn, Object::PanelItem(*id), Sentence::new("{run} on {code}").with("run", name).with("code", Fill::own(cp.clone())), page));
         }
@@ -241,9 +241,9 @@ fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
     }
     for p in doc.loose_parts().values() {
         for line in p.bom_lines() {
-            let Some(pn) = line.part_number.as_deref().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()) else { continue };
+            let Some(pn) = line.manufacturer_part_no.as_deref().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()) else { continue };
             if let Some((_, object, what, page)) = drawn.iter().find(|(d, ..)| *d == pn) {
-                let shown = line.part_number.as_deref().map_or_else(String::new, |t| t.trim().to_string());
+                let shown = line.manufacturer_part_no.as_deref().map_or_else(String::new, |t| t.trim().to_string());
                 out.push(Check {
                     kind: Kind::LooseAndDrawn,
                     page: *page,

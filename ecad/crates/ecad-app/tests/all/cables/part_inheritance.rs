@@ -25,13 +25,13 @@ fn words(r: &Value) -> Vec<&str> {
 fn a_cables_supplier_and_pack_are_typed_in_its_panel() {
     let (_tmp, mut h, _) = demo("cable-supplier-typed");
     let k = super::custom::at_w01(&mut h);
-    for (key, text) in [("supplier", "Cable Shop"), ("article_number", "CS-4G15"), ("pack", "50, 100")] {
+    for (key, text) in [("supplier", "Cable Shop"), ("supplier_part_no", "CS-4G15"), ("pack_size", "50, 100")] {
         super::custom::type_in(&mut h, &format!("ecad.project.detail.part.0.{key}"), text);
     }
     let d = doc(&mut h);
     assert_eq!(cables::supplier_of(&d, k), ("Cable Shop".into(), "CS-4G15".into()));
     let copy = ecad_app::cables::editor::copy(&d, k);
-    assert_eq!(copy.values.get(&CableField::Pack).map(|v| v.0.as_str()), Some("50, 100"));
+    assert_eq!(copy.values.get(&CableField::PackSize).map(|v| v.0.as_str()), Some("50, 100"));
     // The panel shows what is stored.
     assert_eq!(copy.values.get(&CableField::Supplier).map(|v| v.0.as_str()), Some("Cable Shop"));
 }
@@ -40,11 +40,11 @@ fn a_cables_supplier_and_pack_are_typed_in_its_panel() {
 fn a_cable_inherits_its_type_s_part_field_by_field() {
     let (_tmp, mut h, _) = demo("cable-part-inherits");
     // -W01's type (H07RN-F 4G1.5) gets a whole part.
-    let part = json!({"maker": "Cablemaker", "part_number": "CM-4G15", "supplier": "Cable Shop", "article_number": "CS-4G15", "description": "Rubber flex, 4 core"});
+    let part = json!({"manufacturer": "Cablemaker", "manufacturer_part_no": "CM-4G15", "supplier": "Cable Shop", "supplier_part_no": "CS-4G15", "description": "Rubber flex, 4 core"});
     run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": part}));
     // With no part of its own, the cable takes every field, and says so.
     let r = run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}}));
-    for f in ["maker", "part_number", "supplier", "order_code", "description"] {
+    for f in ["manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "description"] {
         assert!(words(&r).contains(&f), "{f} inherited: {r}");
     }
     let d = doc(&mut h);
@@ -52,22 +52,22 @@ fn a_cable_inherits_its_type_s_part_field_by_field() {
     assert_eq!(cables::supplier_of(&d, k), ("Cable Shop".into(), "CS-4G15".into()));
     // Its own part number: the maker still fills from the type, but the type's supplier, order code and
     // description belong to the type's part number, so they are not taken.
-    let r = run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"part_number": "OTH-7"}}));
-    assert_eq!(words(&r), ["maker"], "{r}");
+    let r = run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"manufacturer_part_no": "OTH-7"}}));
+    assert_eq!(words(&r), ["manufacturer"], "{r}");
     assert!(r["message"].as_str().is_some_and(|m| m.contains("inherited")), "{r}");
     let d = doc(&mut h);
-    assert_eq!(cables::part_value(&d, k, CableField::Maker), Some(("Cablemaker".into(), Source::Type)));
-    assert_eq!(cables::part_value(&d, k, CableField::PartNumber), Some(("OTH-7".into(), Source::Here)));
+    assert_eq!(cables::part_value(&d, k, CableField::Manufacturer), Some(("Cablemaker".into(), Source::Type)));
+    assert_eq!(cables::part_value(&d, k, CableField::ManufacturerPartNo), Some(("OTH-7".into(), Source::Here)));
     assert_eq!(cables::supplier_of(&d, k), (String::new(), String::new()));
     assert!(cables::part_value(&d, k, CableField::Description).is_none());
     // The cable's panel marks the maker inherited and the part number its own.
     let copy = ecad_app::cables::editor::copy(&d, k);
-    assert_eq!(copy.values.get(&CableField::Maker).map(|v| v.1), Some("inherited"));
-    assert_eq!(copy.values.get(&CableField::PartNumber).map(|v| v.1), Some(Source::Here.hint()));
+    assert_eq!(copy.values.get(&CableField::Manufacturer).map(|v| v.1), Some("inherited"));
+    assert_eq!(copy.values.get(&CableField::ManufacturerPartNo).map(|v| v.1), Some(Source::Here.hint()));
     // The stored record holds the cable's own field only.
     let stored = d.cables()[&k].part.as_deref().expect("its own part");
-    assert_eq!((stored.maker(), stored.part_number(), stored.supplier()), (None, Some("OTH-7"), None));
+    assert_eq!((stored.manufacturer(), stored.manufacturer_part_no(), stored.supplier()), (None, Some("OTH-7"), None));
     // The type's own part number again: its supplier comes back with it.
-    run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"part_number": "CM-4G15"}}));
+    run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"manufacturer_part_no": "CM-4G15"}}));
     assert_eq!(cables::supplier_of(&doc(&mut h), k).0, "Cable Shop");
 }

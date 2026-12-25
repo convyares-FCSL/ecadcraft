@@ -144,7 +144,7 @@ fn none<T: std::fmt::Display>(v: Option<T>) -> String {
 /// A part as a conflict shows it: its part number, else its description.
 fn part_words(p: Option<&PartLine>) -> String {
     none(p.map(|p| {
-        p.part_number()
+        p.manufacturer_part_no()
             .map(str::to_string)
             .or_else(|| p.description.as_ref().map(ToString::to_string))
             .unwrap_or_else(|| "a part with no number".into())

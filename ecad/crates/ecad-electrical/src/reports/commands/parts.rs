@@ -1,14 +1,14 @@
 //! `partset`: a device's main part, in the one part shape ([`ecad_model::objects::parts::PartLine`]): who makes it
-//! (manufacturer and manufacturer part number), who it is bought from (supplier and order code), what it is in
+//! (manufacturer and manufacturer part number), who it is bought from (supplier and supplier part number), what it is in
 //! words, how many and in what unit, and the pack sizes. Every field may be blank: whether a part is complete is a
 //! Check (the project's Required fields), never a refusal.
 //!
 //! Every way of setting a main part (the inspector, an agent, a script) runs these rules: `setprop` on one field
-//! (`maker`, `part_number`, `supplier`, `article_number`) sets that field ([`field_edit`]).
+//! (`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`) sets that field ([`field_edit`]).
 
 use ecad_model::naming::text::Text;
 use ecad_model::objects::loose_part::{ItemUnit, Qty};
-use ecad_model::objects::parts::{PartLine, PartRef};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,10 +20,10 @@ use crate::error::CmdError;
 
 /// The `setprop` keys a main part's fields had.
 pub const MAIN_KEYS: [&str; 4] = [
-    ecad_model::objects::devices::PART_NUMBER_KEY,
-    ecad_model::objects::devices::MAKER_KEY,
+    ecad_model::objects::devices::MANUFACTURER_PART_NO_KEY,
+    ecad_model::objects::devices::MANUFACTURER_KEY,
     ecad_model::objects::devices::SUPPLIER_KEY,
-    ecad_model::objects::devices::ARTICLE_KEY,
+    ecad_model::objects::devices::SUPPLIER_PART_NO_KEY,
 ];
 
 /// `setprop`'s edit of one main-part field `key` on device `c`: that field set (or cleared), the rest of the part
@@ -32,16 +32,15 @@ pub const MAIN_KEYS: [&str; 4] = [
 /// # Errors
 /// `partset`'s refusals (text too long or with a hidden character).
 pub fn field_edit(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
-    use ecad_model::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+    use ecad_model::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     let v = Some(value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string));
     let mut p = PartsetParams { device: c.hex(), ..Default::default() };
-    let made = |company, part_number| Some(Some(PartRefParams { company, part_number }));
     match key {
-        MAKER_KEY => p.made_by = made(v, None),
-        PART_NUMBER_KEY => p.made_by = made(None, v),
-        SUPPLIER_KEY => p.bought_from = made(v, None),
-        ARTICLE_KEY => p.bought_from = made(None, v),
+        MANUFACTURER_KEY => p.manufacturer = v,
+        MANUFACTURER_PART_NO_KEY => p.manufacturer_part_no = v,
+        SUPPLIER_KEY => p.supplier = v,
+        SUPPLIER_PART_NO_KEY => p.supplier_part_no = v,
         _ => return Ok(None),
     }
     let after = planned_main(doc, c, &p)?;
@@ -51,18 +50,6 @@ pub fn field_edit(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -
     let mut next = d.clone();
     next.main = after.map(Box::new);
     Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after: next }))
-}
-
-/// A company's code for an item, as given.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct PartRefParams {
-    /// The company: the manufacturer, or the supplier (absent: kept; null: cleared).
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub company: Option<Option<String>>,
-    /// Its code for the item: the manufacturer part number, or the supplier's order code (absent: kept; null: cleared).
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<Option<String>>,
 }
 
 /// `partset`'s parameters.
@@ -78,24 +65,30 @@ pub struct PartsetParams {
     /// True clears the whole part (no part chosen yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove: Option<bool>,
-    /// Who makes it: the fields given are set (null clears both).
+    /// The company that makes it (absent: kept; null: cleared).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub made_by: Option<Option<PartRefParams>>,
-    /// Who it is bought from: the fields given are set (null clears both).
+    pub manufacturer: Option<Option<String>>,
+    /// The manufacturer's number for it (absent: kept; null: cleared).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub bought_from: Option<Option<PartRefParams>>,
+    pub manufacturer_part_no: Option<Option<String>>,
+    /// The company it is bought from (absent: kept; null: cleared).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<Option<String>>,
+    /// The supplier's number for it, which it is ordered by (absent: kept; null: cleared).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier_part_no: Option<Option<String>>,
     /// What it is, in words (null clears it: the device's description is shown).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
     /// How many (default 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quantity: Option<String>,
-    /// pcs (default) or m.
+    pub qty: Option<String>,
+    /// each (default) or m.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     /// The sizes it is sold in, `10` or `1, 5, 10` (null clears them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Option<TextOrNumber>>,
+    pub pack_size: Option<Option<TextOrNumber>>,
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts; a busbar with the Consumables).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
@@ -141,19 +134,6 @@ fn text<const N: usize>(field: &str, v: Option<&str>) -> Result<Option<Text<N>>,
         .transpose()
 }
 
-/// `before` with the halves `p` gives set: null clears both, an absent half is kept.
-fn part_ref(what: &str, before: Option<&PartRef>, p: Option<&PartRefParams>) -> Result<Option<PartRef>, CmdError> {
-    let Some(p) = p else { return Ok(None) };
-    let mut r = before.cloned().unwrap_or(PartRef { company: None, part_number: None });
-    if let Some(c) = &p.company {
-        r.company = text(&format!("{what} company"), c.as_deref())?;
-    }
-    if let Some(n) = &p.part_number {
-        r.part_number = text(&format!("{what} part number"), n.as_deref())?;
-    }
-    Ok((!r.is_blank()).then_some(r))
-}
-
 /// Device `c`'s main part after `p`, or the refusal in words.
 ///
 /// # Errors
@@ -177,18 +157,17 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
 /// # Errors
 /// As [`edited`].
 pub(crate) fn with_field(line: &PartLine, key: &str, value: Option<&str>) -> Result<PartLine, CmdError> {
-    use ecad_model::objects::devices::{ARTICLE_KEY, DESCRIPTION_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+    use ecad_model::objects::devices::{DESCRIPTION_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
     let own = || Some(value.map(str::to_string));
-    let code = |company, part_number| Some(Some(PartRefParams { company, part_number }));
     let mut p = PartsetParams::default();
     match key {
-        MAKER_KEY => p.made_by = code(own(), None),
-        PART_NUMBER_KEY => p.made_by = code(None, own()),
-        SUPPLIER_KEY => p.bought_from = code(own(), None),
-        ARTICLE_KEY => p.bought_from = code(None, own()),
+        MANUFACTURER_KEY => p.manufacturer = own(),
+        MANUFACTURER_PART_NO_KEY => p.manufacturer_part_no = own(),
+        SUPPLIER_KEY => p.supplier = own(),
+        SUPPLIER_PART_NO_KEY => p.supplier_part_no = own(),
         DESCRIPTION_KEY => p.description = own(),
-        "qty" => p.quantity = Some(value.unwrap_or("1").to_string()),
-        "pack" => p.pack = Some(value.map(|v| TextOrNumber::Text(v.to_string()))),
+        "qty" => p.qty = Some(value.unwrap_or("1").to_string()),
+        "pack_size" => p.pack_size = Some(value.map(|v| TextOrNumber::Text(v.to_string()))),
         "on_bom" => p.on_bom = Some(value.map(crate::reports::bom::parse_on_bom).transpose()?),
         _ => {}
     }
@@ -203,23 +182,29 @@ fn edited(mut line: PartLine, p: &PartsetParams) -> Result<PartLine, CmdError> {
     if p.remove == Some(true) {
         return Ok(PartLine::default());
     }
-    if let Some(m) = &p.made_by {
-        line.made_by = part_ref("manufacturer", line.made_by.as_ref(), m.as_ref())?;
+    if let Some(t) = &p.manufacturer {
+        line.manufacturer = text("manufacturer", t.as_deref())?;
     }
-    if let Some(b) = &p.bought_from {
-        line.bought_from = part_ref("supplier", line.bought_from.as_ref(), b.as_ref())?;
+    if let Some(t) = &p.manufacturer_part_no {
+        line.manufacturer_part_no = text("manufacturer part number", t.as_deref())?;
+    }
+    if let Some(t) = &p.supplier {
+        line.supplier = text("supplier", t.as_deref())?;
+    }
+    if let Some(t) = &p.supplier_part_no {
+        line.supplier_part_no = text("supplier part number", t.as_deref())?;
     }
     if let Some(t) = &p.description {
         line.description = text("description", t.as_deref())?;
     }
     if let Some(u) = &p.unit {
-        line.unit = Some(<ItemUnit as ecad_model::Word>::parse(u.trim()).ok_or_else(|| CmdError::refused("`unit` is pcs or m."))?);
+        line.unit = Some(<ItemUnit as ecad_model::Word>::parse(u.trim()).ok_or_else(|| CmdError::refused("`unit` is each or m."))?);
     }
-    if let Some(q) = &p.quantity {
-        line.quantity = Some(Qty::parse(q.trim()).ok_or_else(|| CmdError::refused("`quantity` is a number more than 0, at most 9999."))?);
+    if let Some(q) = &p.qty {
+        line.qty = Some(Qty::parse(q.trim()).ok_or_else(|| CmdError::refused("`qty` is a number more than 0, at most 9999."))?);
     }
-    if let Some(k) = &p.pack {
-        line.packs = crate::reports::bom::parse_packs(&k.as_ref().map(TextOrNumber::text).unwrap_or_default())?;
+    if let Some(k) = &p.pack_size {
+        line.pack_size = crate::reports::bom::parse_packs(&k.as_ref().map(TextOrNumber::text).unwrap_or_default())?;
     }
     if let Some(t) = p.on_bom {
         line.on_bom = t;

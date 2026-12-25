@@ -49,10 +49,11 @@ fn accessory_and_jumper_commands_through_execute() {
     one(&mut c, "accessory", json!({"strip": strip, "at": "3", "on": true, "items": null}), "acc.on.3");
     one(&mut c, "accessory", json!({"strip": strip, "at": "4", "items": ["partition"]}), "acc.after.4");
     one(&mut c, "accessory", json!({"strip": strip, "at": "4", "on": true, "items": ["marker"]}), "acc.on.4");
-    one(&mut c, "strippart", json!({"strip": strip, "item": "partition", "part_number": "TP-1"}), "partition.part_number");
-    for (cmd, params) in
-        [("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"})), ("strip", json!({"project": true, "bar_length": 4}))]
-    {
+    one(&mut c, "strippart", json!({"strip": strip, "item": "partition", "manufacturer_part_no": "TP-1"}), "partition.manufacturer_part_no");
+    for (cmd, params) in [
+        ("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
+        ("strip", json!({"project": true, "bar_length": 4})),
+    ] {
         let n = c.log().len();
         c.exec(cmd, params.clone());
         assert_eq!(c.log().len(), n + 1, "{cmd} {params}");
@@ -95,7 +96,7 @@ fn accessory_and_jumper_commands_through_execute() {
     assert_eq!(s0["jumper_bars"][0]["positions"], "3-6", "{plan}");
     assert_eq!(s0["jumper_bars"][0]["bars"], 2, "4 positions, bars of 2");
     let bom = c.exec("bom", json!({}));
-    assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["accessory"] == "end_stop" && r["part_number"] == "ES-1"), "{bom}");
+    assert!(bom["rows"].as_array().unwrap().iter().any(|r| r["accessory"] == "end_stop" && r["manufacturer_part_no"] == "ES-1"), "{bom}");
     c.exec("checks", json!({"kinds": ["required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]}));
     assert_eq!(c.log().len(), n, "reads record nothing");
 }
@@ -108,10 +109,10 @@ fn with_writes_off_the_accessory_writes_are_refused_and_the_reads_work() {
         ("accessory", json!({"strip": "1", "at": "start", "items": ["end_stop"]})),
         ("jumper", json!({"strip": "1", "positions": "1-4"})),
         ("jumper", json!({"jumper_bar": {"strip": "1", "n": 1}, "delete": true})),
-        ("strippart", json!({"strip": "1", "item": "partition", "part_number": "TP-1"})),
+        ("strippart", json!({"strip": "1", "item": "partition", "manufacturer_part_no": "TP-1"})),
         ("strip", json!({"strip": "1", "bar_length": 4})),
         ("strip", json!({"project": true, "bar_length": 4})),
-        ("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"})),
+        ("strippart", json!({"project": true, "item": "end_stop", "manufacturer_part_no": "ES-1"})),
         ("renumber", json!({"kind": "terminal_blocks"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

@@ -102,7 +102,7 @@ pub struct TypePlan {
     pub description: String,
     /// Its part number, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
 }
 
 /// A plan row: a terminal block, or an accessory in a gap (only with accessories). `kind` says which.
@@ -162,7 +162,7 @@ pub struct BlockPlan {
     pub rating: Option<String>,
     /// The part number of the part of its own, when it has one (else its type's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
+    pub manufacturer_part_no: Option<String>,
     /// The level bridged inside the block, when one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub internal_bridge: Option<usize>,
@@ -239,10 +239,10 @@ pub struct GapPlan {
     pub gap: String,
     /// Its part number, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
-    /// Its maker, when known.
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
 }
 
 /// One jumper bar of a strip.
@@ -265,10 +265,10 @@ pub struct JumperBarPlan {
     pub levels: Option<[u32; 2]>,
     /// Its part number, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<String>,
-    /// Its maker, when known.
+    pub manufacturer_part_no: Option<String>,
+    /// Its manufacturer, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
+    pub manufacturer: Option<String>,
 }
 
 /// The plan's fields.
@@ -323,7 +323,7 @@ pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan 
         label_overridden: r.label_overridden,
         breaks: r.breaks(),
         rating: r.rating.clone(),
-        part_number: r.part.as_ref().and_then(|p| p.part_number()).map(str::to_string),
+        manufacturer_part_no: r.part.as_ref().and_then(|p| p.manufacturer_part_no()).map(str::to_string),
         internal_bridge: r.internal_bridge,
         clamps: r.clamps.iter().map(|v| v.iter().map(side).collect()).collect(),
         bridge_group: r.bridges.first().map(|b| b.group),
@@ -344,8 +344,8 @@ fn jumper_bar(l: &JumperBarInfo) -> JumperBarPlan {
         bars: l.bars,
         level: l.level,
         levels: l.cross.map(|(lo, hi)| [lo, hi]),
-        part_number: l.part_number(),
-        maker: l.part.maker().map(str::to_string),
+        manufacturer_part_no: l.manufacturer_part_no(),
+        manufacturer: l.part.manufacturer().map(str::to_string),
     }
 }
 
@@ -361,7 +361,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
             drawn: t.drawn,
             spare: t.spare,
             description: t.description.clone(),
-            part_number: t.part_number.clone(),
+            manufacturer_part_no: t.manufacturer_part_no.clone(),
         })
         .collect();
     let plan = s.plan(accessories);
@@ -374,8 +374,8 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
                 state: RowState::Accessory,
                 accessory: *acc,
                 gap: (*gap).to_string(),
-                part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
-                maker: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
+                manufacturer_part_no: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
+                manufacturer: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
             }),
             PlanItem::Block(i, r) => {
                 let mut b = block_plan(r, style);

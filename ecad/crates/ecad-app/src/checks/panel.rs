@@ -77,7 +77,7 @@ pub(crate) const DELETE_JUMPER_BAR: &str = "Delete jumper bar";
 pub(crate) const MOVE_NEXT_FREE: &str = "Move to next free";
 pub(crate) const MOVE_NEW_POSITION: &str = "Move to new position";
 pub(crate) const DROP_MISSING_LEVELS: &str = "Drop missing levels";
-/// Fix button for two article numbers of one part.
+/// Fix button for two supplier part numbers of one part.
 pub(crate) const USE_FOR_ALL: &str = "Use for all";
 /// Fix button for a part listed twice; the other says the quantity it makes.
 pub(crate) const REMOVE_REPEAT: &str = "Remove the repeat";
