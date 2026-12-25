@@ -652,6 +652,8 @@ pub struct PartSetRow {
     pub pieces: bool,
     /// `1`, `3`, `2.5 m`; a `for` line's total (per sub-item × names).
     pub qty: String,
+    /// Whether the quantity is typed on the line; a strip's part that has none takes the project's, else one.
+    pub qty_typed: bool,
     /// The line's own quantity, as stored and edited, when `qty` is a total that differs from it.
     pub each: Option<String>,
     pub maker: Option<String>,
@@ -678,11 +680,31 @@ pub struct PartSetRow {
     pub can_be_main: bool,
     /// The kit it belongs to, and the fuses or positions it serves, as typed (`1-3, 5`).
     pub kit: Option<String>,
+    /// The connector half an accessory is for; none on any other device's.
+    pub half: Option<HalfOf>,
     pub serves: Option<String>,
     /// Whether the device has fuses or positions a line can serve.
     pub can_serve: bool,
     /// `kit Starter set`, `for 1,2,4`.
     pub note: Option<String>,
+}
+
+/// The half of its connector an accessory is for, and what the two are called.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HalfOf {
+    /// As chosen, else the half the BOM lists the line under: the first drawn.
+    pub now: Half,
+    /// The socket half's tag, then the plug half's.
+    pub tags: [String; 2],
+}
+
+/// The half a line of connector `c` that names none is for, and the two halves' tags; none for any other device.
+fn first_half(doc: &Document, c: DeviceId) -> Option<HalfOf> {
+    use crate::symbols::Side;
+    crate::connectors::connector_of(doc, c).filter(|x| x.mating)?;
+    let first = crate::connectors::bom_halves(doc, c, &mut Default::default()).first().map(|h| h.side);
+    let now = if first == Some(Side::Plug) { Half::Plug } else { Half::Socket };
+    Some(HalfOf { now, tags: [Side::Socket, Side::Plug].map(|s| crate::connectors::half_tag(doc, c, s)) })
 }
 
 /// Where the BOM lists device `d`'s main part with nothing chosen: a busbar with the Consumables.
@@ -721,6 +743,7 @@ fn held_row(n: u8, of: PartOf, part: &ecad_model::objects::parts::PartLine, on_b
         unset: Default::default(),
         pieces: true,
         qty: part.count().to_string(),
+        qty_typed: true,
         each: None,
         maker: clean(part.maker()),
         part_number: clean(part.part_number()),
@@ -737,6 +760,7 @@ fn held_row(n: u8, of: PartOf, part: &ecad_model::objects::parts::PartLine, on_b
         takes_contacts: false,
         can_be_main: false,
         kit: None,
+        half: None,
         serves: None,
         can_serve: false,
         note: None,
@@ -773,7 +797,12 @@ fn strip_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let row = |(n, slot): (u8, Slot<'static>)| {
         let (own, unset) = (parts::own(doc, parts::Owner::Strip(c), slot), parts::own(doc, parts::Owner::Project, slot));
         let line = own.over(&unset);
-        PartSetRow { qty: line.count().to_string(), unset: line, ..held_row(n, PartOf::Strip(slot), &own, unset.on_bom.unwrap_or(OnBom::Listed)) }
+        PartSetRow {
+            qty: line.count().to_string(),
+            qty_typed: own.quantity.is_some(),
+            unset: line,
+            ..held_row(n, PartOf::Strip(slot), &own, unset.on_bom.unwrap_or(OnBom::Listed))
+        }
     };
     (STRIP_LINE..=u8::MAX).zip(slots).map(row).collect()
 }
@@ -812,6 +841,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         unset: unset.clone(),
         pieces: strip,
         qty: if metres { format!("{qty} m") } else { qty.to_string() },
+        qty_typed: !strip || main.is_some_and(|m| m.quantity.is_some()),
         each: None,
         maker: clean(comp.manufacturer()),
         part_number: clean(comp.part_number()),
@@ -828,6 +858,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         takes_contacts,
         can_be_main: false,
         kit: None,
+        half: None,
         serves: None,
         can_serve: false,
         note: None,
@@ -835,6 +866,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     out.extend(half_rows(doc, c, comp));
     out.extend(strip_rows(doc, c));
     let can_serve = !lines.is_empty() && sub_items(doc, c) != Subs::None;
+    let halves = if lines.is_empty() { None } else { first_half(doc, c) };
     for l in lines {
         let n_subs = l.subs.len();
         let total = if l.for_text.is_some() { l.qty.checked_mul(n_subs).unwrap_or(l.qty) } else { l.qty };
@@ -852,6 +884,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             pieces: false,
             part_type: l.part_type.as_ref().and_then(|t| crate::styles::parttype::shown(doc, t)),
             qty: words(total),
+            qty_typed: true,
             each: (total != l.qty).then(|| words(l.qty)),
             maker: l.maker,
             part_number: l.part_number,
@@ -868,6 +901,11 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
             takes_contacts,
             can_be_main: !strip,
             kit: l.kit,
+            half: halves.clone().map(|h| match l.half {
+                Some(crate::symbols::Side::Plug) => HalfOf { now: Half::Plug, ..h },
+                Some(crate::symbols::Side::Socket) => HalfOf { now: Half::Socket, ..h },
+                Some(crate::symbols::Side::Both) | None => h,
+            }),
             serves: l.for_text,
             can_serve,
             note,

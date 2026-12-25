@@ -105,7 +105,8 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
-| Kit, For (the sub-items), half (accessory) | typed | no |
+| Kit, For (the sub-items) (accessory) | typed | no |
+| Connector half (accessory of a connector) | chosen: the socket half or the plug half (blank: the first drawn) | no |
 | Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
 
 #### Part type

@@ -106,6 +106,24 @@ fn a_connector_halfs_part_is_set_in_the_panel() {
     assert!(d.main.is_none() && d.accessories.is_empty(), "nothing else changed");
 }
 
+#[test]
+fn an_accessorys_connector_half_is_picked_in_the_panel() {
+    let (_tmp, mut h, _) = demo("accessory-half");
+    let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [300, 100]}));
+    let (tag, x) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
+    run(&mut h, "partline", json!({"device": tag, "add": {"part_number": "HOOD-4"}}));
+    let row = |h: &mut H| {
+        let b = run(h, "bom", json!({}));
+        b["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "HOOD-4").unwrap().to_string()
+    };
+    assert!(row(&mut h).contains(&format!("{tag}.S")), "the first half's until one is picked: {}", row(&mut h));
+    accessory(&mut h, x, "HOOD-4");
+    super::part_types::pick(&mut h, "ecad.project.detail.part.1.half", &format!("{tag}.P"));
+    let half = ecad_electrical::reports::bom::part_rows(&doc(&mut h), x).into_iter().find(|r| r.n == 1).unwrap().half.unwrap();
+    assert_eq!(half.now, ecad_model::objects::parts::Half::Plug);
+    assert!(row(&mut h).contains(&format!("{tag}.P")), "{}", row(&mut h));
+}
+
 /// Reports with the row of loose item `id` picked, its part in the panel.
 fn pick_item(h: &mut H, id: ecad_model::LoosePartId) {
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Reports);
@@ -151,4 +169,44 @@ fn a_strips_accessory_is_ticked_in_the_panel_and_its_blanks_show_the_projects() 
     let r = slot(&mut h);
     assert_eq!((r.on_bom, r.supplier.as_deref(), r.part_number), (ecad_model::objects::parts::OnBom::Consumables, Some("Shop"), None));
     assert!(!has_key(&h, &id(n, "unit")) && !has_key(&h, &id(n, "type")), "a piece of the strip, of no other kind");
+}
+
+#[test]
+fn a_qty_and_pack_a_strips_part_takes_from_the_project_are_not_shown_as_typed() {
+    use egui_kittest::kittest::NodeT as _;
+    let (_tmp, mut h, _) = demo("strip-part-defaults");
+    let x = doc(&mut h).components_tagged("-X01")[0];
+    run(&mut h, "strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1", "qty": "2", "pack": "10"}));
+    picked(&mut h, x, "End stop \u{b7} ES-1");
+    let row = |h: &mut H| ecad_electrical::reports::bom::part_rows(&doc(h), x).into_iter().find(|r| r.unset.part_number() == Some("ES-1")).unwrap();
+    let r = row(&mut h);
+    assert_eq!((r.qty.as_str(), r.qty_typed), ("2", false), "two each are bought");
+    let field = |key: &str| format!("ecad.project.detail.part.{}.{key}", r.n);
+    let shown = |h: &H, key: &str| {
+        let n = h.get_by_id(&field(key));
+        let n = n.accesskit_node();
+        (n.value().unwrap_or_default(), n.placeholder().unwrap_or_default().to_string())
+    };
+    assert_eq!(shown(&h, "qty"), (String::new(), "2".to_string()));
+    assert_eq!(shown(&h, "pack"), (String::new(), "10".to_string()));
+    type_into(&mut h, &field("qty"), "3");
+    assert_eq!((shown(&h, "qty").0.as_str(), row(&mut h).qty.as_str()), ("3", "3"));
+    type_into(&mut h, &field("qty"), "");
+    assert_eq!((shown(&h, "qty").0.as_str(), row(&mut h).qty.as_str()), ("", "2"), "cleared, it is the project's again");
+    // Its main part, the feed-through terminals', does the same.
+    run(&mut h, "strippart", json!({"project": true, "item": "feedthrough", "qty": "2"}));
+    let main = |h: &mut H| ecad_electrical::reports::bom::part_rows(&doc(h), x)[0].clone();
+    assert_eq!((main(&mut h).qty.as_str(), main(&mut h).qty_typed), ("2", false));
+    let page = doc(&mut h).page_order()[0];
+    let rep = ecad_electrical::symbols::reps::goto(&doc(&mut h), x, None).unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.set_size(eframe::egui::vec2(1920.0, 1600.0));
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.run_steps(6);
+    assert!(has_key(&h, ecad_app::inspector::MAIN_QTY));
+    type_into(&mut h, ecad_app::inspector::MAIN_QTY, "3");
+    assert_eq!((main(&mut h).qty.as_str(), main(&mut h).qty_typed), ("3", true));
+    type_into(&mut h, ecad_app::inspector::MAIN_QTY, "");
+    assert_eq!((main(&mut h).qty.as_str(), main(&mut h).qty_typed), ("2", false));
 }

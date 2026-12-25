@@ -230,6 +230,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-61 W | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Built | Found by the devices lane |
 | DEV-62 W | Make an accessory the main part, and the main part an accessory, in one step | Built | Found by the devices lane |
 | DEV-64 W | The reference to a connector's other half stands clear of the half's pin numbers | Built: beside the half where its pins are below, and none on two halves drawn together | Found by the format lane |
+| DEV-66 W | Which half of its connector an accessory is for is picked in the panel | Built | Found by the devices lane |
+| DEV-67 W | A Qty a strip's part takes from the project shows greyed in its empty field, as its other fields do | Built | Found by the devices lane |
 | DEV-65 W | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 
 **Terminals**
