@@ -303,6 +303,7 @@ pub(crate) fn fixture() -> Fixture {
                         from: ecad_model::document::doc::cable::EndPlan {
                             gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
                             shield_inside: true,
+                            shield_earthed: Some(ecad_model::objects::styles::cable::Shield::Overall),
                             ..Default::default()
                         },
                         to: ecad_model::document::doc::cable::EndPlan {

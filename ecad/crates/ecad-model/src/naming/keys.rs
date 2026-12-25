@@ -320,6 +320,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("gland.to")),
     (Holder::Cable, PropKey("end.from.shield_inside")),
     (Holder::Cable, PropKey("end.to.shield_inside")),
+    (Holder::Cable, PropKey("end.from.shield_earthed")),
+    (Holder::Cable, PropKey("end.to.shield_earthed")),
     (Holder::Cable, PropKey("end.from.location")),
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),

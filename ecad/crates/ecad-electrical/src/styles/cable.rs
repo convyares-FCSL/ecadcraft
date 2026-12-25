@@ -266,10 +266,15 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
         }
     }
     // Each offered core's group, and the earth core's green-yellow when it has no colours of its own.
+    // A core keeps the group a person put it in while the offer says the same of it as before.
     let offered = offer_value(doc, after).map(|(o, _)| o.cores()).unwrap_or_default();
+    let was = offer_value(doc, before).map(|(o, _)| o.cores()).unwrap_or_default();
     for m in &mut after.cores {
         let Some(o) = m.label_str().and_then(|l| offered.iter().find(|o| o.label.eq_ignore_ascii_case(l.trim()))) else { continue };
-        m.group = o.group;
+        let same = was.iter().find(|w| w.label.eq_ignore_ascii_case(&o.label)).is_some_and(|w| w.group == o.group);
+        if !same || m.group.is_none() {
+            m.group = o.group;
+        }
         if o.earth && m.colours.is_none() {
             m.colours = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
         }
@@ -332,6 +337,46 @@ pub fn unused_key(label: &str) -> String {
 /// The `setprop` key ticking core `label` as the cable's drain.
 pub fn drain_key(label: &str) -> String {
     format!("{DRAIN_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The `setprop` key word putting core `<label>` in a pair or group of the cable: `group.<label>` = its number, from 1.
+/// A pair's own shield and twist are drawn round the cores of one group.
+pub(crate) const GROUP_PREFIX: &str = "group.";
+/// The highest group number a person types.
+const MAX_GROUP: u16 = 999;
+
+/// The `setprop` key putting core `label` in a group.
+pub fn group_key(label: &str) -> String {
+    format!("{GROUP_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The op putting core `label` of cable `k` in group `value` (`None`: in none). A core with no label is named by its
+/// place, as [`core_labels`] lists it. `None` when it is there already.
+///
+/// # Errors
+/// No such core; a value that is not a whole number from 1.
+pub(crate) fn group_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
+    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
+    let group = match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => None,
+        Some(v) => Some(v.parse::<u16>().ok().filter(|g| (1..=MAX_GROUP).contains(g)).ok_or_else(|| {
+            CmdError::refused(format!("{:?} is not a pair or group: give its number, 1 to {MAX_GROUP}, or nothing for none.", crate::cables::clip(v)))
+        })?),
+    };
+    let label = label.trim();
+    let named = |m: &ecad_model::Core| m.label_str().is_some_and(|l| l.trim().eq_ignore_ascii_case(label));
+    let by_place = || label.parse::<usize>().ok()?.checked_sub(1).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
+    let at = cab
+        .cores
+        .iter()
+        .position(named)
+        .or_else(by_place)
+        .ok_or_else(|| CmdError::refused(format!("{} has no core {}.", crate::cables::cable_title(doc, k), crate::cables::clip(label))))?;
+    let mut after = cab.clone();
+    if let Some(m) = after.cores.get_mut(at) {
+        m.group = group;
+    }
+    Ok(ecad_model::Op::modify_cable(k, cab, after))
 }
 
 /// Whether `key` ticks a core's purpose (`unused.<core>` or `drain.<core>`).

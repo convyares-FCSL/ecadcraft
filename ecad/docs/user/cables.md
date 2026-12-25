@@ -83,8 +83,8 @@ Right-click the slash for the cable's wheel:
 
 ## Drain core
 
-A screened cable's drain, the bare conductor touching its screen, is a core of the cable: tick it **Drain**
-(`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond the
+A screened cable's drain, the bare conductor touching its screen, is a core of the cable: tick it **Drain** in the
+cable's **Cores** table (`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond the
 cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does not
 have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
 offer. The core table, the cable list and `cablecores` list it as **drain**, after the offered cores. A drain
@@ -106,6 +106,16 @@ In traditional view each slash shows what the cable is, from its own data:
 
 - **Screen** (the cable's or its type's Shield): a dashed oval round each pair's crossings (`pairs`), one round
   all of them (`overall`), or both (`overall+pairs`).
+- **Which cores are in which shield:** a cable type such as `4x2x0.25` puts its cores in pairs. For any other cable, type
+  the number of its **Pair or group** beside each core in the **Cores** table: cores with one number share a shield
+  (`setprop {"cable":"<id>","key":"group.<core>","value":"2"}`; null takes the core out). It stays until the cable is
+  given a type or cores that say something else.
+- **Where the shield is earthed:** each end in the cable's Properties has **Shield earth**: *Not said*, *Earthed here* or
+  *Not earthed here*; a cable with an overall shield and pair shields says it for each. The slash then says so under the
+  tag, naming what the end lands on: `Shield earthed at -X1 only`, `Overall shield earthed at -X1 and -M3`. While
+  nobody said, the drawing says nothing. Typed:
+  `cableedit {"cable":"-W01","set":{"from":{"shield_earthed":"overall"},"to":{"shield_earthed":"none"}}}` (`none`,
+  `overall`, `pairs`, `overall+pairs`; null for not said).
 - **Drain:** a dashed grey line from the screen's oval to the drain core's wire, with a dot there; the drain
   core's label at the slash is **Drain core label** (Standards ▸ Cables, `wiring.cable_drain_label`, `SLD`).
 - **Twisted pairs** (the pairs of a grouped offer such as `2x2x0.5`): just past the slash, on the side away from
@@ -123,19 +133,22 @@ the wire list stay exactly as they were, and the cores still list under the cabl
 
 - **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
   library, or Ctrl+K ▸ **Cable mark**), then click
-  between the two cores. **Twist** and **Screen** at the prompt switch between them; the tool stays on until Enter.
-- **Which cores:** the two it sits on. Where the cable's cores are grouped in pairs (a type such as `2x2x0.5`), the pair
-  of the nearest core; with no groups, the two nearest. The mark is laid onto them, sized to their spacing.
+  between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
+  until Enter.
+- **Which cores:** the pair or group of the nearest core, where the cable's cores have one (a twist takes two of them, a
+  screen all of them); with no groups, the two nearest. **All cores** is one screen round every core of the cable there.
+  The mark is laid onto them, sized to their spacing.
 - **Twist:** the two cores cross once under it, an X; the cores stay straight at their own spacing on either side. Each core line is drawn broken across the mark, so
   only the crossing shows; the break is worked out from the mark's place each time the page is drawn, and the wires
   keep their own lines.
-- **Screen:** a dashed oval round the two cores; the cores run on through it. The ovals of one cable that stand at one
+- **Screen:** a dashed oval round its cores and no other; the cores run on through it. The ovals of one cable that stand at one
   end are joined by a line, and a grey drain line stands out from the outer oval and runs along the cable to the other
-  marked end (one marked end: a short stub). Which end is earthed is not stored, so the drain joins both marked ends.
+  marked end (one marked end: a short stub). At an end where the shield is earthed (**Shield earth** in the cable's Properties)
+  the drain line ends in an earth sign. A screen round all the cores beside the pairs' own stands for them there.
 - **Remove one:** select it and erase it, or undo.
 
-In the command window: `cablemark {cable?, symbol: "twist" | "screen", at: [x, y], degrees?}` (the cable by tag or ID,
-default the one whose core is nearest `at`; `degrees` the cores' direction there, default the nearest core line's).
+In the command window: `cablemark {cable?, symbol: "twist" | "screen", at: [x, y], degrees?, all?}` (the cable by tag or ID,
+default the one whose core is nearest `at`; `degrees` the cores' direction there, default the nearest core line's; `all` for a screen round every core there).
 
 ## Core labels
 
@@ -364,7 +377,6 @@ hover, Properties and the cable list all read that one list.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
 - One gland for each end: a gland that takes several cables is not known.
-- A twist or screen mark sits on two cores; a screen round more than two cores is the slash's own oval.
 
 ## The Cables workspace
 

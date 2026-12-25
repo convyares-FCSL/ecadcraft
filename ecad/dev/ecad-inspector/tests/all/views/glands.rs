@@ -6,6 +6,7 @@ use std::time::Duration;
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::document::doc::cable::{EndGland, EndPlan};
 use ecad_model::geometry::units::Mm;
+use ecad_model::objects::styles::cable::Shield;
 use ecad_model::objects::styles::{GlandType, StyleBody};
 use ecad_model::{Author, Cable, CableEnds, IdAllocator, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 
@@ -32,7 +33,7 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
     };
     let ends = CableEnds {
         from: EndPlan { gland: EndGland::Type(id), shield_inside: true, ..EndPlan::default() },
-        to: EndPlan { gland: EndGland::None, ..EndPlan::default() },
+        to: EndPlan { gland: EndGland::None, shield_earthed: Some(Shield::OverallAndPairs), ..EndPlan::default() },
     };
     let cable = Op::CreateCable { id: IdAllocator::seeded(0x91).fresh(), cable: Cable { ends: Box::new(ends), ..Cable::default() } };
     // The values typed for one cable: a record that says it is that cable's own.
@@ -61,6 +62,7 @@ fn a_gland_type_and_a_cables_ends_are_shown_raw_and_readable() {
         "\"for_shielded\":true",
         "\"shield_inside\":true",
         "\"gland\":\"none\"",
+        "\"shield_earthed\":\"overall+pairs\"",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }

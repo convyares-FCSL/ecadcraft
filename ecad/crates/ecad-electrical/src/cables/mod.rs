@@ -12,6 +12,7 @@ pub mod glands;
 pub mod hover;
 pub mod layout;
 pub mod marks;
+pub mod shields;
 pub mod slash;
 pub mod words;
 use ecad_model::objects::fields::FieldId;
@@ -84,6 +85,8 @@ pub enum CableField {
     Length,
     Gland(Side),
     ShieldInside(Side),
+    /// Which of its shields are earthed at that end.
+    ShieldEarthed(Side),
     Shield,
     Maker,
     PartNumber,
@@ -102,7 +105,7 @@ pub enum CableField {
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 22] = [
+    pub const ALL: [CableField; 24] = [
         CableField::Tag,
         CableField::CableType,
         CableField::Type,
@@ -121,10 +124,12 @@ impl CableField {
         CableField::EndLocation(Side::From),
         CableField::Gland(Side::From),
         CableField::ShieldInside(Side::From),
+        CableField::ShieldEarthed(Side::From),
         CableField::EndFunction(Side::To),
         CableField::EndLocation(Side::To),
         CableField::Gland(Side::To),
         CableField::ShieldInside(Side::To),
+        CableField::ShieldEarthed(Side::To),
     ];
 
     /// The stored property key.
@@ -138,7 +143,9 @@ impl CableField {
             CableField::Gland(Side::From) => "gland.from",
             CableField::Gland(Side::To) => "gland.to",
             CableField::ShieldInside(Side::From) => "end.from.shield_inside",
+            CableField::ShieldEarthed(Side::From) => "end.from.shield_earthed",
             CableField::ShieldInside(Side::To) => "end.to.shield_inside",
+            CableField::ShieldEarthed(Side::To) => "end.to.shield_earthed",
             CableField::Shield => "shield",
             CableField::Maker => "maker",
             CableField::Supplier => "supplier",
@@ -179,6 +186,7 @@ impl CableField {
             CableField::OnBom => ecad_model::objects::parts::INCLUDE.into(),
             CableField::Gland(s) => format!("Gland, {}", s.words()),
             CableField::ShieldInside(s) => format!("Shield connected inside, {}", s.words()),
+            CableField::ShieldEarthed(s) => format!("Shield earthed, {}", s.words()),
             CableField::EndLocation(s) => format!("Planned location, {}", s.words()),
             CableField::EndFunction(s) => format!("Planned function, {}", s.words()),
         }
@@ -207,6 +215,7 @@ impl CableField {
             CableField::OnBom => Sentence::new(ecad_model::objects::parts::INCLUDE).into(),
             CableField::Gland(s) => Sentence::new("gland, {side}").with("side", side(s)).into(),
             CableField::ShieldInside(s) => Sentence::new("shield connected inside, {side}").with("side", side(s)).into(),
+            CableField::ShieldEarthed(s) => Sentence::new("shield earthed, {side}").with("side", side(s)).into(),
             CableField::EndLocation(s) => Sentence::new("planned location, {side}").with("side", side(s)).into(),
             CableField::EndFunction(s) => Sentence::new("planned function, {side}").with("side", side(s)).into(),
         }
@@ -284,7 +293,7 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     if field == CableField::Cores {
         return c.offer.as_ref().map(ToString::to_string);
     }
-    if let CableField::Gland(_) | CableField::ShieldInside(_) = field {
+    if let CableField::Gland(_) | CableField::ShieldInside(_) | CableField::ShieldEarthed(_) = field {
         return c.value(field.key());
     }
     if field == CableField::CableType {
@@ -330,7 +339,7 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
     match field {
         CableField::Length => length_of(v).is_some(),
         // Typed fields: what they hold is a value.
-        CableField::Gland(_) | CableField::ShieldInside(_) => true,
+        CableField::Gland(_) | CableField::ShieldInside(_) | CableField::ShieldEarthed(_) => true,
         CableField::Pack | CableField::Supplied | CableField::OnBom => true,
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
         CableField::Maker

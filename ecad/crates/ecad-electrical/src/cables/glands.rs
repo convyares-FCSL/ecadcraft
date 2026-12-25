@@ -14,7 +14,6 @@
 
 use ecad_model::document::doc::cable::EndGland;
 use ecad_model::objects::parts::{OnBom, PartLine};
-use ecad_model::objects::styles::cable::Shield;
 use ecad_model::{CableId, Document, StyleRef};
 
 use crate::cables::{Side, armoured, outer_diameter, shield};
@@ -100,7 +99,7 @@ pub fn needs(doc: &Document, k: CableId, side: Side) -> Needs {
 
 /// Whether cable `k` has an overall shield, which a gland can connect.
 pub fn overall_shield(doc: &Document, k: CableId) -> bool {
-    shield(doc, k).is_some_and(|(s, _)| matches!(s, Shield::Overall | Shield::OverallAndPairs))
+    shield(doc, k).is_some_and(|(s, _)| crate::cables::shields::overall(s))
 }
 
 fn takes(doc: &Document, id: &StyleRef) -> Takes {

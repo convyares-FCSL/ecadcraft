@@ -51,7 +51,7 @@ pub(crate) static RULES: &[PropRule] = &[
 ];
 
 /// A cable's value by `setprop`: one `ModifyCable`. `cores` stores the cores it
-/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `shield` and `cable_type` the typed fields; any other
+/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `group.<label>` the pair or group it is in, `shield` and `cable_type` the typed fields; any other
 /// key is stored as typed.
 ///
 /// # Errors
@@ -60,6 +60,9 @@ pub(crate) static RULES: &[PropRule] = &[
 pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let ObjectRef::Cable(k) = o else { return Err(CmdError::NotFound(ecad_model::Noun::Object)) };
     let cab = doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    if let Some(core) = key.strip_prefix(crate::styles::cable::GROUP_PREFIX) {
+        return crate::styles::cable::group_op(doc, k, core, value);
+    }
     if crate::styles::cable::is_purpose_key(key) {
         return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
     }
@@ -68,7 +71,12 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         use crate::cables::CableField as F;
         let field = F::ALL
             .into_iter()
-            .filter(|f| matches!(f, F::Maker | F::PartNumber | F::Supplier | F::ArticleNumber | F::Length | F::Gland(_) | F::ShieldInside(_)))
+            .filter(|f| {
+                matches!(
+                    f,
+                    F::Maker | F::PartNumber | F::Supplier | F::ArticleNumber | F::Length | F::Gland(_) | F::ShieldInside(_) | F::ShieldEarthed(_)
+                )
+            })
             .find(|f| f.key() == key);
         if let Some(f) = field {
             let text = value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);

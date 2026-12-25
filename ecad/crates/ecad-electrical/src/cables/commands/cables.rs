@@ -54,7 +54,7 @@ fn said(words: String) -> CmdError {
 }
 
 /// `a, b and c`.
-pub(crate) fn and_list(v: &[String]) -> String {
+pub fn and_list(v: &[String]) -> String {
     match v {
         [] => String::new(),
         [one] => one.clone(),
@@ -97,6 +97,9 @@ pub(crate) fn bad_value(field: CableField, value: &str, reason: &BadReason) -> C
         (CableField::Supplied, _) => "Supplied is reel or premade.".to_string(),
         (CableField::OnBom, _) => format!("{} is yes or no.", field.label()),
         (CableField::ShieldInside(_), _) => "Shield connected inside is yes or no.".to_string(),
+        (CableField::ShieldEarthed(_), _) => {
+            format!("{shown:?} is not what is earthed at a cable's end: give none, overall, pairs or overall+pairs.")
+        }
         (_, BadReason::UnknownEntry) => format!("{}: no entry {shown:?}.", field.label()),
         (_, _) => format!("{}: {shown:?} is not a value ECAD reads.", field.label()),
     })
@@ -114,6 +117,7 @@ pub struct EndInput {
     pub function: Option<Option<String>>,
     pub gland: Option<Option<String>>,
     pub shield_inside: Option<Option<String>>,
+    pub shield_earthed: Option<Option<String>>,
 }
 
 /// The fields `cablenew` takes and `cableedit`'s `set` changes, as given: absent (`None`), null
@@ -159,6 +163,7 @@ impl CableInput {
             CableField::OnBom => &mut self.on_bom,
             CableField::Gland(side) => &mut self.end_mut(side).gland,
             CableField::ShieldInside(side) => &mut self.end_mut(side).shield_inside,
+            CableField::ShieldEarthed(side) => &mut self.end_mut(side).shield_earthed,
             _ => &mut self.length,
         }
     }
@@ -191,6 +196,7 @@ impl CableInput {
                 push(&mut v, CableField::EndLocation(side), &e.location);
                 push(&mut v, CableField::Gland(side), &e.gland);
                 push(&mut v, CableField::ShieldInside(side), &e.shield_inside);
+                push(&mut v, CableField::ShieldEarthed(side), &e.shield_earthed);
             }
         }
         v
@@ -247,7 +253,9 @@ fn checked(
             let on = ecad_model::naming::words::flag(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
             Ok(Some(ecad_model::naming::words::flag_word(on).to_string()))
         }
-        CableField::Shield => <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord)),
+        CableField::Shield | CableField::ShieldEarthed(_) => {
+            <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord))
+        }
         CableField::Maker
         | CableField::PartNumber
         | CableField::Supplier
@@ -595,7 +603,13 @@ pub(crate) fn edit_ops(
     after.extend(cab.description().map(|d| (CableField::Description.key().to_string(), d.to_string())));
     // Its planned ends, likewise.
     for side in [Side::From, Side::To] {
-        for f in [CableField::EndLocation(side), CableField::EndFunction(side), CableField::Gland(side), CableField::ShieldInside(side)] {
+        for f in [
+            CableField::EndLocation(side),
+            CableField::EndFunction(side),
+            CableField::Gland(side),
+            CableField::ShieldInside(side),
+            CableField::ShieldEarthed(side),
+        ] {
             after.extend(cab.value(f.key()).map(|v| (f.key().to_string(), v)));
         }
     }
@@ -610,6 +624,7 @@ pub(crate) fn edit_ops(
             [CableField::EndFunction(Side::From), CableField::EndFunction(Side::To)],
             [CableField::Gland(Side::From), CableField::Gland(Side::To)],
             [CableField::ShieldInside(Side::From), CableField::ShieldInside(Side::To)],
+            [CableField::ShieldEarthed(Side::From), CableField::ShieldEarthed(Side::To)],
         ] {
             let (a, b) = (after.remove(from.key()), after.remove(to.key()));
             after.extend(b.map(|v| (from.key().to_string(), v)));
@@ -929,6 +944,10 @@ pub struct EndParams {
     /// The cable's shield is connected inside, so a gland for a cable without a shield is right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield_inside: Option<bool>,
+    /// Which of the cable's shields are earthed at this end: `none`, `overall`, `pairs` or `overall+pairs`; null: not
+    /// said.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub shield_earthed: Option<Option<Shield>>,
 }
 
 /// A cable not drawn yet, tagged with the next free -W unless `tag` is given. One transaction. The same fields
@@ -1012,6 +1031,9 @@ impl CablenewParams {
             CableField::ShieldInside(s) => {
                 let on = ecad_model::naming::words::flag(text).unwrap_or(false);
                 *p.end_mut(s) = end(EndParams { shield_inside: Some(on), ..EndParams::default() });
+            }
+            CableField::ShieldEarthed(s) => {
+                *p.end_mut(s) = end(EndParams { shield_earthed: Some(<Shield as Word>::parse(text.trim())), ..EndParams::default() });
             }
             CableField::EndLocation(s) => *p.end_mut(s) = end(EndParams { location: Some(v), ..EndParams::default() }),
             CableField::EndFunction(s) => *p.end_mut(s) = end(EndParams { function: Some(v), ..EndParams::default() }),
@@ -1138,6 +1160,7 @@ impl From<EndParams> for EndInput {
             function: TextOrNumber::nullable_text(e.function),
             gland: TextOrNumber::nullable_text(e.gland),
             shield_inside: e.shield_inside.map(|on| Some(ecad_model::naming::words::flag_word(on).to_string())),
+            shield_earthed: e.shield_earthed.map(|s| s.map(|s| s.word().to_string())),
         }
     }
 }

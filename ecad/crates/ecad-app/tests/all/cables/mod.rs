@@ -11,6 +11,7 @@ pub(crate) mod moved_core;
 pub(crate) mod part_inheritance;
 pub(crate) mod reference_mark_on_the_demo;
 pub(crate) mod screen_tee;
+pub(crate) mod shields;
 pub(crate) mod slash;
 pub(crate) mod slash_cores;
 pub(crate) mod tag_clear_of_cores;

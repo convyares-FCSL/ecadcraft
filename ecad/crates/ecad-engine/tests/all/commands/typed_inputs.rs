@@ -1076,7 +1076,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cableedit",
             json!({"cable": "-W01", "set": {"from": {"colour": 1}}}),
-            "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`, `shield_inside`",
+            "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`, `shield_earthed`, `shield_inside`",
         ),
         ("cableedit", json!({"set": {}}), "`cable` (text) is required"),
         ("cableedit", json!({"cable": "-W01"}), "`set` (object) is required, or `swap_ends`: true to swap the ends only"),

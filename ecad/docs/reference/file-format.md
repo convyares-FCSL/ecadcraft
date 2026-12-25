@@ -538,8 +538,9 @@ Each field is left out while empty.
   `type_cores` is the core offer that notation names, written by the command that sets the type, and the last source of
   the cable's offer, after its own and its cable type's.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
-  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "location", "function"}}`, each left out while empty: a
-  `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it.
+  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function"}}`, each left out while empty: a
+  `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it; `shield_earthed` says
+  which of its shields are earthed at that end (`none`, `overall`, `pairs`, `overall+pairs`), left out while nobody said.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
 - A cable's `form` (`slash` or `text`, left out when it follows the

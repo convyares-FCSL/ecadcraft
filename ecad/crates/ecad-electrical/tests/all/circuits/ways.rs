@@ -367,7 +367,7 @@ impl Circuit {
                     Goes::On(v, _) => RouteEnd::On { route: RouteId(1 + *v as u128), at: last },
                 };
                 let points = vec![Self::place(*a), last];
-                let route = Route { page, points, ends: [RouteEnd::Point(point(*a)), end], potential: None, label_at: Vec::new() };
+                let route = Route { page, points, ends: [RouteEnd::Point(point(*a)), end], potential: None, label_at: Vec::new(), length_at: None };
                 d.routes.insert(RouteId(1 + i as u128), route);
             }
             for (w, (a, b)) in self.wires.iter().enumerate() {

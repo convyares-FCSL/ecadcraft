@@ -299,7 +299,7 @@ pub enum Role {
     CoreAtSlash,
     /// A slash drawn on past its own line to a core it shows (traditional view).
     SlashReach,
-    /// The cable's tag, with its type and length under it, at a slash's end (traditional view).
+    /// The cable's tag, with its type, its length and where its shield is earthed under it, at a slash's end (traditional view).
     TagAtSlash,
     /// A dash of a screen's oval round a slash's crossings (traditional view).
     Shield,
@@ -835,7 +835,8 @@ fn slash_labels(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &d
 /// The longest type drawn under a slash's tag.
 const MAX_SLASH_TYPE_CHARS: usize = 64;
 
-/// The cable's tag, with its type under it (its `type`, else its cores as typed), beside each slash's right-hand
+/// The cable's tag, with its type under it (its `type`, else its cores as typed), its length and where its shield is
+/// earthed, beside each slash's right-hand
 /// end, upright, at the label height, moved past the cores it would be drawn over ([`clear_of_cores`]).
 fn slash_tag(
     doc: &Document, slashes: &[ShownSlash], cable: CableId, labels: &[Part], measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
@@ -853,7 +854,8 @@ fn slash_tag(
         .map(|m| format!("LEN = {}m", crate::cables::marks::metres(m)));
     let h = label_height(doc, look);
     let mut out = Vec::new();
-    let lines: Vec<String> = [Some(tag), kind.map(|k| shorten(&k, MAX_SLASH_TYPE_CHARS)), length].into_iter().flatten().collect();
+    let mut lines: Vec<String> = [Some(tag), kind.map(|k| shorten(&k, MAX_SLASH_TYPE_CHARS)), length].into_iter().flatten().collect();
+    lines.extend(crate::cables::shields::earthed_lines(doc, cable));
     let below = (lines.len() - 1) as f64 * box_line_pitch(h);
     for slash in slashes {
         let (a, b) = (slash.from, slash.to);
@@ -1356,7 +1358,7 @@ impl<'a> PageIndex<'a> {
     fn route(&self, w: CorePosition) -> Option<&'a Primitive> {
         self.routes.get(&key(w)).map(|(_, p)| *p)
     }
-    fn route_id(&self, w: CorePosition) -> Option<RouteId> {
+    pub(crate) fn route_id(&self, w: CorePosition) -> Option<RouteId> {
         self.routes.get(&key(w)).map(|(r, _)| *r)
     }
     pub(crate) fn route_prims(&self, w: CorePosition) -> &[&'a Primitive] {

@@ -40,6 +40,7 @@ use ecad_engine::pointer::marks::overlay_marks;
 use ecad_engine::project_page;
 use ecad_engine::{Mapped, ProjectHandle};
 use ecad_model::connectivity::derive::{cable_references, nets};
+use ecad_model::look::{Look, TextKind};
 use ecad_model::{
     Cable, CableId, Color, ConnectionPointId, Core, Document, Form, Item, ItemId, ItemKind, Layer, LayerId, Op, Page, PageId, Primitive, Pt,
     Representation, RepresentationId, Style, Subject, WireId,
@@ -1116,8 +1117,10 @@ fn assert_flag_away(h: &mut H, page: PageId, cable: CableId, u: Pt) {
     assert!(!routes.is_empty() && routes.iter().all(|far| along(*far) < 0.0), "the wires leave against {u:?}");
 
     let (flag, text_at) = drawn_flag(h, page, cable);
-    let hh = hh();
-    let w = ecad_engine::cables::draw::font_width(&m.text) * hh;
+    // As references are drawn: the height and the width of the text itself.
+    let look = &ecad_engine::styles::draw::LOOK;
+    let hh = look.text_style(&doc, TextKind::Reference).height;
+    let w = look.text_width(&doc, TextKind::Reference, &m.text);
     for p in &flag {
         assert!(along(*p) >= -0.5 * hh - 1e-9, "flag point {p:?} reaches back into the wires ({u:?})");
     }
@@ -1229,6 +1232,29 @@ fn only_the_active_page_is_drawn_and_another_page_shows_the_new_text_when_made_a
     r.h.check();
 }
 
+/// The slash on Supply says the shield is earthed at the device on Field, by its tag: renaming that device changes what
+/// Supply shows, and it is listed as changed.
+#[test]
+fn a_page_saying_where_a_shield_is_earthed_follows_the_tag_of_that_device() {
+    let mut r = connected();
+    r.h.run(
+        "cableedit",
+        json!({"cable": r.c1.hex(), "set": {"shield": "overall", "to": {"shield_earthed": "overall"}, "from": {"shield_earthed": "none"}}}),
+    )
+    .unwrap();
+    let k2 = r.h.doc().connection_points()[&r.k2[0]].device().unwrap();
+    let said = |h: &mut H| ecad_electrical::cables::shields::earthed_lines(&h.doc(), r.c1);
+    let before = said(&mut r.h);
+    r.h.activate(r.field);
+    let n = r.h.p(|p| p.change_count());
+    tag(&mut r.h, "device", &k2.hex(), "-K77");
+    let after = said(&mut r.h);
+    assert!(before != after && after.iter().any(|l| l.contains("K77")), "{before:?} then {after:?}");
+    let changed = r.h.p(|p| p.changes_since(n)).expect("pages known");
+    assert!(changed.contains(&r.supply), "{changed:?}");
+    r.h.check();
+}
+
 /// Undo on the active page of an edit made there stays on that page; another page
 /// shows the reverted reference text when it is made active.
 #[test]
@@ -1305,12 +1331,6 @@ fn undo_from_another_page_brings_the_page_of_the_edit_to_the_front() {
     r.h.activate(r.supply);
     assert!(drawn_texts(&mut r.h, r.supply).iter().any(|t| t.contains("2/F1")));
     r.h.check();
-}
-
-/// The cable look's text height in a project with the built-in styles (the `CableText` text
-/// style's).
-fn hh() -> f64 {
-    ecad_electrical::cables::words::label_height(&ecad_model::Document::default(), &ecad_engine::styles::draw::LOOK)
 }
 
 // ---------------------------------------------------------------- which cables an effect reaches

@@ -290,7 +290,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-6 | Import a cable or wire list | Greyed | Design |
 | WIR-7 ✓ | Add to cable lets you choose the cable | Built | Design |
 | WIR-8 ✓ | A warning when a moved wire leaves its cable | Built | Design |
-| WIR-9 | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Partly: two cores or the whole cable | Owner |
+| WIR-9 W | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Built. Which cores share a shield, where each shield is earthed, the drain tick, and one screen round a group or the whole cable | Owner |
 | WIR-10 W | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Built. A stub is drawn for each core a cable takes to another page | Use |
 | WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
 | WIR-12 ✓ | Continuation arrows take the new name when a potential is renamed | Built | Use |
