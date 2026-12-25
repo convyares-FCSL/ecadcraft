@@ -384,7 +384,21 @@
     "styles.cable.sheath": "Sheath",
     "styles.cable.approval": "Approval",
     "checks.which.who_is_rated_rated_below_its_supply": "{who} is rated {rated}, below its supply of {volts} V",
-    "checks.which.who_is_rated_rated_below_the_supply": "{who} is rated {rated}, below the supply of {names} ({supply})"
+    "checks.which.who_is_rated_rated_below_the_supply": "{who} is rated {rated}, below the supply of {names} ({supply})",
+    "settings.potentials.supply_from": "Supply from",
+    "settings.potentials.type_its_supply": "Type its supply under Supply",
+    "settings.potentials.clear_it_under_supply": "To have no supply, clear it under Supply",
+    "settings.potentials.line_not_set": "line (not set)",
+    "settings.potentials.what_is_it": "What is {name} in a circuit?",
+    "settings.potentials.leave_kind_blank": "Leave blank (counts as a line)",
+    "settings.potentials.line_drawn": "Line pattern",
+    "settings.potentials.line_continuous": "continuous",
+    "settings.potentials.line_dashed": "dashed",
+    "settings.potentials.line_dash_dot": "dash-dot",
+    "settings.potentials.name_at_open_ends": "Name at open ends",
+    "power.list.load_of": "{source}: {load} of {capacity}",
+    "power.list.load_alone": "{source}: {load}",
+    "power.list.load_on_line": "{load} on {line}"
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -771,7 +785,21 @@
     "styles.cable.sheath": "Mantel",
     "styles.cable.approval": "Zulassung",
     "checks.which.who_is_rated_rated_below_its_supply": "{who} ist für {rated} bemessen, weniger als die Versorgung mit {volts} V",
-    "checks.which.who_is_rated_rated_below_the_supply": "{who} ist für {rated} bemessen, weniger als die Versorgung von {names} ({supply})"
+    "checks.which.who_is_rated_rated_below_the_supply": "{who} ist für {rated} bemessen, weniger als die Versorgung von {names} ({supply})",
+    "settings.potentials.supply_from": "Versorgung von",
+    "settings.potentials.type_its_supply": "Geben Sie seine Versorgung unter Versorgung ein",
+    "settings.potentials.clear_it_under_supply": "Für keine Versorgung löschen Sie sie unter Versorgung",
+    "settings.potentials.line_not_set": "Außenleiter (nicht gesetzt)",
+    "settings.potentials.what_is_it": "Was ist {name} im Stromkreis?",
+    "settings.potentials.leave_kind_blank": "Leer lassen (zählt als Außenleiter)",
+    "settings.potentials.line_drawn": "Linienart",
+    "settings.potentials.line_continuous": "durchgezogen",
+    "settings.potentials.line_dashed": "gestrichelt",
+    "settings.potentials.line_dash_dot": "strichpunktiert",
+    "settings.potentials.name_at_open_ends": "Name an offenen Enden",
+    "power.list.load_of": "{source}: {load} von {capacity}",
+    "power.list.load_alone": "{source}: {load}",
+    "power.list.load_on_line": "{load} auf {line}"
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -1158,6 +1186,20 @@
     "styles.cable.sheath": "Gaine",
     "styles.cable.approval": "Homologation",
     "checks.which.who_is_rated_rated_below_its_supply": "{who} est prévu pour {rated}, moins que son alimentation de {volts} V",
-    "checks.which.who_is_rated_rated_below_the_supply": "{who} est prévu pour {rated}, moins que l'alimentation de {names} ({supply})"
+    "checks.which.who_is_rated_rated_below_the_supply": "{who} est prévu pour {rated}, moins que l'alimentation de {names} ({supply})",
+    "settings.potentials.supply_from": "Alimentation de",
+    "settings.potentials.type_its_supply": "Saisissez son alimentation sous Alimentation",
+    "settings.potentials.clear_it_under_supply": "Pour n’avoir aucune alimentation, effacez-la sous Alimentation",
+    "settings.potentials.line_not_set": "ligne (non défini)",
+    "settings.potentials.what_is_it": "Qu’est-ce que {name} dans un circuit ?",
+    "settings.potentials.leave_kind_blank": "Laisser vide (compte comme une ligne)",
+    "settings.potentials.line_drawn": "Type de trait",
+    "settings.potentials.line_continuous": "continu",
+    "settings.potentials.line_dashed": "tireté",
+    "settings.potentials.line_dash_dot": "trait mixte",
+    "settings.potentials.name_at_open_ends": "Nom aux extrémités libres",
+    "power.list.load_of": "{source} : {load} sur {capacity}",
+    "power.list.load_alone": "{source} : {load}",
+    "power.list.load_on_line": "{load} sur {line}"
   }
 }

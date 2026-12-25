@@ -438,8 +438,8 @@ impl Picked {
                 Some(Mapped::Label(w)) => {
                     subjects.insert(Subject::Wire(w));
                 }
-                // A T's dot names the wire its line carries.
-                Some(Mapped::Tee(r)) => {
+                // A T's dot and the name at an open end name the wire their line carries.
+                Some(Mapped::Tee(r) | Mapped::EndName(r)) => {
                     if let Some(w) = ecad_electrical::wires::routes::wire_of_route(doc, r) {
                         subjects.insert(Subject::Wire(w));
                     }

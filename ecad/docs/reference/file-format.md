@@ -408,7 +408,8 @@ breaks a rule here is a read error, naming the field.
   when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID) and `description`, what a person
   says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
-  joins leave it out, else left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
+  joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
+  left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
   lines.
 - `label_rule` is `net` or `each`.
 - The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or

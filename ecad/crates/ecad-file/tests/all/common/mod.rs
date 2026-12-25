@@ -1182,6 +1182,7 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
     use ecad_model::geometry::units::{Hertz, Volts};
     let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
     for p in &mut w.potentials {
+        p.name_at_ends = p.name.as_str() == "24V";
         p.supply = match p.name.as_str() {
             "L1" => Some(Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: Some(Hertz(50.0)) }),
             "24V" => Some(Supply::Dc { nominal: Volts(24.0) }),

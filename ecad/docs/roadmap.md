@@ -292,7 +292,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-8 ✓ | A warning when a moved wire leaves its cable | Built | Design |
 | WIR-9 W | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Built. Which cores share a shield, where each shield is earthed, the drain tick, and one screen round a group or the whole cable | Owner |
 | WIR-10 W | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Built. A stub is drawn for each core a cable takes to another page | Use |
-| WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
+| WIR-11 W | Potentials table: line pattern, the load against its supply, and the name at open ends | Built. Line pattern read from the wire type, the load of each source from Power, and Name at open ends on the page | Design |
 | WIR-12 ✓ | Continuation arrows take the new name when a potential is renamed | Built | Use |
 | WIR-13 W | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Built. Set in the symbol builder and kept when a symbol is made from a device; an updated symbol moves the side of its copies unless one was set on the device | Design |
 | WIR-15 | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Each cable and each wire on its own. Above the first breaker Power gives no current, so those wires need a typed load | Use |
@@ -313,7 +313,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-32 W | Rated voltage, sheath and approval on a cable type, checked against the supply | Built. A warning when the supply is above a cable type's rated voltage, traced back through breakers and contacts | Review |
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
 | WIR-34 W | A merge says when two people changed a wire's length or protection | Built. Both values are shown, in the conflict and in the list of changes | Review |
-| WIR-35 | A potential's kind is asked for when it is made, and its supply has one name; with WIR-11 | A blank kind is treated as a line, unsaid | Review |
+| WIR-35 W | A potential's kind is asked for when it is made, and its supply has one name; with WIR-11 | Built. Add potential asks for the kind, a blank one says line (not set), and the supply is Supply everywhere in the table | Review |
 | WIR-36 W | Take one wire off its cable, from the wire's wheel and by command | Built | Use |
 | WIR-37 W | Moving the end of a core's line keeps its wire along that line when a drain lands on it | Built | Use |
 | WIR-38 W | Hover cards, refusals and command answers never show part of an internal id for a wire, line or cable with no number | Built | Use |

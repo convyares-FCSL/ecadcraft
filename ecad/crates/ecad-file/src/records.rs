@@ -692,6 +692,9 @@ pub struct PotentialDef {
     /// Whether the checks on supplies and joins count it; left out when they do.
     #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
     pub checked: bool,
+    /// The name is drawn past each open end of its lines; left out when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_at_ends: bool,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<m::connectivity::wiring::PotentialKind>,
@@ -760,6 +763,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     supply: p.supply,
                     follows_incoming: p.follows_incoming,
                     checked: p.checked,
+                    name_at_ends: p.name_at_ends,
                     kind: p.kind,
                     fed_by: p.fed_by,
                     description: p.description.clone(),
@@ -822,6 +826,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     supply: p.supply,
                     follows_incoming: p.follows_incoming,
                     checked: p.checked,
+                    name_at_ends: p.name_at_ends,
                     kind: p.kind,
                     fed_by: p.fed_by,
                     description: p.description,
