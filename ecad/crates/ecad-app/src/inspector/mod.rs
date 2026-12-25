@@ -700,7 +700,7 @@ pub struct Inspector {
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     /// How many of its main part the selected device takes, in words (`2`, `2.5 m`); `None` for no device and for a
     /// terminal strip, which is bought by its terminals.
-    main_qty: Option<String>,
+    main_qty: Option<MainQty>,
     /// The selected device's part lines (the main part always among them), the one picked and what is being typed.
     pub part_store: crate::workspace::detail::FieldStore,
     /// "update available" for the selected symbol.
@@ -789,7 +789,7 @@ struct Built {
     placements: Vec<RepresentationId>,
     connector: Vec<ConnectorRow>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
-    main_qty: Option<String>,
+    main_qty: Option<MainQty>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
     /// The project's own part types, for a line's list.
     part_types: Vec<String>,
@@ -953,7 +953,9 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
     };
     let parts = if lines.1.len() > 1 { lines.1.clone() } else { Vec::new() };
     let main_qty = match what {
-        What::Symbol(..) => lines.1.first().map(|r| r.qty.clone()),
+        What::Symbol(..) => {
+            lines.1.first().map(|r| MainQty { typed: crate::workspace::detail::typed_qty_of(r), unset: r.unset.count().to_string(), strip: r.pieces })
+        }
         _ => None,
     };
     let update = match what {
@@ -1234,6 +1236,14 @@ impl Inspector {
     }
 }
 
+/// How many of its main part the device takes: as typed, what a blank is, and whether it is a strip's.
+#[derive(Debug, Clone, PartialEq)]
+struct MainQty {
+    typed: String,
+    unset: String,
+    strip: bool,
+}
+
 /// The stable id (author id) of the main part's quantity field, and its key in the edits and refusals.
 pub const MAIN_QTY: &str = "ecad.inspector.parts.qty";
 /// The stable id (author id) of the picked part line's fields: `<id>.<n>.<key>` (0 the main part).
@@ -1242,19 +1252,19 @@ pub const PART: &str = "ecad.inspector.part";
 impl Inspector {
     /// How many of its main part device `c` takes, typed here.
     pub(super) fn show_main_qty(&mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, writable: bool, out: &mut Vec<InspectorAction>) {
-        let Some(stored) = self.main_qty.clone() else { return };
+        let Some(MainQty { typed: stored, unset, strip }) = self.main_qty.clone() else { return };
         let label = &crate::reports::report::field_name(&self.part_store.names, FieldId::PartQuantity);
         if !writable {
-            widgets::read(ui, label, &stored, MAIN_QTY);
+            widgets::read(ui, label, if stored.is_empty() { &unset } else { &stored }, MAIN_QTY);
             return;
         }
         let invalid = self.errors.contains_key(MAIN_QTY);
         let buf = self.edits.entry(MAIN_QTY).or_insert_with(|| stored.clone());
         let id = ui.make_persistent_id((MAIN_QTY, c));
-        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, ("", "", label, MAIN_QTY), id, invalid));
+        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, (unset.as_str(), "", label, MAIN_QTY), id, invalid));
         let typed = buf.trim().to_string();
         if r.lost_focus() && !crate::shell::keys::take_escape(ui.ctx()) && typed != stored {
-            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed).map_err(AppError::from)));
+            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed, strip).map_err(AppError::from)));
         } else if !r.has_focus() {
             // Not being typed in: it follows the stored value.
             self.edits.remove(MAIN_QTY);

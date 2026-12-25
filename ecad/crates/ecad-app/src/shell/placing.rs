@@ -98,6 +98,8 @@ pub(crate) struct Read {
 pub(crate) struct Offer {
     /// As written: `1NO+1NC`; empty when it lists none.
     pub contacts: String,
+    /// What the parts of the device it joins bring, when none is written.
+    pub parts: String,
     /// The numbers a new device's first contact takes from them; empty: the symbol's own.
     pub labels: Vec<String>,
 }
@@ -186,7 +188,11 @@ impl App {
             let c = joined.and_then(|tag| ecad_electrical::devices::tags::device_named(doc, tag).ok());
             let device = c.and_then(|c| doc.devices().get(&c));
             Read {
-                offer: device.and_then(|d| Some(Offer { contacts: d.device_type.as_contacts()?.contacts().to_string(), labels: Vec::new() })),
+                offer: device.and_then(|d| {
+                    let contacts = d.device_type.as_contacts()?.contacts().to_string();
+                    let parts = c.and_then(|c| ecad_electrical::references::devices::parse::from_its_parts(doc, c)).unwrap_or_default();
+                    Some(Offer { contacts, parts, labels: Vec::new() })
+                }),
                 at: key.2.map(|page| ecad_electrical::locations::PlacedAspects::of(doc, c, page)),
                 description: device.and_then(|d| d.description.as_ref()).map(ToString::to_string).unwrap_or_default(),
             }
@@ -196,7 +202,7 @@ impl App {
             let contacts = contacts_in(&key.0).unwrap_or_default().to_string();
             let symbol = key.1.map(symbols::catalogue::starter);
             let labels = symbol.and_then(|s| ecad_electrical::devices::placing::first_labels(s, &contacts).ok().flatten()).unwrap_or_default();
-            device.offer = Some(Offer { contacts, labels });
+            device.offer = Some(Offer { contacts, parts: String::new(), labels });
         }
         self.shell.tools.placing.device = Some((key, device));
         self.shell.tools.placing.offer_refusal = None;

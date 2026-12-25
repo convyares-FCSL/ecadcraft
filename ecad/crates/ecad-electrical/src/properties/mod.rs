@@ -754,8 +754,11 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
 /// (`refgoto:<source>:<target>:<label>` buttons).
 fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::RepresentationId>, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
     use crate::references::devices;
-    let offered = devices::parse::contacts_of(doc, c).map(|s| s.to_string()).unwrap_or_default();
-    rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    // The parts' own list shows faint until one is typed here, which then wins.
+    let parts = devices::parse::from_its_parts(doc, c);
+    let inherited = parts.is_some();
+    let offered = parts.or_else(|| devices::parse::contacts_of(doc, c).map(|s| s.to_string())).unwrap_or_default();
+    rows.push(Row { place: DevicePlace::Drawn, inherited, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
     rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
     if devices::classify::takes_contact_table(doc, &dev) {

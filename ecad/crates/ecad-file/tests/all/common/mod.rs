@@ -414,6 +414,11 @@ pub(crate) fn fixture() -> Fixture {
                         typed_part("BR-2", ecad_model::objects::parts::PartType::Listed(ecad_model::objects::styles::StyleRef::Own(0x9a47))),
                     ],
                     main: Some(Box::new(ecad_model::objects::parts::PartLine {
+                        contacts: ecad_model::objects::devices::ContactSet::new(vec![ecad_model::objects::devices::ContactEntry {
+                            poles: ecad_model::objects::devices::ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()),
+                            kind: ecad_model::objects::devices::PoleKind::No,
+                            power: true,
+                        }]),
                         bought_from: Some(ecad_model::objects::parts::PartRef {
                             company: Some("Example Supplies".parse().unwrap()),
                             part_number: Some("ES-1".parse().unwrap()),

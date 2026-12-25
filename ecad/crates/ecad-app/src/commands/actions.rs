@@ -1114,6 +1114,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),
     search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
     search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
+    search_only("wire.takeoffcable", "cabletakeoff", Params::Id(IdOf::Conductors), "Take off cable", Icon::Disconnect, &["remove from cable"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),

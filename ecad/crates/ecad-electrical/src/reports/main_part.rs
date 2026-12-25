@@ -31,7 +31,7 @@ pub(crate) fn planned(doc: &Document, c: DeviceId, line: u8) -> Result<Swapped, 
     let at = usize::from(line).checked_sub(1);
     let mut after = d.clone();
     let slot = at.and_then(|i| after.accessories.get_mut(i)).ok_or_else(|| CmdError::refused(format!("{tag} has no part line {line}.")))?;
-    let old = d.main.as_deref().filter(|m| m.is_bought() || m.description.is_some()).map(|m| {
+    let old = d.main.as_deref().filter(|m| m.is_bought() || m.description.is_some() || !m.contacts.is_empty()).map(|m| {
         let words = || d.description.as_ref().and_then(|t| t.as_str().parse().ok());
         Accessory::of(PartLine { description: m.description.clone().or_else(words), ..m.clone() })
     });

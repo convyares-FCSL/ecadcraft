@@ -174,6 +174,8 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 - Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
 - Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
 
+Two terminal strips become one the same way: see [One strip out of two](terminal-strips.md#one-strip-out-of-two).
+
 The answer on the command line says which of these happened, and names what was given differently and not kept (a supplier,
 a pack size).
 

@@ -145,7 +145,7 @@ fn record_and_definition_hashes_are_pinned() {
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (its rail in order: an end stop, terminal blocks of each function with a marker, a
-        // numbering of its own and a level label, a partition, an end plate placed by rule that closes it; jumper bars, parts, terminal-type
+        // numbering of its own and a level label, a partition, an end plate that closes it; jumper bars, parts, terminal-type
         // parts and offer, sizes) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "2cbbbee149efdcd5f34f3d3a9d440f58ee605378b4823c1408978938cdfc4163"),
+        ("head", "8e4d2b8bb0dfe6fb5cda4e9456bb8fb74ede659e55151474e64d674792d15682"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -170,8 +170,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "2cbbbee149efdcd5f34f3d3a9d440f58ee605378b4823c1408978938cdfc4163",
-    snapshot: "94eb283b2427c8af71a9a8adadc35f715ff99e8b1f46e740728c1441a012e43d",
+    records: "8e4d2b8bb0dfe6fb5cda4e9456bb8fb74ede659e55151474e64d674792d15682",
+    snapshot: "d025d570bd860fb812dcabf4862fb3ffa851c0a7552541cb2305cb42233b1d88",
 };
 
 /// See [`PIN`].

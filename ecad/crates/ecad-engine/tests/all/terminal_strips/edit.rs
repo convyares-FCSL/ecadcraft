@@ -213,6 +213,63 @@ fn a_copied_strip_keeps_what_its_terminals_hold() {
     f.same_as_built();
 }
 
+/// A copy's undrawn terminals keep their fuse rating, level label, own part and new sheet, at their new numbers; drawn, a
+/// terminal still has them; its drawing erased, the rating and the label go.
+#[test]
+fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
+    let mut f = fixture(0x0360_0c05);
+    let s = f.strip.hex();
+    f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
+    f.h.run("terminalblocks", json!({"strip": s, "type": "FUSE", "from": [390, 160], "to": [410, 160]})).unwrap();
+    f.edit("up", "7");
+    let point = f.h.doc().connection_points_of(f.strip).find(|(_, p)| p.label.as_ref().is_some_and(|l| l.as_str() == "6")).unwrap().0;
+    f.h.run("terminalblocklabel", json!({"connection_point": point.hex(), "text": "F6"})).unwrap();
+    f.h.run("setprop", json!({"device": s, "key": "rating.6", "value": "2A"})).unwrap();
+    f.h.run("strippart", json!({"strip": s, "at": "6", "part_number": "TB-F"})).unwrap();
+    f.edit("new_sheet", "6");
+
+    let v = f.h.run("ecadduplicate", json!({"device": s})).unwrap();
+    let message = v["message"].as_str().unwrap();
+    assert!(message.contains("another number") && !message.contains("not copied"), "{message}");
+    let c: DeviceId = serde_json::from_value(v["made"][0]["device"].clone()).unwrap();
+    let held = |f: &mut F| {
+        f.same_as_built();
+        let doc = f.h.doc();
+        let strip = doc.devices()[&c].device_type.as_strip().unwrap();
+        let b = strip.blocks().map(|(_, b)| b).find(|b| b.fuse().is_some() || !b.levels.is_empty());
+        b.map(|b| (b.label.to_string(), b.levels.len(), b.part.as_ref().and_then(|p| p.part_number().map(|n| n.to_string())), b.new_sheet))
+    };
+    let copied = held(&mut f).expect("the fuse terminal kept what it holds");
+    assert_ne!(copied.0, "6");
+    assert_eq!((copied.1, copied.2.as_deref(), copied.3), (1, Some("TB-F"), true));
+
+    f.h.wire_pp(&[(500.0, 220.0), (500.0, 100.0)]).unwrap();
+    let ask = json!({"strip": c.hex(), "type": "FUSE", "position": copied.0, "from": [490, 160], "to": [510, 160]});
+    let v = f.h.run("terminalblocks", ask).unwrap();
+    assert_eq!(held(&mut f), Some(copied.clone()), "{v}");
+    // Another of its terminals drawn: a strip whose last symbol goes is deleted with it.
+    f.h.wire_pp(&[(540.0, 220.0), (540.0, 100.0)]).unwrap();
+    f.h.run("terminalblocks", json!({"strip": c.hex(), "from": [530, 160], "to": [550, 160]})).unwrap();
+    let doc = f.h.doc();
+    let block = doc.connection_points_of(c).find(|(_, p)| p.label.as_ref().is_some_and(|l| l.as_str() == copied.0)).unwrap().0;
+    let drawn = doc.representations_of(ecad_model::Subject::Device(c)).find(|(_, r)| r.connection_points.contains_key(&block)).unwrap().1;
+    let item = f.h.cfg(|p| p.pages[&drawn.page].map.item(drawn.items[0]).unwrap().hex());
+    f.h.run("erase", json!({"handles": [item]})).unwrap();
+    assert_eq!(held(&mut f), None, "erased from the page");
+}
+
+/// The printed terminal plan says which terminal is another part, so its number never reads as a quantity.
+#[test]
+fn the_terminal_plan_says_terminal_before_the_number_of_another_part() {
+    let mut f = fixture(0x0360_0c06);
+    let s = f.strip.hex();
+    f.h.run("strippart", json!({"strip": s, "at": "1", "part_number": "TB-10"})).unwrap();
+    let page = f.h.run("newpage", json!({"generated": "terminal_blocks", "strip": s})).unwrap();
+    let page = serde_json::from_value(page["page"].clone()).unwrap();
+    let (texts, _) = crate::pages::shown_sheet::shown(&mut f.h, page);
+    assert!(texts.iter().any(|t| t.contains("terminal 1 (part: TB-10)")), "{texts:?}");
+}
+
 /// Several positions in one edit come out as one after another would, in one transaction.
 #[test]
 fn several_positions_are_deleted_and_inserted_in_one_edit() {

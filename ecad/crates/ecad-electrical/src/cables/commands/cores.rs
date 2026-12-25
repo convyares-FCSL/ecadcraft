@@ -1,14 +1,14 @@
-//! `cablecores`: a cable's offered cores, used, spare and over.
+//! `cablecores`: a cable's offered cores, used and spare, its drain, and those over the offer.
 
 use ecad_model::{CableId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::cables::cores::OfferSource;
+use crate::cables::cores::{self, OfferSource};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
-/// A cable's offered cores: used, spare and over. Read only.
+/// A cable's offered cores, used and spare, its drain, and those over the offer. Read only.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CablecoresParams {
@@ -43,20 +43,12 @@ impl Generic for Cablecores {
             let (from, to) = o.chain_ends(&row, i, style);
             CoreRow { label, state, wire: w, wire_number: wire, from, to }
         };
-        // The rows are the cable's core chains, each with its stored label.
-        let stored = |i: usize| row.member_cores.get(i).cloned().flatten();
-        let cores = match &count.offer {
-            Some(offer) => offer
-                .iter()
-                .map(|label| match count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
-                    Some(i) => member(i, Some(label.clone()), CoreState::Used),
-                    // A spare core has no ends.
-                    None => CoreRow { label: Some(label.clone()), state: CoreState::Spare, wire: None, wire_number: None, from: None, to: None },
-                })
-                .collect(),
-            None => (0..row.members.len()).map(|i| member(i, stored(i), CoreState::Used)).collect(),
+        // The rows are the cable's core chains, each with its stored label; a spare core has no ends.
+        let row_of = |(i, label, state): (Option<usize>, Option<String>, cores::CoreState)| match i {
+            Some(i) => member(i, label, state.into()),
+            None => CoreRow { label, state: state.into(), wire: None, wire_number: None, from: None, to: None },
         };
-        let over = count.over.iter().map(|i| member(*i, stored(*i), CoreState::Over)).collect();
+        let (over, cores) = row.core_list().into_iter().map(row_of).partition(|r| r.state == CoreState::Over);
         Ok(Outcome::answer(CablecoresReply {
             cable: k,
             tag: row.tag.clone(),
@@ -89,7 +81,7 @@ pub struct CablecoresReply {
     /// The offered cores not used, when there is an offer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spare: Option<Vec<String>>,
-    /// The cores: the offer's, in order, or every member's when there is no offer.
+    /// The cores: the offer's, in order, then the drain; or every member's when there is no offer.
     pub cores: Vec<CoreRow>,
     /// Members beyond the offer.
     pub over: Vec<CoreRow>,
@@ -106,6 +98,19 @@ pub enum CoreState {
     Spare,
     /// A wire beyond the offer.
     Over,
+    /// The cable's drain: beyond the offer, as a drain always is.
+    Drain,
+}
+
+impl From<cores::CoreState> for CoreState {
+    fn from(s: cores::CoreState) -> CoreState {
+        match s {
+            cores::CoreState::Used => CoreState::Used,
+            cores::CoreState::Spare => CoreState::Spare,
+            cores::CoreState::Over => CoreState::Over,
+            cores::CoreState::Drain => CoreState::Drain,
+        }
+    }
 }
 
 /// One core of a cable: a chain of members through continuations, From to To.
@@ -114,7 +119,7 @@ pub struct CoreRow {
     /// Its label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// Used, spare or over.
+    /// Used, spare, over or the drain.
     pub state: CoreState,
     /// The wire on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

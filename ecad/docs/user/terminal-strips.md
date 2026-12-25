@@ -92,8 +92,9 @@ Select a terminal block or its strip:
   by type, `12+4x3`. Text that does not read is refused under the field. **Terminals** then reads, for
   example, `3 drawn, 6 spare`. Drawing more than the offer gives the Checks row **More terminals than
   the strip offers**, with **Offer drawn**.
-- **PE terminal: Manufacturer Part No**, **PE terminal: Manufacturer**, **Accessories placed**, and the same two fields, named by the item, for each kind of
-  accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
+- **Parts (BOM)** has a line for the strip's terminals of each type, each kind of accessory and its jumper bars, each under its own
+  name with every field a part has ([Accessories](#accessories)).
+- **Accessories placed**, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
   Terminals and connectors) shows faint.
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
   the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
@@ -112,7 +113,7 @@ and **Accessory**. The Terminal group's list has **Swap top and bottom**, for th
 
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
 plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
-(**Terminal**, **Label**, **Level**, **Type and part**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
+(**Terminal**, **Label**, **Level**, **Terminal type**, **Manufacturer Part No**, **Rating**, **Jumper bars, bridges**), clamp 2's columns (**Wire**,
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
@@ -129,9 +130,9 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
   first gap.
 - **Paste**, or Ctrl+V over the table, takes terminals copied from a spreadsheet, a row each ([Paste terminals](#paste-terminals)).
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
-  the upper list it makes another strip with the next tag and the same terminals, all spare, with their markers,
-  accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed types some terminals have another
-  number, and the message says how many. Fuse ratings and level labels are not copied.
+  the upper list it makes another strip with the next tag and the same terminals, all spare, with their fuse
+  ratings, level labels, markers, accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed
+  types some terminals have another number, and the message says how many. What a terminal holds goes with it.
 - **Its page** and **On panel** go to where the picked terminal is drawn and to its strip on the panel.
 - **Delete** with the strip picked in the upper list deletes the strip. With a terminal picked, it takes the terminal
   off the strip and its symbols off every page; the message names the pages. Its wires stay, with an open end that
@@ -192,6 +193,23 @@ Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctr
   read, when the number was in an earlier row, or when the number is past a gap: a terminal that is not drawn
   takes the lowest free number.
 
+### One strip out of two
+
+Give a strip the tag of another and choose **Make it the same device**. The strip that had the tag keeps its terminals as they are
+and the other's come after them, each with its wires, part, fuse rating, marker, the accessory after it and its jumper bars. When
+the two have a number in common, the other's are numbered on from the highest there (a spare counts too), and the answer says so:
+`-X02's terminals are numbered on from the others: its 1 is now 13, its 8 is now 20.` Numbers that do not meet stay.
+
+- **Terminals offered** is what both offer together.
+- A part only one strip has is the merged strip's.
+- Where both have a part for the same terminal type or for their jumper bars, and it is another one, the terminals and jumper bars
+  that move keep theirs as a part of their own.
+- A strip buys one part for each kind of accessory. Where the two differ, the part of the strip that keeps its tag is used for all, and
+  the answer names the one not kept.
+- An end stop or end plate that both strips start or end with is there once, and so is the strip label.
+
+One undo puts both strips back.
+
 ## Accessories
 
 End stops, end plates, partitions, strip labels and markers are parts you place where you want them.
@@ -205,7 +223,7 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
-  "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field. The
+  "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field, Qty and Pack size too. The
   project's supplier, supplier part number, description, Qty and Pack size come with its manufacturer part number only: a strip with a part number of
   its own takes none of them. **Qty** is how many each terminal, accessory, marker card or jumper bar takes (one
   when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
@@ -237,7 +255,7 @@ there is no such row, and it can be turned off or ignored like any other.
 - **One terminal that is another part**: pick it in Project ▸ Terminals and type its part in Properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
   A part number of its own takes no supplier part number from the type. The BOM counts it as its own part and one fewer of
-  the type's, and the printed terminal plan names it in the strip's heading (`5 (part: WDU 4)`). The part stays with the terminal
+  the type's, and the printed terminal plan names it in the strip's heading (`terminal 5 (part: WDU 4)`). The part stays with the terminal
   when its number changes, and goes when you change its type. On the page, select the terminal: its part number and
   manufacturer are in the Device panel.
 

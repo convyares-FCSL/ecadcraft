@@ -118,3 +118,28 @@ fn a_page_s_markers_equal_those_of_every_reference() {
         assert_eq!(doc.items_on(page).map(|(id, _)| id).collect::<Vec<_>>(), items, "the page index lists the page's items in ID order");
     }
 }
+
+/// `cablecontinue`: a cable of four times the cores has four times the cores gone through, not sixteen.
+#[test]
+fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
+    ecad_model::document::ledger::set_verify_every(1_000_000);
+    let gone_through = |cores: usize| {
+        let mut h = H::new(0x53_04);
+        h.first_page();
+        for i in 0..cores {
+            let y = 5.0 * i as f64;
+            h.run("wire", json!({"points": [[0.0, y], [60.0, y]]})).unwrap();
+        }
+        let cable: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [28, -3], "to": [32, 5 * cores], "tag": "C1"})).unwrap(), "cable");
+        h.run("cablereference", json!({"cable": cable.hex(), "at": [65, 5]})).unwrap();
+        let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
+        h.activate(field);
+        let lines: Vec<String> = h.doc().cables()[&cable].cores.iter().filter_map(|c| Some(c.route()?.hex())).collect();
+        let before = ecad_model::document::doc::cable::cores_searched();
+        let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 5], "toward": [60, 5], "members": lines})).unwrap();
+        assert_eq!(v["routes"].as_array().unwrap().len(), cores);
+        ecad_model::document::doc::cable::cores_searched() - before
+    };
+    let (few, many) = (gone_through(8), gone_through(32));
+    assert!(many <= few.max(8) * 4, "{few} for 8 cores, {many} for 32");
+}
