@@ -121,7 +121,7 @@ dimension on the outline no longer finds what it measured, and the message says 
 
 Drawing the outline switches the boxes on for a moment, by activating your configuration again. If the design has changes that
 your active configuration does not hold, that would undo them, so the plugin refuses and says so: save them to the configuration
-first, or draw in full detail.
+first, or draw in full detail. The same goes for a design where you switched the boxes on by hand.
 
 **To put a dimension on the outline drawing**, for example the distance between two devices:
 
@@ -129,6 +129,8 @@ first, or draw in full detail.
 2. In the configuration table, activate the row `ECAD outline`. The plain boxes appear in the model.
 3. Open the drawing `Panel +CP1` and add the dimension between the edges you want.
 4. Activate your own row again (`Default`). The boxes disappear from the model; the drawing keeps the dimension.
+   If you leave `ECAD outline` active and your own row has other values (a part switched off, another size), the next drawing
+   shows the panel as `ECAD outline` has it, and the message says so: activate your own row and draw again.
 5. Run **ECAD Panel › drawing**. The dimension goes to ECAD with the drawing, and follows the devices when they move.
 
 In full detail a dimension needs none of this: add it to the view as in any SolidCraft drawing.
@@ -146,8 +148,14 @@ To approve them later, install the plugin again. In SolidCraft's window, **Run**
 not approved.
 
 **When a file cannot be written**, for example because another program has the DXF open, the run fails and the earlier DXF and map
-are both left as they were. One case is not covered: if the DXF can be replaced and the map cannot, SolidCraft says
-`publication failed` and the folder holds a new DXF beside the old map. Close what holds the map and draw again.
+are both left as they were. In two cases the run fails and the folder holds a new DXF beside the old map; draw again before you use it
+in ECAD:
+
+- the DXF can be replaced and the map cannot: SolidCraft says `publication failed`. Close what holds the map first;
+- a run in full detail is stopped, with Cancel or by a limit, after SolidCraft has written the DXF.
+
+**A plate or door that is gone.** When the plate or the door has no body in 3D any more and the drawing still has its view, the run
+is refused and nothing is written: put its model back in `Mounting plate` or `Door`, or delete that view from the drawing.
 
 Then place `+CP1.dxf` in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
 `exchange` to the plugin's import, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the

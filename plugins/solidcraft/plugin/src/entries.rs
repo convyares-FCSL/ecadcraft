@@ -468,7 +468,7 @@ impl Panel<'_> {
 ///
 /// # Errors
 /// `unsupported` for a design with no imported panel, with neither its mounting plate nor its door in 3D, with both of
-/// the drawing's views deleted, or, for the outline, with changes its active configuration does not hold; `limit` when
+/// the drawing's views deleted, with a view kept of a face that is no longer in 3D, or, for the outline, with changes its active configuration does not hold; `limit` when
 /// the reply (the map, and the DXF when asked for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]),
 /// checked before any file is written; whatever a command or the approved folder refuses.
 pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
@@ -529,6 +529,24 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         )));
     }
     faces.retain(|l| !deleted.contains(l));
+    // A view kept from before whose face has nothing left would go to ECAD as it was.
+    for looks in [LooksAt::Plate, LooksAt::Door] {
+        if page.holds(looks.word()) && (!faces.contains(&looks) || on.members(looks).is_empty()) {
+            let (face, component) = match looks {
+                LooksAt::Plate => ("mounting plate", "Mounting plate"),
+                LooksAt::Door => ("door", "Door"),
+            };
+            return Err(Error::Unsupported(format!(
+                "the {face} has no body in 3D now, but the drawing {} still has its view: put its model in the component `{component}`, or delete that view from the drawing, and run this again",
+                page.name
+            )));
+        }
+    }
+    // The configurations, when the outline has a row of its own among them or is about to.
+    let table = if detail == Detail::Outline || !document["outline"]["row"].is_null() { host.run("config.table", &json!({}))? } else { Value::Null };
+    if outline::drawn_in_own_row(&document["outline"], &table) {
+        notes.push("the configuration `ECAD outline` is active and another one differs from it, so the panel is drawn as `ECAD outline` has it: activate your own configuration and draw again".into());
+    }
 
     // One scale for the views made now, the largest that fits each one's share of the sheet. A view draws everything in
     // it, so its size is the box round all its members (a run longer than the plate, a device moved past its edge), not
@@ -566,7 +584,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             )));
         }
         room -= boxes;
-        let mut o = Outline::update(host, &document["outline"], &design, &wanted)?;
+        let mut o = Outline::update(host, &document["outline"], table, &design, &wanted)?;
         if faces.iter().any(|l| page.needs(l.word(), &o.view_of(*l))) {
             o.show(host)?;
         }
@@ -767,7 +785,9 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         // SolidCraft publishes what a plugin writes when the run has succeeded, in the order written, and stops at the
         // first file it cannot replace; what its own export writes is there at once. So the DXF, which another program may
         // hold open, comes first either way: published before the map, or exported while the map is still held back. When
-        // it cannot be written, the earlier pair is left as it was.
+        // it cannot be written, the earlier pair is left as it was. A run stopped after the export (Cancel, a limit)
+        // leaves the new DXF beside the earlier map: the tags can only follow the export, and SolidCraft holds the map
+        // back to the run's end.
         let without = "run drawing with `files: false` and `include_dxf: true`";
         let map_file = map.to_file()?;
         match (detail, &dxf) {
@@ -775,7 +795,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
                 granted(host.write_file(GRANT, dxf_name, text.as_bytes()), without)?;
                 granted(host.write_file(GRANT, map_name, &map_file), without)?;
             }
-            // The export last of all that can fail: it cannot be taken back.
+            // It cannot be taken back, so only the tags follow it.
             _ => {
                 granted(host.write_file(GRANT, map_name, &map_file), without)?;
                 let bytes = full_to_file(host, &page.sheet, dxf_name)?;
@@ -790,10 +810,22 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         }
     }
     // After the export, so they are on SolidCraft's sheet as ECAD will show them and not twice in ECAD, which draws the tags
-    // from the map. The files are written by now, so a tag the sheet refuses is said and does not undo them.
+    // from the map. The DXF is written by now, so a tag the sheet refuses is said and does not undo the run.
     if tags_on_sheet {
-        let put = tags.iter().try_for_each(|(stands, t)| page.put_tag(host, stands, t));
-        if put.and_then(|()| keep(host, &page)).is_err() {
+        let mut lacks = false;
+        for (stands, t) in &tags {
+            match page.put_tag(host, stands, t) {
+                Ok(()) => {}
+                Err(Error::Command { .. }) => lacks = true,
+                Err(e) => return Err(e),
+            }
+        }
+        // A tag that is not kept as the plugin's would count as the person's, so then none stays.
+        if keep(host, &page).is_err() {
+            page.lift(host, false)?;
+            lacks = true;
+        }
+        if lacks {
             words.push_str(" SolidCraft's own sheet lacks some of the tags.");
         }
     }

@@ -161,6 +161,11 @@ impl Page {
         self.views.get(word).is_some_and(|v| !self.there.contains(&key(&v.view)))
     }
 
+    /// Whether the sheet has the plugin's view `word` from an earlier run.
+    pub(crate) fn holds(&self, word: &str) -> bool {
+        self.views.contains_key(word) && !self.deleted(word)
+    }
+
     /// Whether view `word` has yet to be made, or drew something else before.
     pub(crate) fn needs(&self, word: &str, draws: &Value) -> bool {
         !self.deleted(word) && self.views.get(word).is_none_or(|v| v.draws != *draws)

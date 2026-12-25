@@ -37,6 +37,8 @@ pub(crate) struct Body {
     pub(crate) block: Block,
     /// Whether it lies in the panel component itself, not in one nested in it.
     direct: bool,
+    /// Its component's placement: the ids of the occurrences from the design down to it.
+    pub(crate) path: Vec<Value>,
     /// Whether it is a plain box: six flat faces.
     plain: bool,
 }
@@ -204,7 +206,13 @@ pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Err
                 // One placement of each body goes by its plain name.
                 let found = world.get(further.as_str()).or_else(|| if first_placement.insert(name) { world.get(name) } else { None });
                 if let Some((block, plain)) = found {
-                    holder.bodies.push(Body { name: name.to_string(), block: block.clone(), direct: own.is_some(), plain: *plain });
+                    holder.bodies.push(Body {
+                        name: name.to_string(),
+                        block: block.clone(),
+                        direct: own.is_some(),
+                        path: step.path.clone(),
+                        plain: *plain,
+                    });
                 }
             }
         }

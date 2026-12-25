@@ -104,6 +104,8 @@ struct Stand {
     no_file_commands: bool,
     /// Progress reports, which SolidCraft counts with the commands.
     reports: usize,
+    /// The text of a note SolidCraft refuses to add.
+    refused_note: Option<String>,
     /// The notes that were on the sheet at the last export.
     exported_with: Vec<String>,
 }
@@ -496,6 +498,9 @@ impl Host for Stand {
                 })
             }
             "drawing.note.add" => {
+                if self.refused_note.as_ref().is_some_and(|t| args["content"] == **t) {
+                    return Err(Error::Command { command: command.into(), reason: "the note cannot be added".into() });
+                }
                 let id = format!("note {}", self.fresh());
                 let view = args["anchor"]["view"].as_i64();
                 let drawing = self.views.iter().find(|v| Some(v.id) == view).unwrap().drawing.clone();
@@ -1201,6 +1206,112 @@ fn a_deleted_outline_component_is_made_again_with_what_that_cost() {
 }
 
 /// Switching the boxes on and off goes through the design's configuration, which would undo what it does not hold.
+/// Someone who switched the boxes on by hand and changed more keeps those changes.
+#[test]
+fn boxes_switched_on_by_hand_are_not_switched_off_over_other_changes() {
+    let mut h = two_devices();
+    h.drawing(json!({})).unwrap();
+    let k1 = h.placed().into_iter().find(|p| h.components[p.component].name == "-K1").unwrap().path[0];
+    h.now.values_mut().for_each(|v| *v = "false".into());
+    h.now.insert(format!("suppress_occurrence:{k1}"), "true".into());
+    h.unsaved = true;
+    let theirs = h.now.clone();
+    let r = h.drawing(json!({}));
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("configuration")), "{r:?}");
+    assert_eq!(h.now, theirs);
+}
+
+/// With the outline's own row active, the panel is as that row holds it: said when another row holds it otherwise.
+#[test]
+fn a_drawing_made_in_the_outlines_own_row_says_so_when_another_row_differs() {
+    let mut h = two_devices();
+    h.drawing(json!({})).unwrap();
+    let theirs = h.active_row;
+    let ours = h.rows.iter().find(|r| r.1 == "ECAD outline").unwrap().0;
+    let warns =
+        |h: &mut Stand, detail: &str| h.drawing(json!({"detail": detail})).unwrap()["message"].as_str().unwrap().contains("activate your own");
+    let activate = |h: &mut Stand, row: i64| h.run("config.activate", &json!({"row": row})).unwrap();
+    activate(&mut h, ours);
+    assert!(!warns(&mut h, "outline") && !warns(&mut h, "full"), "nothing differs but the boxes");
+
+    let k1 = h.placed().into_iter().find(|p| h.components[p.component].name == "-K1").unwrap().path[0];
+    let column = format!("suppress_occurrence:{k1}");
+    h.now.insert(column.clone(), "false".into());
+    h.rows.iter_mut().for_each(|r| drop(r.2.insert(column.clone(), (r.0 == theirs).to_string())));
+    assert!(warns(&mut h, "outline") && warns(&mut h, "full"));
+    activate(&mut h, theirs);
+    assert!(!warns(&mut h, "outline") && !warns(&mut h, "full"), "their own row is drawn as it is");
+}
+
+/// One rail model placed twice is two rails, each with a box that follows it.
+#[test]
+fn each_placement_of_one_rail_has_its_own_box() {
+    let mut h = two_devices();
+    let rails = h.components.iter().find(|c| c.properties["ecad.role"] == "plate runs").unwrap().name.clone();
+    let front = h.corners("Mounting plate").0[1];
+    h.insert_model(&rails, "Maker's rail", ([50.0, front - 8.0, 400.0], [250.0, front, 435.0]));
+    let second = h.fresh();
+    let at = h.at("Maker's rail");
+    h.components[at].placements.push((second, [0.0, 0.0, 200.0]));
+    let boxes = |h: &Stand| {
+        let of = |b: &&String| b.starts_with("Outline of Maker");
+        let mut z: Vec<f64> = h.features.values().filter(of).map(|b| h.bodies[b].0[2]).collect();
+        z.sort_by(f64::total_cmp);
+        z
+    };
+    h.drawing(json!({})).unwrap();
+    assert_eq!(boxes(&h), [400.0, 600.0]);
+    h.components[at].placements[1].1[2] = 100.0;
+    h.drawing(json!({})).unwrap();
+    assert_eq!(boxes(&h), [400.0, 500.0], "the box went with its rail");
+    h.components[at].placements.pop();
+    h.drawing(json!({})).unwrap();
+    assert_eq!(boxes(&h), [400.0], "and goes when the rail does");
+}
+
+/// A kept view of a face that is no longer in 3D would be sent as it was: refused, with nothing written, until the person
+/// puts the face back or deletes the view.
+#[test]
+fn a_kept_view_of_a_face_that_is_gone_is_refused() {
+    for detail in ["outline", "full"] {
+        for (face, at) in [("Mounting plate", 0), ("Door", 1)] {
+            let mut h = two_devices();
+            h.drawing(json!({"detail": detail})).unwrap();
+            let (disk, notes) = (h.disk.clone(), h.notes.len());
+            // Nothing is left on the face: neither it nor its rails.
+            let role = h.components[h.at(face)].properties["ecad.role"].as_str().unwrap().to_string();
+            let gone: Vec<String> = h
+                .components
+                .iter()
+                .filter(|c| c.properties["ecad.role"].as_str().is_some_and(|r| r.starts_with(&role)))
+                .map(|c| c.name.clone())
+                .collect();
+            gone.iter().for_each(|n| h.delete_bodies(n));
+            let r = h.drawing(json!({"detail": detail}));
+            assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains(face) && s.contains("view")), "{detail} {face}: {r:?}");
+            assert!(h.disk == disk && h.notes.len() == notes, "the files and the titles are as they were");
+            let view = h.views.remove(at).id;
+            h.notes.retain(|n| n.view != Some(view));
+            h.drawing(json!({"detail": detail})).expect("with its view deleted the other face is drawn");
+        }
+    }
+}
+
+/// A tag the sheet refuses is said, and those put before and after it are still known as the plugin's own at the next run.
+#[test]
+fn a_refused_tag_leaves_the_others_known_as_the_plugins() {
+    for detail in ["outline", "full"] {
+        let mut h = two_devices();
+        h.refused_note = Some("-K2".into());
+        let reply = h.drawing(json!({"detail": detail})).unwrap();
+        assert!(reply["message"].as_str().unwrap().contains("lacks some of the tags"), "{}", reply["message"]);
+        h.refused_note = None;
+        let again = h.drawing(json!({"detail": detail})).unwrap();
+        assert_eq!(again["map"]["sheet"]["drawing_area"], reply["map"]["sheet"]["drawing_area"], "nothing counts as the person's");
+        assert_eq!(h.notes.iter().filter(|n| n.text == "-K1").count(), 1);
+    }
+}
+
 #[test]
 fn a_design_with_changes_its_configuration_does_not_hold_is_not_switched() {
     let mut h = two_devices();

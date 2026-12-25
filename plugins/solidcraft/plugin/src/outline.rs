@@ -63,8 +63,9 @@ pub(crate) fn pieces(members: &[(usize, &Built)], face: Option<&Block>) -> Vec<P
         .map(|b| Piece { key: "face".into(), name: "Outline of the face".into(), rect: rect(b) })
         .collect();
     let runs: Vec<Piece> = of(&["plate runs", "door runs"])
-        .flat_map(|c| c.bodies.iter().map(move |b| (c, b)))
-        .map(|(c, b)| Piece { key: format!("run {}/{}", json!(c.path), b.name()), name: format!("Outline of {}", b.name()), rect: rect(&b.block) })
+        .flat_map(|c| &c.bodies)
+        // By the body's own placement: one rail model placed twice has two bodies of one name.
+        .map(|b| Piece { key: format!("run {}/{}", json!(b.path), b.name()), name: format!("Outline of {}", b.name()), rect: rect(&b.block) })
         .collect();
     let within = |a: &Rect, b: &Rect| (0..2).all(|k| a[0][k] >= b[0][k] - SAME_MM && a[1][k] <= b[1][k] + SAME_MM);
     let left_out =
@@ -161,10 +162,11 @@ impl Outline {
     /// The component with the boxes of `wanted` in it, made or brought up to date.
     ///
     /// # Errors
-    /// `unsupported` when it would have to be switched on in a design with changes its active row does not hold;
-    /// whatever a command refuses.
-    pub(crate) fn update(host: &mut dyn Host, saved: &Value, design: &Design, wanted: &[(LooksAt, Vec<Piece>)]) -> Result<Outline, Error> {
-        let table = host.run("config.table", &json!({}))?;
+    /// `unsupported` when it would have to be switched on, or off after the person switched it on, in a design with changes
+    /// its active row does not hold; whatever a command refuses.
+    pub(crate) fn update(
+        host: &mut dyn Host, saved: &Value, table: Value, design: &Design, wanted: &[(LooksAt, Vec<Piece>)],
+    ) -> Result<Outline, Error> {
         let kept = Outline::from_saved(saved);
         // Its row outlives the component. It is used again, as the views name it, and SolidCraft judges what a view is
         // pointed at by the row the view names before that.
@@ -175,6 +177,10 @@ impl Outline {
         };
         o.active = active_row(&table);
         o.unsaved = !rows(&table).is_empty() && table["matches"] != true;
+        if o.live && o.active != Some(o.row) {
+            // Switched on by the person: [`Outline::hide`] activates their row.
+            o.may_switch()?;
+        }
         if o.component == 0 {
             // Made switched on, so it has to be switched off after.
             o.may_switch()?;
@@ -335,6 +341,22 @@ impl Outline {
         let inner = self.sides.get(looks.word()).map(|s| s.occurrence);
         json!({"source": {"occurrences": [[self.occurrence, inner]]}, "configuration": self.row, "shows": "all"})
     }
+}
+
+/// Whether the outline's own row, kept in `saved`, is the active one of `table` while another row holds the panel otherwise,
+/// so what is drawn now may not be the panel as the person has it. A row holds what the table has a column for, as it
+/// was when the row was made.
+pub(crate) fn drawn_in_own_row(saved: &Value, table: &Value) -> bool {
+    let own = saved["row"].as_i64();
+    if own.is_none() || active_row(table) != own {
+        return false;
+    }
+    let ours = format!("suppress_occurrence:{}", saved["occurrence"]);
+    let holds =
+        |v: &Value| v.as_object().into_iter().flatten().filter(|(k, _)| **k != ours).map(|(k, v)| (k.clone(), v.clone())).collect::<BTreeMap<_, _>>();
+    let rows = rows(table);
+    let in_own = rows.iter().find(|(id, _, _)| Some(*id) == own).map(|(_, _, v)| holds(v));
+    table["matches"] != true || rows.iter().any(|(_, _, v)| Some(holds(v)) != in_own)
 }
 
 /// A configuration table's rows: each one's id, name and values.

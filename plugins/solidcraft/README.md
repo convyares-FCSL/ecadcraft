@@ -38,7 +38,8 @@ Cut-outs are not built in 3D; `import` says how many it left out.
 - **Kept.** The design's plugin data holds the ids of the drawing, its views and its notes, one set for each `detail`. A later run
   opens that drawing and changes only its own: what a view draws, when the parts on that face changed, and its own notes. A view keeps its style, tangent edges and what the person hid in it. The
   map is worked out from where each view stands then, at its scale and turn. A drawing that is gone is made again and the message
-  says so; the plugin deletes neither drawings nor views.
+  says so; the plugin deletes neither drawings nor views. A kept view of a plate or door that has no body any more is refused, as it would
+  be sent as it was: put the model back or delete the view.
 - **Tags and titles** are notes tied to their view. In the outline's DXF they are text, on the layers `ECAD-TAGS` (hidden by
   ECAD, which draws the tags from the map) and `ECAD-TITLES` (shown). In full detail SolidCraft writes the file: the titles are in it as
   SolidCraft draws them, and the tags are put on the sheet after it, so they are not twice in ECAD.
@@ -47,9 +48,9 @@ Cut-outs are not built in 3D; `import` says how many it left out.
   name one changed on either side. `drawing_area` is the views and their titles with 2 mm round them, or all of the space inside
   the sheet's border once anything on the sheet is not the plugin's.
 - **Two files, together.** SolidCraft publishes what a plugin writes only when the run has succeeded, and what its own export writes
-  at once. So the DXF is always the first of the two to be replaced and nothing is left to fail after an export: a DXF that cannot be
-  replaced leaves the earlier pair. A map that cannot be replaced after its DXF was is reported by SolidCraft and
-  leaves the new DXF beside the old map.
+  at once. So the DXF is always the first of the two to be replaced: one that cannot be replaced leaves the earlier pair. Two
+  cases leave the new DXF beside the old map, and in both the run fails: a map that cannot be replaced after its DXF was; and, in
+  full detail, a run stopped after the export, by Cancel or a limit, while it puts the tags on the sheet. Draw again to have a pair.
 
 ### The outline
 
@@ -62,9 +63,13 @@ person moves nor appear in a detail view of it.
   Hiding it or leaving it out of the bill of materials is not enough: a volume, an interference check, a STEP export and a new view would
   still have it.
 - A view can be given a component only while it is not suppressed, so a run that makes or repoints a view switches it on and off
-  again by activating the design's own row. A design with changes that row does not hold is refused, as that would undo them. A run that
+  again by activating the design's own row. A design with changes that row does not hold is refused, as that would undo them; so is one
+  where the person switched the component on by hand. A run that
   fails or is stopped is undone by SolidCraft as a whole.
-- Each part keeps its box, known by its feature, so a dimension on it survives a move or a new size. Only the boxes of parts that
+- A row holds the parameters and suppressions the table has a column for, as they were when it was made; where parts stand is the same in
+  all rows. So with the row `ECAD outline` left active, the panel may be drawn with a part switched off or sized as it no longer is. When
+  another row differs from it the message says so, in either detail: activate your own row and draw again.
+- Each part, and each placement of a rail placed more than once, keeps its box, known by its feature, so a dimension on it survives a move or a new size. Only the boxes of parts that
   changed are touched; one the person deleted is made again, and one they reshaped is put right when its part next changes.
 - The component carries a role of its own, so it is never read as a part of the panel. It may be deleted: the next outline makes it
   again.
