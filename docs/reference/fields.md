@@ -84,7 +84,7 @@ name wherever the field appears.
 | Tag | typed (identity) | identity |
 | Description | typed (none at placement; lists and the BOM show the symbol's name meanwhile) | yes |
 | Location, function | typed (entries of the project's lists) | yes |
-| Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
+| Device type and its rating fields (current, voltage, curve …) | typed, per device group; a device has only the ones its kind takes | yes (the group's rating) |
 | Has polarity (it works one way round only) | typed (as its symbol unless set) | no |
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet values: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |

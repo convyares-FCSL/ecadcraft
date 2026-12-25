@@ -105,6 +105,41 @@ fn every_rating_field_is_a_row_set_through_its_type() {
     }
 }
 
+/// Every symbol of the library offers only rating fields its device takes: `deviceprops` lists the ones Properties has a
+/// row for, and none of them is refused. Symbols whose devices are of the same type offer the same, so each type is
+/// filled in once, in a project of its own.
+#[test]
+fn every_library_symbol_offers_only_the_rating_fields_it_takes() {
+    let mut types = Vec::new();
+    let mut wrong = Vec::new();
+    // A continuation carries a wire and has no device.
+    for s in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(|s| !s.key.is_continuation()) {
+        let symbol = ecad_model::Word::word(s.key);
+        let mut h = H::new(0x00d4_0405);
+        let c = device(&mut h, symbol, (100.0, 100.0));
+        let device_type = h.doc().devices()[&c].device_type.clone();
+        if types.contains(&device_type) {
+            continue;
+        }
+        types.push(device_type);
+        let v = h.run("deviceprops", json!({"device": c.hex()})).unwrap();
+        let offered = v["rating_fields"].as_array().unwrap();
+        let shown: BTreeSet<_> = rows(&mut h, c).into_iter().map(|(k, _, _)| k).collect();
+        assert_eq!(offered.iter().map(|f| f["key"].as_str().unwrap().to_string()).collect::<BTreeSet<_>>(), shown, "{symbol}");
+        for f in offered {
+            let before = h.doc().devices()[&c].clone();
+            if let Err(e) = h.run("setprop", json!({"device": c.hex(), "key": f["key"], "value": f["example"]})) {
+                wrong.push(format!("{symbol} {}: {e}", f["key"]));
+            }
+            // Each on the device as placed: one example may not go with another's.
+            if h.doc().devices()[&c] != before {
+                h.run("u", json!({})).unwrap();
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A value out of the group's range is refused with the field's label; a field set by itself
 /// shows on the rating line in the template's place.
 #[test]

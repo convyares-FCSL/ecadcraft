@@ -37,7 +37,7 @@ typed has an empty parameters text; a command whose reply is not typed yet has a
 ## Where an agent starts
 
 Read the project with `project` (pages, folders, counts), `devices` (each with its connection points' IDs and
-labels), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
+labels, and in `rating_fields` the rating fields that device takes with `setprop`), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
 first with `execute`'s `dry_run`, which answers the ops it would record, what they change and its reply, and
 records nothing ([mcp.md](mcp.md#dry-runs)).
 
