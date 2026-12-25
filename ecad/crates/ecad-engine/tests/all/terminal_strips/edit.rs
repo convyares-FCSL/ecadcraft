@@ -170,7 +170,7 @@ fn a_new_strip_needs_no_drawing() {
     f.same_as_built();
 }
 
-/// A copy of a strip has its terminals undrawn, and what each one held goes with it, to its new number where types mix.
+/// A copy of a strip has its terminals undrawn, each with its number, its type and what it held.
 #[test]
 fn a_copied_strip_keeps_what_its_terminals_hold() {
     let mut f = dressed(0x0360_0c01);
@@ -191,29 +191,20 @@ fn a_copied_strip_keeps_what_its_terminals_hold() {
     assert_eq!(read(&mut f.h, c), read(&mut f.h, s), "all of one type: the same numbers");
     f.same_as_built();
 
-    // With a fuse terminal first on the rail the copy numbers it after the feed-through ones.
+    // A fuse terminal between feed-through ones too.
     f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
     f.h.run("terminalblocks", json!({"strip": s.hex(), "type": "FUSE", "from": [390, 160], "to": [410, 160]})).unwrap();
     f.edit("up", "7");
     f.edit("up", "6");
     let c = copy(&mut f.h);
-    let (labels, bars, marked, _) = read(&mut f.h, c);
-    assert_eq!(labels.len(), read(&mut f.h, s).0.len());
-    let (d, joined) = (f.h.doc(), bars.concat());
-    let strip = d.devices()[&c].device_type.as_strip().unwrap();
-    let fuse = strip
-        .blocks()
-        .find(|(_, b)| matches!(b.function, ecad_model::objects::devices::BlockFunction::Fuse(_)))
-        .expect("its fuse terminal")
-        .1
-        .label
-        .to_string();
-    assert_eq!(labels.last(), Some(&fuse), "spares are numbered by type");
-    assert_eq!((marked.len(), joined.is_empty()), (1, false), "the marker and the jumper bar went along");
+    assert_eq!(read(&mut f.h, c), read(&mut f.h, s), "of mixed types: the same numbers");
+    let types =
+        |h: &mut H, c: DeviceId| -> Vec<_> { h.doc().devices()[&c].device_type.as_strip().unwrap().blocks().map(|(_, b)| b.terminal_type).collect() };
+    assert_eq!(types(&mut f.h, c), types(&mut f.h, s));
     f.same_as_built();
 }
 
-/// A copy's undrawn terminals keep their fuse rating, level label, own part and new sheet, at their new numbers; drawn, a
+/// A copy's undrawn terminals keep their number, fuse rating, level label, own part and new sheet; drawn, a
 /// terminal still has them; its drawing erased, the rating and the label go.
 #[test]
 fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
@@ -230,7 +221,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
 
     let v = f.h.run("ecadduplicate", json!({"device": s})).unwrap();
     let message = v["message"].as_str().unwrap();
-    assert!(message.contains("another number") && !message.contains("not copied"), "{message}");
+    assert!(!message.contains("another number") && !message.contains("not copied"), "{message}");
     let c: DeviceId = serde_json::from_value(v["made"][0]["device"].clone()).unwrap();
     let held = |f: &mut F| {
         f.same_as_built();
@@ -240,7 +231,7 @@ fn a_copied_strip_keeps_ratings_labels_parts_and_sheets() {
         b.map(|b| (b.label.to_string(), b.levels.len(), b.part.as_ref().and_then(|p| p.part_number().map(|n| n.to_string())), b.new_sheet))
     };
     let copied = held(&mut f).expect("the fuse terminal kept what it holds");
-    assert_ne!(copied.0, "6");
+    assert_eq!(copied.0, "6");
     assert_eq!((copied.1, copied.2.as_deref(), copied.3), (1, Some("TB-F"), true));
 
     f.h.wire_pp(&[(500.0, 220.0), (500.0, 100.0)]).unwrap();

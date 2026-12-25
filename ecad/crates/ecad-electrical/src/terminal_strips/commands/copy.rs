@@ -2,18 +2,18 @@
 //!
 //! # Semantics
 //! - The copy offers every terminal the strip has, drawn and spare, so all of its own are spare until they are drawn.
-//! - Spares are numbered by type ([`crate::terminal_strips::strip_model::spare_positions`]). On a strip whose types are
-//!   mixed along the rail, a terminal's number changes, and all it holds goes with it: its fuse rating, level labels, own
-//!   part and numbering, marker and new sheet, the accessories after it, its jumper bars and the part lines for it.
+//! - A terminal keeps its number and its type. Only one a spare cannot have (a name, or a number past a gap) takes the
+//!   first spare of its type, and all it holds goes with it: its fuse rating, level labels, own part and numbering, marker
+//!   and new sheet, the accessories after it, its jumper bars and the part lines for it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::devices::TerminalStrip;
 use ecad_model::{Device, DeviceId, DeviceType, Document, Op};
 
-use super::edit::{Held, spares};
+use super::edit::{Held, spares_on};
 use crate::error::CmdError;
-use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
+use crate::terminal_strips::terminal_blocks as tt;
 use crate::terminal_strips::{Offer, items};
 
 /// What a strip's copy is, and how it differs from the strip.
@@ -30,18 +30,22 @@ fn offering(strip: &TerminalStrip, held: &Held) -> TerminalStrip {
     TerminalStrip { offer, ..strip.clone() }
 }
 
-/// Each position of `held` that has another number on the copy: the first of a type takes the first spare of that type.
+/// Each position of `held` that has another number on the copy: those the copy has no spare of that number and type for,
+/// in rail order on the spares of their type that are left.
 fn renumbering(held: &Held, copy: &TerminalStrip) -> BTreeMap<String, String> {
+    let types: BTreeMap<&str, usize> = held.drawn.iter().chain(&held.spare).map(|(l, t)| (l.as_str(), tt::index_of(t))).collect();
+    let mut kept: BTreeSet<String> = BTreeSet::new();
     let mut free: BTreeMap<usize, std::collections::VecDeque<String>> = BTreeMap::new();
-    for (label, ty) in spares(Offer::of_entries(&copy.offer).as_ref(), &[]) {
-        free.entry(tt::index_of(ty)).or_default().push_back(label);
+    for (label, ty) in spares_on(copy, Offer::of_entries(&copy.offer).as_ref(), &[]) {
+        let ty = tt::index_of(ty);
+        if types.get(label.as_str()) == Some(&ty) {
+            kept.insert(label);
+        } else {
+            free.entry(ty).or_default().push_back(label);
+        }
     }
-    let types: BTreeMap<&str, &'static BlockType> = held.drawn.iter().chain(&held.spare).map(|(l, t)| (l.as_str(), *t)).collect();
-    held.order
-        .iter()
-        .filter_map(|l| Some((l.clone(), free.get_mut(&tt::index_of(types.get(l.as_str())?))?.pop_front()?)))
-        .filter(|(was, now)| was != now)
-        .collect()
+    let go = held.order.iter().filter(|l| !kept.contains(*l));
+    go.filter_map(|l| Some((l.clone(), free.get_mut(types.get(l.as_str())?)?.pop_front()?))).collect()
 }
 
 /// Strip `c` as a new one with nothing drawn.

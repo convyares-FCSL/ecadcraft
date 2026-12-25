@@ -263,7 +263,10 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
                 let copy = crate::terminal_strips::commands::copy::copy_of(doc, *id, device, s)?;
                 said.push("Its terminals are all spare.".into());
                 if copy.renumbered > 0 {
-                    said.push(format!("Spares are numbered by type, so {} of them have another number.", copy.renumbered));
+                    said.push(format!(
+                        "{} of them have another number: a spare takes a plain number, with none left out before it.",
+                        copy.renumbered
+                    ));
                 }
                 to.device(*id, copy.device, prefix)?
             }

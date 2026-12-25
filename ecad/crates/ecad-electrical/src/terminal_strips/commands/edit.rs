@@ -184,11 +184,6 @@ fn borrowed<'a>(drawn: &'a [(String, &'static BlockType)]) -> Vec<(&'a str, &'st
     drawn.iter().map(|(l, t)| (l.as_str(), *t)).collect()
 }
 
-/// The spares `offer` gives a strip with nothing on its rail but `drawn`.
-pub(super) fn spares(offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
-    spares_on(&TerminalStrip::default(), offer, drawn)
-}
-
 /// The spares `offer` gives `strip`, whose drawn positions are `drawn`.
 pub(super) fn spares_on(strip: &TerminalStrip, offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
     let given = offer.map(|o| spare_positions(o, &borrowed(drawn), &listed(strip))).unwrap_or_default();
