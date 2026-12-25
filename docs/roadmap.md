@@ -232,6 +232,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-71 ✓ | Contacts that come from several parts read added up: `3P+2NO+1NC`, not `3P+1NO+1NO+1NC` | Built | Use |
 | DEV-72 ✓ | A device merged into a strip does not turn its own points (A1, A2) into terminals the BOM then buys | Built: a strip and a device that is none do not merge, and the refusal says what to do | Found by the devices lane |
 | DEV-65 ✓ | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
+| DEV-73 | Every part has two web addresses, **Datasheet** (the manufacturer's page) and **Link** (the company's own place), each with a button that opens it in the browser: on devices, accessories, enclosures and cables, and on the wire, cable and terminal types. Only the address is kept, never the document; web addresses only, opened by a person's click and never by an agent | Nothing | Owner |
+| DEV-74 | A device offers only the rating fields it takes: the list and the command go by one table | 24 of 77 offered over ten symbols are refused when filled in | A panel drawn on the PC |
 
 **Terminals**
 
@@ -343,6 +345,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
 | WIR-71 | Continuing a cable onto another page takes time that grows with its cores, not with their square | About the square from 250 cores on | Use |
 | WIR-72 | An edit on a page with a large net (0V, PE) takes time that grows with the net, not with its square: the net is read once for each redraw, not once for each wire | 118 ms for one wire on a page of 300 landed terminals, 10 ms with none of them wired | Use |
+| WIR-73 | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Four coils fed from one 24V line: drawn in one order each terminal has two at most, in another one has three and an error that names only the terminal | A panel drawn on the PC |
 | CHK-14 | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | It goes on by contact pairs: from way 2 to way 1, from terminal 2 to terminal 1 | Review |
 
 **Checks**
@@ -480,6 +483,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
+| CHK-21 | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | No line at all; naming the supply as its protection is refused with the wrong reason | A panel drawn on the PC |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
 
 ## Release 0.2.13: reports, issue and share
