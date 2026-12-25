@@ -149,8 +149,6 @@ fn an_edit_that_cannot_come_out_as_asked_is_refused() {
     refused(&mut f.h, "stripposition", ask("up", "1"), &["already the first position"]);
     refused(&mut f.h, "stripposition", ask("down", "7"), &["both spare"]);
     refused(&mut f.h, "stripposition", ask("delete", "99"), &["has no position 99"]);
-    // Feed-through spares are given out before PE ones, so a PE spare cannot stand between them.
-    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "insert", "at": "2", "type": "x3"}), &["by type"]);
 }
 
 #[test]
@@ -356,7 +354,7 @@ fn a_bar_on_swapped_fuse_terminals_keeps_the_circuit() {
     let nets = |h: &mut H| {
         let d = h.doc();
         let mut n: Vec<Vec<_>> = Vec::new();
-        for (w, _) in d.wires() {
+        for w in d.wires().keys() {
             let on = d.connectivity().net_of_conductor(*w);
             n.push(d.wires().keys().filter(|x| d.connectivity().net_of_conductor(**x) == on).copied().collect());
         }
@@ -476,4 +474,87 @@ fn a_fuse_terminal_becomes_a_device_and_goes_back() {
     f.h.run("jumper", json!({"strip": s, "positions": "7-8"})).unwrap();
     refused(&mut f.h, "todevice", json!({"strip": s, "position": "7"}), &["umper bar"]);
     refused(&mut f.h, "todevice", json!({"strip": s, "position": "1"}), &["fuse"]);
+}
+
+/// Every terminal of the strip as `label type`, drawn or not, in rail order.
+fn rail(h: &mut H, c: DeviceId) -> Vec<String> {
+    let plan = h.run("stripplan", json!({"strip": c.hex(), "accessories": false})).unwrap()["strips"][0].clone();
+    let rows = plan["rows"].as_array().unwrap().iter().filter(|r| r["level"] == 1);
+    rows.map(|r| format!("{} {}", r["position"].as_str().unwrap(), r["type"].as_str().unwrap())).collect()
+}
+
+/// A spare keeps its type between spares of other types, whatever goes in beside it.
+#[test]
+fn a_spare_of_another_type_stands_where_it_is_put() {
+    let mut f = fixture(0x5e_30);
+    let s = f.strip.hex();
+    f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "7", "type": "FUSE"})).unwrap();
+    f.h.run("stripposition", json!({"strip": s, "edit": "insert", "at": "6", "type": "PE"})).unwrap();
+    f.same_as_built();
+    assert_eq!(rail(&mut f.h, f.strip)[6..], ["7 pe", "8 feed-through", "9 fuse", "10 feed-through"]);
+}
+
+/// Pasted rows make spares of new numbers and change the ones there; a row that cannot be is left out with why, and one
+/// undo takes the lot back.
+#[test]
+fn pasted_rows_make_and_change_terminals() {
+    let mut f = fixture(0x5e_31);
+    let s = f.strip.hex();
+    let before = f.h.doc();
+    let rows = [
+        "Terminal\tType\tManufacturer Part No\tNote",
+        "1\t\tWDU-6\tincoming",
+        "3\tFUSE",
+        "7\tPE",
+        "-X01:9\tx2",
+        "10\tFUSE",
+        "12",
+        "7\tDIS",
+        "L1",
+        "11\tnonsense",
+        "2\tfeed-through",
+    ];
+    let head = f.h.head();
+    let v = f.h.run("strippaste", json!({"strip": s, "text": rows.join("\r\n")})).unwrap();
+    assert_eq!(f.h.head(), head + 1, "one transaction");
+    assert_eq!((&v["made"], &v["changed"], &v["same"]), (&json!(["9", "10"]), &json!(["1", "7"]), &json!(1)), "{v}");
+    let left: Vec<(u64, &str)> = v["left_out"].as_array().unwrap().iter().map(|l| (l["row"].as_u64().unwrap(), l["why"].as_str().unwrap())).collect();
+    let why = [(3, "is drawn as feed-through"), (7, "has no 11"), (8, "in row 4 already"), (9, "plain number"), (10, "no type of terminal")];
+    assert!(left.len() == why.len() && left.iter().zip(why).all(|(l, w)| l.0 == w.0 && l.1.contains(w.1)), "{left:?}");
+    assert!(v["message"].as_str().unwrap().contains("Not read: column D (Note)"), "{v}");
+    f.same_as_built();
+    assert_eq!(rail(&mut f.h, f.strip)[6..], ["7 pe", "8 feed-through", "9 x2", "10 fuse"]);
+    let part = ecad_electrical::terminal_strips::parts::own(
+        &f.h.doc(),
+        ecad_electrical::terminal_strips::parts::Owner::Strip(f.strip),
+        ecad_electrical::terminal_strips::parts::Slot::Terminal("1"),
+    );
+    assert_eq!(part.part_number(), Some("WDU-6"));
+    f.h.run("undo", json!({})).unwrap();
+    assert!(f.h.doc() == before, "one undo takes it all back");
+}
+
+/// With no headings the columns are the number and the type, on a strip with nothing drawn and on one with a terminal that
+/// has a name for a number.
+#[test]
+fn rows_with_no_headings_are_numbers_and_types() {
+    let mut h = H::numbered(0x5e_35);
+    let c: DeviceId = id(&h.run("stripnew", json!({})).unwrap(), "strip");
+    let paste = |h: &mut H, c: DeviceId, text: &str| h.run("strippaste", json!({"strip": c.hex(), "text": text})).unwrap();
+    paste(&mut h, c, "1\tPE\n2\tFUSE\n3\tPE\n4\n");
+    assert_eq!(rail(&mut h, c), ["1 pe", "2 fuse", "3 pe", "4 feed-through"]);
+    let doc = h.doc();
+    paste(&mut h, c, "1\tPE\n2\tFUSE");
+    assert!(h.doc() == doc, "the same again changes nothing");
+    refused(&mut h, "strippaste", json!({"strip": c.hex(), "text": "Type\tManufacturer\nPE\tA"}), &["headed Terminal"]);
+
+    let mut f = fixture(0x5e_33);
+    f.h.run("strip", json!({"strip": f.strip.hex(), "offer": null})).unwrap();
+    f.h.run("terminalblocklabel", json!({"connection_point": f.terms[5].hex(), "position": "N"})).unwrap();
+    let v = paste(&mut f.h, f.strip, "6\n7\tPE");
+    assert_eq!(v["made"], json!(["6", "7"]), "{v}");
+    f.same_as_built();
+    let mut rail = rail(&mut f.h, f.strip);
+    rail.retain(|r| !r.starts_with(['1', '2', '3', '4', '5']));
+    assert_eq!(rail, ["6 feed-through", "7 pe", "N feed-through"]);
 }

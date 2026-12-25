@@ -250,3 +250,19 @@ fn place_by_rule_dresses_the_picked_strip() {
     h.run_steps(4);
     assert_eq!(press(&mut h), 2);
 }
+
+/// Ctrl+V over the Terminals table makes the terminals copied from a spreadsheet, and says so.
+#[test]
+fn pasted_cells_become_terminals_of_the_strip_shown() {
+    let (_tmp, mut h, _) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210]]);
+    let strip = terminals(&mut h, [90, 160], [110, 160], json!({}));
+    show(&mut h, strip);
+    h.query_all_by_label_contains(":1").next().expect("the terminal's row").click();
+    h.run_steps(4);
+    h.event(egui::Event::Paste("2\tPE\n3\tFUSE\n9\n".to_string()));
+    h.run_steps(8);
+    assert_eq!(row(&h, strip, "2").ty.type_word(), "pe");
+    assert_eq!(row(&h, strip, "3").ty.type_word(), "fuse");
+    assert!(h.query_all_by_label_contains("Left out: row 3").next().is_some(), "it says what was not taken");
+}

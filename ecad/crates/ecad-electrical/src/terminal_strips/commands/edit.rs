@@ -15,7 +15,7 @@
 //! - **Demote** and **promote** ([`super::levels_apart`]) make a terminal a level of the one before it, and a level a terminal.
 //! - **New sheet** and **same sheet** choose where the strip's terminal plan, table or picture, goes on to a new sheet. The
 //!   choice goes with its terminal too.
-//! - Spare positions are never stored one by one: they are the offer's numbers no terminal has, given out by type
+//! - Spare positions are the offer's lowest numbers no terminal has, and each keeps the type it has on the rail
 //!   ([`crate::terminal_strips::strip_model::spare_positions`]). An edit whose spares would not come out where the
 //!   person put them is refused.
 
@@ -34,9 +34,10 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::accessories::{MAX_ITEMS, Spot};
 use crate::terminal_strips::items;
-use crate::terminal_strips::strip_model::spare_positions;
+pub(super) use crate::terminal_strips::plain_number as number;
+use crate::terminal_strips::strip_model::{listed, spare_positions};
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Counts};
-use crate::terminal_strips::{MAX_POSITIONS, Offer, offer_of, parse_offer};
+use crate::terminal_strips::{MAX_POSITIONS, Offer, offer_of, parse_offer, strip_of};
 
 /// What `stripposition` does to a position.
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, JsonSchema)]
@@ -94,7 +95,7 @@ impl Held {
     pub(super) fn of(doc: &Document, c: DeviceId) -> Held {
         let offer = offer_of(doc, c);
         let drawn: Vec<(String, &'static BlockType)> = tt::positions(doc, c).into_iter().map(|p| (p.label, p.ty)).collect();
-        let spare = spares(offer.as_ref(), &drawn);
+        let spare = strip_of(doc, c).map(|s| spares_on(s, offer.as_ref(), &drawn)).unwrap_or_default();
         Held { tag: crate::devices::tags::tag_words(doc, c), offer, drawn, spare, order: crate::terminal_strips::accessories::positions(doc, c) }
     }
 
@@ -166,11 +167,6 @@ impl Numbers {
     }
 }
 
-/// A label that is a plain number (`7`, not `07` or `7a`).
-pub(super) fn number(label: &str) -> Option<u32> {
-    label.parse::<u32>().ok().filter(|n| n.to_string() == label)
-}
-
 /// The plain numbers among `labels`, highest first: what an edit does after one leaves the lower ones where they are.
 fn from_the_last(labels: &[String]) -> Vec<(u32, &str)> {
     let mut v: Vec<(u32, &str)> = labels.iter().filter_map(|l| Some((number(l)?, l.as_str()))).collect();
@@ -184,9 +180,19 @@ pub(super) fn add(counts: &mut Counts, t: &BlockType, by: i64) {
     }
 }
 
+fn borrowed<'a>(drawn: &'a [(String, &'static BlockType)]) -> Vec<(&'a str, &'static BlockType)> {
+    drawn.iter().map(|(l, t)| (l.as_str(), *t)).collect()
+}
+
+/// The spares `offer` gives a strip with nothing on its rail but `drawn`.
 pub(super) fn spares(offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
-    let at: Vec<(&str, &'static BlockType)> = drawn.iter().map(|(l, t)| (l.as_str(), *t)).collect();
-    offer.map(|o| spare_positions(o, &at).into_iter().map(|(n, t)| (n.to_string(), t)).collect()).unwrap_or_default()
+    spares_on(&TerminalStrip::default(), offer, drawn)
+}
+
+/// The spares `offer` gives `strip`, whose drawn positions are `drawn`.
+pub(super) fn spares_on(strip: &TerminalStrip, offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
+    let given = offer.map(|o| spare_positions(o, &borrowed(drawn), &listed(strip))).unwrap_or_default();
+    given.into_iter().map(|(n, t)| (n.to_string(), t)).collect()
 }
 
 /// The labels that change when the positions `at` (in rail order) go together to the place of `to`: after it when they
@@ -268,19 +274,16 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     // Where the spares come out, by number and by type.
     let mut drawn = stay(&held.drawn);
     drawn.extend(made.iter().filter(|m| m.drawn).map(|m| (m.label.clone(), m.ty)));
-    let mut now = spares(Offer::of_entries(&strip.offer).as_ref(), &drawn);
     let mut expect: Vec<_> = stay(&held.spare).into_iter().chain(wanted).collect();
     expect.extend(made.iter().filter(|m| !m.drawn).map(|m| (m.label.clone(), m.ty)));
-    now.sort_by(|x, y| x.0.cmp(&y.0));
-    expect.sort_by(|x, y| x.0.cmp(&y.0));
-    if !now.iter().map(|x| &x.0).eq(expect.iter().map(|x| &x.0)) {
+    let expect: BTreeMap<u32, &'static BlockType> = expect.into_iter().filter_map(|(l, t)| Some((number(&l)?, t))).collect();
+    let now: BTreeMap<u32, &'static BlockType> = match Offer::of_entries(&strip.offer) {
+        Some(o) => spare_positions(&o, &borrowed(&drawn), &expect).into_iter().collect(),
+        None => BTreeMap::new(),
+    };
+    if now != expect {
         return Err(CmdError::refused(format!(
             "{tag}'s spare positions take the lowest free numbers, so they would not come out where you put them. Renumber the strip first."
-        )));
-    }
-    if now.iter().zip(&expect).any(|(x, y)| !std::ptr::eq(x.1, y.1)) {
-        return Err(CmdError::refused(format!(
-            "Spares are given out by type, so {tag}'s spare types would change places. Place the terminal on its wire first, then edit the strip."
         )));
     }
     // The terminals relabelled.
@@ -313,6 +316,7 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     if let Some(m) = &made {
         m.put_on(&mut strip, c)?;
     }
+    items::hold_all(&mut strip, c, &expect);
     let left: Vec<String> = order.iter().filter(|l| !gone.contains(*l)).map(moved).collect();
     for (i, _) in order.iter().enumerate().filter(|(_, l)| gone.contains(*l)) {
         let before = order.iter().take(i).rev().find(|l| !gone.contains(*l));

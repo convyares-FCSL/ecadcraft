@@ -37,7 +37,8 @@ clips onto the rail, with an id of its own that never changes, and it says what 
   label.
 
 **Drawn, spare, named.** A terminal block is in the list when it is drawn, when the strip offers it and nothing draws it yet
-(a **spare**), or when a jumper bar joins it. Placing the symbol of a spare position takes the item that is there, with what it holds.
+(a **spare**), or when a jumper bar joins it. The offer says how many of each type there are; a spare's own item says which
+type is at its number, so spares of several types stand in any order. A spare is numbered with the lowest free number. Placing the symbol of a spare position takes the item that is there, with what it holds.
 
 **Connection points stay the strip's**, and each says which terminal block (its label) and which level and clamp (its key)
 it is. The item does not list them again: the same fact in two places would have to be kept equal by every edit, undo and merge.
@@ -88,8 +89,8 @@ levels without touching any jumper bar (levels are stored as numbers).
 
 ## Terminal block types are catalogue code, not defaults
 
-A terminal block's type is stored on its item: the one its symbols draw, and for a spare position the one the
-strip's offer gives it. The catalogue (`terminal_strips/terminal_blocks.rs`) holds what a part **is**: its
+A terminal block's type is stored on its item: the one its symbols draw, and for a spare position the one it
+was inserted or pasted as, else the one the strip's offer gives it. The catalogue (`terminal_strips/terminal_blocks.rs`) holds what a part **is**: its
 starter, offer code, levels, internal bridges, whether it breaks the net, and where the PE mark goes.
 These are facts about a physical part, so they are code, not registry entries; only names, BOM
 descriptions and the separator are defaults.

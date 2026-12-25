@@ -198,6 +198,11 @@ pub fn offer_drawn_value(doc: &Document, c: DeviceId) -> String {
     tt::counts_text(&counts)
 }
 
+/// A position label that is a plain number (`7`, not `07` or `7a`).
+pub(crate) fn plain_number(label: &str) -> Option<u32> {
+    label.parse::<u32>().ok().filter(|n| n.to_string() == label)
+}
+
 /// A strip's stored offer, if it has one.
 pub fn offer_of(doc: &Document, c: DeviceId) -> Option<Offer> {
     Offer::of_entries(&strip_of(doc, c)?.offer)

@@ -72,6 +72,8 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
+    /// Terminals' Paste was pressed: the window asks the system for the clipboard's text.
+    pub paste: bool,
     /// What a button did or why it could not, for the bottom bar to say at the next frame.
     pub said: Option<String>,
 }
@@ -80,6 +82,9 @@ pub struct RibbonState {
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     if let Some(words) = t.ribbon.said.take() {
         crate::shell::status_bar::say(ui.ctx(), &words);
+    }
+    if std::mem::take(&mut t.ribbon.paste) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
     }
     // The ribbon floats over the backdrop (on a page, over the canvas, which runs up to the title bar):
     // only its tile and its card take clicks; the backdrop between them stays the canvas's.

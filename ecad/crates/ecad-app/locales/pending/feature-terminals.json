@@ -57,7 +57,8 @@
     "settings.defaults.rule_end_stops": "Rule: an end stop at each end of a strip",
     "settings.defaults.rule_end_plates": "Rule: an end plate after each row of one terminal type",
     "settings.defaults.rule_between_potentials": "Rule: a partition between two potentials",
-    "settings.defaults.rule_between_types": "Rule: a partition between two terminal types"
+    "settings.defaults.rule_between_types": "Rule: a partition between two terminal types",
+    "cmd.strippaste": "Paste Terminals"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -104,7 +105,8 @@
     "settings.defaults.rule_end_stops": "Règle : une butée à chaque extrémité d'un bornier",
     "settings.defaults.rule_end_plates": "Règle : une flasque après chaque rangée d'un même type de borne",
     "settings.defaults.rule_between_potentials": "Règle : une cloison entre deux potentiels",
-    "settings.defaults.rule_between_types": "Règle : une cloison entre deux types de borne"
+    "settings.defaults.rule_between_types": "Règle : une cloison entre deux types de borne",
+    "cmd.strippaste": "Coller des bornes"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -151,6 +153,7 @@
     "settings.defaults.rule_end_stops": "Regel: ein Endhalter an jedem Ende einer Leiste",
     "settings.defaults.rule_end_plates": "Regel: ein Abschlussdeckel nach jeder Reihe eines Klemmentyps",
     "settings.defaults.rule_between_potentials": "Regel: eine Trennplatte zwischen zwei Potentialen",
-    "settings.defaults.rule_between_types": "Regel: eine Trennplatte zwischen zwei Klemmentypen"
+    "settings.defaults.rule_between_types": "Regel: eine Trennplatte zwischen zwei Klemmentypen",
+    "cmd.strippaste": "Klemmen einfügen"
   }
 }

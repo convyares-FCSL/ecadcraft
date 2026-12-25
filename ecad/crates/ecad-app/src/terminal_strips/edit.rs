@@ -17,8 +17,11 @@ use ecad_text_macros::tr;
 use super::plan::{BlockKey, POSITION, PlanRow};
 use crate::commands::ribbon::TerminalsRun;
 use crate::reports::panel::{accessory_menu, accessory_menu_at};
+use crate::shell::Workspace;
 use crate::shell::ribbon::Greyed;
+use crate::shell::state::Tab;
 use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams};
+use ecad_electrical::terminal_strips::commands::paste::{Strippaste, StrippasteParams};
 use ecad_electrical::terminal_strips::rule::{Placebyrule, PlacebyruleParams};
 
 /// The plan row picked: a position, or an accessory in a gap.
@@ -103,7 +106,7 @@ impl crate::shell::app::App {
         match (run, self.picked_position()) {
             (TerminalsRun::New, _) | (TerminalsRun::Renumber | TerminalsRun::Insert, Some(_)) => Ok(()),
             (_, None) => no(tr!("terminal_strips.edit.no_strip_yet")),
-            (TerminalsRun::Accessory | TerminalsRun::PlaceByRule, Some(_)) => Ok(()),
+            (TerminalsRun::Accessory | TerminalsRun::PlaceByRule | TerminalsRun::Paste, Some(_)) => Ok(()),
             (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
             (TerminalsRun::JumperBar, Some(_)) => Ok(()),
             (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
@@ -138,6 +141,10 @@ impl crate::shell::app::App {
             TerminalsRun::Demote => PositionEdit::Demote,
             TerminalsRun::Promote => return self.promote_picked(strip, picked.map(|(k, _)| k)),
             TerminalsRun::Swap => return self.edit_picked_positions(PositionEdit::Swap),
+            TerminalsRun::Paste => {
+                self.ribbon.paste = true;
+                return;
+            }
             TerminalsRun::PlaceByRule => return self.place_by_rule(),
             TerminalsRun::Accessory => {
                 self.ribbon.accessories = true;
@@ -163,6 +170,20 @@ impl crate::shell::app::App {
             Ok(done) => self.ribbon.said = Some(done.message),
             Err(e) => self.ribbon.said = Some(e.to_string()),
         }
+    }
+
+    /// Whether Terminals \u{25b8} Strips is shown.
+    pub(crate) fn strips_shown(&self) -> bool {
+        (self.shell.state.workspace, self.shell.state.tab()) == (Workspace::Terminals, Tab::Strips)
+    }
+
+    /// Paste rows of a spreadsheet as terminals of the strip shown; the ribbon says what was taken and what was not.
+    pub(crate) fn paste_terminals(&mut self, text: String) {
+        let Some((strip, _)) = self.picked_position().filter(|_| self.writable()) else { return };
+        self.ribbon.said = Some(match self.call::<Strippaste>(StrippasteParams { strip, text }) {
+            Ok(done) => done.message,
+            Err(e) => e.to_string(),
+        });
     }
 
     /// The level at `row` becomes a terminal of its own, and a fuse terminal a device; a refusal shows at the row.

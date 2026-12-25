@@ -127,6 +127,7 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
   positions it offers in Properties; draw its terminals on their wires later.
 - **Insert** adds a spare after the picked terminal, of the same type. The numbers after it count up as far as the
   first gap.
+- **Paste**, or Ctrl+V over the table, takes terminals copied from a spreadsheet, a row each ([Paste terminals](#paste-terminals)).
 - **Duplicate** with a terminal picked does the same as Insert: a terminal's wires are its own. With the strip picked in
   the upper list it makes another strip with the next tag and the same terminals, all spare, with their markers,
   accessories, jumper bars and parts. Spares are numbered by type, so on a strip of mixed types some terminals have another
@@ -162,8 +163,9 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 A terminal keeps its rating, marker, the accessory after it and its jumper bars when its number changes, and a part line stays with
 the terminals it is for. An inserted spare never joins a jumper bar.
 
-Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
-would leave a spare somewhere else, and says why.
+Spares take the lowest free numbers, and each keeps the type it was inserted or pasted as. Where only the offer says how many
+there are of a type, feed-through comes first and then type by type. ECAD refuses an insert or a move that would leave a spare
+somewhere else, and says why.
 
 Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
 **Show jumper bar** (see [Jumper bars](#jumper-bars)), **Start a new sheet of the plan here** (see
@@ -172,6 +174,23 @@ before it**, **Make it a terminal of its own** or **Make it a device**.
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
+
+### Paste terminals
+
+Copy the cells in the spreadsheet, show the strip in **Terminals** and press Ctrl+V or **Paste**
+(`strippaste {"strip": "<id>", "text": "1\tPE\n2\tFUSE"}`). It is one undo step.
+
+- The first row may be headings: **Terminal** (the number), **Type**, **Manufacturer**, **Manufacturer Part No**,
+  **Supplier** and **Supplier Part No**, in any order, in English, German or French. With no headings the first column is the
+  number and the second the type.
+- A type is written as the strip's offer writes it (`PE`, `x2`, `x3`, `DIS`, `FUSE`, …) or by its name. A new terminal with no
+  type is a feed-through terminal.
+- A number the strip does not have makes a new spare terminal. One it has takes what the row gives: the type of a spare,
+  and the terminal's own part. A blank cell changes nothing.
+- The bottom bar says what was added and changed, which rows were left out and why, and which columns were not read. A row
+  is left out when it gives a drawn terminal another type (its type is its symbol's), when its type or number does not
+  read, when the number was in an earlier row, or when the number is past a gap: a terminal that is not drawn
+  takes the lowest free number.
 
 ## Accessories
 
@@ -391,6 +410,7 @@ with accessories, the default). Each edit is one transaction.
 ## Limits
 
 - There are no test plugs or rail parts, and marker text is not printed.
+- A terminal that is not drawn yet has the lowest free number, never a name (`N`) or a number past a gap.
 - A multi-level terminal drawn as one symbol with every level on it cannot be demoted or promoted; draw it level by level.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

@@ -238,7 +238,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | --- | --- | --- | --- |
 | TER-1 ✓ | Edit a strip in its table: new strip, insert, delete, move up and down, renumber | Built | Owner |
 | TER-2 W | Reorder a strip by dragging, and swap a terminal's top and bottom | Built | Owner |
-| TER-3 | Type or paste terminals from a spreadsheet | Not built | Design |
+| TER-3 W | Type or paste terminals from a spreadsheet | Built | Design |
 | TER-4 ✓ | Add jumpers and accessories from the table | Built | Owner |
 | TER-5 W | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Built | Design |
 | TER-6 W | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Built | Owner |
@@ -256,6 +256,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 W | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-40 | Every terminal type's part in one list on the strip, so its main part can be a strip bought ready made | The strip's main part means the feed-through terminal's part | Review |
+| TER-41 | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | It takes the lowest free number, so a pasted row past a gap or with a name is left out | Use |
 | TER-22 | The stored and command names say jumper bar and bridge as the screens do: the `jumper` command, the strip part `jumper` and its `jumper.` keys, the check `strip-not-linked`, `stripplan`'s `bridge_group` | The shown words are settled; these names differ from them. A name that is stored waits for the format lane | Review |
 | TER-23 | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | "End stop maker"; two fields only | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |

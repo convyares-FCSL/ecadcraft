@@ -29,7 +29,7 @@ use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Op, 
 
 use crate::symbols::StarterKey;
 use crate::terminal_strips::accessories::Acc;
-use crate::terminal_strips::strip_model::spare_positions;
+use crate::terminal_strips::strip_model::{listed, spare_positions};
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 use crate::terminal_strips::{Offer, strip_of};
 
@@ -159,8 +159,9 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
     let holder: BTreeMap<StripItemId, &str> = claims.iter().map(|(l, id)| (*id, l.as_str())).collect();
     let type_at = |label: &str| groups.get(label).and_then(|g| g.first()).map(|p| p.ty);
     let drawn: Vec<(&str, &'static BlockType)> = groups.keys().filter_map(|l| Some((*l, type_at(l)?))).collect();
-    let mut spares: BTreeMap<String, &'static BlockType> =
-        Offer::of_entries(&now.offer).map(|o| spare_positions(&o, &drawn).into_iter().map(|(n, t)| (n.to_string(), t)).collect()).unwrap_or_default();
+    let mut spares: BTreeMap<String, &'static BlockType> = Offer::of_entries(&now.offer)
+        .map(|o| spare_positions(&o, &drawn, &listed(now)).into_iter().map(|(n, t)| (n.to_string(), t)).collect())
+        .unwrap_or_default();
     let joined: BTreeSet<StripItemId> = now.jumper_bars.values().flat_map(|j| &j.ends).map(|e| e.item).collect();
     let had: BTreeMap<&str, StripItemId> = was.blocks().map(|(id, b)| (b.label.as_str(), id)).collect();
     let mut items: Vec<StripItem> = Vec::with_capacity(now.items.len());
@@ -413,6 +414,26 @@ pub(crate) fn hold<'a>(strip: &'a mut TerminalStrip, c: DeviceId, label: &Positi
     let b = strip.block_mut(label.as_str())?;
     set_type(b, ty);
     Some(b)
+}
+
+/// `strip` with the terminal block of each number of `spare` on it, as its type: those there, and new ones in their place.
+pub(crate) fn hold_all(strip: &mut TerminalStrip, c: DeviceId, spare: &BTreeMap<u32, &'static BlockType>) {
+    let mut to_add = spare.clone();
+    for i in &mut strip.items {
+        if let StripItemKind::TerminalBlock(b) = &mut i.kind
+            && let Some(ty) = crate::terminal_strips::plain_number(b.label.as_str()).and_then(|n| to_add.remove(&n))
+        {
+            set_type(b, ty);
+        }
+    }
+    let mut new = BTreeSet::new();
+    for (n, ty) in to_add {
+        let Ok(label) = PositionLabel::new(&n.to_string()) else { continue };
+        let id = undrawn_id(&strip.items, c, label.as_str());
+        strip.items.push(StripItem::block(id, new_block(label, ty)));
+        new.insert(id);
+    }
+    strip.place_by_label(&new);
 }
 
 /// The ends that `p`, as typed, joins on strip `c`: a run's are every block of `strip` from one end to the other. A

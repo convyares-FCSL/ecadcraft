@@ -317,6 +317,8 @@ pub enum TerminalsRun {
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
     RemoveJumperBar,
+    /// Paste terminals, a row each, from the clipboard.
+    Paste,
     /// Place the end stops, end plates and partitions the picked strips' rule asks for.
     PlaceByRule,
     /// Open the accessory menu for the picked terminal and its strip.
@@ -829,6 +831,7 @@ const TERMINALS: &[Group] = &[
         4,
         &[
             b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
+            b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste))),
             DUPLICATE_ROW,
             DELETE_ROW,
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),

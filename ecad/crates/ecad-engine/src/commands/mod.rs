@@ -101,6 +101,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<level::Toposition>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::levels_apart::Todevice>(),
     Entry::of::<ecad_electrical::terminal_strips::rule::Placebyrule>(),
+    Entry::of::<ecad_electrical::terminal_strips::commands::paste::Strippaste>(),
     Entry::of::<strip_edit::Stripnew>(),
     Entry::of::<strip_edit::Stripposition>(),
     Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
