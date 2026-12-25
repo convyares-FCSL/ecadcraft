@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - The checkouts are the folders directly under `<folder>` and under `<folder>/_tmp`. In each,
-//!   `ecad/target` and `target` are deleted.
+//!   `target` is deleted.
 //! - A build folder in use is skipped with nothing touched. It is first renamed aside
 //!   (`target.deleting-<pid>`), which fails while a program holds a file in it (a running test or
 //!   app, or a build on Windows), and only the renamed folder is deleted. On Windows a held
@@ -16,7 +16,7 @@
 //!   merge, and no commit was added to the branch after it (its tip would not be in `origin/dev`).
 //!   A branch just cut from `dev` with nothing of its own is not merged. Kept, and said so:
 //!   - a worktree with uncommitted changes or untracked files;
-//!   - one holding ignored files other than its build folders (`target`, `ecad/target`), which
+//!   - one holding ignored files other than its build folder (`target`), which
 //!     `git worktree remove` would delete with it (notes, `private/`, kept projects);
 //!   - a branch with an open pull request (`gh pr list`), or any branch when `gh` cannot say.
 //!
@@ -210,7 +210,7 @@ pub(crate) fn keep_reason(w: &Worktree, pr_open: &dyn Fn(&str) -> Option<bool>) 
     };
     let build = |p: &str| {
         let p = p.trim().trim_matches('"').replace('\\', "/");
-        p == "target/" || p == "ecad/target/" || p.starts_with("target/") || p.starts_with("ecad/target/") || p.contains(ASIDE)
+        p == "target/" || p.starts_with("target/") || p.contains(ASIDE)
     };
     let mut changed = Vec::new();
     let mut ignored = Vec::new();
@@ -249,8 +249,8 @@ fn gb(bytes: u64) -> f64 {
     bytes as f64 / 1e9
 }
 
-/// `cargo xtask clean-builds --root <folder> [--dry-run]`; `ecad` is this checkout's `ecad/`.
-pub(crate) fn clean_builds(args: &[String], ecad: &Path) -> Result<(), String> {
+/// `cargo xtask clean-builds --root <folder> [--dry-run]`; `repo` is this checkout.
+pub(crate) fn clean_builds(args: &[String], repo: &Path) -> Result<(), String> {
     let mut root: Option<PathBuf> = None;
     let mut dry_run = false;
     let mut it = args.iter();
@@ -267,7 +267,7 @@ pub(crate) fn clean_builds(args: &[String], ecad: &Path) -> Result<(), String> {
     }
     let (mut freed, mut skipped) = (0u64, 0usize);
     for c in checkouts(&root) {
-        for old in leftovers(&c).into_iter().chain(leftovers(&c.join("ecad"))) {
+        for old in leftovers(&c) {
             let b = size(&old);
             if dry_run {
                 println!("would delete {} (left by an earlier run, {:.2} GB)", old.display(), gb(b));
@@ -277,10 +277,8 @@ pub(crate) fn clean_builds(args: &[String], ecad: &Path) -> Result<(), String> {
                 freed += b;
             }
         }
-        for t in [c.join("ecad").join("target"), c.join("target")] {
-            if !t.is_dir() {
-                continue;
-            }
+        let t = c.join("target");
+        if t.is_dir() {
             match clean_target(&t, dry_run) {
                 Outcome::Deleted(b) => {
                     freed += b;
@@ -298,7 +296,6 @@ pub(crate) fn clean_builds(args: &[String], ecad: &Path) -> Result<(), String> {
             }
         }
     }
-    let repo = ecad.parent().ok_or("no repository root")?;
     if let Err(e) = git(repo, &["fetch", "--quiet", "origin", "dev"]) {
         println!("note: git fetch origin dev failed ({e}); using the origin/dev already here");
     }
@@ -347,22 +344,23 @@ mod tests {
     fn it_finds_the_checkouts_and_deletes_their_build_folders() {
         let tmp = temp("root");
         let root = tmp.path().to_path_buf();
-        file(&root.join("a/ecad/target/debug/x.rlib"), 1000);
-        file(&root.join("a/target/release/y"), 500);
-        file(&root.join("_tmp/t-1/ecad/target/debug/z"), 200);
+        file(&root.join("a/target/debug/x.rlib"), 1000);
+        file(&root.join("d/target/release/y"), 500);
+        file(&root.join("_tmp/t-1/target/debug/z"), 200);
         file(&root.join("b/src/keep.rs"), 10);
         let found: Vec<String> = checkouts(&root).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-        assert_eq!(found, ["a", "b", "t-1"]);
-        let t = root.join("a/ecad/target");
+        assert_eq!(found, ["a", "b", "d", "t-1"]);
+        let t = root.join("a/target");
         assert_eq!(clean_target(&t, true), Outcome::WouldDelete(1000));
         assert!(t.is_dir(), "a dry run deletes nothing");
         // What clean_builds does for each checkout (without its git fetch).
         for c in checkouts(&root) {
-            for t in [c.join("ecad").join("target"), c.join("target")].into_iter().filter(|t| t.is_dir()) {
+            let t = c.join("target");
+            if t.is_dir() {
                 assert!(matches!(clean_target(&t, false), Outcome::Deleted(_)), "{}", t.display());
             }
         }
-        assert!(!t.exists() && !root.join("a/target").exists() && !root.join("_tmp/t-1/ecad/target").exists());
+        assert!(!t.exists() && !root.join("d/target").exists() && !root.join("_tmp/t-1/target").exists());
         assert!(root.join("b/src/keep.rs").is_file(), "only build folders go");
     }
 
@@ -371,7 +369,7 @@ mod tests {
     fn a_build_folder_whose_cargo_lock_is_held_is_skipped() {
         let tmp = temp("busy");
         let root = tmp.path().to_path_buf();
-        let t = root.join("c/ecad/target");
+        let t = root.join("c/target");
         file(&t.join("debug/.cargo-lock"), 0);
         file(&t.join("debug/big"), 4000);
         let held = std::fs::OpenOptions::new().read(true).write(true).open(t.join("debug/.cargo-lock")).unwrap();
@@ -388,7 +386,7 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
         let tmp = temp("held-deep");
         let root = tmp.path().to_path_buf();
-        let t = root.join("c/ecad/target");
+        let t = root.join("c/target");
         let deep = t.join("debug/deps/incremental/x/held.bin");
         file(&deep, 100);
         file(&t.join("debug/other"), 300);
@@ -396,10 +394,10 @@ mod tests {
         let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&deep).unwrap();
         assert_eq!(clean_target(&t, false), Outcome::Skipped(0));
         assert!(deep.is_file() && t.join("debug/other").is_file(), "nothing touched");
-        assert!(leftovers(&root.join("c/ecad")).is_empty());
+        assert!(leftovers(&root.join("c")).is_empty());
         drop(held);
         assert_eq!(clean_target(&t, false), Outcome::Deleted(400));
-        assert!(!t.exists() && leftovers(&root.join("c/ecad")).is_empty());
+        assert!(!t.exists() && leftovers(&root.join("c")).is_empty());
     }
 
     fn sh(dir: &Path, args: &[&str]) {

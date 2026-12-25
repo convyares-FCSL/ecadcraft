@@ -5,7 +5,7 @@ starts, discussions, reviews and plans, as written) is in the [archive](archive/
 goes is in "Where docs go" in [`../CLAUDE.md`](../CLAUDE.md).
 
 - [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
-- Contributing: [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
+- Contributing: [`../CONTRIBUTING.md`](../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
 - [images/](images/): the screenshots the repository README shows, made from the demo project.
 
 ## Open briefs

@@ -22,7 +22,7 @@ pub(crate) fn release(args: &[String]) -> Result<(), String> {
         return Err("usage: cargo xtask release".into());
     }
     let root = ecad_root();
-    let repo = root.parent().ok_or("no repository root")?;
+    let repo = root.as_path();
     let home = std::env::home_dir().filter(|h| h.parent().is_some()).ok_or("no user folder to keep out of the programs")?;
     let cargo_home = std::env::var_os("CARGO_HOME").map_or_else(|| home.join(".cargo"), PathBuf::from);
 

@@ -58,8 +58,8 @@ through placing, wiring, saving, moving, undoing and the checks, and asserts wha
 
 ## The inspector
 
-`ecad/dev/ecad-inspector`: a developer and test tool that never ships and that no product crate depends on. It
-reads a `.ecad` file and never writes one. Run it from `ecad/`.
+`tools/ecad-inspector`: a developer and test tool that never ships and that no product crate depends on. It
+reads a `.ecad` file and never writes one. Run it from the repository's folder.
 
 **Text views.** On a saved file (the app may have it open):
 
@@ -81,7 +81,7 @@ Ctrl+C stops the server.
 
 **Snapshots.** Start the app with `--snapshots <folder>`, then **Export Inspector Snapshot** in the Commands
 tab; snapshots are also written before a project is discarded and at exit. They are diagnostic files, not
-projects. Open `ecad/dev/ecad-inspector/page/index.html` straight from disk and load them.
+projects. Open `tools/ecad-inspector/page/index.html` straight from disk and load them.
 
 How it is built:
 
@@ -93,9 +93,9 @@ How it is built:
 - **Safety on a developer machine.** The server listens on `127.0.0.1` only. The page and its WebSocket refuse
   requests without the token, a wrong `Host` or a foreign `Origin`; one page connects at a time; it reads only the
   file named on the command line or bytes the user dropped, never a path from the page.
-- **The page** is HTML and JavaScript, allowed only for developer tools under `ecad/dev/`: it ships with no
+- **The page** is HTML and JavaScript, allowed only for developer tools under `tools/`: it ships with no
   product, runs no server by default, never changes a project and escapes every value it shows.
-- Tests: `ecad/dev/ecad-inspector/tests/all/` (`protocol_contracts` for every op, every mismatch message,
+- Tests: `tools/ecad-inspector/tests/all/` (`protocol_contracts` for every op, every mismatch message,
   hostile files and never writing; `serve_contracts` for the token, `Host`, `Origin`, one page at a time, dropped
   files and limits).
 
@@ -105,9 +105,9 @@ Left out: drawing checks, and attaching to a running app.
 
 Developer and test tools are never interlaced with product code.
 
-- **They live under `ecad/dev/`**: `ecad-bench`, `ecad-inspector` and `xtask`. A crate is under `dev/` exactly
-  when its layer is Dev. Nothing under `dev/` ships.
-- **A product crate depends on a `dev/` crate only optionally**, enabled by the product crate's own feature named
+- **They live under `tools/`**: `ecad-bench`, `ecad-inspector` and `xtask`. A crate is under `tools/` exactly
+  when its layer is Dev. Nothing under `tools/` ships.
+- **A product crate depends on a `tools/` crate only optionally**, enabled by the product crate's own feature named
   `dev` (written `dev = ["dep:<crate>"]`), and that feature is not on by default. `ecad-app` is the one crate
   allowed to have it on by default, for the desktop app's debugger.
 - **Dev features stay in the `dev` module.** In a product crate, the features `dev`, `verify-invariants`,
@@ -115,7 +115,7 @@ Developer and test tools are never interlaced with product code.
   directly before a single line that calls into `dev::` or declares `mod dev;`. The engine files whose
   fault-injection and test-ops hooks sit inside the write and access paths they test are listed, with that
   reason.
-- **No product source reads a file under `dev/`** (`include_str!`, `include_bytes!`, `include!`, `#[path]`).
+- **No product source reads a file under `tools/`** (`include_str!`, `include_bytes!`, `include!`, `#[path]`).
 - Developer tools may be written in HTML, CSS and JavaScript; anything an end user runs stays Rust.
 
 `cargo xtask layers` enforces all of it ([`guards.md`](guards.md#layers)).

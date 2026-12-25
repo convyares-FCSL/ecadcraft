@@ -1,6 +1,6 @@
 # ECAD crates: the overall structure
 
-ECAD is a Cargo workspace in `ecad/` (`crates/`, `apps/`, `dev/`). Every crate belongs to
+ECAD is one Cargo workspace (`crates/`, `apps/`, `tools/`). Every crate belongs to
 one of the **layers** below, and a crate may use only crates in the layers above it. The full description
 is in [`docs/developer/architecture.md`](../docs/developer/architecture.md); the binding decisions on names, crates, layers and
 source layout are in [`docs/design/decisions.md`](../docs/design/decisions.md). ECAD is desktop-only: there is no web
@@ -16,7 +16,7 @@ build.
 | **UI kit** | ECAD's widgets and screen look: how a value, button, table or panel looks. Knows nothing about projects. |
 | **App** | The ECAD application: shell, workspaces, panels, dialogs, lists and tabs. |
 | **Programs** | Things a person or agent starts: one thin `main` each. |
-| **Dev** | Developer and test tools under `dev/`. Never shipped. |
+| **Dev** | Developer and test tools under `tools/`. Never shipped. |
 
 ## Who may use whom
 
@@ -56,15 +56,15 @@ else of ours.
 | [`ecad-app`](ecad-app/README.md) | App | The application: shell, panels, dialogs, lists, the action table. |
 | [`ecad-desktop`](../apps/ecad-desktop/README.md) | Programs | The desktop program: command line, window, start-up timing. |
 | [`ecad-mcp`](../apps/ecad-mcp/README.md) | Programs | ECAD for agents over MCP, with a write gate. |
-| [`ecad-bench`](../dev/ecad-bench/README.md) | Dev | The load benchmark (`cargo xtask bench`). |
-| [`ecad-inspector`](../dev/ecad-inspector/README.md) | Dev | `ecadinspect`: look inside a `.ecad` file, text or web page. |
-| [`ecad-xtask`](../dev/xtask/README.md) (`xtask`) | Dev | The project's own commands: `ci`, `layers`, `bench`, `test-changed`. |
+| [`ecad-bench`](../tools/ecad-bench/README.md) | Dev | The load benchmark (`cargo xtask bench`). |
+| [`ecad-inspector`](../tools/ecad-inspector/README.md) | Dev | `ecadinspect`: look inside a `.ecad` file, text or web page. |
+| [`ecad-xtask`](../tools/xtask/README.md) (`xtask`) | Dev | The project's own commands: `ci`, `layers`, `bench`, `test-changed`. |
 
 ## The rules `cargo xtask layers` checks
 
 - **Core has no UI and no drawing**: no `ecad-canvas`, no UI crate, nothing from a layer above it.
 - **OS access only in `ecad-store`**: other Core crates may not use files, environment, processes, network, clocks or randomness.
-- **Layer order**: each crate uses only the layers (and the Core order) above; nothing outside `dev/` uses a Dev crate, and a crate is under `dev/` exactly when it is Dev.
+- **Layer order**: each crate uses only the layers (and the Core order) above; nothing outside `tools/` uses a Dev crate, and a crate is under `tools/` exactly when it is Dev.
 - **Engine and UI kit stay apart**, and `ecad-canvas` uses no other crate of ours; the engine and `ecad-mcp` build without its view.
 - **`anyhow` only in Programs, `xtask` and `ecad-bench`'s binary**; libraries use their own error type.
 - **No `tokio`** in any ECAD crate.
@@ -75,7 +75,7 @@ else of ours.
   dates in the comments of any `src/` or of a crate's built-in data (`defaults/*.toml`). History lives in git and
   `docs/`.
 
-To change a rule, edit the table in `dev/xtask/src/layers.rs` and the matching section of
+To change a rule, edit the table in `tools/xtask/src/layers.rs` and the matching section of
 [`docs/developer/architecture.md`](../docs/developer/architecture.md), and tell the owner: layers are a recorded
 decision.
 

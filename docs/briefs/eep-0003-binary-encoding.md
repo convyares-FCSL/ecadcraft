@@ -548,7 +548,7 @@ Version 2 is not readable by eye, so:
    blocks expanded into their transactions, and `chunk`, `index` and `link` records with the field
    names of this EEP and EEP-0004. Each transaction's `prev` is filled with `C(k−1)` (§10), and
    seals are shown as records of their own.
-2. The HTML inspector (`ecad/tools/inspector/index.html`) MUST be able to show a version 2 file
+2. The HTML inspector (`tools/ecad-inspector/page/index.html`) MUST be able to show a version 2 file
    the same way, escaping every value it displays.
    `[OPEN: (a) the inspector loads the dump written by ecad-inspect (recommended: one decoder,
    in Rust); (b) the inspector decodes version 2 itself in JavaScript (allowed for developer
@@ -556,7 +556,7 @@ Version 2 is not readable by eye, so:
 3. The debugger's Verify file MUST check a version 2 file with every check of §13.
 4. A git diff driver shows version 2 files as engineering changes through the state-diff engine,
    not as bytes; a merge driver rebases transactions and recomputes seals
-   (`ecad/docs/discussions/git.md`).
+   (`docs/discussions/git.md`).
 
 ### 18. Limits
 
@@ -617,7 +617,7 @@ reads version 2 (§17).
 
 - EEP-0002 (version 1), EEP-0004 (index, chunks, checkpoints).
 - RFC 8949 (CBOR) §4.2; RFC 8878 (zstd); RFC 3720 Appendix B (CRC-32C); FIPS 180-4 (SHA-256).
-- `ecad/docs/deferred-work.md` (save cost), `ecad/docs/quick-start.md` ("Measuring load time").
+- `docs/deferred-work.md` (save cost), `docs/quick-start.md` ("Measuring load time").
 
 ## Revision history
 

@@ -10,7 +10,7 @@ Two generated projects, **medium** (100 pages, 1,000 devices, 5,000 wires, 500 c
 devices, 25,000 wires, 2,500 cables), each with a long history of changes (`churned`). Times are in ms.
 
 - **The steps by themselves**, without the program around them: an edit with its page drawn again, a page opened, a list
-  worked out, a merge. The median of 5 runs. What each name times is in the documentation of `dev/ecad-bench/src/`, in the
+  worked out, a merge. The median of 5 runs. What each name times is in the documentation of `tools/ecad-bench/src/`, in the
   module of its group (`strips.…`, `plc.…`, `history.…`; `measure.rs` for a name without one).
 - **`calls.…`, an agent's whole call**: from the request to the real `ecad-mcp` program until its answer. `first` (the first
   command of a session, a wire), `wire`, `undo`, `move` (a symbol by 5 mm) and `refused` (a wire without points). The median of
@@ -26,7 +26,7 @@ take seconds instead of milliseconds):
 ```sh
 cargo xtask bench-gate windows-pc                        # times both projects, then compares; long
 cargo xtask bench-gate windows-pc --record 0.2.8         # and writes the figures here, as the column 0.2.8
-cargo xtask bench-gate windows-pc --results <file.json>  # compares a run made before (ecad/target/bench/)
+cargo xtask bench-gate windows-pc --results <file.json>  # compares a run made before (target/bench/)
 ```
 
 - Times from two machines cannot be compared. Each machine has a list of its own under **Machine:**, with its system. The gate

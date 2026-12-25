@@ -1,5 +1,5 @@
 //! Drawing by mouse and keyboard, headless: the example of "Make a device from a drawing"
-//! (`ecad/docs/user/devices.md`) built by clicks and keys in a 1280×800 window
+//! (`docs/user/devices.md`) built by clicks and keys in a 1280×800 window
 //! (egui_kittest, elements by name), Esc and undo from the keyboard, and the hover tooltip.
 //!
 //! UI checks of drawing with the mouse, driving

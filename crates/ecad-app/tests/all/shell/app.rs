@@ -443,7 +443,7 @@ fn frames_lay_out_headless_with_every_dialog() {
     one_frame(&mut t, &ctx);
 }
 
-/// The steps of "Make a device from a drawing" in `ecad/docs/user/devices.md`, typed through the command
+/// The steps of "Make a device from a drawing" in `docs/user/devices.md`, typed through the command
 /// window's field. Mouse steps (window selection, dragging) are replaced by their JSON forms; how they look on
 /// screen is not checked. Keep in step with that section.
 #[test]

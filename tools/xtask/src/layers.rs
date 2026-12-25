@@ -2,7 +2,7 @@
 //! depend on, in `Cargo.toml` and in its sources; Core reaches no OS except `ecad-store`, and the app none but
 //! a monotonic clock for UI timing; the crate rules
 //! (`anyhow`, `tokio`, `rayon`); and developer tools kept apart from product code (dev features read only in
-//! a crate's `dev` module, no product source reads a file under `dev/`). The UI source rules
+//! a crate's `dev` module, no product source reads a file under `tools/`). The UI source rules
 //! ([`super::ui_style`]) run in the same pass over the product sources.
 
 use super::*;
@@ -31,14 +31,14 @@ pub(crate) enum Class {
     /// Things a person or agent starts, one `main` each (`ecad-desktop`, `ecad-mcp`):
     /// anything in the product (other programs too); the Canvas's view only in [`VIEW_OK`].
     Programs,
-    /// A developer or test tool under `ecad/dev/`, never shipped: may use anything, and no
+    /// A developer or test tool under `tools/`, never shipped: may use anything, and no
     /// product crate may depend on it except through its own `dev` feature.
     Dev,
     /// A build-time macro crate (`ecad-text-macros`, `ecad-merge-derive`): it depends on no workspace crate and on
     /// nothing but [`MACRO_ALLOWED`], and only the crates that use its macro (`tr!`, `derive(Merge3)`) depend on it. It reads the
     /// calling crate's own files while that crate compiles, so the OS rules do not apply to it.
     Macro,
-    /// `xtask`: a developer tool under `dev/` (counted in Dev), exempt from the source guards; no rules.
+    /// `xtask`: a developer tool under `tools/` (counted in Dev), exempt from the source guards; no rules.
     Exempt,
 }
 
@@ -230,12 +230,12 @@ pub(crate) fn class_of(name: &str) -> Option<Class> {
     TABLE.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
 }
 
-/// Whether `manifest` (a `Cargo.toml` path) is under the workspace's `dev/` folder, `root` being
+/// Whether `manifest` (a `Cargo.toml` path) is under the workspace's `tools/` folder, `root` being
 /// the workspace folder.
 pub(crate) fn under_dev(root: &str, manifest: &str) -> bool {
     let norm = |s: &str| s.replace('\\', "/").to_lowercase();
     let (root, manifest) = (norm(root), norm(manifest));
-    manifest.strip_prefix(root.trim_end_matches('/')).is_some_and(|rest| rest.starts_with("/dev/"))
+    manifest.strip_prefix(root.trim_end_matches('/')).is_some_and(|rest| rest.starts_with("/tools/"))
 }
 
 /// Why a product crate's dependency on the `Dev` crate `dep` (the entry `d` of package `p`) is not
@@ -286,12 +286,12 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
     for p in pkgs {
         let name = p["name"].as_str().unwrap_or_default();
         let Some(class) = class_of(name) else {
-            out.push(format!("{name}: not registered in ecad/xtask layering table"));
+            out.push(format!("{name}: not registered in the tools/xtask layering table"));
             continue;
         };
         let in_dev = under_dev(root, p["manifest_path"].as_str().unwrap_or_default());
         if in_dev != matches!(class, Class::Dev | Class::Exempt) {
-            out.push(format!("{name}: a crate is under ecad/dev/ exactly when its class is Dev (it is {class:?})"));
+            out.push(format!("{name}: a crate is under tools/ exactly when its class is Dev (it is {class:?})"));
         }
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dep = d["name"].as_str().unwrap_or_default();
@@ -515,12 +515,12 @@ pub(crate) fn dev_feature_places(rel: &str, text: &str) -> Vec<String> {
 }
 
 /// The places in one product source file (`file`, in the crate folder `krate`, under `root`, the
-/// workspace folder) that read a file under `root/dev/`: an
+/// workspace folder) that read a file under `root/tools/`: an
 /// `include_str!`, `include_bytes!` or `include!` invocation, or a `#[path]` attribute, read whole
 /// (it may span lines), with its string literals joined; a path built on `CARGO_MANIFEST_DIR` is
 /// resolved from the crate folder, any other from the file's folder. Comments are skipped.
 pub(crate) fn dev_file_reads(root: &Path, krate: &Path, file: &Path, text: &str) -> Vec<String> {
-    let dev = normalise(&root.join("dev"));
+    let dev = normalise(&root.join("tools"));
     let dir = file.parent().unwrap_or(root);
     let code = strip_line_comments(text);
     let mut out = Vec::new();
@@ -563,7 +563,7 @@ pub(crate) fn dev_file_reads(root: &Path, krate: &Path, file: &Path, text: &str)
 }
 
 /// The developer-tool source rules (dev features read only in a `dev` module; no product source
-/// reads a file under `dev/`) over the product crates' `src/` folders in `meta`: the
+/// reads a file under `tools/`) over the product crates' `src/` folders in `meta`: the
 /// violations, and the allowlist entries no longer needed.
 pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
@@ -590,7 +590,7 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 }
                 _ => out.extend(places.into_iter().map(|p| format!("{p} (dev features are read only in the crate's `dev` module)"))),
             }
-            out.extend(dev_file_reads(&root, &dir, &f, &text).into_iter().map(|p| format!("{p} (product code must not read files under dev/)")));
+            out.extend(dev_file_reads(&root, &dir, &f, &text).into_iter().map(|p| format!("{p} (product code must not read files under tools/)")));
             if matches!(class, Some(Class::App | Class::UiKit)) {
                 ui_sources.push((rel.clone(), text.clone()));
             } else {

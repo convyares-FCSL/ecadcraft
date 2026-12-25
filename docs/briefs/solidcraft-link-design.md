@@ -28,7 +28,7 @@ chat between the apps are later steps (section 13). ECAD itself still draws no 3
 1. **Export.** ECAD writes one enclosure as a **panel exchange file** (`+CP1.panel.json`): the enclosure, its
    plate and door, rails and trunking, and every device of its location with its stable id, tag, part, datasheet
    values and footprint placement, if it has one. Exporting records nothing.
-2. **SolidCraft** (ECAD's plugin in `ecad/plugins/solidcraft/`, section 10) reads the file, places a box per device (or the
+2. **SolidCraft** (ECAD's plugin in `plugins/solidcraft/`, section 10) reads the file, places a box per device (or the
    maker's model, matched by part number), lets the person lay it out in 3D, builds drawing sheets, and writes per
    sheet a **DXF** (SolidCraft's own `drawing.export`, `format: dxf`) and a **drawing map** (`.map.json`): which
    device's outline lies where on that sheet.
@@ -430,7 +430,7 @@ Steps 2 and 3 are the plugin's (section 10); ECAD's side is steps 1 and 4.
 
 ---
 
-## 10. The SolidCraft plugin (`ecad/plugins/solidcraft/`)
+## 10. The SolidCraft plugin (`plugins/solidcraft/`)
 
 Built on 2026-12-05 by the owner's decision, in this repository, as its own Cargo workspace outside ECAD's (the
 ECAD workspace never builds or depends on it); licence MIT OR Apache-2.0. A Rust command plugin for SolidCraft's
@@ -561,7 +561,7 @@ program can follow the same two formats. B. SolidCraft named throughout. Recomme
 adds it as item 8, "First link with SolidCraft (panel exchange and underlay)", and the roadmap's out-of-scope
 line gains the clause in 1.2. Needs the owner.
 
-**10. The plugin repository.** Decided by the owner (2026-12-05): in this repository, `ecad/plugins/solidcraft/`,
+**10. The plugin repository.** Decided by the owner (2026-12-05): in this repository, `plugins/solidcraft/`,
 as its own workspace outside ECAD's (section 10; `docs/design/decisions.md`). ECAD's own tests use hand-made DXF
 and map fixtures, never SolidCraft output; only the plugin's end-to-end test drives SolidCraft.
 
@@ -658,7 +658,7 @@ Each lands as commits on `feature/0.2.5-solidlink`. Slices 2 and 3 wait for the 
 | 5 | App: the 3D layout group, the underlay section, pills and buttons, Ctrl+K words | 1 |
 | 6 | Docs not already landed with their slice; medium-tier checks while building, large-tier bench once at the end | 0.5 |
 
-About **7 worker days** for ECAD's side. The plugin (section 10) is 3 to 5 days more, in `ecad/plugins/solidcraft/`. No
+About **7 worker days** for ECAD's side. The plugin (section 10) is 3 to 5 days more, in `plugins/solidcraft/`. No
 separate tester: the worker writes slice 2's round-trip, missing-asset and hostile-input tests.
 
 ## 18. Out of scope

@@ -24,7 +24,7 @@ Which crate a test belongs to:
 | A screen, panel or dialog | `ecad-app/tests/all/<feature>/` |
 | An agent's view of a command (MCP contract tests) | `ecad-mcp/tests/all/<feature>/`; the generic-command table and the shared helpers stay at `tests/all/` (`generic_commands_contracts.rs`, `mcp_contracts.rs`) |
 | The file format | `ecad-file/tests/all/` (with the golden file in `tests/golden/`) |
-| The xtask guards | unit tests in `ecad/dev/xtask/src/` |
+| The xtask guards | unit tests in `tools/xtask/src/` |
 
 - **Contract tests are table-driven**: a table of cases, one loop that checks them, in a module named
   `<area>_contracts`.
@@ -99,7 +99,7 @@ cargo xtask test-changed --with-dependents  # also every crate that depends on t
 - The default base is the branch's upstream, so it tests what was not pushed yet; a branch never pushed is
   compared with `origin/dev`. Committed, staged, unstaged and untracked files all count.
 - A changed file selects the innermost crate whose folder holds it. Markdown files and files in no crate (docs,
-  CI) select nothing; `ecad/examples/` selects `ecad-mcp`, which embeds the demo's commands. The workspace
+  CI) select nothing; `examples/` selects `ecad-mcp`, which embeds the demo's commands. The workspace
   manifest and lock file, the repository root manifest, cargo configuration and the toolchain file select every
   crate.
 - It runs `cargo test --all-features` for those crates, never the slow set.
@@ -130,11 +130,11 @@ jobs:
   tests except its slow translation test, and the rest (with that test) split in two;
 - the fast tests with default features, and the doctests (nextest does not run doctests);
 - on Windows: clippy with both feature sets, every fast test with both, the doctests, and the slow tests except
-  those that only compute in memory. Those are named in the `ci-windows` profile of `ecad/.config/nextest.toml`
+  those that only compute in memory. Those are named in the `ci-windows` profile of `.config/nextest.toml`
   and run on Linux; a new slow test runs on Windows until it is added there;
 - the large-tier load bench (`cargo xtask bench --tier large`), kept as an artifact.
 
-The nextest profiles (`ecad/.config/nextest.toml`) report a test slower than 60 s, retry nothing (a flaky test
+The nextest profiles (`.config/nextest.toml`) report a test slower than 60 s, retry nothing (a flaky test
 fails the gate), report every failure and write a JUnit file. Locally, `cargo test` and `cargo xtask
 test-changed` are enough; nextest is optional.
 
@@ -172,7 +172,7 @@ cargo xtask bench --tier medium --projects <folder> --compare target/bench/<earl
 
 - The same tier always gives the same project (a deterministic generator).
 - Each figure is the median of 5 runs (`--runs N` to change). `--tier` takes a comma-separated list, or `all`.
-- The table is printed and written as JSON under `ecad/target/bench/`, with the machine, OS, commit and build;
+- The table is printed and written as JSON under `target/bench/`, with the machine, OS, commit and build;
   an existing file is never overwritten. `--compare` prints the change per row against an earlier file.
 - `--keep <folder>` keeps the generated projects so you can open them in the app; it refuses to replace a
   project open in another session.

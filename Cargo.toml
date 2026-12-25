@@ -1,9 +1,9 @@
 # The ECAD workspace. See docs/developer/architecture.md.
 [workspace]
 resolver = "3"
-# `dev/` holds developer and test tools, never shipped: product crates do not
+# `tools/` holds developer and test tools, never shipped: product crates do not
 # depend on them (`cargo xtask layers`).
-members = ["crates/*", "apps/*", "dev/*"]
+members = ["crates/*", "apps/*", "tools/*"]
 
 [workspace.package]
 version = "0.2.7"
@@ -99,7 +99,7 @@ debug = "line-tables-only"
 [patch.crates-io]
 krilla = { version = "=0.8.2", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 # wgpu-hal that picks a Metal language version the system compiler accepts.
-wgpu-hal = { path = "../vendor/wgpu-hal" }
+wgpu-hal = { path = "vendor/wgpu-hal" }
 # Keep the complete egui family and native event bridge on reviewed fork commits.
 ecolor = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
 emath = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }

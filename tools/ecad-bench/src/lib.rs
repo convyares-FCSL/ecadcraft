@@ -3,7 +3,7 @@
 //! The project load benchmark, run on demand with `cargo xtask bench` (release
 //! build). It generates synthetic projects ([`mod@generate`]), writes them as `.ecad` files, times
 //! opening, deriving, the first page and saving one change ([`measure`]), prints a table and
-//! writes the results as JSON to `ecad/target/bench/` ([`report`]).
+//! writes the results as JSON to `target/bench/` ([`report`]).
 //!
 //! It is **not** run by `cargo xtask ci`, `cargo test --workspace` or GitHub CI: only this
 //! crate's small unit tests of the generator's shape are. It sets no budgets and has no pass or
@@ -123,7 +123,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     Ok(o)
 }
 
-/// The ECAD workspace root (`ecad/`).
+/// The ECAD workspace root.
 pub fn ecad_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."))
 }

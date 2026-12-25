@@ -96,4 +96,4 @@ from its text kind's style. No literal text height, style name or text-size cons
 drawing crates outside the places that define styles and their data. Exempt by location: symbol
 definitions (their glyph text is line art in symbol units), screen-only overlays (pixels),
 user-imported title block items (their sizes are the user's data) and the style modules
-themselves. `cargo xtask layers` enforces this at zero (`dev/xtask/src/drawn_text.rs`).
+themselves. `cargo xtask layers` enforces this at zero (`tools/xtask/src/drawn_text.rs`).

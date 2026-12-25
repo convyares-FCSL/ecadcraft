@@ -4,9 +4,9 @@
 //!   uses no canvas and no UI toolkit, and Core crates depend only on Core crates before
 //!   them; the canvas (`ecad-canvas`) uses no other ECAD crate, and its window comes only through its
 //!   `view` feature.
-//!   Developer tools (`ecad/dev/`) are kept apart from product code: no product
+//!   Developer tools (`tools/`) are kept apart from product code: no product
 //!   crate depends on one except through its own `dev` feature, dev features are read only in a
-//!   crate's `dev` module, and no product source reads a file under `dev/`. ECAD's interface kit
+//!   crate's `dev` module, and no product source reads a file under `tools/`. ECAD's interface kit
 //!   (class UiKit) uses egui and the drawing style only, and ECAD UI sources do not
 //!   style locally. Core crates other than
 //!   `ecad-store` reach no OS (file system, environment, processes, network, clock). The crate
@@ -210,7 +210,7 @@ fn layers() -> Result<(), String> {
     v.extend(starter_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
-    v.extend(unsafe_guards::violations(ecad_root().parent().ok_or("no repository root")?)?);
+    v.extend(unsafe_guards::violations(&ecad_root())?);
     if v.is_empty() {
         println!("layers: OK");
         Ok(())
@@ -267,16 +267,16 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         the API docs (private items included) with every rustdoc warning an error; run by
         hand before a docs change lands and at the end gate, not part of lint
   clean-builds --root <folder> [--dry-run]
-        delete ecad/target and target in each folder under <folder> and under <folder>/_tmp,
+        delete target in each folder under <folder> and under <folder>/_tmp,
         skipping folders a cargo or rustc is using; remove git worktrees whose branch is merged
         into origin/dev (never with uncommitted changes); print the space freed
   demo [<path.ecad>] [--force]
         write the demo project (default C:\\dev\\ecad-projects\\demo.ecad, ~/ecad-projects/demo.ecad
-        elsewhere) from ecad/examples/demo/commands.jsonl; an existing file needs --force
+        elsewhere) from examples/demo/commands.jsonl; an existing file needs --force
   readme-shots [--out <folder>]
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
-        the Reports window; default folder ecad/docs/images
+        the Reports window; default folder docs/images
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
@@ -287,7 +287,7 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         the medium and the large project against the figures recorded for that machine in
         docs/reference/benchmarks.md: which steps are above them and by how much";
 
-/// The demo project (`ecad-demo`, built from `ecad/examples/demo/commands.jsonl` through the MCP
+/// The demo project (`ecad-demo`, built from `examples/demo/commands.jsonl` through the MCP
 /// `execute` tool), with `args` passed through: `[<path.ecad>] [--force]`.
 fn demo(args: &[String]) -> Result<(), String> {
     run(Command::new(env!("CARGO"))
@@ -439,7 +439,7 @@ fn test_changed(args: &[String]) -> Result<(), String> {
         }
     }
     let root = ecad_root();
-    let repo = root.parent().ok_or("no repository root")?;
+    let repo = root.as_path();
     let base = match base {
         Some(b) => b.to_string(),
         // The upstream (what was not pushed yet); a branch never pushed: since it left `origin/dev`
@@ -541,9 +541,9 @@ mod tests {
 
     use super::*;
 
-    /// A product crate may depend on a `dev/` crate only
+    /// A product crate may depend on a `tools/` crate only
     /// optionally, through its own `dev` feature, never on by default (except the desktop app); a
-    /// crate is under `dev/` exactly when its class is Dev.
+    /// crate is under `tools/` exactly when its class is Dev.
     #[test]
     fn product_crates_reach_developer_tools_only_through_their_dev_feature() {
         let pkg = |name: &str, dir: &str, deps: Value, features: Value| serde_json::json!({"name": name, "manifest_path": format!("C:\\w\\{dir}\\Cargo.toml"), "dependencies": deps, "features": features});
@@ -582,10 +582,10 @@ mod tests {
                 0,
                 "the desktop app's dev on by default (Q1)",
             ),
-            (pkg("ecad-inspector", "crates\\ecad-inspector", serde_json::json!([]), serde_json::json!({})), 1, "a Dev crate outside dev/"),
-            (pkg("ecad-file", "dev\\ecad-file", serde_json::json!([]), serde_json::json!({})), 1, "a product crate inside dev/"),
+            (pkg("ecad-inspector", "crates\\ecad-inspector", serde_json::json!([]), serde_json::json!({})), 1, "a Dev crate outside tools/"),
+            (pkg("ecad-file", "tools\\ecad-file", serde_json::json!([]), serde_json::json!({})), 1, "a product crate inside tools/"),
             (
-                pkg("ecad-inspector", "dev\\ecad-inspector", serde_json::json!([{"name": "egui", "kind": null}]), serde_json::json!({})),
+                pkg("ecad-inspector", "tools\\ecad-inspector", serde_json::json!([{"name": "egui", "kind": null}]), serde_json::json!({})),
                 0,
                 "a Dev crate may use anything",
             ),
@@ -617,7 +617,7 @@ mod tests {
         }
     }
 
-    /// Rule 3 (and 4): no product source reads a file under `dev/`.
+    /// Rule 3 (and 4): no product source reads a file under `tools/`.
     #[test]
     fn product_sources_do_not_read_files_under_dev() {
         let root = Path::new("C:/w");
@@ -626,16 +626,16 @@ mod tests {
         let rows: &[(&str, usize)] = &[
             // The path on the next line, `include!`, and a path built on the crate
             // folder.
-            ("pub const T: &str = include_str!(\n    \"../../../dev/ecad-inspector/page/index.html\"\n);", 1),
-            ("include!(\"../../../dev/ecad-inspector/src/text.rs\");", 1),
-            ("const P: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../dev/ecad-inspector/page/index.html\"));", 1),
+            ("pub const T: &str = include_str!(\n    \"../../../tools/ecad-inspector/page/index.html\"\n);", 1),
+            ("include!(\"../../../tools/ecad-inspector/src/text.rs\");", 1),
+            ("const P: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../tools/ecad-inspector/page/index.html\"));", 1),
             ("const Q: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../examples/demo/commands.jsonl\"));", 0),
-            ("let url = \"http://x\"; // include_str!(\"../../../dev/x\")", 0),
+            ("let url = \"http://x\"; // include_str!(\"../../../tools/x\")", 0),
             ("pub const C: &str = include_str!(\"../../../examples/demo/commands.jsonl\");", 0),
-            ("pub const P: &str = include_str!(\"../../../dev/ecad-inspector/page/index.html\");", 1),
-            ("static B: &[u8] = include_bytes!(\"../../../dev/x.bin\");", 1),
-            ("#[path = \"../../../dev/ecad-inspector/src/text.rs\"]", 1),
-            ("// include_str!(\"../../../dev/x\") in a comment", 0),
+            ("pub const P: &str = include_str!(\"../../../tools/ecad-inspector/page/index.html\");", 1),
+            ("static B: &[u8] = include_bytes!(\"../../../tools/x.bin\");", 1),
+            ("#[path = \"../../../tools/ecad-inspector/src/text.rs\"]", 1),
+            ("// include_str!(\"../../../tools/x\") in a comment", 0),
         ];
         for (text, want) in rows {
             assert_eq!(dev_file_reads(root, krate, file, text).len(), *want, "{text}");
@@ -724,10 +724,10 @@ mod tests {
         let out = Command::new(env!("CARGO")).args(["metadata", "--format-version", "1"]).current_dir(&root).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let meta: Value = serde_json::from_slice(&out.stdout).unwrap();
-        let repo = root.parent().unwrap().to_string_lossy().to_string();
+        let repo = root.to_string_lossy().to_string();
         let pick = |f: &str| crates_to_test(&meta, &repo, &[f.to_string()], true).unwrap();
         assert_eq!(
-            pick("ecad/crates/ecad-model/src/lib.rs"),
+            pick("crates/ecad-model/src/lib.rs"),
             [
                 "ecad-app",
                 "ecad-bench",
@@ -742,9 +742,9 @@ mod tests {
                 "ecad-widgets"
             ]
         );
-        assert_eq!(pick("ecad/crates/ecad-app/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-desktop", "ecad-mcp"]);
+        assert_eq!(pick("crates/ecad-app/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-desktop", "ecad-mcp"]);
         assert_eq!(
-            pick("ecad/crates/ecad-store/src/lib.rs"),
+            pick("crates/ecad-store/src/lib.rs"),
             [
                 "ecad-app",
                 "ecad-bench",
@@ -758,10 +758,10 @@ mod tests {
                 "ecad-store"
             ]
         );
-        assert_eq!(pick("ecad/crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
-        assert!(pick("ecad/docs/user/quick-start.md").is_empty());
+        assert_eq!(pick("crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
+        assert!(pick("docs/user/quick-start.md").is_empty());
         // The demo's command list is embedded by ecad-mcp.
-        assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-bench", "ecad-mcp"]);
+        assert_eq!(pick("examples/demo/commands.jsonl"), ["ecad-bench", "ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
     }
 
@@ -1019,11 +1019,11 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
     }
 
     /// A README's Contents names its files and folders in backticks; other backticked words, paths elsewhere
-    /// (`ecad/…`) and the other sections are not read.
+    /// (`docs/…`) and the other sections are not read.
     #[test]
     fn readme_contents_paths_are_read() {
         let text =
-            "# c\n## Purpose\n`purpose.rs`\n## Contents\n- `cables/`: cables; `lib.rs`, `Kind`, `ecad/docs/`\n- `a b.rs`\n## Key types\n`keys.rs`\n";
+            "# c\n## Purpose\n`purpose.rs`\n## Contents\n- `cables/`: cables; `lib.rs`, `Kind`, `docs/`\n- `a b.rs`\n## Key types\n`keys.rs`\n";
         assert_eq!(readme_contents_paths(text), vec!["cables/", "lib.rs"]);
         assert!(readme_contents_paths("# c\n## Purpose\n`x.rs`\n").is_empty());
     }
@@ -1068,7 +1068,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("ecad-model", "ecad-mcp", Value::Null, 1, "Core on a program"),
         ];
         for (krate, dep, kind, n, what) in rows {
-            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if matches!(*krate, "ecad-xtask" | "ecad-bench") { "/dev/x/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
+            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if matches!(*krate, "ecad-xtask" | "ecad-bench") { "/tools/x/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
             assert_eq!(layer_violations(&meta).unwrap().len(), *n, "{what}: {krate} -> {dep}");
         }
     }
@@ -1293,7 +1293,7 @@ ui.add_space(4.0);"
             ("ecad-desktop", "ecad-widgets", 0),
         ];
         for (krate, dep, n) in rows {
-            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if *krate == "ecad-xtask" { "/dev/xtask/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": null}]}], "workspace_root": ""});
+            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": if *krate == "ecad-xtask" { "/tools/xtask/Cargo.toml" } else { "" }, "dependencies": [{"name": dep, "kind": null}]}], "workspace_root": ""});
             assert_eq!(layer_violations(&meta).unwrap().len(), *n, "{krate} -> {dep}");
         }
     }

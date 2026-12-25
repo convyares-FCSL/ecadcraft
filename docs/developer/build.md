@@ -5,7 +5,7 @@ and trying the app as a user is in [`../user/quick-start.md`](../user/quick-star
 
 ## One workspace
 
-ECAD is one Cargo workspace, in `ecad/`; build it from there. Its `Cargo.toml` holds the `[patch.crates-io]` entries (the
+ECAD is one Cargo workspace; build it from the repository's folder. Its `Cargo.toml` holds the `[patch.crates-io]` entries (the
 egui and winit forks, `krilla` and the patched `wgpu-hal` in `vendor/`).
 
 ECAD is desktop-only: it builds, tests and runs natively on **Windows and Linux**, and there is no web or wasm
@@ -15,7 +15,7 @@ build.
 
 | Need | Notes |
 | --- | --- |
-| Rust through `rustup` | `ecad/rust-toolchain.toml` pins the toolchain (with `rustfmt` and `clippy`), so local builds and CI format and lint with the same Rust; `rustup` installs it on first use. The workspace's minimum is its `rust-version` in `ecad/Cargo.toml`. A distribution's packaged Rust may be too old |
+| Rust through `rustup` | `rust-toolchain.toml` pins the toolchain (with `rustfmt` and `clippy`), so local builds and CI format and lint with the same Rust; `rustup` installs it on first use. The workspace's minimum is its `rust-version` in `Cargo.toml`. A distribution's packaged Rust may be too old |
 | A C compiler and linker | Some dependencies compile C. Linux: `build-essential` (Debian, Ubuntu) and `pkg-config`. Windows: the Visual Studio Build Tools with the "Desktop development with C++" workload (MSVC and a Windows SDK), and the default `x86_64-pc-windows-msvc` toolchain |
 | `git`, and network access to github.com and crates.io | First build only: some dependencies are git dependencies on `storytold` repositories |
 | Disk | A first build takes several minutes and 6–10 GB with the debug settings below; with full debug info a build folder grew past 25 GB |
@@ -26,7 +26,7 @@ On Windows, set `git config core.autocrlf false`: ECAD files are LF.
 ## Where builds go
 
 Each checkout builds into **its own** folder, so builds running at the same time never mix. Leave
-`CARGO_TARGET_DIR` unset: cargo then uses that checkout's own `ecad/target` (git-ignored). Do not share one target folder between checkouts or worktrees: a shared folder has
+`CARGO_TARGET_DIR` unset: cargo then uses that checkout's own `target` (git-ignored). Do not share one target folder between checkouts or worktrees: a shared folder has
 mixed a stale `ecad-model` into another worktree's build.
 
 Two people or agents working in the same checkout share its build, so they do not build at the same time.
@@ -43,7 +43,7 @@ $env:CARGO_PROFILE_DEV_DEBUG = "0"; $env:CARGO_PROFILE_TEST_DEBUG = "0"
 
 Incremental builds stay on: each checkout's own folder makes them safe, and they are faster.
 
-**Freeing disk.** `cargo xtask clean-builds --root <folder>` deletes `ecad/target` and `target` in every checkout
+**Freeing disk.** `cargo xtask clean-builds --root <folder>` deletes `target` in every checkout
 directly under `<folder>` and under `<folder>/_tmp`, skipping a build folder that a running cargo, rustc, test or
 app is using. It also removes git worktrees whose branch is merged into `origin/dev` (never one with
 uncommitted changes, untracked files, ignored files other than its build folders, or an open pull request), and
@@ -58,7 +58,7 @@ the repository's `Cargo.toml` or `.cargo/config.toml`.
 
 ## Profiles
 
-From `ecad/Cargo.toml`:
+From `Cargo.toml`:
 
 | Profile | ECAD's own crates | Dependencies |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ ECAD's crates build unoptimised so a change recompiles quickly. Dependencies are
 keeps egui and wgpu usable in tests and in the dev app. A test that is too slow at this level goes in the slow set
 ([`testing.md`](testing.md#the-fast-set-and-the-slow-set)); it is not optimised.
 
-`ecad/rustfmt.toml` sets the format (`max_width = 150`); `ecad/clippy.toml` allows `unwrap`, `expect`, `panic!`
+`rustfmt.toml` sets the format (`max_width = 150`); `clippy.toml` allows `unwrap`, `expect`, `panic!`
 and indexing in tests only.
 
 ## Linux and WSL
@@ -142,14 +142,14 @@ cargo xtask demo [<path>.ecad] [--force]                         # write the dem
 cargo xtask readme-shots [--out <folder>]                        # retake the README's pictures from the demo
 ```
 
-`cargo xtask demo` builds the demo project from `ecad/examples/demo/commands.jsonl` through `ecad-mcp`'s
+`cargo xtask demo` builds the demo project from `examples/demo/commands.jsonl` through `ecad-mcp`'s
 `execute` tool, so it never goes stale; an existing file is replaced only with `--force`. Headless and agent use
 go through `ecad-mcp` ([`../agents/mcp.md`](../agents/mcp.md)).
 
 `cargo xtask readme-shots` retakes the main README's pictures from the demo: it writes the demo to a scratch
 folder, opens it in a release `ecad-desktop` with agent access on a local port, and takes the control page as it
 prints (`ui.render` on paper), the window on that page, the panel layout and the parts list (`ui.screenshot`)
-into `ecad/docs/images`. Run it after a change to the demo or to how pages look; the picture from SolidCraft
+into `docs/images`. Run it after a change to the demo or to how pages look; the picture from SolidCraft
 (`panel-3d.jpg`) is not retaken.
 
 ## Start-up timing

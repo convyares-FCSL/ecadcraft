@@ -12,7 +12,7 @@ project. Save and Save As write .ecad project files; keep them in a local folder
     crate::default_folder!(),
     ".\n--snapshots <dir>  allow exporting inspector snapshots (diagnostic files, not saved projects)\n\
 --control <port>   agent access on for this run (Read and change, 127.0.0.1:<port>; not remembered)\n\
-See ecad/docs/user/quick-start.md."
+See docs/user/quick-start.md."
 );
 
 /// What the command line asks for.

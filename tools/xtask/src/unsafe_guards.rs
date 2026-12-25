@@ -13,7 +13,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// The one file allowed `unsafe`: generated Component Model glue, no hand-written code.
-pub(crate) const GENERATED_GLUE: &str = "ecad/plugins/solidcraft/plugin/src/bindings.rs";
+pub(crate) const GENERATED_GLUE: &str = "plugins/solidcraft/plugin/src/bindings.rs";
 
 /// Whether `rel` (a path from the repository's root) is third-party code vendored under a `vendor/` folder.
 fn vendored(rel: &str) -> bool {
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn only_vendored_folders_are_skipped() {
         assert!(vendored("vendor/wgpu-hal/src/lib.rs") && vendored("crates/x/vendor/y.rs"));
-        assert!(!vendored("crates/vendors.rs") && !vendored("ecad/crates/ecad-app/src/vendor_list.rs"));
+        assert!(!vendored("crates/vendors.rs") && !vendored("crates/ecad-app/src/vendor_list.rs"));
     }
 
     /// Blocks, functions, impls and allowances are found; the word in a comment, a name or a forbid is not.

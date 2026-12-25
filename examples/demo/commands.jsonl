@@ -1,6 +1,6 @@
 // The ECAD demo project: a small, generic motor control panel, drawn as a real job on A3.
 // Built by `cargo xtask demo` through the MCP `execute` tool, one command per line; see
-// ecad/apps/ecad-mcp/src/demo.rs for the format (`as` keeps a result, `$name.path` uses it).
+// apps/ecad-mcp/src/demo.rs for the format (`as` keeps a result, `$name.path` uses it).
 // Coordinates are millimetres on the 5 mm grid from the paper's bottom-left corner; connection points follow the
 // starter symbols at their printed sizes (three-pole power devices have their poles 5 mm apart).
 // Pages: power distribution, motor starter, control, field; the panel layout of +CP1; generated report pages.

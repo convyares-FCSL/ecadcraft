@@ -2,7 +2,7 @@
 //! transaction sequence it shows. A historical snapshot reconstructs that state separately
 //! ([`Ledger::state_at`]); the live project is never modified. The snapshot reuses the model's own
 //! serialisation (`Document`, `Transaction`), adding an index of readable labels and the results of
-//! consistency checks. The inspector page (`ecad/dev/ecad-inspector/page/`, Snapshots mode) reads it.
+//! consistency checks. The inspector page (`tools/ecad-inspector/page/`, Snapshots mode) reads it.
 
 use ecad_electrical::references::cables::{over_referenced, reference_rows};
 use ecad_model::connectivity::derive::{cable_references, mismatches, nets};

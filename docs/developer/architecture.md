@@ -37,9 +37,9 @@ These hold for every crate. A change that would bend one goes to the owner first
 
 ## The layers
 
-ECAD is its own Cargo workspace in `ecad/` (`crates/`, `apps/`, `dev/`). Every crate belongs to one of the layers
+ECAD is one Cargo workspace (`crates/`, `apps/`, `tools/`). Every crate belongs to one of the layers
 below. The table, and the rules below it, are what `cargo xtask layers` enforces (`TABLE`, `CORE_ORDER`,
-`UIKIT_ALLOWED` and the checks in `ecad/dev/xtask/src/layers.rs`). A crate that is not in the table fails the
+`UIKIT_ALLOWED` and the checks in `tools/xtask/src/layers.rs`). A crate that is not in the table fails the
 guard.
 
 | Layer | What it is | Crates |
@@ -51,7 +51,7 @@ guard.
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
 | **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros`, `ecad-merge-derive` |
-| **Dev** | Developer and test tools under `ecad/dev/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`dev/xtask`) |
+| **Dev** | Developer and test tools under `tools/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`tools/xtask`) |
 
 ```text
 Programs   ecad-desktop   ecad-mcp                  (may also use each other)
@@ -123,7 +123,7 @@ More rules, in the same guard:
 - **Dev-dependencies keep the layer order.** A test may use extra crates, but no crate depends on a layer above
   it, not even in its tests (Core, then Engine and UI kit, then App, then Programs). An App test that needs
   `ecad-mcp` or `ecad-desktop` lives in that program's own suite.
-- **Developer tools stay apart.** A crate is under `ecad/dev/` exactly when it is Dev. A product crate may
+- **Developer tools stay apart.** A crate is under `tools/` exactly when it is Dev. A product crate may
   depend on a Dev crate only as an optional dependency that its own `dev` feature enables, and `dev` is not on
   by default (`ecad-app` is the one crate allowed to have it on by default, for the desktop app's debugger).
   The details are in [`debugger.md`](debugger.md#the-developer-tool-tree).
@@ -144,7 +144,7 @@ More rules, in the same guard:
 
 ECAD is desktop-only: no crate has to build for the web or wasm, and there is no wasm check.
 
-To change a layer rule, change `TABLE` (or the list concerned) in `ecad/dev/xtask/src/layers.rs` and this page
+To change a layer rule, change `TABLE` (or the list concerned) in `tools/xtask/src/layers.rs` and this page
 together. Layers are a recorded decision, so the owner agrees first.
 
 ## Every crate
@@ -173,9 +173,9 @@ and the engine. The OS check holds it to Core's list, except the monotonic clock
 program supplies the wall clock, folders and file manager. Each crate's README is its short card (purpose, contents, what it must not depend on, key
 types, how to test) and its `//!` doc is the detailed reference.
 
-**Plugins for other programs** sit outside this table and outside the workspace: `ecad/plugins/<program>/` is a
+**Plugins for other programs** sit outside this table and outside the workspace: `plugins/<program>/` is a
 Cargo workspace of its own, built on its own (its README), with no ECAD crate as a dependency and no layer. Its
-only contract with ECAD is the published file formats, and ECAD's CI does not build it. `ecad/plugins/solidcraft/`
+only contract with ECAD is the published file formats, and ECAD's CI does not build it. `plugins/solidcraft/`
 is the SolidCraft plugin, built to [the panel exchange file](../reference/panel-exchange.md).
 
 ## The canvas

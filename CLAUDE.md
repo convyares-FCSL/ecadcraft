@@ -121,7 +121,7 @@ This folder holds all ECAD code, as one Cargo workspace.
   what filled its disk. On the Thor `~/dev/.cargo/config.toml` holds them, with incremental on and no `sccache`, and a
   lane starts from a copy of a built folder. Release builds for the owner's hand tests come only from the clean release checkout.
   **Cleaning (owner, 2026-11-12):** `cargo xtask clean-builds --root <features folder>` deletes
-  `ecad/target` and `target` in every feature folder and in `_tmp`, skipping any folder a cargo or
+  `target` in every feature folder and in `_tmp`, skipping any folder a cargo or
   rustc is using, removes worktrees whose branch is merged into `origin/dev` (never one with
   uncommitted changes), and prints the space freed; `--dry-run` only says what it would do. Task
   Scheduler runs it daily at 03:00 on the owner's machine, so a build folder may be gone in the
@@ -136,7 +136,7 @@ This folder holds all ECAD code, as one Cargo workspace.
   - The owner's projects folder (`ecad-projects`) stays.
 
 ```sh
-# worker (from ecad/ in its feature folder)
+# worker (from its feature folder)
 export CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane>
 # on the PC only; the Thor's own configuration sets the rest
 export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache
@@ -146,11 +146,11 @@ cargo xtask test-changed          # before each commit: fast tests of the crates
 cargo clippy --workspace --all-targets --all-features -- -D warnings   # before each push
 ```
 
-- **Layers (`docs/developer/architecture.md`; the table is `dev/xtask/src/layers.rs`).** **Core** (what a project is and
+- **Layers (`docs/developer/architecture.md`; the table is `tools/xtask/src/layers.rs`).** **Core** (what a project is and
   means), in this order: `ecad-model` (definitions), `ecad-store`, `ecad-file`, `ecad-electrical`
   (what things mean electrically), `ecad-drawing-style` (how they look). **Canvas** (the drawing canvas, with no knowledge of projects): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
   (with its `tokens` module). **App**: `ecad-app`. **Programs** (one `main` each): `ecad-desktop` and
-  `ecad-mcp` (headless use goes through `ecad-mcp`). **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `dev/`.
+  `ecad-mcp` (headless use goes through `ecad-mcp`). **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `tools/`.
   A crate uses only layers above it; `cargo xtask layers` enforces the table.
 - `ecad-canvas` uses no other crate of ours, and Core does not use it. A new name goes on the list in its `lib.rs` on
   purpose, in review. Its window part
@@ -176,8 +176,8 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
 - Before writing or copying anything reusable, look in `craft-libs` first. Its crates are held to one commit; moving it is a
   change of its own. Code copied from another project keeps its notice, and gets a row in `ATTRIBUTION.md`.
 - Rust only for product code. **Exception (owner decisions, 2026-10-12 and 2026-11-12):** developer
-  tools under `ecad/dev/` may be written in HTML, CSS and JavaScript (for example the read-only
-  inspector page, `ecad/dev/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never
+  tools under `tools/` may be written in HTML, CSS and JavaScript (for example the read-only
+  inspector page, `tools/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never
   mutate a project, and escape every value they display. Anything an end user runs stays Rust.
 - Never-crash rules apply: no `unwrap`/`expect`/`panic!` in non-test code, no `unsafe`, errors
   through each crate's error type.
@@ -197,7 +197,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   ECAD UI crate, in every file (no list, no counts). A
   missing component is added to `ecad_widgets` and its gallery (`showcase::components`), not drawn in the
   panel.
-- Versions: product version in `ecad/Cargo.toml` (`dev` carries the next release with `-dev`; the last PR before
+- Versions: product version in `Cargo.toml` (`dev` carries the next release with `-dev`; the last PR before
   the owner's trial drops the suffix, and the tag follows), release tags `ecad-v…`, format
   versions independent of the product version.
 
@@ -230,7 +230,7 @@ it is finished (done, delivered, finished, merged) fails `cargo xtask layers`.
 - ECAD is worked on from two machines, the Windows PC and the Thor (Linux, Arm), each with its own clone. One machine
   works on a branch at a time, and pushes it before the other picks it up. GitHub is the only way code moves between
   them.
-- Claude Code runs from `ecad/` in the machine's main checkout (`ecadcraft`), branch `dev`. The root
+- Claude Code runs from the machine's main checkout (`ecadcraft`), branch `dev`. The root
   `AGENTS.md` holds the few rules for every agent and points here.
 - ECAD must build, test and run natively on **Windows and Linux**. Linux is checked by CI (x86-64)
   and on the Thor (Arm), Windows by CI and on the PC. `core.autocrlf` is `false`; files are LF.
@@ -273,19 +273,19 @@ runs only when the owner asks: the tidy-up PR into `dev` (see "Branches and test
 
 **Agent access is built in.** Generic
 commands (the engine's `GENERIC` list, each with its `Access`) are covered by one table,
-`ecad/apps/ecad-mcp/tests/all/generic_commands_contracts.rs`: each command that may edit has a row
+`apps/ecad-mcp/tests/all/generic_commands_contracts.rs`: each command that may edit has a row
 of parameters that change a small project; with writes off they are refused in the gate's words
 and record nothing, with writes on they record exactly one transaction by
 `Author::Agent(<client name>)`. A new generic command fails `every_generic_edit_command_has_a_row`
 until its row is added. Every brief that adds or changes a session command, or a generic command's
 own edge (a form that only reads, a refusal in its own words), includes in its acceptance criteria
 an MCP contract test: it drives the command through `ecad-mcp`'s `execute` tool (as
-`ecad/apps/ecad-mcp/tests/all/mcp_contracts.rs` does) and checks the transaction it records, its
+`apps/ecad-mcp/tests/all/mcp_contracts.rs` does) and checks the transaction it records, its
 author, and that the command is refused with writes off. The worker writes it with the command; the
 tester covers it like any other criterion. A brief without one is not ready for approval.
 
 Gates where the overseer stops and asks the owner: starting any brief not marked `Approved`; any
-change outside `ecad/` that the brief does not approve; any change to a fixed principle
+change to the root documents, `vendor/` or `.github/` that the brief does not approve; any change to a fixed principle
 (`docs/developer/architecture.md`) or a recorded decision; pushing to `dev` or `main`; anything the tester lists as "needs
 owner check" on native Windows. Marking a PR ready is the owner's own step.
 

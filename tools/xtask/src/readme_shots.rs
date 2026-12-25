@@ -24,7 +24,7 @@ const SESSION: &str = "0000000000005eed";
 const CONTROL: &str = "Control";
 const PANEL: &str = "Panel layout +CP1";
 
-/// Run the subcommand with `args` (`--out <folder>`, default `ecad/docs/images`).
+/// Run the subcommand with `args` (`--out <folder>`, default `docs/images`).
 pub(crate) fn readme_shots(args: &[String]) -> Result<(), String> {
     let root = ecad_root();
     let out = match args {

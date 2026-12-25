@@ -94,7 +94,7 @@ view's module doc lists its own update map.
 ## Guards that keep it this way
 
 - `#![deny(clippy::wildcard_enum_match_arm)]` on the classifier and on `Views`, and the views
-  guard in `cargo xtask layers` (`dev/xtask/src/views_guards.rs`): no match over `Effect` in
+  guard in `cargo xtask layers` (`tools/xtask/src/views_guards.rs`): no match over `Effect` in
   ecad-electrical ends in a wildcard, so a new effect kind needs a decision in every view.
 - The same guard refuses a direct full build of a view type outside `Views` and the view's own
   module; the files allowed to build one are listed with their reasons, no counts.

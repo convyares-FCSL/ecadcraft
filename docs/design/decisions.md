@@ -52,12 +52,12 @@ command ids use the same words.
 - App tests that need `ecad-mcp` or `ecad-desktop` live in those programs' own suites.
 - No layer depends on one above it, dev-dependencies included; `cargo xtask layers` checks all of the above.
 - No `ecad-cli`: headless use goes through `ecad-mcp`.
-- A plugin ECAD ships for another program lives in this repository, under `ecad/plugins/<program>/`, not in a
+- A plugin ECAD ships for another program lives in this repository, under `plugins/<program>/`, not in a
   repository of its own. Each is a Cargo workspace of its own outside ECAD's, built on its own,
   with no ECAD crate as a dependency: its contract with ECAD is the published file formats. ECAD's workspace and CI
-  never build it. `ecad/plugins/solidcraft/` is the first.
+  never build it. `plugins/solidcraft/` is the first.
 - No ECAD crate allows `unsafe`; the workspace forbids it. The one exception in the repository is the generated
-  WebAssembly glue in `ecad/plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
+  WebAssembly glue in `plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
   no hand-written code), outside the workspace: that module alone allows `unsafe_code`, the plugin's own code
   denies it, and `cargo xtask layers` refuses `unsafe` or its allowance in any other Rust file.
 - `ecad-text-macros` is the one crate in the **Macro** layer: it holds `tr!`, depends on no workspace crate and on
@@ -97,9 +97,9 @@ As in [`layout.md`](layout.md), and:
 
 ## 6. The dev tree
 
-- Developer and test tools live under `ecad/dev/` (`ecad-bench`, `ecad-inspector`, `xtask`) and are never shipped:
+- Developer and test tools live under `tools/` (`ecad-bench`, `ecad-inspector`, `xtask`) and are never shipped:
   no product crate depends on them (`cargo xtask layers`).
-- Product code is Rust only. A developer tool under `ecad/dev/` may use HTML, CSS and JavaScript (the inspector's
+- Product code is Rust only. A developer tool under `tools/` may use HTML, CSS and JavaScript (the inspector's
   page); it ships with no product, runs no server by default, never changes a project and escapes every value it
   shows.
 - The debugger is read-only: it copies what it shows and releases the project before drawing, and runs replay and
@@ -311,7 +311,7 @@ As in [`layout.md`](layout.md), and:
 ## 21. Fonts
 
 - The interface font (IBM Plex Sans) and the sheet font (Barlow Semi Condensed) are in ECAD's repository, under
-  `ecad/assets/fonts`, unmodified, each with its licence (OFL-1.1) and a row in `ATTRIBUTION.md`; a test checks
+  `assets/fonts`, unmodified, each with its licence (OFL-1.1) and a row in `ATTRIBUTION.md`; a test checks
   their checksums. `ecad-widgets` embeds the interface font and `ecad_model::palette` the sheet font, so nothing is
   read from disk at run time.
 
@@ -322,5 +322,5 @@ As in [`layout.md`](layout.md), and:
 - **No history in source.** Comments in `src/` and in a crate's built-in data (`defaults/*.toml`) say what the
   code or value is and why, in domain words. No brief, design, lane, review-finding, question or requirement
   numbers, no section marks, no record of who ruled, no dates. History lives in git and in
-  `ecad/docs/archive`; the current docs follow the same rule; only READMEs may link to documents in `ecad/docs`. `cargo xtask layers` enforces this.
+  `docs/archive`; the current docs follow the same rule; only READMEs may link to documents in `docs`. `cargo xtask layers` enforces this.
 - Test module docs say what they test, not which brief or role they came from.

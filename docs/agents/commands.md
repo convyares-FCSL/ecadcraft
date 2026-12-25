@@ -15,7 +15,7 @@ you read that description from the running program.
 ## Where the text comes from
 
 A command's parameters text is made from its params struct, never written by hand
-(`commands::help_of` in `ecad/crates/ecad-engine/src/commands/mod.rs`, which calls
+(`commands::help_of` in `crates/ecad-engine/src/commands/mod.rs`, which calls
 `ecad_electrical::commands::input::help` on the struct's JSON Schema):
 
 - the fields come first, required ones before optional ones (`?` marks an optional field), each with its kind;
@@ -46,7 +46,7 @@ records nothing ([mcp.md](mcp.md#dry-runs)).
 Every command has one definition: its id, its params type and its reply type (`Request`). A **generic
 command** is a declaration in `ecad-electrical`: that definition with its access (whether it only
 reads), the files it reads or writes, and its edit. It is one `Entry` line in the `GENERIC` list of
-`ecad/crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
+`crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
 lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A
 generic command needs no drawing session to work out its ops, so it can be dry-run; a session command cannot. A
 **session command** needs the drawing session (pages, the drawing, the views) and lives in its feature area's
@@ -106,7 +106,7 @@ it is not a step and cannot be undone.
 follow), or with `path` write the CSV. Each row is a JSON object: the row's ids, then each cell under its
 column's key, then `flags`, the keys of its cells marked `?` (given as null). A column's key is its word in the
 report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
-`ecad/crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
+`crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
 headers, so the keys and the cells always line up.
 
 - **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,

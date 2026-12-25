@@ -160,7 +160,7 @@ is never anything to wonder about. When a view keeps an update map at all is dec
 
 The interface font is IBM Plex Sans; the sheet font is Barlow Semi Condensed. Both are embedded in the
 binary, so they are always present and nothing is read from disk at run time. The files live in
-`ecad/assets/fonts/`, unmodified, with their OFL-1.1 licences, their sources and checksums in the folder's
+`assets/fonts/`, unmodified, with their OFL-1.1 licences, their sources and checksums in the folder's
 README and rows in `ATTRIBUTION.md`; a test checks every file against its checksum. `ecad-widgets` embeds the
 interface faces and `ecad-model`'s palette the sheet faces. Text sizes on the sheet are cap heights, not font
 sizes.

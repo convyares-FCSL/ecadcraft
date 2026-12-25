@@ -50,9 +50,9 @@ const OWN_MODULES: &[&str] = &[
 /// Bench files that build views directly on purpose, each with its reason: they time a full rebuild
 /// (the reference point for deciding which views keep an update map).
 const PROBES: &[(&str, &str)] = &[
-    ("dev/ecad-bench/src/views.rs", "times each view's full rebuild"),
-    ("dev/ecad-bench/src/plc.rs", "times the PLC model's full rebuild"),
-    ("dev/ecad-bench/src/strips.rs", "times the strip model's and the strip pages' full rebuild"),
+    ("tools/ecad-bench/src/views.rs", "times each view's full rebuild"),
+    ("tools/ecad-bench/src/plc.rs", "times the PLC model's full rebuild"),
+    ("tools/ecad-bench/src/strips.rs", "times the strip model's and the strip pages' full rebuild"),
 ];
 
 /// The calls that work out views of a state from scratch, outside `Views` (`.detached(`,

@@ -49,7 +49,7 @@ group, a wheel slot, a key, Ctrl+K words) or in `PROGRAMMATIC_ONLY` with a reaso
 ## Agent access
 
 Every feature ships with its agent access. A generic command that may edit gets a row in
-`ecad/apps/ecad-mcp/tests/all/generic_commands_contracts.rs`; a session command, or a generic command's own edge
+`apps/ecad-mcp/tests/all/generic_commands_contracts.rs`; a session command, or a generic command's own edge
 (a form that only reads, a refusal in its own words), gets an MCP contract test that drives it through
 `ecad-mcp`'s `execute` tool and checks the transaction it records, its author, and that it is refused with
 writes off. See [`../agents/mcp.md`](../agents/mcp.md).
@@ -62,7 +62,7 @@ executable:
 - rule tests (a document in, a result out) in `ecad-electrical/tests/all/<feature>/`;
 - session, drawing and click tests in `ecad-engine/tests/all/<feature>/`;
 - screen tests in `ecad-app/tests/all/<feature>/`;
-- MCP contract tests in `ecad/apps/ecad-mcp/tests/all/`.
+- MCP contract tests in `apps/ecad-mcp/tests/all/`.
 
 Test modules say what they test, never where they came from. A test slower than about 2 s goes in the slow set.
 The layout, the slow set and how to run only what changed are in [`testing.md`](testing.md).

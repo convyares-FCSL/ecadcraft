@@ -54,7 +54,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | ecad-mcp | Program | the MCP server; headless use goes through it |
 | ecad-text-macros | Macro | `tr!`, the build-time macro that reads an on-screen message by its stable id and checks the id against the calling crate's English catalog; depends on no workspace crate, and only crates that call `tr!` depend on it |
 | ecad-merge-derive | Macro | `#[derive(Merge3)]`, the build-time derive that makes a stored struct's three-way merge field by field from its definition; depends on no workspace crate, and only ecad-model uses it |
-| dev/ecad-bench, dev/ecad-inspector, dev/xtask | Dev | never shipped; ecad-inspector reads and shows snapshots, it does not make them |
+| tools/ecad-bench, tools/ecad-inspector, tools/xtask | Dev | never shipped; ecad-inspector reads and shows snapshots, it does not make them |
 
 The event log lives in ecad-engine `history/`, the snapshot in ecad-engine `dev/snapshot.rs` (the engine's
 developer module: it reads the live project, which only the engine holds).

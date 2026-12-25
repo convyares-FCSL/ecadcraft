@@ -114,7 +114,7 @@ rule changes, change it here, in the same commit as the change of practice.
 - **Sizes are judged on printed A3/A4**, measured on reference drawings, not on screen.
 - **Data, not inference:** say what things are in types. Never infer a kind from text or punctuation.
 - **No old names before v1:** no aliases or legacy names in code, tests or docs.
-- **Confidential material** (reference drawings, the pack bench, `ecad/private/`) never goes in the repo. Use plain
+- **Confidential material** (reference drawings, the pack bench, `private/`) never goes in the repo. Use plain
   numbers and generic names only, and ask the owner when unsure.
 
 ## Windows and Git Bash
@@ -123,5 +123,5 @@ rule changes, change it here, in the same commit as the change of practice.
 - **`MSYS_NO_PATHCONV=1`** for `git show rev:path` and for `wsl.exe`. Put scripts for `wsl.exe` in a file rather than
   quoting through it.
 - **Python and jq aren't installed.** Use Node for JSON, and sed or awk for text.
-- **The product version** lives only in `ecad/Cargo.toml`. On a bump, rewrite only the `ecad-*` entries in
+- **The product version** lives only in `Cargo.toml`. On a bump, rewrite only the `ecad-*` entries in
   `Cargo.lock`, then check with `cargo tree --locked -p ecad-desktop --depth 0`.

@@ -2,7 +2,7 @@
 //!
 //! Usage: `ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
 //! [--launch] [--create] [<project.ecad>]`. Logs go to stderr only; stdout carries JSON-RPC. See
-//! `ecad/docs/user/quick-start.md`.
+//! `docs/user/quick-start.md`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::process::ExitCode;

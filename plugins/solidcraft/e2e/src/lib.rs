@@ -38,12 +38,12 @@ pub fn ecad_mcp() -> Option<PathBuf> {
     dirs.into_iter().flat_map(|d| ["debug", "release"].map(|p| d.join(p).join(exe))).find(|p| p.is_file())
 }
 
-/// The ECAD workspace folder (`ecad/`).
+/// The ECAD workspace folder.
 pub fn ecad_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
-/// The plugin's workspace folder (`ecad/plugins/solidcraft/`).
+/// The plugin's workspace folder (`plugins/solidcraft/`).
 pub fn plugin_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }

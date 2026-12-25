@@ -1,9 +1,9 @@
 # Instructions for agents
 
-ECADCraft is an electrical CAD for the desktop, in Rust. The code, its documents and its rules are in [`ecad/`](ecad/).
+ECADCraft is an electrical CAD for the desktop, in Rust. The code, its documents and its rules are in [`./`](./).
 
-**Read [`ecad/CLAUDE.md`](ecad/CLAUDE.md) and [`ecad/HOW-WE-WORK.md`](ecad/HOW-WE-WORK.md) before changing anything.** Run every
-command from `ecad/`. The work to do is in [`ecad/docs/roadmap.md`](ecad/docs/roadmap.md), and nowhere else.
+**Read [`CLAUDE.md`](CLAUDE.md) and [`HOW-WE-WORK.md`](HOW-WE-WORK.md) before changing anything.** Run every
+command from `ecad/`. The work to do is in [`docs/roadmap.md`](docs/roadmap.md), and nowhere else.
 
 These rules hold for every agent, whatever tool it runs in:
 

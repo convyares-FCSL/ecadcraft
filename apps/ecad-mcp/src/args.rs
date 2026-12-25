@@ -18,7 +18,7 @@ project, a new project that is never saved. Read-only unless --write is given.\n
                    headless until it answers, then bridged (ecad_connection says which)\n\
   --launch         with --connect: open the ECAD window when nothing answers\n\
   --create         create <project.ecad> (it must not exist yet) and save it before serving\n\
-See ecad/docs/user/quick-start.md.";
+See docs/user/quick-start.md.";
 
 /// Refused: a root left out.
 pub const ROOTS_NEEDED: &str = "ecad-mcp needs --automation-read-root <dir> and --automation-write-root <dir>: the folders the \

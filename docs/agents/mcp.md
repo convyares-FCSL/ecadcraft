@@ -17,7 +17,7 @@ What the person sees and controls (the agent access setting, the agent icon, the
 
 ## Run it
 
-Build once, from `ecad/`: `cargo build --release -p ecad-mcp` (add `-p ecad-desktop` for the live mode). The
+Build once, from the repository's folder: `cargo build --release -p ecad-mcp` (add `-p ecad-desktop` for the live mode). The
 program is `target/release/ecad-mcp` (`ecad-mcp.exe` on Windows).
 
 ```
@@ -216,7 +216,7 @@ an image), so check `isError` before reading that text as JSON.
 
 ## Every command arrives with its agent access
 
-- Every generic command that may edit has a row in `ecad/apps/ecad-mcp/tests/all/generic_commands_contracts.rs`:
+- Every generic command that may edit has a row in `apps/ecad-mcp/tests/all/generic_commands_contracts.rs`:
   parameters that change a small project; with writes off it is refused in the gate's words and records nothing,
   with writes on it records exactly one transaction by `Author::Agent(<client name>)`. A new generic command fails
   `every_generic_edit_command_has_a_row` until its row is added.

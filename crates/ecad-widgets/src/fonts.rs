@@ -1,7 +1,7 @@
 //! The interface and sheet fonts, embedded from ECAD's
 //! repository. The five faces are included with `include_bytes!`, so they
 //! are always present; nothing is read from disk at run time. Sources, versions and hashes are in
-//! `ecad/assets/fonts/README.md`.
+//! `assets/fonts/README.md`.
 //!
 //! [`install`] takes the host's font set (the page view's `theme::font_definitions()`,
 //! with its script fallbacks), puts IBM Plex Sans first in `Proportional`, adds the
@@ -31,7 +31,7 @@ pub struct Face {
     pub key: &'static str,
     /// The egui family it heads.
     pub family: &'static str,
-    /// Its file under `ecad/assets/fonts/`.
+    /// Its file under `assets/fonts/`.
     pub file: &'static str,
     pub bytes: &'static [u8],
 }

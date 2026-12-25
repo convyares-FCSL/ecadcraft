@@ -12,7 +12,7 @@ A page is exported as the Print Book prints it: the same projection (frame, titl
 views, generated content), the same colour rule, on a scratch drawing no session owns. The scratch drawing is
 then tidied for a CAD reader (what only the screen shows left out, readable block and font names, units) and
 written by CADCraft's DXF writer, which `ecad-engine` already depends on for the Print Book. ECAD writes no DXF
-itself and nothing outside `ecad/` changes. One file per page (one per sheet of a generated page that runs onto
+itself and nothing outside ECAD changes. One file per page (one per sheet of a generated page that runs onto
 several), into a folder. A typed command `exportdxf`, reachable from MCP and the Publish workspace, where the
 greyed **DXF** button becomes real. It reads the project and records nothing.
 

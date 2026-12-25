@@ -58,8 +58,11 @@ pub(crate) fn readme_ratchet(results: &[(&str, Option<String>)], allowlist: &[&s
     out
 }
 
+/// Folders of the repository's root a crate's README may name.
+const ELSEWHERE: &[&str] = &["apps/", "assets/", "crates/", "docs/", "examples/", "plugins/", "target/", "tools/"];
+
 /// The files and folders a README's `## Contents` section names: each backticked `name/` or `name.rs`, a path
-/// inside the crate (one that starts with `ecad/` names a place elsewhere and is skipped).
+/// inside the crate (one in a folder of the repository's root, [`ELSEWHERE`], names a place elsewhere and is skipped).
 pub(crate) fn readme_contents_paths(text: &str) -> Vec<&str> {
     let Some(start) = text.find(
         "
@@ -84,7 +87,7 @@ pub(crate) fn readme_contents_paths(text: &str) -> Vec<&str> {
         .step_by(2)
         .filter(|s| {
             (s.ends_with('/') || s.ends_with(".rs"))
-                && !s.starts_with("ecad/")
+                && !ELSEWHERE.iter().any(|folder| s.starts_with(folder))
                 && s.len() > 1
                 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-'))
         })

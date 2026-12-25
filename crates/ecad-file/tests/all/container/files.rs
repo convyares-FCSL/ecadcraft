@@ -486,7 +486,7 @@ fn crafted_stack_records_open_read_only_from_the_root() {
 
 /// A crafted file with a stored row at `u64::MAX`: appending after it is refused (no overflow),
 /// and the project still opens. (The export's refusal of the gap is tested with `ecadinspect`, in
-/// `dev/ecad-inspector`.)
+/// `tools/ecad-inspector`.)
 #[test]
 fn a_row_at_the_largest_sequence_number_is_refused_not_overflowed() {
     let dir = TempDir::new("max-seq");

@@ -163,7 +163,7 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
    - the window and view part is separate, so headless programs still build without a window;
    - `cargo xtask layers` refuses a `cadcraft-*` dependency or path anywhere else, and the list can shrink but only grows
      on purpose, in review;
-   - only moves and renames: no change in behaviour, no test weakened. `architecture.md` and `ecad/CLAUDE.md` say the new
+   - only moves and renames: no change in behaviour, no test weakened. `architecture.md` and `CLAUDE.md` say the new
      rule in the same PR.
 1. **Prove the outputs.** One page to DXF and to PDF through `craft-dxf` and `craft-pdf`, compared with today's files.
 2. **Outputs moved:** DXF in and out, PDF, the Print Book. `cadcraft-io` gone from the doorway.
@@ -174,7 +174,7 @@ text tool, so the cloud and the note are only in the caption's menu, and the sym
    together. Then the symbol builder, then the title block editor. Their own canvases go.
 6. **The common tools** (sections 2 and 3) on all three, with their ribbon buttons.
 7. **In 0.3.0, once the 0.2.x releases and this branch are both done:** merge, then one reorganisation. The seam and the
-   CADCraft tree go, with its documents, workflows and brand files; `ecad/` moves to the repository root; the fork ends
+   CADCraft tree go, with its documents, workflows and brand files; ECAD's folder moves to the repository root; the fork ends
    ([the layout](#6-the-repository-afterwards)).
    Copyright notices, `ATTRIBUTION.md` and `NOTICE` stay. Then full testing, then the release.
 
@@ -375,7 +375,7 @@ plugins/             add-ons for other programs (SolidCraft)
 assets/              fonts, app icons, brand, with each one's licence beside it
 examples/            the demo project
 tests/               test files several crates share
-tools/               for developers, never shipped: xtask, the bench, the inspector (`dev/` until then)
+tools/               for developers, never shipped: xtask, the bench, the inspector
 packaging/           installers for Windows, Linux and macOS
 vendor/              another project's code that we patch, with why and until when (`wgpu-hal`)
 docs/roadmap.md      the one list of open work

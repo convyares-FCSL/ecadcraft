@@ -1,8 +1,5 @@
 {
   "permissions": {
-    "additionalDirectories": [
-      ".."
-    ],
     "allow": [
       "Bash(cargo:*)",
       "Bash(rustup show:*)",

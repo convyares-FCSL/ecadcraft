@@ -186,7 +186,7 @@ impl Request for Potential {
    also belongs in the drawing's undo. That one line registers the command, lists it with its schema and gives
    the agent gate its access and file parameters.
 3. **Give it agent access.** If it may edit, add a row to the table in
-   `ecad/apps/ecad-mcp/tests/all/generic_commands_contracts.rs`: parameters that change the table's small
+   `apps/ecad-mcp/tests/all/generic_commands_contracts.rs`: parameters that change the table's small
    project. With writes off they must be refused in the gate's words and record nothing; with writes on they
    must record exactly one transaction by `Author::Agent(<client name>)`. A new edit command fails
    `every_generic_edit_command_has_a_row` until its row is there.
@@ -212,7 +212,7 @@ Only when the command needs the session. In the feature's `commands` module in `
    `lib.rs` stays where rustfmt sorts it.
 3. If it only reads, or reads with some parameters, add it to the gate's lists in `agent/policy.rs`.
 4. Write an MCP contract test that drives it through `ecad-mcp`'s `execute` tool, as
-   `ecad/apps/ecad-mcp/tests/all/mcp_contracts.rs` does, and checks the transaction it records, its author, and
+   `apps/ecad-mcp/tests/all/mcp_contracts.rs` does, and checks the transaction it records, its author, and
    that it is refused with writes off.
 5. Make it findable, as for a generic command.
 

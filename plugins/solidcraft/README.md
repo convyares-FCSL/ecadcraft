@@ -103,7 +103,7 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
   underlay page, the status `from data` (the best a drawing placed from data reaches: nothing out of date or
   unknown) and then `out of date` after a change). It is in the slow set (about a minute with the build, a few
   seconds after) and skips, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
-  `cargo build -p ecad-mcp` in `ecad/`, debug or release) is missing. **A skipped run still shows as `ok`**: run
+  `cargo build -p ecad-mcp`, debug or release) is missing. **A skipped run still shows as `ok`**: run
   it with `-- --ignored --nocapture` to see the `skipped:` line. It writes only in
   `C:\dev\ecad-try\plugin-e2e` (`ECAD_PLUGIN_E2E_DIR` elsewhere), the one folder it grants the plugin.
 

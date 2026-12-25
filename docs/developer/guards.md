@@ -3,7 +3,7 @@
 What each check prevents, so you can tell a real problem from a check to update. `cargo xtask layers` runs every
 source guard below in one pass and fails with one line per problem, each naming the file, the line and the fix.
 It runs in `cargo xtask lint` and `cargo xtask ci`, and so at the QA gate. Each guard family is one module in
-`ecad/dev/xtask/src/`, with its lists at the top; read the module doc before changing a rule.
+`tools/xtask/src/`, with its lists at the top; read the module doc before changing a rule.
 
 How the guards are written:
 
@@ -12,7 +12,7 @@ How the guards are written:
 - **Lists with reasons, no counts.** Where a guard allows exceptions, each entry is a file or folder with the
   reason it may. A listed file that no longer needs its entry fails too, so a list only shrinks. Most guards
   are plain bans with no list.
-- **Every rule is tested** by unit tests in `ecad/dev/xtask/src/` that feed it a deliberate violation, and by a
+- **Every rule is tested** by unit tests in `tools/xtask/src/` that feed it a deliberate violation, and by a
   test that runs it on this workspace.
 
 ## Layers
@@ -21,7 +21,7 @@ How the guards are written:
 use (`UIKIT_ALLOWED`), which crates may use the Canvas's view (`VIEW_OK`), and the source checks that go
 with them. [`architecture.md`](architecture.md#the-layers) gives the rules in full. It prevents:
 
-- **A crate outside the map.** A workspace member not in `TABLE` fails; a crate is under `ecad/dev/` exactly when
+- **A crate outside the map.** A workspace member not in `TABLE` fails; a crate is under `tools/` exactly when
   it is Dev.
 - **A dependency on the wrong layer.** Core using the Canvas, a UI toolkit, the UI kit, the Engine or anything
   above; a Core crate using one later in `CORE_ORDER` (a cycle); the Engine using a UI crate or
@@ -46,7 +46,7 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **Developer tools mixed into product code.** A product crate depending on a Dev crate other than optionally,
   through its own `dev` feature, off by default (`DEV_BY_DEFAULT` names the exception); a dev feature
   (`DEV_FEATURES`) read outside a crate's `dev` module (the engine's fault-injection and test-ops hooks are
-  listed in `DEV_FEATURE_HOOKS`); a product source reading a file under `dev/`. See
+  listed in `DEV_FEATURE_HOOKS`); a product source reading a file under `tools/`. See
   [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **A stale layer exception.** `LAYER_EXCEPTIONS` is empty; an entry that is no longer needed fails.
 
@@ -133,20 +133,20 @@ reads every comment and every string literal (a message or a `#[doc = …]` carr
 strings are fixtures and expected words),
 the `#` comments of the built-in data under
 each crate's `defaults/` (`.toml`) and of each crate's `Cargo.toml`, and every line of the current docs (the
-Markdown under `ecad/docs` outside `archive/` and `briefs/`, fenced code blocks left out). It refuses a section
+Markdown under `docs` outside `archive/` and `briefs/`, fenced code blocks left out). It refuses a section
 mark, who decided something and when, an issue or pull request number, brief, design, lane or finding numbers, the
 old requirement ids, and dates. In the source and its manifests it also refuses what a doc may say on purpose:
 phrases that name the work ("this brief", "this lane's"), a citation cut short (`(brief` or `(design` with nothing
 after it), a plan step tag (`(R7)`, or a comment that opens with one, `F2a:`), a product version (`0.2.3`), a pull request or scope item. In a string
 literal a date, a version, a zero-padded number and a short code in brackets are values, so they are allowed
 there; xtask's own strings (the guards' word lists) are not read. Such a citation goes stale with the next change,
-and a reader cannot open most of them: history lives in git and in `ecad/docs/archive`. A hard zero with no
+and a reader cannot open most of them: history lives in git and in `docs/archive`. A hard zero with no
 allowlist; rewrite the line to say what is true now. Domain text that looks similar is not refused: a jumper bar
 lane, a jumper bar tag (`JB-10`), a PLC address (`%Q2.2`), a paper size (`(A3)`), a gland (`(M20)`), a phase (`L1:`), an invariant
 or guard id (`(I23)`, `(G14)`), a number with a thousands space, a timestamp, a date in a backticked example.
 
-It also refuses a brief in `ecad/docs/briefs/` whose `Status:` line says it is finished (done, delivered,
-finished or merged): a finished brief belongs in `ecad/docs/archive/briefs/`, with its banner and its row in
+It also refuses a brief in `docs/briefs/` whose `Status:` line says it is finished (done, delivered,
+finished or merged): a finished brief belongs in `docs/archive/briefs/`, with its banner and its row in
 the archive index.
 
 ## Tests filed and named by what they check
@@ -203,7 +203,7 @@ stored from then on. Looking a symbol up for a drawing question is not checked.
 
 `unsafe_guards.rs`, over every Rust file the repository tracks, the plugins' included. It fails on
 an allowance of the `unsafe_code` lint, an unsafe attribute, or `unsafe` opening a block, function, impl, trait or
-extern block, outside `//` comments. The one file exempt is `ecad/plugins/solidcraft/plugin/src/bindings.rs`: the
+extern block, outside `//` comments. The one file exempt is `plugins/solidcraft/plugin/src/bindings.rs`: the
 Component Model glue wit-bindgen generates for the SolidCraft plugin, with no hand-written code, in a crate outside
 ECAD's workspace. Third-party code vendored under a `vendor/` folder (the patched `wgpu-hal`) is skipped: it is not ours to change. Everything else is checked. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
 
@@ -232,7 +232,7 @@ The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
   doc examples included) uses it. A `pub` item nothing outside the crate can reach fails to compile.
 - **No `unsafe`:** `unsafe_code = "forbid"`.
 - **Never crash.** Every production crate root denies `clippy::unwrap_used`, `expect_used`, `panic`,
-  `unimplemented`, `todo` and `unreachable`; `ecad/clippy.toml` allows them in tests only. Clippy runs with
+  `unimplemented`, `todo` and `unreachable`; `clippy.toml` allows them in tests only. Clippy runs with
   `-D warnings`, so a warning fails too. `ecad-file` and `ecad-electrical`'s `devices/ratings/` also deny
   `clippy::indexing_slicing` (file bytes and rating text are hostile).
 - Every crate manifest has `[lints] workspace = true`.

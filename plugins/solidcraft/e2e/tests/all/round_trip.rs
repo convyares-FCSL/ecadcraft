@@ -74,7 +74,7 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
         return;
     };
     let Some(ecad_bin) = ecad_mcp() else {
-        skip("ecad-mcp is not built (cargo build -p ecad-mcp in ecad/, or set ECAD_MCP)");
+        skip("ecad-mcp is not built (cargo build -p ecad-mcp, or set ECAD_MCP)");
         return;
     };
     let dir = e2e_dir();
