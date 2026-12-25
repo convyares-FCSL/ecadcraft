@@ -959,7 +959,7 @@ fn the_typed_plc_commands_still_work() {
     let ch = h.run("plcchannel", json!({"card": card, "channel": 0, "text": "Start", "tag": "START"})).unwrap_or_else(|e| json!(e));
     assert_eq!(ch["changed"], json!(true), "{ch}");
     let pins = h.run("plcchannel", json!({"card": card, "index": 0, "pins": {"in": "4"}})).unwrap_or_else(|e| json!(e));
-    assert_eq!(pins, json!("Channel 0 of -A02 has no in point."), "an undrawn channel has no points to relabel");
+    assert_eq!(pins, json!("Channel 0 of -N01S03 has no in point."), "an undrawn channel has no points to relabel");
     let io = h.run("iolist", json!({"state": "used", "limit": 5})).unwrap_or_else(|e| json!(e));
     assert_eq!(io["cards"].as_array().map(Vec::len), Some(1), "{io}");
     let addr = h.run("plcaddress", json!({"card": card, "start": 8})).unwrap_or_else(|e| json!(e));

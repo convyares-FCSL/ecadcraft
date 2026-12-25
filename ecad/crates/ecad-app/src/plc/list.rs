@@ -628,7 +628,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
     (tile, acts)
 }
 
-/// A square's hover words: `-A03 channel 3 · Q0.3 · Pump 1 run`.
+/// A square's hover words: `-N01S02 channel 3 · Q0.3 · Pump 1 run`.
 fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
     let n = u32::try_from(i).unwrap_or(0);
     let first = ecad_electrical::plc::channels::first_number(doc, c);
@@ -778,7 +778,7 @@ pub struct IoView {
 pub struct CardHead {
     pub card: Option<DeviceId>,
     pub rack: Option<DeviceId>,
-    /// `-A03 · output card · slot 2`.
+    /// `-N01S02 · output card · slot 2`.
     pub title: String,
     /// `→ Page 5`.
     pub page: Option<(PageId, String)>,

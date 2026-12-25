@@ -30,12 +30,12 @@ fn a_slot_on_its_own_supply_and_its_nodes_backplane_has_one_supply() {
     d.place("psu", "G90", [fed[0], 260.0]);
     d.live(&[[fed[0], 255.0], fed], "24V");
     let before = d.rows(Kind::PowerTwoSources);
-    assert!(before.iter().all(|r| !r.contains("-A91")), "one supply and a backplane: {before:?}");
+    assert!(before.iter().all(|r| !r.contains("-N90S03")), "one supply and a backplane: {before:?}");
 
     // A second supply wired to the same slot is said, by the two supplies' names alone.
     d.place("psu", "G91", [fed[0] + 40.0, 260.0]);
     d.live(&[[fed[0] + 40.0, 255.0], [fed[0] + 40.0, 240.0], [fed[0], 240.0]], "24V");
     let rows = d.rows(Kind::PowerTwoSources);
-    let row = rows.iter().find(|r| r.contains("-A91")).unwrap_or_else(|| panic!("{rows:?}"));
-    assert!(row.contains("-G90") && row.contains("-G91") && !row.contains("-N90"), "{row}");
+    let row = rows.iter().find(|r| r.contains("-N90S03")).unwrap_or_else(|| panic!("{rows:?}"));
+    assert!(row.contains("-G90") && row.contains("-G91") && !row.replace("-N90S03", "").contains("-N90"), "{row}");
 }

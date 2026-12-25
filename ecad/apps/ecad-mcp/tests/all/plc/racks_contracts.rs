@@ -87,7 +87,7 @@ fn writes_a(c: &mut Client) -> Ids {
     let n = c.log().len();
     let v = c.exec("plcslot", json!({"card": ai, "slot": 5}));
     assert_one_by_agent(c, n, "plcslot");
-    assert!(v.to_string().contains("-A01"), "replies name the rack by tag: {v}");
+    assert!(v.to_string().contains("-N01"), "replies name the rack by tag: {v}");
     let n = c.log().len();
     c.exec("plcslot", json!({"card": ai, "slot": 2, "swap": true}));
     assert_one_by_agent(c, n, "plcslot swap");
@@ -142,7 +142,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
 #[test]
 fn plc_rack_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045a Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("SPS -A01 (Rack).ecad");
+    let path = dir.file("SPS -N01 (Rack).ecad");
     let (ids, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let ids = writes_a(&mut c);
@@ -174,7 +174,7 @@ fn plc_rack_writes_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn plc_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("SPS -A01 (Rack).ecad");
+    let path = dir.file("SPS -N01 (Rack).ecad");
     let (ids, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let ids = writes_a(&mut c);
@@ -259,7 +259,7 @@ fn merge_preview_names_racks_by_tag() {
         o.remove("ancestor_point");
     }
     let text = shown.to_string().to_lowercase();
-    for (t, id) in [("-A01", &a01), ("-A20", &a20), ("-A30", &a30)] {
+    for (t, id) in [("-N01", &a01), ("-A20", &a20), ("-A30", &a30)] {
         assert!(!text.contains(&id.to_lowercase()), "the merge preview shows {t}'s hex ID: {pv}");
     }
     let conflicts = pv["conflicts"].as_array().cloned().unwrap_or_default();
@@ -268,7 +268,7 @@ fn merge_preview_names_racks_by_tag() {
     assert!(k["main"].as_str().is_some_and(|m| m.contains("-A30")), "{k}");
     assert!(k["branch"].as_str().is_some_and(|b| b.contains("-A20")), "{k}");
     let changes = pv["changes"].to_string();
-    assert!(changes.contains("-A30") || changes.contains("-A02"), "the other card's move names its rack by tag: {changes}");
+    assert!(changes.contains("-A30") || changes.contains("-N01S01"), "the other card's move names its rack by tag: {changes}");
     // Choose the branch's rack: the stored value is the ID again.
     let id = hex(k, "id");
     c.exec("merge", json!({"from": "Option R", "choices": {id: "branch"}}));

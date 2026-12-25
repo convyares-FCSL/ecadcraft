@@ -8,6 +8,7 @@ use ecad_model::DeviceId;
 use serde_json::{Value, json};
 
 use crate::common::H;
+use crate::plc::contracts::by_tag;
 
 /// The generic tag table of fixture P56: `%Q2.2` is `Valve_In`, `%Q3.0` is missing, `%Q3.4` is
 /// `Spare_Out4`, `%I8.0` is `Door_Sw`, and 300 memory tags.
@@ -15,7 +16,7 @@ pub(crate) const P56_TAGS: &str = include_str!("../../../../../tests/fixtures/pl
 /// The same as a spreadsheet saves it: `;`, a BOM, capitalised headers.
 pub(crate) const P56_TAGS_B: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags-b.csv");
 
-/// -A03's channels 0–8: (tag, description).
+/// -N01S02's channels 0–8: (tag, description).
 pub(crate) const A03: [(&str, &str); 9] = [
     ("Fan_On", "Fan contactor on"),
     ("Heater_On", "Heater relay on"),
@@ -28,25 +29,25 @@ pub(crate) const A03: [(&str, &str); 9] = [
     ("Dosing_On", "Dosing pump on"),
 ];
 
-/// Fixture P56's command lines: a CPU `-A01` with a DI card `-A02` in slot 1, the DQ card `-A03` in
+/// Fixture P56's command lines: a CPU `-N01` with a DI card `-N01S01` in slot 1, the DQ card `-N01S02` in
 /// slot 2 with channels 0–8 wired to lamps (channel 2 through terminal `-X01`), an AI, an AO and an
-/// RTD card; the rack in the `percent` style with outputs from byte 2, so `-A03` is `%Q2.0–%Q3.7`;
-/// -A03's tags and descriptions as the board.
+/// RTD card; the rack in the `percent` style with outputs from byte 2, so `-N01S02` is `%Q2.0–%Q3.7`;
+/// -N01S02's tags and descriptions as the board.
 pub(crate) fn p56_lines() -> Vec<String> {
     let mut v = vec![r#"place {"symbol":"plccpu","at":[30,250]}"#.to_string()];
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
         v.push(format!(r#"place {{"symbol":"{key}","at":[{},250]}}"#, 70 + 40 * i));
     }
-    v.push(r#"plcaddress {"rack":"-A01","style":"percent","output_start":2}"#.into());
+    v.push(r#"plcaddress {"rack":"-N01","style":"percent","output_start":2}"#.into());
     for i in 0..9 {
         let x = 60 + 20 * i;
         v.push(format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         v.push(format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
     v.push(r#"place {"symbol":"terminal_block","at":[100,130]}"#.into());
-    v.push(r#"plcchannels {"card":"-A03","from":[55,100],"to":[225,100]}"#.into());
+    v.push(r#"plcchannels {"card":"-N01S02","from":[55,100],"to":[225,100]}"#.into());
     for (ch, (tag, text)) in A03.iter().enumerate() {
-        v.push(format!(r#"plcchannel {{"card":"-A03","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
+        v.push(format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
     }
     v
 }
@@ -67,7 +68,7 @@ fn p56(seed: u64) -> F {
     for l in p56_lines() {
         line(&mut h, &l).unwrap_or_else(|e| panic!("{l}: {e}"));
     }
-    let a03 = *h.doc().components_tagged("-A03").first().unwrap();
+    let a03 = by_tag(&h.doc(), "-N01S02");
     F { h, a03 }
 }
 
@@ -94,7 +95,7 @@ fn import(h: &mut H, text: &str, extra: Value) -> Result<Value, String> {
 #[test]
 fn a_b_rows_carry_tag_safe_drives_and_test() {
     let F { mut h, .. } = p56(5601);
-    let r = rows(&mut h, "-A03");
+    let r = rows(&mut h, "-N01S02");
     assert_eq!(r.len(), 16);
     assert_eq!(r[0]["address"], "%Q2.0", "the percent style");
     assert_eq!(r[8]["address"], "%Q3.0");
@@ -104,10 +105,10 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
     assert_eq!(r[2]["test"], Value::Null);
     assert_eq!(r[9]["plc_tag"], Value::Null);
     assert_eq!(r[9]["state"], "spare");
-    let di = rows(&mut h, "-A02");
+    let di = rows(&mut h, "-N01S01");
     assert_eq!(di[0]["safe"], Value::Null, "inputs have no safe state");
     let racks = h.run("plcracks", json!({})).unwrap();
-    let a03 = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|c| c["tag"] == "-A03").cloned().unwrap();
+    let a03 = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|c| c["tag"] == "-N01S02").cloned().unwrap();
     assert_eq!(a03["kind_words"], "16 outputs, 24 V", "the signal");
     assert_eq!(a03["used"].as_u64().unwrap() + a03["reserved"].as_u64().unwrap(), 9);
 }
@@ -118,19 +119,19 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
 fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
     let F { mut h, a03 } = p56(5602);
     let head = h.head();
-    h.run("plcchannel", json!({"card": "-A03", "channel": 9, "tag": "Spare_9"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 9, "tag": "Spare_9"})).unwrap();
     assert_eq!(h.head(), head + 1);
-    let e = h.run("plcchannel", json!({"card": "-A03", "channel": 10, "tag": "valve_INLET"})).unwrap_err();
-    assert_eq!(e, "PLC variable \"valve_INLET\" is already -A03 channel 2 (%Q2.2).");
+    let e = h.run("plcchannel", json!({"card": "-N01S02", "channel": 10, "tag": "valve_INLET"})).unwrap_err();
+    assert_eq!(e, "PLC variable \"valve_INLET\" is already -N01S02 channel 2 (%Q2.2).");
     assert_eq!(h.head(), head + 1, "refused: nothing recorded");
     // The same tag on another PLC's card is fine: none here, so another rack is not needed; the
     // same channel keeping its own tag is not a duplicate.
-    h.run("plcchannel", json!({"card": "-A03", "channel": 2, "tag": "Valve_Inlet"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 2, "tag": "Valve_Inlet"})).unwrap();
     h.cmdline("u");
     assert!(!crate::common::plc_view(&h.doc(), a03).contains_key("plc.ch.9.tag"), "u undoes the tag");
-    let e = h.run("plcchannel", json!({"card": "-A03", "channel": 9, "tag": "x".repeat(129)})).unwrap_err();
+    let e = h.run("plcchannel", json!({"card": "-N01S02", "channel": 9, "tag": "x".repeat(129)})).unwrap_err();
     assert!(e.contains("1 to 128 characters"), "{e}");
-    let e = h.run("plcchannel", json!({"card": "-A03", "channel": 9, "tag": "bad\u{7}tag"})).unwrap_err();
+    let e = h.run("plcchannel", json!({"card": "-N01S02", "channel": 9, "tag": "bad\u{7}tag"})).unwrap_err();
     assert!(e.contains("control"), "{e}");
     same_as_built(&mut h);
 }
@@ -140,26 +141,26 @@ fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
 #[test]
 fn safe_states_default_and_follow_setdefault() {
     let F { mut h, .. } = p56(5603);
-    h.run("plcchannel", json!({"card": "-A03", "channel": 4, "safe": "On"})).unwrap();
-    let r = rows(&mut h, "-A03");
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 4, "safe": "On"})).unwrap();
+    let r = rows(&mut h, "-N01S02");
     assert_eq!((r[4]["safe"].clone(), r[4]["safe_default"].clone()), (json!("on"), json!(false)));
     assert_eq!((r[1]["safe"].clone(), r[1]["safe_default"].clone()), (json!("off"), json!(true)));
     h.run("setdefault", json!({"key": "plc.safe.dq", "level": "project", "value": "on"})).unwrap();
-    let r = rows(&mut h, "-A03");
+    let r = rows(&mut h, "-N01S02");
     assert_eq!(r[1]["safe"], "on", "an unset channel follows the default");
     h.run("setdefault", json!({"key": "plc.safe.dq", "level": "project", "value": "hold"})).unwrap();
-    let r = rows(&mut h, "-A03");
+    let r = rows(&mut h, "-N01S02");
     assert_eq!(r[4]["safe"], "on", "a set channel keeps its own");
     assert_eq!(r[1]["safe"], "hold");
-    let e = h.run("plcchannel", json!({"card": "-A03", "channel": 4, "safe": "4 mA"})).unwrap_err();
+    let e = h.run("plcchannel", json!({"card": "-N01S02", "channel": 4, "safe": "4 mA"})).unwrap_err();
     assert!(e.contains("Off, On or Hold"), "{e}");
-    let e = h.run("plcchannel", json!({"card": "-A02", "channel": 0, "safe": "off"})).unwrap_err();
+    let e = h.run("plcchannel", json!({"card": "-N01S01", "channel": 0, "safe": "off"})).unwrap_err();
     assert!(e.contains("only outputs"), "{e}");
-    h.run("plcchannel", json!({"card": "-A05", "channel": 0, "safe": " 4 mA "})).unwrap();
-    assert_eq!(rows(&mut h, "-A05")[0]["safe"], "4 mA");
-    let e = h.run("plcchannel", json!({"card": "-A05", "channel": 0, "safe": "9999 mA and more"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S04", "channel": 0, "safe": " 4 mA "})).unwrap();
+    assert_eq!(rows(&mut h, "-N01S04")[0]["safe"], "4 mA");
+    let e = h.run("plcchannel", json!({"card": "-N01S04", "channel": 0, "safe": "9999 mA and more"})).unwrap();
     assert_eq!(e["changed"], true, "16 characters is the limit: {e}");
-    let e = h.run("plcchannel", json!({"card": "-A05", "channel": 0, "safe": "9999 mA and more!"})).unwrap_err();
+    let e = h.run("plcchannel", json!({"card": "-N01S04", "channel": 0, "safe": "9999 mA and more!"})).unwrap_err();
     assert!(e.contains("1 to 16"), "{e}");
     same_as_built(&mut h);
 }
@@ -169,7 +170,7 @@ fn safe_states_default_and_follow_setdefault() {
 #[test]
 fn drives_reaches_the_end_device_through_a_connection_point() {
     let F { mut h, .. } = p56(5604);
-    let r = rows(&mut h, "-A03");
+    let r = rows(&mut h, "-N01S02");
     let d = r[2]["drives"].as_array().unwrap();
     assert_eq!(d.len(), 1, "the terminal is left out: {d:?}");
     assert_eq!(d[0]["device"], "-P03");
@@ -183,9 +184,9 @@ fn drives_reaches_the_end_device_through_a_connection_point() {
 #[test]
 fn export_then_import_round_trips_and_counts_untagged() {
     let F { mut h, a03 } = p56(5608);
-    h.run("plcchannel", json!({"card": "-A03", "channel": 10, "text": "Reserved, no tag"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 10, "text": "Reserved, no tag"})).unwrap();
     let head = h.head();
-    let v = h.run("plcexport", json!({"rack": "-A01"})).unwrap();
+    let v = h.run("plcexport", json!({"rack": "-N01"})).unwrap();
     assert_eq!(h.head(), head, "export records nothing");
     assert_eq!(v["rows"], 9);
     assert_eq!(v["left_out"]["no_tag"], 1, "{v}");
@@ -193,14 +194,14 @@ fn export_then_import_round_trips_and_counts_untagged() {
     let text = v["text"].as_str().unwrap().to_string();
     assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page,range,safety\r\n"), "{text}");
     // Device tags start with `-`, which a spreadsheet reads as a formula: written as text.
-    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
+    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-N01S02,2,Off,'-P03:X2,"), "{text}");
     // Importing the project's own export changes nothing.
     let v = import(&mut h, &text, json!({})).unwrap();
     assert_eq!(v["written"], false, "{v}");
     assert_eq!(h.head(), head, "nothing to change: no transaction");
     // Clear two tags and a description; the export brings them back in one transaction.
-    h.run("plcchannel", json!({"card": "-A03", "channel": 2, "tag": null, "text": null})).unwrap();
-    h.run("plcchannel", json!({"card": "-A03", "channel": 3, "tag": null})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 2, "tag": null, "text": null})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 3, "tag": null})).unwrap();
     let head = h.head();
     let v = import(&mut h, &text, json!({})).unwrap();
     assert_eq!(h.head(), head + 1);
@@ -222,7 +223,7 @@ fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     assert_eq!(v["tags"], 2, "Valve_In at %Q2.2 and Spare_Out4 at %Q3.4: {v}");
     assert_eq!(v["no_card"], json!(["%I8.0"]));
     let m = v["message"].as_str().unwrap();
-    assert!(m.starts_with("P56-tags.csv would set: 2 PLC variables and 2 descriptions on -A03"), "{m}");
+    assert!(m.starts_with("P56-tags.csv would set: 2 PLC variables and 2 descriptions on -N01S02"), "{m}");
 
     let v = import(&mut h, P56_TAGS, json!({})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -252,12 +253,12 @@ fn an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
     // Two names that differ only in case, at two addresses.
     let e = import(&mut h, "name,address\nPump,%Q3.1\nPUMP,%Q3.2\n", json!({})).unwrap_err();
     assert!(
-        e.starts_with("The import would give two channels the PLC variable \"PUMP\": -A03 channel 9 (%Q3.1) and -A03 channel 10 (%Q3.2)."),
+        e.starts_with("The import would give two channels the PLC variable \"PUMP\": -N01S02 channel 9 (%Q3.1) and -N01S02 channel 10 (%Q3.2)."),
         "{e}"
     );
     // A name a channel outside the list already holds.
     let e = import(&mut h, "name,address\nHorn,%Q3.1\n", json!({})).unwrap_err();
-    assert!(e.contains("\"Horn\"") && e.contains("-A03 channel 6") && e.ends_with("Nothing was imported."), "{e}");
+    assert!(e.contains("\"Horn\"") && e.contains("-N01S02 channel 6") && e.ends_with("Nothing was imported."), "{e}");
     assert_eq!(h.head(), head, "nothing recorded");
     // A swap of two tags in one list is fine.
     import(&mut h, "name,address\nHorn,%Q2.0\nFan_On,%Q2.6\n", json!({})).unwrap();
@@ -289,12 +290,12 @@ fn other_files_and_a_missing_column_are_refused_in_words() {
 #[test]
 fn exported_fields_never_run_as_formulas_and_read_back() {
     let F { mut h, a03 } = p56(5619);
-    h.run("plcchannel", json!({"card": "-A03", "channel": 0, "text": "=HYPERLINK(\"http://x\")"})).unwrap();
-    h.run("plcchannel", json!({"card": "-A03", "channel": 1, "text": "@SUM(A1)"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 0, "text": "=HYPERLINK(\"http://x\")"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 1, "text": "@SUM(A1)"})).unwrap();
     let text = h.run("plcexport", json!({})).unwrap()["text"].as_str().unwrap().to_string();
     assert!(text.contains("\"'=HYPERLINK(\"\"http://x\"\")\""), "{text}");
     assert!(text.contains(",'@SUM(A1),"), "{text}");
-    h.run("plcchannel", json!({"card": "-A03", "channel": 0, "text": null})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 0, "text": null})).unwrap();
     import(&mut h, &text, json!({})).unwrap();
     let p = crate::common::plc_view(&h.doc(), a03);
     assert_eq!(p.get("plc.ch.0.text").map(String::as_str), Some("=HYPERLINK(\"http://x\")"), "read back as written");
@@ -337,9 +338,9 @@ fn a_channel_count_below_the_channels_in_use_is_refused_in_words() {
     let F { mut h, a03 } = p56(5621);
     let set = |h: &mut H, n: &str| h.run("setprop", json!({"device": a03.hex(), "key": "plc.channels", "value": n}));
     // A described but unwired channel is kept too.
-    h.run("plcchannel", json!({"card": "-A03", "channel": 12, "text": "Spare valve"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 12, "text": "Spare valve"})).unwrap();
     let head = h.head();
-    // -A03 (DQ, 16 channels) has channels 0-8 in use.
+    // -N01S02 (DQ, 16 channels) has channels 0-8 in use.
     let e = set(&mut h, "8").unwrap_err();
     assert!(e.contains("from 16 to 8") && e.contains("8 (") && e.contains("12 (description)"), "{e}");
     let e = set(&mut h, "9").unwrap_err();
@@ -352,14 +353,14 @@ fn a_channel_count_below_the_channels_in_use_is_refused_in_words() {
 #[test]
 fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     let F { mut h, a03 } = p56(5622);
-    h.run("plcchannel", json!({"card": "-A03", "channel": 4, "safe": "on"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 4, "safe": "on"})).unwrap();
     let head = h.head();
     // DQ to DI: 16 channels each, so every signal fits.
-    let v = h.run("plccardtype", json!({"card": "-A03", "type": "DI"})).unwrap();
+    let v = h.run("plccardtype", json!({"card": "-N01S02", "type": "DI"})).unwrap();
     assert_eq!(h.head(), head + 1, "{v}");
     assert_eq!(
         v["message"],
-        "-A03 is now a DI slot. Its channels become digital inputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels."
+        "-N01S02 is now a DI slot. Its channels become digital inputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels."
     );
     let ty = h.cfg(|p| ecad_electrical::plc::card_type_of(p.ledger.document(), a03));
     assert_eq!(ty, Some(ecad_electrical::plc::rack::CardType::Di));
@@ -367,7 +368,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     assert_eq!(p.get("plc.ch.2.tag").map(String::as_str), Some("Valve_Inlet"), "tags stay");
     assert_eq!(p.get("plc.ch.2.text").map(String::as_str), Some("Inlet valve open"), "descriptions stay");
     assert!(!p.contains_key("plc.ch.4.safe"), "an input has no safe state");
-    let rows = rows(&mut h, "-A03");
+    let rows = rows(&mut h, "-N01S02");
     assert_eq!(rows.len(), 16, "no channel beyond the card's");
     assert_eq!(rows[2]["type"], "DI");
     same_as_built(&mut h);
@@ -375,15 +376,15 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     let ty = h.cfg(|p| ecad_electrical::plc::card_type_of(p.ledger.document(), a03));
     assert_eq!(ty, Some(ecad_electrical::plc::rack::CardType::Dq), "u undoes it");
     assert_eq!(crate::common::plc_view(&h.doc(), a03).get("plc.ch.4.safe").map(String::as_str), Some("on"));
-    // An AO card with room: -A05 (AO, 4 channels) to DQ.
-    h.run("plcchannel", json!({"card": "-A05", "channel": 0, "tag": "Damper_Pos", "text": "Damper position"})).unwrap();
-    let v = h.run("plccardtype", json!({"card": "-A05", "type": "DQ"})).unwrap();
+    // An AO card with room: -N01S04 (AO, 4 channels) to DQ.
+    h.run("plcchannel", json!({"card": "-N01S04", "channel": 0, "tag": "Damper_Pos", "text": "Damper position"})).unwrap();
+    let v = h.run("plccardtype", json!({"card": "-N01S04", "type": "DQ"})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("Its channels become digital outputs (they were analogue outputs)"), "{v}");
-    let e = h.run("plccardtype", json!({"card": "-A03", "type": "CPU"})).unwrap_err();
+    let e = h.run("plccardtype", json!({"card": "-N01S02", "type": "CPU"})).unwrap_err();
     assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
-    let e = h.run("plccardtype", json!({"card": "-A01", "type": "DI"})).unwrap_err();
+    let e = h.run("plccardtype", json!({"card": "-N01", "type": "DI"})).unwrap_err();
     assert!(e.contains("not one of its slots"), "{e}");
-    let v = h.run("plccardtype", json!({"card": "-A03", "type": "dq"})).unwrap();
+    let v = h.run("plccardtype", json!({"card": "-N01S02", "type": "dq"})).unwrap();
     assert_eq!(v["changed"], false);
 }
 
@@ -401,19 +402,19 @@ fn checks_a_tag_twice_names_the_other_channel() {
 #[test]
 fn make_tags_fills_empty_tags_from_descriptions_uniquely() {
     let F { mut h, a03 } = p56(5612);
-    h.run("plcchannel", json!({"card": "-A03", "channel": 9, "text": "Inlet valve open"})).unwrap();
-    h.run("plcchannel", json!({"card": "-A03", "channel": 10, "text": "7-segment display!"})).unwrap();
-    h.run("plcchannel", json!({"card": "-A03", "channel": 11, "text": "Fan_On"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 9, "text": "Inlet valve open"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 10, "text": "7-segment display!"})).unwrap();
+    h.run("plcchannel", json!({"card": "-N01S02", "channel": 11, "text": "Fan_On"})).unwrap();
     let head = h.head();
-    let v = h.run("plcmaketags", json!({"card": "-A03"})).unwrap();
+    let v = h.run("plcmaketags", json!({"card": "-N01S02"})).unwrap();
     assert_eq!(h.head(), head + 1);
     assert_eq!(v["made"], 3, "{v}");
-    assert_eq!(v["message"], "Made 3 PLC variables on -A03.");
+    assert_eq!(v["message"], "Made 3 PLC variables on -N01S02.");
     let p = crate::common::plc_view(&h.doc(), a03);
     assert_eq!(p.get("plc.ch.9.tag").map(String::as_str), Some("Inlet_valve_open"));
     assert_eq!(p.get("plc.ch.10.tag").map(String::as_str), Some("_7_segment_display"));
     assert_eq!(p.get("plc.ch.11.tag").map(String::as_str), Some("Fan_On_2"), "unique in the PLC");
-    let v = h.run("plcmaketags", json!({"rack": "-A01"})).unwrap();
+    let v = h.run("plcmaketags", json!({"rack": "-N01"})).unwrap();
     assert_eq!(v["changed"], false, "{v}");
 }
 
@@ -422,9 +423,9 @@ fn make_tags_fills_empty_tags_from_descriptions_uniquely() {
 #[test]
 fn the_percent_style_writes_percent_addresses() {
     let F { mut h, .. } = p56(5614);
-    let r = rows(&mut h, "-A02");
+    let r = rows(&mut h, "-N01S01");
     assert_eq!(r[0]["address"], "%I0.0");
-    let ai = rows(&mut h, "-A04");
+    let ai = rows(&mut h, "-N01S03");
     assert!(ai[0]["address"].as_str().unwrap().starts_with("%IW"), "{}", ai[0]);
     assert_eq!(tagtable::key_of("%IX0.0"), tagtable::key_of("I0.0"), "every style matches");
 }

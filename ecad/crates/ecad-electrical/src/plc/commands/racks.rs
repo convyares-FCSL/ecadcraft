@@ -198,14 +198,17 @@ impl Generic for Plcadd {
             }
             at
         };
-        let doc = cx.doc;
-        let message = match at {
-            Some((r, s)) => format!("Added {tag} ({noun}) in {} slot {s}. It is not on a page yet.", crate::devices::tags::tag_words(doc, r)),
-            None => format!("Added {tag} ({noun}). It is not on a page yet."),
-        };
         let label = if ty.is_rack() { "Add PLC node" } else { "Add PLC slot" };
-        let reply = PlcaddReply { device, tag, rack: at.map(|x| x.0), slot: at.map(|x| x.1), message };
-        Ok(Outcome::edit(label, ops, reply).echo_message())
+        // Its tag is read once it is in its slot, which may name it.
+        Ok(Outcome::edit_then(label, ops, move |doc| {
+            let tag = crate::devices::tags::tag_shown_of(doc, device).unwrap_or(tag);
+            let message = match at {
+                Some((r, s)) => format!("Added {tag} ({noun}) in {} slot {s}. It is not on a page yet.", crate::devices::tags::tag_words(doc, r)),
+                None => format!("Added {tag} ({noun}). It is not on a page yet."),
+            };
+            PlcaddReply { device, tag, rack: at.map(|x| x.0), slot: at.map(|x| x.1), message }
+        })
+        .echo_message())
     }
 }
 

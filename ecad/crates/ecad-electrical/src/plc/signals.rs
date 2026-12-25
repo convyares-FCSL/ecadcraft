@@ -427,7 +427,7 @@ pub(crate) fn tag_holder(doc: &Document, c: DeviceId, i: u32, tag: &str) -> Opti
     tags_of_plc(doc, plc_of(doc, c)).into_iter().find(|(x, j, t)| !(*x == c && *j == i) && name_key(t) == key).map(|(x, j, _)| (x, j))
 }
 
-/// `Tag "Valve_Inlet" is already -A03 channel 2 (%Q2.2).`
+/// `Tag "Valve_Inlet" is already -N01S02 channel 2 (%Q2.2).`
 pub(crate) fn duplicate_words(doc: &Document, tag: &str, holder: (DeviceId, u32)) -> String {
     let (c, j) = holder;
     let (auto, _) = crate::plc::address::of_channel(doc, c, j, None, &mut std::collections::BTreeMap::new());

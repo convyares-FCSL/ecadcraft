@@ -334,7 +334,9 @@ impl Plc {
                 continue;
             }
             cards.sort_by(|a, b| (a.tag.as_str(), a.id).cmp(&(b.tag.as_str(), b.id)));
-            let names: Vec<&str> = cards.iter().map(|c| c.tag.as_str()).collect();
+            // By their own tags: one slot number is one name where the project names cards by their slot.
+            let names: Vec<String> =
+                cards.iter().map(|c| doc.devices().get(&c.id).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| c.tag.clone())).collect();
             for later in cards.iter().skip(1) {
                 out.push(Check {
                     kind: Kind::SlotTwice,

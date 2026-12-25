@@ -68,7 +68,7 @@ pub struct Info {
     pub undrawn: bool,
     /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
     pub backplane: String,
-    /// `16 outputs, relay · -A01, slot 2`.
+    /// `16 outputs, relay · -N01, slot 2`.
     pub subtitle: String,
     pub description: String,
     pub function: (String, &'static str),

@@ -471,7 +471,7 @@ pub enum Chip {
 }
 
 impl Chip {
-    /// `-A01 CPU`, `No rack 2`.
+    /// `-N01 CPU`, `No rack 2`.
     pub fn words(&self) -> String {
         match self {
             Chip::Rack(_, w) => w.clone(),

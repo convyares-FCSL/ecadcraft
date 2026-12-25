@@ -46,14 +46,14 @@ pub(crate) fn p56(h: &mut H) {
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
         ok(h, &format!(r#"place {{"symbol":"{key}","at":[{},250]}}"#, 70 + 40 * i));
     }
-    ok(h, r#"plcaddress {"rack":"-A01","style":"percent","output_start":2}"#);
+    ok(h, r#"plcaddress {"rack":"-N01","style":"percent","output_start":2}"#);
     for i in 0..9 {
         let x = 60 + 20 * i;
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
     ok(h, r#"place {"symbol":"terminal_block","at":[100,130]}"#);
-    ok(h, r#"plcchannels {"card":"-A03","from":[55,100],"to":[225,100]}"#);
+    ok(h, r#"plcchannels {"card":"-N01S02","from":[55,100],"to":[225,100]}"#);
     let a03 = [
         ("Fan_On", "Fan contactor on"),
         ("Heater_On", "Heater relay on"),
@@ -66,9 +66,9 @@ pub(crate) fn p56(h: &mut H) {
         ("Dosing_On", "Dosing pump on"),
     ];
     for (ch, (tag, text)) in a03.iter().enumerate() {
-        ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
     }
-    let (a02, a03) = (tagged(h, "-A02").hex(), tagged(h, "-A03").hex());
+    let (a02, a03) = (tagged(h, "-N01S01").hex(), tagged(h, "-N01S02").hex());
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"plc.signal","value":"relay"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
@@ -100,7 +100,7 @@ fn act(h: &mut H, a: ListAction) {
 }
 
 fn tagged(h: &mut H, tag: &str) -> DeviceId {
-    doc(h).components_tagged(tag).first().copied().unwrap_or_else(|| panic!("{tag}"))
+    ecad_electrical::devices::tags::device_named(&doc(h), tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
 pub(crate) fn import(h: &mut H) {
@@ -115,7 +115,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let mut h = harness(deltas.clone());
     p56(&mut h);
     show_plc(&mut h);
-    let a03 = tagged(&mut h, "-A03");
+    let a03 = tagged(&mut h, "-N01S02");
 
     // A: the rack heading and the tiles.
     let v = view(&h);
@@ -127,13 +127,13 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert!(v.strip[6].dashed && v.strip[6].title.is_empty(), "and has no tag");
     assert!(view(&h).book_page.is_some(), "the overview page is in the book");
 
-    // B: -A03 selected: the slot named in the Channels head, the columns, every channel listed.
+    // B: -N01S02 selected: the slot named in the Channels head, the columns, every channel listed.
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     let v = view(&h);
     assert_eq!(v.source.only(), Some(a03));
     let head = v.head.clone().unwrap();
-    assert_eq!(head.title, "Slot: 2, Tag: -A03, Desc: Outputs, pumps and valves");
+    assert_eq!(head.title, "Slot: 2, Tag: -N01S02, Desc: Outputs, pumps and valves");
     assert_eq!(head.page.as_ref().map(|(_, n)| n.as_str()), Some("1"), "it is drawn in detail there");
     let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title.as_ref()).collect();
     assert_eq!(
@@ -203,7 +203,7 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     // The import then visibly brings channel 2's tag back.
-    ok(&mut h, r#"plcchannel {"card":"-A03","channel":2,"tag":null}"#);
+    ok(&mut h, r#"plcchannel {"card":"-N01S02","channel":2,"tag":null}"#);
     let file = dir.join("P56-tags.csv");
     std::fs::write(&file, TAGS).unwrap();
     // A file that is not a tag table is refused in the path row, in words, and writes nothing.
@@ -247,7 +247,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     show_plc(&mut h);
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
-    let a03 = tagged(&mut h, "-A03");
+    let a03 = tagged(&mut h, "-N01S02");
     // A slot's Identity: what a device has, then its type, its node, its slot and where its addresses start.
     for label in ["tag", "description", "type", "rack", "slot", "start"] {
         assert!(h.query_by_id(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
@@ -290,7 +290,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
     assert_eq!(view(&h).card_editor.pending_type, Some(ecad_model::objects::plc::PlcType::AnalogOut));
-    let confirm = "Change -A03 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
+    let confirm = "Change -N01S07 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");
     h.get_by_label("Cancel").click();
@@ -336,7 +336,7 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     ok(&mut h, &line);
     assert_eq!(head_of(&mut h), before, "export records nothing");
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
+    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-N01S02,2,Off,'-P03:X2,"), "{text}");
 }
 
 #[test]

@@ -154,7 +154,7 @@ pub(crate) struct Fill {
 }
 
 impl Fill {
-    /// `9 tags and 9 descriptions set on -A03; 1 row at an address no slot has (%I8.0).`
+    /// `9 tags and 9 descriptions set on -N01S02; 1 row at an address no slot has (%I8.0).`
     pub(crate) fn words(&self) -> String {
         let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
         let mut s = if self.tags + self.descriptions == 0 {

@@ -590,7 +590,7 @@ pub(crate) fn plan_slot(doc: &Document, card: DeviceId, rack: Option<DeviceId>, 
     Ok(ops)
 }
 
-/// `-A01 slot 5`, or `no rack`.
+/// `-N01 slot 5`, or `no rack`.
 pub fn place_words(doc: &Document, card: DeviceId) -> String {
     match (rack_ref(doc, card), slot_of(doc, card)) {
         (RackRef::Rack(r), Some(s)) => format!("{} slot {s}", crate::devices::tags::tag_words(doc, r)),

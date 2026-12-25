@@ -305,6 +305,11 @@ impl Place {
                 None => {
                     let t = match &self.tag {
                         Some(t) => t.clone(),
+                        None if self.is_card()
+                            && let Some(t) = self.card.slot_tag(doc) =>
+                        {
+                            t
+                        }
                         None => p.indexes.tag_high.peek(doc, &ecad_electrical::devices::prefix_for(doc, sym))?,
                     };
                     // The contacts it is given, and the first contact's numbers from them.

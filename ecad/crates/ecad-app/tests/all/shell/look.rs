@@ -309,7 +309,7 @@ fn look_check_plc() {
     crate::plc::signals::p56(&mut h);
     crate::plc::signals::import(&mut h);
     // A 32-channel input slot, so the strip shows its last square as a count of the rest.
-    let a02 = doc(&mut h).components_tagged("-A02").first().map(|c| c.hex());
+    let a02 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01S01").ok().map(|c| c.hex());
     if let Some(c) = a02 {
         crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.channels","value":"32"}}"#));
     }
@@ -333,7 +333,7 @@ fn look_check_plc() {
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-plc-channel.png"));
     // Network: the node on a network with an address, drawn by its network over the table of nodes.
-    let a01 = doc(&mut h).components_tagged("-A01").first().map(|c| c.hex());
+    let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01").ok().map(|c| c.hex());
     if let Some(c) = a01 {
         crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network","value":"PROFINET"}}"#));
         crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network.address","value":"192.168.1.10"}}"#));

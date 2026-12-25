@@ -66,7 +66,7 @@ pub struct SlotChange {
 }
 
 impl SlotChange {
-    /// `-A02: I0.0 – I1.7 → %I0.0 – %I1.7`.
+    /// `-N01S01: I0.0 – I1.7 → %I0.0 – %I1.7`.
     pub fn words(&self) -> String {
         let range = |(a, b): &(Option<String>, Option<String>)| {
             let one = |v: &Option<String>| v.clone().unwrap_or_else(|| "\u{2014}".into());

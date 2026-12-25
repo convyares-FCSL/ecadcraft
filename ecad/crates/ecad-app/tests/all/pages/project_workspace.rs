@@ -64,9 +64,9 @@ pub(crate) fn project(h: &mut H, dir: &std::path::Path) {
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},150],[{x},60]]}}"#));
     }
-    ok(h, r#"plcchannels {"card":"-A02","from":[55,100],"to":[185,100]}"#);
+    ok(h, r#"plcchannels {"card":"-N01S01","from":[55,100],"to":[185,100]}"#);
     for (ch, text) in [(0, "Pump 1 run"), (1, "Pump 2 run"), (2, "Mixer run")] {
-        ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"text":"{text}"}}"#));
     }
 }
 
