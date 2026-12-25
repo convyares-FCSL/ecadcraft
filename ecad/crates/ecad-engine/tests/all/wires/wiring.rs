@@ -298,7 +298,7 @@ fn each_seeded_fault_appears_once_where_it_is() {
     assert_eq!(count(Kind::NoWireYet), 3, "{listing:#?}");
     assert!([open, loose, tee].into_iter().all(|r| has(Kind::NoWireYet, Object::Route(r))), "{listing:#?}");
     assert_eq!(count(Kind::LonelyContinuation), 1, "{listing:#?}");
-    assert_eq!(count(Kind::MixedPotentials), 1, "{listing:#?}");
+    assert_eq!(count(Kind::PotentialsToCheck), 1, "{listing:#?}");
     assert_eq!(count(Kind::UnknownName), 0, "24V and 0V are in the table: {listing:#?}");
     assert_eq!(count(Kind::JoinsPotentials), 1, "{listing:#?}");
     assert_eq!(count(Kind::TwoFixed), 1, "{listing:#?}");
@@ -438,7 +438,7 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     let before = h.cfg(|p| p.checks().clone());
     let lamp = h.doc().devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-H02")).map(|(k, _)| *k);
     if let Some(lamp) = lamp {
-        h.run("setprop", json!({"device": lamp.hex(), "key": "note", "value": "Spare"})).unwrap();
+        h.run("setprop", json!({"device": lamp.hex(), "key": "mounting", "value": "rail"})).unwrap();
     }
     let after = h.cfg(|p| p.checks().clone());
     let doc = h.doc();
