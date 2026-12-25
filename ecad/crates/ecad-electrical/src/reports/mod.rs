@@ -222,7 +222,7 @@ pub struct Entry {
     pub line: u8,
     /// The device's tag (empty for an item, and for a device that has none).
     pub tag: String,
-    /// An item's tags: the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
+    /// An item's tags: a loose item's own, the devices it lies across (a busbar's), in order, or the cable it is on (a gland's); empty for anything else.
     pub spans: Vec<String>,
     pub location: Option<String>,
     pub description: Option<String>,

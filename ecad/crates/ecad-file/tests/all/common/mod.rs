@@ -398,6 +398,7 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
         ecad_model::objects::loose_part::Qty(1200),
     );
+    rail.tag = "-WD1".parse().ok();
     rail.part.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
     rail.part.stock_length = Some(ecad_model::objects::loose_part::Qty(2000));
     f.commit(

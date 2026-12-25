@@ -1080,9 +1080,10 @@ pub(crate) fn line_ops(
 pub(crate) fn item_words(doc: &Document, item: &LoosePart) -> String {
     let unit = if item.unit() == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
     let (d, q) = (item.description().unwrap_or("(no description)"), item.qty());
+    let tag = item.tag.as_ref().map_or_else(String::new, |t| format!("{t} "));
     match item.location.map(|l| crate::locations::designations::display(doc, "location", &l.hex())) {
-        Some(l) => format!("{d}, {q}{unit} in {l}"),
-        None => format!("{d}, {q}{unit}"),
+        Some(l) => format!("{tag}{d}, {q}{unit} in {l}"),
+        None => format!("{tag}{d}, {q}{unit}"),
     }
 }
 

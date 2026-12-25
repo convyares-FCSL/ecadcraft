@@ -95,12 +95,13 @@ fn pick_item(h: &mut H, id: ecad_model::LoosePartId) {
 }
 
 #[test]
-fn an_items_location_and_function_are_set_in_the_panel() {
+fn an_items_tag_location_and_function_are_set_in_the_panel() {
     let (_tmp, mut h, _) = demo("item-function");
     let made = run(&mut h, "bomitem", json!({"description": "Cable tray", "qty": "3", "unit": "m"}));
     let id: ecad_model::LoosePartId = serde_json::from_value(made["item"].clone()).unwrap();
     pick_item(&mut h, id);
     let field = |key: &str| format!("ecad.project.detail.part.0.{key}");
+    type_into(&mut h, &field("tag"), "wd1");
     type_into(&mut h, &field("function"), "=TRAY");
     type_into(&mut h, &field("location"), "+YARD");
     type_into(&mut h, &field("description"), "Cable tray 200");
@@ -110,5 +111,5 @@ fn an_items_location_and_function_are_set_in_the_panel() {
     use ecad_electrical::locations::designations::Aspect;
     assert_eq!(code(Aspect::Function, item.function.unwrap().hex()).as_deref(), Some("=TRAY"));
     assert_eq!(code(Aspect::Location, item.location.unwrap().hex()).as_deref(), Some("+YARD"));
-    assert_eq!(item.description(), Some("Cable tray 200"));
+    assert_eq!((item.tag.as_ref().unwrap().as_str(), item.description()), ("-WD01", Some("Cable tray 200")));
 }

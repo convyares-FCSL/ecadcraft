@@ -28,7 +28,7 @@ language has a second word for a part's field.
 
 | Shown name | What it is | Never shown as |
 | --- | --- | --- |
-| Tag | The designation of a device, cable, strip or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
+| Tag | The designation of a device, cable, strip, loose BOM item or other tagged object, `-K01`; nothing else is a tag | Name, Reference |
 | Description | What it is, in words | |
 | Manufacturer | Who makes the part | Maker |
 | Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
@@ -149,7 +149,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | --- | --- | --- |
 | Item id | identity | identity |
 | Part (as above: description, manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | description, manufacturer, manufacturer part number, quantity, unit: yes |
-| Location, function | typed | no |
+| Tag, location, function | typed | no |
 
 ## Enclosure, rail and trunking run
 

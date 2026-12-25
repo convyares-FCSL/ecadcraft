@@ -124,6 +124,7 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
 pub(crate) fn of_item(i: &ecad_model::objects::loose_part::LoosePart) -> Blank {
     use FieldId as F;
     let mut c = Blank::new();
+    add(&mut c, F::ItemTag, i.tag.is_none());
     add(&mut c, F::ItemLocation, i.location.is_none());
     add(&mut c, F::ItemFunction, i.function.is_none());
     line(

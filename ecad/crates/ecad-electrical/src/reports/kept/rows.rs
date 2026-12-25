@@ -622,7 +622,11 @@ fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, label
     let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
     for e in es {
         let v = of(e);
-        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.device_words() };
+        let who = match (e.is_item(), e.owner) {
+            (false, _) => e.device_words(),
+            (true, Owner::Loose(_)) if !e.spans.is_empty() => e.spans.join(", "),
+            (true, _) => e.description.clone().unwrap_or_else(|| "an item".into()),
+        };
         match groups.iter_mut().find(|(x, _)| *x == v) {
             Some((_, w)) => {
                 if !w.contains(&who) {

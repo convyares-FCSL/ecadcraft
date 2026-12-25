@@ -205,6 +205,7 @@ fn a_loose_part_is_well_formed_and_read_strictly() {
         r#"{"part":{"description":"DIN rail","quantity":"1e3"}}"#,
         r#"{"part":{"description":"DIN rail","quantity":"2","unit":"metres"}}"#,
         r#"{"part":{"description":"DIN rail"},"qty":"2"}"#,
+        r#"{"part":{"description":"DIN rail"},"tag":""}"#,
         r#"{"description":"DIN rail","part":{"quantity":"2"}}"#,
         r#"{"part":{"description":"DIN rail","quantity":"2"},"location":"+CP1"}"#,
     ] {

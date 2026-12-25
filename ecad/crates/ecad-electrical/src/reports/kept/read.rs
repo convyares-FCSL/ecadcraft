@@ -181,7 +181,7 @@ pub(crate) fn loose(doc: &Document, id: LoosePartId) -> Vec<Entry> {
             owner: Owner::Loose(id),
             line: 0,
             tag: String::new(),
-            spans: Vec::new(),
+            spans: p.tag.iter().map(ToString::to_string).collect(),
             location: location.clone(),
             described: line.description.is_some(),
             description: clean(line.description),

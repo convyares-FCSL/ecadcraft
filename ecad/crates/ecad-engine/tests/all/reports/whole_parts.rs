@@ -80,3 +80,18 @@ fn a_connectors_half_is_bought_with_its_supplier_quantity_and_pack() {
     let checks = h.run("checks", json!({"limit": 500})).unwrap()["checks"].to_string();
     assert!(!checks.contains("no-part"), "{checks}");
 }
+
+#[test]
+fn an_items_tag_is_on_its_bom_row_and_two_items_may_share_it() {
+    let mut h = H::new(6203);
+    for tag in ["-WD1", "-WD1"] {
+        h.run("bomitem", json!({"tag": tag, "description": "Trunking", "part_number": "TR-60", "qty": 2, "unit": "m"})).unwrap();
+    }
+    let untagged = h.run("bomitem", json!({"description": "Trunking", "part_number": "TR-60", "qty": 1, "unit": "m"})).unwrap();
+    let r = row(&mut h, "TR-60");
+    assert_eq!((&r["qty"], &r["tags"]), (&json!(5), &json!("-WD01")), "{r}");
+    // A provisional tag is a device's; a blank one is no tag.
+    assert!(h.run("bomitem", json!({"item": untagged["item"], "set": {"tag": "-WD?2"}})).is_err());
+    let items = h.cfg(|p| p.ledger.document().loose_parts().values().filter(|p| p.tag.is_none()).count());
+    assert_eq!(items, 1);
+}

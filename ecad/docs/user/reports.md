@@ -181,12 +181,13 @@ none; `partline {"device":"-K01"}` answers the lines and the type of each, and `
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres), a location (its own, else the
-project's) and, when it has one, a function (what it is for). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
+project's) and, when it has them, a function (what it is for) and a tag. It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. A row
 that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the ticks
-**Include in BOM** and **Consumable**, and its Location and Function, each typed as its code (`=PUMP`); a new code joins the
-project's list. A row's right-click **Delete item** removes
+**Include in BOM** and **Consumable**, and its Tag, Location and Function. The last two are typed as their codes (`=PUMP`); a new code joins the
+project's list. A tag (`-WD1` on a trunking) is optional: the BOM lists the item under it, two items may have the same one,
+and numbering never changes it. A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
 

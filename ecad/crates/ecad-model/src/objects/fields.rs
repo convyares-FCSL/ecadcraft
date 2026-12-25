@@ -118,6 +118,7 @@ field_ids! {
     PartUnit, Part, "part.unit", "Unit", true;
     PartPack, Part, "part.pack", "Pack size", false;
 
+    ItemTag, Item, "item.tag", "Tag", false;
     ItemDescription, Item, "item.description", "Description", true;
     ItemMaker, Item, "item.maker", "Manufacturer", true;
     ItemNumber, Item, "item.part_number", "Manufacturer Part No", true;

@@ -279,8 +279,8 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 12] =
-    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "on_bom", "stock_length"];
+pub(crate) const ITEM_FIELDS: [&str; 13] =
+    ["tag", "description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "on_bom", "stock_length"];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
@@ -332,6 +332,12 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
         let Some(v) = fields.get(key) else { continue };
         let t = v.as_deref().map(str::trim).filter(|t| !t.is_empty());
         match key {
+            // Written as a device's tag is; blank clears it.
+            "tag" => {
+                let style = crate::defaults::print::tag_style(doc);
+                let tag = t.map(|t| ecad_model::naming::tag::normalise(t, style)).transpose().map_err(|e| CmdError::refused(e.to_string()))?;
+                p.tag = tag.and_then(|t| t.parse().ok());
+            }
             // Blank clears it: an item's identity is its id (a missing description is a Checks row).
             "description" => {
                 p.part.description = t.map(|t| PartDescription::new(t).map_err(|e| text_refusal(key, MAX_PART_DESCRIPTION, e))).transpose()?;
@@ -420,6 +426,7 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
                 return Err(CmdError::refused(format!("This project has {items} items, the most a project holds.")));
             }
             let mut part = LoosePart {
+                tag: None,
                 part: ecad_model::objects::parts::PartLine { quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..Default::default() },
                 location: None,
                 function: None,
@@ -718,6 +725,9 @@ pub struct PartlineParams {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ItemParams {
+    /// Its tag, such as -WD1 (optional).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag: FieldValue,
     /// What the item is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
@@ -770,6 +780,9 @@ pub struct BomitemParams {
     /// With `item`: true deletes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<bool>,
+    /// A new item: its tag, such as -WD1 (optional).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag: FieldValue,
     /// A new item: what it is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
@@ -847,6 +860,7 @@ impl LineParams {
 impl ItemParams {
     fn fields(self) -> ItemFields {
         given([
+            ("tag", self.tag),
             ("description", self.description),
             ("unit", unit_text(self.unit)),
             ("qty", self.qty),
@@ -1004,6 +1018,7 @@ impl Generic for Bomitem {
             Some(item) => ItemChange::Edit { item, delete: p.delete == Some(true), set: p.set.map(ItemParams::fields) },
             None => {
                 let fields = ItemParams {
+                    tag: p.tag,
                     description: p.description,
                     unit: p.unit,
                     qty: p.qty,

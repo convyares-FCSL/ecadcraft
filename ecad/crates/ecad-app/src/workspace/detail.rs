@@ -244,7 +244,8 @@ pub(crate) struct PartLine {
     pub(crate) kit: String,
     pub(crate) serves: String,
     pub(crate) can_serve: bool,
-    /// A loose item: where it goes and what it is for, as their codes, and where it goes with none typed.
+    /// A loose item: its tag, where it goes and what it is for, as their codes, and where it goes with none typed.
+    pub(crate) tag: String,
     pub(crate) location: String,
     pub(crate) function: String,
     pub(crate) default_location: String,
@@ -335,6 +336,7 @@ impl PartLine {
             on_bom: Ticks::of(p.part.on_bom, OnBom::Listed),
             stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
             metres,
+            tag: own(p.tag.as_ref().map(|t| t.as_str())),
             location: code(Aspect::Location, p.location.map(|l| l.hex())),
             function: code(Aspect::Function, p.function.map(|f| f.hex())),
             default_location: code(Aspect::Location, default_key(doc.project(), Aspect::Location)),
@@ -776,6 +778,7 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
         "pack" => set.pack = value,
         "on_bom" => set.on_bom = Some(ecad_model::Word::parse(v)),
         "stock_length" => set.stock_length = value,
+        "tag" => set.tag = value,
         "location" => set.location = value,
         "function" => set.function = value,
         "unit" => set.unit = Some(ecad_model::Word::parse(v).map(Said)),
@@ -950,8 +953,8 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     let mut names: Vec<String> = fields.iter().map(|f| crate::reports::report::field_name(&store.names, *f)).collect();
     names.push(tr!("workspace.detail.stock_length").to_string());
     names.extend([tr!("workspace.detail.kit"), tr!("workspace.detail.for")].map(str::to_string));
-    names.extend([F::ItemLocation, F::ItemFunction].map(|f| crate::reports::report::field_name(&store.names, f)));
-    let values: [(&'static str, &str); 12] = [
+    names.extend([F::ItemTag, F::ItemLocation, F::ItemFunction].map(|f| crate::reports::report::field_name(&store.names, f)));
+    let values: [(&'static str, &str); 13] = [
         ("maker", &l.maker),
         ("part_number", &l.part_number),
         ("description", &l.description),
@@ -962,6 +965,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         ("stock_length", &l.stock_length),
         ("kit", &l.kit),
         ("for", &l.serves),
+        ("tag", &l.tag),
         ("location", &l.location),
         ("function", &l.function),
     ];
@@ -977,8 +981,8 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 // A half is a piece, in no kit.
                 "stock_length" | "unit" => listed && l.half.is_none(),
                 "kit" => device.is_some() && l.n != 0 && l.half.is_none(),
-                // Only an item says where it goes itself; anything else has a place of its own.
-                "location" | "function" => matches!(parts.owner, PartsOwner::Item(_)),
+                // Only an item says these with its part; anything else has them as its own fields.
+                "tag" | "location" | "function" => matches!(parts.owner, PartsOwner::Item(_)),
                 "for" => l.can_serve || !l.serves.is_empty(),
                 _ => true,
             }
