@@ -107,6 +107,9 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
             Some((c, fuse)) => {
                 let tag = circuits::trace::device_words(doc, c, fuse.as_deref());
                 if circuits::trace::amps_of(doc, c, fuse.as_deref()).is_none() {
+                    if circuits::trace::is_power_supply(doc, c) {
+                        return Err(CmdError::refused(format!("{tag} has no output current; type its Output current first (for example 10 A).")));
+                    }
                     return Err(CmdError::refused(format!("{tag} has no rated current; set its rating first (for example C16).")));
                 }
                 Ok(tag)
@@ -125,7 +128,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
             ["ac1", "ac3", "dc"].into_iter().find(|w| w.eq_ignore_ascii_case(v)).map(str::to_string).ok_or_else(|| no("system is ac1, ac3 or dc."))
         }
         "vd_limit" => crate::devices::ratings::parse::percent(v).map(|_| v.to_string()).ok_or_else(|| no("vd_limit is 0.5 to 20 %.")),
-        "cable_type" => styles::find(doc, &styles::cable::CATALOGUE, v).map(|id| id.text()),
+        "cable_type" => styles::cable::named(doc, v).map(|id| id.text()),
         _ => Err(CmdError::refused(format!("{key} is not a rating key."))),
     }
 }
@@ -741,7 +744,8 @@ pub struct RatingItemParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
+    /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
@@ -794,7 +798,8 @@ pub struct RatingParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
+    /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.

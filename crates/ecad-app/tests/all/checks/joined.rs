@@ -234,3 +234,29 @@ fn two_lines_joined_by_a_wire_alone_are_judged_as_at_a_bar() {
         assert_eq!(said(&mut d), before, "the wire gone, the row goes");
     }
 }
+
+/// Two lines, each from a fuse bank of its own. The banks' minus on one 0V says nothing of where the lines come from: a short
+/// circuit. Both banks fed from one line: a warning.
+#[test]
+fn lines_from_two_fuse_banks_are_one_supply_by_their_feeds_only() {
+    let mut d = Drawn::new("joined-banks");
+    potentials(&mut d, json!([{"name": "24V.1", "prefix": "241-", "kind": "line"}, {"name": "24V.2", "prefix": "242-", "kind": "line"}]));
+    let x = strip(&mut d, &[Some("24V.1"), Some("24V.2")]);
+    let page = doc(&mut d.h).page_order().last().copied().unwrap();
+    let mut banks = Vec::new();
+    for (tag, at, line, potential) in [("F81", 60.0, 100.0, "24V.1"), ("F82", 160.0, 130.0, "24V.2")] {
+        d.place("fusebank4", tag, [at, 300.0]);
+        let [plus, minus, way] = ["L+", "M", "1"].map(|l| crate::cables::worst_line::pin(&mut d.h, page, tag, l));
+        d.live(&[way, [way[0], 240.0], [line, 240.0]], potential);
+        banks.push((plus, minus));
+    }
+    let (a, b) = (banks[0], banks[1]);
+    d.live(&[a.1, [a.1[0], 280.0], [b.1[0], 280.0], b.1], "0V");
+    let before = said(&mut d);
+    d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
+    let after = said(&mut d);
+    assert_eq!((after.errors.len(), after.warnings.len()), (before.errors.len() + 1, before.warnings.len()), "{after:?}");
+    d.live(&[a.0, [a.0[0], 320.0], [b.0[0], 320.0], b.0], "24V");
+    let after = said(&mut d);
+    assert_eq!((after.errors.len(), after.warnings.len()), (before.errors.len(), before.warnings.len() + 1), "{after:?}");
+}

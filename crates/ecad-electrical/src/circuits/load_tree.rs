@@ -376,7 +376,7 @@ pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Ve
 
 /// The points output `t` of a source is fed at: those of the position `output` of strip or fuse bank `device`, else the other
 /// point of its pole.
-pub(super) fn fed_at(doc: &Document, t: ConnectionPointId, device: DeviceId, output: Option<String>) -> Vec<ConnectionPointId> {
+pub(crate) fn fed_at(doc: &Document, t: ConnectionPointId, device: DeviceId, output: Option<String>) -> Vec<ConnectionPointId> {
     if output.is_some() {
         let strip = matches!(doc.devices().get(&device).map(|d| &d.device_type), Some(DeviceType::TerminalStrip(_)));
         let ty = if strip { SourceType::StripFuse } else { SourceType::FuseBankOutput };

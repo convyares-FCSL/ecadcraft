@@ -267,7 +267,7 @@ fn checked(
         CableField::CableType if styles::custom::is_word(&t) => {
             Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Cable(Default::default()), ops).text()))
         }
-        CableField::CableType => match styles::find(doc, &styles::cable::CATALOGUE, &t) {
+        CableField::CableType => match styles::cable::named(doc, &t) {
             Ok(id) => Ok(Some(id.text())),
             // A name that is no cable type makes one, its cores and size read from the name.
             Err(_) => new_cable_type(doc, ids, &t, ops).map(|id| Some(id.text())).map_err(|_| bad(BadReason::UnknownEntry)),

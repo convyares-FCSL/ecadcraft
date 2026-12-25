@@ -1,4 +1,4 @@
-//! The protection side of the rating checks: the protective device a
+//! The protection side of the rating checks: the protective device (or the power supply, with none between) a
 //! rated subject is checked against, named by `protected_by` or found by the trace, with its In.
 
 use crate::circuits::*;
@@ -31,7 +31,7 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
                 if amps.is_none() {
                     issues.push(Issue::DeviceUnread(c, trace::rating_text(doc, c, fuse.as_deref())));
                 }
-                if !trace::is_protective_component(doc, c) && fuse.is_none() {
+                if !trace::is_protective_component(doc, c) && !trace::is_power_supply(doc, c) && fuse.is_none() {
                     issues.push(Issue::NamedDevice(c, tag.clone()));
                 }
                 Some(Device { component: c, fuse, tag, amps, how: How::Named })

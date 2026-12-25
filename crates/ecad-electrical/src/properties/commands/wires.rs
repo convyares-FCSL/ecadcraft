@@ -111,7 +111,7 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         after.cable_type = match value {
             None => None,
             Some(v) => Some(
-                crate::styles::find(doc, &crate::styles::cable::CATALOGUE, v)
+                crate::styles::cable::named(doc, v)
                     .ok()
                     .or_else(|| ecad_model::StyleRef::parse(v))
                     .ok_or_else(|| CmdError::refused(format!("No cable type {:?} in this project's standards.", crate::cables::clip(v))))?,
