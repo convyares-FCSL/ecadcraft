@@ -12,6 +12,7 @@ use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::terminal_strips::commands::accessories::{Jumper, JumperBarParam, JumperParams};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
@@ -84,6 +85,16 @@ pub fn bands() -> Vec<ecad_widgets::table::Band> {
     ]
 }
 
+/// A jumper bar on a plan row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarHere {
+    pub n: u32,
+    /// The positions it joins, as shown (`1-4`).
+    pub text: String,
+    /// Whether the schematic pages draw it.
+    pub shown: bool,
+}
+
 /// One plan row, copied from the strip model.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanRow {
@@ -100,8 +111,8 @@ pub enum PlanRow {
         term: TerminalCell,
         /// Its type's part number, from the strip's part set.
         part: String,
-        /// The numbers of the jumper bars on this level.
-        bars: Vec<u32>,
+        /// The jumper bars on this level.
+        bars: Vec<BarHere>,
         /// Whether a terminal plan goes on to a new sheet at its position; `None` for the first, which starts one anyway.
         new_sheet: Option<bool>,
     },
@@ -184,10 +195,13 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                     Some(c) => format!("{} {}", tr!("terminal_strips.detail.bridge_g", g = g.to_string()), on_clamp(c)),
                     None => tr!("terminal_strips.detail.bridge_g", g = g.to_string()),
                 };
-                let text = s.bar_clamps(i).map(on_clamp).into_iter().chain(r.bridge_clamps().map(bridge)).collect::<Vec<_>>().join(" ");
+                // A bar the pages do not draw, said once, on its first terminal.
+                let hidden = at.iter().filter(|(l, on)| *on && !l.shown && l.rows().is_none_or(|(first, _)| first == i));
+                let hidden = hidden.map(|(l, _)| tr!("terminal_strips.plan.bar_hidden", bar = l.text.clone()));
+                let text = s.bar_clamps(i).map(on_clamp).into_iter().chain(r.bridge_clamps().map(bridge)).chain(hidden).collect::<Vec<_>>().join(" ");
                 out.push(PlanRow::Block {
                     tag: s.tag.clone(),
-                    bars: at.iter().filter(|(_, on)| *on).map(|(l, _)| l.n).collect(),
+                    bars: at.iter().filter(|(_, on)| *on).map(|(l, _)| BarHere { n: l.n, text: l.text.clone(), shown: l.shown }).collect(),
                     first: s.first_of_position(i),
                     new_sheet: first_row.as_ref().is_some_and(|(l, _)| *l != r.label).then(|| sheets_at.contains(r.label.as_str())),
                     marker: s.acc.markers.contains(&r.label),
@@ -258,10 +272,20 @@ impl TerminalStripPlanSource {
 
     /// What row `k`'s menu offers: each item's words, and what it does.
     fn offered(&self, k: BlockKey) -> Vec<(String, ListAction)> {
-        let Some(PlanRow::Block { row, new_sheet, .. }) = self.rows.get(&k).filter(|_| self.writable) else { return Vec::new() };
+        let Some(PlanRow::Block { row, new_sheet, bars, .. }) = self.rows.get(&k).filter(|_| self.writable) else { return Vec::new() };
         let mut out: Vec<(String, ListAction)> = Vec::new();
         for o in &row.open {
             out.push((tr!("terminal_strips.plan.join_it").to_string(), ListAction::JoinEnd(*o)));
+        }
+        for b in bars {
+            let words = if b.shown {
+                tr!("terminal_strips.plan.hide_jumper_bar", bar = b.text.clone())
+            } else {
+                tr!("terminal_strips.plan.show_jumper_bar", bar = b.text.clone())
+            };
+            let jumper_bar = Some(JumperBarParam { strip: Some(k.0), n: Some(u64::from(b.n)) });
+            let params = JumperParams { jumper_bar, shown: Some(!b.shown), ..JumperParams::default() };
+            out.extend(ecad_engine::commands::line::<Jumper>(&params).ok().map(|l| (words, ListAction::Run(l))));
         }
         if let Some(on) = new_sheet {
             let (words, edit) = if *on {

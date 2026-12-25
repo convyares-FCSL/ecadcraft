@@ -1,4 +1,4 @@
-//! What a row of the Terminals table offers on the demo: joining a line that ends on nothing, and where a sheet starts.
+//! What a row of the Terminals table offers on the demo: joining a line that ends on nothing, where a sheet starts, and hiding a jumper bar.
 
 use super::strip_tags_on_the_demo::{demo_page, terminals, wires};
 use crate::canvas::mouse::doc;
@@ -32,6 +32,14 @@ fn row(h: &H, strip: DeviceId, label: &str) -> BlockRow {
         _ => None,
     });
     row.expect("a row")
+}
+
+/// Right-click the row of the terminal whose name has `terminal` in it, and pick `item` of its menu.
+fn pick(h: &mut H, terminal: &str, item: &str) {
+    h.query_all_by_label_contains(terminal).next().expect("the terminal's row").click_secondary();
+    h.run_steps(4);
+    h.get_by_label(item).click();
+    h.run_steps(8);
 }
 
 /// Join it joins a line that ends on another line at once; one that ends on nothing is shown, and the next click lands it.
@@ -75,14 +83,37 @@ fn a_terminals_menu_starts_a_new_sheet_of_the_plan() {
     let strip = terminals(&mut h, [90, 160], [110, 160], json!({}));
     h.state_mut().cad.run("strip", json!({"strip": strip.hex(), "offer": "4"})).unwrap();
     show(&mut h, strip);
-    let pick = |h: &mut H, item: &str| {
-        h.query_all_by_label_contains(":3").next().expect("the terminal's row").click_secondary();
-        h.run_steps(4);
-        h.get_by_label(item).click();
-        h.run_steps(8);
-    };
-    pick(&mut h, "Start a new sheet of the plan here");
+    pick(&mut h, ":3", "Start a new sheet of the plan here");
     assert!(row(&h, strip, "3").new_sheet);
-    pick(&mut h, "No new sheet of the plan here");
+    pick(&mut h, ":3", "No new sheet of the plan here");
     assert!(!row(&h, strip, "3").new_sheet);
+}
+
+/// A jumper bar is hidden from its terminal's menu or from its line's wheel, still joins its terminals, and is shown again
+/// from the menu.
+#[test]
+fn a_jumper_bar_is_hidden_and_shown_by_a_right_click() {
+    let (_tmp, mut h, page) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
+    let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
+    h.state_mut().cad.run("jumper", json!({"strip": strip.hex(), "positions": "1-2"})).unwrap();
+    let bar = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().jumper_bars[&1].clone();
+    let lines = |h: &mut H| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc(h), page).len();
+    assert!(bar(&mut h).shown && lines(&mut h) > 0);
+
+    show(&mut h, strip);
+    pick(&mut h, ":1", "Hide jumper bar 1-2 on the pages");
+    assert!(!bar(&mut h).shown && lines(&mut h) == 0);
+    assert_eq!(bar(&mut h).ends.len(), 2);
+    pick(&mut h, ":1", "Show jumper bar 1-2 on the pages");
+    assert!(bar(&mut h).shown && lines(&mut h) > 0);
+
+    // Its line, away from the terminals.
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(6);
+    let t = ecad_engine::pointer::kind::under_cursor(&h.state().cad.session, Vec2::new(120.0, 160.0)).unwrap();
+    assert_eq!((t.component, t.jumper_bar), (Some(strip), Some(1)));
+    let hide = ecad_app::commands::actions::wheel_for(&t).into_iter().flatten().find(|a| a.id == "jumper.hide").expect("on its wheel");
+    h.state_mut().run_action(hide, Some(&t), None).unwrap();
+    assert!(!bar(&mut h).shown);
 }

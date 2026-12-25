@@ -267,6 +267,8 @@ pub enum IdOf {
     Electrical,
     /// `{"wire": id, "end": "A"|"B"}`.
     End,
+    /// `{"jumper_bar": {"strip": id, "n": number}, "shown": false}`: the jumper bar whose line was clicked.
+    HideJumperBar,
 }
 
 /// What the window itself does for an [`Params::App`] action.
@@ -898,6 +900,20 @@ pub const ACTIONS: &[Action] = &[
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
+    // On a jumper bar's line only ([`wheel_for`]).
+    Action {
+        id: "jumper.hide",
+        command: "jumper",
+        params: Params::Id(IdOf::HideJumperBar),
+        label: "Hide jumper bar",
+        icon: Icon::Eye,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &[],
+        searchable: false,
+        enabled: write,
+    },
     // ---- Cable.
     slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
     slot("cable.continuehere", "cablecontinue", Params::Start, "Continue", Icon::GoTo, &[(K::Cable, S::TopRight)], write),
@@ -1396,7 +1412,8 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 }
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
-/// representation is a drawing offers Make symbol where a symbol offers Edit symbol.
+/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, and a jumper bar's line has Hide
+/// jumper bar on its strip's wheel.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1405,6 +1422,11 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && slot.is_some_and(|a| a.id == "symbol.edit")
     {
         *slot = find("symbol.make");
+    }
+    if target.jumper_bar.is_some()
+        && let Some(slot) = out.get_mut(Slot::Left.index())
+    {
+        *slot = find("jumper.hide");
     }
     out
 }

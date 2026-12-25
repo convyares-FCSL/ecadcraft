@@ -146,7 +146,8 @@ the terminals it is for. An inserted spare never joins a jumper bar.
 Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
 would leave a spare somewhere else, and says why.
 
-Right-click a terminal, or press the Menu key on its row, for **Join it** and **Start a new sheet of the plan here** (see
+Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
+**Show jumper bar** (see [Jumper bars](#jumper-bars)) and **Start a new sheet of the plan here** (see
 [Strip pages](#strip-pages)).
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
@@ -191,7 +192,11 @@ drawn at different heights. A bar that would run through a PE terminal's earth m
 terminal it does not join (the next level of a multi-level terminal placed whole), is drawn beside the terminals too,
 with a dot on each it joins.
 
-To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper bar tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
+To keep a jumper bar but stop drawing it on the schematic pages, hide it: right-click its line and pick **Hide jumper bar**,
+or right-click one of its terminals in Project ▸ Terminals and pick **Hide jumper bar 1-4 on the pages**. **Hide** in the
+Jumper bar tool does it before you finish. A hidden jumper bar still joins its positions into one net and is still on the
+parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
+**1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumper {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper bar** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.

@@ -243,7 +243,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-8 | A part typed for one terminal, and the project's usual strip parts set in the app | Partly: strip parts; the default is a command | Design |
 | TER-9 W | "Join it" on an open terminal in the table | Built | Design |
 | TER-10 W | Choose where a long terminal plan starts a new sheet | Built | Use |
-| TER-11 | Hide a jumper lane by right-click | Not built | Use |
+| TER-11 W | Hide a jumper lane by right-click | Built | Use |
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
 | TER-13 ✓ | A terminal plan printed as a table as well as a drawn strip | Built | Owner |
 | TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |

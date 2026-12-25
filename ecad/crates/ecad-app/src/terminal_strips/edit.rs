@@ -78,9 +78,9 @@ impl crate::shell::app::App {
     /// The jumper bar Unlink takes off: the one on exactly the terminals picked, else the only one on all of them.
     fn picked_bar(&self, strip: DeviceId) -> Result<u32, &'static str> {
         let picked = self.picked_blocks(strip);
-        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.contains(&n));
+        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.iter().any(|b| b.n == n));
         let Some(PlanRow::Block { bars, .. }) = picked.first() else { return Err(tr!("terminal_strips.edit.pick_a_terminal_first")) };
-        let common: Vec<u32> = bars.iter().copied().filter(|n| picked.iter().all(|r| on(r, *n))).collect();
+        let common: Vec<u32> = bars.iter().map(|b| b.n).filter(|n| picked.iter().all(|r| on(r, *n))).collect();
         let size = |n: u32| self.dialogs.reports.iter().flat_map(|r| r.connection_points.source.strip_rows(strip)).filter(|(_, r)| on(r, n)).count();
         match common.as_slice() {
             [] => Err(tr!("terminal_strips.edit.no_jumper_bar_here")),

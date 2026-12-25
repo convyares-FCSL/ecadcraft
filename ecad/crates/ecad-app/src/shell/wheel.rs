@@ -681,6 +681,7 @@ fn id_params(of: IdOf, t: &Target) -> Option<Value> {
         IdOf::Representation => json!({"representation": t.representation?.hex()}),
         IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
+        IdOf::HideJumperBar => json!({"jumper_bar": {"strip": t.component?.hex(), "n": t.jumper_bar?}, "shown": false}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {
             (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
             (_, Some(w), _) => json!({"wire": w.hex()}),
