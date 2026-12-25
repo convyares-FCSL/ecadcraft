@@ -340,7 +340,13 @@
     "devices.place.channel_n": "Channel {n}",
     "shell.wheel.only_marked_spare": "Every spare core of {tag} is marked Spare, left open on purpose. Untick Spare on one first, or choose another cable.",
     "checks.word.a_wire_with_no_number": "A wire with no number",
-    "checks.which.a_wire_with_no_number_runs_through_tag_channel_channel_to_other": "A wire with no number runs through {tag} channel {channel} to {other}"
+    "checks.which.a_wire_with_no_number_runs_through_tag_channel_channel_to_other": "A wire with no number runs through {tag} channel {channel} to {other}",
+    "wires.rating.system": "System",
+    "wires.rating.from_the_potentials": "From the potentials",
+    "wires.rating.system_ac1": "Single-phase AC",
+    "wires.rating.system_ac3": "Three-phase AC",
+    "wires.rating.system_dc": "DC",
+    "wires.rating.typed_supply_how": "The cable's own supply for its volt drop. Give both the voltage and the system; with neither, the potentials its cores are on say it."
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -683,7 +689,13 @@
     "devices.place.channel_n": "Kanal {n}",
     "shell.wheel.only_marked_spare": "Alle Reserveadern von {tag} sind als Reserve markiert, also absichtlich offen. Zuerst bei einer Reserve abwählen oder ein anderes Kabel wählen.",
     "checks.word.a_wire_with_no_number": "Ein Draht ohne Nummer",
-    "checks.which.a_wire_with_no_number_runs_through_tag_channel_channel_to_other": "Ein Draht ohne Nummer läuft durch Kanal {channel} von {tag} zu {other}"
+    "checks.which.a_wire_with_no_number_runs_through_tag_channel_channel_to_other": "Ein Draht ohne Nummer läuft durch Kanal {channel} von {tag} zu {other}",
+    "wires.rating.system": "System",
+    "wires.rating.from_the_potentials": "Aus den Potenzialen",
+    "wires.rating.system_ac1": "Einphasig AC",
+    "wires.rating.system_ac3": "Dreiphasig AC",
+    "wires.rating.system_dc": "DC",
+    "wires.rating.typed_supply_how": "Die eigene Versorgung des Kabels für seinen Spannungsfall. Spannung und System zusammen angeben; ohne beides sagen es die Potenziale seiner Adern."
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -1026,6 +1038,12 @@
     "devices.place.channel_n": "Voie {n}",
     "shell.wheel.only_marked_spare": "Tous les conducteurs de réserve de {tag} sont marqués Réserve, laissés ouverts exprès. Décochez d'abord Réserve sur l'un d'eux, ou choisissez un autre câble.",
     "checks.word.a_wire_with_no_number": "Un fil sans numéro",
-    "checks.which.a_wire_with_no_number_runs_through_tag_channel_channel_to_other": "Un fil sans numéro passe par la voie {channel} de {tag} vers {other}"
+    "checks.which.a_wire_with_no_number_runs_through_tag_channel_channel_to_other": "Un fil sans numéro passe par la voie {channel} de {tag} vers {other}",
+    "wires.rating.system": "Système",
+    "wires.rating.from_the_potentials": "D'après les potentiels",
+    "wires.rating.system_ac1": "Monophasé CA",
+    "wires.rating.system_ac3": "Triphasé CA",
+    "wires.rating.system_dc": "CC",
+    "wires.rating.typed_supply_how": "L'alimentation propre au câble pour sa chute de tension. Indiquer la tension et le système ; sans les deux, les potentiels de ses conducteurs la donnent."
   }
 }

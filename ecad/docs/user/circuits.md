@@ -205,8 +205,9 @@ On a split-phase supply type both voltages on each line, `120/240 V 1~`. With on
 two lines has no figure and says `no voltage between two lines typed`. A cable that feeds loads of both kinds, some to the
 neutral and some between the lines, has no figure: type its voltage and system. Lines on different supplies give nothing, and Checks notes **Cable cores on different supplies**.
 
-A **voltage** and a **system** typed on a cable (`rating`) win; type both. One alone counts only when the cores'
-potentials agree with it.
+A **Voltage** and a **System** (single-phase AC, three-phase AC or DC) typed in a cable's Rating section win; type both.
+One alone counts only when the cores' potentials agree with it. Clear the voltage and pick **From the potentials** to go
+back to what the potentials give.
 
 The Rating section's **Supply** row shows the supply used and where it came from: `set here` or `from L1–L3`.
 
@@ -215,7 +216,7 @@ The Rating section's **Supply** row shows the supply used and where it came from
 **Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
 selected wire or cable: **Basis**, the rated or table value, the temperature and bundling or grouping
 factors (an unset factor shows `not set: × 1.00 assumed`), **Carries** with the protective device and a
-tick or a warning, **Supply**, **Volt drop** and **Load**; for cables **Method**, for wires **Length**. Each value you type there is one
+tick or a warning, **Supply**, **Volt drop** and **Load**; for cables **Method**, **Voltage** and **System**, for wires **Length**. Each value you type there is one
 step of undo. A Checks row's **Show rating** fix selects the subject.
 
 ## Rating tables

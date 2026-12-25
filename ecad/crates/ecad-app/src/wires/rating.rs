@@ -13,7 +13,7 @@ use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::devices::ratings::dataset;
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_model::Word;
-use ecad_model::objects::wire::Basis;
+use ecad_model::objects::wire::{Basis, SupplySystem};
 use ecad_model::registry::Level;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Tone};
@@ -25,6 +25,8 @@ pub(crate) const SECTION: &str = "ecad.project.detail.rating";
 
 /// The entry of a wire's length: its row's own name is `length`, so the two ids differ.
 const RUN_LENGTH: &str = "run_length";
+/// A cable's typed voltage: a name of its own beside its row's, **Voltage**.
+const TYPED_VOLTAGE: &str = "typed_voltage";
 
 /// What the section shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -336,6 +338,35 @@ fn after(r: &Rating) -> Vec<Row> {
     v
 }
 
+/// The row a cable's own voltage is typed in: what is typed, or an empty box.
+fn typed_voltage(r: &Rating) -> Row {
+    let mut x = row(tr!("settings.potentials.voltage"), "", r.typed_supply.0.map(|v| format!("{} V", dataset::fmt_num(v))).unwrap_or_default());
+    x.tip = tr!("wires.rating.typed_supply_how").to_string();
+    x.edit = Some(TYPED_VOLTAGE);
+    x
+}
+
+/// The list a cable's own system is picked from; the first choice clears it.
+fn typed_system(ui: &mut egui::Ui, r: &Rating, writable: bool) -> Option<RatingWrite> {
+    let systems = [None, Some(SupplySystem::Ac1), Some(SupplySystem::Ac3), Some(SupplySystem::Dc)];
+    let options =
+        [tr!("wires.rating.from_the_potentials"), tr!("wires.rating.system_ac1"), tr!("wires.rating.system_ac3"), tr!("wires.rating.system_dc")];
+    let mut chosen = systems.iter().position(|s| *s == r.typed_supply.1).unwrap_or(0);
+    let picked = ecad_widgets::control::row(ui, tr!("wires.rating.system"), |ui| {
+        let resp = ecad_widgets::control::Select::new(&mut chosen, &options, tr!("wires.rating.system"))
+            .author_id("ecad.project.detail.rating.system")
+            .read_only(!writable)
+            .show(ui);
+        let changed = resp.changed();
+        resp.on_hover_text(tr!("wires.rating.typed_supply_how"));
+        changed
+    });
+    let system = *systems.get(chosen).filter(|s| picked && **s != r.typed_supply.1)?;
+    let mut call = RatingParams::of(r.subject);
+    call.system = Some(system.map(|s| TextOrNumber::Text(s.word().to_string())));
+    Some(RatingWrite::Rating(Box::new(call)))
+}
+
 /// The basis words of the segment ("Table" on cables too).
 const BASIS_WORDS: [&str; 3] = ["Datasheet", "Table", "Manual"];
 
@@ -408,6 +439,10 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width(), space::S), egui::Sense::hover());
     ui.painter().hline(rr.x_range(), rr.center().y, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let _ = value_row(ui, &carries(r), id, p.writable);
+    if cable {
+        out.extend(value_row(ui, &typed_voltage(r), id, p.writable));
+        out.extend(typed_system(ui, r, p.writable));
+    }
     for x in after(r) {
         if let Some(call) = value_row(ui, &x, id, p.writable) {
             out.push(call);
@@ -777,6 +812,10 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
                             RatedSubject::Wire(w) => Some(RatingWrite::Length(w, (!clear).then(|| t.to_string()))),
                             RatedSubject::Cable(_) => None,
                         },
+                        (TYPED_VOLTAGE, _) => {
+                            let mut c = RatingParams::of(id);
+                            c.set("voltage", v).then_some(RatingWrite::Rating(Box::new(c)))
+                        }
                         // A typed °C goes to the location, or to the project when the wire has none.
                         ("panel", Some(loc)) => {
                             let n = ambient.and_then(serde_json::Number::from_f64).map(TextOrNumber::Number);

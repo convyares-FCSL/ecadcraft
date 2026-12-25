@@ -316,7 +316,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-46 ✓ | The load against the breaker says when it is only the loads whose current is known: the **Load** row, and the check of the load against the device's rating | Built | Use |
 | WIR-45 ✓ | A cable's current rating counts its loaded conductors (two or three) from what its loads are connected to, as its volt drop does | Built | Use |
 | WIR-43 ✓ | A cable's volt drop assumes nothing either: no 400 V three-phase for a single line with no neutral core, no current that leaves out loads with none given | Built | Use |
-| WIR-47 | A cable's voltage and system typed in its Rating section | Typed with the `rating` command only | Use |
+| WIR-47 W | A cable's voltage and system typed in its Rating section | Built | Use |
 | WIR-48 ✓ | The volt drop of a cable with three lines and a neutral that feeds single-phase loads, by its worst line | Built | Use |
 | WIR-49 | The larger size offered for a volt drop stays within what is worked out | A size above 16 mm² can be offered with a figure that leaves the reactance out | Use |
 | WIR-50 ✓ | A net on a second way to a load, through other contacts, carries that load's current | Built | Use |

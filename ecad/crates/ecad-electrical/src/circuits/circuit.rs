@@ -262,6 +262,8 @@ pub struct Rating {
     pub all_of: Option<String>,
     /// Its length (m).
     pub metres: Option<f64>,
+    /// A cable's voltage (V) and system typed on it; either alone counts only with potentials that agree.
+    pub typed_supply: (Option<f64>, Option<ecad_model::objects::wire::SupplySystem>),
     /// The volt drop of this wire or cable alone, or everything that is missing for it.
     pub voltdrop: Result<VoltDrop, Vec<NoDrop>>,
     /// Whether Checks speaks of its volt drop: not when a line it is on is left out of the checks.
@@ -858,6 +860,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
         metres: circuit.and_then(|c| c.length()),
+        typed_supply: (inp.voltage.map(|v| v.0), inp.system),
         voltdrop,
         drop_checked,
         custom,
