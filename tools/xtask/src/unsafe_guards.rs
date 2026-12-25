@@ -3,7 +3,6 @@
 //! `unsafe_code`, so the compiler already refuses it there; this guard covers every other Rust file the
 //! repository tracks (the plugins are outside the workspace), and refuses a lint allowance for it as well as the code
 //! itself.
-//! Third-party code vendored under a `vendor/` folder (the patched `wgpu-hal`) is not ours to change and is skipped.
 //!
 //! Textual, like the other guards: every tracked or new `.rs` file (`git ls-files`), outside `//` comments. It looks
 //! for an allowance of the `unsafe_code` lint and for the keyword opening a block, function, impl, trait or extern
@@ -14,11 +13,6 @@ use std::process::Command;
 
 /// The one file allowed `unsafe`: generated Component Model glue, no hand-written code.
 pub(crate) const GENERATED_GLUE: &str = "plugins/solidcraft/plugin/src/bindings.rs";
-
-/// Whether `rel` (a path from the repository's root) is third-party code vendored under a `vendor/` folder.
-fn vendored(rel: &str) -> bool {
-    rel.starts_with("vendor/") || rel.contains("/vendor/")
-}
 
 /// The keyword, written so this file does not match itself.
 const KEYWORD: &str = concat!("un", "safe");
@@ -57,7 +51,7 @@ pub(crate) fn violations(repo: &Path) -> Result<Vec<String>, String> {
         return Err(format!("git ls-files failed: {}", String::from_utf8_lossy(&out.stderr)));
     }
     let mut problems = Vec::new();
-    for rel in String::from_utf8_lossy(&out.stdout).lines().filter(|p| *p != GENERATED_GLUE && !vendored(p)) {
+    for rel in String::from_utf8_lossy(&out.stdout).lines().filter(|p| *p != GENERATED_GLUE) {
         let Ok(text) = std::fs::read_to_string(repo.join(rel)) else { continue };
         for (n, line) in text.lines().enumerate() {
             if let Some(what) = finding(line) {
@@ -70,14 +64,7 @@ pub(crate) fn violations(repo: &Path) -> Result<Vec<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{finding, vendored};
-
-    /// Vendored third-party code is skipped; ours, with `vendor` only in a file's name, is not.
-    #[test]
-    fn only_vendored_folders_are_skipped() {
-        assert!(vendored("vendor/wgpu-hal/src/lib.rs") && vendored("crates/x/vendor/y.rs"));
-        assert!(!vendored("crates/vendors.rs") && !vendored("crates/ecad-app/src/vendor_list.rs"));
-    }
+    use super::finding;
 
     /// Blocks, functions, impls and allowances are found; the word in a comment, a name or a forbid is not.
     #[test]

@@ -16,7 +16,7 @@ Rules:
   from `dev` if it does not exist yet. Push it when you finish. Never commit to `dev` or `main`.
 - Stay inside the brief's scope. If the brief is unclear, wrong, or would need a change it does not
   allow, stop and report back instead of guessing.
-- The root documents, `vendor/` and `.github/` are changed only when the brief says so.
+- The root documents and `.github/` are changed only when the brief says so.
 - Code must build and behave the same on Windows and Linux: paths through `std::path`, no
   shell-specific scripts, any `#[cfg(unix)]` code needs a working `#[cfg(windows)]` counterpart or a
   documented reason.

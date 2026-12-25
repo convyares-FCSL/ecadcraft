@@ -377,7 +377,6 @@ examples/            the demo project
 tests/               test files several crates share
 tools/               for developers, never shipped: xtask, the bench, the inspector
 packaging/           installers for Windows, Linux and macOS
-vendor/              another project's code that we patch, with why and until when (`wgpu-hal`)
 docs/roadmap.md      the one list of open work
 docs/user/           how to use it, also the help in the app
 docs/agents/         commands, the control protocol, MCP

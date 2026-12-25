@@ -6,7 +6,7 @@ and trying the app as a user is in [`../user/quick-start.md`](../user/quick-star
 ## One workspace
 
 ECAD is one Cargo workspace; build it from the repository's folder. Its `Cargo.toml` holds the `[patch.crates-io]` entries (the
-egui and winit forks, `krilla` and the patched `wgpu-hal` in `vendor/`).
+egui and winit forks, and `krilla`).
 
 ECAD is desktop-only: it builds, tests and runs natively on **Windows and Linux**, and there is no web or wasm
 build.

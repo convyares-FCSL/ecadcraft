@@ -205,7 +205,7 @@ stored from then on. Looking a symbol up for a drawing question is not checked.
 an allowance of the `unsafe_code` lint, an unsafe attribute, or `unsafe` opening a block, function, impl, trait or
 extern block, outside `//` comments. The one file exempt is `plugins/solidcraft/plugin/src/bindings.rs`: the
 Component Model glue wit-bindgen generates for the SolidCraft plugin, with no hand-written code, in a crate outside
-ECAD's workspace. Third-party code vendored under a `vendor/` folder (the patched `wgpu-hal`) is skipped: it is not ours to change. Everything else is checked. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
+ECAD's workspace. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
 
 ## The typed object model
 

@@ -285,7 +285,7 @@ author, and that the command is refused with writes off. The worker writes it wi
 tester covers it like any other criterion. A brief without one is not ready for approval.
 
 Gates where the overseer stops and asks the owner: starting any brief not marked `Approved`; any
-change to the root documents, `vendor/` or `.github/` that the brief does not approve; any change to a fixed principle
+change to the root documents or `.github/` that the brief does not approve; any change to a fixed principle
 (`docs/developer/architecture.md`) or a recorded decision; pushing to `dev` or `main`; anything the tester lists as "needs
 owner check" on native Windows. Marking a PR ready is the owner's own step.
 
