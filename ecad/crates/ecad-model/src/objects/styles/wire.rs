@@ -192,7 +192,7 @@ macro_rules! ferrule {
     };
 }
 
-/// The fields of a wire type's ferrule, in order: each one's key on the type (`ferrule_part_number`), and the key of its
+/// The fields of a wire type's ferrule, in order: each one's key on the type (`ferrule_manufacturer_part_no`), and the key of its
 /// [`PartLine`] field.
 pub const FERRULE: [(&str, &str); 6] = [
     ferrule!("manufacturer"),

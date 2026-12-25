@@ -202,8 +202,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 ✓ | A loose BOM item has one description, and its function can be set | Built | Review |
 | DEV-29 ✓ | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Built: typed values on the device, in a PLC channel's own words; ten plain symbols | Review |
-| DEV-30 ✓ | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Built: Type text is gone from devices and cables, and a key nothing reads is refused | Review |
-| FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
+| DEV-30 ✓ | Every stored device and cable value is a typed field, and Type text is renamed or gone | Built: Type text is gone from devices and cables, and a key nothing reads is refused | Review |
 | DEV-31 ✓ | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Built: in the lists, the BOM, the cable list and their CSV, each off until ticked, and on a title block for a page. There is no list of pages with columns to put them in | Review |
 | DEV-32 ✓ | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | Built | Use |
 | DEV-33 ✓ | The Symbol card's header names what is selected | Built | Use |
@@ -533,7 +532,6 @@ What a small team does with a finished drawing.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-16 | Join two copies of a project that two people worked on, with the conflicts shown | Branches in one file | Review |
 | FIL-17 | When merging, see the page as on each side and the checks it causes, and merge into any branch | Not built | Design |
 | FIL-18 | Filter History by branch, by page and by kind | Greyed | Design |
 
@@ -828,7 +826,9 @@ SolidCraft, through the panel exchange file.
 Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release; a terminal strip bought ready made as one part (TER-40: a terminal is bought like any other part, by unit
-and pack); a PLC channel that stores which device it is for (its wires say it).
+and pack); a PLC channel that stores which device it is for (its wires say it); working on
+one project together: each field stored as its own change (FIL-9: a merge already goes field by field) and joining two copies of a
+project (FIL-16). Branches and their merge stay, for an agent's work.
 
 ## Released
 

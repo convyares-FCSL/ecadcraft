@@ -1091,7 +1091,7 @@ impl Hand {
             fields[format!("ferrule_{key}")] = v.clone();
         }
         if self.r.chance(40) {
-            fields["ferrule_pack"] = self.r.one(&[json!("100"), json!("10, 25"), Value::Null]).clone();
+            fields["ferrule_pack_size"] = self.r.one(&[json!("100"), json!("10, 25"), Value::Null]).clone();
         }
         let name = *self.r.one(&["Red wire", "Blue wire"]);
         self.log.run(h, "setstyle", json!({"catalogue": "wire", "name": name, "fields": fields}));

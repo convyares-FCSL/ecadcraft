@@ -185,7 +185,7 @@ fn a_wire_shows_the_ferrule_its_type_names() {
     let ids = h.state().dialogs.reports.as_ref().unwrap().wires.source.ids.clone();
     let k = ids.iter().position(|w| loose(*w) && type_of(*w).is_some()).expect("a wire with a type");
     let of = type_of(ids[k]).unwrap();
-    let fields = serde_json::json!({"ferrule_part_number": "FE-1"});
+    let fields = serde_json::json!({"ferrule_manufacturer_part_no": "FE-1"});
     h.state_mut().cad.run("setstyle", serde_json::json!({"catalogue": "wire", "id": of.text(), "fields": fields})).unwrap();
     h.run_steps(8);
     let source = &h.state().dialogs.reports.as_ref().unwrap().wires.source;

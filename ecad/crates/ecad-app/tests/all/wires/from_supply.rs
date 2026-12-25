@@ -138,9 +138,7 @@ fn a_cable_above_the_first_breaker_is_worked_out_line_by_line() {
     let x = pin(&mut h, page, "Q90", "1")[0];
     let k = run(&mut h, "cableslash", json!({"from": [x - 4.0, 256.0], "to": [x + 24.0, 256.0], "tag": "-W89"}))["cable"].clone();
     let w89: CableId = serde_json::from_value(k).unwrap();
-    for (key, v) in [("cable_type", "H07RN-F 5G1.5"), ("length", "10 m")] {
-        run(&mut h, "setprop", json!({"cable": w89.hex(), "key": key, "value": v}));
-    }
+    run(&mut h, "cableedit", json!({"cable": w89.hex(), "set": {"cable_type": "H07RN-F 5G1.5", "length": "10 m"}}));
     let own = run(&mut h, "ratings", json!({"cable": w89.hex()}))["ratings"][0].clone();
     assert_eq!((&own["load"]["amps"], &own["load"]["from"]), (&json!(10.0), &json!("power")), "{own}");
     assert_eq!((&own["voltdrop"]["line"], &own["voltdrop"]["supply"]), (&json!("2L2"), &json!("400/230 V 3~")), "{own}");

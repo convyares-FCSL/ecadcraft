@@ -241,8 +241,8 @@ fn a_wire_types_ferrule_is_a_consumable_one_to_each_end_on_a_point() {
     let ferrule = |h: &mut H, of: &str, pn: Value| {
         // The whole part in one call.
         let fields = json!({
-            "ferrule_maker": "Generic", "ferrule_part_number": pn, "ferrule_supplier": "Example Supplies", "ferrule_article_number": "EX-1005",
-            "ferrule_description": "Ferrule 0.5 mm², white, with an insulating collar", "ferrule_pack": 100,
+            "ferrule_manufacturer": "Generic", "ferrule_manufacturer_part_no": pn, "ferrule_supplier": "Example Supplies", "ferrule_supplier_part_no": "EX-1005",
+            "ferrule_description": "Ferrule 0.5 mm², white, with an insulating collar", "ferrule_pack_size": 100,
         });
         h.run("setstyle", json!({"catalogue": "wire", "id": of, "fields": fields})).unwrap();
     };
@@ -265,8 +265,8 @@ fn a_wire_types_ferrule_is_a_consumable_one_to_each_end_on_a_point() {
     assert_eq!(row(&mut h).0, "4", "a core is no wire to end with one");
     for of in ["dc24", "dc0"] {
         let clear = json!({
-            "ferrule_maker": null, "ferrule_part_number": null, "ferrule_supplier": null, "ferrule_article_number": null,
-            "ferrule_description": null, "ferrule_pack": null,
+            "ferrule_manufacturer": null, "ferrule_manufacturer_part_no": null, "ferrule_supplier": null, "ferrule_supplier_part_no": null,
+            "ferrule_description": null, "ferrule_pack_size": null,
         });
         h.run("setstyle", json!({"catalogue": "wire", "id": of, "fields": clear})).unwrap();
     }

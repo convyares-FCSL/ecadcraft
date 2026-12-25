@@ -187,7 +187,7 @@ BOM**, which wins over the BOM's setup; see [reports.md](reports.md#how-it-is-bo
 A wire type may name one **ferrule**: its manufacturer, manufacturer part number, supplier, supplier part number, description
 and pack size, in the same list of fields (**Ferrule: Manufacturer Part No** and so on). The BOM then buys one for each end of
 every wire of the type; see [Consumables](reports.md#consumables). Leave it blank and there is no ferrule: nothing asks for one.
-Typed: `setstyle {"catalogue":"wire","name":"24 V DC","fields":{"ferrule_part_number":"FE-05","ferrule_pack":100}}`.
+Typed: `setstyle {"catalogue":"wire","name":"24 V DC","fields":{"ferrule_manufacturer_part_no":"FE-05","ferrule_pack_size":100}}`.
 
 Built-in types:
 
