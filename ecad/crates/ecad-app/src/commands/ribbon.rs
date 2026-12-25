@@ -8,6 +8,9 @@
 //! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
 //! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
 
+use ecad_electrical::lists::columns::ListKind;
+use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
+use ecad_model::objects::panel_labels::LabelShows;
 use ecad_widgets::Icon;
 
 use crate::commands::actions::ToolGroup;
@@ -20,6 +23,8 @@ pub enum Run {
     Action(&'static str),
     /// Start the tool group's last-used tool (its flyout is in the caption's list).
     Group(ToolGroup),
+    /// Open the button's own list under it.
+    Menu(Menu),
     /// Something the window does.
     Shell(ShellRun),
     /// Drawn in place, greyed: not in this release, and why.
@@ -61,6 +66,8 @@ pub enum ShellRun {
     Renumber,
     /// The shown table's rows to the clipboard as CSV.
     TableExport,
+    /// The Import a list dialog.
+    ImportList(ListKind),
     /// Add to project: a generated page of the shown table's kind.
     TableAddPage,
     /// The shown table's column chooser.
@@ -85,6 +92,8 @@ pub enum ShellRun {
     TableGroup,
     /// One of Panels' own actions.
     Panels(PanelsRun),
+    /// Label what is picked on a panel layout page, or everything on it.
+    PanelLabel(LabelRun),
     /// One of the Library's own actions.
     Library(LibraryRun),
     /// One of Publish \u{25b8} Revisions' own actions.
@@ -94,6 +103,54 @@ pub enum ShellRun {
     /// One of Devices \u{25b8} Structure's own actions.
     Structure(StructureRun),
 }
+
+/// What a row of the Layout tab's label lists does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelRun {
+    /// The labels that say this look like this: those of what is picked, or with nothing picked the whole page's.
+    Look(LabelShows, LookOrNone),
+    /// Label everything on the page with these, spread so that none overlaps.
+    Auto(LabelSet),
+}
+
+/// A ribbon button's own list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Tag,
+    BomRef,
+    AutoPlace,
+}
+
+impl Menu {
+    /// The list: its heading and its rows.
+    pub const fn group(self) -> Group {
+        match self {
+            Menu::Tag => g("Tag", 0, TAG_LOOKS, &[]),
+            Menu::BomRef => g("BOM ref", 0, BOM_REF_LOOKS, &[]),
+            Menu::AutoPlace => g("Auto place", 0, AUTO_PLACE, &[]),
+        }
+    }
+}
+
+const fn label(name: &'static str, what: LabelShows, look: LookOrNone) -> Button {
+    b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Look(what, look))))
+}
+const fn auto(name: &'static str, labels: LabelSet) -> Button {
+    b(name, Icon::DeviceGrid, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Auto(labels))))
+}
+const TAG_LOOKS: &[Button] = &[
+    label("Inline", LabelShows::Tag, LookOrNone::Inline),
+    label("Leader", LabelShows::Tag, LookOrNone::Leader),
+    label("Balloon", LabelShows::Tag, LookOrNone::Balloon),
+    label("Not shown", LabelShows::Tag, LookOrNone::None),
+];
+const BOM_REF_LOOKS: &[Button] = &[
+    label("Balloon", LabelShows::BomRef, LookOrNone::Balloon),
+    label("Leader", LabelShows::BomRef, LookOrNone::Leader),
+    label("Inline", LabelShows::BomRef, LookOrNone::Inline),
+    label("Not shown", LabelShows::BomRef, LookOrNone::None),
+];
+const AUTO_PLACE: &[Button] = &[auto("Tags", LabelSet::Tags), auto("BOM refs", LabelSet::BomRefs), auto("Tags and BOM refs", LabelSet::Both)];
 
 /// What a button does to the row picked in the list shown ([`crate::workspace::rows`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,8 +178,19 @@ pub enum StructureRun {
     Remove,
     /// Remove every entry nothing uses.
     RemoveUnused,
-    /// Merge the picked entry into another, by its code.
+    /// Merge the picked entry into another, picked from the list.
     Merge,
+    /// Type a new entry under the picked one, or beside it.
+    AddUnder,
+    AddBeside,
+    /// Move the picked entry, with everything under it: up a level, under the one above it, or to an entry picked.
+    MoveUp,
+    MoveUnder,
+    MoveTo,
+    /// Make the picked entry the project's own.
+    MakeDefault,
+    /// Devices, searched for the picked entry.
+    ShowDevices,
 }
 
 /// Why the parts list cannot be seen on its sheet from here.
@@ -171,6 +239,25 @@ pub enum LibraryRun {
     NewBlock,
     /// A title block from a DXF.
     ImportDxf,
+    /// The project's images.
+    Images(ImagesRun),
+}
+
+/// What a Library \u{25b8} Images ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImagesRun {
+    /// A picture into the project.
+    Add,
+    /// Another picture for the picked image.
+    Replace,
+    /// The picked image out of the project.
+    Remove,
+    /// The picked image onto a page: it follows the pointer.
+    Place,
+    /// The first page or device that uses the picked image.
+    GoTo,
+    /// Pictures nothing needs any more out of the file.
+    CleanUp,
 }
 
 /// What a Panels ribbon button does.
@@ -220,10 +307,20 @@ pub enum TerminalsRun {
     Insert,
     MoveUp,
     MoveDown,
+    /// The picked terminals' wires change clamps, top to bottom.
+    Swap,
+    /// The picked level becomes a terminal of its own, and a fuse terminal a device.
+    Promote,
+    /// The picked terminal becomes a level of the one before it.
+    Demote,
     /// Join the picked terminals with a jumper bar.
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
     RemoveJumperBar,
+    /// Paste terminals, a row each, from the clipboard.
+    Paste,
+    /// Place the end stops, end plates and partitions the picked strips' rule asks for.
+    PlaceByRule,
     /// Open the accessory menu for the picked terminal and its strip.
     Accessory,
 }
@@ -406,6 +503,7 @@ const SCHEMATIC: &[Group] = &[
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
@@ -479,12 +577,23 @@ const LAYOUT: &[Group] = &[
         &[ToolGroup::PanelDevice],
     ),
     g(
+        "Labels",
+        3,
+        &[
+            b("Tag", Icon::TextSlot, None, Run::Menu(Menu::Tag)),
+            b("BOM ref", Icon::ConnectionPoint, None, Run::Menu(Menu::BomRef)),
+            b("Auto place", Icon::DeviceGrid, None, Run::Menu(Menu::AutoPlace)),
+        ],
+        &[],
+    ),
+    g(
         "Annotate",
         2,
         &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -635,6 +744,26 @@ const SHOW: Group = g(
     &[],
 );
 const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]);
+/// An I/O list comes in here as well as going out.
+const IO_DATA: Group = g(
+    "Data",
+    2,
+    &[
+        b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))),
+        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+    ],
+    &[],
+);
+/// A device list comes in here as well as going out.
+const DEVICE_DATA: Group = g(
+    "Data",
+    2,
+    &[
+        b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))),
+        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+    ],
+    &[],
+);
 /// Why the tables' Import is greyed.
 const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g(
@@ -648,7 +777,7 @@ const GO_TO: Group = g(
 );
 /// A table as a page of the book: this is its report.
 const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage))], &[]);
-const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DATA, REPORT_GROUP, GO_TO, EDITORS];
+const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {
@@ -678,14 +807,12 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Release, Tab::Revisions) => REVISIONS,
         (Workspace::Library, Tab::Parts) => LIBRARY_PARTS,
         (Workspace::Library, Tab::TitleBlocks) => TITLE_BLOCKS,
+        (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
         _ => TABLE,
     }
 }
-
-/// Why Promote and Demote are greyed.
-const WHY_TERMINALS: &str = "Making a terminal a level of its neighbour, and back, comes later.";
 
 /// Terminals ▸ Strips: a new strip, the row picked (a strip or a terminal of it), its links and accessories, then the
 /// tables' own.
@@ -704,12 +831,14 @@ const TERMINALS: &[Group] = &[
         4,
         &[
             b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
+            b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste))),
             DUPLICATE_ROW,
             DELETE_ROW,
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
             b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
-            off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
-            off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
+            b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
+            b("Promote", Icon::ChevronsLeft, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
+            b("Demote", Icon::ChevronsRight, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
         ],
         &[],
     ),
@@ -720,6 +849,7 @@ const TERMINALS: &[Group] = &[
             b("Jumper bar", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::JumperBar))),
             b("Remove jumper bar", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
             b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
+            b("Place by rule", Icon::Checks, None, Run::Shell(ShellRun::Terminals(TerminalsRun::PlaceByRule))),
         ],
         &[],
     ),
@@ -861,6 +991,17 @@ const PLC: &[Group] = &[
         ],
         &[],
     ),
+    // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
+    g(
+        "Rows",
+        5,
+        &[
+            DUPLICATE_ROW,
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Row(RowRun::Delete))),
+            b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
+        ],
+        &[],
+    ),
     g(
         "Channels",
         4,
@@ -871,14 +1012,14 @@ const PLC: &[Group] = &[
         "PLC project",
         3,
         &[
-            b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
+            b("Import PLC variables", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
             b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
             off("Compare", Icon::History, WHY_PLC_SYNC),
         ],
         &[],
     ),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    IO_DATA,
     REPORT_GROUP,
     EDITORS,
 ];
@@ -936,6 +1077,7 @@ const THREE_D: &[Group] = &[
             off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+            b("Image", Icon::Image, None, Run::Action("draw.image")),
         ],
         &[ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -976,7 +1118,7 @@ const STRUCTURE: &[Group] = &[
         2,
         &[
             b("Merge into", Icon::Connect, None, Run::Shell(ShellRun::Structure(StructureRun::Merge))),
-            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Structure(StructureRun::Remove))),
+            b("Remove", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Structure(StructureRun::Remove))),
             b("Remove unused", Icon::Delete, None, Run::Shell(ShellRun::Structure(StructureRun::RemoveUnused))),
         ],
         &[],
@@ -1074,6 +1216,27 @@ const LIBRARY: &[Group] = &[
 /// Library \u{25b8} Parts: read from the project until the catalogue comes.
 const LIBRARY_PARTS: &[Group] = &[g("New", 1, &[off("Part", Icon::Plus, WHY_LIBRARY)], &[])];
 
+const fn images(run: ImagesRun) -> Run {
+    Run::Shell(ShellRun::Library(LibraryRun::Images(run)))
+}
+
+/// Library \u{25b8} Images: the pictures the project keeps.
+const IMAGES: &[Group] = &[
+    g("New", 3, &[b("Add image", Icon::Plus, None, images(ImagesRun::Add))], &[]),
+    g(
+        "Image",
+        2,
+        &[
+            b("Place", Icon::Pin, None, images(ImagesRun::Place)),
+            b("Go to", Icon::GoTo, None, images(ImagesRun::GoTo)),
+            b("Replace", Icon::Folder, None, images(ImagesRun::Replace)),
+            b("Remove", Icon::Delete, None, images(ImagesRun::Remove)),
+        ],
+        &[],
+    ),
+    g("File", 1, &[b("Clean up", Icon::Checks, None, images(ImagesRun::CleanUp))], &[]),
+];
+
 /// Library \u{25b8} Title blocks: the editor's tools.
 const TITLE_BLOCKS: &[Group] = &[
     g(
@@ -1131,6 +1294,7 @@ pub fn all() -> impl Iterator<Item = &'static Group> {
         LIBRARY,
         LIBRARY_PARTS,
         TITLE_BLOCKS,
+        IMAGES,
     ]
     .into_iter()
     .flatten()

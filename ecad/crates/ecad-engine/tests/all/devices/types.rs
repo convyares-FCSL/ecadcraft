@@ -152,11 +152,11 @@ fn text_fields_are_written_as_modify_device() {
     assert_eq!(h.doc().devices()[&c].article_number(), Some("A-77"));
     // An item keeps its texts as fields; its description clears like any other field.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
-    assert_eq!(h.doc().loose_parts()[&item].description.as_ref().map(|d| d.as_str()), Some("Trunking"));
+    assert_eq!(h.doc().loose_parts()[&item].description(), Some("Trunking"));
     h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
     assert_eq!(h.doc().loose_parts()[&item].part.maker(), Some("Lapp"));
     h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).unwrap();
-    assert!(h.doc().loose_parts()[&item].description.is_none());
+    assert!(h.doc().loose_parts()[&item].description().is_none());
     // Too long for the field: refused with its bound.
     let e = h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "9".repeat(65)}})).unwrap_err();
     assert!(e.contains("at most 64"), "{e}");
@@ -173,7 +173,7 @@ fn location_and_function_are_written_as_modify_device() {
         let value = if key == "location" { "+CP1" } else { "=F1" };
         h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
-        assert!(matches!(ops.as_slice(), [Op::ModifyProject { .. }, Op::ModifyDevice { .. }]), "{key}: {ops:?}");
+        assert!(matches!(ops.as_slice(), [Op::AddDesignation(_), Op::ModifyDevice { .. }]), "{key}: {ops:?}");
     }
     let d = h.doc().devices()[&c].clone();
     assert!(
@@ -317,6 +317,41 @@ fn a_switching_rating_is_read_into_typed_fields() {
     assert_eq!(r["value"], json!("input 24 V DC"), "{r}");
 }
 
+/// A transmitter's signal is a PLC channel's own, with a measuring range and safety; a signal or a thing sensed that is in
+/// no list is the person's. None of it is asked for, and retyping the supply keeps it.
+#[test]
+fn a_sensor_has_a_signal_a_range_and_safety_as_typed_values() {
+    use ecad_model::objects::devices::{DeviceType, Output, Sensing, Sensor};
+    use ecad_model::objects::plc::{AnalogSignal, ChannelSafety, Signal};
+    let mut h = H::new(7209);
+    let c: DeviceId = id(&crate::common::place(&mut h, "pressuretx", (100.0, 100.0)), "device");
+    let sensor = |h: &mut H| match &h.doc().devices()[&c].device_type {
+        DeviceType::Sensor(s) => Sensor::clone(s),
+        other => panic!("{other:?}"),
+    };
+    let s = sensor(&mut h);
+    assert_eq!((s.sensing, s.output, s.signal, s.range), (Sensing::Pressure, Output::Signal, None, None));
+    assert!(!h.run("checks", json!({})).unwrap().to_string().contains("no-rating"), "nothing is asked for");
+    let set = |h: &mut H, key: &str, value: &str| h.run("setprop", json!({"device": c.hex(), "key": format!("rating.{key}"), "value": value}));
+    for (key, value) in [("signal", "4..20 mA"), ("range", "0..10 bar"), ("safety", "Safety"), ("supply", "24 V DC")] {
+        set(&mut h, key, value).unwrap();
+    }
+    let s = sensor(&mut h);
+    assert_eq!(s.signal, Some(Signal::AnalogIn(AnalogSignal::Current4To20)));
+    assert_eq!((s.range.map(|r| r.to_string()).as_deref(), s.safety), (Some("0..10 bar"), Some(ChannelSafety::Safety)));
+    set(&mut h, "signal", "io-link").unwrap();
+    assert_eq!(sensor(&mut h).signal, Some(Signal::IoLink));
+    // The person's own, kept as typed, also when the supply is retyped.
+    for (key, value) in [("signal", "0..50 mV"), ("range", "0..100 Pulses"), ("sensing", "Humidity")] {
+        set(&mut h, key, value).unwrap();
+    }
+    h.run("setprop", json!({"device": c.hex(), "key": "rating", "value": "12 V DC"})).unwrap();
+    let s = sensor(&mut h);
+    assert_eq!((s.sensing.label(), s.signal.as_ref().map(|x| x.label())), ("Humidity", Some("0..50 mV")));
+    assert_eq!(s.range.map(|r| r.to_string()).as_deref(), Some("0..100 Pulses"));
+    assert!(set(&mut h, "range", "ten bar").is_err());
+}
+
 /// The symbol says what a sensor senses and outputs; `setprop rating` reads a PNP sensor's supply
 /// into a typed field; a voltage without AC or DC is asked; a contact or a thermocouple keeps its
 /// text as the note and is not warned about.
@@ -327,7 +362,7 @@ fn a_sensor_rating_is_read_into_typed_fields() {
     use ecad_model::objects::devices::{DeviceType, Output, Sensing};
     let mut h = H::new(7207);
     let kind = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
-        DeviceType::Sensor(s) => Some((s.sensing, s.output)),
+        DeviceType::Sensor(s) => Some((s.sensing.clone(), s.output)),
         _ => None,
     };
     for (symbol, want) in [
@@ -644,36 +679,61 @@ fn contacts_and_the_table_are_written_as_modify_device() {
     assert!(!ecad_electrical::references::devices::parse::placement_of(&h.doc(), k).1);
 }
 
-/// `userfield` adds a project field, `setprop user.<name>` sets a device's value read as the
-/// field's kind (refusing one that does not read), and removing the field clears the values in the
-/// same transaction.
+/// A user field is set by its number or by the name shown, and a value belongs to the number: a rename shows it under
+/// the new name, and a name cleared keeps it, counted in `fieldrules`, until the field is named again.
 #[test]
-fn user_fields_are_added_set_and_removed() {
-    use ecad_model::UserValue;
+fn a_user_field_is_named_in_the_settings_and_a_rename_keeps_the_values() {
     let mut h = H::new(0x72_c5);
     let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40]})).unwrap(), "device");
-    h.run("userfield", json!({"name": "Row", "kind": "number", "unit": "mm"})).unwrap();
-    h.run("userfield", json!({"name": "Side", "kind": "choice", "options": ["Left", "Right"]})).unwrap();
-    assert!(h.run("userfield", json!({"name": "row", "kind": "flag"})).is_err(), "a name twice, ignoring case");
-    assert!(h.run("userfield", json!({"name": "Empty", "kind": "choice"})).is_err(), "a choice field with no choices");
-    assert!(h.run("userfield", json!({"name": "No kind"})).is_err());
-    h.run("setprop", json!({"device": k.hex(), "key": "user.Row", "value": "12.5 mm"})).unwrap();
-    h.run("setprop", json!({"device": k.hex(), "key": "user.side", "value": "right"})).unwrap();
-    let doc = h.doc();
-    let field = |name: &str| doc.project().user_fields.iter().find(|f| f.name.as_str() == name).unwrap().id;
-    let (row, side) = (field("Row"), field("Side"));
-    assert_eq!(doc.devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)));
-    assert!(matches!(doc.devices()[&k].user.get(&side), Some(UserValue::Choice(c)) if c.as_str() == "Right"));
-    for (key, value) in [("user.Row", "twelve"), ("user.Side", "Up"), ("user.Nothing", "1")] {
-        assert!(h.run("setprop", json!({"device": k.hex(), "key": key, "value": value})).is_err(), "{key} = {value}");
+    let set = |h: &mut H, key: &str, value: serde_json::Value| h.run("setprop", json!({"device": k.hex(), "key": key, "value": value}));
+    let fields = |h: &mut H| h.run("deviceprops", json!({"device": k.hex()})).unwrap()["user_fields"].clone();
+    let name = |h: &mut H, field: &str, name: &str| h.run("fieldrule", json!({"field": field, "name": name})).unwrap();
+
+    let e = set(&mut h, "user.Panel row", json!("3")).unwrap_err().to_string();
+    assert!(e.contains("Panel row"), "no field has that name yet: {e}");
+    name(&mut h, "device.user_1", "Panel row");
+    set(&mut h, "user.panel ROW", json!("3")).unwrap();
+    set(&mut h, "user.2", json!("spare")).unwrap();
+    assert_eq!(fields(&mut h), json!([{"number": 1, "name": "Panel row", "value": "3"}, {"number": 2, "value": "spare"}]));
+
+    name(&mut h, "device.user_1", "Row");
+    set(&mut h, "Row", json!("4")).unwrap();
+    assert!(set(&mut h, "user.Panel row", json!("5")).is_err(), "the old name is gone");
+    assert!(h.doc().devices()[&k].properties.keys().all(|p| p != "Row"), "the name alone is the field, not free text");
+    assert_eq!(name(&mut h, "device.user_1", "")["values"], 1, "a value nobody sees is counted");
+    name(&mut h, "device.user_1", "Row");
+    assert_eq!(fields(&mut h)[0], json!({"number": 1, "name": "Row", "value": "4"}));
+
+    set(&mut h, "user.1", json!(null)).unwrap();
+    assert_eq!(fields(&mut h)[0], json!({"number": 1, "name": "Row"}));
+    // Two fields of one name: the number tells them apart. None is ever required.
+    name(&mut h, "device.user_2", "row");
+    assert!(set(&mut h, "user.Row", json!("1")).unwrap_err().to_string().contains("give the number"));
+    assert!(h.run("fieldrule", json!({"field": "device.user_1", "required": "yes"})).is_err());
+}
+
+/// Cables, enclosures, loose items and pages have user fields too, each type with names of its own; one name does for
+/// a type only.
+#[test]
+fn cables_enclosures_items_and_pages_have_user_fields_of_their_own() {
+    let mut h = H::new(0x72_c7);
+    for object in ["cable", "enclosure", "item", "page"] {
+        h.run("fieldrule", json!({"field": format!("{object}.user_3"), "name": format!("{object} note")})).unwrap();
     }
-    assert!(h.doc().devices()[&k].properties.keys().all(|p| !p.starts_with("user.")), "never in the bag");
-    let v = h.run("userfield", json!({"name": "Row", "remove": true})).unwrap();
-    assert_eq!(v["cleared"], 1, "{v}");
-    let doc = h.doc();
-    assert!(!doc.devices()[&k].user.contains_key(&row) && doc.devices()[&k].user.contains_key(&side));
-    h.run("undo", json!({})).unwrap();
-    assert_eq!(h.doc().devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)), "undo brings field and value back");
+    let read = |v: &serde_json::Value| v["user_fields"].clone();
+    let is = |name: &str| json!([{"number": 3, "name": name, "value": "x"}]);
+    assert_eq!(read(&h.run("pageprops", json!({"user": {"page note": "x"}})).unwrap()), is("page note"));
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    let made = h.run("enclosure", json!({"location": "+CP1", "user": {"3": "x"}})).unwrap();
+    assert_eq!(read(&made), is("enclosure note"));
+    let item = h.run("bomitem", json!({"description": "Sealant", "user": {"Item note": "x"}})).unwrap();
+    assert_eq!(read(&item), is("item note"));
+    let cleared = h.run("bomitem", json!({"item": item["item"], "set": {"user": {"3": null}}})).unwrap();
+    assert_eq!(read(&cleared), json!([{"number": 3, "name": "item note"}]));
+    let cable = h.run("cablenew", json!({"tag": "-W1"})).unwrap();
+    h.run("setprop", json!({"cable": cable["cable"], "key": "user.cable note", "value": "x"})).unwrap();
+    assert!(h.run("setprop", json!({"cable": cable["cable"], "key": "user.page note", "value": "x"})).is_err(), "a page's name is no cable's");
+    assert_eq!(read(&h.run("cablelist", json!({})).unwrap()["rows"][0]), is("cable note"));
 }
 
 /// `linkdevices` links two devices once; deleting one removes its links in the same transaction and
@@ -690,6 +750,11 @@ fn devices_are_linked_and_deleting_one_removes_its_links() {
     assert!(h.run("linkdevices", json!({"kind": "mechanical_interlock", "devices": [b.hex(), a.hex()]})).is_err(), "once");
     assert!(h.run("linkdevices", json!({"kind": "auxiliary_block", "devices": [a.hex(), a.hex()]})).is_err(), "not to itself");
     assert!(h.run("linkdevices", json!({"kind": "glued", "devices": [a.hex(), b.hex()]})).is_err(), "an unknown kind");
+    // By tag, with no kind: they belong together.
+    let v = h.run("linkdevices", json!({"devices": ["-K01", "-K02"]})).unwrap();
+    let by_tag = id::<LinkId>(&v, "link");
+    assert_eq!(h.doc().device_links()[&by_tag].kind, LinkKind::BelongTogether);
+    h.run("unlinkdevices", json!({"link": by_tag.hex()})).unwrap();
     h.run("ecaddelete", json!({"device": a.hex()})).unwrap();
     assert!(h.doc().device_links().is_empty());
     h.run("undo", json!({})).unwrap();

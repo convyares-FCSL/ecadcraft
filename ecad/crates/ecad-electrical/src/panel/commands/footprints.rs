@@ -11,8 +11,8 @@
 
 use ecad_model::objects::panel::{Axis, Face, FacePt, Mounting, QuarterTurn};
 use ecad_model::{
-    DeviceId, Document, Enclosure, EnclosureId, Form, IdAllocator, Noun, Op, PageId, PageKind, PanelItem, PanelItemId, PanelItemKind, PanelPlacement,
-    Representation, RepresentationId, Role, Subject,
+    DeviceId, Document, Enclosure, EnclosureId, Form, IdAllocator, LocationId, Noun, Op, PageId, PageKind, PanelItem, PanelItemId, PanelItemKind,
+    PanelPlacement, Representation, RepresentationId, Role, Subject,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -71,11 +71,11 @@ fn item_reply(item: PanelItemId, message: String) -> PanelMoveReply {
     PanelMoveReply { device: None, item: Some(item), changed: true, message, proposed: None }
 }
 
-fn device_of(doc: &Document, text: &str) -> Result<DeviceId, CmdError> {
+pub(super) fn device_of(doc: &Document, text: &str) -> Result<DeviceId, CmdError> {
     crate::connectors::commands::device(doc, Some(text))?.ok_or(CmdError::NotFound(Noun::Object))
 }
 
-fn tag(doc: &Document, d: DeviceId) -> String {
+pub(super) fn tag(doc: &Document, d: DeviceId) -> String {
     crate::devices::tags::tag_words(doc, d)
 }
 
@@ -93,7 +93,8 @@ fn enclosure_of_page(doc: &Document, page: PageId) -> Result<(EnclosureId, &Encl
     doc.enclosures().get(&enclosure).map(|e| (enclosure, e)).ok_or(CmdError::NotFound(Noun::Object))
 }
 
-/// The proposal of enclosure `enc`'s location for device `d` after `base`, by `mode`.
+/// The proposal of enclosure `enc`'s location for device `d` after `base`, by `mode`: nothing for a device that is in
+/// that enclosure already, at a location under its own.
 fn propose(doc: &Document, base: &[Op], ids: &mut IdAllocator, d: DeviceId, page: PageId, enc: &Enclosure, mode: &Mode) -> Result<Planned, CmdError> {
     let a = Aspect::Location;
     match mode {
@@ -107,7 +108,8 @@ fn propose(doc: &Document, base: &[Op], ids: &mut IdAllocator, d: DeviceId, page
             let key = enc.location.hex();
             let shown = code(doc, enc);
             let stored = crate::devices::planned_device(doc, base, d).and_then(|x| designations::device_key(&x, a));
-            if stored.as_deref() == Some(key.as_str()) {
+            let within = stored.as_deref().and_then(ecad_model::hex_id).map(LocationId);
+            if within.is_some_and(|l| crate::panel::way_to_enclosure(doc, l).last() == Some(&enc.location)) {
                 return Ok(out);
             }
             if stored.is_some() {
@@ -224,11 +226,10 @@ impl Request for PlaceFootprintCmd {
     type Reply = FootprintReply;
 }
 
-/// The page device `d` goes on when none is given: its location's enclosure's.
+/// The page device `d` goes on when none is given: its enclosure's.
 fn page_for(doc: &Document, d: DeviceId) -> Result<PageId, CmdError> {
     let none = || CmdError::refused(format!("Give `page`: {} is not at a location with a panel layout page.", tag(doc, d)));
-    let loc = crate::locations::location_id(doc, d).ok_or_else(none)?;
-    crate::panel::enclosure_at(doc, loc).and_then(|e| page_of(doc, e)).ok_or_else(none)
+    crate::panel::enclosure_of(doc, d).and_then(|e| page_of(doc, e)).ok_or_else(none)
 }
 
 impl Generic for PlaceFootprintCmd {
@@ -296,7 +297,7 @@ impl Generic for PlaceFootprintCmd {
 /// Which footprint or item a move, turn or removal names.
 enum Subjected {
     Footprint(Footprint, EnclosureId),
-    Item(PanelItemId, PanelItem),
+    Item(PanelItemId, Box<PanelItem>),
 }
 
 fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> Result<Subjected, CmdError> {
@@ -308,7 +309,7 @@ fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> R
             let (e, _) = enclosure_of_page(doc, page)?;
             Ok(Subjected::Footprint(f, e))
         }
-        (None, Some(id)) => doc.panel_items().get(&id).cloned().map(|it| Subjected::Item(id, it)).ok_or(CmdError::NotFound(Noun::Object)),
+        (None, Some(id)) => doc.panel_items().get(&id).cloned().map(|it| Subjected::Item(id, Box::new(it))).ok_or(CmdError::NotFound(Noun::Object)),
         _ => Err(CmdError::refused("Give `device` or `item`.")),
     }
 }
@@ -411,6 +412,7 @@ impl Generic for PanelMoveCmd {
         let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
         match subject(doc, p.device.as_deref(), p.item)? {
             Subjected::Item(id, before) => {
+                let before = *before;
                 let m = move_item(doc, id, before, p.by, p.face)?;
                 let reply = item_reply(id, m.message);
                 Ok(Outcome::edit(m.label, m.ops, reply).echo_message())
@@ -492,6 +494,7 @@ impl Generic for PanelRotateCmd {
                 Ok(Outcome::edit(format!("Turn {t} on {cp}"), ops, reply).echo_message())
             }
             Subjected::Item(id, before) => {
+                let before = *before;
                 let mut after = before.clone();
                 let origin = match &mut after.kind {
                     PanelItemKind::Rail { from, axis, length, .. } | PanelItemKind::Trunking { from, axis, length, .. } => {

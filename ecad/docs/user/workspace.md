@@ -8,8 +8,8 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 From the left:
 
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
-  project, Open project…, Save, Save As…, Close project; Release, Settings ([Projects](projects.md)). Then **Save**,
-  **Undo** and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
+  project, Open project…, Save As…, Close project; Import a list…; Release, Settings ([Projects](projects.md)). Then **Undo**
+  and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
 - At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
@@ -91,7 +91,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 
 ## The bottom bar
 
-- **Status** at the left: the save state and time, the revision (**Rev C D\***, opens History) and
+- **Status** at the left: the save state and time ([Saving](saving.md#the-save-state)), the revision (**Rev C D\***, opens History) and
   the checks counter (opens the Checks tab).
 - **The page well** in the centre: the page shown (number, "/ total", title) between `« ‹` and
   `› »`, the page buttons before it on the left and after it on the right (the open group's pages,
@@ -121,18 +121,20 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
 
-The ribbon's **Rows** and **Go to** act on the row picked, the same in Devices, Terminals, Wires, Cables and Checks:
+The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, Terminals, Wires, Cables and Checks.
+**Duplicate** and **Delete** take every row picked, in one undo step; the others take one row:
 
 - **Add** makes a row: a device by placing its symbol, a cable or a terminal strip (**New strip**) before it is drawn.
 - **Place** (Devices) draws what the device has still to draw, on the page beside the list or on Draw's.
-- **Duplicate** (Ctrl+D) makes another like it, with the next tag and on no page yet, and picks it.
-- **Delete** (Del; **Remove** in Cables) is one undo step. Rest the pointer on the button to read what goes with the row
-  (its symbols and their pages, its place on the panel, its sub-parts) and what is left with a free end; the bottom bar
+- **Duplicate** (Ctrl+D) makes another like each, with the next tag and on no page yet, and picks the copies. A sub-part, or
+  a slot of a node, picked with what it belongs to is copied once, with it.
+- **Delete** (Del; **Remove** in Cables) takes the rows away. Rest the pointer on the button to read what goes with them
+  (symbols and their pages, places on the panel, sub-parts) and what is left with a free end; the bottom bar
   says it again afterwards.
 - **Its page** opens the page it is drawn on, **On panel** its place on the panel layout page.
 
-A button that does nothing for the row is greyed, and its tooltip says why: a wire is drawn, not duplicated. With several
-rows picked, or the picked row hidden by the filter, nothing is deleted. The keys do not
+A button that does nothing for the row is greyed, and its tooltip says why: a wire is drawn, not duplicated. With a
+picked row hidden by the filter, or a drawn cable among several, nothing is deleted. The keys do not
 act on the list while you type in a cell or while the pointer is over the page beside it.
 
 The tables sort (click a header), filter (the search field and chips), group, select several rows

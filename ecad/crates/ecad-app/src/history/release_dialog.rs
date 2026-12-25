@@ -145,7 +145,7 @@ impl ReleaseDialog {
         match s {
             Severity::Error => Tone::Error,
             Severity::Warning => Tone::Warning,
-            Severity::Info => Tone::Neutral,
+            Severity::Note => Tone::Neutral,
         }
     }
 
@@ -273,7 +273,7 @@ impl ReleaseDialog {
             }
             egui::ScrollArea::vertical().id_salt("ecad.release.rows").max_height(ROWS_HEIGHT).show(ui, |ui| {
                 for (g, total, rows) in &v.groups {
-                    let glyph = rows.first().map_or(Severity::Info, |(c, _)| c.severity());
+                    let glyph = rows.first().map_or(Severity::Note, |(c, _)| c.severity());
                     let mut open = !self.collapsed.contains(g);
                     let title = format!("{} {}", severity_glyph(glyph), g.words());
                     let count = total.to_string();
@@ -391,7 +391,7 @@ impl ReleaseDialog {
                     out = Some(Out::Close);
                 }
                 if self.rev.is_none()
-                    && v.refusal.as_deref() == Some(ecad_electrical::releases::release::SAVE_FIRST)
+                    && v.refusal.as_deref() == Some(ecad_electrical::releases::release::NEEDS_FILE)
                     && action(ui, tr!("history.panel.save_as"), Kind::Secondary, "ecad.release.saveas", None).clicked()
                 {
                     out = Some(Out::SaveAs);
@@ -432,7 +432,7 @@ fn severity_glyph(s: Severity) -> &'static str {
     match s {
         Severity::Error => "\u{25cf}",
         Severity::Warning => "\u{25b2}",
-        Severity::Info => "\u{b7}",
+        Severity::Note => "\u{b7}",
     }
 }
 
@@ -453,10 +453,9 @@ pub(crate) fn fill_folders(rows: &mut [crate::settings::sheets::RevRow], p: &eca
 }
 
 /// The badge of the Project panel's Release button: errors (red), else warnings,
-/// from the counts the kept Checks and report models keep (O(1); no row is counted again);
+/// from the counts the kept Checks list keeps (O(1); no row is counted again);
 /// `None` when the Checks have not been kept yet (nothing is built for it).
 pub(crate) fn badge(p: &ecad_engine::Project) -> Option<(usize, usize)> {
     let (e, w, _) = p.kept_checks()?.counts();
-    let (oe, ow, _) = p.kept_reports().map_or((0, 0, 0), ecad_electrical::reports::kept::ReportModels::check_counts);
-    Some((e + oe, w + ow))
+    Some((e, w))
 }

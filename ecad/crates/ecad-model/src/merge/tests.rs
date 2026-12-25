@@ -212,6 +212,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
                 label: Some(format!("A{t}").parse().unwrap()),
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -386,4 +387,31 @@ fn an_answer_for_a_conflict_not_raised_is_reported_as_ignored() {
     assert_eq!(p.ignored.len(), 1, "{:?}", p.ignored);
     assert!(p.ignored[0].starts_with("-K01"), "{:?}", p.ignored);
     assert!(!p.ops.is_empty(), "the merge itself goes ahead");
+}
+
+/// Two people fill in different user fields of one loose item: both values stay. The same field typed two ways is a
+/// question about that field alone.
+#[test]
+fn user_fields_merge_one_by_one() {
+    use crate::naming::id::LoosePartId;
+    use crate::objects::loose_part::{LoosePart, Qty};
+    use crate::objects::user::UserFieldNo as No;
+    let id = LoosePartId(7);
+    let with = |values: &[(No, &str)]| {
+        let mut d = Document::default();
+        let mut part = LoosePart::new("Sealant".parse().unwrap(), Qty::ONE);
+        part.user = values.iter().map(|(n, v)| (*n, v.parse().unwrap())).collect();
+        d.loose_parts.insert(id, part);
+        d.rebuild_index();
+        d
+    };
+    let mut scope = Scope::default();
+    scope.touched.loose_parts.insert(id);
+    let (a, t) = (with(&[]), with(&[(No::One, "ours")]));
+    let s = with(&[(No::Two, "theirs")]);
+    let merged = applied(&t, &run(&a, &t, &s, &scope, &BTreeMap::new()));
+    assert_eq!(merged.loose_parts[&id].user, with(&[(No::One, "ours"), (No::Two, "theirs")]).loose_parts[&id].user);
+    let s = with(&[(No::One, "theirs")]);
+    let p = run(&a, &t, &s, &scope, &BTreeMap::new());
+    assert!(matches!(p.conflicts.as_slice(), [c] if c.id.ends_with("/user.1")), "{:?}", p.conflicts);
 }

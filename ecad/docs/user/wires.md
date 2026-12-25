@@ -50,6 +50,21 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64), o
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
+### Which points are + and -
+
+Some devices work one way round only: a power supply, a sensor, a coil with a diode or an LED. Two things say so:
+
+- **Which point is + and which is -** belongs to the symbol. Set it beside each point in the
+  [symbol builder](library.md#draw-a-new-symbol); Properties shows the sign beside the point's name: `A1 (+)`.
+- **Has polarity** says whether it matters. The symbol has it, switched on in the symbol builder, and a device may
+  say otherwise for itself: switch **Has polarity** in **Properties ▸ Symbol ▸ Connection points**; **Use the symbol's**
+  goes back. Typed: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
+
+Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
+round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank and the supply points of
+PLC nodes, slots and IO-Link ports have a polarity. The coil, the solenoid valves and the lamp have their signs (`A1` and `X1`
++, `A2` and `X2` -) but no polarity, as a plain one works either way round: switch it on for one with a diode or an LED.
+
 ## How a new wire runs
 
 A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is already on the page:
@@ -105,6 +120,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   dropped.` The Wire tool's joins, Join Wires and `connectpoints` refuse two different numbers both fixed by hand: change
   one first. Where a join does happen (a line drawn from point to point, a continuation, a jumper bar), both fixed
   numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
+- **A net cut in two**: a number fixed by hand stays on its part, else the part with more wires keeps the number. With as
+  many wires on each, the part that comes first in the drawing order keeps it, every time.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
@@ -138,6 +155,7 @@ nets are numbered, and, when typed:
   **earth** (`PE`). [Power](power.md) walks only line potentials and those with no kind, so a `0V`
   shared by two power supplies never puts one supply's loads under the other. A new project's table
   has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+- **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
@@ -165,7 +183,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Prefix, Numbered (a toggle), Voltage, Voltage from (`none`, `Incoming supply` or `Own`), Check (a tick), Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Voltage, Voltage from (`none`, `Incoming supply` or `Own`), Check (a tick), Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -178,19 +196,21 @@ potentials**, which opens this table.
 Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
 not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it, the usual ones and which rows follow it.
 `wiresettings {"potentials": [...]}` writes the whole table; each row is
-`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as
+`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "kind"?, "fed_by"?, "description"?}` (`fed_by` is a tag such as
 `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
 potential out of the checks.
-A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
-set those wires first.` A wire type naming a row that goes is cleared in the same step.
+A row that wires, or lines with a free end, carry cannot be left out: `L1 is on 38 wires. Rename it into another
+potential, or set those wires first.` A wire type naming a row that goes is cleared in the same step.
 
 `renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
-types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the
+types name a row by its id, so they read the new name. A wire number that starts with the old name follows it: `24V-07`
+becomes `24VDC-07`, or the next free number where that one is taken. A number typed by hand stays as typed. The command
+line says how many wires have a new number, as real ones may carry the old mark. Continuation arrows named after the
 potential take the new name in the same step, on every page; an arrow with another name (a signal) keeps it. When
 arrows of another net have the new name already, the rename is refused, as it would join the two nets: rename those
 arrows first. Renaming to a name already in the table merges the two, and is refused unless `"merge": true`: the
-existing row stays, and the wires, wire type and arrows of the other move to it (the reply says how many wires and
-arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
+existing row stays, and the wires, lines with a free end, wire type and arrows of the other move to it (the reply says how
+many wires and arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
 nets carry different potentials or have different wire numbers fixed by hand. A potential typed that the table has no row for gets its row in
 the same step.
 
@@ -223,6 +243,14 @@ potential on a wire with an automatic number numbers it in that potential's sequ
 24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it (or MOVE it) along its wire and it goes to the nearest place on the wire and stays there, a distance along the line that is kept while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
+
+**The number at more than one place.** On a long wire, or one that turns away, run Ctrl+K **Wire number at another
+place** and click the wire wherever the number helps: it is shown there too, and stays where it was. Enter ends it. A wire you place a number on
+shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, run
+**Move text** (`textplace`), press `R` and click it. A place the number can't be shown at is refused with the reason (wire
+labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
+`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the second one along the
+wire (they count from 0), to move it with `at` or take it away with `"reset":true`.
 
 - **Fix a number:** the wire wheel's **Fix number** (or Ctrl+K **Fix wire number**), type
   `24V-50`, Enter. Every wire of the net shows it, fixed. Renumbering never changes a fixed number.

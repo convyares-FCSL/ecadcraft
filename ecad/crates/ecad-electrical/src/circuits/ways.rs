@@ -3,7 +3,7 @@
 //! # Semantics
 //! - A **way** runs from an output of the source from net to net, across the devices between them, and is in each net once: a
 //!   net's own wires hold all of it at one voltage, so nothing leaves it to come back to it. For the same reason a way
-//!   from one output does not go through the net of another.
+//!   from one output does not go through the net of another, nor through the net the output is fed on.
 //! - Which contacts are closed is not known. A load is **past** a net when some way to it goes through the net, so each of
 //!   two contacts in parallel, and each net between contacts beside another, carries all of the load.
 //! - Each load counts once however many ways lead to it.
@@ -25,11 +25,12 @@ pub(super) enum Place {
     Cross(ConnectionPointId),
 }
 
-/// The loads and the sources reached past some place, each source with the nets it was reached on.
+/// The loads and the sources reached past some place, each source with the points of it that were reached: the poles that are fed
+/// there. None of them when only the net is known.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Reached<'a> {
     pub(super) loads: BTreeSet<DeviceId>,
-    pub(super) branches: BTreeMap<&'a SourceKey, BTreeSet<NetKey>>,
+    pub(super) branches: BTreeMap<&'a SourceKey, BTreeSet<ConnectionPointId>>,
     /// Some of it is past a net or a device, not at a point its own wires lead to.
     pub(super) further: bool,
     /// Something past it is counted by no source.
@@ -41,8 +42,10 @@ pub(super) struct Reached<'a> {
 impl<'a> Reached<'a> {
     /// All that `walk` reached.
     pub(super) fn all(walk: &'a Walk) -> Self {
-        let branches = walk.branch_nets.iter().map(|(k, nets)| (k, nets.clone())).collect();
-        Reached { loads: walk.loads.keys().copied().collect(), branches, further: true, left_out: !walk.left_out.is_empty(), elsewhere: false }
+        let loads = walk.loads.keys().copied().collect();
+        let mut all = Reached { loads, further: true, left_out: !walk.left_out.is_empty(), ..Reached::default() };
+        sources_on(walk).for_each(|(_, k, at)| all.source(k, at));
+        all
     }
 
     pub(super) fn add(&mut self, other: &Reached<'a>) {
@@ -55,9 +58,17 @@ impl<'a> Reached<'a> {
         }
     }
 
-    pub(super) fn source(&mut self, k: &'a SourceKey, on: NetKey) {
-        self.branches.entry(k).or_default().insert(on);
+    pub(super) fn source(&mut self, k: &'a SourceKey, at: Option<ConnectionPointId>) {
+        self.branches.entry(k).or_default().extend(at);
     }
+}
+
+/// Each source `walk` reached, with the net and, where the walk has it, the point.
+fn sources_on(walk: &Walk) -> impl Iterator<Item = (NetKey, &SourceKey, Option<ConnectionPointId>)> {
+    let nets = walk.branch_nets.iter().flat_map(|(k, nets)| nets.iter().map(move |n| (*n, k, None)));
+    let points =
+        walk.at.iter().flat_map(|(n, at)| at.iter().filter_map(move |(t, to)| if let To::Source(k) = to { Some((*n, k, Some(*t))) } else { None }));
+    nets.chain(points)
 }
 
 /// The net and the point of it that a join leads from, and the device crossed there.
@@ -82,6 +93,15 @@ impl From {
     fn entered_at(&self, at: usize) -> impl Iterator<Item = (Range<usize>, &[Port])> {
         let tops = self.rings.get(&at).into_iter().flatten();
         tops.filter_map(|top| Some((self.found.beyond(*top)?.1, self.joins.get(top)?.as_slice())))
+    }
+
+    /// The rings entered at net `n`, which is place `at`, that leave it at several points.
+    fn back_to(&self, at: usize, n: NetKey) -> Vec<(usize, Vec<ConnectionPointId>)> {
+        let of = |top: &usize| {
+            let points: BTreeSet<ConnectionPointId> = self.joins.get(top)?.iter().filter(|p| p.net == n).map(|p| p.point).collect();
+            (points.len() > 1).then(|| (*top, points.into_iter().collect()))
+        };
+        self.rings.get(&at).into_iter().flatten().filter_map(of).collect()
     }
 }
 
@@ -114,6 +134,10 @@ pub(super) struct Around {
     pub(super) beside: Vec<(Place, Exit)>,
     /// What leaves the net by crossing a device, by the point it leaves at.
     pub(super) out: Vec<(ConnectionPointId, Exit)>,
+    /// The number of the ring the net is on, or of the join that leads to it; none for the output's own net.
+    pub(super) on: Option<usize>,
+    /// Each ring that leaves the net at several of its points and so comes back to it, by its number, with the points.
+    pub(super) back: Vec<(usize, Vec<ConnectionPointId>)>,
 }
 
 impl<'a> Ways<'a> {
@@ -124,10 +148,8 @@ impl<'a> Ways<'a> {
                 own.entry(*n).or_default().loads.insert(*d);
             }
         }
-        for (k, nets) in &walk.branch_nets {
-            for n in nets {
-                own.entry(*n).or_default().source(k, *n);
-            }
+        for (n, k, at) in sources_on(walk) {
+            own.entry(n).or_default().source(k, at);
         }
         walk.left_out.iter().for_each(|n| own.entry(*n).or_default().left_out = true);
         walk.elsewhere.iter().for_each(|n| own.entry(*n).or_default().elsewhere = true);
@@ -140,10 +162,12 @@ impl<'a> Ways<'a> {
             .map(|((cross, point), net)| (graph.join(Place::Net(net), Place::Cross(cross)), Port { net, point, cross }))
             .collect();
         let starts: Vec<usize> = walk.starts().filter_map(|n| graph.get(Place::Net(n))).collect();
+        let fed_on: BTreeMap<usize, usize> =
+            walk.fed_on.iter().filter_map(|(n, on)| Some((graph.get(Place::Net(*n))?, graph.get(Place::Net(*on))?))).collect();
         let from = starts
             .iter()
             .map(|s| {
-                let shut: BTreeSet<usize> = starts.iter().copied().filter(|x| x != s).collect();
+                let shut: BTreeSet<usize> = starts.iter().copied().filter(|x| x != s).chain(fed_on.get(s).copied()).collect();
                 let found = graph.search(*s, &shut);
                 let mut joins: BTreeMap<usize, Vec<Port>> = BTreeMap::new();
                 for (join, port) in &ports {
@@ -205,6 +229,13 @@ impl<'a> Ways<'a> {
         }
     }
 
+    /// Add all that is past net `n`, on the ways of output `of`, to `to`.
+    pub(super) fn past_net(&self, of: usize, n: NetKey, to: &mut Reached<'a>) {
+        let Some(f) = self.from.get(of) else { return };
+        let past = self.graph.get(Place::Net(n)).and_then(|p| f.found.number(p)).and_then(|i| f.found.beyond(f.found.top(i)?));
+        self.add(of, &Exit::Past(past.map_or(0..usize::MAX, |(_, past)| past)), to);
+    }
+
     /// The surroundings of net `n` on the ways from each output that lead to it.
     pub(super) fn around(&self, n: NetKey) -> Vec<Around> {
         let mut out = Vec::new();
@@ -228,7 +259,26 @@ impl<'a> Ways<'a> {
                 let here = joins.iter().filter(|p| p.net == n);
                 here.map(move |p| (p.point, Exit::Past(past.clone())))
             });
-            out.push(Around { of, from: entry.and_then(|e| f.found.name(e)), ring, beside, out: own.collect() });
+            let out_by = own.collect();
+            out.push(Around { of, from: entry.and_then(|e| f.found.name(e)), ring, beside, out: out_by, on: top, back: f.back_to(i, n) });
+        }
+        out
+    }
+
+    /// The nets on the ways of each output that lie on a ring which comes back to a net at another of its points, that net
+    /// first, each with the number of the output.
+    pub(super) fn beside_a_net(&self) -> Vec<(usize, NetKey)> {
+        let mut out = Vec::new();
+        for (of, f) in self.from.iter().enumerate() {
+            let mut back: BTreeSet<usize> = BTreeSet::new();
+            for (i, name) in f.found.names_in(&(0..usize::MAX)).enumerate() {
+                let Place::Net(n) = name else { continue };
+                let own = f.back_to(i, n);
+                if !own.is_empty() || f.found.top(i).is_some_and(|t| back.contains(&t)) {
+                    out.push((of, n));
+                }
+                back.extend(own.into_iter().map(|(ring, _)| ring));
+            }
         }
         out
     }
@@ -244,9 +294,19 @@ fn crossings(walk: &Walk) -> BTreeMap<(ConnectionPointId, ConnectionPointId), Ne
     }
     let mut of: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
     let mut net: BTreeMap<ConnectionPointId, NetKey> = BTreeMap::new();
+    // A device that gives out at several points, a PLC slot at its channels, does not lead from one of them to another: each
+    // point that leads nowhere is a crossing of its own.
+    let back: BTreeSet<ConnectionPointId> =
+        walk.at.values().flatten().filter_map(|(t, to)| if let To::Net(..) = to { Some(*t) } else { None }).collect();
+    let mut out: BTreeMap<(ConnectionPointId, ConnectionPointId), NetKey> = BTreeMap::new();
     for (n, at) in &walk.at {
         for (t, to) in at {
             let To::Net(m, x) = to else { continue };
+            if !back.contains(x) {
+                out.insert((*x, *t), *n);
+                out.insert((*x, *x), *m);
+                continue;
+            }
             net.insert(*t, *n);
             net.insert(*x, *m);
             let (a, b) = (first(&of, *t), first(&of, *x));
@@ -255,5 +315,6 @@ fn crossings(walk: &Walk) -> BTreeMap<(ConnectionPointId, ConnectionPointId), Ne
             }
         }
     }
-    net.into_iter().map(|(t, n)| ((first(&of, t), t), n)).collect()
+    out.extend(net.into_iter().map(|(t, n)| ((first(&of, t), t), n)));
+    out
 }

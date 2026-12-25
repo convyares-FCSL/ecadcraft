@@ -7,9 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_electrical::circuits::RatedSubject;
 use ecad_electrical::circuits::budget::{self, Options};
+use ecad_electrical::circuits::from_supply::{FromSupply, Own};
 use ecad_electrical::circuits::load::NetLoads;
-use ecad_electrical::circuits::load_tree::{self, SourceKey};
+use ecad_electrical::circuits::load_tree::{self, LoadTree, SourceKey};
 use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::symbols::catalogue::starter;
 use ecad_model::geometry::units::Amps;
@@ -283,6 +285,7 @@ impl Circuit {
                     label: Some(label.parse().unwrap()),
                     key: key.map(|k| k.parse().unwrap()),
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 };
@@ -348,8 +351,15 @@ impl Circuit {
             for (k, net) in self.arrows.iter().enumerate() {
                 let id = AidId(1 + k as u128);
                 d.aids.insert(id, Aid::Continuation { name: Some(format!("N{net}").parse().unwrap()), caption: None });
-                let p =
-                    ConnectionPoint { owner: id.into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None };
+                let p = ConnectionPoint {
+                    owner: id.into(),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    polarity: None,
+                    protective_earth: false,
+                    role: None,
+                };
                 d.connection_points.insert(point(self.points.len() + k), p);
             }
             for (i, (a, to)) in self.lines.iter().enumerate() {
@@ -382,16 +392,94 @@ impl Circuit {
         out
     }
 
+    /// As [`Self::leads`], but a way may come back to a net it left, at another point of it: in each point once.
+    fn round(&self) -> Leads {
+        let mut out = vec![Default::default(); self.wires.len()];
+        let starts = self.starts(0);
+        let outputs = self.poles(0).map(|(_, b)| b).filter(|b| starts.contains(&self.points[*b].0));
+        for at in std::iter::once(0).chain(outputs) {
+            let shut = starts.iter().copied().filter(|n| *n != self.points[at].0).collect();
+            self.follow_round(at, Source::Breaker(0), &mut vec![at], &mut Vec::new(), &shut, &mut out);
+        }
+        out
+    }
+
+    /// Go on from point `at`, fed by `from`: `been` are all the points passed, `by` the wires, `shut` the nets that way never
+    /// comes to.
+    fn follow_round(&self, at: usize, from: Source, been: &mut Vec<usize>, by: &mut Vec<(usize, Way)>, shut: &BTreeSet<usize>, out: &mut Leads) {
+        if matches!(self.points[at].1, Is::Load(amps) if amps > 0.0) {
+            by.iter().for_each(|(w, way)| {
+                out[*w].entry(*way).or_default().insert(at);
+            });
+        }
+        if let Is::Side(i) = self.points[at].1 {
+            let (kind, a, b) = self.crossings[i];
+            let to = if at == a { b } else { a };
+            let net = self.points[to].0;
+            let (goes, next) = match kind {
+                Kind::Contact | Kind::Disconnect => (true, from),
+                Kind::Fuse => (at == a, Source::Fuse(i)),
+                Kind::Pole(q) => (at == a, Source::Breaker(q)),
+            };
+            if goes && !shut.contains(&net) && !been.contains(&to) {
+                let mut past = shut.clone();
+                if next != from {
+                    past.extend(been.iter().map(|p| self.points[*p].0));
+                }
+                been.push(to);
+                self.follow_round(to, next, been, by, &past, out);
+                been.pop();
+            }
+        }
+        for (w, (a, b)) in self.wires.iter().enumerate() {
+            let to = if *a == at { *b } else { *a };
+            if (*a == at || *b == at) && !been.contains(&to) {
+                been.push(to);
+                by.push((w, (from, at)));
+                self.follow_round(to, from, been, by, shut, out);
+                by.pop();
+                been.pop();
+            }
+        }
+    }
+
     /// The two sides of each pole of breaker `q`.
     fn poles(&self, q: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.crossings.iter().filter(move |(k, ..)| *k == Kind::Pole(q)).map(|(_, a, b)| (*a, *b))
     }
 
-    /// The nets breaker `q` gives out on where what feeds it is not past itself.
+    /// The nets breaker `q` gives out on where what feeds it is not past another output of it. What leads back to the net
+    /// that feeds that other output comes to where it already is.
     fn starts(&self, q: usize) -> BTreeSet<usize> {
-        let all = self.fed_by(Source::Breaker(q));
-        let own = self.poles(q).filter(|(a, _)| !all.contains(&self.points[*a].0)).map(|(_, b)| self.points[b].0);
+        let net = |p: usize| self.points[p].0;
+        let past = self.past_outputs(q);
+        let by_itself = |a: usize| past.iter().any(|(fed, on)| *fed != Some(a) && on.contains(&a));
+        let own = self.poles(q).filter(|(a, _)| !by_itself(net(*a))).map(|(_, b)| net(b));
         own.chain((q == 0).then_some(0)).collect()
+    }
+
+    /// The nets past each output of breaker `q` without the net that feeds the output, which is with it.
+    fn past_outputs(&self, q: usize) -> Vec<(Option<usize>, BTreeSet<usize>)> {
+        let net = |p: usize| self.points[p].0;
+        let mut outs: Vec<(Option<usize>, usize)> = self.poles(q).map(|(a, b)| (Some(net(a)), net(b))).collect();
+        outs.extend((q == 0).then_some((None, 0)));
+        let past = |(fed, out): &(Option<usize>, usize)| {
+            let mut on = BTreeSet::from([*out]);
+            for _ in 0..self.nets {
+                for (kind, a, b) in &self.crossings {
+                    let (a, b) = (net(*a), net(*b));
+                    let both = matches!(kind, Kind::Contact | Kind::Disconnect);
+                    if on.contains(&a) && (both || *kind == Kind::Pole(q)) && Some(b) != *fed {
+                        on.insert(b);
+                    }
+                    if on.contains(&b) && both && Some(a) != *fed {
+                        on.insert(a);
+                    }
+                }
+            }
+            on
+        };
+        outs.iter().map(|o| (o.0, past(o))).collect()
     }
 
     /// Go on from point `at`, fed by `from`, by the output `one` alone when current comes in at one of its outputs: `been` are the points passed in this net, `by` the wires so far, `nets` the nets.
@@ -416,15 +504,8 @@ impl Circuit {
                 if goes && !other && !nets.contains(&net) {
                     let mut past = nets.clone();
                     past.insert(net);
-                    // The poles of a breaker that are fed on one net count together.
-                    let beside = |(x, _): &(usize, usize)| next != from && self.points[*x].0 == self.points[at].0;
-                    let all = if let Source::Breaker(q) = next { self.poles(q).filter(beside).map(|(_, b)| b).collect() } else { Vec::new() };
-                    for to in if all.is_empty() { vec![to] } else { all } {
-                        let mut past = past.clone();
-                        past.insert(self.points[to].0);
-                        let next = next.breaker().filter(|q| next != from && self.starts(*q).is_empty()).map_or(next, |q| Source::ByOne(q, to));
-                        self.follow(to, next, &mut vec![to], by, &mut past, out);
-                    }
+                    let next = next.breaker().filter(|q| next != from && self.starts(*q).is_empty()).map_or(next, |q| Source::ByOne(q, to));
+                    self.follow(to, next, &mut vec![to], by, &mut past, out);
                 }
             }
             _ => {}
@@ -441,16 +522,43 @@ impl Circuit {
         }
     }
 
-    /// The nets source `s` feeds, with no other source between.
+    /// The most wires passed on a way from point `at` to each point, each net gone through once; `n` were passed so far.
+    fn far(&self, at: usize, been: &mut Vec<usize>, nets: &BTreeSet<usize>, n: usize, out: &mut Vec<Option<usize>>) {
+        out[at] = out[at].max(Some(n));
+        if let Is::Side(i) = self.points[at].1 {
+            let (kind, a, b) = self.crossings[i];
+            let to = if at == a { b } else { a };
+            let net = self.points[to].0;
+            if (at == a || !matches!(kind, Kind::Fuse)) && !nets.contains(&net) {
+                let mut past = nets.clone();
+                past.insert(net);
+                self.far(to, &mut vec![to], &past, n, out);
+            }
+        }
+        for (a, b) in &self.wires {
+            let to = if *a == at { *b } else { *a };
+            if (*a == at || *b == at) && !been.contains(&to) {
+                been.push(to);
+                self.far(to, been, nets, n + 1, out);
+                been.pop();
+            }
+        }
+    }
+
+    /// The nets source `s` feeds, with no other source between. The net that feeds a fuse is not one of them, whatever leads
+    /// back to it.
     fn fed_by(&self, s: Source) -> BTreeSet<usize> {
-        let mut on: BTreeSet<usize> = match s {
-            Source::Breaker(q) | Source::ByOne(q, _) => self.poles(q).map(|(_, b)| self.points[b].0).chain((q == 0).then_some(0)).collect(),
-            Source::Fuse(i) => BTreeSet::from([self.points[self.crossings[i].2].0]),
+        let i = match s {
+            Source::Breaker(q) | Source::ByOne(q, _) => return self.past_outputs(q).into_iter().flat_map(|(_, on)| on).collect(),
+            Source::Fuse(i) => i,
         };
+        let (_, a, b) = self.crossings[i];
+        let feeds_it = self.points[a].0;
+        let mut on = BTreeSet::from([self.points[b].0]);
         for _ in 0..self.nets {
             for (_, a, b) in self.crossings.iter().filter(|(k, ..)| matches!(k, Kind::Contact | Kind::Disconnect)) {
                 let (a, b) = (self.points[*a].0, self.points[*b].0);
-                if on.contains(&a) || on.contains(&b) {
+                if a != feeds_it && b != feeds_it && (on.contains(&a) || on.contains(&b)) {
                     on.extend([a, b]);
                 }
             }
@@ -486,12 +594,6 @@ impl Circuit {
             let (a, b) = (self.points[a].0, self.points[b].0);
             own.contains(&a) && !starts.contains(&b) && others.iter().any(|on| on.contains(&a))
         })
-    }
-
-    /// Whether contacts lead from what a fuse feeds back to what feeds it.
-    fn a_fuse_is_bridged(&self) -> bool {
-        let fuses = self.crossings.iter().enumerate().filter(|(_, (k, ..))| *k == Kind::Fuse);
-        fuses.into_iter().any(|(i, (_, a, _))| self.fed_by(Source::Fuse(i)).contains(&self.points[*a].0))
     }
 
     /// The nets each source feeds.
@@ -578,12 +680,28 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
     for case in first..first + setting("ECAD_WAYS_CASES", 1000) {
         let mut rng = Rng(0x5EED_1000 + 0x9E37_79B9 * case as u64);
         let c = Circuit::random(&mut rng);
-        let (doc, leads) = (c.doc(), c.leads());
+        let (doc, leads, round) = (c.doc(), c.leads(), c.round());
         let tree = load_tree::tree(&doc);
         let loads = NetLoads::of(&doc, &tree);
         let b = budget::budget(&doc, &tree, Options::default(), &|_| None);
         let feeds = c.feeds();
         let itself = (0..2).any(|q| c.feeds_itself(q) || c.fed_by_both(q));
+        // Each wire drops 1 %: the drop to a point is how many are passed on the worst way there.
+        let ring = (0..c.wires.len()).any(|v| c.can_be_in_a_ring(v));
+        if !ring && !itself && b.loops.is_empty() && !c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Pole(_))) {
+            let mut far = vec![None; c.points.len()];
+            c.far(0, &mut vec![0], &BTreeSet::from([c.points[0].0]), 0, &mut far);
+            let sums = one_percent_each(&doc, &tree);
+            let fuse = c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Fuse));
+            for (w, (p, q)) in c.wires.iter().enumerate() {
+                let Some(want) = far[*p].max(far[*q]) else { continue };
+                let got = sums.of(&doc, RatedSubject::Wire(WireId(1 + w as u128))).unwrap_or_default();
+                // Past a fuse the ways to it and from it are put together, whether or not both can be closed.
+                let same = got.percent == want as f64 || fuse && got.percent > want as f64;
+                assert!(same && !got.at_least(), "case {case}, wire {w}: {got:?} from the supply, not {want}: {c:#?}");
+                count("a drop from the supply");
+            }
+        }
         for (w, to) in leads.iter().enumerate() {
             // From one source and one way at a time.
             let least = to.values().map(|on| c.sum(on)).fold(0.0, f64::max);
@@ -604,10 +722,21 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
                 count("a wire where two sources meet");
                 continue;
             }
-            // Past a fuse with a contact round it, what comes back to the net that feeds it counts too: high, never low.
-            if c.a_fuse_is_bridged() {
-                count("a wire beside a bridged fuse");
-                continue;
+            // All that can come round by contacts beside another wire is told, where it is more.
+            if !c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Pole(_))) {
+                let most = c.sum(&round[w].values().flatten().copied().collect());
+                let beside = loads.beside(&doc, RatedSubject::Wire(WireId(1 + w as u128))).map_or(got, |b| b.amps);
+                // Where a net is in a ring, which way round it is fed is not known.
+                let ring = (0..c.wires.len()).any(|v| c.can_be_in_a_ring(v));
+                let same = if ring { beside >= most - 1e-9 } else { (beside - most).abs() < 1e-9 };
+                assert!(same, "case {case}, wire {w}: {beside} at the most, not {most}: {c:#?}");
+                count(if ring {
+                    "a wire near a ring"
+                } else if most > got {
+                    "a wire beside another"
+                } else {
+                    "a wire on one way only"
+                });
             }
             // Nothing past a net is nothing past its wires.
             let ring = all_of && got > 0.0;
@@ -663,9 +792,51 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         "a wire drawn by arrows read exactly",
         "a wire tapped from a rail read exactly",
         "a wire in a ring by arrows",
+        "a drop from the supply",
+        "a wire on one way only",
         "a breaker read exactly",
         "a breaker above two fuses side by side",
     ] {
         assert!(seen.get(what).is_some_and(|n| *n > 20), "{what}: {seen:?}");
     }
+    assert!(seen.get("a wire beside another").is_some_and(|n| *n > 10), "{seen:?}");
+}
+
+/// The drop from the supply to every point, when each wire drops 1 %.
+fn one_percent_each(doc: &Document, tree: &LoadTree) -> FromSupply {
+    let all = tree.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
+    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, there_and_back: true })
+}
+
+/// Contacts one after the other, two side by side each time: twice as many are twice the work.
+#[test]
+fn the_drop_from_the_supply_takes_work_as_the_size_of_the_circuit() {
+    let steps = |n: usize| {
+        let mut points = vec![(0, Is::Source)];
+        let (mut wires, mut crossings, mut last) = (Vec::new(), Vec::new(), 0);
+        for net in 0..n {
+            for _ in 0..2 {
+                let (a, b) = (points.len(), points.len() + 1);
+                points.extend([(net, Is::Side(crossings.len())), (net + 1, Is::Side(crossings.len()))]);
+                wires.push((last, a));
+                crossings.push((Kind::Contact, a, b));
+                if last + 2 == a && points[last].0 == net {
+                    last = a;
+                }
+            }
+            let b = points.len() - 1;
+            wires.push((b - 2, b));
+            last = b;
+        }
+        points.push((n, Is::Load(1.0)));
+        wires.push((last, points.len() - 1));
+        let c = Circuit { points, wires, crossings, nets: n + 1, lines: Vec::new(), arrows: Vec::new(), halves: BTreeMap::new() };
+        let doc = c.doc();
+        let sums = one_percent_each(&doc, &load_tree::tree(&doc));
+        let end = sums.of(&doc, RatedSubject::Wire(WireId(c.wires.len() as u128))).expect("the load is reached");
+        assert!(end.percent >= n as f64 && !end.at_least(), "{end:?}");
+        sums.steps
+    };
+    let (some, more) = (steps(20), steps(40));
+    assert!(more <= some * 2 + some / 5, "{some} steps, then {more}");
 }

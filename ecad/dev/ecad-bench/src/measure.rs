@@ -150,8 +150,16 @@ pub fn median(samples: &mut [f64]) -> f64 {
     samples.get(samples.len() / 2).copied().unwrap_or(0.0)
 }
 
-fn ms(since: Instant) -> f64 {
+pub(crate) fn ms(since: Instant) -> f64 {
     since.elapsed().as_secs_f64() * 1000.0
+}
+
+/// A copy of the project at `path` in `scratch`, called `name`, replacing an earlier one.
+pub(crate) fn copied(path: &Path, scratch: &Path, name: &str) -> Result<PathBuf, String> {
+    let to = scratch.join(name);
+    remove(&to);
+    std::fs::copy(path, &to).map_err(|e| format!("copying {} to {}: {e}", path.display(), to.display()))?;
+    Ok(to)
 }
 
 pub(crate) fn path_text(path: &Path) -> Result<&str, String> {
@@ -232,7 +240,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<(Measured, Do
     }
     let (mut netupd_ms, mut netcut_ms, netcut_size) = net_edits(path, &scratch.join("nets.ecad"), runs)?;
     // A debug build (the tests) uses a small rail: the release benchmark measures the real one.
-    let mut rail_ms = rail_cut(runs, if cfg!(debug_assertions) { 200 } else { RAIL_WIRES })?;
+    let (mut rail_ms, _) = rail_cut(runs, if cfg!(debug_assertions) { 200 } else { RAIL_WIRES }, false)?;
     let mut sheet = sheet_edits(app, &scratch.join("sheets.ecad"), runs)?;
     let numbering = numbering_edits(app, &scratch.join("numbering.ecad"), runs)?;
     let mut xr = device_reference_edits(path, &scratch.join("references.ecad"), runs)?;
@@ -324,60 +332,29 @@ fn edit_and_save(path: &Path, copy: &Path, runs: usize) -> Result<(Vec<f64>, Vec
     result
 }
 
-/// The kept Checks list as the project keeps it: the rating results, the load tree and the list,
-/// built whole and updated by their own views for each commit, noted on the state before and after
-/// it (the other views are not kept here, so only the stages of the Checks list are timed).
-struct KeptChecks {
-    rating: ecad_electrical::views::RatingView,
-    power: ecad_electrical::views::PowerView,
-    checks: ecad_electrical::views::ChecksView,
-    engine: ecad_electrical::views::EngineInputs,
-}
+/// The kept views as the project keeps them, the Checks list built: updated for each commit, then caught up with it.
+struct KeptChecks(ecad_electrical::views::Views);
 
 impl KeptChecks {
-    /// The list of `doc`, built whole (not timed by the callers).
+    /// The views of `doc`, built whole (not timed by the callers).
     fn new(doc: &Document, tol: f64) -> Self {
-        let engine = ecad_engine::project::engine_views().inputs().clone();
-        let power = ecad_electrical::views::PowerView::build(doc);
-        let rating = ecad_electrical::views::RatingView::build(doc, &power);
-        let checks = ecad_electrical::views::ChecksView::build(doc, tol, &*engine.look, engine.registry, rating.kept(), power.tree());
-        KeptChecks { rating, power, checks, engine }
+        let mut views = ecad_engine::project::engine_views();
+        views.rebuild(doc);
+        views.checks(doc, tol);
+        KeptChecks(views)
     }
 
     /// The Before phase: what `ops` name on `before`, the state before them.
-    fn before(&self, before: &Document, ops: &[ecad_model::Op]) -> Scopes {
-        use ecad_electrical::views::{Inputs, note_view};
-        let (mut rating, mut power, mut checks) = Default::default();
-        let effects = ecad_model::document::effect::Effects::of(ops);
-        let cx = ecad_model::document::view::NoteCx { doc: before, phase: ecad_model::document::view::Phase::Before, effects: &effects };
-        note_view::<_, Inputs<'_>>(&self.rating, &cx, &mut rating);
-        self.rating.close_before(&mut rating);
-        note_view::<_, Inputs<'_>>(&self.power, &cx, &mut power);
-        self.power.close_before(&mut power);
-        note_view::<_, Inputs<'_>>(&self.checks, &cx, &mut checks);
-        self.checks.close_before(&mut checks);
-        (rating, power, checks)
+    fn before(&self, before: &Document, ops: &[ecad_model::Op]) -> ecad_electrical::views::Pending {
+        self.0.begin(before, ops)
     }
 
-    /// The After phase on the committed transaction's ops on `after`, then the updates.
-    fn after(&mut self, after: &Document, tx_ops: &[ecad_model::Op], scope: Scopes) {
-        use ecad_electrical::views::{Inputs, note_view};
-        use ecad_model::document::view::DerivedView;
-        let (mut rating, mut power, mut checks) = scope;
-        let effects = ecad_model::document::effect::Effects::of(tx_ops);
-        let cx = ecad_model::document::view::NoteCx { doc: after, phase: ecad_model::document::view::Phase::After, effects: &effects };
-        note_view::<_, Inputs<'_>>(&self.rating, &cx, &mut rating);
-        note_view::<_, Inputs<'_>>(&self.power, &cx, &mut power);
-        note_view::<_, Inputs<'_>>(&self.checks, &cx, &mut checks);
-        let inputs = Inputs { engine: &self.engine, frame_page: None, rating: None, power: None };
-        self.power.update(after, power, &inputs);
-        self.rating.update(after, rating, &Inputs { power: Some(&self.power), ..inputs });
-        self.checks.update(after, checks, &Inputs { rating: Some(&self.rating), power: Some(&self.power), ..inputs });
+    /// The After phase on the committed transaction's ops on `after`, then what the changed objects show on the list.
+    fn after(&mut self, after: &Document, tx_ops: &[ecad_model::Op], noted: ecad_electrical::views::Pending) {
+        std::hint::black_box(self.0.finish(after, tx_ops, noted));
+        self.0.catch_up(after);
     }
 }
-
-/// The kept Checks list's scopes for one commit: the rating results', the load tree's and its own.
-type Scopes = (ecad_electrical::views::RatingScope, ecad_electrical::views::PowerScope, ecad_electrical::views::ChecksScope);
 
 /// Conductors of the synthetic rail net of [`Measured::rail_ms`].
 pub const RAIL_WIRES: usize = 25_000;
@@ -385,7 +362,12 @@ pub const RAIL_WIRES: usize = 25_000;
 /// [`Measured::rail_ms`]: a star net of `wires` conductors ([`RAIL_WIRES`] in the benchmark) from one hub point to their
 /// own points, built and numbered once (not timed); per run one leaf conductor is deleted (timed:
 /// the commit with the numbering pass and the Checks update) and the deletion undone (not timed).
-fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
+/// With `rated`, every wire has a load typed on it, so that each has a rating.
+/// The times, and what following the last deletion went through.
+///
+/// # Errors
+/// The rail could not be built, cut or put back.
+pub fn rail_cut(runs: usize, wires: usize, rated: bool) -> Result<(Vec<f64>, ecad_electrical::views::Work), String> {
     use ecad_model::{ConductorId, ConnectionPoint, ConnectionPointId, Device, DeviceId, Ledger, NetId, Op, Page, PageId, Wire, WireId};
     let mut ids = IdAllocator::seeded(EDIT_SEED ^ 0x0FA1);
     let mut ledger = Ledger::new(7);
@@ -402,6 +384,7 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -418,37 +401,50 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
         });
         let order = u16::try_from(i + 1).unwrap_or(u16::MAX);
         // The default table's 0V row.
-        let wire =
-            Wire { potential: Some(ecad_model::connectivity::wiring::default_potential_id("0V")), net_order: order, ..Wire::new(net, k, hub, t) };
+        let load = rated.then_some(ecad_model::geometry::units::Amps(1.0));
+        let wire = Wire {
+            load,
+            potential: Some(ecad_model::connectivity::wiring::default_potential_id("0V")),
+            net_order: order,
+            ..Wire::new(net, k, hub, t)
+        };
         ops.push(Op::CreateWire { id: c, wire });
         leaves.push(c);
     }
-    ledger.commit_extended(Author::User, "Rail", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+    ledger
+        .commit_extended(Author::User, "Rail", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+        .map_err(|e| e.to_string())?;
     let tol = 1e-6;
     let mut checks = KeptChecks::new(ledger.document(), tol);
     let mut out = Vec::with_capacity(runs);
+    let mut work = Default::default();
     for run in 0..runs {
+        let so_far = checks.0.work();
         let victim = *leaves.get(run * 997 % wires.max(1)).ok_or("no leaf")?;
         let wire = ledger.document().wires().get(&victim).cloned().ok_or("leaf missing")?;
         let ops = vec![Op::DeleteWire { id: victim, wire }];
         let t = Instant::now();
         let scope = checks.before(ledger.document(), &ops);
-        ledger.commit_extended(Author::User, "Delete", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+        ledger
+            .commit_extended(Author::User, "Delete", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+            .map_err(|e| e.to_string())?;
         let last = ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
         checks.after(ledger.document(), &last, scope);
         out.push(ms(t));
+        work = checks.0.work() - so_far;
         let undo = ledger.undo_ops().unwrap_or_default();
         let scope = checks.before(ledger.document(), &undo);
         ledger.undo(Author::User).map_err(|e| e.to_string())?;
         checks.after(ledger.document(), &undo, scope);
     }
-    Ok(out)
+    Ok((out, work))
 }
 
 /// Incremental net updates on a copy opened once (not timed). Per run:
@@ -485,7 +481,9 @@ fn net_edits(path: &Path, copy: &Path, runs: usize) -> Result<(Vec<f64>, Vec<f64
             let ops = crate::generate::added_wire(o.ledger.document(), &mut ids)?;
             let t = Instant::now();
             let scope = checks.before(o.ledger.document(), &ops);
-            o.ledger.commit_extended(Author::User, "Wire", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+            o.ledger
+                .commit_extended(Author::User, "Wire", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+                .map_err(|e| e.to_string())?;
             let last = o.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
             checks.after(o.ledger.document(), &last, scope);
             std::hint::black_box(ecad_engine::wires::draw::labels_on_page(o.ledger.document(), page));
@@ -506,7 +504,9 @@ fn net_edits(path: &Path, copy: &Path, runs: usize) -> Result<(Vec<f64>, Vec<f64
             let ops = ecad_electrical::wires::routes::remove_route_ops(doc, route);
             let t = Instant::now();
             let scope = checks.before(o.ledger.document(), &ops);
-            o.ledger.commit_extended(Author::User, "Delete", ops, None, ecad_model::connectivity::wiring::assign).map_err(|e| e.to_string())?;
+            o.ledger
+                .commit_extended(Author::User, "Delete", ops, None, ecad_model::Passes::last(&ecad_model::connectivity::wiring::assign))
+                .map_err(|e| e.to_string())?;
             let last = o.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
             checks.after(o.ledger.document(), &last, scope);
             cut.push(ms(t));

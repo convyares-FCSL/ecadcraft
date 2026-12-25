@@ -33,7 +33,7 @@
 
 use crate::commands::actions::{Action, App, Params};
 use crate::commands::ribbon::{
-    CableRun, CalcRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
+    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
 };
 use crate::shell::Tab;
 
@@ -64,7 +64,6 @@ pub const WINDOW_COMMANDS: &[(&str, &str)] = &[
     ("agentsession", "the person starts or ends an agent's session; an agent reads its own with its status"),
     ("dsettings", "the pointer's snap and grid steps, a drafting aid; an agent gives exact points"),
     ("snap", "snaps the pointer, a drafting aid; an agent gives exact points"),
-    ("qsave", "saving the file; an agent saves with the save tool"),
     ("zoom", "the zoom; an agent renders a page with ui.render"),
 ];
 
@@ -128,6 +127,7 @@ pub const fn of_app(app: App) -> Reach {
         App::GotoOther => Command("contacts"),
         App::DeviceRow => Command("devices"),
         App::TerminalStripRow => Command("stripplan"),
+        App::SwapTerminal => Command("stripposition"),
         App::CableRow => Command("cablelist"),
         App::ShowNet => Command("net"),
         App::MakeBusbar => Command("busbar"),
@@ -153,6 +153,7 @@ pub const fn of_app(app: App) -> Reach {
         App::UpdateSymbol => Command("symbolupdate"),
         App::UpdateStarters => Command("starterupdate"),
         App::PlcRacks => Command("plcracks"),
+        App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
@@ -165,6 +166,7 @@ pub fn of_run(run: Run) -> Vec<Reach> {
         Run::Action(id) => crate::commands::actions::find(id).map_or_else(|| vec![Reach::Command("")], |a| vec![of_action(a)]),
         Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
         Run::Shell(s) => vec![of_shell(s)],
+        Run::Menu(m) => m.group().buttons.iter().flat_map(|b| of_run(b.run)).collect(),
         // Greyed in place, as a flyout item not built yet is.
         Run::Off(_) => vec![of_app(App::Coming)],
     }
@@ -200,6 +202,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         },
         ShellRun::Renumber => Command("renumber"),
         ShellRun::TableExport => Window("copies the shown rows to the clipboard; the list's own command answers them"),
+        ShellRun::ImportList(_) => Command("importlist"),
         ShellRun::TableAddPage => Command("newpage"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {
@@ -241,11 +244,18 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Terminals(t) => match t {
             TerminalsRun::New => Command("stripnew"),
             TerminalsRun::Renumber => Command("renumber"),
-            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown => Command("stripposition"),
-            TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumper"),
+            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap => Command("stripposition"),
+            TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
+            TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumperbar"),
             TerminalsRun::Accessory => Command("accessory"),
+            TerminalsRun::Paste => Command("strippaste"),
+            TerminalsRun::PlaceByRule => Command("placebyrule"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
+        ShellRun::PanelLabel(l) => Command(match l {
+            crate::commands::ribbon::LabelRun::Look(..) => "panellabel",
+            crate::commands::ribbon::LabelRun::Auto(_) => "panelautoplace",
+        }),
         ShellRun::Panels(p) => match p {
             PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
             PanelsRun::OnItsPage => Window(GO_TO),
@@ -261,6 +271,14 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
             LibraryRun::NewBlock => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),
+            LibraryRun::Images(i) => match i {
+                ImagesRun::Add => Command("addimage"),
+                ImagesRun::Replace => Command("replaceimage"),
+                ImagesRun::Remove => Command("removeimage"),
+                ImagesRun::Place => Command("placeimage"),
+                ImagesRun::GoTo => Window(GO_TO),
+                ImagesRun::CleanUp => Command("cleanupimages"),
+            },
         },
         ShellRun::Revision(r) => match r {
             RevisionRun::Issue => Command("issuerevision"),
@@ -273,9 +291,12 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PartsRun::Item => Command("bomitem"),
         },
         ShellRun::Structure(r) => match r {
-            StructureRun::AddLocation | StructureRun::AddFunction => Command("designationadd"),
+            StructureRun::AddLocation | StructureRun::AddFunction | StructureRun::AddUnder | StructureRun::AddBeside => Command("designationadd"),
             StructureRun::Remove | StructureRun::RemoveUnused => Command("designationremove"),
             StructureRun::Merge => Command("designationmerge"),
+            StructureRun::MoveUp | StructureRun::MoveUnder | StructureRun::MoveTo => Command("designationmove"),
+            StructureRun::MakeDefault => Command("projectprops"),
+            StructureRun::ShowDevices => Command("devices"),
         },
     }
 }

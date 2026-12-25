@@ -135,6 +135,11 @@ pub static PROP_RULES: &[PropRule] = &[
             None => Err(CmdError::NotFound(ecad_model::Noun::Device)),
         }),
     },
+    PropRule {
+        what: "a user field, by the name shown",
+        claims: |doc, o, k| crate::user_fields::is_named(doc, o, k),
+        build: Build::Record(crate::user_fields::setprop),
+    },
     PropRule { what: "free text", claims: |_, o, _| is_component(o), build: Build::Value(free_text) },
     FREE_TEXT,
 ];
@@ -256,7 +261,7 @@ pub fn reserved(key: &str) -> Result<(), CmdError> {
 /// `channels` is its channel count (`plc.channels`, pack re-run bug 7), as `connection_points` is a strip's
 /// offer; on anything else the key as typed.
 pub(crate) fn component_key(doc: &Document, c: DeviceId, key: &str) -> String {
-    if key.trim() == "channels" && crate::plc::card_type_of(doc, c).is_some_and(|t| t.has_channels()) {
+    if key.trim() == "channels" && crate::plc::card_type_of(doc, c).is_some_and(|t| t.has_channels() || t.keeps_channels()) {
         crate::plc::rack::CHANNELS_KEY.to_string()
     } else {
         key.to_string()
@@ -403,7 +408,8 @@ pub(crate) enum DeviceSet {
     /// One op, with its undo label.
     Set { op: Box<Op>, label: &'static str, value: Option<String> },
     /// The device becomes part of `holder` (a tag another device holds, with `merge`).
-    Merged { ops: Vec<Op>, holder: DeviceId, into: String, before: Option<String> },
+    /// `parts` says what became of its parts.
+    Merged { ops: Vec<Op>, holder: DeviceId, into: String, before: Option<String>, parts: String },
 }
 
 /// `setprop {device, key, value, merge?}` of a device property
@@ -437,8 +443,8 @@ pub(crate) fn plan_device(
             };
             return Err(CmdError::refused(crate::devices::tags::duplicate_words(doc, t, holder, &way)));
         }
-        let ops = crate::devices::merge::plan_merge(doc, ids, c, holder)?;
-        return Ok(DeviceSet::Merged { ops, holder, into: crate::devices::tags::tag_words(doc, holder), before });
+        let crate::devices::merge::Merged { ops, parts } = crate::devices::merge::plan_merge(doc, ids, c, holder)?;
+        return Ok(DeviceSet::Merged { ops, holder, into: crate::devices::tags::tag_words(doc, holder), before, parts });
     }
     if before == value {
         return Ok(DeviceSet::Unchanged(value));
@@ -746,7 +752,8 @@ pub struct SetpropParams {
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
-    /// The property's key.
+    /// The property's key. A user field of a device or cable is `user.` and its number, 1 to 5, or the name shown
+    /// (`user.1`, `user.Panel row`).
     pub key: String,
     /// The value, or null to clear the property.
     #[serde(deserialize_with = "nullable")]
@@ -1125,8 +1132,8 @@ fn set_device(cx: &mut Cx<'_>, c: DeviceId, key: &str, typed: Option<&str>, merg
     Ok(match plan_device(cx.doc, cx.registry, cx.ids, cx.tag_high, c, key, typed, merge)? {
         DeviceSet::Unchanged(v) => Outcome::answer(value(false, v)),
         DeviceSet::Set { op, label, value: v } => Outcome::edit(label, vec![*op], value(true, v)),
-        DeviceSet::Merged { ops, holder, into, before } => Outcome::edit_then(format!("Merge into {into}"), ops, move |doc| {
-            let message = merged_device_words(doc, before.as_deref(), holder, &into);
+        DeviceSet::Merged { ops, holder, into, before, parts } => Outcome::edit_then(format!("Merge into {into}"), ops, move |doc| {
+            let message = format!("{} {parts}", merged_device_words(doc, before.as_deref(), holder, &into)).trim_end().to_string();
             SetpropReply::MergedDevice(MergedDevice { changed: true, merged: true, device: holder, tag: into, message })
         }),
     })

@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::{
-    Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, Device, Folder, Form, IdAllocator, Item, ItemKind, Layer, LayerId,
-    Ledger, LengthUnit, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation, StandardHeader, Style, StyleLayer,
-    StyleRecord, StyleRef, Subject, SymbolInstance, Wire,
+    Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Folder, Form, IdAllocator, Item, ItemKind,
+    Layer, LayerId, Ledger, LengthUnit, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation, StandardHeader,
+    Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Wire,
 };
 use serde_json::{Value, json};
 
@@ -81,7 +81,13 @@ fn every_op_ledger() -> Ledger {
     let def_v = Definition {
         name: "K".parse().unwrap(),
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
-        connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
+        connection_points: vec![ConnectionPointDef {
+            key: "1".parse().unwrap(),
+            label: None,
+            at: Pt::new(0.0, 2.0),
+            accepts: Default::default(),
+            polarity: None,
+        }],
         ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
@@ -93,6 +99,7 @@ fn every_op_ledger() -> Ledger {
         label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -104,6 +111,7 @@ fn every_op_ledger() -> Ledger {
         label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -185,7 +193,7 @@ fn every_op_ledger() -> Ledger {
     let loose: ecad_model::LoosePartId = ids.fresh();
     let rail = |n: u64| {
         ecad_model::objects::loose_part::LoosePart::new(
-            ecad_model::objects::loose_part::LooseDescription::new("DIN rail").unwrap(),
+            ecad_model::objects::parts::PartDescription::new("DIN rail").unwrap(),
             ecad_model::objects::loose_part::Qty(n * 1000),
         )
     };
@@ -201,6 +209,20 @@ fn every_op_ledger() -> Ledger {
     // Two location entries, an enclosure at the first and a rail on its plate.
     use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3};
     let (cp1, cp2): (ecad_model::LocationId, ecad_model::LocationId) = (ids.fresh(), ids.fresh());
+    let order_on = |part_number: &str, order| Op::SetBomOrder {
+        row: Box::new(ecad_model::objects::bom::BomRowId {
+            section: ecad_model::objects::bom::Section::Parts,
+            group: ecad_model::objects::bom::BomGroup::Location(Some(cp1)),
+            part: ecad_model::objects::bom::RowPart::Number {
+                maker: Some("acme".parse().unwrap()),
+                part_number: part_number.parse().unwrap(),
+                description: None,
+                counts: ecad_model::objects::bom::RowCounts::Pieces,
+            },
+        }),
+        before: None,
+        after: Some(order),
+    };
     let (enclosure, panel_rail): (ecad_model::EnclosureId, ecad_model::PanelItemId) = (ids.fresh(), ids.fresh());
     let box_at = |at| Enclosure::new(at, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
     let din = |length: f64| PanelItem {
@@ -238,18 +260,49 @@ EOF
     let mut project_after = project_before.clone();
     project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListCode::new("+CP1").unwrap()));
     project_after.locations.push(ecad_model::Location::new(cp2, ecad_model::ListCode::new("+CP2").unwrap()));
+    project_after.locations.push(ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+SPARE").unwrap()));
     ledger
         .commit(
             Author::User,
             "panel",
-            vec![
-                Op::ModifyProject { before: project_before, after: project_after },
-                Op::CreateEnclosure { id: enclosure, enclosure: box_at(cp1) },
-                Op::CreatePanelItem { id: panel_rail, item: din(500.0) },
-                Op::CreateUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
-            ],
+            [
+                Op::of_project(&project_before, &project_after),
+                vec![
+                    Op::CreateEnclosure { id: enclosure, enclosure: box_at(cp1) },
+                    Op::CreatePanelItem { id: panel_rail, item: din(500.0) },
+                    Op::CreateUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
+                ],
+            ]
+            .concat(),
         )
         .unwrap();
+    // An image, its bytes kept so the file holds them, on the first page.
+    let picture = b"a picture's bytes";
+    let picture_hash = AssetHash(ecad_file::schema::asset_hash(picture));
+    ledger.keep_asset(picture_hash, Asset { media: "image/png".into(), bytes: picture.as_slice().into() });
+    let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
+    let image = |name: &str| {
+        Box::new(ecad_model::Image {
+            name: name.parse().unwrap(),
+            hash: picture_hash,
+            media: ecad_model::objects::image::ImageMedia::Png,
+            px: [300, 100],
+            bytes: picture.len() as u64,
+            before: None,
+        })
+    };
+    let on_page = |width: f64| {
+        Box::new(ecad_model::PlacedImage { image: image_id, page, at: Pt::new(50.0, 50.0), size: [width, 10.0], turn: Default::default(), layer })
+    };
+    ledger
+        .commit(
+            Author::User,
+            "images",
+            vec![Op::CreateImage { id: image_id, image: image("Logo") }, Op::CreatePlacedImage { id: placed_id, placed: on_page(30.0) }],
+        )
+        .unwrap();
+    let spare_image: ecad_model::ImageId = ids.fresh();
+    ledger.commit(Author::User, "spare image", vec![Op::CreateImage { id: spare_image, image: image("Spare") }]).unwrap();
     let moved = line(page, layer, 7.0);
     let mut rep_after = rep_wire_v.clone();
     rep_after.role = ecad_model::Role::Drawn;
@@ -260,6 +313,8 @@ EOF
         origin: None,
     };
     let lists = ledger.document().project().clone();
+    let spare = lists.locations.iter().find(|l| l.id != cp1 && l.id != cp2).cloned().unwrap();
+    let cp9 = ecad_model::Location { parent: Some(cp1), ..ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP9").unwrap()) };
     let ops = vec![
         Op::AddPage { id: ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: page, page: page_v.clone(), index: 0 },
@@ -288,6 +343,7 @@ EOF
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -365,15 +421,23 @@ EOF
             before: None,
             after: Some(ecad_model::objects::checks::Ignore { reason: Some("Numbered on site".parse().unwrap()) }),
         },
-        // The project's lists changed.
-        Op::ModifyProject {
-            before: lists.clone(),
-            after: ecad_model::Project {
-                locations: [lists.locations.clone(), vec![ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP9").unwrap())]]
-                    .concat(),
-                ..lists.clone()
-            },
+        // Two orders on the BOM: packs of a size picked, and one typed.
+        order_on("tb-1", ecad_model::objects::bom::OrderQty::PacksOf(ecad_model::objects::loose_part::Pack::new(5).unwrap())),
+        order_on(
+            "tb-2",
+            ecad_model::objects::bom::OrderQty::Typed(ecad_model::objects::bom::TypedOrder {
+                amount: ecad_model::objects::bom::OrderAmount::parse("14", false).unwrap(),
+                typed_for: ecad_model::objects::bom::Total::new(8000),
+            }),
+        ),
+        // A location added under another, one moved under another, one taken out; and the project's default.
+        Op::AddDesignation(DesignationEntry::Location(cp9)),
+        Op::ModifyDesignation {
+            before: DesignationEntry::Location(spare.clone()),
+            after: DesignationEntry::Location(ecad_model::Location { parent: Some(cp1), ..spare.clone() }),
         },
+        Op::RemoveDesignation(DesignationEntry::Location(spare)),
+        Op::ModifyProject { before: lists.clone(), after: ecad_model::Project { location: Some(cp1), ..lists.clone() } },
         // A link made and one removed.
         Op::AddDeviceLink { id: ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..link_v } },
         Op::RemoveDeviceLink { id: link, link: link_v },
@@ -403,6 +467,13 @@ EOF
         Op::CreateUnderlay { id: ids.fresh(), underlay: Box::new(drawing(2.0)) },
         Op::ModifyUnderlay { id: underlay_id, before: Box::new(drawing(1.0)), after: Box::new(drawing(0.5)) },
         Op::DeleteUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
+        // An image and its place on a page, made, changed and removed.
+        Op::CreateImage { id: ids.fresh(), image: image("Photo") },
+        Op::ModifyImage { id: image_id, before: image("Logo"), after: image("Mark") },
+        Op::DeleteImage { id: spare_image, image: image("Spare") },
+        Op::CreatePlacedImage { id: ids.fresh(), placed: on_page(20.0) },
+        Op::ModifyPlacedImage { id: placed_id, before: on_page(30.0), after: on_page(60.0) },
+        Op::DeletePlacedImage { id: placed_id, placed: on_page(30.0) },
     ];
     for op in ops {
         let name = op.name();
@@ -462,6 +533,15 @@ fn every_op_kind_renders_raw_and_readable() {
                     let reason = |side: &str| o[side]["reason"] == "Numbered on site";
                     o["finding"]["check"] == "unnumbered" && o["finding"]["facts"][0] == "12" && (reason("after") || reason("before"))
                 }
+                // The order as data, with the row it is on.
+                Some("SetBomOrder") => {
+                    let order = if o["after"].is_null() { &o["before"] } else { &o["after"] };
+                    match o["row"]["part"]["number"]["part_number"].as_str() {
+                        Some("tb-1") => order["packs_of"] == 5,
+                        Some("tb-2") => order["typed"]["amount"]["quantity"] == "14" && order["typed"]["typed_for"] == "8",
+                        _ => false,
+                    }
+                }
                 _ => continue,
             };
             assert!(said, "{key}: {o:#}");
@@ -479,7 +559,7 @@ fn every_op_kind_renders_raw_and_readable() {
             );
         }
     }
-    assert_eq!(choices_seen.len(), 2, "the switch and the ignored row are in the table");
+    assert_eq!(choices_seen.len(), 3, "the switch, the ignored row and the BOM order are in the table");
     assert!(field_rule_seen, "the field rule's transaction is in the table");
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");

@@ -1,6 +1,6 @@
 //! Strip accessories: accessories placed with `accessory`, part data from the
 //! strip and the project, the plan, BOM and Checks rows, renumbering, jumper bars made and edited with
-//! `jumper`, and the update maps. Driven through the commands' JSON forms.
+//! `jumperbar`, and the update maps. Driven through the commands' JSON forms.
 //!
 //! Acceptance checks for strip accessories and jumper bars, from outside. They drive only JSON
 //! commands, the Jumper tool's inputs and the strip APIs. Defects found are kept as
@@ -59,7 +59,7 @@ impl F {
     }
 
     fn jumper(&mut self, params: Value) -> Value {
-        self.h.run("jumper", params).unwrap()
+        self.h.run("jumperbar", params).unwrap()
     }
 
     fn plan(&mut self) -> Value {
@@ -81,7 +81,8 @@ impl F {
 
     fn same_as_built(&mut self) {
         let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
-        assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        self.h.checks_as_built("strips");
         assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
         assert_eq!(kept.terminal_block_table(None), built.terminal_block_table(None));
     }
@@ -168,6 +169,47 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     f.same_as_built();
 }
 
+/// A test plug, a shield clamp and a part of one's own stand where they are put, each with its name on the plan and the
+/// sheet, and are bought once each under their own part; the reader refuses a name that is none.
+#[test]
+fn other_rail_parts_are_placed_shown_and_bought() {
+    let mut f = fixture(0x30_41);
+    f.acc(json!({"at": "2", "add": ["test_plug"]}));
+    f.acc(json!({"at": "4", "add": ["Shield clamp", "custom:Cable foot"]}));
+    f.acc(json!({"at": "end", "add": ["custom:Cable foot"]}));
+    let placed: Vec<String> = f.plan()["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "accessory")
+        .map(|r| format!("{} {}", r["gap"].as_str().unwrap(), r["accessory"].as_str().unwrap()))
+        .collect();
+    assert_eq!(placed, ["2 test_plug", "4 shield_clamp", "4 custom:Cable foot", "end custom:Cable foot"]);
+    let strip = f.strip.hex();
+    for (item, number) in [("test_plug", "PS-1"), ("shield_clamp", "SK-1"), ("custom:Cable foot", "CF-1")] {
+        f.h.run("strippart", json!({"strip": strip, "item": item, "part_number": number})).unwrap();
+    }
+    for (accessory, number, qty) in [("test_plug", "PS-1", 1), ("shield_clamp", "SK-1", 1), ("custom:Cable foot", "CF-1", 2)] {
+        let row = f.bom_row(accessory).unwrap_or_else(|| panic!("{accessory} is bought"));
+        assert_eq!((&row["part_number"], &row["qty"]), (&json!(number), &json!(qty)), "{row}");
+    }
+    f.same_as_built();
+    let page: PageId = id(&f.h.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic", "strip": strip})).unwrap(), "page");
+    let kept = f.h.cfg(|p| p.reports().clone());
+    let parts = ecad_engine::pages::generated::parts_of(&f.h.doc(), page, Some(&kept));
+    for name in ["test plug", "shield clamp", "Cable foot"] {
+        assert!(parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == name)), "{name} is drawn");
+    }
+    f.acc(json!({"at": "4", "remove": ["custom:Cable foot"]}));
+    assert_eq!(f.bom_row("custom:Cable foot").unwrap()["qty"], 1);
+    f.same_as_built();
+    for bad in ["custom:", "custom:two\nlines", "clip"] {
+        let e = f.h.run("accessory", json!({"strip": strip, "at": "1", "add": [bad]})).unwrap_err();
+        assert!(e.contains("is not an accessory"), "{e}");
+        assert!(serde_json::from_value::<ecad_model::objects::devices::GapItem>(json!(bad)).is_err());
+    }
+}
+
 /// Renumbering moves `acc.after.*`, `acc.on.*` and rewrites jumper bars, in the same transaction;
 /// the preview lists them; `u` restores all.
 #[test]
@@ -194,35 +236,28 @@ fn renumbering_moves_accessory_keys_and_jumper_bars() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4"));
 }
 
-/// Orphans and jumper bar checks have working fixes.
+/// Lowering the offer leaves an accessory on the rail where it is; the jumper bar checks have working fixes.
 #[test]
 fn checks_rows_have_working_fixes() {
     let mut f = fixture(0x30_03);
     f.acc(json!({"at": "11", "add": ["partition"]}));
     f.h.run("strip", json!({"strip": f.strip.hex(), "offer": "8"})).unwrap();
-    let v = f.h.run("checks", json!({"kinds": ["accessory-orphan"]})).unwrap();
-    assert!(v.to_string().contains("-X01: partition after 11, but -X01 has no position 11"), "{v}");
-    let fixes = f.h.cfg(|p| {
-        let o = p.reports().clone();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::AccessoryOrphan).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(&o, fix)
-    });
-    assert_eq!(fixes.len(), 2);
-    assert_eq!(fixes[0].0, "Move to end");
-    let head = f.h.head();
-    f.h.run(fixes[0].1, fixes[0].2.clone()).unwrap();
-    assert_eq!(f.h.head(), head + 1, "Move to end is one transaction");
-    assert_eq!(f.prop("after.11"), None);
-    assert_eq!(f.prop("end").as_deref(), Some("partition"));
+    assert_eq!((f.prop("after.11"), f.prop("after.8").as_deref()), (None, Some("partition")), "it is after the last position now");
     // A jumper bar across a partition; split it there.
     f.acc(json!({"at": "4", "add": ["partition"]}));
     f.jumper(json!({"strip": f.strip.hex(), "positions": "3-5"}));
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-across-partition"]})).unwrap();
     assert!(v.to_string().contains("-X01: jumper bar 3-5 crosses the partition after 4"), "{v}");
     let fixes = f.h.cfg(|p| {
-        let o = p.reports().clone();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::JumperBarAcrossPartition).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(&o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p
+            .checks()
+            .sorted(&doc)
+            .into_iter()
+            .find(|c| c.kind == ecad_electrical::checks::Kind::JumperBarAcrossPartition)
+            .and_then(|c| c.fix)
+            .unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes[0].0, "Split jumper bar at 4");
     f.jumper(json!({"jumper_bar": {"strip": f.strip.hex(), "n": 1}, "positions": "3-6"}));
@@ -232,7 +267,7 @@ fn checks_rows_have_working_fixes() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("3-4"));
     assert_eq!(f.prop("jumper_bar.2").as_deref(), Some("5-6"));
     // A jumper bar naming missing positions: drop them.
-    f.h.run("jumper", json!({"strip": f.strip.hex(), "positions": "7-15"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": f.strip.hex(), "positions": "7-15"})).unwrap();
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-orphan"]})).unwrap();
     assert!(v.to_string().contains("names 15, which -X01 does not have"), "{v}");
     f.jumper(json!({"jumper_bar": {"strip": f.strip.hex(), "n": 3}, "drop_missing": true}));
@@ -276,15 +311,15 @@ fn jumper_bars_make_one_net_and_count_bars() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4, 6-8"));
     assert_eq!(f.prop("jumper_bar.3"), None);
     // Bars. Jumper bar 1-12 is 12 positions: 2 bars of 10; jumper.bar 4 → 3.
-    f.h.run("jumper", json!({"jumper_bar": {"strip": f.strip.hex(), "n": 1}, "positions": "1-12"})).unwrap();
+    f.h.run("jumperbar", json!({"jumper_bar": {"strip": f.strip.hex(), "n": 1}, "positions": "1-12"})).unwrap();
     let bars = |f: &mut F| f.plan()["jumper_bars"].as_array().unwrap().iter().find(|l| l["jumper_bar"] == 1).unwrap()["bars"].clone();
     assert_eq!(bars(&mut f), 2);
     f.h.run("strip", json!({"strip": f.strip.hex(), "bar_length": 4})).unwrap();
     assert_eq!(bars(&mut f), 3);
     // The strip's jumper part (with none, jumper bar 1 names nothing to buy and has no row).
-    f.h.run("strippart", json!({"strip": f.strip.hex(), "item": "jumper", "part_number": "JB-10"})).unwrap();
+    f.h.run("strippart", json!({"strip": f.strip.hex(), "item": "jumper_bar", "part_number": "JB-10"})).unwrap();
     f.h.run("strippart", json!({"strip": f.strip.hex(), "jumper_bar": 2, "part_number": "JB-10-BU"})).unwrap();
-    let rows: Vec<Value> = f.bom().into_iter().filter(|r| r["accessory"] == "jumper").collect();
+    let rows: Vec<Value> = f.bom().into_iter().filter(|r| r["accessory"] == "jumper_bar").collect();
     assert_eq!(rows.len(), 2, "a jumper bar's own part gives its own row: {rows:?}");
     let delete = f.jumper(json!({"jumper_bar": n1, "delete": true}));
     assert_eq!(delete["message"], "Deleted jumper bar -X01 1-12.");
@@ -292,10 +327,9 @@ fn jumper_bars_make_one_net_and_count_bars() {
     f.same_as_built();
 }
 
-/// Update maps. A strip property recomputes only that strip; a project default only the
-/// strips inheriting it; a wire edit elsewhere none.
+/// A strip property reaches that strip's checks; a project default those of the strips inheriting it.
 #[test]
-fn accessory_edits_recompute_only_what_they_touch() {
+fn accessory_edits_reach_the_checks_of_the_strips_they_are_about() {
     let mut f = fixture(0x30_05);
     // A second strip with its own end stop part, and nothing placed.
     let mut xs = Vec::new();
@@ -310,18 +344,14 @@ fn accessory_edits_recompute_only_what_they_touch() {
     f.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
     f.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
-    let work = |f: &mut F| f.h.cfg(|p| p.reports().strips.last_work);
     f.h.run("accessory", json!({"strip": f.strip.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    assert_eq!(work(&mut f), 1, "one strip");
+    f.same_as_built();
     f.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(work(&mut f), 1, "only the strip inheriting it");
     assert_eq!(f.bom_row("end_stop").unwrap()["part_number"], "ES-2");
     f.h.run("strippart", json!({"project": true, "item": "partition", "maker": "M"})).unwrap();
-    assert_eq!(work(&mut f), 1);
     f.h.wire_pp(&[(500.0, 50.0), (550.0, 50.0)]).unwrap();
-    assert_eq!(work(&mut f), 0, "an unrelated wire changes no strip");
     f.same_as_built();
 }
 
@@ -343,12 +373,12 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     let at: Vec<String> = (0..5000).map(|n| n.to_string()).collect();
     refused(&mut f, "accessory", json!({"strip": s, "at": at, "on": true, "items": ["marker"]}));
     refused(&mut f, "accessory", json!({"strip": s, "at": "15", "add": ["partition"]}));
-    refused(&mut f, "jumper", json!({"jumper_bar": {"strip": s, "n": 0}, "positions": "1-4"}));
-    refused(&mut f, "jumper", json!({"jumper_bar": {"strip": s, "n": 1000}, "positions": "1-4"}));
-    refused(&mut f, "jumper", json!({"strip": s, "positions": "4"}));
-    refused(&mut f, "jumper", json!({"strip": s, "positions": "4"}));
+    refused(&mut f, "jumperbar", json!({"jumper_bar": {"strip": s, "n": 0}, "positions": "1-4"}));
+    refused(&mut f, "jumperbar", json!({"jumper_bar": {"strip": s, "n": 1000}, "positions": "1-4"}));
+    refused(&mut f, "jumperbar", json!({"strip": s, "positions": "4"}));
+    refused(&mut f, "jumperbar", json!({"strip": s, "positions": "4"}));
     // A jumper bar past the strip is kept and listed by Checks.
-    f.h.run("jumper", json!({"strip": s, "positions": "1-99999"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "1-99999"})).unwrap();
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-orphan"]})).unwrap();
     assert!(v.to_string().contains("99999"), "{v}");
     // Keys on a device that is not a strip.
@@ -368,7 +398,7 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     }
     let coil = f.h.run("place", json!({"symbol": "coil", "at": [500, 200]})).unwrap();
     let k1: DeviceId = id(&coil, "device");
-    refused(&mut f, "jumper", json!({"strip": k1.hex(), "positions": "1-2"}));
+    refused(&mut f, "jumperbar", json!({"strip": k1.hex(), "positions": "1-2"}));
     refused(&mut f, "accessory", json!({"strip": k1.hex(), "at": "start", "items": ["end_stop"]}));
     f.same_as_built();
 }
@@ -433,13 +463,13 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "label 5", ops)).unwrap();
     let mut f = F { h, strip, terms };
     f.h.run("strip", json!({"strip": strip.hex(), "offer": "6"})).unwrap();
-    f.h.run("jumper", json!({"strip": strip.hex(), "positions": "2-3"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": strip.hex(), "positions": "2-3"})).unwrap();
     f.acc(json!({"at": "3", "items": ["end_plate"]}));
     f.acc(json!({"at": "5", "items": ["partition"]}));
     let pv = f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "preview": true})).unwrap();
     let lines = pv["accessories"].to_string();
     assert!(lines.contains("jumper bar 2-3 removed (3 now drawn by a renumbered terminal)"), "{pv}");
-    assert!(lines.contains("joined into end_plate,partition"), "{pv}");
+    assert!(lines.contains("partition after 5 → after 3"), "{pv}");
     let head = f.h.head();
     f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all"})).unwrap();
     assert_eq!(f.h.head(), head + 1, "one transaction");
@@ -458,7 +488,7 @@ fn split_keeps_the_part_and_never_drops_a_side() {
     f.jumper(json!({"strip": s, "positions": "1-4"}));
     f.h.run("strippart", json!({"strip": s, "jumper_bar": 1, "part_number": "JB-RD"})).unwrap();
     let head = f.h.head();
-    let e = f.h.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "3"})).unwrap_err();
+    let e = f.h.run("jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "3"})).unwrap_err();
     assert!(e.contains("would leave 4 alone") && e.contains("Shorten"), "{e}");
     assert_eq!(f.h.head(), head);
     f.jumper(json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "2"}));
@@ -533,7 +563,8 @@ fn same_as_built(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "strips differ from a rebuild");
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
     assert_eq!(kept.wire_table(), built.wire_table());
@@ -566,13 +597,23 @@ fn props(h: &mut H, c: DeviceId) -> BTreeMap<String, String> {
     let doc = h.doc();
     let d = &doc.devices()[&c];
     let mut out: BTreeMap<String, String> = d.properties.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for (n, j) in d.device_type.as_strip().map(|s| &s.jumper_bars).into_iter().flatten() {
-        out.insert(format!("jumper_bar.{n}"), j.positions.text());
+    let strip = d.device_type.as_strip();
+    for (s, (n, j)) in strip.into_iter().flat_map(|s| s.jumper_bars.iter().map(move |j| (s, j))) {
+        out.insert(format!("jumper_bar.{n}"), s.positions_of(j).text());
         if let Some(p) = j.part.as_ref().and_then(|p| p.part_number()) {
             out.insert(format!("jumper_bar.{n}.part_number"), p.to_string());
         }
     }
     out
+}
+
+/// What is on strip `c`'s rail, in order: each block's label, each accessory's word.
+fn rail(doc: &Document, c: DeviceId) -> Vec<String> {
+    let of = |i: &ecad_model::objects::devices::StripItem| match i.as_accessory() {
+        Some(a) => a.item.to_string(),
+        None => i.as_block().unwrap().label.to_string(),
+    };
+    doc.devices()[&c].device_type.as_strip().unwrap().items.iter().map(of).collect()
 }
 
 fn prop(h: &mut H, c: DeviceId, key: &str) -> Option<String> {
@@ -752,7 +793,7 @@ fn a_fixture_a_shows_no_accessories() {
 fn placing_accessories_plan_bom_undo_redo() {
     let mut a = fixture_json(0x7030_0002, true);
     a.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let s = a.x1.hex();
     // End stops and end plates.
@@ -845,7 +886,7 @@ fn renumber_moves_acc_and_jumper_bar_keys_in_one_transaction() {
     a.h.run("accessory", json!({"strip": s, "at": "1", "items": ["partition"]})).unwrap();
     a.h.run("accessory", json!({"strip": s, "at": "2", "items": ["end_plate"]})).unwrap();
     a.h.run("accessory", json!({"strip": s, "at": "1", "on": true, "items": ["marker"]})).unwrap();
-    a.h.run("jumper", json!({"strip": s, "positions": "1, 3", "skip": true})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "1, 3", "skip": true})).unwrap();
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("1,3"));
     // Swap 1 and 2 by moving (wires follow).
     let doc = a.h.doc();
@@ -887,41 +928,33 @@ fn renumber_moves_acc_and_jumper_bar_keys_in_one_transaction() {
     a.h.check();
 }
 
-/// Orphan and jumper bar rows: every Checks row has a way out, and the fixes' effects
-/// clear the row.
+/// Positions that go: the accessory after one stays on the rail, and the jumper bar's Checks row has ways out that clear it.
 #[test]
-fn orphans_and_their_fixes() {
+fn positions_that_go_and_their_fixes() {
     let mut a = fixture_json(0x7030_0005, true);
     let s = a.x1.hex();
     a.h.run("accessory", json!({"strip": s, "at": "10", "items": ["partition"]})).unwrap();
-    a.h.run("jumper", json!({"strip": s, "positions": "3-6"})).unwrap();
-    assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
+    a.h.run("jumperbar", json!({"strip": s, "positions": "3-6"})).unwrap();
     // Lower the offer: 10, 5 and 6 are gone; nothing is refused.
     a.h.run("strip", json!({"strip": s, "offer": "4+1PE"})).unwrap();
-    assert_eq!(prop(&mut a.h, a.x1, "after.10").as_deref(), Some("partition"), "the key is kept");
-    let rows = checks_of(&mut a.h, "accessory-orphan");
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["which"], "-X01: partition after 10, but -X01 has no position 10", "{}", rows[0]);
-    rows_have_a_way_out(&mut a.h, "accessory-orphan");
+    let kept = rail(&a.h.doc(), a.x1);
+    assert_eq!(kept.iter().filter(|w| *w == "partition").count(), 1, "the partition is still on the rail: {kept:?}");
     let rows = checks_of(&mut a.h, "jumper-bar-orphan");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0]["which"].as_str().unwrap_or("").contains("jumper bar 3-6"), "{}", rows[0]);
     rows_have_a_way_out(&mut a.h, "jumper-bar-orphan");
-    // Remove: the key cleared.
-    step(&mut a.h, "accessory", json!({"strip": s, "clear": ["10"]}));
-    assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Drop missing positions.
     let head = a.h.head();
-    a.h.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": "3-4"})).unwrap();
+    a.h.run("jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": "3-4"})).unwrap();
     assert_eq!(a.h.head(), head + 1);
     assert!(checks_of(&mut a.h, "jumper-bar-orphan").is_empty());
     a.h.cmdline("u");
     assert_eq!(checks_of(&mut a.h, "jumper-bar-orphan").len(), 1);
     // Delete jumper bar.
-    step(&mut a.h, "jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "delete": true}));
+    step(&mut a.h, "jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "delete": true}));
     assert_eq!(prop(&mut a.h, a.x1, "jumper_bar.1"), None);
     assert!(checks_of(&mut a.h, "jumper-bar-orphan").is_empty());
-    // An accessory with no part number is counted (Info) with Show.
+    // An accessory with no part number is counted (Note) with Show.
     a.h.run("accessory", json!({"strip": s, "at": "start", "items": ["strip_label"]})).unwrap();
     let rows = accessory_rows(&mut a.h);
     assert_eq!(rows.len(), 1, "a strip label has no part number: {rows:?}");
@@ -937,7 +970,7 @@ fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     let mut a = fixture_json(0x7030_0006, true);
     let s = a.x1.hex();
     a.h.run("accessory", json!({"strip": s, "at": "4", "items": ["partition"]})).unwrap();
-    let v = a.h.run("jumper", json!({"strip": s, "positions": "3-6"}));
+    let v = a.h.run("jumperbar", json!({"strip": s, "positions": "3-6"}));
     assert!(v.is_ok(), "a jumper bar across a partition is never refused: {v:?}");
     let rows = checks_of(&mut a.h, "jumper-bar-across-partition");
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -945,7 +978,7 @@ fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     assert_eq!(rows[0]["severity"], "warning", "{}", rows[0]);
     rows_have_a_way_out(&mut a.h, "jumper-bar-across-partition");
     // Split jumper bar at 4: two jumper bars, one transaction.
-    step(&mut a.h, "jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "4"}));
+    step(&mut a.h, "jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "4"}));
     let jumper_bars: Vec<String> = props(&mut a.h, a.x1)
         .into_iter()
         .filter(|(k, _)| k.starts_with("jumper_bar.") && k[11..].chars().all(|c| c.is_ascii_digit()))
@@ -963,44 +996,36 @@ fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     a.h.check();
 }
 
-/// An accessory key recomputes only its strip; a project default recomputes only
-/// the strips that inherit it; an unrelated edit recomputes none; kept = rebuilt throughout.
+/// An accessory key reaches its own strip's plan and checks; a project default those of the strips that inherit it.
 #[test]
-fn update_maps_recompute_only_what_changed() {
+fn an_accessory_key_reaches_its_own_strip_and_a_default_the_strips_that_inherit_it() {
     let mut a = fixture_json(0x7030_0007, true);
     let (x2, _) = second_strip(&mut a.h);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "part_number": "ES-OWN"})).unwrap();
     a.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
-    let work = |h: &mut H| h.p(|p| p.kept_reports().unwrap().strips.last_work);
     let x2_before = plan(&mut a.h, x2);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    assert_eq!(work(&mut a.h), 1, "acc.* on -X01 recomputes -X01 only");
     assert_eq!(plan(&mut a.h, x2), x2_before);
     same_as_built(&mut a.h);
     // A project default: only -X01 inherits it (-X02 has its own end stop part).
     a.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(work(&mut a.h), 1, "only the strip that inherits the key");
     assert_eq!(bom_qty(&mut a.h, "ES-2"), 1);
     assert_eq!(bom_qty(&mut a.h, "ES-OWN"), 1);
     same_as_built(&mut a.h);
     // A strip part key recomputes that strip.
     a.h.run("strippart", json!({"strip": x2.hex(), "item": "partition", "maker": "Acme"})).unwrap();
-    assert!(work(&mut a.h) <= 1);
     // Unrelated: a coil wired to no strip (the strips' map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
     let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
     a.h.run("partset", json!({"device": free.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
-    assert_eq!(work(&mut a.h), 0, "a coil's part number recomputes no strip");
     let item = a.h.symbol_item(free);
     let hd = a.h.handle_of(a.page, item);
     a.h.run("move", json!({"handles": [hd.hex()], "delta": [0, 5]})).unwrap();
-    assert_eq!(work(&mut a.h), 0, "moving a coil recomputes no strip");
     a.h.run("strip", json!({"project": true, "bar_length": 6})).unwrap();
-    assert!(work(&mut a.h) <= 2);
     same_as_built(&mut a.h);
     a.h.check();
 }
@@ -1015,7 +1040,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     let json_tx = {
         let mut b = fixture_json(0x7030_0008, true);
         second_strip(&mut b.h);
-        b.h.run("jumper", json!({"connection_points": [b.t[0].hex(), b.t[3].hex()]})).unwrap();
+        b.h.run("jumperbar", json!({"connection_points": [b.t[0].hex(), b.t[3].hex()]})).unwrap();
         b.h.p(|p| p.ledger.log().last().cloned()).unwrap()
     };
     let mut a = fixture_json(0x7030_0008, true);
@@ -1028,7 +1053,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     assert_ne!(n1, n4, "1 and 4 are different nets before the jumper bar");
     // Esc writes nothing.
     let head = a.h.head();
-    a.h.s.start("jumper").unwrap();
+    a.h.s.start("jumperbar").unwrap();
     // The prompt asks for the first terminal; the build also offers Skip here.
     assert!(prompt(&a.h).starts_with("Select first terminal"), "{}", prompt(&a.h));
     click(&mut a.h, at[0]).unwrap();
@@ -1038,7 +1063,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     assert!(a.h.s.running.is_none());
     assert_eq!(a.h.head(), head, "Esc writes nothing");
     // Skip: 1 then 3 only.
-    a.h.s.start("jumper").unwrap();
+    a.h.s.start("jumperbar").unwrap();
     click(&mut a.h, at[0]).unwrap();
     a.h.s.input(Input::Keyword("Skip".into())).unwrap();
     click(&mut a.h, at[2]).unwrap();
@@ -1050,7 +1075,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     assert_eq!(prop(&mut a.h, a.x1, "jumper_bar.1"), None);
     // Range: 1, (another strip: refused, carries on), 4, Enter.
     let head = a.h.head();
-    a.h.s.start("jumper").unwrap();
+    a.h.s.start("jumperbar").unwrap();
     click(&mut a.h, at[0]).unwrap();
     let r = click(&mut a.h, y_at);
     let said = match r {
@@ -1082,7 +1107,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     assert!(near(x0, line_at[0].x) && near(x1, line_at[3].x), "through 1..4, centre to centre, no stub: {x0}..{x1}");
     assert!(near(y0, line_at[0].y) && near(y1, line_at[0].y), "lane 0 through the centres: {y0}..{y1}");
     // A skip jumper bar 1, 3 overlaps: lane 1 of the plan, and on the page a line of its own off the row.
-    a.h.run("jumper", json!({"connection_points": [a.t[0].hex(), a.t[2].hex()], "skip": true})).unwrap();
+    a.h.run("jumperbar", json!({"connection_points": [a.t[0].hex(), a.t[2].hex()], "skip": true})).unwrap();
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.2")).as_deref(), Some("1,3"));
     let p = plan(&mut a.h, a.x1);
     let lanes: Vec<(u64, u64)> =
@@ -1114,7 +1139,7 @@ fn jumper_bar_line_on_every_page_with_stub() {
         .find(|x| doc.connection_points().get(x).is_some_and(|t| t.device() == Some(a.x1)))
         .unwrap_or_else(|| panic!("{v}"));
     let far_label = doc.connection_points()[&far].label.clone().unwrap();
-    a.h.run("jumper", json!({"strip": a.x1.hex(), "positions": format!("3-{far_label}")})).unwrap();
+    a.h.run("jumperbar", json!({"strip": a.x1.hex(), "positions": format!("3-{far_label}")})).unwrap();
     let at3 = centre(&mut a.h, a.page, a.t[2]);
     let at4 = centre(&mut a.h, a.page, a.t[3]);
     // The fixture's PE terminal (label 5, drawn on page 1 at 360,250) lies between 4 and the far
@@ -1150,7 +1175,7 @@ fn jumper_bar_line_on_every_page_with_stub() {
         "only a stub to the left, toward the position before it: {x0},{y0}..{x1},{y1}"
     );
     // Shorten to 3-4: page 2 has no line, page 1 no stub.
-    a.h.run("jumper", json!({"jumper_bar": {"strip": a.x1.hex(), "n": 1}, "positions": "3-4"})).unwrap();
+    a.h.run("jumperbar", json!({"jumper_bar": {"strip": a.x1.hex(), "n": 1}, "positions": "3-4"})).unwrap();
     assert!(jumper_bar_lines(&mut a.h, p2).is_empty(), "page 2 updated when the jumper bar changed");
     let (_, _, x1, _) = extent(&jumper_bar_lines(&mut a.h, a.page));
     assert!(near(x1, at4.x), "no stub now: {x1}");
@@ -1163,14 +1188,14 @@ fn jumper_bar_line_on_every_page_with_stub() {
 fn extend_shorten_split_delete_each_one_transaction() {
     let mut a = fixture_json(0x7030_000a, true);
     let s = a.x1.hex();
-    a.h.run("jumper", json!({"strip": s, "positions": "3-6"})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "3-6"})).unwrap();
     let l1 = json!({"strip": s, "n": 1});
-    let v = step(&mut a.h, "jumper", json!({"jumper_bar": l1, "add": ["7", "8"]}));
+    let v = step(&mut a.h, "jumperbar", json!({"jumper_bar": l1, "add": ["7", "8"]}));
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("3-8"), "{v}");
-    step(&mut a.h, "jumper", json!({"jumper_bar": l1, "remove": ["5"]}));
+    step(&mut a.h, "jumperbar", json!({"jumper_bar": l1, "remove": ["5"]}));
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("3-4,6-8"));
     a.h.run("strippart", json!({"strip": s, "jumper_bar": 1, "part_number": "JB-RD"})).unwrap();
-    step(&mut a.h, "jumper", json!({"jumper_bar": l1, "split_at": "4"}));
+    step(&mut a.h, "jumperbar", json!({"jumper_bar": l1, "split_at": "4"}));
     let jumper_bars: BTreeMap<String, String> =
         props(&mut a.h, a.x1).into_iter().filter(|(k, _)| k.starts_with("jumper_bar.") && k[11..].chars().all(|c| c.is_ascii_digit())).collect();
     assert_eq!(jumper_bars.len(), 2, "{jumper_bars:?}");
@@ -1180,12 +1205,12 @@ fn extend_shorten_split_delete_each_one_transaction() {
     let n2: u64 = k2[11..].parse().unwrap();
     assert!(n2 >= 2, "a new number, never reused: {k2}");
     // Delete jumper bar 1 clears its part keys too.
-    step(&mut a.h, "jumper", json!({"jumper_bar": l1, "delete": true}));
+    step(&mut a.h, "jumperbar", json!({"jumper_bar": l1, "delete": true}));
     let left: Vec<String> = props(&mut a.h, a.x1).into_keys().filter(|k| k.starts_with("jumper_bar.1")).collect();
     assert!(left.iter().all(|k| !(k == "jumper_bar.1" || k.starts_with("jumper_bar.1."))), "{left:?}");
     // Erase on the line of the remaining jumper bar (3-4 drawn on page 1 is gone; 6-8 are spares, so
     // make a drawn one first).
-    a.h.run("jumper", json!({"strip": s, "positions": "1-2"})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "1-2"})).unwrap();
     let lines = jumper_bar_lines(&mut a.h, a.page);
     assert!(!lines.is_empty());
     let head = a.h.head();
@@ -1208,8 +1233,8 @@ fn extend_shorten_split_delete_each_one_transaction() {
 fn jumper_bars_on_the_bom() {
     let mut a = fixture_json(0x7030_000b, true);
     let s = a.x1.hex();
-    a.h.run("strippart", json!({"project": true, "item": "jumper", "part_number": "JB-10"})).unwrap();
-    a.h.run("jumper", json!({"strip": s, "positions": "1-12"})).unwrap();
+    a.h.run("strippart", json!({"project": true, "item": "jumper_bar", "part_number": "JB-10"})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "1-12"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 2, "12 positions, bar 10");
     step(&mut a.h, "strip", json!({"strip": s, "bar_length": 4}));
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 3, "strip bar 4");
@@ -1219,7 +1244,7 @@ fn jumper_bars_on_the_bom() {
     a.h.run("strip", json!({"strip": s, "bar_length": 12})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 1, "the strip's value wins over the project's");
     // A skip jumper bar's span counts every position between its ends (spares too).
-    a.h.run("jumper", json!({"strip": s, "positions": "1, 3, 5", "skip": true})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "1, 3, 5", "skip": true})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 2);
     step(&mut a.h, "strippart", json!({"strip": s, "jumper_bar": 2, "part_number": "JB-10-BU"}));
     assert_eq!(bom_qty(&mut a.h, "JB-10-BU"), 1, "its own row");
@@ -1262,11 +1287,11 @@ fn save_reopen_keeps_everything() {
     a.h.run("accessory", json!({"strip": s, "at": ["1", "2", "3"], "on": true, "items": ["marker"]})).unwrap();
     a.h.run("strippart", json!({"strip": s, "item": "end_plate_pe", "part_number": "EP-PE"})).unwrap();
     a.h.run("strip", json!({"strip": s, "marker_card": 4})).unwrap();
-    a.h.run("jumper", json!({"strip": s, "positions": "1-2"})).unwrap();
-    a.h.run("jumper", json!({"strip": s, "positions": "3, 7", "skip": true})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "1-2"})).unwrap();
+    a.h.run("jumperbar", json!({"strip": s, "positions": "3, 7", "skip": true})).unwrap();
     a.h.run("strippart", json!({"strip": s, "jumper_bar": 2, "part_number": "JB-BU"})).unwrap();
     a.h.run("strip", json!({"strip": s, "bar_length": 8})).unwrap();
-    a.h.run("strippart", json!({"project": true, "item": "jumper", "part_number": "JB-10"})).unwrap();
+    a.h.run("strippart", json!({"project": true, "item": "jumper_bar", "part_number": "JB-10"})).unwrap();
     a.h.run("strip", json!({"project": true, "bar_length": 10})).unwrap();
     a.h.check();
     let before_reads = reads(&mut a.h);
@@ -1355,14 +1380,14 @@ fn hostile_input_refused_without_panic() {
         ("setprop", json!({"device": s, "key": "acc.start", "value": "end_stop"})),
         ("strip", json!({"project": true, "bar_length": 0})),
         ("strip", json!({"project": true, "marker_card": 1000})),
-        ("jumper", json!({"positions": "1-4"})),
-        ("jumper", json!({"strip": s, "positions": "1\u{2013}x"})),
-        ("jumper", json!({"strip": s, "positions": ""})),
-        ("jumper", json!({"strip": coil, "positions": "1-2"})),
-        ("jumper", json!({"connection_points": [a.t[0].hex()]})),
-        ("jumper", json!({"connection_points": [a.t[0].hex(), "ffffffffffffffffffffffffffffffff"]})),
-        ("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "delete": true})),
-        ("jumper", json!({"jumper_bar": {"strip": s, "n": u64::MAX}, "add": ["1"]})),
+        ("jumperbar", json!({"positions": "1-4"})),
+        ("jumperbar", json!({"strip": s, "positions": "1\u{2013}x"})),
+        ("jumperbar", json!({"strip": s, "positions": ""})),
+        ("jumperbar", json!({"strip": coil, "positions": "1-2"})),
+        ("jumperbar", json!({"connection_points": [a.t[0].hex()]})),
+        ("jumperbar", json!({"connection_points": [a.t[0].hex(), "ffffffffffffffffffffffffffffffff"]})),
+        ("jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "delete": true})),
+        ("jumperbar", json!({"jumper_bar": {"strip": s, "n": u64::MAX}, "add": ["1"]})),
     ];
     for (cmd, params) in refused {
         let shown = {
@@ -1385,15 +1410,15 @@ fn hostile_input_refused_without_panic() {
     let lenient: Vec<(&str, Value)> = vec![
         ("accessory", json!({"strip": s, "at": "9".repeat(10_000), "items": ["partition"]})),
         ("accessory", json!({"strip": coil, "at": "1", "items": ["partition"]})),
-        ("jumper", json!({"strip": coil, "positions": "1-2"})),
-        ("jumper", json!({"strip": s, "positions": "1-99999"})),
-        ("jumper", json!({"strip": s, "positions": "1-4"})),
-        ("jumper", json!({"strip": s, "positions": "1-4"})),
-        ("jumper", json!({"strip": s, "positions": "3"})),
-        ("jumper", json!({"strip": s, "positions": ",".repeat(5000)})),
-        ("jumper", json!({"strip": s, "positions": "1-".repeat(3000)})),
-        ("jumper", json!({"strip": s, "positions": "1-99999"})),
-        ("jumper", json!({"strip": s, "positions": "4-1"})),
+        ("jumperbar", json!({"strip": coil, "positions": "1-2"})),
+        ("jumperbar", json!({"strip": s, "positions": "1-99999"})),
+        ("jumperbar", json!({"strip": s, "positions": "1-4"})),
+        ("jumperbar", json!({"strip": s, "positions": "1-4"})),
+        ("jumperbar", json!({"strip": s, "positions": "3"})),
+        ("jumperbar", json!({"strip": s, "positions": ",".repeat(5000)})),
+        ("jumperbar", json!({"strip": s, "positions": "1-".repeat(3000)})),
+        ("jumperbar", json!({"strip": s, "positions": "1-99999"})),
+        ("jumperbar", json!({"strip": s, "positions": "4-1"})),
         ("accessory", json!({"strip": s, "at": "4", "on": true, "items": "marker,".repeat(8)})),
     ];
     for (cmd, params) in lenient {
@@ -1423,7 +1448,7 @@ fn hostile_input_refused_without_panic() {
 #[test]
 fn erase_on_a_jumper_bar_line_says_deleted_jumper_bar() {
     let mut a = fixture_json(0x7030_000b, true);
-    a.h.run("jumper", json!({"strip": a.x1.hex(), "positions": "1-2"})).unwrap();
+    a.h.run("jumperbar", json!({"strip": a.x1.hex(), "positions": "1-2"})).unwrap();
     let lines = jumper_bar_lines(&mut a.h, a.page);
     assert!(!lines.is_empty());
     let v = a.h.run("erase", json!({"handles": [lines[0].handle.hex()]})).unwrap();
@@ -1437,9 +1462,9 @@ fn erase_on_a_jumper_bar_line_says_deleted_jumper_bar() {
 #[test]
 fn a_hidden_jumper_bar_still_joins_its_nets() {
     let mut a = fixture_json(0x7030_0031, true);
-    a.h.run("jumper", json!({"strip": a.x1.hex(), "positions": "1-4"})).unwrap();
+    a.h.run("jumperbar", json!({"strip": a.x1.hex(), "positions": "1-4"})).unwrap();
     let bar = json!({"strip": a.x1.hex(), "n": 1});
-    let r = a.h.run("jumper", json!({"jumper_bar": bar, "shown": false})).unwrap();
+    let r = a.h.run("jumperbar", json!({"jumper_bar": bar, "shown": false})).unwrap();
     assert_eq!((r["shown"].as_bool(), r["changed"].as_bool()), (Some(false), Some(true)), "{r}");
     assert!(r["bars"].as_u64().unwrap_or(0) > 0, "still bought: {r}");
     assert!(jumper_bar_lines(&mut a.h, a.page).is_empty(), "a hidden jumper bar draws nothing");
@@ -1447,14 +1472,14 @@ fn a_hidden_jumper_bar_still_joins_its_nets() {
     assert!(n.iter().all(|x| *x == n[0]) && !n[0].is_null(), "one net on 1-4 while hidden: {n:?}");
     same_as_built(&mut a.h);
     // The same again changes nothing.
-    let r = a.h.run("jumper", json!({"jumper_bar": bar, "shown": false})).unwrap();
+    let r = a.h.run("jumperbar", json!({"jumper_bar": bar, "shown": false})).unwrap();
     assert_eq!(r["changed"].as_bool(), Some(false), "{r}");
-    a.h.run("jumper", json!({"jumper_bar": bar, "shown": true})).unwrap();
+    a.h.run("jumperbar", json!({"jumper_bar": bar, "shown": true})).unwrap();
     assert!(!jumper_bar_lines(&mut a.h, a.page).is_empty(), "shown again, drawn again");
     // The tool: Hide, then a range 1 to 2 on another jumper bar.
-    a.h.run("jumper", json!({"jumper_bar": bar, "delete": true})).unwrap();
+    a.h.run("jumperbar", json!({"jumper_bar": bar, "delete": true})).unwrap();
     let at = [centre(&mut a.h, a.page, a.t[0]), centre(&mut a.h, a.page, a.t[1])];
-    a.h.s.start("jumper").unwrap();
+    a.h.s.start("jumperbar").unwrap();
     a.h.s.input(Input::Keyword("Hide".into())).unwrap();
     click(&mut a.h, at[0]).unwrap();
     click(&mut a.h, at[1]).unwrap();
@@ -1462,4 +1487,98 @@ fn a_hidden_jumper_bar_still_joins_its_nets() {
     assert!(jumper_bar_lines(&mut a.h, a.page).is_empty(), "made hidden by the tool");
     assert_eq!(net_number(&mut a.h, a.t[0]), net_number(&mut a.h, a.t[1]), "still one net");
     a.h.check();
+}
+
+/// The strip-rule-not-followed row's sentences, and the commands its button runs.
+fn rule_rows(h: &mut H) -> Vec<(String, Vec<(String, &'static str, Value)>)> {
+    h.cfg(|p| {
+        let doc = p.ledger.document().clone();
+        let rows = p.checks().sorted(&doc).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StripRuleNotFollowed);
+        rows.map(|c| (c.said.english(), ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), c.fix.unwrap()))).collect()
+    })
+}
+
+fn rule(h: &mut H, what: &str, value: &str) {
+    h.run("setdefault", json!({"key": format!("terminal_block.rule.{what}"), "level": "project", "value": value})).unwrap();
+}
+
+/// A strip gets what the rule says when asked, a person's own accessories count and stay, and asked again only the rule's move.
+#[test]
+fn a_strip_gets_its_ends_and_partitions_by_rule() {
+    let mut f = fixture(0x30_51);
+    let s = f.strip.hex();
+    f.acc(json!({"at": "start", "items": ["end_stop"]}));
+    f.acc(json!({"at": "3", "items": ["partition"]}));
+    let ask = json!({"strips": [s]});
+    assert!(rule_rows(&mut f.h).is_empty(), "no rule, nothing lacking");
+    let e = f.h.run("placebyrule", ask.clone()).unwrap_err();
+    assert!(e.contains("No rule is set for -X01"), "{e}");
+    for what in ["end_stops", "end_plates", "between_types"] {
+        rule(&mut f.h, what, "yes");
+    }
+    f.same_as_built();
+    let own = kinds(&f.plan());
+    assert_eq!(own.iter().filter(|k| k.contains('@')).count(), 2, "a rule places nothing by itself: {own:?}");
+    let rows = rule_rows(&mut f.h);
+    assert_eq!(rows.len(), 1);
+    let (said, fix) = &rows[0];
+    assert!(said.contains("1 end stop") && said.contains("2 end plates"), "{said}");
+    assert!(!said.contains("partition"), "an end plate closes the side already: {said}");
+
+    let (before, head) = (f.h.doc(), f.h.head());
+    f.h.run(fix[0].1, fix[0].2.clone()).unwrap();
+    assert_eq!(f.h.head(), head + 1);
+    let k = kinds(&f.plan());
+    let placed: Vec<&str> = k.iter().map(String::as_str).filter(|k| k.contains('@')).collect();
+    assert_eq!(placed, ["end_stop@start", "partition@3", "end_plate@12", "end_plate@14", "end_stop@end"], "the PE terminals are the last two: {k:?}");
+    assert!(rule_rows(&mut f.h).is_empty(), "nothing lacks now");
+    let one = std::collections::BTreeSet::from([f.strip]);
+    let section = ecad_electrical::properties::device_section(&f.h.doc(), &ecad_drawing_style::REGISTRY, None, &one, None);
+    let words = section.rows.iter().find(|r| r.key == "acc.placed").unwrap().value.clone();
+    assert!(words.contains("end stop (by rule)") && words.contains("after 3: partition \u{b7}"), "{words}");
+    f.same_as_built();
+    let after = f.h.doc();
+    f.h.run("placebyrule", ask.clone()).unwrap();
+    assert!(f.h.doc() == after, "asked again it changes nothing");
+
+    // A rule taken away takes its own with it, and leaves the partition a person placed.
+    for what in ["end_stops", "end_plates", "between_types"] {
+        rule(&mut f.h, what, "no");
+    }
+    let v = f.h.run("placebyrule", ask).unwrap();
+    assert!(v["message"].as_str().unwrap().contains("Taken off -X01"), "{v}");
+    assert!(f.h.doc().devices()[&f.strip] == before.devices()[&f.strip], "the strip is as the person left it");
+}
+
+/// A partition goes between two potentials that are known and differ, and never where a jumper bar passes.
+#[test]
+fn a_partition_by_rule_parts_potentials_and_no_jumper_bar() {
+    let mut h = H::numbered(0x30_52);
+    h.first_page();
+    for (i, p) in ["L1", "L1", "24V", "24V", "0V"].iter().enumerate() {
+        let x = 50.0 + 40.0 * f64::from(u32::try_from(i).unwrap());
+        let line = h.wire_pp(&[(x, 220.0), (x, 100.0)]).unwrap()["route"].clone();
+        h.run("potential", json!({"line": line, "value": p})).unwrap();
+    }
+    h.wire_pp(&[(250.0, 220.0), (250.0, 100.0)]).unwrap();
+    let v = h.run("terminalblocks", json!({"from": [30, 160], "to": [280, 160]})).unwrap();
+    let s = id::<DeviceId>(&v, "strip").hex();
+    rule(&mut h, "between_potentials", "yes");
+    let parted = |h: &mut H| {
+        h.run("placebyrule", json!({"strips": [s]})).unwrap();
+        let plan = h.run("stripplan", json!({"strip": s})).unwrap()["strips"][0].clone();
+        kinds(&plan).into_iter().filter(|k| k.contains('@')).collect::<Vec<_>>()
+    };
+    assert_eq!(parted(&mut h), ["partition@2", "partition@4"], "the last terminal's potential is not known");
+    // Where a person put an end plate, that side is closed.
+    h.run("accessory", json!({"strip": s, "at": "2", "items": ["end_plate"]})).unwrap();
+    assert_eq!(parted(&mut h), ["end_plate@2", "partition@4"]);
+    assert!(rule_rows(&mut h).is_empty(), "and none is missing there");
+    h.run("accessory", json!({"strip": s, "at": "2", "remove": ["end_plate"]})).unwrap();
+    assert_eq!(rule_rows(&mut h).len(), 1);
+    rule(&mut h, "between_types", "yes");
+    h.run("strip", json!({"strip": s, "offer": "6+1DIS"})).unwrap();
+    assert_eq!(parted(&mut h), ["partition@2", "partition@4", "partition@6"]);
+    h.run("jumperbar", json!({"strip": s, "positions": "6-7"})).unwrap();
+    assert_eq!(parted(&mut h), ["partition@2", "partition@4"]);
 }

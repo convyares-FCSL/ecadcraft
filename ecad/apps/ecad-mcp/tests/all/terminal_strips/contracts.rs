@@ -58,10 +58,10 @@ fn terminal_strip_commands_through_execute() {
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Renumber terminal blocks");
     assert!(ops.iter().any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.label.as_deref() == Some("5"))));
-    // The offers.
+    // The offers: the offer, and the spares it puts on the strip's list, are changes to the strip alone.
     c.exec("strip", json!({"strip": strip, "offer": "8+1PE"}));
     let ops = last_by_agent(&mut c).1;
-    assert!(matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "offer"), "{ops:?}");
+    assert!(ops.iter().all(|o| matches!(o, Op::ModifyDevice { .. })) && crate::common::changes_strip(&ops, "offer"), "{ops:?}");
     c.exec("setprop", json!({"cable": cable, "key": "cores", "value": "5G"}));
     assert!(
         matches!(&last_by_agent(&mut c).1[..], [Op::ModifyCable { after, .. }] if after.offer.as_ref().map(ToString::to_string).as_deref() == Some("5G"))
@@ -135,7 +135,7 @@ fn the_strip_commands_describe_and_answer_as_their_types() {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
     let mut c = writer(WRITER_SEED);
-    for id in ["terminalblocks", "bridge", "stripplan", "cablecores", "accessory", "jumper", "terminalblocklabel", "toposition"] {
+    for id in ["terminalblocks", "bridge", "stripplan", "cablecores", "accessory", "jumperbar", "terminalblocklabel", "toposition"] {
         let d = c.ok("describe_command", json!({"id": id}));
         assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
     }
@@ -151,7 +151,7 @@ fn the_strip_commands_describe_and_answer_as_their_types() {
     assert!(bridged.bridge && bridged.changed, "{bridged:?}");
     let acc: AccessoryReply = read(c.exec("accessory", json!({"strip": strip, "at": "start", "items": "end_stop"})));
     assert!(acc.changed, "{acc:?}");
-    let jumper: JumperReply = read(c.exec("jumper", json!({"strip": strip, "positions": "2-3"})));
+    let jumper: JumperReply = read(c.exec("jumperbar", json!({"strip": strip, "positions": "2-3"})));
     assert!(jumper.changed && jumper.positions.is_some(), "{jumper:?}");
     let label: TerminalblocklabelReply = read(c.exec("terminalblocklabel", json!({"strip": strip, "at": "1", "position": "9"})));
     assert!(label.changed, "{label:?}");

@@ -66,11 +66,15 @@ impl<'i> DerivedView<Inputs<'i>> for TreeFeed {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
+            | Effect::Designation { .. }
             | Effect::Project { .. } => false,
         };
         scope.0 |= touched;

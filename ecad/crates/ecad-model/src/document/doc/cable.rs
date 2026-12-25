@@ -3,7 +3,7 @@
 use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
-use crate::naming::id::{CableId, ConnectionPointId, RouteId, WireId};
+use crate::naming::id::{CableId, ConnectionPointId, CoreId, IdAllocator, RouteId, WireId};
 
 use super::{Properties, document::*, drawing::*};
 use crate::document::op::Op;
@@ -72,6 +72,8 @@ pub type CoreLabel = crate::naming::text::Text<MAX_CORE_LABEL>;
 /// cable offers but no line carries yet is stored, [`CorePosition::Unplaced`].
 ///
 /// # Semantics
+/// `id` is the core's own in its cable: it stays when the core is relabelled or moves to another line, so what
+/// names the core (a slash that shows it, [`Form::Slash`](super::drawing::Form::Slash)) follows it.
 /// `colours`, when set, are the core's own; `None` takes them from the cable type by core order.
 /// `size`, when set, is the core's own cross-section, over the cable's offer and its cable type.
 /// `group` is the pair or triple the core belongs to in a grouped offer.
@@ -79,6 +81,7 @@ pub type CoreLabel = crate::naming::text::Text<MAX_CORE_LABEL>;
 /// unplaced.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Core {
+    pub id: CoreId,
     pub label: Option<CoreLabel>,
     pub colours: Option<crate::objects::wire::Colours>,
     pub purpose: Purpose,
@@ -101,12 +104,35 @@ pub struct Core {
 impl Core {
     /// An in-use core on wire `w`.
     pub fn on_wire(w: WireId, label: Option<CoreLabel>) -> Self {
-        Core { position: CorePosition::Wire(w), ..Core::unplaced(label) }
+        Core::at(CorePosition::Wire(w), label)
     }
 
     /// An in-use core on no line yet.
     pub fn unplaced(label: Option<CoreLabel>) -> Self {
-        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Unplaced, through: Vec::new(), size: None, group: None }
+        Core::at(CorePosition::Unplaced, label)
+    }
+
+    /// An in-use core at `position`. Its id comes from what it is made of, so an edit gives the same one each time;
+    /// [`Cable::add_core`] gives it another when its cable has that id already.
+    pub fn at(position: CorePosition, label: Option<CoreLabel>) -> Self {
+        let place = match position {
+            CorePosition::Unplaced => 0,
+            CorePosition::Route { route, .. } => route.0,
+            CorePosition::Wire(w) => w.0,
+        };
+        let text = label.as_ref().map_or("", |l| l.as_str());
+        // FNV-1a over the label and the place.
+        let seed = text.bytes().chain(place.to_le_bytes()).fold(0xCBF2_9CE4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+        Core {
+            id: IdAllocator::seeded(seed).fresh(),
+            label,
+            colours: None,
+            purpose: Purpose::InUse,
+            position,
+            through: Vec::new(),
+            size: None,
+            group: None,
+        }
     }
 
     /// The label's text, when it has one.
@@ -149,8 +175,6 @@ impl Core {
 
 /// The style-choice index key of a cable's cable type ([`Cable::cable_type`]); never a property.
 pub const CABLE_TYPE_KEY: &str = "cable_type";
-/// A cable's designation, its field [`Cable::designation`].
-pub const DESIGNATION_KEY: &str = "designation";
 /// A cable's type as the person wrote it, its field [`Cable::type_text`].
 pub const TYPE_KEY: &str = "type";
 
@@ -210,17 +234,22 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
     pub part: Option<Box<crate::objects::parts::PartLine>>,
+    /// How it is supplied (premade, or cut from a reel); `None` takes its cable type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplied: Option<crate::objects::styles::cable::Supplied>,
     /// Its run length in metres: what the cable-type list sums and a volt drop uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
     pub length: Option<crate::objects::loose_part::Qty>,
+    /// Its values of a cable's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
+    pub user: crate::objects::user::UserValues,
     /// What each end is planned to be: its gland and the location and function it is at; left out while none is set.
+    /// (Boxed: it keeps every op small.)
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
     #[merge(show = cable_ends_shown)]
-    pub ends: CableEnds,
-    /// Its designation, as the cable list shows it (one line).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub designation: Option<CableDesignation>,
+    pub ends: Box<CableEnds>,
     /// Its type as the person wrote it (`YSLY-JZ 7G1.5`), one line: shown on the cable list and beside its slash,
     /// never read for meaning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -241,8 +270,6 @@ pub struct Cable {
 pub const GLAND_KEY: &str = "gland";
 /// The word an end marked as having no gland is typed and shown by.
 pub const NO_GLAND: &str = "none";
-/// Most characters of a cable's designation.
-pub const MAX_DESIGNATION: usize = 100;
 
 /// The gland at one end of a cable.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -286,8 +313,6 @@ impl EndGland {
     }
 }
 
-/// A cable's designation, one line.
-pub type CableDesignation = crate::naming::text::Text<MAX_DESIGNATION>;
 /// Most characters of a cable's type as written.
 pub const MAX_TYPE_TEXT: usize = 64;
 /// A cable's type as written, one line.
@@ -354,7 +379,7 @@ impl CableEnds {
 }
 
 /// A cable's planned ends in words, as a merge shows them.
-fn cable_ends_shown(e: &CableEnds, _: &[&crate::Document]) -> String {
+fn cable_ends_shown(e: &impl std::ops::Deref<Target = CableEnds>, _: &[&crate::Document]) -> String {
     let side = |p: &EndPlan| p.gland.text().unwrap_or_else(|| if p.is_empty() { "none".to_string() } else { "set".to_string() });
     format!("from {}, to {}", side(&e.from), side(&e.to))
 }
@@ -369,7 +394,42 @@ fn end_key(key: &str) -> Option<(&str, &str)> {
     matches!(field, "location" | "function" | "shield_inside").then_some((side, field))
 }
 
+thread_local! {
+    static SEARCHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many cores this thread has looked at to find one ([`Cable::place_of`]): what a test counts to see that an edit of
+/// many cores does not search the cable once for each.
+pub fn cores_searched() -> u64 {
+    SEARCHED.with(std::cell::Cell::get)
+}
+
 impl Cable {
+    /// Add `core` after the cable's others, with an id none of them has. Its id.
+    pub fn add_core(&mut self, mut core: Core) -> CoreId {
+        let mut ids = IdAllocator::seeded_after(self.cores.len() as u64, core.id.0);
+        while self.cores.iter().any(|m| m.id == core.id) {
+            core.id = ids.fresh();
+        }
+        let id = core.id;
+        self.cores.push(core);
+        id
+    }
+
+    /// Core `id`.
+    pub fn core(&self, id: CoreId) -> Option<&Core> {
+        self.cores.get(self.place_of(|m| m.id == id)?)
+    }
+
+    /// The place of the first core that is `wanted`, looking at one after another. For one core: an edit of many keeps a
+    /// map, or asks the document's index ([`Document::cable_point`]).
+    pub fn place_of(&self, wanted: impl Fn(&Core) -> bool) -> Option<usize> {
+        let place = self.cores.iter().position(wanted);
+        let looked_at = place.map_or(self.cores.len(), |i| i + 1);
+        SEARCHED.with(|n| n.set(n.get() + looked_at as u64));
+        place
+    }
+
     /// Its tag as text.
     pub fn tag(&self) -> Option<&str> {
         self.tag.tag()
@@ -412,7 +472,6 @@ impl Cable {
             PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
             ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
-            DESIGNATION_KEY => self.designation.as_ref().map(|d| d.as_str()),
             TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
             // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
@@ -447,9 +506,6 @@ impl Cable {
             }
             crate::objects::devices::DESCRIPTION_KEY => {
                 self.description = trimmed.map(crate::objects::devices::Description::new).transpose()?;
-            }
-            DESIGNATION_KEY => {
-                self.designation = trimmed.map(CableDesignation::new).transpose()?;
             }
             TYPE_KEY => {
                 self.type_text = trimmed.map(CableTypeText::new).transpose()?;
@@ -491,13 +547,19 @@ pub fn join_cables(doc: &Document, from: CableId, into: CableId) -> std::result:
     let b = doc.cables.get(&into).ok_or(crate::ParseError::NotFound(crate::Noun::Cable))?;
     let mut ops = Vec::new();
     let mut joined = b.clone();
+    // The core of `into` each core of `from` becomes: the slashes that show it follow.
+    let mut now: std::collections::BTreeMap<CoreId, CoreId> = std::collections::BTreeMap::new();
     for mem in &a.cores {
         // A line in both stays once; an unplaced core joins only when `into` has no core of its label.
-        let unplaced_dup = mem.position == CorePosition::Unplaced && b.cores.iter().any(|x| x.label == mem.label);
-        if unplaced_dup || (mem.position != CorePosition::Unplaced && b.cores.iter().any(|x| x.position == mem.position)) {
-            continue;
-        }
-        joined.cores.push(mem.clone());
+        let same = b.cores.iter().find(|x| if mem.position == CorePosition::Unplaced { x.label == mem.label } else { x.position == mem.position });
+        let id = match same {
+            Some(x) => x.id,
+            None => joined.add_core(mem.clone()),
+        };
+        now.insert(mem.id, id);
+    }
+    for (n, v) in &a.user {
+        joined.user.entry(*n).or_insert_with(|| v.clone());
     }
     let mut empty = a.clone();
     empty.cores.clear();
@@ -505,7 +567,11 @@ pub fn join_cables(doc: &Document, from: CableId, into: CableId) -> std::result:
     ops.extend(Op::modify_cable(into, b, joined));
     for (rid, r) in doc.representations_of(Subject::Cable(from)) {
         ops.push(Op::UnlinkRepresentation { id: rid, rep: r.clone() });
-        ops.push(Op::LinkRepresentation { id: rid, rep: crate::Representation { subject: Subject::Cable(into), ..r.clone() } });
+        let form = match &r.form {
+            Form::Slash { cores } => Form::Slash { cores: cores.iter().filter_map(|c| now.get(c).copied()).collect() },
+            other => other.clone(),
+        };
+        ops.push(Op::LinkRepresentation { id: rid, rep: crate::Representation { subject: Subject::Cable(into), form, ..r.clone() } });
     }
     ops.push(Op::DeleteCable { id: from, cable: empty });
     Ok(ops)

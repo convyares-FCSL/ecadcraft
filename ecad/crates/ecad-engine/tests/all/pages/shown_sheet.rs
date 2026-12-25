@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::common::{H, id};
 
 /// The texts of the page window while `page` is shown, and the rightmost x of any of them.
-fn shown(h: &mut H, page: PageId) -> (Vec<String>, f64) {
+pub(crate) fn shown(h: &mut H, page: PageId) -> (Vec<String>, f64) {
     h.pv(|p, pg| {
         let uid = p.pages.get(&page).and_then(|v| v.uid).expect("page shown");
         let d = &pg.doc(uid).expect("its drawing").doc;
@@ -42,6 +42,8 @@ fn three_sheets(seed: u64) -> (H, PageId) {
         // Bought, so each coil has its BOM row.
         h.s.execute("partset", &json!({"device": c["device"], "made_by": {"part_number": format!("CT-{i}")}})).unwrap();
     }
+    // Opening shows the rows as they last were: they are brought up to date first.
+    h.cfg(|p| _ = p.reports());
     h.activate(bom);
     assert_eq!(h.p(|p| p.shown_sheet(bom)), (0, 3));
     (h, bom)
@@ -53,9 +55,8 @@ fn a_report_page_shows_one_sheet_and_openpage_picks_it() {
     let width = 420.0;
     // Each sheet is a page of the book: its title is the report's, its number its own.
     let numbers = h.cfg(|p| {
-        p.reports();
         let d = p.ledger.document();
-        ecad_electrical::pages::generated::sheet_numbers(d, &ecad_model::document::book::Book::of(d), bom, p.kept_reports())
+        ecad_electrical::pages::generated::sheet_numbers(d, &ecad_model::document::book::Book::of(d), bom, Some(p.reports()))
     });
     let (texts, right) = shown(&mut h, bom);
     assert!(has(&texts, "Parts") && !has(&texts, "/3)") && has(&texts, &numbers[0]), "{texts:?}");

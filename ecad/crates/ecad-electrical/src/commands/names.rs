@@ -1,10 +1,11 @@
-//! Printed names in a command's parameters: a device or connection point a command takes by its ID may be
-//! given by the name the app prints for it (`-B07 X01`, `-K01:A1`). [`resolved`] finds those parameters by
+//! Printed names in a command's parameters: a device, connection point, cable or wire a command takes by its ID may be
+//! given by the name the app prints for it (`-B07 X01`, `-K01:A1`, `-W01`, `24V-05`). [`resolved`] finds those parameters by
 //! the schema of the command's params struct (an ID's schema says what it is the ID of, [`OBJECT`]) and
 //! writes the ID in their place, so every command takes names and none reads them itself.
 //!
-//! Excludes: what a name means ([`crate::devices::tags::device_named`], [`crate::devices::tags::point_named`]),
-//! and parameters that are plain text, which their commands read with the same two readers.
+//! Excludes: what a name means ([`crate::devices::tags::device_named`], [`crate::devices::tags::point_named`],
+//! [`crate::cables::commands::cables::cable_named`], [`crate::wires::words::wire_named`]), and parameters that are plain
+//! text, which their commands read with the same readers.
 
 use std::fmt;
 
@@ -14,9 +15,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use crate::commands::input::{resolve, schema};
+use crate::cables::commands::cables::cable_named;
+use crate::commands::input::{kept_schema, resolve};
 use crate::devices::tags::{device_named, device_or_half_named, point_named};
 use crate::error::CmdError;
+use crate::wires::words::wire_named;
 
 /// A device, or one half of a connector (`-X10.P`): what a command with a value per half takes. Written as the
 /// device's ID, a half with its side after it (`<id>.plug`).
@@ -92,6 +95,9 @@ pub(crate) enum Named {
     Device,
     DeviceOrHalf,
     Point,
+    Image,
+    Cable,
+    Wire,
 }
 
 impl Named {
@@ -101,17 +107,34 @@ impl Named {
             "DeviceId" => Some(Named::Device),
             "DeviceOrHalf" => Some(Named::DeviceOrHalf),
             "ConnectionPointId" => Some(Named::Point),
+            "ImageId" => Some(Named::Image),
+            "CableId" => Some(Named::Cable),
+            "WireId" => Some(Named::Wire),
             _ => None,
         }
     }
 }
 
+/// Most choices a refusal lists.
+const MAX_CHOICES: usize = 5;
+
+/// The refusal of a name more than one object has: `what` ("3 wires are numbered 24V-05"), then each choice's words with
+/// the ID that names it alone.
+pub(crate) fn choose(what: &str, choices: impl ExactSizeIterator<Item = (String, String)>) -> CmdError {
+    let more = choices.len().saturating_sub(MAX_CHOICES);
+    let mut listed = choices.take(MAX_CHOICES).map(|(words, id)| format!("{words} is {id}")).collect::<Vec<_>>().join("; ");
+    if more > 0 {
+        listed.push_str(&format!("; and {more} more"));
+    }
+    CmdError::refused(format!("{what}: name one by its ID. {listed}."))
+}
+
 /// `params` of a command taking `P` with every printed name as its ID; `None` when it holds none.
 ///
 /// # Errors
-/// A name that is no device's or connection point's, or more than one's.
+/// A name that is nothing's of its kind, or more than one's.
 pub fn resolved<P: JsonSchema>(doc: &Document, params: &Value) -> Result<Option<Value>, CmdError> {
-    let root = schema::<P>();
+    let root = kept_schema::<P>();
     let mut out = params.clone();
     Ok(walk(doc, &root, &root, &mut out)?.then_some(out))
 }
@@ -129,6 +152,9 @@ fn walk(doc: &Document, root: &Value, s: &Value, v: &mut Value) -> Result<bool, 
             Some(Named::Device) => Some(device_named(doc, t)?.hex()),
             Some(Named::DeviceOrHalf) => Some(device_or_half_named(doc, t)?.to_string()),
             Some(Named::Point) => Some(point_named(doc, t)?.hex()),
+            Some(Named::Image) => Some(crate::images::image_named(doc, t)?.hex()),
+            Some(Named::Cable) => Some(cable_named(doc, t)?.hex()),
+            Some(Named::Wire) => Some(wire_named(doc, t)?.hex()),
             None => None,
         };
         if let Some(id) = id {

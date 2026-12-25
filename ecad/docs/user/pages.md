@@ -90,7 +90,9 @@ properties; nothing is drawn by hand.
   blank, for A3 to A0. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
-  field…** for a project property of your own, **Logo**). The tools are in the ribbon: Select, Line, Text,
+  field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers
+  the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
+  nothing. The tools are in the ribbon: Select, Line, Text,
   Field, Logo, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
@@ -138,7 +140,7 @@ The kinds:
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
-| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-form) |
+| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-columns) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | Wire list, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
 | PLC nodes, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
@@ -164,6 +166,26 @@ MM/DD/YYYY). A revision may also carry the checker's and the approver's dates, t
 {"checked_date": "<date>", "approved_date": "<date>"}}`. Name them in the revisions page's columns with your own headings,
 `checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
 or its date not given prints `---`.
+
+### Drawing language
+
+**Settings ▸ Sheet and frame ▸ Drawing language** (`print.language`: `english`, `german` or `french`) is the language the
+project's pages and reports print in. It belongs to the project, or to its standard, and has nothing to do with the
+language the app is shown in: work in English and give a German customer German drawings.
+
+- It decides every word ECAD puts on a page: a report's headings and words ("No part chosen", "1 pack of 5"), the built-in
+  title block's captions, the cover, the revision table, the terminal strips, the PLC pages and the panel layout. The page
+  on screen shows the same words, as it is what prints. So does a report's CSV, and each file of a release.
+- What a person typed stays as typed: a device's description, a potential's name, a frame or a heading of your own.
+- A page ECAD named (**BOM by location**, **Panel layout +CP1**) takes its name in the language, and follows it until you
+  rename the page.
+- A location or function shows its description in the drawing language, else the first there is
+  ([Descriptions in more than one language](locations.md#descriptions-in-more-than-one-language)).
+- PLC types (`DI`, `DQ`), colour codes, file names and what a command answers stay English. A word with no translation
+  prints in English.
+
+In the Command window: `setdefault {"key": "print.language", "level": "project", "value": "german"}`; `"level":
+"standard"` sets it for the company standard.
 
 Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
 400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start

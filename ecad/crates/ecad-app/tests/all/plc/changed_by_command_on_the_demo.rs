@@ -59,7 +59,7 @@ fn what_a_command_changes_shows_in_the_plc_workspace_at_once() {
     let prop = |d: DeviceId, key: &str, value: &str| ("setprop", json!({"device": d.hex(), "key": key, "value": value}));
     let project = |key: &str, value: &str| ("setdefault", json!({"key": key, "value": value}));
     let changes = [
-        (ai, prop(ai, "plc.signal", "voltage0_to10")),
+        (ai, prop(ai, "plc.signal", "0..10 V")),
         (di, prop(di, "plc.signal", "ac230v")),
         (di, prop(di, "description", "Door switches")),
         (di, prop(di, "tag", "-A77")),
@@ -76,6 +76,8 @@ fn what_a_command_changes_shows_in_the_plc_workspace_at_once() {
         (n, prop(n, "tag", "-N01")),
         (n, prop(n, "description", "Main controller")),
         (di, ("plcchannel", json!({"card": di.hex(), "channel": 2, "text": "Door closed", "tag": "Door_Closed", "address": "I9.1"}))),
+        (di, ("plcchannel", json!({"card": di.hex(), "channel": 3, "not_used": true}))),
+        (di, ("plcchannel", json!({"card": di.hex(), "channel": 4, "kind": "AI", "signal": "Pt100"}))),
         (ao, ("plcchannel", json!({"card": ao.hex(), "channel": 0, "safe": "4 mA"}))),
         (di, ("plcaddress", json!({"card": di.hex(), "style": "slot"}))),
         (dq, ("plcaddress", json!({"rack": n.hex(), "style": "iec"}))),

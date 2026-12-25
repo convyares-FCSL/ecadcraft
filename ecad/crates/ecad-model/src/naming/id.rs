@@ -121,6 +121,8 @@ typed_id!(/// A wire.
     WireId, "cnd");
 typed_id!(/// A cable.
     CableId, "cbl");
+typed_id!(/// A cable's core: its own in its cable, kept while it moves from line to line.
+    CoreId, "cor");
 typed_id!(/// A route: a line drawn on a page.
     RouteId, "rte");
 typed_id!(/// A drawing aid: a continuation or a location box.
@@ -131,8 +133,14 @@ typed_id!(/// An enclosure: the cabinet or box at one location entry.
     EnclosureId, "enc");
 typed_id!(/// A panel item: a rail, trunking run, cut-out or dimension on an enclosure's plate or door.
     PanelItemId, "pni");
+typed_id!(/// An item on a terminal strip's rail: a terminal block or an accessory.
+    StripItemId, "sti");
 typed_id!(/// An underlay: a drawing from another program on a page.
     UnderlayId, "ulay");
+typed_id!(/// An image kept in the project.
+    ImageId, "img");
+typed_id!(/// An image placed on a page.
+    PlacedImageId, "pimg");
 typed_id!(/// A net, stored on each of its wires: given when the net first appears and kept through
     /// edits.
     NetId, "net");
@@ -150,8 +158,6 @@ typed_id!(/// A row of the project's potentials table, as wires, routes and wire
     PotentialId, "pot");
 typed_id!(/// A link between two devices.
     LinkId, "lnk");
-typed_id!(/// A project-defined user field.
-    UserFieldId, "ufd");
 typed_id!(/// A library (`.ecadlib`), stable across renaming its file.
     LibraryId, "lib");
 typed_id!(/// A project, stable across renaming or moving its file (the file header records it).

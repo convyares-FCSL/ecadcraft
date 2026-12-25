@@ -1,5 +1,5 @@
 //! The Power and Heat rows of the Checks list: a source over its capacity, above the warn level or past
-//! its peak limit, or not checked against them as a load's current is not known; a load fed by two sources; a
+//! its peak limit, or not checked against them as a load's current is not known; a load fed by two sources, or reached by none; a
 //! source with loads and no rated current; loads with no current data; a motor with power and no rated current; a potential with no supply typed or no source
 //! reaching it; a `fed_by` naming a device that is gone; a power supply or transformer with no supply side;
 //! a trace stopped at its bound; and each enclosure with heat conditions whose heat is over or near what it
@@ -12,8 +12,8 @@
 //! # Update map
 //! The rows are worked out again, from the load tree the project keeps
 //! ([`crate::circuits::power_view::PowerView`], updated in the stage before), after a commit that may
-//! reach them ([`touches`]): a page, representation, device, connection point, wire, route,
-//! continuation, symbol, property, setting, standard, style, the project's lists or an enclosure.
+//! reach them ([`touches`]): a page, representation, device, continuation, symbol, property, setting, standard, style,
+//! the project's lists or an enclosure; a connection point, wire or route through the tree.
 //! Every other effect (a layer, a drawn item, a cable's own fields, a version, a folder, a loose part, a
 //! panel item, a drawing from 3D, a device link) does nothing. The sums over the kept tree are cheap: only the tree is kept.
 
@@ -21,27 +21,25 @@ use std::collections::BTreeSet;
 
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::effect::Effect;
-use ecad_model::{DeviceId, Document};
+use ecad_model::{DeviceId, Document, Subject};
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind, Object, Sentence};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
-use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType};
+use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType, Unreached};
 use crate::panel::heat::EnclosureBudget;
 
-/// Whether `effect` may change the Power or Heat rows (the module's update map).
+/// Whether `effect` may change the Power or Heat rows (the module's update map). A wire, its route and the points it lands on
+/// change them through the load tree alone, which says when it is another ([`crate::circuits::power_view::PowerView`]).
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     // With no devices and no enclosures there is nothing to sum until one is added.
     if doc.devices().is_empty() && doc.enclosures().is_empty() && !matches!(effect, Effect::Device { .. } | Effect::Enclosure { .. }) {
         return false;
     }
     match effect {
+        Effect::Rep { before, after, .. } => before.iter().chain(after.iter()).any(|r| !matches!(r.subject, Subject::Wire(_) | Subject::Route(_))),
         Effect::Page { .. }
-        | Effect::Rep { .. }
         | Effect::Device { .. }
         | Effect::DeviceDefinition { .. }
-        | Effect::ConnectionPoint { .. }
-        | Effect::Wire { .. }
-        | Effect::Route { .. }
         | Effect::Aid { .. }
         | Effect::Definition { .. }
         | Effect::Prop { .. }
@@ -49,17 +47,24 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
         | Effect::Style { .. }
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Enclosure { .. } => true,
         Effect::Layer { .. }
         | Effect::Item { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Wire { .. }
+        | Effect::Route { .. }
         | Effect::Cable { .. }
         | Effect::Version { .. }
         | Effect::Folder { .. }
         | Effect::LoosePart { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }
@@ -370,6 +375,16 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             *d,
             Sentence::new("{tag} leads on to loads that no source counts: what feeds it runs at least what is given")
                 .with("tag", Fill::own(crate::devices::tags::tag_words(doc, *d))),
+        ));
+    }
+    // One past a device that is not followed, or on a potential no supply gives, has its row already.
+    for d in tree.unreached.iter().filter(|(_, why)| **why == Unreached::NothingLeads).map(|(d, _)| *d) {
+        out.push(device_row(
+            doc,
+            Kind::PowerLoadUnreached,
+            d,
+            Sentence::new("{tag} is reached by no source: its current counts in no supply or breaker")
+                .with("tag", Fill::own(crate::devices::tags::tag_words(doc, d))),
         ));
     }
     let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();

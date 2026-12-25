@@ -5,10 +5,15 @@
 //! project's standard (the company's values) and by the project ([`crate::ProjectSettings`]), and
 //! each half resolves Project, then Standard, then the built-in ([`FieldId::builtin_required`], the
 //! field's own label). A blank field is always valid to store: Required only lists it in Checks.
+//!
+//! The user fields (`device.user_1` to `_5`, and the same for a cable, enclosure, loose item and page) are fields here
+//! too: a rule gives one its name, and one without a name is not shown.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+use crate::objects::user::UserFieldNo;
 
 /// A display name: 1 to 40 characters, no control characters.
 pub type FieldName = crate::naming::text::Text<40>;
@@ -107,6 +112,11 @@ field_ids! {
     DeviceRating, Device, "device.rating", "Rating", true;
     DeviceTypeText, Device, "device.type_text", "Type text", false;
     DeviceDatasheet, Device, "device.datasheet", "Datasheet", false;
+    DeviceUser1, Device, "device.user_1", "User field 1", false;
+    DeviceUser2, Device, "device.user_2", "User field 2", false;
+    DeviceUser3, Device, "device.user_3", "User field 3", false;
+    DeviceUser4, Device, "device.user_4", "User field 4", false;
+    DeviceUser5, Device, "device.user_5", "User field 5", false;
 
     PartMaker, Part, "part.maker", "Manufacturer", true;
     PartNumber, Part, "part.part_number", "Manufacturer Part No", true;
@@ -118,6 +128,7 @@ field_ids! {
     PartUnit, Part, "part.unit", "Unit", true;
     PartPack, Part, "part.pack", "Pack size", false;
 
+    ItemTag, Item, "item.tag", "Tag", false;
     ItemDescription, Item, "item.description", "Description", true;
     ItemMaker, Item, "item.maker", "Manufacturer", true;
     ItemNumber, Item, "item.part_number", "Manufacturer Part No", true;
@@ -128,6 +139,11 @@ field_ids! {
     ItemPack, Item, "item.pack", "Pack size", false;
     ItemLocation, Item, "item.location", "Location", false;
     ItemFunction, Item, "item.function", "Function", false;
+    ItemUser1, Item, "item.user_1", "User field 1", false;
+    ItemUser2, Item, "item.user_2", "User field 2", false;
+    ItemUser3, Item, "item.user_3", "User field 3", false;
+    ItemUser4, Item, "item.user_4", "User field 4", false;
+    ItemUser5, Item, "item.user_5", "User field 5", false;
 
     PanelMaker, PanelPart, "panel.maker", "Manufacturer", false;
     PanelNumber, PanelPart, "panel.part_number", "Manufacturer Part No", false;
@@ -135,6 +151,11 @@ field_ids! {
     PanelOrderCode, PanelPart, "panel.order_code", "Supplier Part No", false;
     PanelDescription, PanelPart, "panel.description", "Description", false;
     PanelPack, PanelPart, "panel.pack", "Pack size", false;
+    EnclosureUser1, PanelPart, "enclosure.user_1", "User field 1", false;
+    EnclosureUser2, PanelPart, "enclosure.user_2", "User field 2", false;
+    EnclosureUser3, PanelPart, "enclosure.user_3", "User field 3", false;
+    EnclosureUser4, PanelPart, "enclosure.user_4", "User field 4", false;
+    EnclosureUser5, PanelPart, "enclosure.user_5", "User field 5", false;
 
     WireNumber, Wire, "wire.number", "Wire number", true;
     WireType, Wire, "wire.type", "Wire type", false;
@@ -153,6 +174,11 @@ field_ids! {
     CableOrderCode, Cable, "cable.order_code", "Supplier Part No", false;
     CableEndLocation, Cable, "cable.end_location", "End location", true;
     CableGland, Cable, "cable.gland", "Gland", false;
+    CableUser1, Cable, "cable.user_1", "User field 1", false;
+    CableUser2, Cable, "cable.user_2", "User field 2", false;
+    CableUser3, Cable, "cable.user_3", "User field 3", false;
+    CableUser4, Cable, "cable.user_4", "User field 4", false;
+    CableUser5, Cable, "cable.user_5", "User field 5", false;
 
     TypeMaker, CableType, "cable_type.maker", "Manufacturer", true;
     TypeNumber, CableType, "cable_type.part_number", "Manufacturer Part No", true;
@@ -190,9 +216,13 @@ field_ids! {
     PageType, Page, "page.page_type", "Page type", false;
     PageLocation, Page, "page.location", "Location", false;
     PageFunction, Page, "page.function", "Function", false;
+    PageUser1, Page, "page.user_1", "User field 1", false;
+    PageUser2, Page, "page.user_2", "User field 2", false;
+    PageUser3, Page, "page.user_3", "User field 3", false;
+    PageUser4, Page, "page.user_4", "User field 4", false;
+    PageUser5, Page, "page.user_5", "User field 5", false;
 
     DesignationDescription, Designation, "designation.description", "Description", true;
-    DesignationTag, Designation, "designation.tag", "Tag", false;
 }
 
 impl FieldId {
@@ -204,6 +234,12 @@ impl FieldId {
             FieldId::StripAccessoryNumber | FieldId::AccessoryDescription => Some("Accessory"),
             _ => None,
         }
+    }
+
+    /// Which user field of its object it is, if it is one. Its rule holds a name and never `required`: a user field
+    /// with no name is not shown, and one left blank is never listed.
+    pub fn user_no(self) -> Option<UserFieldNo> {
+        self.word().rsplit_once(".user_").and_then(|(_, n)| <UserFieldNo as crate::Word>::parse(n))
     }
 
     /// The field written `word`.
@@ -230,7 +266,8 @@ impl<'de> Deserialize<'de> for FieldId {
     }
 }
 
-/// What one level sets for a field: either half, or both. A rule with neither is never stored.
+/// What one level sets for a field: either half, or both. A rule with neither is never stored; a user field's holds
+/// a name only ([`rule_problem`]).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldRule {
@@ -245,6 +282,14 @@ impl FieldRule {
     pub fn is_empty(&self) -> bool {
         self.required.is_none() && self.name.is_none()
     }
+}
+
+/// Why `rule` is none that `field` can have, if it is not: it sets nothing, or it says whether a user field is required.
+pub fn rule_problem(field: FieldId, rule: &FieldRule) -> Option<String> {
+    if rule.is_empty() {
+        return Some(format!("an empty rule for {} is stored as none", field.word()));
+    }
+    (field.user_no().is_some() && rule.required.is_some()).then(|| format!("{} is a user field: it has a name and is never required", field.word()))
 }
 
 /// One level's rules, by field.

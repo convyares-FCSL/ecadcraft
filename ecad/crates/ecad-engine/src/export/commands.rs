@@ -93,19 +93,22 @@ pub(crate) fn export_project(
     p: &mut Project, scope: &Scope, colour: bool, version: DxfVersion, text_weight: crate::styles::draw::TextWeight, folder: Option<&str>,
     progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<ExportdxfReply, CmdError> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     // The title blocks show the pending marker as the screen does.
     p.refresh_pending();
     let o = Options { colour, version, pending: p.frame.pending, text_weight };
     let project = super::output_stem(p);
     let doc = p.ledger.document();
-    let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
-    let mut done =
-        dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
+    let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
+    let mut done = dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.derived().page_reports(doc), o, progress)
+        .map_err(CmdError::from)?;
     // A range that names some sheets of a report exports just those.
     done.retain(|f| resolved.prints(f.page, f.sheet.saturating_sub(1)));
+    let mut notes = resolved.notes;
+    let left_out = |f: &dxf::DxfFile| f.sheet == 1 && ecad_electrical::images::on_page(doc, f.page).next().is_some();
+    let without: Vec<&str> = done.iter().filter(|f| left_out(f)).map(|f| f.number.as_str()).collect();
+    if !without.is_empty() {
+        notes.push(format!("A DXF holds no images: those on page {} are left out.", without.join(", ")));
+    }
     let paths: Vec<Option<String>> = match folder {
         Some(f) => dxf::write_all(f, &done).map_err(CmdError::from)?.into_iter().map(Some).collect(),
         None => vec![None; done.len()],
@@ -130,7 +133,7 @@ pub(crate) fn export_project(
         Some(f) => format!("Exported {pages_words} as DXF {} to {f} ({files_words}, {} KB).", version.words(), total.div_ceil(1024)),
         None => format!("Exported {pages_words} as DXF {} ({files_words}, {} KB).", version.words(), total.div_ceil(1024)),
     };
-    Ok(ExportdxfReply { files, version, unknown: resolved.unknown, notes: resolved.notes, message })
+    Ok(ExportdxfReply { files, version, unknown: resolved.unknown, notes, message })
 }
 
 /// `exportdxf`: the project's pages as DXF files.

@@ -81,6 +81,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
     (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
+    (ecad_model::StyleCatalogue::PartType, "ecad.standards.catalogue.parttype", "standards.parttype"),
     (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
     (ecad_model::StyleCatalogue::HeatTransfer, "ecad.standards.catalogue.heattransfer", "standards.heattransfer"),
 ];
@@ -94,6 +95,7 @@ pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Gland, "No gland types in this standard yet."),
     (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
     (ecad_model::StyleCatalogue::Page, "No page types in this standard yet."),
+    (ecad_model::StyleCatalogue::PartType, "No part types in this standard yet."),
     (ecad_model::StyleCatalogue::RatingTable, "No rating tables in this standard yet."),
     (ecad_model::StyleCatalogue::Text, "No text styles in this standard yet."),
     (ecad_model::StyleCatalogue::Wire, "No wire types in this standard yet."),

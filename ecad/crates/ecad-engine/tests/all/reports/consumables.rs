@@ -36,25 +36,19 @@ fn contactor(h: &mut H, x: f64, location: &str) -> String {
 }
 
 /// The kept BOM rows, equal to a rebuild's in every grouping.
-fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
+pub(crate) fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
     h.run("bom", json!({})).unwrap();
     let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
     for g in [Group::Location, Group::Part] {
         for nested in [false, true] {
-            let v = BomView { nested, ..BomView::default() };
+            let v = BomView { nested, setup: kept.view.setup, ..BomView::default() };
             assert_eq!(kept.bom_with(g, nested), built.bom_with(g, nested), "{g:?} nested {nested}");
             assert_eq!(kept.bom_table_with(g, v.clone(), true), built.bom_table_with(g, v, true), "{g:?} nested {nested}: the CSV");
         }
         assert_eq!(kept.bom_count(g), kept.bom_with(g, false).len(), "{g:?}: the count is the rows listed");
     }
     assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
-    assert_eq!(kept.check_counts(), built.check_counts());
-    let said = |m: &ReportModels| {
-        let mut c: Vec<String> = m.checks().iter().map(|c| format!("{c:?}")).collect();
-        c.sort();
-        c
-    };
-    assert_eq!(said(&kept), said(&built));
+    h.checks_as_built("consumables");
     kept.bom_with(g, false)
 }
 
@@ -118,7 +112,7 @@ fn a_consumable_typed_in_two_cases_is_one_row_and_is_cut_together() {
         for group in [Group::Location, Group::Part] {
             let rows = bom(&mut h, group);
             let same = |r: &&BomRow| r.part_number.as_deref().is_some_and(|p| p.eq_ignore_ascii_case("RAIL-35"));
-            let of: Vec<_> = rows.iter().filter(same).map(|r| (r.qty_text(), r.consumable, r.part_number.as_deref())).collect();
+            let of: Vec<_> = rows.iter().filter(same).map(|r| (r.qty_text(), r.consumable(), r.part_number.as_deref())).collect();
             assert_eq!(of, [(qty.to_string(), true, Some("RAIL-35"))], "{group:?}");
         }
     }
@@ -158,12 +152,12 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
     h.run("partline", json!({"device": k, "add": {"part_number": "AUX-1", "maker": "Generic"}})).unwrap();
     let ties = h.run("bomitem", json!({"description": "Cable ties", "part_number": "A-TIE", "location": "+CP1"})).unwrap()["item"].clone();
     let order = |h: &mut H, g: Group| -> Vec<(String, bool)> {
-        bom(h, g).iter().map(|r| (r.part_number.clone().unwrap_or_default(), r.consumable)).collect()
+        bom(h, g).iter().map(|r| (r.part_number.clone().unwrap_or_default(), r.consumable())).collect()
     };
     let is = |h: &mut H, pn: &str| order(h, Group::Part).iter().any(|(p, c)| p == pn && *c);
     assert!(is(&mut h, "RAIL-35") && !is(&mut h, "A-TIE") && !is(&mut h, "AUX-1"), "a rail by what it is, the rest when ticked");
-    h.run("bomitem", json!({"item": ties, "set": {"consumable": true}})).unwrap();
-    h.run("partline", json!({"device": k, "line": 1, "set": {"consumable": true}})).unwrap();
+    h.run("bomitem", json!({"item": ties, "set": {"on_bom": "consumables"}})).unwrap();
+    h.run("partline", json!({"device": k, "line": 1, "set": {"on_bom": "consumables"}})).unwrap();
     for g in [Group::Location, Group::Part] {
         let rows = order(&mut h, g);
         let first = rows.iter().position(|(_, c)| *c).expect("consumables");
@@ -173,12 +167,12 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
     assert_eq!(csv(&mut h, "A-TIE", "Consumable"), "yes");
     assert_eq!(csv(&mut h, "CT-9", "Consumable"), "");
     // One part used both ways is two rows: the buyer's filter finds what was ticked.
-    h.run("partset", json!({"device": k, "consumable": true})).unwrap();
+    h.run("partset", json!({"device": k, "on_bom": "consumables"})).unwrap();
     assert_eq!(order(&mut h, Group::Part).iter().filter(|(p, _)| p == "CT-9").count(), 2);
     // The tick is cleared for a rail too, and emptied it is what the rail is again.
-    h.run("rail", json!({"item": all[0], "consumable": false})).unwrap();
+    h.run("rail", json!({"item": all[0], "on_bom": "listed"})).unwrap();
     assert!(!is(&mut h, "RAIL-35"));
-    h.run("rail", json!({"item": all[0], "consumable": null})).unwrap();
+    h.run("rail", json!({"item": all[0], "on_bom": null})).unwrap();
     assert!(is(&mut h, "RAIL-35"));
 }
 
@@ -188,12 +182,31 @@ fn consumables_are_what_a_run_is_and_what_is_ticked_after_the_devices() {
 fn the_lines_of_a_consumable_main_part_are_listed_once() {
     let mut h = H::new(0x38_06);
     let k = contactor(&mut h, 100.0, "+CP1");
-    h.run("partset", json!({"device": k, "made_by": {"company": "Generic", "part_number": null}, "consumable": true})).unwrap();
+    h.run("partset", json!({"device": k, "made_by": {"company": "Generic", "part_number": null}, "on_bom": "consumables"})).unwrap();
     h.run("partline", json!({"device": k, "add": {"part_number": "AUX-1", "maker": "Generic"}})).unwrap();
     h.run("setdefault", json!({"key": "bom.lines", "value": "nested"})).unwrap();
     bom(&mut h, Group::Location);
     let rows = h.cfg(|p| p.reports().bom(Group::Location));
     assert_eq!(bought(&rows, "AUX-1"), [("1".to_string(), None)], "{rows:?}");
+}
+
+/// The sheets of the BOM page are counted without its rows: both halves of a connector among the Consumables, one bought
+/// as a contactor there is, are listed under that heading and counted there.
+#[test]
+fn a_connector_among_the_consumables_is_counted_where_it_is_listed() {
+    let mut h = H::new(0xC0A);
+    let coil = contactor(&mut h, 30.0, "+CP1");
+    let x = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 200]})).unwrap()["device"].clone();
+    h.run("setlocation", json!({"device": x, "value": "+CP1"})).unwrap();
+    for half in ["-X01.P", "-X01.S"] {
+        h.run("partset", json!({"device": half, "made_by": {"company": "Generic", "part_number": "CT-9"}})).unwrap();
+    }
+    for d in [json!(coil), x] {
+        h.run("partset", json!({"device": d, "on_bom": "consumables"})).unwrap();
+    }
+    let rows = bom(&mut h, Group::Location);
+    assert_eq!(bought(&rows, "CT-9"), [("3".to_string(), None)], "{rows:#?}");
+    assert!(rows.iter().filter(|r| r.part_number.as_deref() == Some("CT-9")).all(BomRow::consumable));
 }
 
 #[test]

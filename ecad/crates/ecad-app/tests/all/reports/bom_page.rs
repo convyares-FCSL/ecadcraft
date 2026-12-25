@@ -21,7 +21,7 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
         let d = p.ledger.document();
         let page =
             *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, p.kept_reports());
+        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
@@ -31,8 +31,9 @@ fn headings(rows: &[TRow]) -> Vec<String> {
     rows.iter().filter(|r| r.heading).filter_map(|r| r.cells.first().cloned()).collect()
 }
 
+/// The Tag column's cells, after Item.
 fn tags(rows: &[TRow]) -> Vec<String> {
-    rows.iter().filter(|r| r.marks.ruled && !r.marks.header).filter_map(|r| r.cells.first().cloned()).filter(|t| !t.is_empty()).collect()
+    rows.iter().filter(|r| r.marks.ruled && !r.marks.header).filter_map(|r| r.cells.get(1).cloned()).filter(|t| !t.is_empty()).collect()
 }
 
 #[test]
@@ -53,7 +54,7 @@ fn the_ruled_bom_page_has_the_pack_form() {
     let rail = crate::pages::project_panel::doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| id.hex()).unwrap();
     run(&mut h, "rail", json!({"item": rail, "part_number": "TS35-2M", "maker": "Generic"}));
     let (cols, rows) = laid(&mut h);
-    for c in ["Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Unit"] {
+    for c in ["Item", "Tag", "Description", "Manufacturer", "Manufacturer Part No", "Supplier", "Supplier Part No", "Qty", "Unit"] {
         assert!(cols.iter().any(|x| x == c), "{c} in {cols:?}");
     }
     assert!(!cols.iter().any(|x| x == "Location" || x == "Function"), "optional columns are off");
@@ -98,13 +99,15 @@ fn a_supplier_and_a_pack_reach_the_page_and_the_table() {
     let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
     let row = rows.iter().find(|r| r.cells.get(col("Manufacturer Part No")).is_some_and(|p| p == "MS-10")).expect("the line's row");
     assert_eq!(row.cells.get(col("Supplier")).map(String::as_str), Some("Example Supplies"));
-    assert_eq!(row.cells.get(col("Unit")).map(String::as_str), Some("pack of 10"));
-    assert_eq!(row.cells.get(col("Qty")).map(String::as_str), Some("2"), "the quantity counts packs");
+    assert_eq!(row.cells.get(col("Unit")).map(String::as_str), Some("each"));
+    assert_eq!(row.cells.get(col("Qty")).map(String::as_str), Some("2"), "what is needed, whatever it is sold in");
+    assert_eq!(row.cells.get(col("Order qty")).map(String::as_str), Some("1 pack of 10"));
     // The BOM table and CSV show the supplier beside the article number.
     run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "yes"}));
     let bom = run(&mut h, "bom", json!({"limit": 500}));
     assert!(bom.to_string().contains("Example Supplies"), "{bom}");
-    // A pack is whole pieces, and not of metres.
-    let e = h.state_mut().cad.run("bomitem", json!({"description": "Wire", "qty": 2, "unit": "m", "pack": 10})).unwrap_err().to_string();
-    assert!(e.contains("metres"), "{e}");
+    // A pack is a whole number, of metres too: a reel.
+    run(&mut h, "bomitem", json!({"description": "Wire", "qty": 2, "unit": "m", "pack": "25, 100"}));
+    let e = h.state_mut().cad.run("bomitem", json!({"description": "Wire", "qty": 2, "pack": "2.5"})).unwrap_err().to_string();
+    assert!(e.contains("whole number"), "{e}");
 }

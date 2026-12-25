@@ -9,8 +9,6 @@
 //!   settings, the text and frame style choices, a frame, text or page style record, the standard,
 //!   the project's info, issue or a code it shows, a bound project key or a revision setting, a
 //!   property of `p`, `p` changed or moved, a page or folder added, removed or moved, a version.
-//! - When `p` is a generated page, every effect of `crate::pages::generated::touched_by` for its kind
-//!   (the Contents and Revisions pages' own maps).
 //! - Every other effect, and every effect while no frame is shown, changes nothing.
 //!
 //! Before the commit it notes nothing, so a refused commit leaves the flag as it was. Open,
@@ -74,8 +72,7 @@ impl<'i> DerivedView<Inputs<'i>> for FrameView {
             return;
         }
         let Some((page, input)) = &self.shown else { return };
-        let generated = || crate::pages::generated::kind_of(cx.doc, *page).is_some_and(|k| crate::pages::generated::touched_by(effect, k));
-        scope.0 = crate::pages::frames::touched_by(effect, *page, input) || generated();
+        scope.0 = crate::pages::frames::touched_by(effect, *page, input);
     }
 
     fn update(&mut self, _doc: &Document, scope: FrameScope, _cx: &Inputs<'i>) -> Outcome {

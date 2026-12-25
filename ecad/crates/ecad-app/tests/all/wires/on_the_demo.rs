@@ -403,12 +403,7 @@ fn the_kept_wire_rows_follow_core_numbering_as_a_fresh_build_does() {
     let (_tmp, mut h, _) = demo("number-cores");
     let rows = |h: &mut H| {
         let p = h.state().project().cloned().unwrap();
-        let kept = p
-            .configure(&mut h.state_mut().cad.session, |p| {
-                p.reports();
-                p.kept_reports().map(|o| o.wires().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default()
-            })
-            .unwrap();
+        let kept = p.configure(&mut h.state_mut().cad.session, |p| p.reports().wires().into_iter().cloned().collect::<Vec<_>>()).unwrap();
         let d = doc(h);
         let fresh: Vec<_> =
             ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK).wires().into_iter().cloned().collect();
@@ -701,6 +696,9 @@ fn checks_list_an_arrow_with_wires_on_both_its_places() {
             let mut after = before.clone();
             after.ends[0] = to.map_or(ecad_model::RouteEnd::Free, ecad_model::RouteEnd::Point);
             p.ledger.commit(ecad_model::Author::User, "by hand", vec![ecad_model::Op::ModifyRoute { id: rid, before, after }]).unwrap();
+            // Past the commands, what is kept is built from the document, as an open does.
+            let now = p.ledger.document().clone();
+            p.views_mut().rebuild(&now);
         })
         .unwrap();
         h.run_steps(2);
@@ -1268,4 +1266,39 @@ fn renumber_in_the_wires_table_takes_the_picked_rows() {
     h.run_steps(4);
     assert_eq!(numbers(&mut h), before, "one undo step");
     assert_eq!(picked_wires(&h), picked);
+}
+
+/// Ctrl+K **Wire number at another place**: the wire clicked shows its number there too, and keeps the one it has.
+#[test]
+fn a_wires_number_is_shown_at_another_place_by_a_click() {
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [310, 50], "p2": [420, 130]}));
+    for (tag, x, y) in [("K90", 325.0, 115.0), ("K91", 405.0, 60.0)] {
+        run(&mut h, "place", json!({"symbol": "coil", "at": [x, y], "tag": tag}));
+    }
+    let drawn = run(&mut h, "wire", json!({"points": [[325.0, 110.0], [325.0, 95.0], [405.0, 95.0], [405.0, 65.0]]}));
+    let wire: WireId = serde_json::from_value(drawn["wire"].clone()).unwrap();
+    run(&mut h, "wirenumber", json!({"wire": wire.hex(), "value": "907"}));
+    let shown = |h: &mut H| {
+        let d = doc(h);
+        let page = d.page_order()[0];
+        ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().filter(|l| l.conductor == wire).map(|l| l.at.x).collect::<Vec<_>>()
+    };
+    run(&mut h, "textplace", json!({"kind": "wire_label", "wire": wire.hex(), "at": [340.0, 95.0]}));
+    h.run_steps(4);
+    let one = shown(&mut h);
+    let action = ecad_app::commands::actions::find("wire.numberagain").unwrap();
+    h.state_mut().run_action(action, None, None).unwrap();
+    let at = screen(&h, 380.0, 95.0);
+    crate::common::pointer_to(&mut h, at);
+    click(&mut h, at);
+    let two = shown(&mut h);
+    assert!(one.len() == 1 && two.len() == 2 && two.contains(&one[0]), "{one:?} and then {two:?}");
+    assert!(two.iter().any(|x| (x - 380.0).abs() < 5.0), "where it was clicked: {two:?}");
+    if let Some(dir) = crate::pages::project_panel::shots() {
+        h.run_steps(3);
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &dir.join("wires-number-again.png"));
+    }
 }

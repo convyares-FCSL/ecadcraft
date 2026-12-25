@@ -7,9 +7,10 @@
 //!   in a block, it is on the block's layer.
 //! - Colour 7 is black on a light ground and white on a dark one ([`Mark::display_rgb`]).
 //! - Lines are cut into their dashes here, curves into straight pieces, texts and areas into triangles.
+//! - Pictures lie under everything else, whatever their place in the draw order. A lost one is a frame with its name.
 //! - A drawing too big for one picture is cut short, and [`DisplayList::truncated`] says so.
 //!
-//! Excluded: pictures, endless lines and hatches.
+//! Excluded: a picture's pixels ([`crate::own::pictures`]), endless lines and hatches.
 
 mod areas;
 mod dashes;
@@ -24,7 +25,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::doc::color::{Rgb, display_rgb};
-use super::doc::{Drawing, Entity, Handle};
+use super::doc::{Drawing, Entity, Handle, Picture};
 use super::geom::{Bounds2, Vec2};
 use super::text::PlacedGlyph;
 
@@ -87,6 +88,8 @@ pub enum Kind {
     Mask,
     /// A dot at its one point.
     Point,
+    /// A picture: the line round it, closed. Which one is in [`DisplayList::pictures`].
+    Picture,
 }
 
 /// One mark of a picture.
@@ -138,6 +141,14 @@ pub struct PlotText {
     pub glyph: PlacedGlyph,
 }
 
+/// A photo or logo among the marks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    /// Its place in [`DisplayList::marks`].
+    pub mark: u32,
+    pub picture: Picture,
+}
+
 /// A picture.
 #[derive(Clone, Debug, Default)]
 pub struct DisplayList {
@@ -148,6 +159,8 @@ pub struct DisplayList {
     pub tris: Vec<Vec2>,
     /// For paper: the characters among the marks, in draw order.
     pub texts: Vec<PlotText>,
+    /// The photos and logos among the marks, in draw order.
+    pub pictures: Vec<Placed>,
     /// The box round all of it.
     pub bounds: Bounds2,
     /// Something was left out or simplified: the drawing is too big for one picture.
@@ -157,6 +170,12 @@ pub struct DisplayList {
 }
 
 impl DisplayList {
+    /// The photo or logo that mark `mark` is.
+    pub fn picture(&self, mark: usize) -> Option<&Picture> {
+        let at = self.pictures.binary_search_by_key(&mark, |p| p.mark as usize).ok()?;
+        self.pictures.get(at).map(|p| &p.picture)
+    }
+
     /// The points of a mark.
     pub fn points(&self, m: &Mark) -> &[Vec2] {
         let from = if matches!(m.kind, Kind::Tris | Kind::Mask) { &self.tris } else { &self.verts };

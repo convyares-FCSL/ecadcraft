@@ -143,7 +143,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     let (id, part) = made.unwrap_or_else(|| panic!("one CreateLoosePart: {ops:?}"));
     assert_eq!(id, item);
     assert_eq!(
-        (part.description.as_ref().map_or("", |d| d.as_str()), part.qty().to_string(), part.unit()),
+        (part.description().unwrap_or_default(), part.qty().to_string(), part.unit()),
         ("DIN rail 35x7.5", "1.5".to_string(), ecad_model::objects::loose_part::ItemUnit::Metres)
     );
     assert!(part.location.is_some(), "the typed location is an entry of the list");
@@ -162,7 +162,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     let rail = rows.iter().find(|r| r["part_number"] == "DR-35").unwrap_or_else(|| panic!("the item is on the BOM: {rows:?}"));
     assert_eq!(rail["entries"], json!([{"item": item}]));
 
-    let max = ecad_model::objects::loose_part::MAX_DESCRIPTION;
+    let max = ecad_model::objects::parts::MAX_PART_DESCRIPTION;
     let before = c.log();
     let m = c.refused("execute", json!({"command": "bomitem", "params": {"description": "x".repeat(max + 1)}}));
     assert!(m.contains("description") && m.contains(&max.to_string()), "{m}");

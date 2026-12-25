@@ -1,26 +1,19 @@
 //! How many objects leave each field blank: the counts the Checks list's `required-blank` rows show
 //! for the fields the project requires.
 //!
-//! Counted per object type from the document, again for a type only when a commit touches an object
-//! of it (the report models' update calls [`Blanks::recount`]). Devices are counted from their kept
-//! rows (only real devices have one, and a row's location and function are the ones its reports show),
-//! and with them connectors (a half's location: its own, else the connector's); PLC slots and their channels
-//! from the PLC model ([`Blanks::set_plc`]: only what is missing where it is needed); wires from their kept
-//! rows too (a wire's number and size are derived); cable types with the cables, each type some cable
-//! uses counted once (a type no cable uses buys nothing); locations and functions from the project's
-//! lists. A cable's core count and the terminal strips' fields are kept by their own models and set
-//! here ([`Blanks::set_kept`]). A device's rating is not counted here: `no-rating` lists each device
+//! Kept by object: the Checks list reads an object's blanks again when that object changes ([`Blanks::set`]), and the
+//! counts follow. Only object types with a required field are read ([`Blanks::wants`]). A cable type some cable uses is
+//! counted once (a type no cable uses buys nothing). A device's rating is not counted here: `no-rating` lists each device
 //! with none. Some fields always hold a value ([`never_blank`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::DeviceId;
 use ecad_model::Document;
 use ecad_model::objects::fields::{FieldId, Object};
 use ecad_model::objects::panel::PanelItemKind;
 use ecad_model::objects::parts::PartLine;
 
-use crate::checks::Sentence;
+use crate::checks::{Key, Sentence};
 use crate::reports::DeviceRow;
 use crate::required_fields::{Shown, required, shown};
 
@@ -32,36 +25,18 @@ pub fn never_blank(field: FieldId) -> bool {
 }
 
 /// Whether a `required-blank` row counts `field`: every field but a device's rating, whose
-/// `no-rating` rows list each device.
+/// `no-rating` rows list each device, and the user fields, which are never required.
 fn counted(field: FieldId) -> bool {
-    field != FieldId::DeviceRating
+    field != FieldId::DeviceRating && field.user_no().is_none()
 }
 
 /// The channel fields of a PLC card, worded per channel rather than per card.
 const CHANNEL_FIELDS: [FieldId; 3] = [FieldId::ChannelText, FieldId::ChannelAddress, FieldId::ChannelTag];
 
-/// Blank counts by field, and the project's rules as last read.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Blanks {
-    counts: BTreeMap<FieldId, usize>,
-    /// Each counted field the project requires, with the name it is shown by.
-    rules: Vec<(FieldId, Shown)>,
-}
+/// The blank fields of one object (or of a few counted together), each with how many times.
+pub(crate) type Blank = BTreeMap<FieldId, usize>;
 
-/// The object types a commit touched, for [`Blanks::recount`].
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Touched {
-    pub devices: bool,
-    pub items: bool,
-    pub panel: bool,
-    pub cables: bool,
-    pub pages: bool,
-    /// The project's location or function list.
-    pub designations: bool,
-    pub rules: bool,
-}
-
-fn add(counts: &mut BTreeMap<FieldId, usize>, f: FieldId, blank: bool) {
+fn add(counts: &mut Blank, f: FieldId, blank: bool) {
     if blank {
         *counts.entry(f).or_default() += 1;
     }
@@ -69,7 +44,7 @@ fn add(counts: &mut BTreeMap<FieldId, usize>, f: FieldId, blank: bool) {
 
 /// A part line's blank fields among `fields` (maker, part number, supplier, order code, description,
 /// quantity, unit, pack; `None` skips one).
-fn line(counts: &mut BTreeMap<FieldId, usize>, l: &PartLine, f: [Option<FieldId>; 8]) {
+fn line(counts: &mut Blank, l: &PartLine, f: [Option<FieldId>; 8]) {
     let made = l.made_by.as_ref();
     let bought = l.bought_from.as_ref();
     let blanks = [
@@ -80,7 +55,7 @@ fn line(counts: &mut BTreeMap<FieldId, usize>, l: &PartLine, f: [Option<FieldId>
         l.description.is_none(),
         l.quantity.is_none(),
         l.unit.is_none(),
-        l.pack.is_none(),
+        l.packs.is_empty(),
     ];
     for (field, blank) in f.into_iter().zip(blanks) {
         if let Some(field) = field {
@@ -89,256 +64,309 @@ fn line(counts: &mut BTreeMap<FieldId, usize>, l: &PartLine, f: [Option<FieldId>
     }
 }
 
+/// The blank fields of the device `row` lists.
+pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
+    let mut c = Blank::new();
+    let Some(d) = doc.devices().get(&row.component) else { return c };
+    add(&mut c, FieldId::DeviceDescription, d.description.is_none());
+    add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
+    add(&mut c, FieldId::DeviceFunction, row.function.key.is_none());
+    add(&mut c, FieldId::DeviceRating, d.has_no_rating());
+    add(&mut c, FieldId::DeviceTypeText, d.type_text.is_none());
+    add(&mut c, FieldId::DeviceDatasheet, d.datasheet.is_empty());
+    use FieldId as F;
+    let part = [
+        Some(F::PartMaker),
+        Some(F::PartNumber),
+        Some(F::PartSupplier),
+        Some(F::PartOrderCode),
+        Some(F::PartDescription),
+        Some(F::PartQuantity),
+        Some(F::PartUnit),
+        Some(F::PartPack),
+    ];
+    match &d.main {
+        Some(m) => line(&mut c, m, part),
+        // A device with no part: no maker and no part number (its other part fields are no line's).
+        None => {
+            add(&mut c, F::PartMaker, true);
+            add(&mut c, F::PartNumber, true);
+        }
+    }
+    let acc = [
+        Some(F::PartMaker),
+        Some(F::PartNumber),
+        Some(F::PartSupplier),
+        Some(F::PartOrderCode),
+        Some(F::AccessoryDescription),
+        Some(F::PartQuantity),
+        Some(F::PartUnit),
+        Some(F::PartPack),
+    ];
+    for a in &d.accessories {
+        line(&mut c, &a.line, acc);
+    }
+    if let Some(k) = d.device_type.as_connector() {
+        // A half with nothing to buy is not asked for the rest; its words and count have defaults.
+        for half in [&k.socket, &k.plug].into_iter().filter(|h| h.is_bought()) {
+            let own = [Some(F::PartMaker), Some(F::PartNumber), Some(F::PartSupplier), Some(F::PartOrderCode), None, None, None, Some(F::PartPack)];
+            line(&mut c, half, own);
+        }
+        add(&mut c, F::ConnectorSize, k.pins.is_none());
+        let own = |p: ecad_model::PartPlace| d.part_locations.contains_key(&p);
+        let halves = own(ecad_model::PartPlace::Socket) && own(ecad_model::PartPlace::Plug);
+        add(&mut c, F::ConnectorLocation, !halves && row.location.value.is_none());
+    }
+    c
+}
+
+/// The blank fields of loose part `i`.
+pub(crate) fn of_item(i: &ecad_model::objects::loose_part::LoosePart) -> Blank {
+    use FieldId as F;
+    let mut c = Blank::new();
+    add(&mut c, F::ItemTag, i.tag.is_none());
+    add(&mut c, F::ItemLocation, i.location.is_none());
+    add(&mut c, F::ItemFunction, i.function.is_none());
+    line(
+        &mut c,
+        &i.part,
+        [
+            Some(F::ItemMaker),
+            Some(F::ItemNumber),
+            Some(F::ItemSupplier),
+            Some(F::ItemOrderCode),
+            Some(F::ItemDescription),
+            Some(F::ItemQuantity),
+            Some(F::ItemUnit),
+            Some(F::ItemPack),
+        ],
+    );
+    c
+}
+
+/// The blank fields of the parts of enclosure `e` and the runs `items` on it.
+pub(crate) fn of_panel(doc: &Document, e: ecad_model::EnclosureId, items: &[ecad_model::PanelItemId]) -> Blank {
+    use FieldId as F;
+    let mut c = Blank::new();
+    let f = [
+        Some(F::PanelMaker),
+        Some(F::PanelNumber),
+        Some(F::PanelSupplier),
+        Some(F::PanelOrderCode),
+        Some(F::PanelDescription),
+        None,
+        None,
+        Some(F::PanelPack),
+    ];
+    if let Some(e) = doc.enclosures().get(&e) {
+        line(&mut c, &e.part, f);
+    }
+    for i in items.iter().filter_map(|i| doc.panel_items().get(i)) {
+        if let PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } = &i.kind {
+            line(&mut c, part, f);
+        }
+    }
+    c
+}
+
+/// The blank fields of cable `id`.
+pub(crate) fn of_cable(doc: &Document, id: ecad_model::CableId) -> Blank {
+    use FieldId as F;
+    let mut c = Blank::new();
+    let Some(k) = doc.cables().get(&id) else { return c };
+    add(&mut c, F::CableDescription, k.description.is_none());
+    add(&mut c, F::CableType, k.cable_type.is_none());
+    add(&mut c, F::CableShield, k.shield.is_none());
+    add(&mut c, F::CableLength, k.length.is_none());
+    let (part, _) = crate::cables::part_of(doc, k);
+    line(&mut c, &part, [Some(F::CableMaker), Some(F::CableNumber), Some(F::CableSupplier), Some(F::CableOrderCode), None, None, None, None]);
+    add(&mut c, F::CableEndLocation, k.ends.from.location.is_none() || k.ends.to.location.is_none());
+    add(
+        &mut c,
+        F::CableGland,
+        crate::cables::Side::BOTH
+            .into_iter()
+            .any(|side| matches!(crate::cables::glands::at(doc, id, side), Some(crate::cables::glands::AtEnd::NotChosen(_)))),
+    );
+    let custom = crate::styles::custom::On::Cable(id).values(doc).is_some();
+    // A cable not drawn has no core-count row, nor one whose type is its own values.
+    add(&mut c, F::CableCores, !custom && crate::styles::cable::offer(doc, id).is_none() && crate::cables::is_drawn(doc, id));
+    c
+}
+
+/// The blank fields of the cable types some cable uses; values typed for one cable are left blank as the person likes.
+pub(crate) fn of_cable_types(doc: &Document) -> Blank {
+    use FieldId as F;
+    let mut c = Blank::new();
+    let used: BTreeSet<&ecad_model::StyleRef> = doc
+        .cables()
+        .values()
+        .filter_map(|k| k.cable_type.as_ref())
+        .filter(|id| {
+            let cat = &crate::styles::cable::CATALOGUE;
+            ecad_model::registry::styles::exists(doc, cat, id) && !ecad_model::registry::styles::is_custom(doc, cat, id)
+        })
+        .collect();
+    for id in used {
+        let has = |key: &str| crate::styles::cable::type_text(doc, id, key).is_some();
+        use crate::styles::cable as ct;
+        for (f, key) in [
+            (F::TypeMaker, "maker"),
+            (F::TypeNumber, "part_number"),
+            (F::TypeSupplier, "supplier"),
+            (F::TypeOrderCode, "article_number"),
+            (F::TypeDescription, "description"),
+            (F::TypeSize, "size"),
+            (F::TypeCores, ct::TYPE_CORES),
+            (F::TypeShield, ct::TYPE_SHIELD),
+            (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
+        ] {
+            add(&mut c, f, !has(key));
+        }
+        add(&mut c, F::TypeColours, !has(ct::CORE_COLOURS) && !has(ct::CORE_SCHEME));
+    }
+    c
+}
+
+/// What the wires of one net take from it: whether the project numbers cores, the potential it carries, and whether that
+/// potential has a name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OfNet {
+    cores: bool,
+    pub(crate) potential: Option<ecad_model::PotentialId>,
+    named: bool,
+}
+
+impl OfNet {
+    pub(crate) fn of(doc: &Document, net: &ecad_model::connectivity::NetData) -> OfNet {
+        use ecad_model::connectivity::wiring;
+        let p = wiring::net_potential(doc, net);
+        OfNet { cores: wiring::Numbering::of(doc).cores, potential: p.id, named: p.name.is_some() }
+    }
+}
+
+/// The blank fields of wire `w` of net `net`, which shows `number`. A core the project does not number has no number to
+/// miss. What the wire says itself (its type, size and colours) is taken from `own` when given: the blanks kept for it,
+/// right while neither the wire nor its net's potential changed.
+pub(crate) fn of_wire(
+    doc: &Document, draws: &crate::styles::wire::WireDraws, w: ecad_model::WireId, number: Option<&str>, net: OfNet, own: Option<&Blank>,
+) -> Blank {
+    use FieldId as F;
+    let mut c = match own {
+        Some(kept) => kept.iter().filter(|(f, _)| !matches!(f, F::WireNumber | F::WirePotential)).map(|(f, n)| (*f, *n)).collect(),
+        None => {
+            let mut c = Blank::new();
+            let draw = draws.draw(doc, w);
+            add(&mut c, F::WireType, draw.category.is_none());
+            add(&mut c, F::WireSize, draw.cross_section.is_none());
+            add(&mut c, F::WireColours, draw.colour.is_none());
+            c
+        }
+    };
+    add(&mut c, F::WireNumber, number.is_none() && (net.cores || !ecad_model::connectivity::wiring::is_core(doc, w)));
+    add(&mut c, F::WirePotential, !net.named);
+    c
+}
+
+/// The blank fields of a page, which always has a title.
+pub(crate) fn of_page(p: &ecad_model::Page) -> Blank {
+    use FieldId as F;
+    let mut c = Blank::new();
+    add(&mut c, F::PageFolder, p.folder.is_none());
+    add(&mut c, F::PageType, p.page_type.is_none());
+    add(&mut c, F::PageLocation, p.location.is_none());
+    add(&mut c, F::PageFunction, p.function.is_none());
+    c
+}
+
+/// The blank fields of the project's lists of locations and functions.
+pub(crate) fn of_designations(doc: &Document) -> Blank {
+    let mut c = Blank::new();
+    let p = doc.project();
+    let entries = p.locations.iter().map(|e| e.descriptions.is_empty());
+    for no_description in entries.chain(p.functions.iter().map(|e| e.descriptions.is_empty())) {
+        add(&mut c, FieldId::DesignationDescription, no_description);
+    }
+    c
+}
+
+/// The blank fields of strip `d` and its accessories.
+pub(crate) fn of_strip(d: &crate::terminal_strips::strip_model::StripData) -> Blank {
+    let mut c = Blank::new();
+    for (f, blank) in crate::terminal_strips::strip_model::BLANK_FIELDS.into_iter().zip(d.blanks()) {
+        add(&mut c, f, blank);
+    }
+    if d.acc.no_part > 0 {
+        c.insert(FieldId::StripAccessoryNumber, d.acc.no_part);
+    }
+    c
+}
+
+/// The blank fields of the PLC slots and their channels.
+///
+/// A gap is a value that is missing where one is needed: a slot in no node or with no number; a used or reserved
+/// channel with no description, no PLC variable, or no address typed or given by the rule; a slot with channels
+/// that has no start, typed or given. A spare channel has nothing to say, so it is no gap.
+pub(crate) fn of_plc(plc: &crate::plc::kept::Plc) -> Blank {
+    use crate::plc::rack::RackRef;
+    let (mut slot, mut start) = (0, 0);
+    let mut channels = [0; CHANNEL_FIELDS.len()];
+    for card in plc.cards.values() {
+        slot += usize::from(card.rack == RackRef::None || card.slot.is_none());
+        if !card.has_channels {
+            continue;
+        }
+        start += usize::from(!plc.blocks.contains_key(&card.id));
+        for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| !ch.state().is_free() && !ch.not_used) {
+            let blank = [ch.text.is_none(), plc.address_of(card.id, *i).0.is_none(), ch.tag.is_none()];
+            for (n, blank) in channels.iter_mut().zip(blank) {
+                *n += usize::from(blank);
+            }
+        }
+    }
+    let counts = [(FieldId::CardSlot, slot), (FieldId::CardAddress, start)].into_iter().chain(CHANNEL_FIELDS.into_iter().zip(channels));
+    counts.filter(|(_, n)| *n > 0).collect()
+}
+
+/// Blank counts by field, what each object leaves blank, and the project's rules as last read.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Blanks {
+    counts: Blank,
+    of: BTreeMap<Key, Blank>,
+    /// Each counted field the project requires, with the name it is shown by.
+    rules: Vec<(FieldId, Shown)>,
+}
+
 impl Blanks {
-    /// Every count and the rules, from scratch (`devices`: the kept device rows; `wires`: each wire row's
-    /// number, type, size, colours and potential, `None` when blank).
-    pub fn build<'a>(doc: &Document, devices: &BTreeMap<DeviceId, DeviceRow>, wires: impl Iterator<Item = [bool; 5]> + 'a) -> Blanks {
-        let mut b = Blanks::default();
-        let all = Touched { devices: true, items: true, panel: true, cables: true, pages: true, designations: true, rules: true };
-        b.recount(doc, all, devices, Some(wires));
-        b
+    /// No object read yet, with the rules of `doc`.
+    pub(crate) fn new(doc: &Document) -> Blanks {
+        let rules = FieldId::ALL.into_iter().filter(|f| counted(*f) && required(doc, *f).0).map(|f| (f, shown(doc, f).0)).collect();
+        Blanks { rules, ..Blanks::default() }
     }
 
-    /// Count again the types `t` names (`wires`: the wire rows' blanks, when they changed). Whether the
-    /// rows the Checks list shows changed.
-    pub fn recount<'a>(
-        &mut self, doc: &Document, t: Touched, devices: &BTreeMap<DeviceId, DeviceRow>, wires: Option<impl Iterator<Item = [bool; 5]> + 'a>,
-    ) -> bool {
-        let before = self.clone();
-        let keep = |objects: &[Object], counts: &mut BTreeMap<FieldId, usize>| {
-            counts.retain(|f, _| !objects.contains(&f.object()));
-        };
-        let mut c = std::mem::take(&mut self.counts);
-        if t.devices {
-            keep(&[Object::Device, Object::Part, Object::Connector], &mut c);
-            for (row, d) in devices.values().filter_map(|r| Some((r, doc.devices().get(&r.component)?))) {
-                add(&mut c, FieldId::DeviceDescription, d.description.is_none());
-                add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
-                add(&mut c, FieldId::DeviceFunction, row.function.key.is_none());
-                add(&mut c, FieldId::DeviceRating, d.has_no_rating());
-                add(&mut c, FieldId::DeviceTypeText, d.type_text.is_none());
-                add(&mut c, FieldId::DeviceDatasheet, d.datasheet.is_empty());
-                use FieldId as F;
-                let part = [
-                    Some(F::PartMaker),
-                    Some(F::PartNumber),
-                    Some(F::PartSupplier),
-                    Some(F::PartOrderCode),
-                    Some(F::PartDescription),
-                    Some(F::PartQuantity),
-                    Some(F::PartUnit),
-                    Some(F::PartPack),
-                ];
-                match &d.main {
-                    Some(m) => line(&mut c, m, part),
-                    // A device with no part: no maker and no part number (its other part fields are no line's).
-                    None => {
-                        add(&mut c, F::PartMaker, true);
-                        add(&mut c, F::PartNumber, true);
-                    }
-                }
-                let acc = [
-                    Some(F::PartMaker),
-                    Some(F::PartNumber),
-                    Some(F::PartSupplier),
-                    Some(F::PartOrderCode),
-                    Some(F::AccessoryDescription),
-                    Some(F::PartQuantity),
-                    Some(F::PartUnit),
-                    Some(F::PartPack),
-                ];
-                for a in &d.accessories {
-                    line(&mut c, &a.line, acc);
-                }
-                if let Some(k) = d.device_type.as_connector() {
-                    add(&mut c, F::ConnectorSize, k.pins.is_none());
-                    let own = |p: ecad_model::PartPlace| d.part_locations.contains_key(&p);
-                    let halves = own(ecad_model::PartPlace::Socket) && own(ecad_model::PartPlace::Plug);
-                    add(&mut c, F::ConnectorLocation, !halves && row.location.value.is_none());
-                }
-            }
-        }
-        if t.items {
-            keep(&[Object::Item], &mut c);
-            use FieldId as F;
-            for i in doc.loose_parts().values() {
-                add(&mut c, F::ItemDescription, i.description.is_none());
-                add(&mut c, F::ItemLocation, i.location.is_none());
-                add(&mut c, F::ItemFunction, i.function.is_none());
-                line(
-                    &mut c,
-                    &i.part,
-                    [
-                        Some(F::ItemMaker),
-                        Some(F::ItemNumber),
-                        Some(F::ItemSupplier),
-                        Some(F::ItemOrderCode),
-                        None,
-                        Some(F::ItemQuantity),
-                        Some(F::ItemUnit),
-                        Some(F::ItemPack),
-                    ],
-                );
-            }
-        }
-        if t.panel {
-            keep(&[Object::PanelPart], &mut c);
-            use FieldId as F;
-            let f = [
-                Some(F::PanelMaker),
-                Some(F::PanelNumber),
-                Some(F::PanelSupplier),
-                Some(F::PanelOrderCode),
-                Some(F::PanelDescription),
-                None,
-                None,
-                Some(F::PanelPack),
-            ];
-            for e in doc.enclosures().values() {
-                line(&mut c, &e.part, f);
-            }
-            for i in doc.panel_items().values() {
-                if let PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } = &i.kind {
-                    line(&mut c, part, f);
-                }
-            }
-        }
-        if t.cables {
-            keep(&[Object::Cable], &mut c);
-            use FieldId as F;
-            for (id, k) in doc.cables() {
-                add(&mut c, F::CableDescription, k.description.is_none());
-                add(&mut c, F::CableType, k.cable_type.is_none());
-                add(&mut c, F::CableShield, k.shield.is_none());
-                add(&mut c, F::CableLength, k.length.is_none());
-                let (part, _) = crate::cables::part_of(doc, k);
-                line(
-                    &mut c,
-                    &part,
-                    [Some(F::CableMaker), Some(F::CableNumber), Some(F::CableSupplier), Some(F::CableOrderCode), None, None, None, None],
-                );
-                add(&mut c, F::CableEndLocation, k.ends.from.location.is_none() || k.ends.to.location.is_none());
-                add(
-                    &mut c,
-                    F::CableGland,
-                    crate::cables::Side::BOTH
-                        .into_iter()
-                        .any(|side| matches!(crate::cables::glands::at(doc, *id, side), Some(crate::cables::glands::AtEnd::NotChosen(_)))),
-                );
-            }
-            // Each cable type some cable uses, once.
-            keep(&[Object::CableType], &mut c);
-            let used: BTreeSet<&ecad_model::StyleRef> = doc
-                .cables()
-                .values()
-                .filter_map(|k| k.cable_type.as_ref())
-                .filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id))
-                .collect();
-            for id in used {
-                let has = |key: &str| crate::styles::cable::type_text(doc, id, key).is_some();
-                use crate::styles::cable as ct;
-                for (f, key) in [
-                    (F::TypeMaker, "maker"),
-                    (F::TypeNumber, "part_number"),
-                    (F::TypeSupplier, "supplier"),
-                    (F::TypeOrderCode, "article_number"),
-                    (F::TypeDescription, "description"),
-                    (F::TypeSize, "size"),
-                    (F::TypeCores, ct::TYPE_CORES),
-                    (F::TypeShield, ct::TYPE_SHIELD),
-                    (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
-                ] {
-                    add(&mut c, f, !has(key));
-                }
-                add(&mut c, F::TypeColours, !has(ct::CORE_COLOURS) && !has(ct::CORE_SCHEME));
-            }
-        }
-        if let Some(rows) = wires {
-            keep(&[Object::Wire], &mut c);
-            use FieldId as F;
-            for r in rows {
-                for (f, blank) in [F::WireNumber, F::WireType, F::WireSize, F::WireColours, F::WirePotential].into_iter().zip(r) {
-                    add(&mut c, f, blank);
-                }
-            }
-        }
-        if t.pages {
-            keep(&[Object::Page], &mut c);
-            use FieldId as F;
-            for p in doc.pages().values() {
-                // A page always has a title (`PageTitle` is never blank).
-                add(&mut c, F::PageFolder, p.folder.is_none());
-                add(&mut c, F::PageType, p.page_type.is_none());
-                add(&mut c, F::PageLocation, p.location.is_none());
-                add(&mut c, F::PageFunction, p.function.is_none());
-            }
-        }
-        if t.designations {
-            keep(&[Object::Designation], &mut c);
-            let p = doc.project();
-            let entries = p.locations.iter().map(|e| (e.tag.is_none(), e.description().is_none()));
-            for (no_tag, no_description) in entries.chain(p.functions.iter().map(|e| (e.tag.is_none(), e.description().is_none()))) {
-                add(&mut c, FieldId::DesignationTag, no_tag);
-                add(&mut c, FieldId::DesignationDescription, no_description);
-            }
-        }
-        self.counts = c;
-        if t.rules || t.devices || t.items || t.panel || t.cables || t.pages || t.designations {
-            self.rules = FieldId::ALL.into_iter().filter(|f| counted(*f) && required(doc, *f).0).map(|f| (f, shown(doc, f).0)).collect();
-        }
-        *self != before
+    /// Whether the project requires a field of any of `objects`: only those are read.
+    pub(crate) fn wants(&self, objects: &[Object]) -> bool {
+        self.rules.iter().any(|(f, _)| objects.contains(&f.object()))
     }
 
-    /// Count the PLC fields from the PLC model `plc`. Whether any count changed.
-    ///
-    /// A gap is a value that is missing where one is needed: a slot in no node or with no number; a used or reserved
-    /// channel with no description, no PLC variable, or no address typed or given by the rule; a slot with channels
-    /// that has no start, typed or given. A spare channel has nothing to say, so it is no gap.
-    pub fn set_plc(&mut self, plc: &crate::plc::kept::Plc) -> bool {
-        use crate::plc::{ChannelState, rack::RackRef};
-        let (mut slot, mut start) = (0, 0);
-        let mut channels = [0; CHANNEL_FIELDS.len()];
-        for card in plc.cards.values() {
-            slot += usize::from(card.rack == RackRef::None || card.slot.is_none());
-            if !card.ty.has_channels() {
-                continue;
-            }
-            start += usize::from(!plc.blocks.contains_key(&card.id));
-            for (i, ch) in card.chans.range(..card.channels).filter(|(_, ch)| ch.state() != ChannelState::Spare) {
-                let blank = [ch.text.is_none(), plc.address_of(card.id, *i).0.is_none(), ch.tag.is_none()];
-                for (n, blank) in channels.iter_mut().zip(blank) {
-                    *n += usize::from(blank);
-                }
+    /// The object kept under `key` leaves `blank` blank now.
+    pub(crate) fn set(&mut self, key: Key, blank: Blank) {
+        for (f, n) in self.of.remove(&key).into_iter().flatten() {
+            if let Some(c) = self.counts.get_mut(&f) {
+                *c = c.saturating_sub(n);
             }
         }
-        let mut changed = self.set(FieldId::CardSlot, slot);
-        changed |= self.set(FieldId::CardAddress, start);
-        for (f, n) in CHANNEL_FIELDS.into_iter().zip(channels) {
-            changed |= self.set(f, n);
+        for (f, n) in &blank {
+            *self.counts.entry(*f).or_default() += n;
         }
-        changed
+        if !blank.is_empty() {
+            self.of.insert(key, blank);
+        }
     }
 
-    /// Set the counts kept by other models: cables with no core count (the cable rows'), strip
-    /// accessories with no part number and the strips' own fields (the strip model's). Whether any changed.
-    pub fn set_kept(&mut self, no_cores: usize, strips: &crate::terminal_strips::strip_model::Strips) -> bool {
-        let mut changed = self.set(FieldId::CableCores, no_cores);
-        changed |= self.set(FieldId::StripAccessoryNumber, strips.acc_no_part);
-        for (f, n) in crate::terminal_strips::strip_model::BLANK_FIELDS.into_iter().zip(strips.blank_counts()) {
-            changed |= self.set(f, n);
-        }
-        changed
-    }
-
-    /// Set the count of a field kept elsewhere (a cable's core count is its kept row's).
-    fn set(&mut self, field: FieldId, n: usize) -> bool {
-        let before = self.count(field);
-        if n == 0 {
-            self.counts.remove(&field);
-        } else {
-            self.counts.insert(field, n);
-        }
-        before != n
+    /// What the object kept under `key` leaves blank; empty when nothing.
+    pub(crate) fn kept(&self, key: Key) -> Blank {
+        self.of.get(&key).cloned().unwrap_or_default()
     }
 
     /// How many objects leave `field` blank.

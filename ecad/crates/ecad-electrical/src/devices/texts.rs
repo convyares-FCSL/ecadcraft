@@ -267,8 +267,7 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
 /// (symbol, device, page, project, built-in) and a tag set to once per run is shown on
 /// the first symbol of its run only. Hostile values (non-finite placements) give nothing
 /// for that representation. PLC addresses are read from the kept model `plc` when there is one,
-/// and `m` measures the texts (the C wrappers
-/// `all_texts_on_page` and `all_texts_on_page_with` pass the canvas's fonts).
+/// and `m` measures the texts.
 pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc::kept::Plc>, m: &dyn Look) -> Vec<PageText> {
     #[cfg(feature = "test-counts")]
     crate::dev::count_text_pass(page);

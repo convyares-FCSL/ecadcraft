@@ -77,6 +77,10 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
             let mut ids = ecad_model::IdAllocator::seeded(0);
             let mut high = crate::devices::tags::TagHigh::default();
             let (ops, _, _) = crate::cables::commands::cables::edit_ops(doc, &mut ids, &mut high, k, &set, false)?;
+            // One record is written here, so a gland's own values are made by their own command.
+            if ops.iter().any(|o| matches!(o, Op::SetStyle { .. })) {
+                return Err(CmdError::refused("Give a gland its own values with `customtype`."));
+            }
             return Ok(ops.into_iter().find(|o| matches!(o, Op::ModifyCable { .. })));
         }
     }

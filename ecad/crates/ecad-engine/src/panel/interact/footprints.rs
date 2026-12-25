@@ -6,7 +6,7 @@
 //!   device over a rail sits on its centre line butted against its neighbours, and a problem (off the face,
 //!   overlapping, past the rail's end) turns it the warning colour and says why in the intent line. Nothing is
 //!   refused for it.
-//! - A device at another location asks before it moves (`[Move/Leave] <Leave>`); one with no location is
+//! - A device in another enclosure, or at a location in none, asks before it moves (`[Move/Leave] <Leave>`); one with no location is
 //!   proposed the enclosure's.
 //! - Moving is a base point and a second point; over the other face it moves there.
 
@@ -199,13 +199,13 @@ impl PlaceForm {
             }
             (None, Input::Point(p)) => {
                 let (face, at) = self.page.point(s, p, self.typed).ok_or_else(|| other(super::OFF_FACES))?;
-                let home = self.page.enclosure.location;
+                let home = self.page.id;
                 let planned = self.read(s, |doc| {
                     let placing = self.placing(doc)?;
                     let place = self.place_at(doc, &placing, face, at);
                     let elsewhere = ecad_electrical::locations::location_id(doc, placing.device)
-                        .filter(|l| *l != home)
-                        .map(|l| doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string()));
+                        .filter(|_| ecad_electrical::panel::enclosure_of(doc, placing.device) != Some(home))
+                        .map(|l| doc.project().location_designation(l).unwrap_or_else(|| l.short()));
                     Some((placing.device, place, elsewhere))
                 })?;
                 let Some((device, place, elsewhere)) = planned else {
@@ -251,7 +251,7 @@ impl Interactive for PlaceForm {
                 let text = doc_read(&|doc| {
                     let p = self.placing(doc)?;
                     let l = ecad_electrical::locations::location_id(doc, p.device)?;
-                    let code = doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string());
+                    let code = doc.project().location_designation(l).unwrap_or_else(|| l.short());
                     Some(format!("Location: {} is {code}. Move it to {}? [Move/Leave] <Leave>", p.tag, self.page.code))
                 });
                 return Prompt::new(text.unwrap_or_else(|| "Move it? [Move/Leave] <Leave>".into()), Accept::TEXT).kw(&["Move", "Leave"]);

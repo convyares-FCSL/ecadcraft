@@ -18,35 +18,16 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"json/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `13` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 12, this build 13)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 12, this build 13); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
+| Record version | `meta.schema_version` | `13` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 12, and this ECAD opens only file version 13" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. Every change to the format bumps it: a record's fields
-or meaning, an op, a canonical form. The golden test (`ecad-file/tests/golden/`) pins it together with the hash
-of the golden project's last transaction, so a changed format with the old number fails there. The versions so
-far:
+or meaning, an op, a canonical form. A test pins it together with two hashes of the golden fixture, so a changed
+format with the old number fails there. ECAD opens only files of the version it writes and converts none. The
+version is read before anything else of the file is decoded, so a file of another version is never called damaged,
+and it is left as it was.
 
-| Record version | Change |
-| --- | --- |
-| 1 | The first format. |
-| 2 | Typed revisions, point names. |
-| 3 | A terminal strip level's own label is the property `block_label.<p>.<n>`. |
-| 4 | Device data: a potential's supply, a motor's rated voltage and the new rating fields. |
-| 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a connection point's label, a potential's name and a transaction's label are trimmed, non-empty and within their length (folder 100, layer and linetype 255, definition 128, connection point 64, potential 24, transaction 200 characters), with no hidden character; a potential's `prefix` and the wiring `unclassified_prefix` (24 characters) are left out when empty; `label_rule` is `net` or `each`. Project settings name a symbol by identity, never by its word or key: `tag_prefixes` is a list of `{library, definition, prefix}` rows, one per symbol (a built-in starter is its fixed ID in the starter library, a project symbol its lineage in the project-symbol library), and a symbol named twice is a read error; a project's override of a symbol's description or rating is the project property `symbol.<library>/<definition>.description` (or `.rating`), each ID 32 lower-case hex digits. The terminal-block starters' words are named in full (`terminal_block2`, `terminal_block2_bridged`, `terminal_block3`, `terminal_block_lnpe`, `terminal_block_sensor`, their levels `.1`, `.2`, `.3`, and `terminal_block_disconnect`), and the fuse starters are `terminal_block_fuse` (a strip's fuse level, also its role word) and `fuse_terminal_block` (the fuse terminal device); words are names only and never stored. A terminal type is named by its starter's word in every key: `terminal_block.<word>.levels` and `.description`, a strip's `part_number.<word>`, `maker.<word>` and `article_number.<word>`, and the project's `strip_<word>_<field>`. A value that breaks the rule is a read error. Panel layout: enclosures (`CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`) and panel items (`CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem`), kept in `model:enclosure:` and `model:panel_item:` chunks; the page kind `panel_layout` with its enclosure and scale; the representation form `Footprint` (face, centre, quarter turn, rail) with the role `footprint`; a device's `datasheet` (size, mounting, cut-out, pitch, and `power`: dissipation, supply current, peak current, peak limit, derating, a fan's airflow or a heater's power, diversity group), left out while empty. Power: an enclosure's `heat` (installation, ambient, inside limit, heat transfer as a `heattransfer` style or typed W/K, heater minimums), left out until typed; the project settings' `power.groups` (each a name and `on`: a `count` or a `factor` in percent), left out while empty; a potential's `kind` (`line`, `return`, `earth`) and `fed_by` (a device ID), each left out when not typed. A PLC module has no `power_loss`: its loss is its datasheet's dissipation. A page type's `scale` (`1:4`), the scale its new panel layout pages take. A connection point's `role` (`supply`, `output`), left out when not known; the op `ModifyConnectionPoint` (`id`, `before`, `after`: only the role differs). Underlays (`CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay`), kept in `model:underlay:` chunks: a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm, left out when the map gives none), its DXF kept in `assets`. |
-| 6 | A cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end. |
-| 7 | A route's `potential` (24 characters, left out when none): the potential chosen for a line with a free end, kept until the wire it becomes takes it. A wire number's `kind` replaces its `fixed` flag: `fixed` (typed by a person), `{"auto_from": "24V"}` (written from that potential's sequence), or left out (written from the plain sequence). |
-| 8 | Two protection kinds: `motor_breaker` (a current setting range `{low, high}` in amperes, a breaking capacity, auxiliary contacts) and `overload` (a current setting range, a trip class `class10`, `class20` or `class30`, auxiliary contacts). A terminal's connection point on one side of its circle: the point key `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. |
-| 9 | A cable's core offer is typed: the cable's `offer` and a cable type's `cores` are `{"counted": {n, earth, size}}` (`earth` is `with`, `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or `{"listed": [labels]}`; a cable has no `cores` property. A core has its own `size` and its `group` (from 1), each left out when none. A terminal strip's `numbering` (`pass_through`, left out, or `new_number`), `numbering_at` (a position's own, by label, left out when empty). A new-number block gives the new number to the wires on its second clamp. |
-| 10 | A device's datasheet `size` has `depth` only when it is known (`{"width", "height"}` from a front view, or with `"depth"`). The project's `rev_scheme` is `{"stages": [..]}` (one to four stages) and a rev is `{"stage", "n"}`; a revision point's key is `stage:n`. |
-| 11 | A symbol representation's `texts`: where its tag and its connection point labels go and which are hidden, `{"tag": {"place": …, "shown": false}, "labels": {"<point key>": {…}}}`. A `place` is `{"anchor": "n"}` (one of `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`: a side of the symbol, or of the point for a label, before the symbol is turned) or `{"at": {"x": …, "y": …}, "justify": "lt"}` (a point in the symbol's own frame; `lt`, `ct`, `rt`, `lm`, `cm`, `rm`, `lb`, `cb`, `rb`). A label is keyed by its point's key in the symbol definition (`A1`, `.edge.n`). `place` is left out for the default place, `shown` while true, and `texts` while empty; a place on a representation that is not a symbol, or at a point that is not finite, is refused. A terminal level's connection points are its clamps: the key `.n.c` is clamp c of level n (both from 1; a built-in level has two, a disconnect or fuse level's clamp 1 and clamp 2 are not joined). The keys `.n`, `.ni` and `.no` are gone. |
-| 12 | A device's `part_of` (left out when none): `{"device": "<id>", "name": "X01"}`, the device a sub-part belongs to and its name there (1 to 16 characters with no space, `.` or `:`). A device with `part_of` has no tag of its own, and is never its own `part_of`; either is a read error. A wire type's `label_form` (`project`, `above` or `inline`, left out when not set): how its wire labels are drawn. A device's and an item's `supplier` (who it is ordered from, left out when none) and an item's `pack` (pieces per pack, 1 to 10000, left out when none; its `qty` then counts packs). A `panel_layout` page's `view` (left out for the overview, both faces whole): `{"faces": "plate"|"door"|"both", "crop": "whole"|{"rail": "<id>"}|{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}}`, each part left out at its default; a crop shows one face, a rectangle with its low corner below and left of its high one, or either is a read error. An enclosure has one overview page and any number of views. A panel item's `note` (one line, at most 80 characters, left out when none), which replaces a cut-out's own `note`. A representation's `role` may be `additional`: an additional main symbol, the device's main symbol drawn again elsewhere (its `connection_points` name the device's points it shows; a label the device has is the same point). A device symbol representation's `description` (one line, 1 to 40 characters, left out when none; on any other representation a read error): what that drawn contact switches, printed beside its rows in the contact table. Typed, each left out while empty: the project's `numbering_high` (`{"K": {"mark", "was", "generation"}}`, a renumber's tag high-water marks; never merged), replacing `numbering.high.<P>`; a device's `part_locations` (`{"socket"|"plug"|<part role>: <location id>}`), replacing `location.<role>`; a cable's `ends` (`{"from"|"to": {"gland", "location", "function"}}`, gland at most 40 characters) and `designation` (at most 100 characters), replacing `gland.*`, `end.*.location/function` and `designation`. A potentials-table row's `id`; a wire's, route's and wire type's `potential` is that id. A row without an `id`, or a `potential` that is not an id (32 hex digits), is a read error that names the field. A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default): whether its contact table prints the descriptions. A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's common, NC side and NO side) or `contact_place` (where that contact is drawn): the slots of a contact table's base symbols. A device type `busbar` (`{"busbar": {"poles": "3p", "rated_current": 63.0}}`, each field left out when not set): a bought bar joining terminals as one conductor; a wire's `busbar` (left out when none): the busbar device the wire is a run of (no wire number, not a wire to cut). The settings' `busbar_prefix` (left out for the built-in `WB`). A terminal strip's typed data, each left out while empty: `jumper_bars` (`{"<n>": {"positions": [{"one": <end>} \| {"range": {"from": <end>, "to": <end>}}], "part": <part line>}}`, an end `{"position", "level"?, "clamp"?}`, numbers 1 to 999, at most 999 items; a backwards range, a range of one end, or different levels at different positions is a read error), `accessories` (`{"start", "end": [<item>], "after": {"<label>": [<item>]}, "markers": ["<label>"]}`, an item `end_stop`, `end_plate`, `partition` or `strip_label`, at most 8 at a place), `parts` (`{"end_stop"\|"end_plate"\|"end_plate_pe"\|"partition"\|"marker"\|"strip_label"\|"jumper": <part line>}`), `terminal_parts` and `offer` (`[{"terminal_type": <library entry>, "part": <part line>}]`, `[{"terminal_type": <library entry>, "count": 1..}]`, a library entry `{"library": "<id>", "definition": "<id>"}` as a symbol names one, each type once, at most 999 positions offered), `bar_length` (2 to 50), `marker_card` (1 to 100) and `level_labels` (`{"<position>": {"<level>": "<label>"}}`, 1 to 24 characters, levels from 1). The project settings' `strips` holds the defaults every strip takes field by field: `parts`, `terminal_parts`, `bar_length`, `marker_card`. These replace the strip properties `jumper_bar.*`, `acc.*`, `block_label.*`, `terminal_blocks`, the accessory and terminal-type part keys and the project's `strip_*`; a record holding one of them is a read error. What a fuse supplies (`serves`, one line, 1 to 64 characters, left out when none): a fuse bank's `serves` by output number (`{"1": "PLC supply"}`), and a single fuse's or fuse terminal's protection is `{"rating": {…}, "serves": "…"}`, its rating left out while nothing is rated. A polyline item's `bulges` (left out while every segment is straight): `{"<n>": <bulge>}`, the arc of the segment starting at vertex n (the closing segment of a closed polyline starts at the last vertex), a bulge being the tangent of a quarter of the arc's sweep, positive anticlockwise; a bulge of 0, one that is not a finite number, or one on a segment the polyline does not have is a read error. A revision cloud is a closed polyline whose every segment bulges. A PLC channel point's role (in its key, `.3.U+`) may be `U+`, `U-` or `Uv`: a voltage input, its return and a sensor supply; or `C`, `RES`, `US` or `M`: an IO-Link port's communication point, reserved point, supply and ground. Required-field rules, each left out while empty: the standard's and the project settings' `fields` (`{"part.order_code": {"required": true, "name": "Article No"}}`, a field by its word, `required` and `name` each left out when not set, a name 1 to 40 characters with no control characters); an unknown field word, a longer name or another key is a read error. The op `SetFieldRule` (`{"at": "standard"|"project", "field", "before", "after"}`, a rule or `null`) sets one field's rule at one level; at `standard` the project must have a standard, and an empty rule is never stored. A PLC station's own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes 0 to 65535, each left out when not set), and a PLC module's own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes, as its function says), each left out when it follows the project's default; they replace the object-level property keys `plc.slots`, `plc.slot.first`, `plc.address.start.*`, `plc.channel.first`, `plc.pins` and `plc.address.analog/iol.bytes`, which are no longer read on a device. A cable's `type_text` (its type as the person wrote it, one line, at most 64 characters, shown and never read for meaning) and `type_cores` (the core offer its notation names, `{"counted": {"n": 7, "earth": "with", "size": "1.5"}}`, written by the command that sets the type; the last source of the cable's offer, after its own and its cable type's), replacing the property `type`. A wire's `length` (its run length in metres, as a cable's `length`; left out when not given): what a volt drop uses. A symbol definition's `defaults.family` (left out when none): `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`, the type it is grouped under; another word is a read error. A symbol representation's `texts.rating` (`{"place", "shown"}` as its `tag`, left out while at its default place and shown): where the rating that symbol prints sits and whether it is shown; a fuse terminal prints its strip position's rating (`6.3A T`, from the strip's typed `fuses`), other symbols draw none. A device's `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to 32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from the group, never stored). A symbol in two groups, a symbol of another device, a symbol named twice or a group of one is a read error. A symbol text place's `rotation` (in a representation's `texts`, left out when 0): `90` turns the text a quarter on the page to read upwards, whatever the symbol's turn; another number is a read error. A location box's `label` (left out for the default, inside the top-left corner and upright): `{"anchor": "e", "rotation": 90}`, the side or corner of the box the label sits inside and its turn. A jumper bar's `shown` (left out while true): `false` hides it, so nothing is drawn at its terminals; it still joins its positions' nets and is still bought. A representation's `role` may be `cable-mark`: a mark drawn on a cable's cores (a twist, a screen), a symbol representation of the cable whose definition has no connection points, so it never touches a net; the drawing that breaks the cores under a twist is worked out from its place and extent, never stored. A `cable-mark` on anything else, or showing a definition with connection points, is a read error. A PLC module's own `address_style` (`byte.bit`, `iec`, `percent`, `slot` or `none`, as a station's; left out when it follows its station's, else the project's): how that card's channels are addressed. A `panel_layout` page's `view` may hold `cable_entry` (`shown` or `hidden`, left out when shown): whether the page prints the list of cables entering its enclosure. A panel item may be a `busbar` (`{"busbar": {"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}}`, `part` left out while blank): a bar across the devices side by side on one rail, from one end device to the other; its length is read from their footprints, never stored, and an end device off the rail draws no bar. A `panel_layout` page's `view` `crop` may be `{"rails": {"first": "<id>", "last": "<id>"}}`: a band of the face across its whole width holding those two rails and what lies between them, from halfway to the next rail above to halfway to the next rail below (or the face's edge), worked out from the rails where they are, so a moved rail moves it; a band naming one rail twice is a read error. A cable's `cabinet_end` is renamed `from_end`: the device (an id, left out when none) at its From end. A fuse bank's `marks` (by output number, left out when none): each output's own designation. A part line's `description` and a loose item's `description` are one line of 1 to 255 characters (a part line's was 64, an item's 200). |
-| 13 | Checks a person has decided on. The project's settings and the standard have `checks` (left out while empty), a map from a check's name to `true` or `false`, with the op `SetCheckSwitch`. `model:project` has `ignored` (left out while empty), a list of `{"check", "about", "facts", "reason"}`, with the op `SetIgnore`. A revision record has `left_out` (left out when nothing was): `{"ignored": <rows>, "off": [<checks>], "potentials": [<names>]}`. A connector's `ignored` is gone. A potential has `follows_incoming` (`true` when its supply is the project's incoming one; left out when it is its own) and `checked` (`false` when it is left out of the checks on supplies and joins; left out when it is checked). A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two lines (left out when not typed). A style catalogue `gland` holds gland types: `size`, `diameter_from`, `diameter_to` (mm), `for_shielded`, `for_armoured` and `part`, each left out when not set. A cable end's `gland` is `{"type": "<gland type id>"}` for one picked or `"none"` (left out when ECAD chooses it), with `shield_inside` (left out when false). A cable type has `armoured` and no `gland`. A part (a device's main part, an accessory, a loose item, a panel item's and any other `PartLine`) has `consumable` (`true` or `false`, left out when what the thing is says it) and `stock_length` (metres in thousandths, above 0; left out when none). |
-
-There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
-read-only when it can read them to their head. A file of another version that this build cannot read to its head
-is refused rather than shown in part: the part would look like the whole project, and a copy of it would keep only
-that part. Damage in a file of another version is reported with its version, never hidden by it, and such a file
-gets no Save As advice.
+This page describes the one current format; what the records hold is [below](#what-the-records-hold).
 
 ## The container
 
@@ -72,7 +53,8 @@ tests, never a routine update.
 - **Append-only is enforced by ECAD's API**, not by redb. The only write paths (`ecad_file::store::Writer`)
   are: `append_tx` (a `transactions` row directly after the branch's last one; any other `seq` is refused, with
   checked arithmetic, so nothing follows a row at 2^64 − 1), `put_chunk` and `put_asset` (insert only if absent;
-  a chunk's hash must match its body), `put_branch`, `put_version` and removing a version row, `set_meta` (only
+  a chunk's hash must match its body), `mend_asset` (the right bytes for a hash whose stored bytes are damaged) and
+  removing an asset nothing names (**Clean up**), `put_branch`, `put_version` and removing a version row, `set_meta` (only
   the names below) and `copy_all` (every row into an empty file, for Save As). No code path updates or deletes a
   `transactions` row.
 
@@ -112,7 +94,7 @@ a project setting (`Project::set_snapshot_every`).
 
 - `main`'s ID is the first 16 bytes of `SHA-256("ecad-branch/main\0" ‖ project ID as 16 big-endian bytes)`, so
   every file of a project names it alike. Every other branch has a random 128-bit ID.
-- A new branch's row is written at once, in a write transaction of its own, outside Save, with `head` `{0,
+- A new branch's row is written at once, in a write transaction of its own, with `head` `{0,
   C(0)}` (see [Hashes](#hashes)). Creating a branch writes no snapshot. Rename, archive and reopen rewrite the
   row the same way; `main` cannot be renamed or archived.
 - `head` must equal the branch's last `transactions` row. A reader checks it when it opens the branch; a
@@ -179,8 +161,8 @@ content.
 | Key | Holds |
 | --- | --- |
 | `page:<PageId>` | the page, the items on it and the representations on it |
-| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links and the ignored findings (each left out while empty) |
-| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item` and `underlay` |
+| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings and the orders typed on the BOM (each left out while empty) |
+| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -204,11 +186,21 @@ content.
 ### `assets`
 
 Images, PDFs and other binary files, keyed by SHA-256 of their bytes, stored as they are (not recompressed), with
-a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. An underlay's
-DXF is the one asset stored today (media type `image/vnd.dxf`): its ops name the hash, and a save writes the bytes
-with the transaction that first names them. Open keeps in memory the assets that the document's underlays and the
-loaded transactions name, so a copy made from the open project carries them. A file that lacks an underlay's DXF
-opens read-only, naming the page and the hash. Assets are stored uncompressed, since no other row has a flag for
+a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. Two kinds are
+stored today: an underlay's DXF (media type `image/vnd.dxf`) and an image's picture (`image/png`, `image/jpeg`). The ops
+name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
+written again.
+
+- **DXFs.** Open keeps in memory those that the document's underlays and the loaded transactions name, so a copy made from
+  the open project carries them. A file that lacks an underlay's DXF opens read-only, naming the page and the hash.
+- **Pictures.** Open reads none: it looks up only that each image's row is there. A picture is read, and checked against
+  its hash, when it is first shown. One that is missing or damaged is a row in Checks (`image-lost`); the project
+  opens and can be edited, and giving the image its picture again mends the row.
+- **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
+  row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
+  The room is used again by later writes; Save As makes the file itself smaller.
+
+ Assets are stored uncompressed, since no other row has a flag for
 them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
 
 ### Compression
@@ -264,8 +256,7 @@ Each element of `ops` is a flat object:
 ```
 
 - `op` is one of the names below. An unknown name is refused (`UnknownOp`).
-- `v` is the op's version. Every op is at version 1; any other version is refused (`OpVersion`). There are no
-  upcasts.
+- `v` is the op's version. Every op is at version 1; any other version is refused (`OpVersion`).
 - The other fields are exactly the op's fields; unknown fields are refused.
 - Integer fields (`index`, `at`, a definition origin's `library_seq`) must be at most 2^53 − 1.
 
@@ -281,10 +272,13 @@ Each element of `ops` is a flat object:
 | Drawing aids and loose parts | `CreateAid`, `DeleteAid`, `ModifyAid`, `CreateLoosePart`, `DeleteLoosePart`, `ModifyLoosePart` |
 | Panel layout | `CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`, `CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem` |
 | Underlays | `CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay` |
+| Images | `CreateImage`, `DeleteImage`, `ModifyImage`, `CreatePlacedImage`, `DeletePlacedImage`, `ModifyPlacedImage` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
+| Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
+| The BOM's orders | `SetBomOrder` |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
 
 The list in code is `OP_NAMES` in `ecad-file/src/record.rs`; the fields of each are the `Op` enum in
@@ -317,9 +311,10 @@ computed from the op alone:
   comes next; a rev outside the scheme, or a row whose rev does not come after the row before (by stage, then
   place), make the project not well formed. A revision moves to the next stage only when its issue asks for it.
   The scheme cannot change once a revision is issued.
-- A **revision record** has `rev`, `date` (`YYYY-MM-DD`), `description`, `drawn`, `checked`, `approved`, `ecr`,
-  `custom` (the project's own columns), `issued`, `released` and `left_out` (what its release's check list left
-  out: rows ignored, checks off, potentials not checked); every field is left out while unset.
+- A **revision record** has `rev`, `date`, `checked_date` and `approved_date` (`YYYY-MM-DD`), `description`, `drawn`,
+  `checked`, `approved`, `ecr`, `custom` (the project's own columns), `issued`, `released` and `left_out` (what its
+  release's check list left out: `{"ignored": <rows>, "off": [<checks>], "potentials": [<names>]}`); every field is left
+  out while unset.
 - `NameVersion` carries the point name, `at` (the `seq` it names, below this transaction's own) and an optional
   `description`.
 - Issuing a revision is one transaction: the Finalise ops (when asked), the `ModifyProject` that marks the row
@@ -335,12 +330,23 @@ computed from the op alone:
   makes two findings the same is in [../design/checks.md](../design/checks.md).
 - A transaction that deletes an object a held finding names removes that finding too, with its own `SetIgnore`.
 
+### Orders on the BOM
+
+`SetBomOrder` has `row`, and `before` and `after`: an order, or `null` (nobody has picked or typed one).
+
+- A **row** is `{"section", "group", "part"}`: `section` is `parts`, `wires_and_cables` or `consumables`; `group` is
+  `"project"`, or `{"location": "<key>"}`, `{"function": "<key>"}` or `{"device_type": "<group>"}` (`null` for none); `part` is what the row is of: a manufacturer part number with
+  its manufacturer, its words and what its Qty counts, a wire's number, size and colour, or, with no number, the object that has it.
+- An **order** is `{"packs_of": 5}`, the pack size picked (1 to 10 000; 1 is singly), whose number of packs is never stored; or
+  `{"typed": {"amount", "typed_for"}}`, a person's own: `amount` is `{"quantity": "14"}` or `{"words": "…"}`, at most 60 characters,
+  and `typed_for` the row's Qty when it was typed (left out when it had none).
+
 ## Values
 
 The record types are `ecad-file`'s own (`records.rs`): they mirror `ecad-model` deliberately, so the model may
 change shape freely while the records change only with a record version. The exceptions are stored as the model
 writes them: a device's type (`DeviceType`, with its ratings), its tag (`TagSlot`), its location and function
-(`Place`) and user values (`UserValue`), whose words and fields are strict already. The golden fixture holds one
+(`Place`), whose words and fields are strict already. The golden fixture holds one
 device of each type with every field written out, so a field added to a device type does not compile until the
 fixture names it, and a changed word or field changes the pinned hash.
 
@@ -358,6 +364,255 @@ fixture names it, and a changed word or field changes the pinned hash.
 - **Optional fields:** most are left out while unset; a few are written as `null`. Which is which is part of the
   record types and pinned by the golden fixture.
 - Numbers must be finite: NaN and ±∞ have no canonical form.
+
+## What the records hold
+
+The fields whose shape is not plain from their name, by object. "Left out" means the field is absent; a value that
+breaks a rule here is a read error, naming the field.
+
+### Text
+
+- Free text is trimmed, never empty and holds no hidden character. Most characters: a folder name 100, a layer or
+  linetype name 255, a definition name 128, a connection point's label 64, a potential's name 24, a transaction's
+  label 200, a part line's description 255, a note on a panel item 80.
+- A symbol from a library is named by identity, never by its word or key: `{"library": "<id>", "definition": "<id>"}`
+  (a built-in starter is its fixed ID in the starter library, a project symbol its lineage in the project-symbol
+  library), or `<library>/<definition>` inside a property key. The starters' words (`terminal_block2`,
+  `terminal_block_fuse` …) are used in setting keys such as `terminal_block.<word>.levels` and `.description`.
+
+### User fields
+
+- `user` (left out while empty), on a device, cable, enclosure, loose part and page: the object's values of its type's user
+  fields, `{"1": "Row 3"}`. A key is a field's number, `1` to `5`; a value is one line of 1 to 256 characters. A field
+  may have a value and no name. A title block's field shows a page's with the binding `page:user_1` to `page:user_5`.
+
+### Project and settings
+
+- `locations` and `functions` (each left out while empty, kept in id order) are two trees. An entry is `{"id",
+  "parent", "code", "descriptions"}`: `parent` (left out at the top level) is the id of an entry of the same tree, `code`
+  the code of its own level alone (at most 16 characters: `+` or `=`, then at least one character that is not that sign),
+  and `descriptions` (left out while empty) its texts by the language each was typed in, `{"english": "Pump frame",
+  "german": "Pumpenrahmen"}`: the words of `print.language`, in the order `english`, `german`, `french`, each at most 128
+  characters and never blank; any other language is refused. The full designation (`+SITE+ROOM+CP1`)
+  is the codes from the top down; it is never stored, so a rename or a move writes one entry. A tree is well formed when
+  every parent is there, none is inside itself, no two entries under one parent have the same code (ignoring case), it is
+  at most 8 levels deep and it holds at most 10,000 entries.
+- `AddDesignation` and `RemoveDesignation` carry `{"location": <entry>}` or `{"function": <entry>}`, `ModifyDesignation`
+  one of those as `before` and as `after`, of the same id. `ModifyProject` carries the trees as they are and is refused
+  when it changes one.
+- `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
+  built-in `WB`. The project's own description or rating of a symbol is the project property
+  `symbol.<library>/<definition>.description` (or `.rating`).
+- A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
+  `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
+  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID) and `description`, what a person
+  says of it (1 to 255 characters on one line). `follows_incoming` is `true`
+  when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
+  joins leave it out, else left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
+  lines.
+- `label_rule` is `net` or `each`.
+- The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or
+  `french`), or the standard's value of that name; left out, it is English. It is a stored word, English whatever the
+  language is.
+- `power.groups` (left out while empty): the diversity groups, each a name and `on`: a `count` or a `factor` in percent.
+- `strips` (left out while empty): what every terminal strip takes field by field: `parts`, `terminal_parts`,
+  `bar_length`, `marker_card`.
+- `fields` (left out while empty), on the settings and the standard: the required-field rules,
+  `{"part.order_code": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
+  characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field`, `before` and
+  `after` (a rule or `null`); at `standard` the project must have a standard, and an empty rule is never stored. The user
+  fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item` and
+  `page`; the rule of one has a `name` and never `required`.
+- `checks` (left out while empty), on the settings and the standard: a map from a check's name to `true` or `false`.
+- `numbering_high` (left out while empty, never merged): `{"K": {"mark", "was", "generation"}}`, the tag high-water
+  marks a renumber set.
+
+### Parts and what the BOM buys
+
+- A **part line** is one thing to buy: a device's `main` part and its `accessories`, a connector half's, a loose item's, a cable's, a cable
+  type's, a gland type's, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
+  `made_by` and `bought_from` (each `{"company", "part_number"}`), `description`, `quantity`, `unit`, `packs` (the sizes
+  it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
+  when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
+  [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
+  refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
+- A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
+  `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
+- A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
+  or a `stock_length` there is refused. The `quantity` of a strip's part is what each terminal, accessory, card or bar takes.
+- A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `packs` and `on_bom` (`true` or
+  `false`).
+
+### Devices
+
+- `part_of` (left out when none): `{"device": "<id>", "name": "X01"}`, the device a sub-part belongs to and its name
+  there (1 to 16 characters with no space, `.` or `:`). A device with `part_of` has no tag of its own, and is never its
+  own `part_of`.
+- `part_locations` (left out while empty): `{"socket"|"plug"|<part role>: <location id>}`.
+- `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to
+  32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
+  the group, never stored). A symbol is in one group, once.
+- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
+  `pitch` (a terminal strip's width per position) and `power`: `dissipation`, `supply_current`, `peak_current`,
+  `peak_limit`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
+- **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
+  characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
+  designation, at most 16 characters) by output number. `motor_breaker` has a `current_range` (`{low, high}` in amperes),
+  a `breaking` capacity and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
+  `class30`) and auxiliary `contacts`.
+- **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
+  `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
+  `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
+- **Sensor.** `sensing` is `proximity`, `float`, `limit`, `interlock`, `temperature`, `pressure`, `flow`, `level`, `light`, `gas`
+  or `{"custom": "<1 to 32 characters>"}`; `output` is `contact`, `pnp`, `npn`, `thermocouple` or `signal`. Left out when not
+  known: `signal`, a PLC channel's `{"analog_in": …}` or `"io_link"` and no other; `range`, `{min, max, unit}` as a channel's,
+  never empty; `safety`, `safety` or `standard`. A `supply` is refused on a contact or a thermocouple.
+- **Device links.** `{"kind": …, "a": "<device id>", "b": "<device id>"}`, the kind `belong_together`,
+  `mechanical_interlock` or `auxiliary_block`.
+- **Busbar.** `{"busbar": {"poles": "3p", "rated_current": 63.0}}`, each field left out when not set: a bought bar joining
+  terminals as one conductor.
+
+### Connection points
+
+- `role` is `supply` or `output`, left out when not known. `ModifyConnectionPoint` changes only the role and the polarity.
+- `polarity`, also on a symbol definition's connection point, is `plus` or `minus` (left out when it has none): the + or the −
+  of a DC device. A point's is copied from its symbol when it is made and when the symbol is updated. A symbol
+  definition's `defaults` have `has_polarity` (`true` when a device of it works one way round only, else left out), and a
+  device has its own `has_polarity` (`true` or `false`, over its symbol's; left out when it is as its symbol says).
+- A **point key** says which point of its owner it is. A terminal level's points are its clamps: `.n.c` is clamp c of
+  level n, both from 1 (a built-in level has two; clamp 1 and clamp 2 of a disconnect or fuse level are not joined). A
+  point on one side of a terminal's circle is `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. A PLC channel's point is the
+  channel and a role (`.3.U+`); besides the plain ones the role may be `U+`, `U-` or `Uv` (a voltage input, its return
+  and a sensor supply), or `C`, `RES`, `US` or `M` (an IO-Link port's communication point, reserved point, supply and
+  ground).
+
+### Terminal strips
+
+Each field is left out while empty.
+
+- `items`: its rail in order, each `{"id", "kind"}`. The kind is `{"terminal_block": {"label", "terminal_type",
+  "function"?, "marker"?, "new_sheet"?, "part"?, "numbering"?, "levels"?}}` (`function` is `"protective_earth"`, `"disconnect"` or
+  `{"fuse": {<rating>}}`, left out for feed-through; `new_sheet` is `true` where a terminal plan goes on to a new sheet at
+  it; `part` is a part line of its own, over its type's; `levels` the levels' own labels by level, from 1) or
+  `{"accessory": {"item", "closes"?, "by_rule"?}}` (`item` is `end_stop`, `end_plate`, `partition`, `strip_label`, `test_plug`,
+  `shield_clamp`, or `custom:` and the name typed, one line of 1 to 64 characters with no comma; `closes` when it stays last; `by_rule` when the strip's rule placed it, so that the rule may move it or take it off). No two items share an id, and no two blocks a label.
+- `numbering`, on the strip and on a block: `pass_through` (a strip's default, left out) or `new_number`: the wires on its
+  second clamp take a number of their own.
+- `jumper_bars`, by number (1 to 999): `{"ends": [{"item": "<item id>", "level"?, "clamp"?}], "part"?, "shown"?}`,
+  `level` and `clamp` left out when 1, at most 999 ends, each a block of the strip. `shown` is `false` for a hidden bar,
+  else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
+- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
+  <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
+- `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
+  (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.
+- `bar_length` (2 to 50) and `marker_card` (1 to 100).
+
+### PLC
+
+- A station has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
+  0 to 65535); a slot (`plc_module`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
+  `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Both have `address_style`
+  (`byte.bit`, `iec`, `percent`, `slot` or `none`). Each is left out when it follows the project's (a slot's
+  `address_style`, its station's).
+- A slot's `plc_type` is one value: a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
+  `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
+  `{"system": "power_feed"}`, `{"custom": "<name>"}`).
+- A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
+  kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
+  `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.
+- A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
+  (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or
+  `{"custom": "<name>"}`) and `safety` (`"safety"` or `"standard"`, left out when it is its slot's).
+- A `backplane_current` of 0 is a slot that draws nothing; left out, it is not known. A slot's heat is its datasheet's
+  `dissipation`.
+
+### Wires, routes and cables
+
+- A wire's `number` has a `kind`: `fixed` (typed by a person), `{"auto_from": "24V"}` (written from that potential's
+  sequence), or left out (written from the plain sequence).
+- A wire's `busbar` (left out when none) is the busbar device it is a run of: no wire number, not a wire to cut. Its
+  `length` (left out when not given) is its run length in metres, which a volt drop uses.
+- A route's `potential` (left out when none) is chosen for a line with a free end and kept until the wire it becomes takes
+  it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
+  its first point: the number is shown at each of them.
+- A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
+- A **core offer** (a cable's `offer` and `type_cores`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
+  is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
+  `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
+  (`in_use`, `spare` or `drain`).
+- A cable's `type_text` (at most 64 characters) is its type as the person wrote it, shown and never read for meaning;
+  `type_cores` is the core offer that notation names, written by the command that sets the type, and the last source of
+  the cable's offer, after its own and its cable type's.
+- A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
+  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "location", "function"}}`, each left out while empty: a
+  `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it.
+- A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
+  core of its cable is a read error.
+- A cable's `form` (`slash` or `text`, left out when it follows the
+  project's) is how it is drawn.
+- A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
+  lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
+- A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
+  `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
+
+### Symbols and what is drawn
+
+- A symbol representation's `texts` (left out while empty) says where its tag, its rating and its connection point labels
+  go and which are hidden: `{"tag": {"place": …, "shown": false}, "rating": {…}, "labels": {"<point key>": {…}}}`. A `place`
+  is `{"anchor": "n"}` (one of `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`: a side of the symbol, or of the point for a label,
+  before the symbol is turned) or `{"at": {"x": …, "y": …}, "justify": "lt"}` (a point in the symbol's own frame; `lt`, `ct`,
+  `rt`, `lm`, `cm`, `rm`, `lb`, `cb`, `rb`). `rotation` is `90` for a text turned to read upwards on the page, whatever the
+  symbol's turn. A label is keyed by its point's key in the symbol definition (`A1`, `.edge.n`). `place` is left out at the
+  default place, `shown` while true and `rotation` when 0. Only a symbol has `texts`.
+- A fuse terminal prints its block's rating (`6.3A T`) at the `rating` place; other symbols draw none.
+- A representation's `role` may be `additional`: the device's main symbol drawn again elsewhere. Its `connection_points`
+  name the device's points it shows; a label the device has is the same point. `cable-mark` is a mark drawn on a cable's
+  cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
+- A device symbol's `description` (one line, 1 to 40 characters, left out when none) is what that drawn contact switches,
+  printed beside its rows in the contact table. No other representation has one.
+- A location box's `label` (left out for the default, inside the top-left corner and upright) is
+  `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
+- A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
+  common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
+  is `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`.
+- A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at
+  vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
+  the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment
+  bulges.
+
+### Panel layout
+
+- An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
+  temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
+- A **`panel_layout` page** names its `enclosure` and `scale` (`1:4`; a page type's `scale` is what its new pages take). An
+  enclosure has one overview page and any number of views. A footprint is a representation of the form `Footprint` (face,
+  centre, quarter turn, rail) with the role `footprint`.
+- The page's `view` (left out for the overview, both faces whole) has, each left out at its default, `faces` (`plate`,
+  `door` or `both`), `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure) and
+  `crop`: `"whole"`, `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
+  `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its
+  high one. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between
+  them, from halfway to the next rail above to halfway to the next rail below (or the face's edge), worked out from the
+  rails where they are.
+- The page's `panel_labels` (left out while a new page's) is `{tag, bom_ref, own}`: for tags and for BOM items a look
+  (`inline`, `leader`, `balloon`) or `null`, and `own`, a list of `{of, shows, label}`, each label once: one that was
+  dragged, looks different or was removed.
+- A **panel item** has a `note` (one line, left out when none). A `busbar` is
+  `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
+  across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
+  stored, and an end device off the rail draws no bar.
+- An **underlay** is a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm,
+  left out when the map gives none); its DXF is kept in `assets`. The map's `devices` (left out when it gives none) are
+  `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
+  it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
+  "manufacturer", "part_number"}`, in mm, whatever is not known left out.
+- An **image** is `{"name", "hash", "media", "px": [width, height], "bytes", "before"}`: `hash` names its picture in
+  `assets`, `media` is `image/png` or `image/jpeg`, `px` and `bytes` are the kept picture's, and `before`
+  (`{"media", "px", "bytes"}`, left out when the file was kept as it came) is what the file was. Two images of one picture
+  name one asset. A device's `images` (left out while empty) lists the images linked to it, each once, at most 50.
+- A **placed image** is an image on a page: `{"image", "page", "at": [x, y], "size": [width, height], "turn", "layer"}`,
+  in paper mm. `at` is its middle, `size` is before the turn, and `turn` (quarter turns anticlockwise) is left out while
+  upright. Its image, page and layer must exist.
 
 ## Canonical JSON
 
@@ -438,62 +693,62 @@ A reader refuses these before allocating or looping for them.
 Open reads only what it needs:
 
 1. `meta`, checked: `format` must be `ecad-project`, `container_version` 2, `codec` `json/1`, and a
-   `schema_version` must be present. A failure here refuses the file. A record version other than this build's
-   opens read-only, or is refused when replay does not reach the head.
+   `schema_version` this build's. A failure here refuses the file.
 2. The active branch's `branches` row and its head transaction (it must be the last row, with the head's chain
    value).
 3. The branch's latest snapshot at or before its head: the whole chunk set, each chunk checked against its hash.
 4. The transactions after the snapshot, each checked against its chain value and replayed with every check.
 
 It never reads other branches (beyond the ancestry it needs), older versions, transactions before the snapshot,
-or assets other than the DXFs of the underlays shown and of the loaded transactions. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
+or assets other than the DXFs of the underlays shown and of the loaded transactions: no picture is read. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
 stacks are read at once, so labels never wait), or when an earlier state is asked for (the nearest snapshot, then
 the rows after it). Open time therefore follows the active branch's tail, not the file's size, the number of
 branches or the history's length.
 
 - **A branch with no snapshot of its own** opens from its parent's state at the fork point (the nearest snapshot
   at or before it, plus the rows after, up the ancestry), with empty undo and redo stacks: undo is per branch. A
-  branch's first save writes an automatic snapshot.
-- **Switching branch** saves the shown branch first, loads the other branch as opening does, and writes
-  `meta.active`. A read-only file switches and writes nothing; with unsaved changes it does not switch.
+  branch's first write makes an automatic snapshot.
+- **Switching branch** writes the shown branch first, loads the other branch as opening does, and writes
+  `meta.active`. A read-only file switches and writes nothing; with changes the file does not have it does not switch.
 - **The invariant check of a loaded snapshot** runs in debug builds and after a crash repair, not on every release
   open. Chunk hashes are checked on every open.
 - **After a crash**, redb's quick-repair is on for every write transaction, so reopening is fast.
 
 ## Saving
 
-**Save** writes, in **one redb write transaction** committed before Save reports success:
+The file is written by the program itself, shortly after a change ([Saving](../design/saving.md)). A write puts in,
+in **one redb write transaction**, committed before it counts as saved:
 
-- the pending transactions of the active branch, and the assets they name that the file does not hold yet (a save
+- the pending transactions of the active branch, and the assets they name that the file does not hold yet (a write
   whose asset was never kept is refused);
 - for each `NameVersion` in them, a `versions` row with its snapshot (the row's kind is the kind of the point the
   op names; a revision's row carries the revision record as `release`), built at the version's point by undoing
   the later transactions on the live document;
 - the removal of any version an `UnnameVersion` names;
-- the merge index row of a merge (and its removal with the save of its undo);
+- the merge index row of a merge (and its removal with the write of its undo);
 - an automatic snapshot when the head is at least `cache.every` transactions past the latest snapshot;
 - the branch head, `meta.writer`, and `meta.cache` when it changed.
 
-After a crash, all of it is in the file or none. A save writes only new rows, chunks and assets not already
+After a crash, all of it is in the file or none. A write adds only new rows, chunks and assets not already
 stored; it never rewrites stored rows or chunks, never reads the history back to check it, and never compacts.
 Its cost follows what is written, not the file's size.
 
 Before writing, the disk binding checks that the file at the path is still the one opened (its identity: device
 and inode on Unix, volume serial number and file index on Windows). On Windows it reads the identity through a
-handle opened for attributes only, so the malware scanner does not re-read the whole file on every save.
+handle opened for attributes only, so the malware scanner does not re-read the whole file on every write.
 
-**Save As** (and a project's first save) writes a temporary file beside the target: a copy of the current file's
+**Save As** (and a new project's file) writes a temporary file beside the target: a copy of the current file's
 rows, then the pending transactions. It compacts it (`Database::compact()`, which returns free pages and leaves out
 garbage chunks), renames it over the target and flushes the folder; the previous file's lock is released only
-after that. Nothing compacts on save or on close.
+after that. Nothing compacts on a write or on close.
 
 ### Merges
 
 - A merge into a branch is a merge transaction on the target (above) plus one `versions` row of kind `merge`.
   The History graph and the merge's common ancestor are read from these rows, never from the log.
-- A merge saved with **Close branch** sets the source's `status` to `merged` and `merged` to `{into, seq}` in the
-  same write transaction; the save of its undo sets it back to `open`. A merge with nothing to merge may close the
-  source at once, outside Save, as other branch actions do.
+- A merge written with **Close branch** sets the source's `status` to `merged` and `merged` to `{into, seq}` in the
+  same write transaction; the write of its undo sets it back to `open`. A merge with nothing to merge may close the
+  source at once, in a write of its own, as other branch actions do.
 
 ## Locking
 
@@ -505,22 +760,56 @@ The redb handle runs in single-writer mode.
 ## Damage and Verify
 
 redb's crash safety does not replace ECAD's checks: every transaction is checked against its chain value on
-replay, every chunk against its hash on load, every head against its log.
+replay, every chunk against its hash on load, every head against its log, and the drawing opened against the model's
+own rules (every reference leads somewhere, every value is within its bounds).
 
-**Damage found while opening** (a failed hash, chain or replay check, a head that is not the last row, a missing
-chunk) opens the project **read-only at the last state that verifies**, with a report; it is not refused. The file
-is kept as it is. **Save As** rescues what verifies: the copy leaves out rows after the verified head and points
-the cache at the snapshot that loaded.
+**Damage found while opening** (a failed hash, chain or replay check, a drawing that breaks the model's rules, a head
+that is not the last row, a missing chunk, an underlay's asset that is gone or does not match its hash, a page that would
+stop the next save) opens the project **read-only
+at the newest state that can be proved** (`ecad_file::Project::open_sound`). The file is kept as it is.
+
+1. Every row that reads is copied into a database in memory, table by table: from the front to the first place that does
+   not read, from the back to the last one, then from the middle of what is missing, a bounded number of times. After each
+   failure the file is opened again, for reading only. A row is kept only if it is sound by itself: a transaction by its
+   chain value, a chunk and an asset by their hashes, the other rows by decoding.
+2. A lost row of `main` is made again from its last transaction; how far `main` went is then not known. The `cache` is not used.
+3. The branch of `meta.active` is loaded from that copy: the newest snapshot whose chunks are whole and whose point is the
+   chain value of its row (or, that row being lost, of the recorded head or of the next row's `prev`), then the rows after it.
+   Older snapshots follow, then the branch's start. When only the rows under the snapshot are lost, the state is
+   shown without undo. `main` and then the other open branches are tried only when that branch gives nothing.
+4. The report says the time of the last change shown, how many are missing (or that it is not known), the branch
+   that was lost, the pages of underlays that lost their kept drawing, and the names of images that lost their bytes.
+
+**A page that would stop the next save** is looked for at every open of a file that opens as it is (`Store::unwritable`).
+A save is tried on the file with every write kept in memory (`ecad_store`'s `Database::open_dry`): `meta` and `branches` rows
+written over, a transaction and a version added on each branch, and the commit. Then the keys and lengths of `assets`,
+`versions` and `chunks` are read, of a row that has pages of its own only the first page, since a new row may go
+beside any of them.
+
+The damaged file is let go of before the project is shown; undo, branches and Save As read the copy. A file that was not
+closed cleanly and is damaged too is repaired by the engine in memory only.
+
+**Save As** copies the rows up to the verified head, drops automatic snapshots with a part lost, makes the parts of named
+versions and revisions again from the rows, and runs Verify on the new file before it takes its name. If a row before
+the head is lost, or Verify finds anything, the new file holds what is shown as one step, without the history.
+
+**Damage found beside the open project.** Opening reads the latest snapshot and the rows after it, so the rows before
+it are taken on trust. Once the project is shown they are read in the background (`ecad_file::project::HistoryCheck`):
+each against its chain value, applied from the first, and the objects they give compared with the snapshot's. A
+difference or an unreadable row makes the project read-only, and the file is kept as it is. **Save As** then reads the file
+again as above, and copies it when that gives the state shown and Verify finds nothing in the new file. Otherwise it writes
+what is shown as a file of one step, with the images that read: history, branches and named versions are left out, because
+with them the new file would be damaged too. Indexes, nets, tag numbers and undo stacks are not compared here: they are worked out by the
+program, so a difference is a fault of the program and not of the file. Only Verify compares them.
 
 **Damage below the records** (a damaged redb page) can make redb panic on an ordinary read; redb does not promise
 to survive damaged input. Every call into redb runs under a guard (`ecad_store::guard`) that catches the panic,
 reports it as `StoreError::Halted` ("the file is damaged and cannot be read: the storage engine stopped at a damaged
-page (redb: …, at …)") and halts that handle: nothing more is read or written through it. While opening, this
-**refuses the file**: nothing more can be read to open it at an earlier state. Opened read-only, the file is kept
-exactly as it is; a writable open may let redb update its own header, as it does for every file. After open (an
+page (redb: …, at …)") and halts that handle: nothing more is read or written through it. While opening, the rows
+that still read are gathered as above; a file of which no state can be proved is refused. After open (an
 earlier state, undo past the snapshot, a branch switch, Verify), the read fails with that error and the session goes
-on: what is shown stays, edits work in memory, and nothing more is read from or written to that file, so Save fails
-and Save As cannot copy it either.
+on: what is shown stays, edits work in memory, and nothing more is read from or written to that file through that handle.
+The project becomes read-only, and Save As goes as for damage found beside the open project.
 
 **Verify** checks a whole file, on request only (never as part of open):
 
@@ -534,14 +823,18 @@ and Save As cannot copy it either.
 
 ## Tests that guard the format
 
-- **Golden file** (`ecad-file/tests/golden/`): the record version and the hash of the golden project's last
-  transaction are pinned together.
+- **Golden fixture** (`ecad-file/tests/all/format/canonical.rs`): the record version is pinned together with the hashes
+  of the fixture's last transaction and of its snapshot. The same project is kept as a file in `ecad-file/tests/golden/`.
 - **Crash tests**, in the slow set: power loss (a storage backend, `ecad_store::dev::power`, built with `fault-injection`, that lands any subset of
   unsynced writes in any order, each possibly torn), torn writes, a process killed during saves, versions and
   assets, and a kill during Save As and first saves. Every acknowledged save must reopen as saved.
   `ECAD_CRASH_ROUNDS` sets the number of rounds.
 - **Hostile input:** limits and damage at rest (stored values corrupted in the file image) open read-only or are
   refused, never crash.
+- **What a damaged file still gives** (`ecad-file/tests/all/container/salvage.rs`): one place damaged at a time, a byte of a
+  row or its whole page (a snapshot chunk, a transaction in the middle, the last one, a branch row, an asset, any page):
+  no panic, the file unchanged, the state shown equal to the project's at that number of changes, and Save As giving a file
+  that verifies.
 - **Damaged pages** (`ecad-file/tests/all/container/damaged_pages.rs`): a corpus of damaged copies of the golden
   file, one per redb panic site seen (`ecad-file/tests/damaged/redb-panics.txt`, kept as byte patches to
   `tests/damaged/base.ecad`, a copy of the golden file at this build's format version that a format change

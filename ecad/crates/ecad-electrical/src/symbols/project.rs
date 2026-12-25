@@ -126,7 +126,11 @@ pub fn project_symbols(doc: &Document) -> Vec<Version<'_>> {
 /// The project symbol whose newest version has key `key` (case-insensitive), as that version.
 pub fn project_by_key<'a>(doc: &'a Document, key: &str) -> Option<Version<'a>> {
     let k = key.trim();
-    project_symbols(doc).into_iter().find(|v| v.key().is_some_and(|x| x.eq_ignore_ascii_case(k)))
+    let keyed = |v: &Version<'_>| v.key().is_some_and(|x| x.eq_ignore_ascii_case(k));
+    // The lineages some version of which has the key, few or none; the first by name, as `project_symbols` lists them.
+    let lineages: BTreeSet<DefinitionId> = project_versions(doc).filter(keyed).map(|v| v.lineage).collect();
+    let found = lineages.into_iter().filter_map(|l| newest(doc, l)).filter(keyed);
+    found.min_by(|a, b| a.def.name.cmp(&b.def.name).then(a.lineage.cmp(&b.lineage)))
 }
 
 /// Whether the project holds some version of project symbol `id`.

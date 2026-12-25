@@ -66,6 +66,28 @@ fn an_ignored_row_leaves_the_counts_and_the_release_until_it_is_put_back() {
     assert_eq!(counts(&mut d, Kind::LoadShorted), (0, 1), "putting back is undone too");
 }
 
+/// The Release button counts what the Checks screen counts, a PLC slot's and an arrow's rows too, with nothing off or ignored.
+#[test]
+fn the_release_button_counts_every_row_the_checks_screen_does() {
+    let mut d = Drawn::new("release-counts");
+    let both = |d: &mut Drawn| {
+        d.h.run_steps(3);
+        let t = d.h.state_mut();
+        let p = t.project().unwrap().clone();
+        let (e, w, _) = p.configure(&mut t.cad.session, |p| p.checks().counts()).unwrap();
+        ((e, w), t.panel.checks.counts())
+    };
+    let (kept, shown) = both(&mut d);
+    assert_eq!(kept, shown, "the demo");
+    d.place("plcdi", "A91", [150.0, 180.0]);
+    d.run("plcchannel", json!({"card": "-A91", "channel": 3, "address": "I0.0"}));
+    d.run("place", json!({"symbol": "continuation", "at": [250.0, 100.0], "name": "NOPE"}));
+    d.wire(&[[250.0, 100.0], [280.0, 100.0]]);
+    let (now, shown) = both(&mut d);
+    assert_eq!(now, shown);
+    assert!(now.1 >= kept.1 + 2, "the address and the arrow: {kept:?} {now:?}");
+}
+
 #[test]
 fn a_new_tag_place_page_or_location_leaves_a_row_ignored() {
     let mut d = Drawn::new("ignore-renamed");
@@ -108,10 +130,10 @@ fn a_third_potential_brings_the_row_back_and_taking_it_away_ignores_it_again() {
         d.live(&[[x, 255.0], [x, 205.0]], p);
     }
     let x = d.run("terminalblocks", json!({"from": [95, 230], "to": [165, 230]}))["strip"].clone();
-    d.run("jumper", json!({"strip": x, "positions": "1-2"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "1-2"}));
     ignore(&mut d, Kind::JoinsPotentials, "(L1)", "One phase at a time");
     let open = counts(&mut d, Kind::JoinsPotentials).0;
-    d.run("jumper", json!({"strip": x, "positions": "2-3"}));
+    d.run("jumperbar", json!({"strip": x, "positions": "2-3"}));
     let (after, ignored, _) = answer(&mut d, Kind::JoinsPotentials);
     assert_eq!((after.len(), ignored.len()), (open + 1, 0), "{after:?}");
     assert!(after.iter().any(|r| r["which"].as_str().unwrap().contains("(L3)")), "{after:?}");

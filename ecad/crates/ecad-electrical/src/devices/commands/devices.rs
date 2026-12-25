@@ -11,7 +11,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
     CableId, ConnectionPoint, ConnectionPointId, Device, DeviceId, Document, Form, IdAllocator, ItemId, Noun, Op, PageId, ProjectSettings, Pt,
@@ -97,24 +97,22 @@ pub(crate) fn set_busbar_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
 
 // ---------------------------------------------------------------- ecaddelete
 
-/// What `ecaddelete` deletes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Doomed {
-    /// A wire: the routes drawn straight between its two connection points.
-    Wire(WireId),
-    /// A drawn route.
-    Route(RouteId),
-    Device(DeviceId),
-    Cable(CableId),
+/// What a delete takes, each once.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Doomed {
+    /// Wires: each with the routes drawn straight between its two connection points.
+    pub wires: BTreeSet<WireId>,
+    pub devices: BTreeSet<DeviceId>,
+    pub cables: BTreeSet<CableId>,
 }
 
 /// A planned delete.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Deleted {
+pub(crate) struct Deleted {
     pub ops: Vec<Op>,
-    /// A rack's cards that left it.
+    /// The slots that left a deleted node.
     pub released: usize,
-    /// A cable's wires, which stay.
+    /// A lone cable's wires, which stay.
     pub kept: Option<usize>,
     /// What to say, when there is something to say.
     pub message: Option<String>,
@@ -138,8 +136,10 @@ fn remove_representations(doc: &Document, subject: Subject) -> Vec<Op> {
 /// unlinks) and connection points; their links go and a rack's cards leave it. Their routes are
 /// the caller's: it frees every doomed point in one pass, so no route is edited twice. Also how many
 /// cards were released.
-pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &std::collections::BTreeSet<RepresentationId>) -> (Vec<Op>, usize) {
-    let (mut ops, mut released) = (Vec::new(), 0);
+pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSet<RepresentationId>) -> (Vec<Op>, usize) {
+    let doomed: BTreeSet<DeviceId> = cs.iter().copied().collect();
+    let mut ops = crate::devices::commands::device_links::unlink_ops(doc, &doomed);
+    let mut released = 0;
     for c in cs {
         let Some(component) = doc.devices().get(c) else { continue };
         for (rid, r) in doc.representations_of(Subject::Device(*c)).filter(|(rid, _)| !gone.contains(rid)) {
@@ -150,15 +150,9 @@ pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &std::co
             ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
         }
         if crate::plc::edit::station_of(doc, *c).is_some() {
-            let (r, n) = crate::plc::rack::release_cards(doc, *c);
+            let (r, n) = crate::plc::rack::release_cards(doc, *c, &doomed);
             ops.extend(r);
             released += n;
-        }
-        // A link between two doomed devices goes once.
-        for op in crate::devices::commands::device_links::unlink_ops(doc, *c) {
-            if !ops.contains(&op) {
-                ops.push(op);
-            }
         }
         ops.push(Op::DeleteDevice { id: *c, device: component.clone() });
     }
@@ -173,22 +167,6 @@ fn kept_words(n: usize) -> String {
     }
 }
 
-/// The ops removing routes `routes` with their drawings; routes landing on them end free.
-fn remove_routes(doc: &Document, routes: &[RouteId]) -> Vec<Op> {
-    let mut edits = crate::wires::routes::RouteEdits::new(doc);
-    for r in routes {
-        edits.free_tees(*r);
-    }
-    for r in routes {
-        edits.forget(*r);
-    }
-    let mut ops = edits.ops();
-    for r in routes {
-        ops.extend(crate::wires::routes::remove_route_ops(doc, *r));
-    }
-    ops
-}
-
 /// The routes drawn straight between `wire`'s two connection points.
 fn direct_routes(doc: &Document, wire: &ecad_model::Wire) -> Vec<RouteId> {
     let [a, b] = wire.ends;
@@ -197,124 +175,148 @@ fn direct_routes(doc: &Document, wire: &ecad_model::Wire) -> Vec<RouteId> {
         .collect()
 }
 
-/// How many lines join wire `w` along its way: deleting it leaves each with a free end.
-pub fn joined_to_wire(doc: &Document, w: WireId) -> usize {
-    let Some(wire) = doc.wires().get(&w) else { return 0 };
-    let direct = direct_routes(doc, wire);
-    doc.routes().values().filter(|r| r.ends.iter().any(|e| matches!(e, RouteEnd::On { route, .. } if direct.contains(route)))).count()
+/// How many lines join the wires `ws` along their way: deleting them leaves each with a free end.
+pub fn joined_to_wires(doc: &Document, ws: &BTreeSet<WireId>) -> usize {
+    let direct: BTreeSet<RouteId> = ws.iter().filter_map(|w| doc.wires().get(w)).flat_map(|w| direct_routes(doc, w)).collect();
+    let lands = |r: &ecad_model::Route| r.ends.iter().any(|e| e.route().is_some_and(|on| direct.contains(&on)));
+    doc.routes().iter().filter(|(id, r)| !direct.contains(id) && lands(r)).count()
 }
 
-/// `ecaddelete {wire} | {route} | {device} | {cable}`: the object with its drawings, in
-/// one transaction. A wire goes with the routes drawn straight between its two connection points
-/// (the commit's rewrite takes it away) and leaves its cables; a route goes with its drawing, and
-/// routes landing on it end free; a device's connection points let go of their routes and a
-/// rack's cards leave it; a cable's wires stay
-/// answer O3).
+/// The sub-parts of the devices `cs`, and theirs, that are not in `cs` themselves.
+fn sub_parts(doc: &Document, cs: &BTreeSet<DeviceId>) -> Vec<DeviceId> {
+    let mut seen = cs.clone();
+    cs.iter().flat_map(|c| doc.all_sub_parts_of(*c)).filter(|s| seen.insert(*s)).collect()
+}
+
+/// `ecaddelete`: the objects with their drawings, in one transaction. A wire goes with the routes drawn straight between
+/// its two connection points (the commit's rewrite takes it away) and leaves its cables, and routes landing on it end
+/// free; a device's connection points let go of their routes, its sub-parts go with it and a node's slots leave it; a
+/// cable's wires stay.
 ///
 /// # Errors
-/// No such conductor, route, component or cable; a wire with no route drawn straight between its
-/// points.
-pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, CmdError> {
+/// No such wire, device or cable; a wire with no route drawn straight between its points.
+pub(crate) fn plan_delete(doc: &Document, doomed: &Doomed) -> Result<Deleted, CmdError> {
+    let one = doomed.wires.len() + doomed.devices.len() + doomed.cables.len() == 1;
+    let mut direct: BTreeSet<RouteId> = BTreeSet::new();
+    let mut held_by: BTreeSet<CableId> = BTreeSet::new();
+    for w in &doomed.wires {
+        let routes = direct_routes(doc, doc.wires().get(w).ok_or(CmdError::NotFound(Noun::Wire))?);
+        if routes.is_empty() {
+            let which = if one { "This wire".to_string() } else { format!("Wire {}", crate::cables::slash::bare_wire_name(doc, *w)) };
+            return Err(CmdError::refused(format!(
+                "{which} is not drawn as one line between its two points; erase the lines it runs along instead."
+            )));
+        }
+        direct.extend(routes);
+        held_by.extend(doc.cables_of(*w));
+    }
+    if doomed.devices.iter().any(|c| !doc.devices().contains_key(c)) {
+        return Err(CmdError::NotFound(Noun::Device));
+    }
+    let subs = sub_parts(doc, &doomed.devices);
+    let all: Vec<DeviceId> = doomed.devices.iter().chain(&subs).copied().collect();
+
     let mut ops = Vec::new();
-    match doomed {
-        Doomed::Wire(c) => {
-            let wire = doc.wires().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?;
-            let direct = direct_routes(doc, wire);
-            if direct.is_empty() {
-                return Err(CmdError::refused("This wire is not drawn as one line between its two points; erase the lines it runs along instead."));
-            }
-            for cable in doc.cables_of(c) {
-                if let Some(k) = doc.cables().get(&cable) {
-                    let after = ecad_model::Cable { cores: k.cores.iter().filter(|m| m.wire() != Some(c)).cloned().collect(), ..k.clone() };
-                    ops.extend(Op::modify_cable(cable, k, after));
-                }
-            }
-            ops.extend(remove_routes(doc, &direct));
-            let message = match joined_to_wire(doc, c) {
-                0 => None,
-                1 => Some("Deleted the wire; 1 line joined to it now ends free".to_string()),
-                n => Some(format!("Deleted the wire; {n} lines joined to it now end free")),
-            };
-            Ok(Deleted { ops, released: 0, kept: None, message })
-        }
-        Doomed::Route(r) => {
-            if !doc.routes().contains_key(&r) {
-                return Err(CmdError::NotFound(ecad_model::Noun::Wire));
-            }
-            Ok(Deleted { ops: remove_routes(doc, &[r]), released: 0, kept: None, message: None })
-        }
-        Doomed::Device(c) => {
-            if !doc.devices().contains_key(&c) {
-                return Err(CmdError::NotFound(ecad_model::Noun::Device));
-            }
-            // Its sub-parts go with it, in the same transaction.
-            let subs: Vec<DeviceId> = doc.sub_parts_of(c).collect();
-            let all: Vec<DeviceId> = std::iter::once(c).chain(subs.iter().copied()).collect();
-            let points: Vec<ConnectionPointId> = all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)).collect();
-            ops.extend(crate::wires::routes::free_points_ops(doc, points));
-            let (deleted, released) = delete_devices_ops(doc, &all, &std::collections::BTreeSet::new());
-            ops.extend(deleted);
-            let mut message =
-                (released > 0).then(|| format!("Deleted {}; {}", devices::tags::tag_words(doc, c), crate::plc::rack::released_words(released)));
-            if !subs.is_empty() {
-                message = Some(format!(
-                    "{} with its sub-parts {}",
-                    message.unwrap_or_else(|| format!("Deleted {}", devices::tags::tag_words(doc, c))),
-                    subs.iter().map(|s| devices::tags::tag_words(doc, *s)).collect::<Vec<_>>().join(", ")
-                ));
-            }
-            if let Some(cleared) = crate::circuits::trace::cleared_words(doc, c) {
-                message = Some(format!("{}; {cleared}", message.unwrap_or_else(|| format!("Deleted {}", devices::tags::tag_words(doc, c)))));
-            }
-            Ok(Deleted { ops, released, kept: None, message })
-        }
-        Doomed::Cable(k) => {
-            let cable = doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
-            // Its named points go with it: the lines on them end free.
-            ops.extend(crate::wires::routes::free_points_ops(doc, cable.cores.iter().flat_map(|c| c.through.iter().copied())));
-            ops.extend(remove_representations(doc, Subject::Cable(k)));
-            ops.push(Op::DeleteCable { id: k, cable: cable.clone() });
-            let kept = cable.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count();
-            let message = format!("Cable {} deleted; its {} kept.", k.hex(), kept_words(kept));
-            Ok(Deleted { ops, released: 0, kept: Some(kept), message: Some(message) })
+    for cable in held_by.difference(&doomed.cables) {
+        if let Some(k) = doc.cables().get(cable) {
+            let stays = |m: &&ecad_model::Core| m.wire().is_none_or(|w| !doomed.wires.contains(&w));
+            let after = ecad_model::Cable { cores: k.cores.iter().filter(stays).cloned().collect(), ..k.clone() };
+            ops.extend(Op::modify_cable(*cable, k, after));
         }
     }
+    // Every route is changed once, whatever it lets go of.
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
+    direct.iter().for_each(|r| edits.free_tees(*r));
+    for t in all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)) {
+        edits.repoint(t, RouteEnd::Free);
+    }
+    // A cable's named points go with it: the lines on them end free.
+    for t in doomed.cables.iter().filter_map(|k| doc.cables().get(k)).flat_map(|k| &k.cores).flat_map(|c| c.through.iter().copied()) {
+        edits.repoint(t, RouteEnd::Free);
+    }
+    direct.iter().for_each(|r| edits.forget(*r));
+    ops.extend(edits.ops());
+    ops.extend(direct.iter().flat_map(|r| crate::wires::routes::remove_route_ops(doc, *r)));
+    let (deleted, released) = delete_devices_ops(doc, &all, &BTreeSet::new());
+    ops.extend(deleted);
+    let mut kept = None;
+    for k in &doomed.cables {
+        let cable = doc.cables().get(k).ok_or(CmdError::NotFound(Noun::Cable))?;
+        ops.extend(remove_representations(doc, Subject::Cable(*k)));
+        ops.push(Op::DeleteCable { id: *k, cable: cable.clone() });
+        kept = one.then(|| cable.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count());
+    }
+    let message = match (kept, doomed.cables.first()) {
+        (Some(n), Some(k)) => Some(format!("Cable {} deleted; its {} kept.", crate::cables::cable_title(doc, *k), kept_words(n))),
+        _ => deleted_words(doc, doomed, &subs, released, one),
+    };
+    Ok(Deleted { ops, released, kept, message })
 }
 
-/// What goes with a device when it is deleted, and what it leaves behind.
+/// What a delete of wires and devices says; `None` when one alone goes and nothing else with it.
+fn deleted_words(doc: &Document, doomed: &Doomed, subs: &[DeviceId], released: usize, one: bool) -> Option<String> {
+    let tags = |v: &mut dyn Iterator<Item = &DeviceId>| v.map(|d| devices::tags::tag_words(doc, *d)).collect::<Vec<_>>();
+    let counted = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }));
+    let what = match (one, doomed.wires.len()) {
+        (true, 1) => "the wire".to_string(),
+        (true, _) => tags(&mut doomed.devices.iter()).concat(),
+        _ => {
+            let each = [counted(doomed.devices.len(), "device"), counted(doomed.wires.len(), "wire"), counted(doomed.cables.len(), "cable")];
+            crate::cables::commands::cables::and_list(&each.into_iter().flatten().collect::<Vec<_>>())
+        }
+    };
+    let mut also = Vec::new();
+    if !subs.is_empty() {
+        also.push(format!(" with {} sub-parts {}", if one { "its" } else { "their" }, tags(&mut subs.iter()).join(", ")));
+    }
+    if released > 0 {
+        also.push(format!("; {}", crate::plc::rack::released_words(released)));
+    }
+    also.extend(crate::circuits::trace::cleared_words(doc, &doomed.devices).map(|w| format!("; {w}")));
+    match joined_to_wires(doc, &doomed.wires) {
+        0 => {}
+        1 => also.push(format!("; 1 line joined to {} now ends free", if one { "it" } else { "them" })),
+        n => also.push(format!("; {n} lines joined to {} now end free", if one { "it" } else { "them" })),
+    }
+    (!one || !also.is_empty()).then(|| format!("Deleted {what}{}", also.concat()))
+}
+
+/// What goes with devices when they are deleted, and what they leave behind.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GoesWith {
-    /// Its symbols on drawing pages (its sub-parts' too), and the numbers of those pages in book order.
+    /// Their symbols on drawing pages (their sub-parts' too), and the numbers of those pages in book order.
     pub symbols: usize,
     pub pages: Vec<String>,
-    /// It is placed on a panel.
+    /// One is placed on a panel.
     pub on_panel: bool,
-    /// Its sub-parts' tags.
+    /// Their sub-parts' tags.
     pub sub_parts: Vec<String>,
     /// The wires left with a free end.
     pub wires: usize,
     /// The slots a node leaves on no node.
     pub slots: usize,
-    /// The wires and cables it is set to protect, which are then set to none.
+    /// The wires and cables they are set to protect, which are then set to none.
     pub protected: usize,
 }
 
-/// What deleting device `c` takes with it. Reads the wires once: ask when it is about to be shown.
-pub fn goes_with(doc: &Document, c: DeviceId) -> GoesWith {
-    let subs: Vec<DeviceId> = doc.sub_parts_of(c).collect();
-    let all: Vec<DeviceId> = std::iter::once(c).chain(subs.iter().copied()).collect();
+/// What deleting the devices `cs` together takes with them. Reads the devices and wires once: ask when it is about to be
+/// shown.
+pub fn goes_with(doc: &Document, cs: &BTreeSet<DeviceId>) -> GoesWith {
+    let subs = sub_parts(doc, cs);
+    let all: Vec<DeviceId> = cs.iter().chain(&subs).copied().collect();
     let reps = || all.iter().flat_map(|d| doc.representations_of(Subject::Device(*d))).map(|(_, r)| r);
     let drawn: Vec<PageId> = reps().filter(|r| r.role != ecad_model::Role::Footprint).map(|r| r.page).collect();
-    let points: std::collections::BTreeSet<ConnectionPointId> = all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)).collect();
+    let pages: BTreeSet<PageId> = drawn.iter().copied().collect();
+    let points: BTreeSet<ConnectionPointId> = all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)).collect();
     GoesWith {
         symbols: drawn.len(),
-        pages: doc.page_order().iter().filter(|p| drawn.contains(p)).map(|p| crate::references::cables::page_number(doc, *p)).collect(),
+        pages: doc.page_order().iter().filter(|p| pages.contains(p)).map(|p| crate::references::cables::page_number(doc, *p)).collect(),
         on_panel: reps().any(|r| r.role == ecad_model::Role::Footprint),
         sub_parts: subs.iter().map(|s| devices::tags::tag_words(doc, *s)).collect(),
         wires: doc.wires().values().filter(|w| w.ends.iter().any(|e| points.contains(e))).count(),
-        slots: if crate::plc::edit::station_of(doc, c).is_some() { crate::plc::rack::release_cards(doc, c).1 } else { 0 },
+        slots: cs.iter().flat_map(|c| doc.plc_modules(*c)).filter(|m| !cs.contains(m)).count(),
         protected: {
-            let (wires, cables) = crate::circuits::trace::protected_count(doc, c);
+            let (wires, cables) = crate::circuits::trace::protected_count(doc, cs);
             wires + cables
         },
     }
@@ -410,7 +412,15 @@ pub fn plan_addconnectionpoint(
     let ops = vec![
         Op::AddConnectionPoint {
             id: t,
-            connection_point: ConnectionPoint { owner: c.into(), label, key: None, accepts: Default::default(), protective_earth: false, role: None },
+            connection_point: ConnectionPoint {
+                owner: c.into(),
+                label,
+                key: None,
+                accepts: Default::default(),
+                polarity: None,
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::ModifyRepresentation { id: rid, before: r.clone(), after },
     ];
@@ -513,8 +523,8 @@ impl Generic for Deviceprops {
     }
 }
 
-/// Deletes one wire, device or cable with its drawings, in one transaction; give exactly one of `wire`,
-/// `device` and `cable`. A cable's wires stay.
+/// Deletes wires, devices and cables with their drawings, in one transaction. A cable's wires stay, and a node's slots
+/// that are not deleted with it are then on no node.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EcaddeleteParams {
@@ -527,6 +537,15 @@ pub struct EcaddeleteParams {
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
+    /// Several wires.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<WireId>,
+    /// Several devices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<DeviceId>,
+    /// Several cables.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cables: Vec<CableId>,
 }
 
 /// `ecaddelete`'s answer: `how` says what else the delete did.
@@ -549,10 +568,15 @@ pub enum EcaddeleteReply {
         /// What to tell the person.
         message: String,
     },
+    /// Several deleted.
+    Several {
+        /// What to tell the person.
+        message: String,
+    },
 }
 impl Reply for EcaddeleteReply {}
 
-/// `ecaddelete`: delete a wire, device or cable.
+/// `ecaddelete`: delete wires, devices and cables.
 pub enum Ecaddelete {}
 impl Request for Ecaddelete {
     const ID: &'static str = "ecaddelete";
@@ -564,16 +588,20 @@ impl Generic for Ecaddelete {
     const TITLE: &'static str = "Delete Electrical Object";
 
     fn run(p: EcaddeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<EcaddeleteReply>, CmdError> {
-        let doomed = match (p.wire, p.device, p.cable) {
-            (Some(c), _, _) => Doomed::Wire(c),
-            (None, Some(c), _) => Doomed::Device(c),
-            (None, None, Some(k)) => Doomed::Cable(k),
-            (None, None, None) => return Err(CmdError::refused("`wire`, `device` or `cable` (hex id) is required")),
+        let doomed = Doomed {
+            wires: p.wire.into_iter().chain(p.wires).collect(),
+            devices: p.device.into_iter().chain(p.devices).collect(),
+            cables: p.cable.into_iter().chain(p.cables).collect(),
         };
-        let done = plan_delete(cx.doc, doomed)?;
+        let n = doomed.wires.len() + doomed.devices.len() + doomed.cables.len();
+        if n == 0 {
+            return Err(CmdError::refused("say what to delete with `wire`, `device`, `cable`, `wires`, `devices` or `cables` (hex ids)"));
+        }
+        let done = plan_delete(cx.doc, &doomed)?;
         // A rack's release is also echoed.
         let (answer, echo) = match (done.kept, done.message) {
             (Some(kept), Some(message)) => (EcaddeleteReply::KeptWires { kept, message }, None),
+            (None, Some(message)) if n > 1 => (EcaddeleteReply::Several { message: message.clone() }, Some(message)),
             (None, Some(message)) => (EcaddeleteReply::ReleasedCards { released: done.released, message: message.clone() }, Some(message)),
             _ => (EcaddeleteReply::Deleted, None),
         };
@@ -610,8 +638,9 @@ impl Generic for Devicedelete {
 
     fn run(p: DevicedeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<DevicedeleteReply>, CmdError> {
         let tag = devices::tags::tag_words(cx.doc, p.device);
-        let with = goes_with(cx.doc, p.device);
-        let done = plan_delete(cx.doc, Doomed::Device(p.device))?;
+        let one = BTreeSet::from([p.device]);
+        let with = goes_with(cx.doc, &one);
+        let done = plan_delete(cx.doc, &Doomed { devices: one, ..Doomed::default() })?;
         // A rack's release is also echoed.
         let echo = done.message.filter(|_| done.kept.is_none());
         let message = with.deleted_words(&tag);

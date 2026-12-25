@@ -26,9 +26,28 @@ pub struct RatingCopy {
     pub patches: u64,
     /// The methods the project's rating table has rows for.
     pub methods: Vec<&'static str>,
+    /// The volt drop from the supply to the selected one, with the project and change count it is of.
+    from_supply: Option<((u64, u64), ecad_electrical::circuits::RatedSubject, Option<super::rating::FromSupply>)>,
 }
 
 impl RatingCopy {
+    /// Bring the volt drop from the supply up to date, for the selected one alone.
+    pub(crate) fn sync_from_supply(&mut self, serial: u64, p: &mut ecad_engine::Project, s: Option<ecad_electrical::circuits::RatedSubject>) {
+        let key = (serial, p.change_count());
+        if self.from_supply.as_ref().map(|(k, on, _)| (*k, *on)) == s.map(|s| (key, s)) {
+            return;
+        }
+        self.from_supply = s.map(|s| {
+            let d = p.from_supply(s);
+            (key, s, d.map(|d| super::rating::FromSupply::of(p.ledger.document(), d)))
+        });
+    }
+
+    /// The volt drop from the supply to `s`, if it is the selected one.
+    pub(crate) fn drop_from_supply(&self, s: ecad_electrical::circuits::RatedSubject) -> Option<super::rating::FromSupply> {
+        self.from_supply.as_ref().filter(|(_, on, _)| *on == s).and_then(|(.., d)| d.clone())
+    }
+
     /// Bring the copy up to date. Returns the subjects copied again, or `None` for a full copy.
     pub fn sync(&mut self, serial: u64, kept: &ecad_electrical::circuits::kept::Kept) -> Option<Vec<ecad_electrical::circuits::RatedSubject>> {
         if self.methods != kept.methods {
@@ -278,9 +297,9 @@ impl Default for WiresView {
 }
 
 impl WiresView {
-    /// Bring the copy up to date (only when the models' revision changed).
+    /// Bring the copy up to date (only when the models were worked out again).
     pub fn sync(&mut self, serial: u64, o: &ReportModels) {
-        let key = (serial, o.build_id ^ o.revision);
+        let key = (serial, o.build_id);
         if self.seen == Some(key) {
             return;
         }

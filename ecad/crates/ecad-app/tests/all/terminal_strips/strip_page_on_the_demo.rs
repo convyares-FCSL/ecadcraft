@@ -46,7 +46,7 @@ fn strip(tag: &str, bars: &[&str]) -> (tempfile::TempDir, H, DeviceId) {
         }
     }
     for b in bars {
-        h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": b})).unwrap_or_else(|e| panic!("{b}: {e}"));
+        h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": b})).unwrap_or_else(|e| panic!("{b}: {e}"));
     }
     h.run_steps(2);
     (tmp, h, s)
@@ -213,7 +213,7 @@ fn a_potentials_name_prints_once_over_the_terminals_it_carries() {
 #[test]
 fn a_bar_that_joins_two_potentials_names_both() {
     let (_tmp, mut h, s) = feed_through("joined", &["L1", "L3", "N"]);
-    h.state_mut().cad.run("jumper", json!({"strip": s, "positions": "1-2"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": s, "positions": "1-2"})).unwrap();
     let page = strip_page(&mut h, s);
     assert_eq!((said(&page, "L1 + L3").len(), said(&page, "L1").len(), said(&page, "N").len()), (1, 0, 1));
 }
@@ -243,7 +243,7 @@ fn a_picked_terminal_is_given_a_number_of_its_own_in_the_inspector() {
     }
     let own = |h: &mut H| {
         let d = doc(h);
-        let at = &d.devices()[&s].device_type.as_strip().unwrap().numbering_at;
+        let at = d.devices()[&s].device_type.as_strip().unwrap().own_numbering();
         at.iter().map(|(p, n)| (p.to_string(), *n)).collect::<Vec<_>>()
     };
     for (word, left) in [("new_number", vec![("1".to_string(), ecad_model::objects::devices::TerminalNumbering::NewNumber)]), ("as_strip", vec![])] {

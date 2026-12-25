@@ -41,7 +41,7 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
     p.configure(&mut t.cad.session, |p| {
         p.reports();
         let d = p.ledger.document().clone();
-        let o = p.kept_reports().unwrap();
+        let o = p.reports();
         let csv = ecad_electrical::reports::csv(
             &o.bom_table_with(ecad_electrical::reports::Group::Location, ecad_electrical::reports::BomView::of(&d), true),
             true,
@@ -73,14 +73,14 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([0]);
     has(&words(&mut h, "Cables"), "Cables", &["Cable type", "Description", "Manufacturer", "Manufacturer Part No"]);
 
-    // A strip's parts, each row naming its item first.
+    // A strip's parts: the fields of the one picked in its list.
     let x = doc(&mut h).components_tagged("-X01")[0];
     let rep = ecad_electrical::symbols::reps::goto(&doc(&mut h), x, None).unwrap();
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().settings.inspector.folded.set_folded("notes", true, false);
     let w = words(&mut h, "strip");
-    has(&w, "strip", &["Manufacturer Part No", "End plate: Manufacturer", "End plate: Manufacturer Part No"]);
+    has(&w, "strip", &part);
 
     // The printed BOM, both forms, and the CSV.
     for form in ["list", "ruled"] {
@@ -167,5 +167,5 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
     run(&mut h, "setfunction", json!({"device": k.hex(), "value": "=PUMP"}));
     run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
     assert_eq!(release(&mut h, "Pump contactor"), ["=PUMP", "1", "each", ""]);
-    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "pack of 100", "100"]);
+    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "each", "100"]);
 }

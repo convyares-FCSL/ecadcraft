@@ -35,12 +35,15 @@ fn fx(seed: u64) -> Fx {
     l.commit(
         Author::User,
         "setup",
-        vec![
-            Op::ModifyProject { before, after },
-            Op::AddPage { id: schematic, page: Page::titled("1").unwrap(), index: 0 },
-            Op::CreateDevice { id: k1, device: Device::default() },
-            Op::CreateDevice { id: k2, device: Device::default() },
-        ],
+        [
+            Op::of_project(&before, &after),
+            vec![
+                Op::AddPage { id: schematic, page: Page::titled("1").unwrap(), index: 0 },
+                Op::CreateDevice { id: k1, device: Device::default() },
+                Op::CreateDevice { id: k2, device: Device::default() },
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     Fx { l, ids, cp1, cp2, schematic, k1, k2 }
@@ -218,7 +221,7 @@ fn an_enclosure_is_at_one_location_entry_of_its_own() {
     let before = f.l.document().project().clone();
     let mut after = before.clone();
     after.locations.retain(|x| x.id != f.cp2);
-    let e = err(&mut f.l, vec![Op::ModifyProject { before, after }]);
+    let e = err(&mut f.l, Op::of_project(&before, &after));
     assert!(e.contains("does not list"), "{e}");
 }
 

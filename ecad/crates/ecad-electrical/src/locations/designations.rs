@@ -1,16 +1,19 @@
-//! The project's list of functions and locations.
+//! The project's trees of functions and locations.
 //!
 //! # Semantics
-//! - The project holds one list per [`Aspect`] in [`ecad_model::Project`]. Each entry has a stable
-//!   id (allocated when the entry is made and recorded in the op), a **code** (`+CP1`, `=F1`),
-//!   unique within its aspect, and optional descriptions. The lists change through
-//!   `ModifyProject`.
+//! - The project holds one tree per [`Aspect`] in [`ecad_model::Project`]. Each entry has a stable
+//!   id (allocated when the entry is made and recorded in the op), the entry it sits under, the **code** of its
+//!   own level (`+CP1`, `=F1`), unique under its parent, and at most one description per language. An entry changes through
+//!   `AddDesignation`, `RemoveDesignation` and `ModifyDesignation`.
 //! - Pages, the project and devices store **the id** (`Page.location`/`function`,
-//!   `Project.location`/`function`, `Device.location`/`function` with their `fixed` flags, design
-//!   a device's per-type override `location.<type>` keeps its 32-hex form in the bag. Everything a person sees
-//!   shows the code ([`code_of`]), so renaming an entry is one edit of the list.
-//! - A typed code is stored through [`Pending::store`]: a known code gives its key; an unknown one
-//!   adds an entry in the same transaction. A stored value with no entry (a key whose entry a merge
+//!   `Project.location`/`function`, `Device.location`/`function` with their `fixed` flags; a
+//!   device's per-type override `location.<type>` keeps its 32-hex form in the bag). Everything a person sees
+//!   shows the **full designation** ([`code_of`]), the codes from the top level down (`+SITE+ROOM+CP1`), so
+//!   renaming or moving an entry is one edit of it.
+//! - A typed designation is read level by level from the top ([`Typed`]); a single level that is not at the top
+//!   names the one entry anywhere that has it, and is refused when several have ([`Resolved`]).
+//! - A typed designation is stored through [`Pending::store`]: a known one gives its key; the missing levels of
+//!   another are added in the same transaction. A stored value with no entry (a key whose entry a merge
 //!   removed) shows `?`.
 //! - The **use index** ([`Uses`]) maps each key to the objects storing it, kept from the ledger's
 //!   ops (never a rescan on an ordinary commit) and rebuilt on open and branch switch.
@@ -22,11 +25,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
 use crate::checks::{About, Fill, Sentence};
+use crate::language::{Language, Prints};
 use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
+use ecad_model::document::effect::Effect;
+use ecad_model::document::project::MAX_LEVELS;
 use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::{
-    Aid, AidId, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox, LocationId, LoosePartId,
-    ObjectRef, Op, Page, Project,
+    Aid, AidId, Cable, Descriptions, DesignationEntry, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry,
+    LocationBox, LocationId, LoosePartId, ObjectRef, Op, Page, Project,
 };
 
 /// Function (`=`) or location (`+`), the two IEC 81346 aspects a device carries.
@@ -131,29 +137,247 @@ impl Aspect {
     }
 }
 
-/// One entry of the list, as a person reads it.
+/// One entry of a tree, as a person reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub aspect: Aspect,
     /// The entry's id in its 32-hex form (what a device stores).
     pub key: String,
+    /// The key of the entry it sits under (`None`: the top level).
+    pub parent: Option<String>,
+    /// Its own level's code (`+CP1`).
     pub code: String,
-    /// Description 1, if any.
+    /// Its full designation (`+SITE+ROOM+CP1`).
+    pub designation: String,
+    /// How many levels stand above it.
+    pub depth: usize,
+    /// The description shown: in the drawing language, else the first there is.
     pub description: Option<String>,
+    /// Its descriptions, by the language each was typed in.
+    pub descriptions: Descriptions,
 }
 
-impl Entry {
-    fn of<I>(aspect: Aspect, id: u128, e: &ListEntry<I>) -> Entry {
-        Entry { aspect, key: format!("{id:032x}"), code: e.code.to_string(), description: e.description().map(ToString::to_string) }
+/// Raw id `id` in the form a stored value has.
+pub(crate) fn hex(id: u128) -> String {
+    format!("{id:032x}")
+}
+
+/// One level of a [`Tree`].
+#[derive(Debug, Clone)]
+struct Level {
+    parent: Option<u128>,
+    code: String,
+    description: Option<String>,
+    descriptions: Descriptions,
+}
+
+/// The tree of one aspect, by raw id: what the readings below ask.
+#[derive(Debug, Clone)]
+pub(crate) struct Tree {
+    aspect: Aspect,
+    levels: BTreeMap<u128, Level>,
+}
+
+impl Tree {
+    /// The tree of aspect `a` in `project`, described as a drawing in `language` shows it.
+    pub(crate) fn of(project: &Project, language: Language, a: Aspect) -> Tree {
+        fn level<I>(e: &ListEntry<I>, language: Language, parent: Option<u128>) -> Level {
+            let description = e.description(language).map(ToString::to_string);
+            Level { parent, code: e.code.to_string(), description, descriptions: e.descriptions.clone() }
+        }
+        let levels = match a {
+            Aspect::Function => project.functions.iter().map(|e| (e.id.0, level(e, language, e.parent.map(|p| p.0)))).collect(),
+            Aspect::Location => project.locations.iter().map(|e| (e.id.0, level(e, language, e.parent.map(|p| p.0)))).collect(),
+        };
+        Tree { aspect: a, levels }
+    }
+
+    /// The codes from the top level down to entry `id`; empty when the tree has no such entry.
+    fn path(&self, id: u128) -> Vec<&str> {
+        let mut out: Vec<&str> = self.above(id).iter().filter_map(|x| self.levels.get(x)).map(|l| l.code.as_str()).collect();
+        out.reverse();
+        out
+    }
+
+    /// Entry `id`, then each entry above it to the top.
+    pub(crate) fn above(&self, id: u128) -> Vec<u128> {
+        let mut out = Vec::new();
+        let mut at = self.levels.contains_key(&id).then_some(id);
+        while let Some(x) = at.filter(|_| out.len() < MAX_LEVELS) {
+            out.push(x);
+            at = self.levels.get(&x).and_then(|l| l.parent).filter(|p| self.levels.contains_key(p));
+        }
+        out
+    }
+
+    /// The full designation of entry `id`; empty when the tree has no such entry.
+    pub(crate) fn designation(&self, id: u128) -> String {
+        self.path(id).concat()
+    }
+
+    /// Whether entry `id` is `top` or stands anywhere under it.
+    pub(crate) fn is_under(&self, id: u128, top: u128) -> bool {
+        self.above(id).contains(&top)
+    }
+
+    /// Entry `top` and every entry under it.
+    pub(crate) fn under(&self, top: u128) -> Vec<u128> {
+        self.levels.keys().copied().filter(|id| self.is_under(*id, top)).collect()
+    }
+
+    /// The entries directly under `parent` (`None`: the top level).
+    pub(crate) fn children(&self, parent: Option<u128>) -> impl Iterator<Item = u128> + '_ {
+        self.levels.iter().filter(move |(_, l)| l.parent == parent).map(|(id, _)| *id)
+    }
+
+    /// The code of entry `id`'s own level.
+    pub(crate) fn code(&self, id: u128) -> Option<&str> {
+        self.levels.get(&id).map(|l| l.code.as_str())
+    }
+
+    /// The entry with `code` directly under `parent`, without case.
+    pub(crate) fn child(&self, parent: Option<u128>, code: &str) -> Option<u128> {
+        self.children(parent).find(|id| self.code(*id).is_some_and(|c| c.eq_ignore_ascii_case(code)))
+    }
+
+    /// Follow `levels` down from `parent`: the deepest entry that is there, and the levels that are not.
+    pub(crate) fn walk<'t>(&self, parent: Option<u128>, levels: &'t [ListCode]) -> (Option<u128>, &'t [ListCode]) {
+        let mut at = parent;
+        for (i, code) in levels.iter().enumerate() {
+            match self.child(at, code.as_str()) {
+                Some(id) => at = Some(id),
+                None => return (at, levels.get(i..).unwrap_or_default()),
+            }
+        }
+        (at, &[])
+    }
+
+    /// What `typed` names.
+    pub(crate) fn resolve(&self, typed: &Typed) -> Resolved {
+        let (known, missing) = self.walk(None, &typed.levels);
+        if missing.is_empty()
+            && let Some(id) = known
+        {
+            return Resolved::Found(id);
+        }
+        // The short form: one level typed, which only a deeper entry has.
+        if let [code] = typed.levels.as_slice() {
+            let same: Vec<u128> = self.levels.iter().filter(|(_, l)| l.code.eq_ignore_ascii_case(code.as_str())).map(|(id, _)| *id).collect();
+            match same.as_slice() {
+                [] => {}
+                [id] => return Resolved::Found(*id),
+                _ => return Resolved::Ambiguous(same),
+            }
+        }
+        Resolved::Partly { known, missing: missing.to_vec() }
+    }
+
+    pub(crate) fn entry(&self, id: u128) -> Option<Entry> {
+        let l = self.levels.get(&id)?;
+        let path = self.path(id);
+        Some(Entry {
+            aspect: self.aspect,
+            key: hex(id),
+            parent: l.parent.map(hex),
+            code: l.code.clone(),
+            designation: path.concat(),
+            depth: path.len().saturating_sub(1),
+            description: l.description.clone(),
+            descriptions: l.descriptions.clone(),
+        })
+    }
+
+    /// Every entry in tree order: each parent, then what is under it, siblings in natural order of codes.
+    pub(crate) fn entries(&self) -> Vec<Entry> {
+        let mut out: Vec<(Vec<Vec<(String, u64)>>, Entry)> = self
+            .levels
+            .keys()
+            .filter_map(|id| Some((self.path(*id).iter().map(|c| crate::locations::natural_key(c)).collect(), self.entry(*id)?)))
+            .collect();
+        out.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.key.cmp(&y.1.key)));
+        out.into_iter().map(|(_, e)| e).collect()
     }
 }
 
-/// Every entry of aspect `a` in list order.
-fn listed(project: &Project, a: Aspect) -> Vec<Entry> {
-    match a {
-        Aspect::Function => project.functions.iter().map(|e| Entry::of(a, e.id.0, e)).collect(),
-        Aspect::Location => project.locations.iter().map(|e| Entry::of(a, e.id.0, e)).collect(),
+/// A full designation as typed, before it is looked up: its levels from the top, each with its sign.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Typed {
+    pub(crate) levels: Vec<ListCode>,
+}
+
+impl Typed {
+    /// Read `text` typed as aspect `a`: trimmed, with the aspect's sign added, a level at each sign, spaces round a
+    /// sign dropped.
+    ///
+    /// # Errors
+    /// Empty, a control character, a level with no name or too long, or more levels than a tree has.
+    pub(crate) fn read(doc: &Document, a: Aspect, text: &str) -> Result<Typed, CmdError> {
+        let t = crate::devices::json::property_value(doc, a.property(), Some(text))?
+            .ok_or_else(|| CmdError::refused(format!("A {} needs a code, such as {}.", a.word(), example(a))))?;
+        let mut levels = Vec::new();
+        for name in t.trim_start_matches(char::is_whitespace).split(a.sign()).skip(1).map(str::trim) {
+            if name.is_empty() {
+                return Err(CmdError::refused(format!("\"{t}\" has an empty level.")));
+            }
+            levels.push(list_code(&format!("{}{name}", a.sign()))?);
+        }
+        if levels.len() > MAX_LEVELS {
+            return Err(CmdError::refused(format!("{t} has {} levels: a {} has at most {MAX_LEVELS}.", levels.len(), a.word())));
+        }
+        Ok(Typed { levels })
     }
+
+    /// What it reads as, without the spaces (`+SITE+ROOM+CP1`).
+    pub(crate) fn text(&self) -> String {
+        self.levels.iter().map(|l| l.as_str()).collect()
+    }
+}
+
+/// What a typed designation names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Resolved {
+    /// Every level is there: the entry's raw id.
+    Found(u128),
+    /// The first levels are there (`known`: the deepest of them); the rest would be made.
+    Partly { known: Option<u128>, missing: Vec<ListCode> },
+    /// One level typed, which none at the top and several entries below have.
+    Ambiguous(Vec<u128>),
+}
+
+/// The refusal of `typed`, which the entries `ids` all answer to.
+fn ambiguous(tree: &Tree, typed: &Typed, ids: &[u128]) -> CmdError {
+    let mut at: Vec<String> = ids.iter().map(|id| tree.designation(*id)).collect();
+    at.sort_by(|x, y| crate::locations::natural_cmp(x, y));
+    let last = at.pop().unwrap_or_default();
+    CmdError::refused(format!("{} is at {} and {last}. Type the full designation.", typed.text(), at.join(", ")))
+}
+
+/// The full designations down to each level of `text` (`+SITE`, `+SITE+ROOM`, `+SITE+ROOM+CP1`): itself last. A text that
+/// is no designation is one level.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::locations::designations::levels;
+/// assert_eq!(levels("+SITE+ROOM"), ["+SITE", "+SITE+ROOM"]);
+/// assert_eq!(levels("No location"), ["No location"]);
+/// ```
+pub fn levels(text: &str) -> Vec<&str> {
+    let Some(sign) = text.chars().next().filter(|c| Aspect::ALL.iter().any(|a| a.sign() == *c)) else { return vec![text] };
+    let ends = text.char_indices().skip(1).filter(|(_, c)| *c == sign).map(|(at, _)| at).chain(Some(text.len()));
+    ends.filter_map(|end| text.get(..end)).collect()
+}
+
+/// What orders the designations of a tree as the tree does: each entry, then what is under it, siblings in natural order.
+pub fn tree_key(text: &str) -> Vec<Vec<(String, u64)>> {
+    let mut from = 0;
+    levels(text)
+        .into_iter()
+        .map(|l| {
+            let own = l.get(from..).unwrap_or_default();
+            from = l.len();
+            crate::locations::natural_key(own)
+        })
+        .collect()
 }
 
 /// The raw id a stored key names, if it is a key.
@@ -161,48 +385,50 @@ pub(crate) fn raw(key: &str) -> Option<u128> {
     ecad_model::hex_id(key)
 }
 
-/// The entry of `project` with raw id `id`.
-fn entry_by_id(project: &Project, a: Aspect, id: u128) -> Option<Entry> {
+/// The full designation of entry `key` in `project`, if it has one.
+pub(crate) fn code_in(project: &Project, a: Aspect, key: &str) -> Option<String> {
+    let id = raw(key)?;
     match a {
-        Aspect::Function => project.function(FunctionId(id)).map(|e| Entry::of(a, id, e)),
-        Aspect::Location => project.location(LocationId(id)).map(|e| Entry::of(a, id, e)),
+        Aspect::Function => project.function_designation(FunctionId(id)),
+        Aspect::Location => project.location_designation(LocationId(id)),
     }
 }
 
-/// The code of entry `id` in `project`.
-fn code_in(project: &Project, a: Aspect, id: u128) -> Option<String> {
+/// The code of entry `key`'s own level (`+CP1` of `+SITE+ROOM+CP1`), if the project has it.
+pub fn level_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
+    let id = raw(key)?;
     match a {
-        Aspect::Function => project.function(FunctionId(id)).map(|e| e.code.to_string()),
-        Aspect::Location => project.location(LocationId(id)).map(|e| e.code.to_string()),
+        Aspect::Function => doc.project().function(FunctionId(id)).map(|e| e.code.to_string()),
+        Aspect::Location => doc.project().location(LocationId(id)).map(|e| e.code.to_string()),
     }
 }
 
-/// The code of entry `key` in `project` (a `ModifyProject`'s side), if it has one.
-pub(crate) fn code_in_project(project: &Project, a: Aspect, key: &str) -> Option<String> {
-    code_in(project, a, raw(key)?)
+/// The aspect of `e`.
+fn aspect_of(e: &DesignationEntry) -> Aspect {
+    match e {
+        DesignationEntry::Location(_) => Aspect::Location,
+        DesignationEntry::Function(_) => Aspect::Function,
+    }
 }
 
-/// Description 1 of entry `key`, if it has one.
-pub fn description_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
-    entry_by_id(doc.project(), a, raw(key)?)?.description
+/// The keys of the entries of aspect `a` that read otherwise after `effect`: the entry it adds, takes out or
+/// changes, and every entry of `doc` under it, whose full designations hold its code. None for any other effect.
+pub(crate) fn changed_entries(doc: &Document, effect: &Effect<'_>, a: Aspect) -> Vec<String> {
+    let Effect::Designation { before, after } = effect else { return Vec::new() };
+    let Some(e) = after.or(*before).filter(|e| aspect_of(e) == a) else { return Vec::new() };
+    let id = e.raw_id();
+    let mut out = vec![hex(id)];
+    if !before.zip(*after).is_some_and(|(b, x)| b.reads_as(x)) {
+        out.extend(Tree::of(doc.project(), Language::of(doc), a).under(id).into_iter().filter(|x| *x != id).map(hex));
+    }
+    out
 }
 
-/// The keys of the entries of aspect `a` whose code differs between `before` and `after` (added,
-/// removed or renamed): what the views that show codes redraw for a `ModifyProject`.
-pub(crate) fn changed_codes(before: &Project, after: &Project, a: Aspect) -> Vec<String> {
-    let ids = |p: &Project| -> BTreeSet<u128> {
-        match a {
-            Aspect::Function => p.functions.iter().map(|e| e.id.0).collect(),
-            Aspect::Location => p.locations.iter().map(|e| e.id.0).collect(),
-        }
-    };
-    ids(before).union(&ids(after)).filter(|id| code_in(before, a, **id) != code_in(after, a, **id)).map(|id| format!("{id:032x}")).collect()
-}
-
-/// Whether a `ModifyProject` from `before` to `after` changed what aspect `a` shows anywhere: a
-/// code, or the project's default.
-pub(crate) fn shown_changed(before: &Project, after: &Project, a: Aspect) -> bool {
-    default_key(before, a) != default_key(after, a) || !changed_codes(before, after, a).is_empty()
+/// Whether the shown text `text` could name the entry `effect` changes, or one under it: one of its levels is the
+/// entry's code as it was. For a reader that has no project to look in.
+pub(crate) fn could_show(effect: &Effect<'_>, a: Aspect, text: &str) -> bool {
+    let Effect::Designation { before: Some(e), .. } = effect else { return false };
+    aspect_of(e) == a && text.split(a.sign()).skip(1).any(|l| e.code().as_str().strip_prefix(a.sign()) == Some(l))
 }
 
 /// The project's default of aspect `a`, as a key.
@@ -347,73 +573,68 @@ pub(crate) fn list_description(text: &str) -> Result<ListDescription, CmdError> 
     ListDescription::new(text).map_err(|e| CmdError::refused(format!("That description is refused: {e}.")))
 }
 
-/// `project` with entry `key` of aspect `a` given `code` and `description` (description 1;
-/// `None` removes every description). Nothing changes when it has no such entry.
-pub(crate) fn with_entry(project: &Project, a: Aspect, key: &str, code: ListCode, description: Option<ListDescription>) -> Project {
-    let mut p = project.clone();
-    let Some(id) = raw(key) else { return p };
-    let set = |c: &mut ListCode, d: &mut Vec<ListDescription>| {
-        *c = code;
-        match description {
-            Some(x) if d.is_empty() => d.push(x),
-            Some(x) => {
-                if let Some(first) = d.first_mut() {
-                    *first = x;
-                }
-            }
-            None => d.clear(),
-        }
+/// Entry `id` of aspect `a` as the ops hold it, if `project` has it.
+pub(crate) fn stored(project: &Project, a: Aspect, id: u128) -> Option<DesignationEntry> {
+    match a {
+        Aspect::Function => project.function(FunctionId(id)).cloned().map(DesignationEntry::Function),
+        Aspect::Location => project.location(LocationId(id)).cloned().map(DesignationEntry::Location),
+    }
+}
+
+/// A new entry of aspect `a` under the entry `parent`.
+pub(crate) fn new_entry(a: Aspect, id: u128, parent: Option<u128>, code: ListCode, descriptions: Descriptions) -> DesignationEntry {
+    match a {
+        Aspect::Function => DesignationEntry::Function(ListEntry { id: FunctionId(id), parent: parent.map(FunctionId), code, descriptions }),
+        Aspect::Location => DesignationEntry::Location(ListEntry { id: LocationId(id), parent: parent.map(LocationId), code, descriptions }),
+    }
+}
+
+/// `e`'s descriptions with the one in `language` set to `text` (`None` takes it out); the others stay.
+pub(crate) fn described(e: &DesignationEntry, language: Language, text: Option<ListDescription>) -> Descriptions {
+    let mut out = e.descriptions().clone();
+    match text {
+        Some(t) => out.insert(language, t),
+        None => out.remove(&language),
     };
-    match a {
-        Aspect::Function => {
-            if let Some(e) = p.functions.iter_mut().find(|e| e.id.0 == id) {
-                set(&mut e.code, &mut e.descriptions);
-            }
-        }
-        Aspect::Location => {
-            if let Some(e) = p.locations.iter_mut().find(|e| e.id.0 == id) {
-                set(&mut e.code, &mut e.descriptions);
-            }
-        }
-    }
-    p
-}
-
-/// `project` with a new entry of aspect `a`.
-pub(crate) fn with_new_entry(project: &Project, a: Aspect, id: u128, code: ListCode, description: Option<ListDescription>) -> Project {
-    let mut p = project.clone();
-    let descriptions: Vec<ListDescription> = description.into_iter().collect();
-    match a {
-        Aspect::Function => p.functions.push(ListEntry { id: FunctionId(id), code, tag: None, descriptions }),
-        Aspect::Location => p.locations.push(ListEntry { id: LocationId(id), code, tag: None, descriptions }),
-    }
-    p
-}
-
-/// `project` without entry `key` of aspect `a`.
-pub(crate) fn without_entry(project: &Project, a: Aspect, key: &str) -> Project {
-    let mut p = project.clone();
-    let id = raw(key);
-    match a {
-        Aspect::Function => p.functions.retain(|e| Some(e.id.0) != id),
-        Aspect::Location => p.locations.retain(|e| Some(e.id.0) != id),
-    }
-    p
-}
-
-/// Every entry of aspect `a`, in natural order of codes (`+CP2` before `+CP10`). O(entries).
-pub fn entries(doc: &Document, a: Aspect) -> Vec<Entry> {
-    let mut out = listed(doc.project(), a);
-    out.sort_by(|x, y| crate::locations::natural_cmp(&x.code, &y.code).then(x.key.cmp(&y.key)));
     out
 }
 
-/// The code of entry `key`, or `None` when the list has no such entry.
-pub fn code_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
-    code_in(doc.project(), a, raw(key)?)
+/// Every entry of aspect `a` in tree order: each parent, then what is under it, siblings in natural order of codes
+/// (`+CP2` before `+CP10`).
+pub fn entries(doc: &Document, a: Aspect) -> Vec<Entry> {
+    Tree::of(doc.project(), Language::of(doc), a).entries()
 }
 
-/// The entries `codes` of aspect `a` as what a finding is about: known by id, so a changed code is the same entry.
+/// The full designation of entry `key` (`+SITE+ROOM+CP1`), or `None` when the project has no such entry.
+pub fn code_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
+    code_in(doc.project(), a, key)
+}
+
+/// The entries from the top of the tree down to entry `key`, each with its key and full designation; empty when the
+/// project has no such entry.
+pub fn path_of(doc: &Document, a: Aspect, key: &str) -> Vec<(String, String)> {
+    let mut path = Vec::new();
+    let mut at = Some(key.to_string());
+    while let Some(k) = at.filter(|_| path.len() < MAX_LEVELS) {
+        let Some(code) = code_of(doc, a, &k) else { break };
+        at = parent_of(doc, a, &k);
+        path.push((k, code));
+    }
+    path.reverse();
+    path
+}
+
+/// The key of the entry that entry `key` sits under.
+fn parent_of(doc: &Document, a: Aspect, key: &str) -> Option<String> {
+    let id = raw(key)?;
+    match a {
+        Aspect::Function => doc.project().function(FunctionId(id))?.parent.map(|p| p.hex()),
+        Aspect::Location => doc.project().location(LocationId(id))?.parent.map(|p| p.hex()),
+    }
+}
+
+/// The entries `codes` (full designations) of aspect `a` as what a finding is about: known by id, so a changed code
+/// is the same entry.
 pub(crate) fn about<'c>(doc: &Document, a: Aspect, codes: impl IntoIterator<Item = &'c String>) -> Vec<About> {
     let id = |c: &String| find(doc, a, c).and_then(|e| raw(&e.key));
     codes.into_iter().filter_map(id).map(|id| about_id(a, id)).collect()
@@ -431,35 +652,38 @@ fn about_id(a: Aspect, id: u128) -> About {
     }
 }
 
-/// The entry `key_or_code` names: a code (starting with the aspect's sign) or a key.
+/// The entry `key_or_code` names: a designation or a key, if there is one.
 ///
-/// A code may be typed without its sign (`CP1`), as `setlocation` and `designationadd` take it:
-/// text that is not a key is read as a code.
+/// A designation may be typed without its first sign (`CP1`), as `setlocation` and `designationadd` take it: text
+/// that is not a key is read as one. A single level may name a deeper entry ([`Resolved`]).
 pub fn find(doc: &Document, a: Aspect, key_or_code: &str) -> Option<Entry> {
-    let t = key_or_code.trim();
-    let by_code = |c: &str| entries(doc, a).into_iter().find(|e| e.code.eq_ignore_ascii_case(c));
-    if t.starts_with(a.sign()) {
-        return by_code(t);
-    }
-    match raw(t).and_then(|id| entry_by_id(doc.project(), a, id)) {
-        Some(e) => Some(e),
-        None => by_code(&format!("{}{t}", a.sign())),
-    }
+    lookup(doc, a, key_or_code).ok().flatten()
 }
 
-/// The key of the entry with `code` (case-insensitive), if any.
-pub(crate) fn key_of_code(doc: &Document, a: Aspect, code: &str) -> Option<String> {
-    entries(doc, a).into_iter().find(|e| e.code.eq_ignore_ascii_case(code.trim())).map(|e| e.key)
-}
-
-/// A code as typed, made canonical: trimmed, with the aspect's sign added (the
-/// `location_value`).
+/// [`find`], saying why a designation names no single entry.
 ///
 /// # Errors
-/// Empty, too long or a control character.
+/// Text that is no designation, or a single level that several entries have.
+pub(crate) fn lookup(doc: &Document, a: Aspect, key_or_code: &str) -> Result<Option<Entry>, CmdError> {
+    let t = key_or_code.trim();
+    let tree = Tree::of(doc.project(), Language::of(doc), a);
+    if let Some(e) = raw(t).filter(|_| !t.starts_with(a.sign())).and_then(|id| tree.entry(id)) {
+        return Ok(Some(e));
+    }
+    let typed = Typed::read(doc, a, t)?;
+    match tree.resolve(&typed) {
+        Resolved::Found(id) => Ok(tree.entry(id)),
+        Resolved::Partly { .. } => Ok(None),
+        Resolved::Ambiguous(ids) => Err(ambiguous(&tree, &typed, &ids)),
+    }
+}
+
+/// A designation as typed, made canonical: trimmed, with the aspect's sign added and no spaces round a sign.
+///
+/// # Errors
+/// Empty, an empty level, a level too long, too many levels or a control character.
 pub fn normalise(doc: &Document, a: Aspect, text: &str) -> Result<String, CmdError> {
-    crate::devices::json::property_value(doc, a.property(), Some(text))?
-        .ok_or_else(|| CmdError::refused(format!("A {} needs a code, such as {}.", a.word(), example(a))))
+    Typed::read(doc, a, text).map(|t| t.text())
 }
 
 /// An example code (`+CP1`, `=F1`).
@@ -492,45 +716,43 @@ pub fn display(doc: &Document, prop: &str, value: &str) -> String {
     }
 }
 
-/// Codes stored within one transaction, so two writes of one new code share one new entry.
+/// Designations stored within one transaction, so two writes of one new designation share its new entries.
 #[derive(Debug, Default)]
 pub struct Pending {
-    added: BTreeMap<(Aspect, String), String>,
     /// The project as the entries added so far leave it.
     working: Option<Project>,
-    /// The codes added, in order, for the echo.
-    pub new_codes: Vec<(Aspect, String)>,
+    /// What was typed and added, for the echo: its full designation and how many levels it made.
+    added: Vec<(Aspect, String, usize)>,
 }
 
 impl Pending {
-    /// The key to store for `text` typed as aspect `a`: a known code's key, else a new entry's
-    /// (its `ModifyProject` appended to `ops`).
+    /// The key to store for `text` typed as aspect `a`: a known designation's key, else that of the new entry at
+    /// its last level (each missing level's op appended to `ops`).
     ///
     /// # Errors
-    /// As [`normalise`] and [`list_code`].
+    /// As [`normalise`], or a single level that several entries have.
     pub fn store(&mut self, doc: &Document, ids: &mut IdAllocator, a: Aspect, text: &str, ops: &mut Vec<Op>) -> Result<String, CmdError> {
-        let code = normalise(doc, a, text)?;
-        if let Some(k) = key_of_code(doc, a, &code) {
-            return Ok(k);
+        let typed = Typed::read(doc, a, text)?;
+        let tree = Tree::of(self.project(doc), Language::of(doc), a);
+        let (known, missing) = match tree.resolve(&typed) {
+            Resolved::Found(id) => return Ok(hex(id)),
+            Resolved::Ambiguous(ids) => return Err(ambiguous(&tree, &typed, &ids)),
+            Resolved::Partly { known, missing } => (known, missing),
+        };
+        let made = missing.len();
+        let new = add_levels(ids, a, known, missing, Descriptions::new());
+        let mut project = self.project(doc).clone();
+        for e in &new {
+            project.change_entry(None, Some(e), true)?;
         }
-        let upper = code.to_uppercase();
-        if let Some(k) = self.added.get(&(a, upper.clone())) {
-            return Ok(k.clone());
-        }
-        let typed = list_code(&code)?;
-        let id: u128 = ids.fresh();
-        let key = format!("{id:032x}");
-        let before = self.working.take().unwrap_or_else(|| doc.project().clone());
-        let after = with_new_entry(&before, a, id, typed, None);
-        ops.push(Op::ModifyProject { before, after: after.clone() });
-        self.working = Some(after);
-        self.added.insert((a, upper), key.clone());
-        self.new_codes.push((a, code));
+        let key = new.last().map(|e| hex(e.raw_id())).unwrap_or_default();
+        self.working = Some(project);
+        self.added.push((a, typed.text(), made));
+        ops.extend(new.into_iter().map(Op::AddDesignation));
         Ok(key)
     }
 
-    /// Note a `ModifyProject` the caller recorded in the same transaction, so a later entry
-    /// starts from it.
+    /// Note a `ModifyProject` the caller recorded in the same transaction, so a later one starts from it.
     pub fn set_project(&mut self, project: Project) {
         self.working = Some(project);
     }
@@ -541,18 +763,40 @@ impl Pending {
         self.working.as_ref().unwrap_or(doc.project())
     }
 
+    /// The full designation of entry `key`, also when this transaction adds it.
+    pub fn code_of(&self, doc: &Document, a: Aspect, key: &str) -> Option<String> {
+        code_in(self.project(doc), a, key)
+    }
+
     /// The echo for the entries added: `New location +CP4 added to the project's list.`
     pub fn words(&self) -> Option<String> {
-        match self.new_codes.as_slice() {
+        match self.added.as_slice() {
             [] => None,
-            [(a, c)] => Some(format!("New {} {c} added to the project's list.", a.word())),
+            [(a, c, 1)] => Some(format!("New {} {c} added to the project's list.", a.word())),
+            [(a, c, n)] => Some(format!("New {} {c} added to the project's list ({n} new levels).", a.word())),
             many => Some(format!(
                 "{} new entries added to the project's list: {}.",
-                many.len(),
-                many.iter().map(|(_, c)| c.as_str()).collect::<Vec<_>>().join(", ")
+                many.iter().map(|(_, _, n)| n).sum::<usize>(),
+                many.iter().map(|(_, c, _)| c.as_str()).collect::<Vec<_>>().join(", ")
             )),
         }
     }
+}
+
+/// New entries of aspect `a` for `levels`, each under the one before, the first under `parent`; the last has
+/// `descriptions`.
+pub(crate) fn add_levels(
+    ids: &mut IdAllocator, a: Aspect, parent: Option<u128>, levels: Vec<ListCode>, descriptions: Descriptions,
+) -> Vec<DesignationEntry> {
+    let last = levels.len();
+    let (mut at, mut descriptions) = (parent, descriptions);
+    let mut out = Vec::with_capacity(last);
+    for (i, code) in levels.into_iter().enumerate() {
+        let id: u128 = ids.fresh();
+        out.push(new_entry(a, id, at, code, if i + 1 == last { std::mem::take(&mut descriptions) } else { Descriptions::new() }));
+        at = Some(id);
+    }
+    out
 }
 
 // ---------------------------------------------------------------- the use index
@@ -607,6 +851,8 @@ pub struct Counts {
     pub overrides: usize,
     /// Items of the BOM (parts bought with no device).
     pub items: usize,
+    /// Cables planned to end there.
+    pub cables: usize,
     /// The project default.
     pub project: bool,
 }
@@ -614,7 +860,7 @@ pub struct Counts {
 impl Counts {
     /// Whether nothing uses the entry.
     pub fn unused(&self) -> bool {
-        self.devices == 0 && self.boxes == 0 && self.pages == 0 && self.overrides == 0 && self.items == 0 && !self.project
+        self.devices == 0 && self.boxes == 0 && self.pages == 0 && self.overrides == 0 && self.items == 0 && self.cables == 0 && !self.project
     }
 
     /// `12 devices and 1 box`, for refusals and notes.
@@ -644,6 +890,11 @@ impl Counts {
             0 => {}
             1 => parts.push(Sentence::new("1 item")),
             n => parts.push(Sentence::new("{n} items").with("n", n)),
+        }
+        match self.cables {
+            0 => {}
+            1 => parts.push(Sentence::new("1 cable")),
+            n => parts.push(Sentence::new("{n} cables").with("n", n)),
         }
         match self.pages {
             0 => {}
@@ -757,7 +1008,7 @@ impl Uses {
         taken
     }
 
-    /// The index of `doc`, built in one pass over devices, pages, drawing aids, items and the project.
+    /// The index of `doc`, built in one pass over devices, pages, drawing aids, items, cables and the project.
     pub fn of(doc: &Document) -> Uses {
         let mut u = Uses::default();
         for (c, x) in doc.devices() {
@@ -771,6 +1022,9 @@ impl Uses {
         }
         for (i, x) in doc.loose_parts() {
             u.item(*i, x, true);
+        }
+        for (k, x) in doc.cables() {
+            u.cable(*k, x, true);
         }
         u.project(doc.project(), true);
         u
@@ -834,6 +1088,12 @@ impl Uses {
                     self.item(*id, before, false);
                     self.item(*id, after, true);
                 }
+                Op::CreateCable { id, cable } => self.cable(*id, cable, true),
+                Op::DeleteCable { id, cable } => self.cable(*id, cable, false),
+                Op::ModifyCable { id, before, after } => {
+                    self.cable(*id, before, false);
+                    self.cable(*id, after, true);
+                }
                 Op::AddPage { id, page, .. } => self.page(*id, page, true),
                 Op::RemovePage { id, page, .. } => self.page(*id, page, false),
                 Op::ModifyPage { id, before, after } => {
@@ -863,6 +1123,15 @@ impl Uses {
         for a in Aspect::ALL {
             if let Some(k) = default_key(project, a) {
                 self.note(a, &k, ObjectRef::Project, a.property(), add);
+            }
+        }
+    }
+
+    /// Note (or forget) the entries a cable is planned to end at.
+    fn cable(&mut self, id: ecad_model::CableId, cable: &Cable, add: bool) {
+        for (a, field) in crate::cables::planned_fields() {
+            if let Some(k) = cable.value(field) {
+                self.note(a, k.trim(), ObjectRef::Cable(id), field, add);
             }
         }
     }
@@ -925,12 +1194,13 @@ impl Uses {
         self.by_key.keys().filter(move |(x, _)| *x == a).map(|(_, k)| k.as_str())
     }
 
-    /// How many devices, boxes, pages, overrides and items use entry `key`.
+    /// How many devices, boxes, pages, overrides, items and cables use entry `key`.
     pub fn counts(&self, a: Aspect, key: &str) -> Counts {
         let mut c = Counts::default();
         let Some(u) = self.users(a, key) else { return c };
         let mut devices = BTreeSet::new();
         let mut overrides = BTreeSet::new();
+        let mut cables = BTreeSet::new();
         for (o, prop) in &u.references {
             match o {
                 ObjectRef::Device(x) if prop == a.property() => {
@@ -939,6 +1209,9 @@ impl Uses {
                 ObjectRef::Device(x) => {
                     overrides.insert(*x);
                 }
+                ObjectRef::Cable(x) => {
+                    cables.insert(*x);
+                }
                 ObjectRef::Page(_) => c.pages += 1,
                 ObjectRef::Project => c.project = true,
                 _ => {}
@@ -946,6 +1219,7 @@ impl Uses {
         }
         c.boxes = u.boxes.len();
         c.items = u.items.len();
+        c.cables = cables.len();
         c.devices = devices.len();
         c.overrides = overrides.iter().filter(|x| !devices.contains(x)).count();
         c

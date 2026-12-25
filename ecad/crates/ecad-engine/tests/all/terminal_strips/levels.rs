@@ -31,7 +31,8 @@ fn same_as_built(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+    assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
 }
 
@@ -119,16 +120,16 @@ fn jumper_bars_join_one_level_and_cross_level_jumper_bars_join_one_position() {
     let pe = fence(&mut h, Some(x1), "LNPE", "PE", 220.0);
     let (lt, nt, pt) = (connection_points(&l), connection_points(&n), connection_points(&pe));
     assert_ne!(net(&mut h, lt[0]), net(&mut h, lt[2]));
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1-3"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1-3"})).unwrap();
     assert_eq!(net(&mut h, lt[0]), net(&mut h, lt[2]), "level L joined");
     assert_ne!(net(&mut h, nt[0]), net(&mut h, nt[2]), "level N not");
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
     assert_eq!(net(&mut h, nt[0]), net(&mut h, nt[2]), "level N joined");
     assert_ne!(net(&mut h, nt[0]), net(&mut h, lt[0]));
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-1.3"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.1-1.3"})).unwrap();
     assert_eq!(net(&mut h, lt[0]), net(&mut h, pt[0]), "cross-level jumper bar");
     assert_eq!(net(&mut h, lt[0]), net(&mut h, nt[0]));
-    let e = h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-3.2"})).unwrap_err();
+    let e = h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.1-3.2"})).unwrap_err();
     assert!(e.contains("joins different levels at different positions"), "{e}");
     let s = plan(&mut h, x1);
     let jumper_bars = s["jumper_bars"].as_array().unwrap();
@@ -183,7 +184,7 @@ fn terminalblocklabel_relabels_a_position_and_sets_a_level_label() {
     let s1 = fence(&mut h, None, "SEN", "S", 20.0);
     let x1: DeviceId = id(&s1, "strip");
     fence(&mut h, Some(x1), "SEN", "+", 120.0);
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
     h.run("accessory", json!({"strip": x1.hex(), "at": "2", "on": true, "items": ["marker"]})).unwrap();
     let t2 = connection_points(&s1)[1];
     let v = h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "position": "2.1"})).unwrap();
@@ -352,7 +353,7 @@ fn relabel_moves_every_position_keyed_property() {
     h.run("accessory", json!({"strip": x1.hex(), "at": "2", "on": true, "items": ["marker"]})).unwrap();
     // A fuse position's rating is the strip's field and moves too.
     h.run("setprop", json!({"device": x1.hex(), "key": "rating.2", "value": "2A"})).unwrap();
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1-2"})).unwrap();
     let head = h.head();
     h.run("terminalblocklabel", json!({"connection_point": t2.hex(), "position": "7"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -360,11 +361,11 @@ fn relabel_moves_every_position_keyed_property() {
     let strip = &doc.devices()[&x1];
     let s = strip.device_type.as_strip().unwrap();
     assert_eq!((s.level_label("2", 1), s.level_label("7", 1).map(|l| l.as_str())), (None, Some("2A")), "the level label moved to 7");
-    let after = |l: &str| s.accessories.after.iter().find(|(k, _)| k.as_str() == l).map(|(_, v)| v.clone());
-    assert_eq!((after("2"), after("7").map(|v| v.len())), (None, Some(1)), "the partition moved to 7");
-    let marked: Vec<&str> = s.accessories.markers.iter().map(|k| k.as_str()).collect();
+    let value = |key: &str| crate::common::strip_value(&doc, x1, key);
+    assert_eq!((value("after.2"), value("after.7").as_deref()), (None, Some("partition")), "the partition moved to 7");
+    let marked: Vec<&str> = s.blocks().filter(|(_, b)| b.marker).map(|(_, b)| b.label.as_str()).collect();
     assert_eq!(marked, ["7"], "the marker moved to 7");
-    assert_eq!(s.jumper_bars.get(&1).map(|j| j.positions.text()).as_deref(), Some("1, 7"));
+    assert_eq!(value("jumper_bar.1").as_deref(), Some("1, 7"));
     assert_eq!((strip.value("rating.2"), strip.value("rating.7").as_deref()), (None, Some("2 A")), "the fuse rating moved to 7");
     same_as_built(&mut h);
 }
@@ -403,33 +404,13 @@ fn a_part_line_follows_a_terminal_given_another_number() {
         let is = bought(&mut h);
         assert_eq!(names, [now.clone(), "3".to_string()].into(), "{change}: was {was:?}, is {is:?}");
         assert_eq!(is.0, was.0, "as many are bought: {is:?}");
-        let marked: Vec<String> = doc.devices()[&x1].device_type.as_strip().unwrap().accessories.markers.iter().map(ToString::to_string).collect();
+        let blocks = doc.devices()[&x1].device_type.as_strip().unwrap().blocks();
+        let marked: Vec<String> = blocks.filter(|(_, b)| b.marker).map(|(_, b)| b.label.to_string()).collect();
         assert_eq!(marked, [now], "{change}: the marker goes along");
         same_as_built(&mut h);
         h.run("undo", json!({})).unwrap();
         assert!(h.doc() == before, "one undo takes it back");
     }
-}
-
-/// An edit unrelated to strips recomputes none; the project separator recomputes only the strips
-/// with a multi-level position that inherit it.
-#[test]
-fn update_map_counters() {
-    let mut h = H::new(0x0360_000b);
-    wires(&mut h, 0.0);
-    wires(&mut h, 100.0);
-    let a = fence(&mut h, None, "LNPE", "L", 20.0);
-    let _plain = fence(&mut h, None, "Feedthrough", "1", 120.0);
-    let x1: DeviceId = id(&a, "strip");
-    let work = |h: &mut H| h.cfg(|p| p.reports().strips.last_work);
-    h.wire_pp(&[(300.0, 0.0), (300.0, 40.0)]).unwrap();
-    assert_eq!(work(&mut h), 0, "a wire elsewhere recomputes no strip");
-    h.run("projectprops", json!({"props": {"terminal_block.level.separator": "/"}})).unwrap();
-    assert_eq!(work(&mut h), 1, "only the L/N/PE strip inherits the separator");
-    h.run("setprop", json!({"device": x1.hex(), "key": "terminal_block.level.separator", "value": "-"})).unwrap();
-    h.run("projectprops", json!({"props": {"terminal_block.level.separator": ":"}})).unwrap();
-    assert_eq!(work(&mut h), 0, "a strip with its own separator no longer inherits it");
-    same_as_built(&mut h);
 }
 
 /// A jumper bar on several levels, and a cross-level jumper bar holding a position range, keep
@@ -444,8 +425,8 @@ fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
         let a = fence(&mut h, None, "x2", "1", 20.0);
         let x1: DeviceId = id(&a, "strip");
         fence(&mut h, Some(x1), "x2", "2", 120.0);
-        h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2, 3.1"})).unwrap();
-        h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-1.2, 2-3"})).unwrap();
+        h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.2, 3.1"})).unwrap();
+        h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.1-1.2, 2-3"})).unwrap();
         let (l1, l2) = if via_renumber {
             // Renumber from 7: positions 1, 2, 3 become 7, 8, 9.
             h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()], "start": 7})).unwrap();
@@ -471,7 +452,7 @@ fn a_jumper_bar_on_clamp_2_keeps_its_clamp() {
     }
     let f = h.run("terminalblocks", json!({"type": "FUSE", "from": [0, 40], "to": [40, 40]})).unwrap();
     let x1: DeviceId = id(&f, "strip");
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1/2-3.1/2"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.1/2-3.1/2"})).unwrap();
     assert_eq!(crate::common::strip_value(&h.doc(), x1, "jumper_bar.1").as_deref(), Some("1.1/2-3.1/2"));
     let s = plan(&mut h, x1);
     let rows = s["rows"].as_array().unwrap();
@@ -484,7 +465,7 @@ fn a_jumper_bar_on_clamp_2_keeps_its_clamp() {
 }
 
 /// A strip whose only multi-level positions are spares follows a project separator
-/// change (it inherits the key), and only the inheriting strips are recomputed.
+/// change (it inherits the key).
 #[test]
 fn spare_only_multi_level_strips_inherit_the_separator() {
     let mut h = H::new(0x0360_000e);
@@ -495,7 +476,6 @@ fn spare_only_multi_level_strips_inherit_the_separator() {
     let labels = |h: &mut H| plan(h, x1)["rows"].as_array().unwrap().iter().map(|r| r["label"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     assert!(labels(&mut h).contains(&"4.1".to_string()));
     h.run("projectprops", json!({"props": {"terminal_block.level.separator": "-"}})).unwrap();
-    assert_eq!(h.cfg(|p| p.reports().strips.last_work), 1, "the spare-only strip recomputed");
     assert!(labels(&mut h).contains(&"4-1".to_string()), "{:?}", labels(&mut h));
     same_as_built(&mut h);
 }
@@ -510,9 +490,9 @@ fn a_typed_dotted_end_says_which_position_it_is() {
     let x1: DeviceId = id(&v, "strip");
     let t3 = connection_points(&v)[2];
     h.run("terminalblocklabel", json!({"connection_point": t3.hex(), "position": "2.1"})).unwrap();
-    let r = h.run("jumper", json!({"strip": x1.hex(), "positions": "1, 2.1"})).unwrap();
+    let r = h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1, 2.1"})).unwrap();
     assert!(r["message"].as_str().is_some_and(|m| m.ends_with("Jumper bar -X01 2.1 (position 2, level 1); position 2.1 is written 2.1.1.")), "{r}");
-    let r = h.run("jumper", json!({"strip": x1.hex(), "positions": "1, 2"})).unwrap();
+    let r = h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1, 2"})).unwrap();
     assert!(r["message"].as_str().is_some_and(|m| !m.contains("is written")), "{r}");
 }
 
@@ -627,7 +607,8 @@ fn same_as_built_with(h: &mut H, wires: bool) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "strips differ from a rebuild");
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
     if wires {
@@ -919,9 +900,9 @@ fn sensor_jumper_bars_per_level() {
     let plan0 = plan_levels(&mut m.h, x2);
     let labels: Vec<String> = level_rows(&plan0).iter().map(|r| s(&r["label"])).collect();
     assert_eq!(&labels[..3], ["1.S", "1.+", "1.-"], "{labels:?}");
-    step(&mut m.h, "jumper", json!({"connection_points": [lvl("1", ".2.1").hex(), lvl("4", ".2.1").hex()]}));
+    step(&mut m.h, "jumperbar", json!({"connection_points": [lvl("1", ".2.1").hex(), lvl("4", ".2.1").hex()]}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.1")).as_deref(), Some("1.2-4.2"));
-    step(&mut m.h, "jumper", json!({"strip": x2.hex(), "positions": "1.3-4.3"}));
+    step(&mut m.h, "jumperbar", json!({"strip": x2.hex(), "positions": "1.3-4.3"}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.2")).as_deref(), Some("1.3-4.3"));
     let plus: Vec<_> = ["1", "2", "3", "4"].iter().map(|p| net(&mut m.h, lvl(p, ".2.1"))).collect();
     let minus: Vec<_> = ["1", "2", "3", "4"].iter().map(|p| net(&mut m.h, lvl(p, ".3.1"))).collect();
@@ -932,11 +913,11 @@ fn sensor_jumper_bars_per_level() {
     let distinct: std::collections::BTreeSet<_> = ss.iter().collect();
     assert_eq!(distinct.len(), 4, "S levels four nets: {ss:?}");
     // Level names typed are stored as numbers.
-    step(&mut m.h, "jumper", json!({"strip": x2.hex(), "positions": "1.S-2.S"}));
+    step(&mut m.h, "jumperbar", json!({"strip": x2.hex(), "positions": "1.S-2.S"}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.3")).as_deref(), Some("1-2"), "level 1 canonical: no level written");
     // A pick on another level of another position is not added.
     let head = m.h.head();
-    let r = m.h.run("jumper", json!({"connection_points": [lvl("1", ".2.1").hex(), lvl("3", ".1.1").hex()]}));
+    let r = m.h.run("jumperbar", json!({"connection_points": [lvl("1", ".2.1").hex(), lvl("3", ".1.1").hex()]}));
     assert!(r.is_err() || m.h.head() == head || squash(prop(&mut m.h, x2, "jumper_bar.4")).is_some_and(|v| !v.contains("3.1")), "{r:?}");
     // stripplan jumper bars carry their level.
     let p = plan_levels(&mut m.h, x2);
@@ -954,7 +935,7 @@ fn old_one_level_strip_reads_the_same() {
     let x1: DeviceId = id(&v, "strip");
     let t = ids(&v);
     h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1-4"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1-4"})).unwrap();
     let d = h.doc();
     assert!(t.iter().all(|x| d.connection_points()[x].key.as_ref().is_none_or(|k| k.level().is_none())), "one-level terminals keep old keys");
     let nets: Vec<_> = t.iter().map(|x| net(&mut h, *x)).collect();
@@ -969,7 +950,7 @@ fn old_one_level_strip_reads_the_same() {
     }
     assert_eq!(bom_qty(&mut h, "FT-1"), 4);
     // Positions without a level mean level 1 (a jumper bar still spans at least 2 positions).
-    h.run("jumper", json!({"strip": x1.hex(), "positions": "1, 3"})).unwrap();
+    h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1, 3"})).unwrap();
     h.check();
 }
 
@@ -979,21 +960,21 @@ fn cross_level_jumper_bar_joins_one_positions_levels() {
     let (mut m, x1) = with_lnpe(0x7036_0007);
     let pos = positions(&m.h.doc(), x1);
     let before2: Vec<_> = [".1.1", ".2.1", ".3.1"].iter().map(|k| net(&mut m.h, pos["2"][*k])).collect();
-    step(&mut m.h, "jumper", json!({"strip": x1.hex(), "positions": "1.1-1.3"}));
+    step(&mut m.h, "jumperbar", json!({"strip": x1.hex(), "positions": "1.1-1.3"}));
     let n1: Vec<_> = [".1.1", ".2.1", ".3.1"].iter().map(|k| net(&mut m.h, pos["1"][*k])).collect();
     assert!(n1.iter().all(|n| n.is_some() && *n == n1[0]), "position 1 one net: {n1:?}");
     let after2: Vec<_> = [".1.1", ".2.1", ".3.1"].iter().map(|k| net(&mut m.h, pos["2"][*k])).collect();
     assert_eq!(after2.iter().collect::<std::collections::BTreeSet<_>>().len(), 3, "position 2 untouched: {after2:?}");
     assert_eq!(before2.len(), after2.len());
     // `jumper_bar.1 = 1-3` on the same strip joins level L only.
-    m.h.run("jumper", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true})).unwrap();
-    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1-3"})).unwrap();
+    m.h.run("jumperbar", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1-3"})).unwrap();
     let ls: Vec<_> = ["1", "2", "3"].iter().map(|p| net(&mut m.h, pos[*p][".1.1"])).collect();
     let ns: Vec<_> = ["1", "2", "3"].iter().map(|p| net(&mut m.h, pos[*p][".2.1"])).collect();
     assert!(ls.iter().all(|n| *n == ls[0]), "L joined: {ls:?}");
     assert_eq!(ns.iter().collect::<std::collections::BTreeSet<_>>().len(), 3, "N not joined: {ns:?}");
     // `1.2-3.2` joins N.
-    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.2-3.2"})).unwrap();
     let ns: Vec<_> = ["1", "2", "3"].iter().map(|p| net(&mut m.h, pos[*p][".2.1"])).collect();
     assert!(ns.iter().all(|n| *n == ns[0]), "N joined: {ns:?}");
     m.h.check();
@@ -1049,7 +1030,7 @@ fn fuse_and_disconnect_positions_break_the_net() {
     assert_eq!(p5[0]["breaks"], true);
     assert!(s(&p5[0]["type"]).eq_ignore_ascii_case("FUSE"));
     // A jumper bar never crosses clamp 1 → clamp 2: `5.1-5.1/2` is refused or joins nothing.
-    let r = m.h.run("jumper", json!({"strip": x2.hex(), "positions": "5.1-5.1/2"}));
+    let r = m.h.run("jumperbar", json!({"strip": x2.hex(), "positions": "5.1-5.1/2"}));
     if r.is_ok() {
         assert_ne!(net(&mut m.h, i), net(&mut m.h, o), "jumper bar across a fuse joined in and out");
     }
@@ -1205,7 +1186,7 @@ fn terminalblocklabel_position_and_level_text() {
     let x2 = with_sensor(&mut m);
     let pos = positions(&m.h.doc(), x2);
     let t2s = pos["2"][".1.1"];
-    m.h.run("jumper", json!({"strip": x2.hex(), "positions": "1.2-4.2"})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x2.hex(), "positions": "1.2-4.2"})).unwrap();
     m.h.run("accessory", json!({"strip": x2.hex(), "at": "2", "items": ["partition"]})).unwrap();
     m.h.run("terminalblocklabel", json!({"strip": x2.hex(), "at": "2", "level": 3, "text": "MINUS2"})).unwrap();
     let plus_net = net(&mut m.h, pos["1"][".2.1"]);
@@ -1276,7 +1257,7 @@ fn renumber_moves_positions_and_their_keys() {
     let p3: Vec<ConnectionPointId> = pos["3"].values().copied().collect();
     m.h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "3", "level": 2, "text": "N3"})).unwrap();
     m.h.run("accessory", json!({"strip": x1.hex(), "at": "3", "on": true, "items": ["marker"]})).unwrap();
-    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "2.2-3.2"})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": "2.2-3.2"})).unwrap();
     let (_, item, page) = symbol_of(&d, pos["3"][".1.1"]).expect("L symbol of 3");
     let hnd = m.h.handle_of(page, item);
     m.h.run("move", json!({"handles": [hnd.hex()], "delta": [-40, 0]})).unwrap();
@@ -1310,7 +1291,7 @@ fn deleting_a_level_loses_nothing_silently() {
         m.h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "2", "level": level, "text": text})).unwrap();
     }
     for positions in ["1.1-3.1", "2.1-2.3"] {
-        m.h.run("jumper", json!({"strip": x1.hex(), "positions": positions})).unwrap();
+        m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": positions})).unwrap();
     }
     m.h.run("accessory", json!({"strip": x1.hex(), "at": "2", "items": ["partition"]})).unwrap();
     let props_before = crate::common::StripView(m.h.doc(), x1);
@@ -1372,8 +1353,9 @@ fn bar_raw(h: &mut H, c: DeviceId, positions: &str) {
     let before = h.doc().devices()[&c].clone();
     let mut after = before.clone();
     let ecad_model::DeviceType::TerminalStrip(strip) = &mut after.device_type else { panic!("a strip") };
-    let bar = ecad_model::connectivity::jumper_bars::JumperBar::of(ecad_model::connectivity::jumper_bars::parse(positions).unwrap());
-    strip.jumper_bars.insert(1, bar);
+    let typed = ecad_model::connectivity::jumper_bars::parse(positions).unwrap();
+    let ends = ecad_electrical::terminal_strips::items::ends_of(strip, c, &typed);
+    strip.jumper_bars.insert(1, ecad_model::connectivity::jumper_bars::JumperBar::of(ends));
     h.cfg(|p| p.ledger.commit(Author::User, "hand-made", vec![Op::ModifyDevice { id: c, before, after }])).unwrap();
 }
 
@@ -1389,9 +1371,9 @@ fn checks_rows_and_their_fixes() {
     assert!(s(&rows[0]["which"]).contains("-X01: jumper bar 1 names"), "{}", rows[0]);
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut m.h, "level-missing");
-    step(&mut m.h, "jumper", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true}));
+    step(&mut m.h, "jumperbar", json!({"jumper_bar": {"strip": x1.hex(), "n": 1}, "delete": true}));
     assert!(checks_of(&mut m.h, "level-missing").is_empty());
-    // fuse-device: an Info count row; the fix is toposition.
+    // fuse-device: a Note count row; the fix is toposition.
     let rows = checks_of(&mut m.h, "fuse-device");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(s(&rows[0]["which"]).contains("1 fuse terminal") || rows[0].to_string().contains("fuse terminal"), "{}", rows[0]);
@@ -1490,8 +1472,8 @@ fn registry_defaults_recompute_inheriting_strips() {
 fn save_and_reopen_keep_everything() {
     let (mut m, x1) = with_lnpe(0x7036_0014);
     let x2 = with_sensor(&mut m);
-    m.h.run("jumper", json!({"strip": x2.hex(), "positions": "1.2-4.2"})).unwrap();
-    m.h.run("jumper", json!({"strip": x1.hex(), "positions": "1.1-1.3"})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x2.hex(), "positions": "1.2-4.2"})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": "1.1-1.3"})).unwrap();
     m.h.run("terminalblocklabel", json!({"strip": x1.hex(), "at": "2", "level": 1, "text": "L-zwei"})).unwrap();
     m.h.run("strip", json!({"strip": x1.hex(), "offer": "3LNPE+2x3"})).unwrap();
     m.h.run("terminalblocks", json!({"strip": x2.hex(), "type": "FUSE", "level": "All", "from": [490, 200], "to": [510, 200]})).unwrap();
@@ -1549,7 +1531,7 @@ fn hostile_input_never_panics() {
     survives(&mut m.h, "terminalblocklabel", json!({"strip": s1, "at": "1", "level": 1, "text": "x".repeat(10_000)}));
     read_everything(&mut m.h);
     // Jumper bar values.
-    refused(&mut m.h, "jumper", json!({"strip": s1, "positions": "1.1-4.2"}), "joins different levels at different positions");
+    refused(&mut m.h, "jumperbar", json!({"strip": s1, "positions": "1.1-4.2"}), "joins different levels at different positions");
     for v in [
         "1.0",
         "1.99999999999999999999",
@@ -1565,10 +1547,10 @@ fn hostile_input_never_panics() {
         "1.L-3.Q",
         "1.".repeat(5000).as_str(),
     ] {
-        survives(&mut m.h, "jumper", json!({"strip": s1, "positions": v}));
+        survives(&mut m.h, "jumperbar", json!({"strip": s1, "positions": v}));
         read_everything(&mut m.h);
     }
-    m.h.run("jumper", json!({"jumper_bar": {"strip": s1, "n": 1}, "delete": true})).ok();
+    m.h.run("jumperbar", json!({"jumper_bar": {"strip": s1, "n": 1}, "delete": true})).ok();
     // Hand-made level keys.
     let pos = positions(&m.h.doc(), x1);
     relabel_raw(&mut m.h, pos["1"][".1.1"], None, Some(".0"));
@@ -1577,7 +1559,7 @@ fn hostile_input_never_panics() {
     relabel_raw(&mut m.h, pos["2"][".1.1"], None, Some("."));
     relabel_raw(&mut m.h, pos["2"][".2.1"], None, Some(".1x"));
     m.h = reload(m.h, "keys", 0x7036_0033);
-    m.h.run("jumper", json!({"strip": s1, "positions": "1.1-2.3"})).ok();
+    m.h.run("jumperbar", json!({"strip": s1, "positions": "1.1-2.3"})).ok();
     read_everything(&mut m.h);
     // terminalblocklabel.
     let t = pos["3"][".1.1"];
@@ -1617,7 +1599,7 @@ fn kept_strips_equal_a_rebuild_through_level_edits() {
     });
     let edits: Vec<(&str, Value)> = vec![
         ("terminalblocklabel", json!({"strip": x1.hex(), "at": "1", "level": 1, "text": "A"})),
-        ("jumper", json!({"strip": x2.hex(), "positions": "1.2-4.2"})),
+        ("jumperbar", json!({"strip": x2.hex(), "positions": "1.2-4.2"})),
         ("strip", json!({"strip": x2.hex(), "offer": "4SEN+2x2B"})),
         ("strippart", json!({"strip": x1.hex(), "item": "terminal_block_lnpe", "part_number": "LN-1"})),
         ("strippart", json!({"project": true, "item": "SEN", "part_number": "SEN-1"})),
@@ -1637,7 +1619,7 @@ fn kept_strips_equal_a_rebuild_through_level_edits() {
 fn jumper_typed_positions_keep_their_level() {
     let mut m = fixture_m(0x7036_0018);
     let x2 = with_sensor(&mut m);
-    m.h.run("jumper", json!({"strip": x2.hex(), "positions": "1.3-4.3"})).unwrap();
+    m.h.run("jumperbar", json!({"strip": x2.hex(), "positions": "1.3-4.3"})).unwrap();
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.1")).as_deref(), Some("1.3-4.3"), "the level is kept");
     let pos = positions(&m.h.doc(), x2);
     let ss: Vec<_> = ["1", "2", "3", "4"].iter().map(|p| net(&mut m.h, pos[*p][".1.1"])).collect();
@@ -1665,9 +1647,9 @@ fn a_link_between_levels_is_a_piece_of_a_bar_however_it_is_written() {
     let bought = |written: [&str; 3]| {
         let (mut m, x1) = with_lnpe(0x7036_0020);
         m.h.run("strip", json!({"strip": x1.hex(), "bar_length": 2})).unwrap();
-        m.h.run("strippart", json!({"strip": x1.hex(), "item": "jumper", "maker": "Maker", "part_number": "JB-2"})).unwrap();
+        m.h.run("strippart", json!({"strip": x1.hex(), "item": "jumper_bar", "maker": "Maker", "part_number": "JB-2"})).unwrap();
         for positions in written {
-            m.h.run("jumper", json!({"strip": x1.hex(), "positions": positions})).unwrap();
+            m.h.run("jumperbar", json!({"strip": x1.hex(), "positions": positions})).unwrap();
         }
         let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
         let rows = bom["rows"].as_array().unwrap().clone();
@@ -1689,9 +1671,9 @@ fn rows_are_bought_whole_and_links_cut_from_their_offcuts() {
         let mut m = fixture_m(0x7036_0021);
         let x2 = with_sensor(&mut m);
         m.h.run("strip", json!({"strip": x2.hex(), "bar_length": bar})).unwrap();
-        m.h.run("strippart", json!({"strip": x2.hex(), "item": "jumper", "maker": "Maker", "part_number": "JB-R"})).unwrap();
+        m.h.run("strippart", json!({"strip": x2.hex(), "item": "jumper_bar", "maker": "Maker", "part_number": "JB-R"})).unwrap();
         for positions in written {
-            m.h.run("jumper", json!({"strip": x2.hex(), "positions": positions})).unwrap();
+            m.h.run("jumperbar", json!({"strip": x2.hex(), "positions": positions})).unwrap();
         }
         let bom = m.h.run("bom", json!({"limit": 500})).unwrap();
         let rows = bom["rows"].as_array().unwrap().clone();

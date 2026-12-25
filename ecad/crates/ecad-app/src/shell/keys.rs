@@ -27,7 +27,7 @@ pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
-/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD).
+/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), and Ctrl+S says how the work is kept.
 pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     let take = |id: &str| keymap::take(ctx, id);
     if take("home") && t.project_open() {
@@ -41,6 +41,10 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     }
     if take("help") {
         t.open_help();
+    }
+    // A press out of habit is answered; nothing is written.
+    if take("saving") {
+        t.say_saving(ctx);
     }
 }
 
@@ -62,6 +66,8 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         t.search.open = !t.search.open;
         t.search.focus = t.search.open;
     }
+    // In a list of locations or functions its own keys come first: Alt+Left and Alt+Right move the picked entry there.
+    t.structure_keys(ctx);
     if keymap::take(ctx, "back") {
         t.go_back(false);
     }
@@ -81,6 +87,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
     if !t.shell.state.workspace.shows_page(t.shell.state.tab()) && t.project.is_some() && list_has_keys(t, ctx, slots) {
         crate::shell::ribbon::run_row_keys(t, ctx);
+        if t.strips_shown()
+            && let Some(text) = t.cad.take_pasted_text(ctx)
+        {
+            t.paste_terminals(text);
+        }
     }
     if typing {
         return;

@@ -48,7 +48,8 @@ pub(crate) const TYPED: &[Typed] = &[Typed::of::<Place>(), Typed::of::<Convertco
 pub struct PlaceParams {
     /// Where the symbol goes, [x, y].
     pub at: Point,
-    /// The rotation in degrees. A terminal or pin at 0 on a wire lies along the wire.
+    /// The rotation in degrees. A terminal at 0 on a wire lies along the wire; a connector pin on a wire always
+    /// does, turned end for end from 180.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Degrees>,
     /// Mirrored.
@@ -87,7 +88,8 @@ pub struct PlaceParams {
     pub position: Option<String>,
     /// A connector pin: its name (default the next free pin). With a device that lists its contacts, the contact to
     /// draw, by its numbers (`21/22`): its symbol is chosen for it, and it keeps those numbers. A main contact is drawn
-    /// with the others of its symbol. Refused when it is not listed or is drawn already.
+    /// with the others of its symbol. A strip's terminal by its label, or a PLC slot's channel by its number, that the
+    /// device offers and no page draws, likewise. Refused when it is not listed or is drawn already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<String>,
     /// A PLC channel: its number (default the next free channel).
@@ -182,26 +184,29 @@ impl Command for Place {
 /// The refusal of `contacts` with a symbol that is not a built-in device symbol.
 const CONTACTS_WITH_DEVICE_SYMBOL: &str = "`contacts` goes with a built-in device symbol (a coil, a contact, a switch); set a project symbol's device offer with setprop contacts once it is placed.";
 
-fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdError> {
+fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, CmdError> {
     if params.definition.is_some() && params.symbol.is_some() {
         return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
     }
     let key = match params.symbol.clone() {
         Some(key) => key,
         // The device's own next symbol.
-        None => in_project(s, |p, _pg, _page| {
-            let doc = p.ledger.document();
-            let named = rules::project_target(doc, params.device_id(doc)?, params.tag.as_deref())?.0;
-            let device =
-                named.ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
-            match params.pin.as_deref() {
-                Some(pin) if ecad_electrical::connectors::connector_of(doc, device).is_none() => {
-                    ecad_electrical::devices::next_symbol::contact(doc, device, pin)
+        None => {
+            let next = in_project(s, |p, _pg, _page| {
+                let doc = p.ledger.document();
+                let named = rules::project_target(doc, params.device_id(doc)?, params.tag.as_deref())?.0;
+                let device =
+                    named.ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
+                match params.pin.as_deref() {
+                    Some(pin) if ecad_electrical::connectors::connector_of(doc, device).is_none() => {
+                        ecad_electrical::devices::next_symbol::contact(doc, device, pin)
+                    }
+                    _ => ecad_electrical::devices::next_symbol::only(doc, device),
                 }
-                _ => ecad_electrical::devices::next_symbol::only(doc, device),
-            }
-            .map(|n| n.key())
-        })?,
+            })?;
+            params.pin = next.pin.clone().or(params.pin);
+            next.key()
+        }
     };
     // A continuation arrow: the project's symbol for `continuation`, or the one named (open, filled, or a project symbol made as one).
     let arrow = in_project(s, |p, _pg, _page| {
@@ -468,6 +473,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     label: td.label.clone(),
                     key: Some(td.key.clone()),
                     accepts: td.accepts,
+                    polarity: td.polarity,
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
                     role: None,
                 },

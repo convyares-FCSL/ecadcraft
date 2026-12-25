@@ -13,7 +13,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::document::op::{ObjectRef, Op};
-use crate::document::project::Project;
+use crate::document::project::{DesignationEntry, Project};
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
 use crate::naming::keys::{Area, area_of};
 use crate::objects::route::Route;
@@ -137,7 +137,15 @@ pub enum Effect<'a> {
     },
     /// Which checks are on, or which findings are ignored, changed (`SetCheckSwitch`, `SetIgnore`).
     CheckChoice,
-    /// The project's own data changed (`ModifyProject`).
+    /// The Order qty of a BOM row was typed, changed or cleared (`SetBomOrder`).
+    BomOrder,
+    /// A location or function added, taken out or changed. What stands under it reads differently with it
+    /// ([`DesignationEntry::reads_as`]).
+    Designation {
+        before: Option<&'a DesignationEntry>,
+        after: Option<&'a DesignationEntry>,
+    },
+    /// The project's own data changed, but not its locations and functions (`ModifyProject`).
     Project {
         before: &'a Project,
         after: &'a Project,
@@ -171,6 +179,18 @@ pub enum Effect<'a> {
         before: Option<&'a crate::objects::underlay::Underlay>,
         after: Option<&'a crate::objects::underlay::Underlay>,
     },
+    /// An image kept in the project.
+    Image {
+        id: crate::naming::id::ImageId,
+        before: Option<&'a crate::objects::image::Image>,
+        after: Option<&'a crate::objects::image::Image>,
+    },
+    /// An image placed on a page.
+    PlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        before: Option<&'a crate::objects::image::PlacedImage>,
+        after: Option<&'a crate::objects::image::PlacedImage>,
+    },
     /// A device link made or removed.
     DeviceLink {
         id: crate::naming::id::LinkId,
@@ -202,6 +222,8 @@ pub enum EffectKind {
     Standard,
     FieldRule,
     CheckChoice,
+    BomOrder,
+    Designation,
     Project,
     DeviceLink,
     Aid,
@@ -209,11 +231,13 @@ pub enum EffectKind {
     Enclosure,
     PanelItem,
     Underlay,
+    Image,
+    PlacedImage,
 }
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 26] = [
+    pub const ALL: [EffectKind; 30] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -238,8 +262,12 @@ impl EffectKind {
         EffectKind::Enclosure,
         EffectKind::PanelItem,
         EffectKind::Underlay,
+        EffectKind::Image,
+        EffectKind::PlacedImage,
         EffectKind::FieldRule,
         EffectKind::CheckChoice,
+        EffectKind::BomOrder,
+        EffectKind::Designation,
     ];
 
     fn bit(self) -> u32 {
@@ -318,6 +346,8 @@ impl Effect<'_> {
             Effect::Standard { .. } => EffectKind::Standard,
             Effect::FieldRule { .. } => EffectKind::FieldRule,
             Effect::CheckChoice => EffectKind::CheckChoice,
+            Effect::BomOrder => EffectKind::BomOrder,
+            Effect::Designation { .. } => EffectKind::Designation,
             Effect::Project { .. } => EffectKind::Project,
             Effect::DeviceLink { .. } => EffectKind::DeviceLink,
             Effect::Aid { .. } => EffectKind::Aid,
@@ -325,6 +355,8 @@ impl Effect<'_> {
             Effect::Enclosure { .. } => EffectKind::Enclosure,
             Effect::PanelItem { .. } => EffectKind::PanelItem,
             Effect::Underlay { .. } => EffectKind::Underlay,
+            Effect::Image { .. } => EffectKind::Image,
+            Effect::PlacedImage { .. } => EffectKind::PlacedImage,
         }
     }
 }
@@ -477,6 +509,10 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetStandard { before, after } => Effect::Standard { before: before.as_ref(), after: after.as_ref() },
         Op::SetFieldRule { at, field, .. } => Effect::FieldRule { at: *at, field: *field },
         Op::SetCheckSwitch { .. } | Op::SetIgnore { .. } => Effect::CheckChoice,
+        Op::SetBomOrder { .. } => Effect::BomOrder,
+        Op::AddDesignation(e) => Effect::Designation { before: None, after: Some(e) },
+        Op::RemoveDesignation(e) => Effect::Designation { before: Some(e), after: None },
+        Op::ModifyDesignation { before, after } => Effect::Designation { before: Some(before), after: Some(after) },
         Op::ModifyProject { before, after } => Effect::Project { before, after },
         Op::AddDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: None, after: Some(link) },
         Op::RemoveDeviceLink { id, link } => Effect::DeviceLink { id: *id, before: Some(link), after: None },
@@ -495,6 +531,12 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::CreateUnderlay { id, underlay } => Effect::Underlay { id: *id, before: None, after: Some(underlay) },
         Op::DeleteUnderlay { id, underlay } => Effect::Underlay { id: *id, before: Some(underlay), after: None },
         Op::ModifyUnderlay { id, before, after } => Effect::Underlay { id: *id, before: Some(before), after: Some(after) },
+        Op::CreateImage { id, image } => Effect::Image { id: *id, before: None, after: Some(image) },
+        Op::DeleteImage { id, image } => Effect::Image { id: *id, before: Some(image), after: None },
+        Op::ModifyImage { id, before, after } => Effect::Image { id: *id, before: Some(before), after: Some(after) },
+        Op::CreatePlacedImage { id, placed } => Effect::PlacedImage { id: *id, before: None, after: Some(placed) },
+        Op::DeletePlacedImage { id, placed } => Effect::PlacedImage { id: *id, before: Some(placed), after: None },
+        Op::ModifyPlacedImage { id, before, after } => Effect::PlacedImage { id: *id, before: Some(before), after: Some(after) },
     }
 }
 
@@ -526,13 +568,17 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::DeviceLink { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
-        | Effect::Underlay { .. } => None,
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => None,
     }
 }
 

@@ -14,6 +14,7 @@ use crate::ProjectError;
 use ecad_canvas::Session;
 use ecad_canvas::doc::{EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
+use ecad_model::objects::panel_labels::Labelled;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, RepresentationId, RouteId, Subject, WireId};
 
 use crate::pointer::pick::{capture, pick, pixel, pt, read};
@@ -50,6 +51,8 @@ pub struct Target {
     /// A device's representation clicked is a drawing (from Convert
     /// to Device), so its wheel offers Make symbol where a symbol's offers Edit symbol.
     pub drawn: bool,
+    /// The number of the jumper bar whose line was clicked; `component` is its strip.
+    pub jumper_bar: Option<u32>,
 }
 
 impl Target {
@@ -72,6 +75,7 @@ impl Target {
             others: 0,
             pointed: false,
             drawn: false,
+            jumper_bar: None,
         }
     }
 }
@@ -164,7 +168,17 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Tee(r)) => ecad_electrical::wires::routes::route_item(doc, r).and_then(|(_, i, _)| map.item(i)).unwrap_or(h),
         _ => h,
     };
-    match map.get(h) {
+    // A panel label stands for what it labels.
+    let labelled = match map.get(h) {
+        Some(Mapped::Panel(crate::panel::draw::PanelObject::Label(k))) => match k.of {
+            Labelled::Footprint(r) => Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(r))),
+            Labelled::Item(i) => Some(Mapped::Panel(crate::panel::draw::PanelObject::Item(i))),
+            Labelled::Enclosure => None,
+        },
+        m => m,
+    };
+    match labelled {
+        None if matches!(map.get(h), Some(Mapped::Panel(_))) => {}
         None if free_text => {
             t.kind = ObjectKind::Text;
             t.free_text = true;
@@ -202,6 +216,14 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             }
         }
         Some(Mapped::Panel(_)) => {}
+        // An image has what any drawing has: turn, delete, copy.
+        Some(Mapped::Image(i)) => {
+            if let Some(image) = doc.placed_images().get(&i).and_then(|x| doc.images().get(&x.image)) {
+                t.kind = ObjectKind::Mixed;
+                t.name = format!("image {}", image.name);
+                t.handles = vec![h];
+            }
+        }
         Some(Mapped::RefText(r) | Mapped::DeviceReference(r)) => return reference(doc, map, page, t, r),
         Some(Mapped::Fan(k)) => match map.reference_of(h) {
             Some(r) => return reference(doc, map, page, t, r),
@@ -224,7 +246,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.name = format!("label of {}", ecad_electrical::wires::words::wire_called(doc, w));
             t.handles = vec![h];
         }
-        Some(Mapped::JumperBar(strip, _)) => return connection_point(p, page, t, strip, None),
+        Some(Mapped::JumperBar(strip, n)) => {
+            t.jumper_bar = Some(n);
+            return connection_point(p, page, t, strip, None);
+        }
         Some(Mapped::SymbolLink(c, _)) => return device(p, page, t, c, None),
         Some(Mapped::Marker(rep, term)) => match ecad_electrical::terminal_strips::strip_of_connection_point(doc, term) {
             Some(strip) => return connection_point(p, page, t, strip, Some(term)),
@@ -237,7 +262,10 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Item(i)) => match doc.representation_of_item(i) {
             Some((rid, r)) if ecad_electrical::references::cables::is_reference(r) => return reference(doc, map, page, t, rid),
             Some((rid, r)) => match r.subject {
-                Subject::Device(c) if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() => return connection_point(p, page, t, c, None),
+                Subject::Device(c) if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() => {
+                    t.representation = Some(rid);
+                    return connection_point(p, page, t, c, None);
+                }
                 Subject::Device(c) => return device(p, page, t, c, Some(rid)),
                 Subject::Wire(w) => {
                     t.kind = ObjectKind::Wire;

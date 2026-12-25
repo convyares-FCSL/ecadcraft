@@ -108,7 +108,6 @@ pub enum Action {
     /// Header file actions.
     NewProject,
     OpenProject,
-    Save,
     SaveAs,
     CloseProject,
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a
@@ -232,8 +231,8 @@ pub enum Action {
     /// **Clear the page's sheet** (`pageprops {page, sheet: null}`).
     EditTitleBlock(PageId, u16),
     ClearPageSheet(PageId),
-    /// Terminal strip accessory Checks fixes: the fix's button `0` or `1` (Move to end / Remove,
-    /// Split jumper bar / Remove partition, Drop missing positions / Delete jumper bar).
+    /// Terminal strip Checks fixes: the fix's button `0` or `1` (Split jumper bar / Remove partition, Drop missing
+    /// positions / Delete jumper bar).
     AccessoryFix(ecad_electrical::checks::Fix, usize),
     /// Place ▸ Connector on this connector's lacking side, pin by pin.
     PlaceMates(ecad_model::DeviceId, ecad_electrical::symbols::Side),
@@ -409,7 +408,7 @@ pub struct ProjectPanel {
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
     sheets: Sheets,
-    pub sheets_at: Option<(u64, u64, Option<PageId>, usize, Option<(u64, u64)>)>,
+    pub sheets_at: Option<(u64, u64, Option<PageId>, usize, Option<u64>)>,
     /// Every report page of several sheets and its sheets' numbers: each sheet is a page of the Book, its row after
     /// the report's own (the first sheet).
     reports: std::collections::BTreeMap<PageId, Vec<String>>,
@@ -1193,7 +1192,7 @@ impl ProjectPanel {
             x = thumb.right() + 8.0;
         }
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
-        // Two pages shown with one number (only from old data): the number in `ecad.orphan`.
+        // Two pages shown with one number: the number in `ecad.orphan`.
         let number_colour = if row.duplicate {
             t.error
         } else if active {

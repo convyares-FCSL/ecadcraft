@@ -12,8 +12,14 @@ use super::{Change, MemoryStore, Persistence};
 
 /// The project's file side: where it is saved and what opening reported.
 pub struct Storage {
+    /// The writes that put the work in the file by themselves. First, so that it is dropped before the file's lock.
+    pub(super) autosave: super::autosave::Autosave,
+    /// The check of the file's history beside the open project; before the file for the same reason.
+    pub(super) history_check: super::history_check::Running,
     /// The test-only project file in memory (`Persistence::TestStore`).
     pub store: MemoryStore,
+    /// The recovery journal's writer thread. Before the file: it writes what it was sent while the file's lock is held.
+    pub(super) journal: super::journal::Link,
     /// The project's file on disk (`Persistence::File`).
     pub file: ecad_file::binding::Binding,
     /// What opening reported, when the project was opened from a file on disk or from the test
@@ -21,19 +27,20 @@ pub struct Storage {
     pub open_report: Option<ecad_file::Report>,
     /// How Save behaves; see [`Persistence`].
     pub persistence: Persistence,
-    /// The head right after the project was created or opened: with no persistence, the project
-    /// has unsaved design exactly when the head has moved from here.
+    /// The head right after the project was created, opened or shown on another branch: with no persistence or a
+    /// read-only file, only what came after it is in memory alone.
     pub(super) baseline: u64,
     /// Points `DocState::saved` away from the drawing while the project is unsaved.
     pub(super) unsaved_marker: Arc<Drawing>,
-    /// The recovery journal's writer thread.
-    pub(super) journal: super::journal::Link,
-    /// Unsaved work found on open, waiting for Recover or Discard.
-    pub(super) recovery: Option<Box<super::journal::Offer>>,
+    /// The images its drawings hold.
+    pub(crate) images: crate::images::draw::Held,
+    /// Whether opening found nothing to tell a person beyond changes put back from the journal.
+    pub open_plain: bool,
+    /// The step each branch was at when this session first showed it.
+    pub(super) started: std::collections::BTreeMap<ecad_file::schema::BranchId, u64>,
 }
 
-/// What this session shows: never in the ledger or the file, never a transaction, never the
-/// unsaved state.
+/// What this session shows: never in the ledger or the file, never a transaction.
 pub struct Display {
     /// Cables shown in fan view; every other cable is traditional.
     pub views: BTreeSet<CableId>,
@@ -65,7 +72,7 @@ pub struct Display {
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
     /// Closing the page window leaves the project open with no active page instead of closing the
     /// project. Off by default (tests, MCP); the desktop app turns it on and off again while it
-    /// closes the project or quits, so unsaved work is always asked about.
+    /// closes the project or quits, so work that closing would lose is always asked about.
     pub keep_open: bool,
 }
 
@@ -82,10 +89,27 @@ pub struct Counts {
     pub(super) branch_gen: u64,
     /// How many times a frame was worked out again (tests and bench: only when it can differ).
     pub frame_builds: u64,
+    /// Check rows gone through to say what the agent's last command left ([`Project::moved_checks`]).
+    pub checks_compared: usize,
     /// How many times a page in the window was projected again after a change or a view switch
     /// ([`super::Project::refresh_page`]; tests: a commit that touched another page projects
     /// nothing).
     pub projections: u64,
+    /// What the changes took so far, by part (the load benchmark prints them).
+    pub spent: Spent,
+}
+
+/// The parts of what a change costs beyond the edit itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Spent {
+    /// What each kept view noted and updated, in the command.
+    pub views: std::time::Duration,
+    /// The change handed to the journal's thread, in the command.
+    pub journal: std::time::Duration,
+    /// The page drawn again, in the command.
+    pub page: std::time::Duration,
+    /// Checks, rating and power caught up with, after the command.
+    pub checks: std::time::Duration,
 }
 
 /// The active page's frame as last drawn, and whether the drawing is pending a revision.
@@ -95,6 +119,9 @@ pub struct FrameCache {
     pub(super) drawn: Option<(PageId, usize, Arc<Vec<crate::pages::frame::Part>>)>,
     /// An effect of the frame's update map was committed since the frame was drawn.
     pub(super) stale: bool,
+    /// Which build of the report models, and for a cover which change, the page was drawn with
+    /// ([`super::Project::follow_reports`]).
+    pub(super) models: (Option<u64>, u64),
     /// The drawing changed since the newest issued revision, as the title block shows it; worked
     /// out on first use and after every change.
     pub pending: bool,

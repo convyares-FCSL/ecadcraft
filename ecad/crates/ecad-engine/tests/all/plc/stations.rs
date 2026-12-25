@@ -1,7 +1,9 @@
 //! PLC stations with a CPU or coupler head,
-//! modules with a typed function and attributes, and their channels, stored and edited as fields.
+//! modules with one stated type and attributes, and their channels, stored and edited as fields.
 
-use ecad_model::objects::plc::{AddressStyle, Communication, ModuleFunction, NetAddress, PlcModule, PlcRack, Protocol, RackHead, Signal, SystemKind};
+use ecad_model::objects::plc::{
+    AddressStyle, AnalogSignal, DigitalSignal, NetAddress, PlcModule, PlcRack, PlcType, Protocol, RackHead, Signal, SystemKind,
+};
 use ecad_model::{DeviceId, DeviceType, Document};
 use serde_json::json;
 
@@ -39,30 +41,30 @@ fn cpu_and_head_module_cards_are_stations() {
     assert_eq!(ecad_electrical::plc::rack::racks(&doc).len(), 2);
 }
 
-/// Each PLC starter gives its module function, with no attribute set.
+/// Each PLC starter gives its slot's type and what its channels carry, with no attribute set.
 #[test]
-fn each_plc_starter_gives_its_function() {
+fn each_plc_starter_gives_its_type() {
     let mut h = H::new(0x72_c2);
     placed(&mut h, "plccpu", [20.0, 20.0]);
-    let cases: [(&str, fn(&ModuleFunction) -> bool); 9] = [
-        ("plcdi", |f| matches!(f, ModuleFunction::DigitalIn(g) if g.signal == Signal::Dc24v && g.count == 16)),
-        ("plcdq", |f| matches!(f, ModuleFunction::DigitalOut(g) if g.signal == Signal::Dc24v && g.count == 16)),
-        ("plcai", |f| matches!(f, ModuleFunction::AnalogIn(g) if g.signal == Signal::Current4To20 && g.count == 4)),
-        ("plcao", |f| matches!(f, ModuleFunction::AnalogOut(g) if g.count == 4)),
-        ("plcrtd", |f| matches!(f, ModuleFunction::AnalogIn(g) if g.signal == Signal::Rtd)),
-        (
-            "plciol",
-            |f| matches!(f, ModuleFunction::Communication(Communication::IoLinkMaster(m)) if m.channels.signal == Signal::IoLink && m.channels.count == 4),
-        ),
-        ("plcps", |f| matches!(f, ModuleFunction::System(s) if s.kind == SystemKind::PowerSupply)),
-        ("plcpm", |f| matches!(f, ModuleFunction::System(s) if s.kind == SystemKind::PowerFeed)),
-        ("plccm", |f| matches!(f, ModuleFunction::Communication(Communication::Link(_)))),
+    let dc = DigitalSignal::Dc24v;
+    let ma = AnalogSignal::Current4To20;
+    let cases: [(&str, fn(&PlcType) -> bool, Option<(Signal, u32)>); 9] = [
+        ("plcdi", |t| *t == PlcType::DigitalIn, Some((Signal::DigitalIn(dc.clone()), 16))),
+        ("plcdq", |t| *t == PlcType::DigitalOut, Some((Signal::DigitalOut(dc), 16))),
+        ("plcai", |t| *t == PlcType::AnalogIn, Some((Signal::AnalogIn(ma.clone()), 4))),
+        ("plcao", |t| *t == PlcType::AnalogOut, Some((Signal::AnalogOut(ma), 4))),
+        ("plcrtd", |t| *t == PlcType::AnalogIn, Some((Signal::AnalogIn(AnalogSignal::Pt100), 4))),
+        ("plciol", |t| *t == PlcType::IoLink, Some((Signal::IoLink, 4))),
+        ("plcps", |t| *t == PlcType::System(SystemKind::PowerSupply), None),
+        ("plcpm", |t| *t == PlcType::System(SystemKind::PowerFeed), None),
+        ("plccm", |t| matches!(t, PlcType::Communication(_)), None),
     ];
-    for (n, (symbol, ok)) in cases.iter().enumerate() {
+    for (n, (symbol, ok, channels)) in cases.iter().enumerate() {
         let c = placed(&mut h, symbol, [60.0 + 40.0 * n as f64, 80.0]);
         let doc = h.doc();
         let m = module(&doc, c);
-        assert!(ok(&m.function), "{symbol}: {:?}", m.function);
+        assert!(ok(&m.plc_type), "{symbol}: {:?}", m.plc_type);
+        assert_eq!(m.signal_of(0).map(|s| (s.clone(), m.channel_count())), *channels, "{symbol}");
         assert!(m.attributes.is_none(), "{symbol}: no attribute");
         assert!(m.rack.is_some(), "{symbol}: placed in the only station");
     }
@@ -92,7 +94,7 @@ fn setprop_writes_the_fields() {
     set(&mut h, di, "plc.safety_rated", "yes").unwrap();
     set(&mut h, di, "plc.ex_i", "yes").unwrap();
     set(&mut h, di, "plc.channels", "8").unwrap();
-    set(&mut h, di, "plc.signal", "relay").unwrap();
+    set(&mut h, di, "plc.signal", "48 V").unwrap();
     set(&mut h, di, "plc.addr.start", "10").unwrap();
     set(&mut h, cpu, "plc.network", "Line 1").unwrap();
     set(&mut h, cpu, "plc.network.address", "192.168.0.10").unwrap();
@@ -105,7 +107,7 @@ fn setprop_writes_the_fields() {
     assert_eq!(ch.tag.as_ref().map(|t| t.as_str()), Some("Pump_Run"));
     assert!(m.attributes.safety_rated && m.attributes.intrinsically_safe && !m.attributes.calibration_certificate);
     assert_eq!(m.channel_count(), 8);
-    assert_eq!(m.signal_of(0), Some(Signal::Relay));
+    assert_eq!(m.signal_of(0), Some(&Signal::DigitalIn(DigitalSignal::Dc48v)));
     assert_eq!(m.address.start, Some(10));
     assert_eq!(m.rack, Some(cpu));
     let s = station(&doc, cpu);
@@ -163,7 +165,7 @@ fn a_communication_module_shows_in_the_overview() {
     assert!(v.contains("Modbus TCP"), "{v}");
 }
 
-/// A card type change keeps the module's channel data and slot and changes its function.
+/// A card type change keeps the module's channel data and slot and changes its type.
 #[test]
 fn a_card_type_change_keeps_channel_data() {
     let mut h = H::new(0x72_c7);
@@ -174,7 +176,7 @@ fn a_card_type_change_keeps_channel_data() {
     h.run("plccardtype", json!({"card": di.hex(), "type": "dq"})).unwrap();
     let doc = h.doc();
     let m = module(&doc, di);
-    assert!(matches!(m.function, ModuleFunction::DigitalOut(_)), "{:?}", m.function);
+    assert_eq!(m.plc_type, PlcType::DigitalOut);
     assert_eq!(m.slot, slot);
     assert_eq!(m.channel(1).and_then(|c| c.text.as_ref()).map(|t| t.as_str()), Some("Spare lamp"));
 }

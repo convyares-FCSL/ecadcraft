@@ -24,9 +24,11 @@
 use crate::geometry::units::{Amps, Current, Hertz, KiloAmps, MilliAmps, Mm2, Percent, RatedVoltage, Rpm, VoltAmps, Volts, Watts};
 use crate::naming::words::Word;
 use crate::objects::devices::{
-    CurrentRange, DutyType, EfficiencyClass, FuseClass, FuseSize, IndicatorColour, InsulationClass, IpCode, Phases, Poles, ResidualType, SignalType,
-    Starting, TripClass, TripCurve, WindingConnection,
+    CurrentRange, DutyType, EfficiencyClass, FuseClass, FuseSize, IndicatorColour, InsulationClass, IpCode, Output, Phases, Poles, ResidualType,
+    Sensing, SignalType, Starting, TripClass, TripCurve, WindingConnection,
 };
+use crate::objects::plc::{AnalogSignal, ChannelKind, ChannelSafety, Signal, SignalText};
+use crate::objects::signal_range::{CUSTOM_UNIT, RangeError, SignalRange};
 
 /// What a rating field's value is, for whoever describes the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +61,12 @@ pub enum FieldType {
     FuseOutputs,
     /// A current setting range (`2.5–4 A`).
     CurrentRange,
+    /// What a sensor senses: one of the listed, or one of the person's own.
+    Sensing,
+    /// The signal a sensor gives a PLC channel: one of the channel's own list, or one of the person's.
+    Signal,
+    /// What a signal's two ends stand for (`0..10 bar`).
+    MeasuringRange,
 }
 
 impl FieldType {
@@ -81,6 +89,9 @@ impl FieldType {
             FieldType::Control => "control",
             FieldType::FuseOutputs => "fuse_outputs",
             FieldType::CurrentRange => "current_range",
+            FieldType::Sensing => "sensing",
+            FieldType::Signal => "signal",
+            FieldType::MeasuringRange => "measuring_range",
         }
     }
 
@@ -97,9 +108,15 @@ impl FieldType {
             FieldType::Speed => Rpm::SYMBOL,
             FieldType::CrossSection => Mm2::SYMBOL,
             FieldType::Percent => Percent::SYMBOL,
-            FieldType::Ratio | FieldType::IpCode | FieldType::Choice(_) | FieldType::SupplyVoltages | FieldType::Control | FieldType::FuseOutputs => {
-                ""
-            }
+            FieldType::Ratio
+            | FieldType::IpCode
+            | FieldType::Choice(_)
+            | FieldType::SupplyVoltages
+            | FieldType::Control
+            | FieldType::FuseOutputs
+            | FieldType::Sensing
+            | FieldType::Signal
+            | FieldType::MeasuringRange => "",
         }
     }
 
@@ -124,6 +141,9 @@ impl FieldType {
             FieldType::Control => "coil 24 V DC, 3 W",
             FieldType::FuseOutputs => "1: 4 A; 2: 6.3 A, T",
             FieldType::CurrentRange => "2.5–4 A",
+            FieldType::Sensing => "pressure sensor",
+            FieldType::Signal => "4..20 mA",
+            FieldType::MeasuringRange => "0..10 bar",
         }
     }
 
@@ -132,7 +152,7 @@ impl FieldType {
         matches!(self, FieldType::SupplyVoltages | FieldType::Control)
     }
 
-    /// The words of a choice; empty otherwise.
+    /// The words of a choice, or the names a list offers beside the person's own; empty otherwise.
     pub fn choices(self) -> &'static [&'static str] {
         match self {
             FieldType::Choice(w) => w,
@@ -152,7 +172,10 @@ impl FieldType {
             | FieldType::SupplyVoltages
             | FieldType::Control
             | FieldType::FuseOutputs
-            | FieldType::CurrentRange => &[],
+            | FieldType::CurrentRange
+            | FieldType::MeasuringRange => &[],
+            FieldType::Sensing => Sensing::LABELS,
+            FieldType::Signal => &SIGNALS,
         }
     }
 }
@@ -168,7 +191,7 @@ pub enum FieldError {
 }
 
 /// A rating field's value type: its own parser and how a drawing shows it.
-pub trait FieldValue: Sized + Copy {
+pub trait FieldValue: Sized {
     const TYPE: FieldType;
 
     /// The value `text` (trimmed, not empty) gives.
@@ -199,10 +222,23 @@ pub fn put_after<T: FieldValue>(prefixes: &[&str], field: &mut Option<T>, text: 
         *field = None;
         return Ok(());
     };
-    let lower = t.to_lowercase();
-    let rest = prefixes.iter().find_map(|p| lower.strip_prefix(&p.to_lowercase())).unwrap_or(&lower);
+    let after = prefixes.iter().find_map(|p| t.get(..p.len()).filter(|s| s.to_lowercase() == p.to_lowercase()).and_then(|_| t.get(p.len()..)));
+    let rest = after.unwrap_or(t);
     *field = Some(T::parse(rest.trim())?);
     Ok(())
+}
+
+/// [`put`] for a current that may be none at all (`0 mA`), which is not the same as not known.
+///
+/// # Errors
+/// [`FieldError::Bad`] with the type's reason.
+pub fn put_draw(field: &mut Option<MilliAmps>, text: Option<&str>) -> Result<(), FieldError> {
+    let none = text.and_then(number_unit).is_some_and(|(x, unit)| x == 0.0 && ["", "ma", "a"].contains(&unit.as_str()));
+    if none {
+        *field = Some(MilliAmps(0.0));
+        return Ok(());
+    }
+    put(field, text)
 }
 
 /// `field` shown, when set.
@@ -313,6 +349,64 @@ impl FieldValue for IpCode {
     }
 }
 
+/// The signals a sensor can give, by the names a PLC channel has for them.
+static SIGNALS: std::sync::LazyLock<Vec<&'static str>> =
+    std::sync::LazyLock::new(|| AnalogSignal::LABELS.iter().copied().chain(["IO-Link"]).collect());
+
+/// A name not in the list is one of the person's own, with or without `custom:` before it.
+impl FieldValue for Sensing {
+    const TYPE: FieldType = FieldType::Sensing;
+
+    fn parse(text: &str) -> Result<Self, FieldError> {
+        let own = || SignalText::new(text.trim()).ok().map(Sensing::Custom);
+        Sensing::parse(text).or_else(own).ok_or_else(|| FieldError::Bad(format!("what it senses, of at most {} characters", SignalText::MAX)))
+    }
+
+    fn show(self) -> String {
+        self.label().to_string()
+    }
+}
+
+/// A channel's own signals, IO-Link or, as [`Sensing`], one of the person's own.
+impl FieldValue for Signal {
+    const TYPE: FieldType = FieldType::Signal;
+
+    fn parse(text: &str) -> Result<Self, FieldError> {
+        let own = || SignalText::new(text.trim()).ok().map(|t| Signal::AnalogIn(AnalogSignal::Custom(t)));
+        Signal::parse(ChannelKind::IoLink, text)
+            .or_else(|| Signal::parse(ChannelKind::AnalogIn, text))
+            .or_else(own)
+            .ok_or_else(|| FieldError::Bad(format!("a signal such as 4..20 mA, of at most {} characters", SignalText::MAX)))
+    }
+
+    fn show(self) -> String {
+        self.label().to_string()
+    }
+}
+
+/// `0..10 bar`; after two ends, a unit not in the list is one of the person's own.
+impl FieldValue for SignalRange {
+    const TYPE: FieldType = FieldType::MeasuringRange;
+
+    fn parse(text: &str) -> Result<Self, FieldError> {
+        let own = |unit: &str| {
+            let ends = text.trim().strip_suffix(unit).filter(|t| SignalRange::has_ends(t))?;
+            SignalRange::parse(&format!("{ends} {CUSTOM_UNIT} {unit}")).ok()
+        };
+        match SignalRange::parse(text) {
+            Ok(r) => Some(r),
+            Err(RangeError::Unit(u)) => own(&u),
+            Err(RangeError::Value(_)) => None,
+        }
+        .ok_or_else(|| FieldError::Bad("a measuring range, such as 0..10 bar".into()))
+    }
+
+    fn show(self) -> String {
+        // A unit alone reads back only with its mark.
+        if self.min.is_none() && self.max.is_none() { self.text() } else { self.to_string() }
+    }
+}
+
 /// Declares a choice's [`FieldValue`]: its word, its label or one of its other names (`aliases`,
 /// lower case), shown by its label.
 macro_rules! choice_value {
@@ -384,6 +478,8 @@ choice_value!(
     }
 );
 choice_value!(SignalType, SignalType::word);
+choice_value!(Output, Output::label);
+choice_value!(ChannelSafety, ChannelSafety::label);
 choice_value!(FuseClass, FuseClass::label);
 choice_value!(Poles, Poles::label);
 choice_value!(TripCurve, TripCurve::letter);

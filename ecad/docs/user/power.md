@@ -60,6 +60,14 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
   device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.
+- A contact round a fuse or a breaker leads back to the net that feeds it. What is on that net is fed there, not through the
+  fuse, so neither the fuse nor the wire that feeds it counts it. A contact that leads back further up, past another contact
+  before the fuse, is not told apart: the fuse counts what is there too, and can read high.
+- A change-over contact (11, 12 and 14) fed at its common leads to both ways out, and what is on each counts, as which is
+  closed is not known: 4 A on 14 and 1 A on 12 count 5 A. Fed at 12 it leads to the common, and never on to 14.
+- What a PNP sensor or a PLC slot switches comes by its supply point. A lamp of 4 A on the output of a sensor that draws
+  0.1 A counts 4.1 A in what feeds the sensor's `+`; a valve on a digital output channel counts in what feeds the slot's
+  `L+`. An NPN sensor sinks its load's current, which counts where the load is fed.
 - The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
   the breaker, and in every source above it.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
@@ -71,7 +79,9 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
 A load's running current is, in order: its typed current; its power over the supply of its potential
 (`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
 over its voltage; a PLC node's power over its supply; its datasheet supply current. A motor's power
-is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
+is mechanical, so with no rated current typed its current is
+[worked out](devices.md#a-motors-figures) from the power, the voltage, the power factor and the efficiency; with one of
+those not known it counts as no current. A power supply's input current is scaled by
 how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
 its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is what it runs itself
 (`its loads`); a power supply under a source with neither input current nor efficiency counts as no
@@ -112,6 +122,12 @@ power supplies between, are of the loads whose current is known: **Load** and **
 4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
 one note for the source.
 
+**A load that no source reaches** counts nowhere, so it is named: over the table (`no source reaches -H91, -M02`), in
+`power {}` under `unreached`, and in Checks, one row for each (`-H91 is reached by no source: its current counts in no supply
+or breaker`). It is a load with a wire on it: one just placed is not named, nor a contact that draws nothing. A load past a
+device that is not followed, or on a potential no one supply gives, is in the list with that as its `why`; Checks names that
+device or potential instead.
+
 **Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
 source above and the wires between and above read `at least` too. The wire that brings the draw left
 out has no load given. A lamp's own lead still reads the lamp.
@@ -119,8 +135,9 @@ out has no load given. A lamp's own lead still reads the lamp.
 **What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
 current goes on past it to something that no source counts:
 
-- from a change-over contact's second way out, a breaker fed from its load side, a sensor's output, or a device whose
-  inside ECAD does not know. Checks names the device (`-S92 leads on to loads that no source counts`);
+- from a breaker fed from its load side, a PLC slot's relay or analogue output, a slot with two supply points of different
+  names, or a device whose inside ECAD does not know. Checks names the device (`-Q94 leads on to loads that no source
+  counts`);
 - into a power supply whose points have no side;
 - round a breaker whose poles feed each other in a ring, or where one is fed by the breaker's other poles and by another
   source: at which of them it comes in is not known;

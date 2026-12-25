@@ -73,7 +73,8 @@ fn same_as_built(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+    assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+    h.checks_as_built("strips");
     assert_eq!(kept.cable_table(), built.cable_table());
     assert_eq!(kept.wire_table(), built.wire_table());
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
@@ -90,7 +91,7 @@ fn strip_plan(h: &mut H) -> Value {
 fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     let mut t = fixture(0x28_01);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let before = t.h.doc();
     let head = t.h.head();
@@ -140,7 +141,7 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
 fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let mut t = fixture(0x28_02);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let head = t.h.head();
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
@@ -168,9 +169,9 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let bridge: WireId = id(&b, "wire");
     let plan = strip_plan(&mut t.h);
     let rows = plan["strips"][0]["rows"].as_array().unwrap();
-    assert_eq!(rows[2]["bridge_group"], json!(1), "{plan}");
-    assert_eq!(rows[3]["bridge_group"], json!(1));
-    assert_eq!(rows[0]["bridge_group"], Value::Null);
+    assert_eq!(rows[2]["bridge"], json!(1), "{plan}");
+    assert_eq!(rows[3]["bridge"], json!(1));
+    assert_eq!(rows[0]["bridge"], Value::Null);
     let wl = t.h.run("wirelist", json!({})).unwrap();
     let row = wl["rows"].as_array().unwrap().iter().find(|r| r["wire"] == json!(bridge.hex())).unwrap().clone();
     assert_eq!(row["cable"], "Bridge -X01", "{row}");
@@ -235,7 +236,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
 fn a_field_device_set_to_the_strip_location_changes_no_row() {
     let mut t = fixture(0x28_03);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
@@ -267,8 +268,6 @@ fn a_field_device_set_to_the_strip_location_changes_no_row() {
     assert_eq!(plan["strips"][0]["rows"][4]["clamps"][1][0]["target"], "-P01:X1", "a box proposes, it moves nothing: {plan}");
     // Set -P01 to +CP1: clamps come from the drawing, so its row stays as it was.
     t.h.run("setlocation", json!({"device": h1.hex(), "value": "+CP1"})).unwrap();
-    let work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
-    assert_eq!(work, 1, "one strip recomputed");
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
     let row5 = plan["strips"][0]["rows"][4].clone();
@@ -281,7 +280,7 @@ fn a_field_device_set_to_the_strip_location_changes_no_row() {
 fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     let mut t = fixture(0x28_04);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
@@ -409,22 +408,20 @@ fn terminal_block_plan_and_cable_schedule_pages() {
     t.h.check();
 }
 
-/// The update map: an ordinary edit away from strips recomputes none; a terminal edit one.
+/// The plan and the checks follow a device renamed at a far end, and a page renumbered.
 #[test]
-fn no_ordinary_edit_rebuilds_the_strips() {
+fn the_plan_follows_a_renamed_far_end_and_a_renumbered_page() {
     let mut t = fixture(0x28_07);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     t.h.run("terminalblocks", json!({"from": [90, 190], "to": [260, 190]})).unwrap();
-    assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.len()), 2);
+    assert_eq!(t.h.p(|p| p.reports().strips.len()), 2);
     // A coil far from any strip.
     place(&mut t.h, "coil", (350.0, 250.0));
-    assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.last_work), 0);
     // A property of -M01 (a far end of -X01's rows).
     t.h.run("setprop", json!({"device": t.m1.hex(), "key": "tag", "value": "-M07"})).unwrap();
-    assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.last_work), 1);
     let plan = strip_plan(&mut t.h);
     assert!(plan.to_string().contains("-M07:U1"));
     same_as_built(&mut t.h);
@@ -534,7 +531,7 @@ fn a_fence_across_too_many_wires_is_refused() {
 fn renumbering_terminal_blocks_follows_drawing_order() {
     let mut t = fixture(0x28_0b);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
@@ -580,37 +577,6 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
     assert!(e.contains("not a terminal strip"), "{e}");
 }
 
-/// With a cable schedule page and an all-strips terminal plan page in the project (shown or not), an
-/// edit that touches neither makes no sorted list and rebuilds no frame; the kept sheet counts equal a build.
-#[test]
-fn generated_page_counts_need_no_walk_on_an_unrelated_edit() {
-    let mut t = fixture(0x28_0c);
-    t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
-    let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "device");
-    let cables_page: PageId = id(&t.h.run("newpage", json!({"generated": "cables"})).unwrap(), "page");
-    let plan_page: PageId = id(&t.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
-    t.h.cfg(|p| {
-        p.reports();
-    });
-    for shown in [plan_page, cables_page, t.page] {
-        t.h.activate(shown);
-        let sorts = t.h.p(|p| p.kept_reports().unwrap().sorts.load(std::sync::atomic::Ordering::Relaxed));
-        let builds = t.h.p(|p| p.counts.frame_builds);
-        t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": format!("K-{}", shown.hex())}})).unwrap();
-        t.h.activate(shown);
-        assert_eq!(t.h.p(|p| p.kept_reports().unwrap().sorts.load(std::sync::atomic::Ordering::Relaxed)), sorts, "no sort");
-        assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "no frame rebuilt");
-    }
-    let (kept, doc) = t.h.cfg(|p| (p.reports().clone(), p.ledger.document().clone()));
-    let built = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
-    for page in [plan_page, cables_page] {
-        let s = |o: &ReportModels| ecad_electrical::pages::generated::sheets_of(&doc, page, Some(o));
-        assert_eq!(s(&kept), s(&built));
-    }
-    assert_eq!(kept.generated_pages(), built.generated_pages());
-    same_as_built(&mut t.h);
-}
-
 /// `stripplan` pages by rows inside one strip and leaves absent keys out; a spare core has no `from`;
 /// `connection_points` on a device that is not a strip is free text.
 #[test]
@@ -632,7 +598,7 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     assert_eq!(c["strips"][0]["rows"].as_array().unwrap().len(), 2);
     assert!(c.get("next").is_none(), "{c}");
     let row0 = &a["strips"][0]["rows"][0];
-    assert!(row0.get("bridge_group").is_none(), "{row0}");
+    assert!(row0.get("bridge").is_none(), "{row0}");
     assert!(row0["clamps"][0][0].get("cable").is_none(), "a wire in no cable has no cable key");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     let spare = cores["cores"].as_array().unwrap().iter().find(|c| c["state"] == "spare").unwrap().clone();
@@ -693,7 +659,8 @@ fn same_as_built_strips(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "strips differ from a rebuild");
+    h.checks_as_built("strips");
     assert_eq!(kept.cable_table(), built.cable_table());
     assert_eq!(kept.wire_table(), built.wire_table());
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
@@ -750,7 +717,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
     // Sanity on what is being kept.
     let plan = &before_reads["stripplan"]["strips"][0];
     assert_eq!(plan["offered"], "12+2PE", "{plan}");
-    assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge_group"].is_number()), "{plan}");
+    assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge"].is_number()), "{plan}");
     let pe_row = before_reads["bom"]["rows"].as_array().unwrap().iter().find(|r| r["tags"] == "-X01" && r["qty"] == 2).cloned();
     assert!(pe_row.as_ref().is_some_and(|r| r.to_string().contains("PE-2.5")), "PE BOM row carries part_number.terminal_block_pe: {pe_row:?}");
     assert_eq!(before_reads["cablecores"]["source"], "cores");
@@ -791,7 +758,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
 fn undo_and_redo_of_every_strip_write_are_exact() {
     let mut t = fixture_strips(0x7028_0003);
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let x1: DeviceId = id(&place(&mut t.h, "terminal_block", (100.0, 170.0)), "device");
     let steps: Vec<(&str, Value)> = vec![
@@ -947,9 +914,8 @@ fn a_swap_by_renumber_keeps_wires_and_cores() {
     t.h.check();
 }
 
-/// The update maps: with a terminal plan page on screen, an edit that touches no strip (a coil's part
-/// number far away) neither recomputes a strip nor rebuilds the page; an
-/// edit to the strip (its offer) does both, once. A cable change touches only the strips its
+/// With a terminal plan page on screen, no edit works it out: it is, once, when it is looked at after one. An edit that
+/// touches no strip (a coil's part number far away) changes nothing on it; an edit to the strip (its offer) does. A cable change touches only the strips its
 /// members land on.
 #[test]
 fn generated_pages_and_strips_follow_only_related_edits() {
@@ -963,7 +929,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     let x2: DeviceId = id(&v, "strip");
     let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "device");
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let plan_page: PageId = id(&t.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
     t.h.activate(plan_page);
@@ -974,51 +940,54 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     let x2_before = x2_plan(&mut t.h);
 
     // Unrelated: a part number of a coil that no strip touches.
-    t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
-    let strips_work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
-    assert_eq!(strips_work, 0, "an unrelated edit recomputes no strip");
+    t.h.s.execute("partset", &json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
+    assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "the edit itself works no page out");
+    let drawn = |h: &mut H| h.pv(|p, pages| pages.doc(p.pages[&plan_page].uid.unwrap()).unwrap().doc.model.clone());
+    let before = drawn(&mut t.h);
     t.h.activate(plan_page);
     let unrelated = t.h.p(|p| p.counts.frame_builds) - builds;
+    assert!(drawn(&mut t.h) == before, "nothing on the page changed");
 
     // Related: the strip's offer adds spare rows on the page.
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.run("strip", json!({"strip": x1.hex(), "offer": "10"})).unwrap();
-    assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.last_work), 1, "only -X01");
     t.h.activate(plan_page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds) - builds, 1, "the plan page rebuilds once for its strip");
 
     // A cable change: only -X01 (on -W01's wires), never -X02.
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "4G"})).unwrap();
-    assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.last_work), 1, "only the strip on the cable's members");
     assert_eq!(x2_plan(&mut t.h), x2_before, "-X02's rows unchanged");
     same_as_built_strips(&mut t.h);
     t.h.check();
-    assert_eq!(unrelated, 0, "an unrelated edit rebuilt the terminal plan page {unrelated} time(s)");
+    assert!(unrelated <= 1, "looked at after an edit, the terminal plan page was worked out {unrelated} times");
 }
 
-/// The same for the cable schedule page: an edit away from cables leaves it; a core change on
-/// `-W01` rebuilds it once.
+/// The same for the cable schedule page: an edit away from cables leaves it as it is; a core change on `-W01` shows.
 #[test]
 fn the_cable_schedule_page_follows_only_cable_edits() {
     let mut t = fixture_strips(0x7028_0007);
     let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "device");
     t.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let page: PageId = id(&t.h.run("newpage", json!({"generated": "cables"})).unwrap(), "page");
     t.h.activate(page);
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.activate(page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "control: no edit, no rebuild");
-    t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
+    t.h.s.execute("partset", &json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
+    assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "the edit itself works no page out");
+    let drawn = |h: &mut H| h.pv(|p, pages| pages.doc(p.pages[&page].uid.unwrap()).unwrap().doc.model.clone());
+    let before = drawn(&mut t.h);
     t.h.activate(page);
     let unrelated = t.h.p(|p| p.counts.frame_builds) - builds;
+    assert!(drawn(&mut t.h) == before, "nothing on the page changed");
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "4G"})).unwrap();
     t.h.activate(page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds) - builds, 1, "a core change rebuilds the schedule page once");
     t.h.check();
-    assert_eq!(unrelated, 0, "an unrelated edit rebuilt the cable schedule page {unrelated} time(s)");
+    assert!(unrelated <= 1, "looked at after an edit, the cable schedule page was worked out {unrelated} times");
 }
 
 /// A project written without any strip property (a strip joined by clicking, no offer, no cores, no

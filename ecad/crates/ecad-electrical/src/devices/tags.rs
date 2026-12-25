@@ -1,6 +1,7 @@
 //! Tag numbering and the words about a device.
 
 use super::*;
+use crate::checks::Sentence;
 use crate::commands::names::DeviceOrHalf;
 
 /// The highest number each tag prefix has had, from the project's history.
@@ -70,7 +71,17 @@ impl TagHigh {
         match typed {
             Some(tag::Entry::Tag(g)) => Ok(g.placed()),
             Some(tag::Entry::Next(p)) => Ok(tag::Given::new(self.next_provisional_in(doc, &p), tag::TagState::Provisional)),
-            None => self.next_auto_in(doc, prefix),
+            None => {
+                // The log is read, so a prefix given out in this edit counts on without reading the tags in use again.
+                let p = prefix.trim_start_matches('-').to_ascii_uppercase();
+                if ecad_model::naming::numbering::provisional_on(doc)
+                    && let Some(n) = self.prov.get_mut(&p)
+                {
+                    *n = n.saturating_add(1);
+                    return Ok(tag::Given::new(crate::defaults::print::tag_style(doc).provisional(&p, *n), tag::TagState::Provisional));
+                }
+                self.next_auto_in(doc, prefix)
+            }
         }
     }
 
@@ -161,15 +172,21 @@ pub fn tag_of(doc: &Document, c: DeviceId) -> Option<&str> {
     doc.devices().get(&c)?.tag()
 }
 
-/// A component's tag as drawn: a provisional one with its `?`; a sub-part as its parent's tag, the
-/// sub-part separator and its own name (`-B07 X01`; `?` for a parent that is gone); a card the
+/// A component's tag as drawn: a provisional one with its `?`; a sub-part as its parent's printed tag, the
+/// sub-part separator and its own name (`-B07 X01`, `-B07 X01 A1`; `?` for a parent that is gone); a card the
 /// project names by its slot as its rack's tag and slot name ([`crate::plc::slot_tag`]). The one
 /// place a device's printed name is made: drawings, hover, reports and answers read it.
 pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
     let d = doc.devices().get(&c)?;
-    if let Some(p) = &d.part_of {
-        let parent = doc.devices().get(&p.device).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
-        return Some(format!("{parent}{}{}", crate::defaults::print::sub_separator(doc), p.name));
+    if d.part_of.is_some() {
+        let above = doc.belongs_to(c);
+        let own = above.last().and_then(|p| doc.devices().get(p)).filter(|p| p.part_of.is_none());
+        let mut tag = own.and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
+        for p in above.iter().rev().chain([&c]).filter_map(|x| doc.devices().get(x)?.part_of.as_ref()) {
+            tag.push_str(&crate::defaults::print::sub_separator(doc));
+            tag.push_str(p.name.as_str());
+        }
+        return Some(tag);
     }
     if matches!(d.device_type, ecad_model::DeviceType::PlcModule(_))
         && let Some(t) = crate::plc::slot_tag(doc, c)
@@ -177,6 +194,25 @@ pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
         return Some(t);
     }
     d.tag_shown()
+}
+
+/// The devices whose shown tag has the tag of `c` in it ([`tag_shown_of`]): the cards in its slots, and every sub-part of
+/// it and of them.
+pub(crate) fn named_by(doc: &Document, c: DeviceId) -> Vec<DeviceId> {
+    let mut out: Vec<DeviceId> = doc.all_sub_parts_of(c);
+    if crate::plc::card_type_of(doc, c).is_some_and(crate::plc::rack::CardType::is_rack) {
+        let slotted = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::PlcModule(m) if m.rack == Some(c));
+        for (id, _) in doc.devices().iter().filter(|(_, d)| slotted(d)) {
+            out.push(*id);
+            out.extend(doc.all_sub_parts_of(*id));
+        }
+    }
+    out
+}
+
+/// Whether the project's value `key` says how a device named by another's tag is named ([`tag_shown_of`]).
+pub(crate) fn names_by_device(key: &str) -> bool {
+    [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key].contains(&key)
 }
 
 /// A component's tag as drawn, or `(no tag)`.
@@ -210,7 +246,13 @@ pub fn description(doc: &Document, c: DeviceId) -> String {
 /// the first symbol it is drawn with: what a device with no description is shown as, worked out when shown and
 /// never stored.
 pub fn symbol_name(doc: &Document, c: DeviceId) -> Option<String> {
-    let named = |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| d.name.to_string(), |s| s.name.to_string());
+    symbol_words(doc, c).map(|w| w.english())
+}
+
+/// [`symbol_name`] as words: a built-in symbol's name is ECAD's, any other is as a person typed it.
+pub(crate) fn symbol_words(doc: &Document, c: DeviceId) -> Option<Sentence> {
+    let named =
+        |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| Sentence::subject(d.name.to_string()), |s| Sentence::new(s.name));
     let own = doc.devices().get(&c).and_then(|x| x.definition).and_then(|d| doc.definitions().get(&d));
     own.map(named).or_else(|| doc.representations_of(Subject::Device(c)).find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| named(d))))
 }
@@ -434,14 +476,19 @@ fn tagged(doc: &Document, t: &str) -> Result<Option<DeviceOrHalf>, CmdError> {
 }
 
 /// Whether `place` is what the drawing may print in front of `c`'s tag: its function, the location of the
-/// device or of one of its symbols, or both ([`crate::locations`]).
+/// device or of one of its symbols, or both, each as its full designation or its own level alone
+/// ([`crate::locations::shown_tag`]).
 fn printed_place(doc: &Document, c: DeviceId, place: &str) -> bool {
-    let function = crate::locations::resolve_function(doc, c).value.unwrap_or_default();
-    let mut locations = vec![String::new()];
-    locations.extend(crate::locations::resolve(doc, c).value);
-    locations.extend(doc.representations_of(Subject::Device(c)).filter_map(|(_, r)| crate::locations::rep_location(doc, c, r).value));
+    use crate::locations::designations::{Aspect, code_of, level_of};
+    let written = |a: Aspect, keys: Vec<String>| {
+        let shown = keys.into_iter().flat_map(move |k| [code_of(doc, a, &k), level_of(doc, a, &k)]).flatten();
+        std::iter::once(String::new()).chain(shown).collect::<Vec<_>>()
+    };
+    let functions = written(Aspect::Function, crate::locations::resolve_function(doc, c).key.into_iter().collect());
+    let of_symbols = doc.representations_of(Subject::Device(c)).filter_map(|(_, r)| crate::locations::rep_location(doc, c, r).key);
+    let locations = written(Aspect::Location, crate::locations::resolve(doc, c).key.into_iter().chain(of_symbols).collect());
     let want = place.trim().to_lowercase();
-    locations.iter().any(|l| want == l.to_lowercase() || want == format!("{function}{l}").to_lowercase())
+    functions.iter().any(|f| locations.iter().any(|l| want == format!("{f}{l}").to_lowercase()))
 }
 
 /// A connection point named by `t`: its hex ID, else the name the app prints for it: `-K01:A1`, a terminal's

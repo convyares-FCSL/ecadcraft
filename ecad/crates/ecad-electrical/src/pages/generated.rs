@@ -16,24 +16,27 @@
 //! - Content lies on the reserved, locked layer [`LAYER`]; it is mapped like the frame, so
 //!   selecting it selects nothing and editing it is refused.
 //!
-//! # Update map
-//! The project keeps the active page's parts with its frame. They are worked out again after an
-//! op of the frame's map ([`crate::pages::frames::touches`]), after any op [`touches`] names for the
-//! active generated page's kind, and when the report models' BOM changes while a BOM page is shown
-//! or the book's sheet count moves (`derived::ReportsView`). A terminal plan or cable schedule
-//! page is redrawn the same way when the strip or cable rows changed while it is shown. Contents reads the book order
-//! (O(pages)) only when it is drawn.
+//! # When it is worked out
+//! An edit never works a generated page out. The one shown catches up in a later frame, and every one is up to date when it
+//! is opened, printed or released; between those moments its sheet count, and so the numbers of the pages after it, stay
+//! as they were last worked out ([`crate::views::Views::last_reports`]).
 
-use crate::checks::{About, Fill};
+use crate::checks::{About, Fill, Sentence};
+use crate::language::{Language, Prints, colour as colour_words};
+use ecad_model::objects::bom::Section;
+use ecad_model::objects::devices::GapItem;
 use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeSet;
 
 use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::{Document, ObjectRef, Op, PageId, Pt};
+use ecad_model::{Document, Op, PageId, Pt};
 
+use crate::locations::designations::Aspect;
 use crate::reports::Group;
 use crate::reports::kept::ReportModels;
+use crate::terminal_strips::accessories::Acc;
+use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
 /// The reserved layer of generated content (`ecad.generated`), locked.
 pub const LAYER: &str = "ECAD-GENERATED";
@@ -83,10 +86,22 @@ pub fn kind_of(doc: &Document, page: PageId) -> Option<GenKind> {
     doc.pages().get(&page).and_then(|p| p.kind.generated_kind())
 }
 
-/// Whether the project has a page drawn from the report models (BOM, terminal plan, cable
-/// schedule): its sheet count needs them.
+/// Whether the project has a page worked out from the report models: a report (its sheet count needs them), or a panel
+/// layout with BOM refs or its cable entries listed.
 pub fn has_bom_page(doc: &Document) -> bool {
-    doc.pages().values().any(|p| p.kind.generated_kind().is_some_and(GenKind::needs_reports))
+    doc.pages().iter().any(|(id, p)| p.kind.generated_kind().is_some_and(GenKind::needs_reports) || layout_shows_reports(doc, *id, p))
+}
+
+/// Whether what `page` shows is worked out from the report models: a report, the contents (each report's sheets have their
+/// own numbers), or a panel layout with BOM refs or its cable entries listed.
+pub fn shows_reports(doc: &Document, page: PageId) -> bool {
+    doc.pages()
+        .get(&page)
+        .is_some_and(|p| p.kind.generated_kind().is_some_and(|k| k.needs_reports() || k == GenKind::Contents) || layout_shows_reports(doc, page, p))
+}
+
+fn layout_shows_reports(doc: &Document, page: PageId, p: &ecad_model::Page) -> bool {
+    p.kind.enclosure().is_some() && (p.panel_labels.shows_bom_refs() || crate::panel::layout::lists_cables(doc, page))
 }
 
 /// The strip a `connection_points` page shows, if it names one.
@@ -126,23 +141,24 @@ pub fn paginate(heads: &[Option<String>], per: usize) -> Vec<(usize, usize, Opti
 
 /// Where a table may go on to the next sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Breaks {
+pub enum Breaks<'a> {
     /// After any row, once the sheet is full.
     Anywhere,
-    /// Before every heading, and where a sheet is full (the terminal plan: each strip from a new sheet).
-    EveryHeading,
+    /// Before every heading and each of these rows (in order), and where a sheet is full (the terminal plan: each strip
+    /// from a new sheet, and each terminal chosen to start one).
+    EveryHeading(&'a [usize]),
     /// Between groups: a group that fits on one sheet is never split. One too long for a sheet starts where the last
     /// ended, with at least `lead` of its rows (its heading, a ruled table's header row, a row) on that sheet.
     BetweenGroups { lead: usize },
 }
 
-impl Breaks {
+impl Breaks<'_> {
     /// The BOM's groups under headings.
-    pub(crate) const TOGETHER: Breaks = Breaks::BetweenGroups { lead: 2 };
+    pub(crate) const TOGETHER: Breaks<'static> = Breaks::BetweenGroups { lead: 2 };
 }
 
 /// [`paginate`], going on to the next sheet where `breaks` says.
-pub fn paginate_with(heads: &[Option<String>], breaks: Breaks, per: usize) -> Vec<(usize, usize, Option<String>)> {
+pub fn paginate_with(heads: &[Option<String>], breaks: Breaks<'_>, per: usize) -> Vec<(usize, usize, Option<String>)> {
     let n = heads.len();
     let mut out = Vec::new();
     let mut start = 0;
@@ -154,7 +170,7 @@ pub fn paginate_with(heads: &[Option<String>], breaks: Breaks, per: usize) -> Ve
         let is_head = |i: &usize| heads.get(*i).is_some_and(Option::is_some);
         match breaks {
             Breaks::Anywhere => {}
-            Breaks::EveryHeading => end = (start + 1..end).find(is_head).unwrap_or(end),
+            Breaks::EveryHeading(rows) => end = (start + 1..end).find(|i| is_head(i) || rows.binary_search(i).is_ok()).unwrap_or(end),
             // The group the sheet would break off in, if it begins on this sheet below others.
             Breaks::BetweenGroups { lead } if end < n && !is_head(&end) => {
                 if let Some(head) = (start + 1..end).rev().find(is_head) {
@@ -307,55 +323,6 @@ pub fn book_sheets_of(doc: &Document, reports: Option<&ReportModels>) -> usize {
     doc.page_order().len() + extra
 }
 
-/// Whether `ops` can change what a generated page of `kind` shows: [`touched_by`] on each of
-/// their effects.
-pub fn touches(ops: &[Op], kind: GenKind) -> bool {
-    ecad_model::document::effect::Effects::of(ops).iter().any(|e| touched_by(e, kind))
-}
-
-/// Whether `effect` can change what a generated page of `kind` shows (beyond the frame's own map
-/// and the report models, which the project watches itself). The cover's own map is
-/// `crate::pages::front::touches`, which needs the document; the report kinds follow their
-/// models.
-pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, kind: GenKind) -> bool {
-    use ecad_model::document::effect::Effect;
-    match (kind, effect) {
-        (GenKind::Contents, Effect::Page { before: Some(b), after: Some(a), index_before: None, index_after: None, .. }) => {
-            b.title != a.title || b.number != a.number || b.folder != a.folder
-        }
-        (GenKind::Contents, Effect::Page { .. } | Effect::Folder { .. }) => true,
-        // Each line's Rev and Date: the newest issued revision, printed as the project's date format says.
-        (GenKind::Contents, Effect::Prop { object: ObjectRef::Project, .. }) => true,
-        (GenKind::Contents, Effect::Project { before, after }) => before.revisions != after.revisions,
-        (GenKind::Revisions, Effect::Prop { object: ObjectRef::Project, .. } | Effect::Version { .. }) => true,
-        // The revision rows and the project's info are the project's own data.
-        (GenKind::Revisions, Effect::Project { before, after }) => before.revisions != after.revisions || before.info != after.info,
-        _ => false,
-    }
-}
-
-/// Whether the content of `connection_points` page `page` changed in the last update of `o`
-/// the table style when a strip it shows changed; the graphic style when a strip it
-/// shows was drawn again, or the layout settings changed. Either style redraws when the project's
-/// style changed and the page has no style of its own. O(strips shown).
-pub(crate) fn connection_points_rewritten(doc: &Document, page: PageId, o: &ReportModels) -> bool {
-    let sp = &o.strip_pages;
-    let style = &crate::defaults::strip_pages::STYLE;
-    let own_style = doc.pages().get(&page).and_then(|p| p.display.get(style.key)).is_some_and(|v| style.parse(v).is_some());
-    if sp.style_changed && !own_style {
-        return true;
-    }
-    let (changed, layout) = match crate::terminal_strips::pages::style_of(doc, page) {
-        crate::terminal_strips::pages::Style::Table => (&o.strips.last_changed, false),
-        crate::terminal_strips::pages::Style::Graphic => (&sp.last_changed, sp.layout_changed),
-    };
-    layout
-        || match strip_of(doc, page) {
-            Some(c) => changed.contains(&c),
-            None => !changed.is_empty(),
-        }
-}
-
 /// The refusal of `ops` when they would draw on a generated page, before
 /// anything is written. A cover is the exception: what the person draws on it (their own notes, an example built
 /// from library symbols) is kept with the cover's generated blocks.
@@ -407,6 +374,8 @@ pub struct Marks {
     pub header: bool,
     /// The next row carries on this one's cells (a long list of tags on more lines): no rule under it.
     pub continues: bool,
+    /// A terminal plan goes on to a new sheet at this row.
+    pub new_sheet: bool,
 }
 
 /// What a generated page shows: (columns with A3 widths, rows).
@@ -438,9 +407,10 @@ impl Col {
         Col { heading: field.label(), field: Some(field), width }
     }
 
-    /// Its heading as `doc` shows it.
+    /// Its heading as `doc` shows it: the name a level gave its field, else its own in the drawing language.
     fn shown(&self, doc: &Document) -> String {
-        self.field.map_or_else(|| self.heading.to_string(), |f| crate::required_fields::heading(doc, f, self.heading))
+        let named = self.field.and_then(|f| crate::required_fields::name_of(doc, f));
+        named.unwrap_or_else(|| Language::of(doc).say(self.heading).to_string())
     }
 }
 
@@ -453,18 +423,19 @@ fn plain(cols: &[(&'static str, f64)]) -> Vec<Col> {
 /// the A3 area (Version keeps 60 mm).
 fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
     const VERSION_MM: f64 = 60.0;
+    let lang = Language::of(doc);
     let row = |cells: Vec<String>| TRow { cells, ..TRow::default() };
     let columns = crate::releases::revisions::page_columns(doc);
     let (widths, _) = crate::releases::revisions::widths(&columns, A3_AREA - VERSION_MM);
-    let mut cols: Vec<(String, f64)> = columns.iter().zip(&widths).map(|(c, w)| (c.header.clone(), *w)).collect();
-    cols.push(("Version".into(), VERSION_MM));
+    let mut cols: Vec<(String, f64)> = columns.iter().zip(&widths).map(|(c, w)| (c.shown(lang).to_string(), *w)).collect();
+    cols.push((lang.say("Version").into(), VERSION_MM));
     let issued = crate::releases::revisions::issued(doc);
     let rows = if issued.is_empty() {
         let mut cells = vec![String::new(); columns.len()];
         if let Some(i) = columns.iter().position(|c| c.field == "description")
             && let Some(c) = cells.get_mut(i)
         {
-            *c = "No revisions issued yet.".into();
+            *c = lang.say("No revisions issued yet.").into();
         }
         vec![row(cells)]
     } else {
@@ -491,7 +462,7 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
                         }
                     })
                     .collect();
-                c.push(issued_cell(r));
+                c.push(issued_cell(lang, r));
                 row(c)
             })
             .collect()
@@ -500,8 +471,8 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
 }
 
 /// The Issued cell of a revision row: `Rev A` once issued.
-fn issued_cell(r: &crate::releases::revisions::Revision) -> String {
-    if r.issued { format!("Rev {}", r.rev()) } else { String::new() }
+fn issued_cell(lang: Language, r: &crate::releases::revisions::Revision) -> String {
+    if r.issued { lang.said(&Sentence::new("Rev {rev}").with("rev", r.rev())) } else { String::new() }
 }
 
 /// The BOM's last group: what has nothing bought, so nothing to order, named as its Checks row is.
@@ -510,12 +481,16 @@ const NO_PART: &str = "No part chosen";
 /// The heading of the BOM's group for what is cut or used up, after everything else that is bought.
 const CONSUMABLES: &str = "Consumables";
 
+/// The heading of the BOM's group for the project's wires and cables.
+const WIRES_AND_CABLES: &str = "Wires and cables";
+
 /// The heading of a BOM group: `key`, or for the Consumables their name and the location's (`Consumables, +CP1`).
-fn bom_heading(consumable: bool, key: Option<String>) -> String {
-    match (consumable, key) {
-        (true, Some(k)) => format!("{CONSUMABLES}, {k}"),
-        (true, None) => CONSUMABLES.to_string(),
-        (false, k) => k.unwrap_or_else(|| MISSING.into()),
+fn bom_heading(lang: Language, section: Section, key: Option<String>) -> String {
+    match (section, key) {
+        (Section::Consumables, Some(k)) => format!("{}, {k}", lang.say(CONSUMABLES)),
+        (Section::Consumables, None) => lang.say(CONSUMABLES).to_string(),
+        (Section::WiresAndCables, _) => lang.say(WIRES_AND_CABLES).to_string(),
+        (Section::Parts, k) => k.unwrap_or_else(|| MISSING.into()),
     }
 }
 
@@ -527,15 +502,15 @@ fn chars_in(width: f64) -> usize {
     ((width - 2.0) / TABLE_CHAR_MM).floor().max(4.0) as usize
 }
 
-/// The BOM list's column widths: tags, description, quantity, manufacturer and part number, with the supplier's part
-/// number beside them (`article`) or not.
-fn list_columns(article: bool) -> [f64; 5] {
-    if article { [60.0, 120.0, 15.0, 60.0, 85.0] } else { [70.0, 140.0, 15.0, 70.0, 95.0] }
+/// The BOM list's column widths: item, tags, description, quantity, order, manufacturer and part number, with the
+/// supplier's part number beside them (`article`) or not.
+fn list_columns(article: bool) -> [f64; 7] {
+    if article { [12.0, 46.0, 84.0, 19.0, 52.0, 50.0, 77.0] } else { [12.0, 56.0, 98.0, 19.0, 55.0, 62.0, 88.0] }
 }
 
 /// The lines under a BOM list row's description that say its cuts, none for a part not cut from a stock length.
 pub(crate) fn list_cut_lines(article: bool, r: &crate::reports::BomRow) -> Vec<String> {
-    let [_, description, ..] = list_columns(article);
+    let [_, _, description, ..] = list_columns(article);
     cut_lines(r, description)
 }
 
@@ -546,8 +521,8 @@ fn cut_lines(r: &crate::reports::BomRow, width: f64) -> Vec<String> {
 
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
 /// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags, or the cuts of a
-/// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: a drawing pack's Tag,
-/// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty and Unit built in; Location and
+/// part bought by its stock length, wrapping onto more lines in its cell. The Consumables have a heading of their own. Its columns are the project's list, in its order (`bom.page.columns`: Item, the row's number, then a drawing pack's Tag,
+/// Description, Manufacturer, Manufacturer Part No, Supplier, Article number, Qty, Order qty and Unit built in; Part type, Location and
 /// Function can be added).
 fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView) -> (Vec<Col>, Vec<TRow>) {
     use crate::defaults::bom::{PageColumn as C, PageGroup, PageTags};
@@ -556,6 +531,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     if let Some(d) = pv.columns.iter().position(|c| *c == C::Description).and_then(|i| cols.get_mut(i)) {
         d.width = (A3_AREA - fixed).max(40.0);
     }
+    let lang = Language::of(doc);
     let names: Vec<String> = cols.iter().map(|c| c.shown(doc)).collect();
     let ruled = |cells: Vec<String>, header: bool, continues: bool| TRow {
         cells,
@@ -566,8 +542,8 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     let heading = |key: &Option<String>| -> Option<String> {
         let k = key.as_ref()?;
         let described = match pv.group {
-            PageGroup::Location => doc.project().locations.iter().find(|l| l.code.as_str() == k).and_then(|l| l.description().map(|d| d.to_string())),
-            PageGroup::Function => doc.project().functions.iter().find(|f| f.code.as_str() == k).and_then(|f| f.description().map(|d| d.to_string())),
+            PageGroup::Location => described(doc, Aspect::Location, k),
+            PageGroup::Function => described(doc, Aspect::Function, k),
             PageGroup::None | PageGroup::Type => None,
         };
         Some(described.map_or_else(|| k.clone(), |d| format!("{k} - {d}")))
@@ -580,14 +556,14 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     let said_at = pv.columns.iter().position(|c| *c == C::Description);
     let said_width = said_at.and_then(|i| cols.get(i)).map_or(40.0, |c| c.width);
     let mut rows: Vec<TRow> = Vec::new();
-    let mut last: Option<(bool, Option<String>)> = None;
-    for (key, r) in o.bom_page(doc, pv.group) {
-        let group = (r.consumable, key);
+    let mut last: Option<(Section, Option<String>)> = None;
+    for (item, (key, r)) in (1..).zip(o.page_rows(doc, &pv)) {
+        let group = (r.section, key);
         if last.as_ref() != Some(&group) {
-            let headed = pv.group != PageGroup::None || r.consumable;
+            let headed = pv.group != PageGroup::None || r.section != Section::Parts;
             if headed {
                 let at = heading(&group.1).or_else(|| (pv.group == PageGroup::Location).then(|| MISSING.to_string()));
-                rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
+                rows.push(TRow { cells: vec![bom_heading(lang, r.section, at)], heading: true, ..TRow::default() });
             }
             if headed || last.is_none() {
                 rows.push(ruled(names.clone(), true, false));
@@ -596,16 +572,19 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         }
         let tags = crate::reports::bom::tag_runs(&r.tags, pv.tags == PageTags::Runs);
         let lines = if tag_at.is_some() { wrap_list(&tags, per_line) } else { vec![tags] };
-        let (qty, unit) = if r.no_qty() { (String::new(), String::new()) } else { (r.qty.to_string(), r.unit_text()) };
+        let (qty, unit) = if r.no_qty() { (String::new(), String::new()) } else { (r.qty.to_string(), lang.said(&r.unit_said())) };
         let cell = |c: C| -> String {
             match c {
+                C::Item => item.to_string(),
                 C::Tag => lines.first().cloned().unwrap_or_default(),
-                C::Description => r.description_text().unwrap_or_default(),
+                C::Description => lang.said(&r.description_shown()),
+                C::PartType => lang.said(&r.part_type_said()),
                 C::Maker => q(&r.maker),
                 C::PartNumber => q(&r.part_number),
                 C::Supplier => r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
                 C::Article => r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
                 C::Qty => qty.clone(),
+                C::Order => lang.said(&r.order_printed()),
                 C::Unit => unit.clone(),
                 C::Location => r.location.clone().unwrap_or_default(),
                 C::Function => {
@@ -632,13 +611,13 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     }
     let unbought = o.unbought(doc);
     if !unbought.is_empty() {
-        rows.push(TRow { cells: vec![NO_PART.into()], heading: true, ..TRow::default() });
+        rows.push(TRow { cells: vec![lang.say(NO_PART).into()], heading: true, ..TRow::default() });
         rows.push(ruled(names.clone(), true, false));
     }
     for (tag, what) in unbought {
         let cell = |c: &C| match c {
             C::Tag => tag.clone(),
-            C::Description => what.clone(),
+            C::Description => lang.said(&what),
             _ => String::new(),
         };
         rows.push(ruled(pv.columns.iter().map(cell).collect(), false, false));
@@ -647,7 +626,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         rows.push(ruled(names.clone(), true, false));
         let mut cells = vec![String::new(); names.len()];
         if let Some(c) = pv.columns.iter().position(|c| *c == C::Description).and_then(|i| cells.get_mut(i)) {
-            "No devices yet.".clone_into(c);
+            lang.say("No devices yet.").clone_into(c);
         }
         rows.push(ruled(cells, false, false));
     }
@@ -676,6 +655,7 @@ fn wrap_list(text: &str, per: usize) -> Vec<String> {
 
 fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
     let row = |cells: Vec<String>| TRow { cells, ..TRow::default() };
+    let lang = Language::of(doc);
     match kind {
         GenKind::Cover => (Vec::new(), Vec::new()),
         GenKind::Contents => {
@@ -701,13 +681,13 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::Revisions => {
             let issued = crate::releases::revisions::issued(doc);
             let rows = if issued.is_empty() {
-                vec![row(vec![String::new(), String::new(), "No revisions issued yet.".into()])]
+                vec![row(vec![String::new(), String::new(), lang.say("No revisions issued yet.").into()])]
             } else {
                 issued
                     .iter()
                     .map(|r| {
                         let mut c: Vec<String> = r.fields.iter().take(6).cloned().collect();
-                        c.push(issued_cell(r));
+                        c.push(issued_cell(lang, r));
                         row(c)
                     })
                     .collect()
@@ -733,13 +713,15 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             // A Supplier Part No column when `bom.column.article` is on (the
             // others narrower, still 390 mm), Qty with its unit, nested lines indented.
             let article = reports.is_some_and(|o| o.view.article);
-            // The tag first, then the description, its quantity (right
+            // The item number first, then the tag, the description, its quantity (right
             // aligned, [`BOM_QTY_COLUMN`]), manufacturer and part number.
-            let [tags, description, qty, maker, number] = list_columns(article);
+            let [item, tags, description, qty, order, maker, number] = list_columns(article);
             let mut cols = vec![
+                Col::new("Item", item),
                 Col::new("Tags", tags),
                 Col::of(FieldId::PartDescription, description),
                 Col::of(FieldId::PartQuantity, qty),
+                Col::new(crate::defaults::bom::ORDER_QTY, order),
                 Col::of(FieldId::PartMaker, maker),
                 Col::of(FieldId::PartNumber, number),
             ];
@@ -748,29 +730,32 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             }
             let Some(o) = reports else { return (cols, Vec::new()) };
             let mut rows = Vec::new();
-            let mut last: Option<(bool, Option<String>)> = None;
+            let mut last: Option<(Section, Option<String>)> = None;
             let q = |v: &Option<String>| v.clone().unwrap_or_else(|| MISSING.into());
-            for r in o.bom(Group::Location) {
-                let group = (r.consumable, r.location.clone());
+            for (item, (key, r)) in (1..).zip(o.page_rows(doc, &pv)) {
+                let group = (r.section, key);
                 if last.as_ref() != Some(&group) {
-                    let at = if r.consumable { Some(q(&r.location)) } else { r.location.clone() };
-                    rows.push(TRow { cells: vec![bom_heading(r.consumable, at)], heading: true, ..TRow::default() });
+                    let at = if r.consumable() { Some(q(&r.location)) } else { r.location.clone() };
+                    rows.push(TRow { cells: vec![bom_heading(lang, r.section, at)], heading: true, ..TRow::default() });
                     last = Some(group);
                 }
-                let mut cells = vec![r.tags.join(", "), r.description_text().unwrap_or_default(), r.qty_text(), q(&r.maker), q(&r.part_number)];
+                // A part listed under each device has no order of its own there.
+                let order = if o.view.nested { String::new() } else { lang.said(&r.order_printed()) };
+                let mut cells =
+                    vec![item.to_string(), r.tags.join(", "), lang.said(&r.description_shown()), r.qty_text(), order, q(&r.maker), q(&r.part_number)];
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
                 rows.push(row(cells));
-                rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), line])));
+                rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), String::new(), line])));
             }
             let unbought = o.unbought(doc);
             if !unbought.is_empty() {
-                rows.push(TRow { cells: vec![NO_PART.into()], heading: true, ..TRow::default() });
+                rows.push(TRow { cells: vec![lang.say(NO_PART).into()], heading: true, ..TRow::default() });
             }
-            rows.extend(unbought.into_iter().map(|(tag, what)| row(vec![tag, what])));
+            rows.extend(unbought.into_iter().map(|(tag, what)| row(vec![String::new(), tag, lang.said(&what)])));
             if rows.is_empty() {
-                rows.push(row(vec![String::new(), "No devices yet.".into()]));
+                rows.push(row(vec![String::new(), String::new(), lang.say("No devices yet.").into()]));
             }
             (cols, rows)
         }
@@ -810,7 +795,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 })
                 .collect();
             if rows.is_empty() {
-                rows.push(row(vec![String::new(), "No fuses yet.".into()]));
+                rows.push(row(vec![String::new(), lang.say("No fuses yet.").into()]));
             }
             (cols, rows)
         }
@@ -889,17 +874,19 @@ fn wrapped_rows(cells: Vec<String>, widths: &[f64], wraps: &[bool]) -> Vec<TRow>
         .collect()
 }
 
-/// A location value as the lists print it: each location's code, then ` - ` and its description when the location
+/// The description of the location or function shown as `designation`, if it has one.
+fn described(doc: &Document, a: Aspect, designation: &str) -> Option<String> {
+    crate::language::description(doc, a, &crate::locations::designations::find(doc, a, designation)?.key)
+}
+
+/// A location value as the lists print it: each location's full designation, then ` - ` and its description when the location
 /// list has one (`+CP1 - Control panel`); a cable reaching several prints each, comma separated.
 fn described_locations(doc: &Document, value: &str) -> String {
     value
         .split(", ")
-        .map(|code| {
-            let entry = doc.project().locations.iter().find(|l| l.code.as_str().eq_ignore_ascii_case(code));
-            match entry.and_then(|l| l.description()) {
-                Some(d) => format!("{code} - {d}"),
-                None => code.to_string(),
-            }
+        .map(|code| match described(doc, Aspect::Location, code) {
+            Some(d) => format!("{code} - {d}"),
+            None => code.to_string(),
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -962,7 +949,6 @@ impl CableListLayout {
                 C::FromLocation => location(&r.from_location, &r.planned[0]),
                 C::ToLocation => location(&r.to_location, &r.planned[1]),
                 C::Length => blank(&r.length),
-                C::Designation => blank(&r.designation),
             }
         };
         self.columns.iter().map(|c| cell(*c)).collect()
@@ -995,7 +981,7 @@ fn cable_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<
     if rows.is_empty() {
         let mut cells = vec![String::new(); cols.len()];
         if let Some(c) = layout.columns.iter().position(|c| *c == C::Description).and_then(|i| cells.get_mut(i)) {
-            "No cables yet.".clone_into(c);
+            Language::of(doc).say("No cables yet.").clone_into(c);
         }
         rows.push(TRow { cells, ..TRow::default() });
     }
@@ -1014,17 +1000,18 @@ fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
     let widths = list_widths(&columns, C::width);
     let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
     let cols: Vec<Col> = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.heading(), field: c.field(), width: *w }).collect();
+    let lang = Language::of(doc);
     let mut rows: Vec<TRow> = Vec::new();
     for r in crate::reports::cable_types::rows(doc) {
         let cell = |c: C| -> String {
             match c {
-                C::Type => r.cable_type.clone().unwrap_or_else(|| "(no type)".into()),
+                C::Type => r.cable_type.clone().unwrap_or_else(|| lang.say("(no type)").into()),
                 C::Description => r.description.clone(),
                 C::Maker => r.maker.clone(),
                 C::PartNumber => r.part_number.clone(),
                 C::Supplier => r.supplier.clone(),
                 C::Article => r.supplier_part.clone(),
-                C::UsedLength => r.used_length_text(),
+                C::UsedLength => lang.said(&r.used_length()),
                 C::Cables => r.cables.to_string(),
             }
         };
@@ -1033,7 +1020,7 @@ fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
     if rows.is_empty() {
         let mut cells = vec![String::new(); cols.len()];
         if let Some(c) = cells.first_mut() {
-            "No cables yet.".clone_into(c);
+            Language::of(doc).say("No cables yet.").clone_into(c);
         }
         rows.push(TRow { cells, ..TRow::default() });
     }
@@ -1060,8 +1047,9 @@ fn wires_listed(o: &ReportModels) -> impl Iterator<Item = &crate::reports::WireR
 
 /// Wire row `r` as the wire list's laid lines. What is not known is empty; an end that lands nowhere says so.
 fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
+    let lang = Language::of(doc);
     let end = |e: &crate::reports::EndCell| {
-        let name = e.name.clone().unwrap_or_else(|| "loose end".into());
+        let name = e.name.clone().unwrap_or_else(|| lang.say("loose end").into());
         e.location.as_ref().map_or_else(|| name.clone(), |l| format!("{l} {name}"))
     };
     let words = doc.settings().wiring.colour_style();
@@ -1087,8 +1075,8 @@ fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
         end(&r.from),
         end(&r.to),
         size.unwrap_or_default(),
-        colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(words, c)).unwrap_or_default(),
-        r.category.as_ref().map(|c| c.1.clone()).unwrap_or_default(),
+        colour.as_deref().map(|c| lang.said(&colour_words(&ecad_model::connectivity::wiring::colour_text(words, c)))).unwrap_or_default(),
+        r.category.as_ref().map(|(id, name)| lang.said(&crate::language::wire_type(id, name))).unwrap_or_default(),
         length.unwrap_or_default(),
         // A strip's wire bridge says so where a core names its cable.
         if cores.is_empty() { r.cable.clone() } else { joined(cores.iter().map(|c| c.1.clone()).collect()) },
@@ -1109,7 +1097,7 @@ fn wire_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<T
     });
     let mut rows: Vec<TRow> = wires.into_iter().flat_map(|r| wire_lines(doc, r)).collect();
     if rows.is_empty() {
-        rows.push(TRow { cells: vec![String::new(), "No wires yet.".into()], ..TRow::default() });
+        rows.push(TRow { cells: vec![String::new(), Language::of(doc).say("No wires yet.").into()], ..TRow::default() });
     }
     (WIRE_LIST.to_vec(), rows)
 }
@@ -1123,15 +1111,17 @@ fn wire_type_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, 
     let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
     let cols = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.header(), field: c.field(), width: *w }).collect();
     let listed = reports.map(|o| types(doc, o.wires_unordered())).unwrap_or_default();
-    let mut rows: Vec<TRow> = listed.iter().flat_map(|r| wrapped_rows(columns.iter().map(|c| c.text(r)).collect(), &widths, &wraps)).collect();
+    let lang = Language::of(doc);
+    let cells = |r| columns.iter().map(|c| lang.cell(&c.cell(r))).collect();
+    let mut rows: Vec<TRow> = listed.iter().flat_map(|r| wrapped_rows(cells(r), &widths, &wraps)).collect();
     if rows.is_empty() {
-        rows.push(TRow { cells: vec!["No wires yet.".into()], ..TRow::default() });
+        rows.push(TRow { cells: vec![Language::of(doc).say("No wires yet.").into()], ..TRow::default() });
     }
     (cols, rows)
 }
 
 /// The BOM page's Qty column, drawn right aligned.
-pub const BOM_QTY_COLUMN: usize = 2;
+pub const BOM_QTY_COLUMN: usize = 3;
 
 /// The terminal plan's columns with their A3 widths: each clamp's target, cable, core and wire, mirrored about the
 /// terminal, so a cable shows on the side it lands on.
@@ -1154,9 +1144,14 @@ const TERMINAL_COLUMN: usize = 4;
 /// The terminal plan's Cable columns: clamp 1's and clamp 2's.
 const CABLE_COLUMNS: [usize; 2] = [1, 7];
 
+/// `what`, carried on from the sheet before: `-W01 (cont.)`.
+pub fn continued(what: String) -> Sentence {
+    Sentence::new("{what} (cont.)").with("what", what)
+}
+
 /// Names each cable carried onto a further sheet on that sheet's first row, as `-W01 (cont.)`: its name is otherwise only
 /// on its first line, a sheet back.
-fn name_carried_cables(rows: &mut [TRow], sheets: &[(usize, usize, Option<String>)]) {
+fn name_carried_cables(lang: Language, rows: &mut [TRow], sheets: &[(usize, usize, Option<String>)]) {
     for start in sheets.iter().map(|s| s.0).filter(|s| *s > 0) {
         let carried: Vec<usize> =
             rows.get(start).map_or_else(Vec::new, |r| r.marks.cables.iter().filter(|(_, starts)| !starts).map(|(c, _)| *c).collect());
@@ -1164,7 +1159,7 @@ fn name_carried_cables(rows: &mut [TRow], sheets: &[(usize, usize, Option<String
             let started = |r: &&TRow| r.marks.cables.contains(&(c, true));
             let name = rows.get(..start).unwrap_or_default().iter().rev().find(started).and_then(|r| r.cells.get(c)).cloned();
             if let (Some(name), Some(cell)) = (name, rows.get_mut(start).and_then(|r| r.cells.get_mut(c))) {
-                *cell = if name == MISSING { name } else { format!("{name} (cont.)") };
+                *cell = if name == MISSING { name } else { lang.said(&continued(name)) };
             }
         }
     }
@@ -1174,14 +1169,25 @@ fn name_carried_cables(rows: &mut [TRow], sheets: &[(usize, usize, Option<String
 /// conductor (a second conductor on one side on its own sub-row, labelled `3′`).
 fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TRow> {
     let style = doc.settings().reference_style();
+    let lang = Language::of(doc);
     let mut rows = Vec::new();
     for s in strips_shown(doc, page, o) {
-        let mut head = format!("{}  {}  {}", s.tag, s.location.clone().unwrap_or_else(|| "?".into()), s.counts_text());
+        let mut head = format!("{}  {}  {}", s.tag, s.location.clone().unwrap_or_else(|| "?".into()), lang.said(&s.counts()));
         if let Some(pn) = &s.part_number {
-            head.push_str(&format!("  (part: {pn})"));
+            head.push_str(&format!("  {}", lang.said(&Sentence::new("(part: {part})").with("part", pn.as_str()))));
+        }
+        // The terminals that are another part than their type's.
+        for p in &s.own_parts {
+            if let Some(pn) = &p.bought.part_number {
+                let said = match p.positions.as_slice() {
+                    [one] => Sentence::new("terminal {terminal} (part: {part})").with("terminal", one.as_str()),
+                    several => Sentence::new("terminals {terminals} (part: {part})").with("terminals", several.join(", ")),
+                };
+                head.push_str(&format!("  {}", lang.said(&said.with("part", pn.as_str()))));
+            }
         }
         // The accessory totals.
-        let acc = s.acc.summary();
+        let acc = s.acc.summary().iter().map(|a| lang.said(a)).collect::<Vec<_>>().join(", ");
         if !acc.is_empty() {
             head.push_str(&format!(" \u{b7} {acc}"));
         }
@@ -1196,15 +1202,11 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 // a mark across Terminal, the part in Place.
                 crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
-                    let words = if acc == crate::terminal_strips::accessories::Acc::StripLabel {
-                        format!("strip label {}", s.tag)
-                    } else {
-                        acc.words().to_string()
-                    };
+                    let words = lang.said(&s.gap_words(acc));
                     let mark = match acc {
-                        crate::terminal_strips::accessories::Acc::EndStop => "||",
-                        crate::terminal_strips::accessories::Acc::EndPlate => "|",
-                        crate::terminal_strips::accessories::Acc::Partition => "==",
+                        Acc::Gap(GapItem::EndStop) => "||",
+                        Acc::Gap(GapItem::EndPlate) => "|",
+                        Acc::Gap(GapItem::Partition) => "==",
                         _ => "[ ]",
                     };
                     let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
@@ -1230,9 +1232,8 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 }
                 let m = m.into_iter().collect::<String>().trim_end().to_string();
                 // Each bridge by its number; where the terminal breaks the net, the clamp each bar and each bridge is on.
-                let bars = s.bar_clamps(ri).map_or(m.clone(), |clamps| format!("{m} clamp {clamps}"));
-                let bridge = |(g, clamps): (usize, Option<String>)| clamps.map_or_else(|| format!("bridge {g}"), |c| format!("bridge {g} clamp {c}"));
-                let bridges = r.bridge_clamps().map(bridge).collect::<Vec<_>>().join(", ");
+                let bars = s.bar_clamps(ri).map_or(m.clone(), |clamps| format!("{m} {}", lang.said(&on_clamp(clamps))));
+                let bridges = r.bridge_clamps().map(|b| lang.said(&bridge(b))).collect::<Vec<_>>().join(", ");
                 match (bars.is_empty(), bridges.is_empty()) {
                     (_, true) => bars,
                     (true, false) => bridges,
@@ -1245,7 +1246,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
             if r.connection_point.is_none() {
                 let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
                 if let Some(c) = cells.get_mut(0) {
-                    *c = r.state().into();
+                    *c = lang.say(r.state()).into();
                 }
                 if let Some(c) = cells.get_mut(TERMINAL_COLUMN) {
                     *c = if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) };
@@ -1253,14 +1254,22 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 if let Some(c) = cells.get_mut(TERMINAL_COLUMN + 1) {
                     *c = joins.clone();
                 }
-                rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), ..Marks::default() } });
+                rows.push(TRow {
+                    cells,
+                    heading: false,
+                    marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), new_sheet: r.new_sheet, ..Marks::default() },
+                });
                 last_cable = [None, None];
                 continue;
             }
             let lines = r.lines();
+            let (above, below) = (r.side(1), r.side(2));
             for i in 0..lines {
-                let c1 = r.clamp(1).get(i);
-                let c2 = r.clamp(2).get(i);
+                let c1 = above.get(i).copied();
+                let c2 = below.get(i).copied();
+                let target = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                    c.map_or_else(String::new, |c| c.target_said().map_or_else(|| "?".into(), |t| lang.said(&t)))
+                };
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                 let label = if pe_mark { format!("{label} PE") } else { label };
@@ -1279,7 +1288,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 let (cable1, core1, mark1) = side(0, c1);
                 let (cable2, core2, mark2) = side(1, c2);
                 let cells = vec![
-                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    target(c1),
                     cable1,
                     core1,
                     c1.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
@@ -1288,13 +1297,14 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     c2.map_or_else(String::new, |c| q(c.number_shown().as_ref())),
                     cable2,
                     core2,
-                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    target(c2),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {
                     terminal_block_box: (i == 0).then_some(TERMINAL_COLUMN),
                     bridges: (i == 0 && !dots.is_empty()).then(|| (TERMINAL_COLUMN + 1, dots.clone())),
                     cables: CABLE_COLUMNS.into_iter().zip([mark1, mark2]).filter_map(|(c, starts)| Some((c, starts?))).collect(),
+                    new_sheet: i == 0 && r.new_sheet,
                     ..Marks::default()
                 };
                 rows.push(TRow { cells, heading: false, marks });
@@ -1302,7 +1312,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         }
     }
     if rows.is_empty() {
-        rows.push(TRow { cells: vec![String::new(), String::new(), "No terminal strips yet.".into()], ..TRow::default() });
+        rows.push(TRow { cells: vec![String::new(), String::new(), lang.say("No terminal strips yet.").into()], ..TRow::default() });
     }
     rows
 }
@@ -1327,15 +1337,16 @@ impl Laid {
         // A ruled table carried onto a sheet repeats its header row there: one row fewer per sheet.
         let ruled = rows.iter().any(|r| r.marks.ruled);
         let per = rows_per_sheet(doc, page);
+        let new_sheets: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.marks.new_sheet).map(|(i, _)| i).collect();
         let breaks = match kind {
-            GenKind::TerminalBlocks => Breaks::EveryHeading,
+            GenKind::TerminalBlocks => Breaks::EveryHeading(&new_sheets),
             GenKind::BomLocation if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::BomLocation => Breaks::TOGETHER,
             _ => Breaks::Anywhere,
         };
         let sheets = paginate_with(&heads, breaks, if ruled { ruled_rows(per) } else { per });
         if kind == GenKind::TerminalBlocks {
-            name_carried_cables(&mut rows, &sheets);
+            name_carried_cables(Language::of(doc), &mut rows, &sheets);
         }
         Laid { cols, rows, sheets }
     }

@@ -35,7 +35,8 @@ cables not drawn yet, and the drawn cables. A slash with a drawn cable's tag sho
 any page and as often as you need it on one page: the wires it crosses that are already the cable's
 cores are shown again, and wires in no cable become new cores of it (the next spare cores of its offer,
 or unlabelled cores when it has none). So one cable can carry its power cores on one page and its
-signal cores on another. A crossed wire that is in another cable, or more new wires than the offer has
+signal cores on another. Each slash keeps its own list of the cores it shows
+([below](#which-cores-a-slash-shows)). A crossed wire that is in another cable, or more new wires than the offer has
 spare cores, is refused and nothing is changed.
 
 Typed: `cableslash {"from":[28,-3],"to":[32,18]}`, with `"tag":"-W1"` to name it or
@@ -56,15 +57,24 @@ Right-click the slash for the cable's wheel:
 | **Core labels** | Gives each core a number or colour |
 | **Add reference** | Marks where the cable leaves the page |
 
-- **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag, type
-  and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's next spare
-  core. A cable with none spare is listed but can't be picked. A click on the slot itself makes a new cable with the
-  wire. On a wire already in a cable the slot is greyed and says which cable. Typed: `cableadd {"wires":["<id>"]}`,
-  with `"cable":"<id>"` for a cable that exists.
+- **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
+  type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's
+  next spare core. Resting on a cable opens its spare cores beside it, with their colours; click one to take
+  that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
+  picks. A core marked **Spare** is left open on purpose: it is never
+  offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
+  click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
+  `"cores":["3"]` for the core each wire takes.
+- **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+K. The wire,
+  its number and its lines stay; its core is spare again and leaves the slash. Typed:
+  `cabletakeoff {"wires":["<id>"]}`. A wire that goes on to another page with the cable stays in it until the cable's
+  reference there is deleted: the slot is greyed and says so.
 - **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
-  slashes also takes off the cores only that page shows, unless another slash there still crosses them. The wheel's **Delete**
+  slashes also takes off the cores only that page shows, unless another slash there shows them too. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
-- **Hover** the slash: the cable's tag, view and wires. On a wire: `In cable …`, with its core.
+- **Hover** the slash: the cable's tag and view, and the wires of the cores this slash shows (`Shows 2 of its 5 cores`
+  when the cable has more). On a wire: `In cable …`, with its core. A wire with no number is named by where it runs
+  (`wire -K1:A1 to -X1:3`), here and in every answer, and a cable with no tag reads `(no tag)`.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
   `H07RN-F 4G1.5`; with no type, its cores as typed).
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
@@ -73,17 +83,21 @@ Right-click the slash for the cable's wheel:
 ## Drain core
 
 A screened cable's drain, the bare conductor touching its screen, is a core of the cable: tick it **Drain**
-(`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond
-the cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does
-not have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
-offer. A drain core must land at both ends like an in-use core. A cable with a drain core and no screen is a
-check row, **Drain core on a cable with no screen**, with **Show** on its Shield field.
+(`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond the
+cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does not
+have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
+offer. The core table, the cable list and `cablecores` list it as **drain**, after the offered cores. A drain
+core must land at both ends like an in-use core. A cable with a drain core and no screen is a check row, **Drain
+core on a cable with no screen**, with **Show** on its Shield field.
 
 A drain drawn onto another line (a T, also through a pair of arrows), as where two cables' screens meet at one
-connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the connector
-the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A wire that is no
-drain keeps the nearer end of the line it lands on. With arrows, slash the cable on the line that lands on the
-connector: the one between the arrow and the T gives a core no ends yet.
+connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the
+connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
+wire that is no drain keeps the nearer end of the line it lands on. With arrows, any of the lines takes the
+slash, also the one between the arrow and the T.
+
+Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
+it.
 
 ## Screen, pairs and length
 
@@ -137,7 +151,7 @@ Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 ## Traditional and fan view
 
 A cable is shown **traditional** (every wire, and the slash) or as a **fan**: a label box (tag,
-designation, type) on a thick trunk that joins a thick spine at each end, a curved bend where each
+type) on a thick trunk that joins a thick spine at each end, a curved bend where each
 wire leaves the spine, and a thin tail to each wire end with its core label and wire number.
 
 - Switch with the cable wheel's **Cable view**, or Ctrl+K **Cable view** and a click on the cable.
@@ -208,7 +222,7 @@ are on the ribbon.
 
 1. **Add cable** adds a new `-W` row, badge `not drawn`, selected, with its Properties open.
 2. In Properties set **Tag**, **Cable type** (which gives its cores; **New type…** at the end of its list makes a type
-   from the name typed, its cores and size read from the name: `H07RN-F 4G1.5`), **Cores**, **Length**, **Shield**, and each
+   from the name typed, its cores and size read from the name: `H07RN-F 4G1.5`; **Custom** is for a cable on no list), **Cores**, **Length**, **Shield**, and each
    end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
@@ -241,28 +255,40 @@ are on the ribbon.
 
 A gland is picked from the **gland types** (**Settings ▸ Standards ▸ Gland types**). A gland type has a **Gland size**,
 the **Cable diameter from** and **to** it takes, two ticks, **For shielded cable** and **For armoured cable**, and its
-part. The standard sizes are there from the start, M12 to M63 and PG7 to PG48, with no part: their diameters are the
-ones every manufacturer compared takes in that size, so a manufacturer's own gland often takes more. None is for
-shielded or armoured cable. Add the glands you buy with **New gland type**, or give a standard size a part.
+part. The standard sizes are there from the start, M12 to M63 and PG7 to PG48, as a size and nothing else: which
+diameters a gland takes is its manufacturer's to say. Add the glands you buy with **New gland type**, or give a standard
+size its part and diameters. With no diameters on a gland type, whether the cable fits is not checked and nothing is said.
 
 - **The rule.** Give the cable type its **Outer diameter**, its **Shield** and the **Armoured** tick. An end then takes a
   gland type whose diameters take the cable and whose two ticks are just what the cable needs: first one with a part,
   then the smallest. It follows when the cable, its type or a gland type changes; nothing is stored on the cable. A
-  PG size is chosen only once you have edited it (given it a part, say); otherwise you pick it.
+  gland type with no diameters is never chosen; you pick it.
 - **Picked by hand,** a gland stays, whatever the cable becomes. When it no longer suits (the usual case: the cable is
   changed to a shielded one and the standard gland stays), the end and Checks say so at once: **Gland that does not suit
   its cable**, one row for each reason.
 - **Shield connected inside** (shown at each end of a cable with an overall shield): the shield is joined to earth on a
   clamp or a terminal inside the enclosure, not in the gland, so a gland for cable without a shield is right. The shields
   of pairs alone end at terminals and never need such a gland.
-- **None chosen.** The end says why: the cable type has no outer diameter, or no gland type suits. Only the second is
+- **None chosen.** When some gland type has diameters, the end says why it got none: the cable type has no outer
+  diameter, or no gland type suits. Only the second is
   a Checks row, for an end that is drawn. A gland picked for a cable with no diameter is not judged on size.
 
-A gland with a part is on the BOM, one for each end that has one, under the cable's tag; one with no part is listed in
+A gland with a part is on the BOM, one for each end that has one, under the cable's tag (its type's **Include in BOM** takes it off, and
+**Consumable** lists it with the consumables); one with no part is listed in
 Checks under **No part chosen**. Typed:
 `setstyle {"catalogue":"gland","new":true,"name":"Stock M20","fields":{"size":"M20","diameter_from":7,"diameter_to":13,"for_shielded":true}}`,
 `cableedit {"cable":"-W01","set":{"to":{"gland":"Stock M20","shield_inside":true}}}`; `"gland":"none"` is no gland and
 `null` has it chosen.
+
+**Custom.** For a cable or a gland that is on no list, choose **Custom** at the end of its **Cable type** or **Gland**
+list. Its values are typed in the boxes under it, for that one cable or that one end: size, core colours, outer diameter
+and ratings for a cable (its cores, shield and part have rows of their own); size, diameters, ticks and part for a gland.
+Leave blank what you do not know: it gives no result where it would be used, and no check asks for it. **Save as type**
+keeps the values under a name, on the list for the next one; a core count, a shield or a part typed on the cable goes
+with them, and the cable reads as before. Choosing another type drops the values (Undo brings them back). A wire's
+**Category** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
+`customtype {"cable":"-W01","fields":{"size":"1.5","outer_diameter":9.5}}`, `customtype {"cable":"-W01","end":"to","fields":{"size":"M20"}}`,
+`customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
 type's. A type in use cannot be deleted. See [Styles](styles.md).
@@ -271,7 +297,8 @@ type's. A type in use cannot be deleted. See [Styles](styles.md).
 A blank **Manufacturer** or **Manufacturer Part No** fills from the type, shown `inherited`. The type's supplier, supplier part
 number and description describe the type's part: a cable with no part number of its own takes them, even
 when the type has no part number either; one with its own part number takes them only when it is the type's. Type another part number and they stay blank until typed on the cable;
-the type's manufacturer still fills. The cable stores only what is typed on it: the
+the type's manufacturer still fills. Its **Supplier**, **Supplier Part No** and **Pack size** are typed in the same place, **Parts (BOM)** in its details on
+Wiring ▸ Cables. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
 (`maker`, `part_number`, `supplier`, `order_code`, `description`).
@@ -305,19 +332,32 @@ with one core. A device with no location is not judged.
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, **Drain core on a cable with no screen**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no shield**, **Cable slash does not meet a core it shows**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Note), a core not assigned, a core landed at one end
 only, a drawn end no gland type suits and a gland that does not suit its cable (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
+
+## Which cores a slash shows
+
+A slash shows the cores of the wires it was drawn across, and remembers them. Its dots, the core labels beside it, the
+hover, Properties and the cable list all read that one list.
+
+- **Move a wire** and it stays with its own slash. If the slash no longer crosses it, the slash is drawn on, in its
+  own direction, until it meets the wire. Another slash of the cable that the wire now runs under does not take it.
+- **Move the slash** and it still shows the same cores. **Renumbering** a wire changes nothing.
+- When the slash cannot meet a wire however far it is drawn on, Checks says so: **Cable slash does not meet a core it
+  shows**.
+- **Delete a wire**, or erase its last line on the page, and the slash stops showing its core. Undo gives it back.
+- **Add to cable** on a wire that a slash of that cable crosses adds the core to that slash too.
+- To show fewer cores, erase the slash and draw it again. A **copied** slash is a plain line and says nothing of the
+  cable.
 
 ## Limits
 
 - Only straight two-point slashes; one cable per slash.
-- Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)); if the slash
-  no longer crosses it, only its dot goes, with no warning. Deleting a cable's last wire leaves an empty cable.
+- Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)). Deleting a cable's last wire leaves an empty cable.
 - The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
   sharp.
 - One gland for each end: a gland that takes several cables is not known.
-- **Add to cable** has no cable picker of its own; it follows the next-spare-core rule.
 - A twist or screen mark sits on two cores; a screen round more than two cores is the slash's own oval.
 
 ## The Cables workspace
@@ -327,7 +367,8 @@ grip at its left (drag it up or down to reorder the panels), its name with a fol
 right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
 
 - **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, Checks), with
-  its filter in the head (it narrows by tag, type or end). Pick a row. Cable, Cable type and Length are typed in
+  its filter in the head (it narrows by tag, type or end). Pick a row; the cable stays picked when a new tag or a deletion
+  moves the rows. Cable, Cable type and Length are typed in
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
   **Settings ▸ Standards ▸ Cable types**. The table shows a page at a time,
@@ -345,8 +386,9 @@ The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another 
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
 **Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
-length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number and description), **Rating**, **Ends** and
-where it is drawn. **Rating** shows the cable's volt drop, or a dash and what is missing for one
+length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
+**Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and
+where it is drawn, each slash with its cores (`2/D1: 1, 2`). **Rating** shows the cable's volt drop, or a dash and what is missing for one
 ([Circuits](circuits.md), "Volt drop"). Its cores are its own, else its cable type's; **Add core** and **Remove** are in the ribbon. A slash
 clicked in Draw shows the same panel. The
 head has one check line; when there are more, **Checks** at the foot lists them with their go-tos.

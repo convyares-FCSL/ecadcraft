@@ -131,7 +131,8 @@ fn a_slash_makes_one_cable_of_the_wires_it_crosses_in_one_transaction() {
     let rid: RepresentationId = id(&r, "representation");
     let rep = &d.representations()[&rid];
     assert_eq!(rep.subject, Subject::Cable(k));
-    assert_eq!((rep.form, rep.role, rep.page), (Form::Drawn, ecad_model::Role::Slash, f.page));
+    let cores = d.cables()[&k].cores.iter().map(|c| c.id).collect();
+    assert_eq!((&rep.form, rep.role, rep.page), (&Form::Slash { cores }, ecad_model::Role::Slash, f.page), "it shows every core it was drawn over");
     assert_eq!(rep.items, vec![item]);
     assert!(rep.connection_points.is_empty());
     assert_eq!(d.items()[&item].kind, ItemKind::Primitive(Primitive::Line { a: Pt::new(28.0, -3.0), b: Pt::new(32.0, 18.0) }));
@@ -396,7 +397,7 @@ fn cableadd_refuses_a_wire_already_in_a_cable() {
     let other = wire(&mut f.h, json!([[0, 60], [60, 60]]), "W60");
     let head = f.h.head();
     let e = f.h.run("cableadd", json!({"wires": [other.hex(), other.hex()]})).expect_err("listed twice");
-    assert!(e.contains(&format!("`wires` lists wire {} twice", other.hex())), "{e}");
+    assert!(e.contains("`wires` lists wire W60 twice"), "{e}");
     assert_eq!(f.h.head(), head);
     f.h.run("cableadd", json!({"wires": [other.hex()]})).unwrap();
 }
@@ -419,7 +420,7 @@ fn erasing_the_slash_keeps_the_cable_and_deleting_the_cable_keeps_the_wires() {
     let head = f.h.head();
     let r = f.h.run("ecaddelete", json!({"cable": k.hex()})).unwrap();
     assert_eq!(f.h.head(), head + 1);
-    assert_eq!(r["message"], json!(format!("Cable {} deleted; its 3 wires are kept.", k.hex())));
+    assert_eq!(r["message"], json!("Cable -W01 deleted; its 3 wires are kept."));
     let d = f.h.doc();
     assert!(d.cables().is_empty());
     assert!(!d.items().contains_key(&item) && !d.representations().contains_key(&rid), "the slash goes with it");
@@ -470,7 +471,7 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     let lines = f.h.p(|p| hover_lines(p, uid, w5)).unwrap();
     assert!(lines.iter().any(|l| l.starts_with("In cable -W")), "{lines:?}");
     // Move W5's line away: it leaves both its points, so W5 goes (a wire runs
-    // between two points), but the core stays in the cable, on the moved line; its dot goes.
+    // between two points), but the core stays in the cable, on the moved line, and the slash is drawn on to it.
     let before = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     let line = f.h.route_of(f.page, f.w5);
     f.h.run("move", json!({"handles": [w5.hex()], "delta": [0, 50]})).unwrap();
@@ -480,7 +481,8 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
         vec![CorePosition::Wire(f.w0), CorePosition::Route { route: line, landed: None }, CorePosition::Wire(f.w10)],
         "membership stays"
     );
-    assert_eq!(dots(&mut f.h).len(), 2);
+    let now = dots(&mut f.h);
+    assert!(now.len() == 3 && now.iter().any(|p| (p.y - 55.0).abs() < 1e-6), "a dot on the moved line: {now:?}");
     let lines = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     assert_eq!(lines.len(), before.len(), "hover still lists three cores: {lines:?}");
     assert!(lines.iter().any(|l| *l == "  W0") && lines.iter().any(|l| *l == "  W10"), "{lines:?}");
@@ -740,7 +742,8 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
                 assert_eq!(rid.hex(), r["representation"].as_str().unwrap());
                 assert_eq!(rep.subject, Subject::Cable(k));
                 assert_eq!(rep.page, f.page);
-                assert_eq!(rep.form, Form::Drawn);
+                let cores = d.cables()[&k].cores.iter().map(|c| c.id).collect();
+                assert_eq!(rep.form, Form::Slash { cores });
                 assert_eq!(rep.role, ecad_model::Role::Slash);
                 assert_eq!(rep.items, vec![item]);
                 assert!(rep.connection_points.is_empty());
@@ -778,7 +781,7 @@ fn the_echo_reports_ignored_lines() {
     let log = f.h.s.log.join("\n");
     let d = f.h.doc();
     let k = *d.cables().keys().next().unwrap();
-    assert!(log.contains(&format!("Cable {} created with 3 wires: ", k.hex())), "{log}");
+    assert!(log.contains(&format!("Cable {} created with 3 wires: ", d.cables()[&k].tag().unwrap())), "{log}");
     // A wire is named by its number.
     for w in [f.w0, f.w5, f.w10] {
         let n = d.wires()[&w].number_text().unwrap().to_string();
@@ -909,7 +912,7 @@ fn save_close_reopen_keeps_cable_members_order_and_slash() {
     h2.run("redo", Value::Null).unwrap();
     assert_eq!(h2.doc(), live);
     // Save again and reopen once more: still equal.
-    h2.run("qsave", Value::Null).unwrap();
+    h2.write().unwrap();
     let live2 = h2.doc();
     close_all(&mut h2.s);
     let mut s = Session::empty();
@@ -1047,7 +1050,7 @@ fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     let w = h2.run("wire", json!({"points": [[0, 40], [60, 40]]})).is_ok();
     let sl = h2.run("cableslash", json!({"from": [28, -3], "to": [32, 18]}));
     assert_eq!(sl.is_ok(), w, "the slash behaves like `wire_crossing` on a read-only project: {sl:?}");
-    assert!(h2.run("qsave", Value::Null).is_err(), "Save refused read-only");
+    assert!(h2.write().is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
     // The quick-start limitation: "edits work in memory; use Save As to keep them".
     let k: CableId = id(&sl.unwrap(), "cable");
@@ -1480,7 +1483,7 @@ fn bulk_wires(n: usize) -> (H, Vec<WireId>) {
     // The old session's page is not reprojected after this direct commit, so it is saved without
     // the harness checks and only the reopened project is used.
     h.cfg(|p| p.ledger.commit(Author::User, "bulk wires", ops)).unwrap();
-    h.s.execute("qsave", &Value::Null).unwrap();
+    ecad_engine::write_project(&mut h.s).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = Session::empty();
     let project = ProjectHandle::open_from(&mut s, "Big", medium, 5).unwrap();
@@ -1704,7 +1707,7 @@ fn cableadd_refuses_a_wire_listed_twice() {
     let k = r["cable"].as_str().unwrap().to_string();
     let (head, before) = (f.h.head(), f.h.doc());
     let e = f.h.run("cableadd", json!({"cable": k, "wires": [w5, w5]})).unwrap_err();
-    assert!(e.contains(&format!("`wires` lists wire {w5} twice; nothing was changed")), "{e}");
+    assert!(e.contains(&format!("`wires` lists wire {} twice; nothing was changed", before.wires()[&f.w5].number_text().unwrap())), "{e}");
     assert_eq!((f.h.head(), f.h.doc()), (head, before));
     // Adding a member again (already in this cable) is refused too.
     assert!(f.h.run("cableadd", json!({"cable": k, "wires": [w0]})).is_err());
@@ -1745,4 +1748,37 @@ fn cableadd_cap_holds_for_the_whole_cable() {
     assert_eq!(h.doc().cables()[&kid].cores.len(), max, "exactly max via an existing cable");
     let e = refused(&mut h, json!({"cable": k, "wires": hx(max..max + 1)}), "full + 1");
     assert_eq!(e, format!("a cable holds at most {max} wires; nothing was changed"));
+}
+
+/// Hover cards, refusals and answers name a wire, a line and a cable that have no number and no tag by where they run,
+/// never by a part of an id.
+#[test]
+fn no_part_of_an_id_names_a_wire_line_or_cable() {
+    let mut h = H::new(0x38);
+    h.points_at(&[(0.0, 0.0), (60.0, 0.0), (0.0, 10.0)]);
+    let w = h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap()["wire"].clone();
+    h.run("wire", json!({"points": [[0, 10], [60, 10]]})).unwrap();
+    let k = h.run("cableslash", json!({"from": [30, -3], "to": [30, 13]})).unwrap()["cable"].clone();
+    h.run("setprop", json!({"cable": k, "key": "tag", "value": null})).unwrap();
+    let doc = h.doc();
+    let (cable, wire) = (*doc.cables().keys().next().unwrap(), *doc.wires().keys().next().unwrap());
+    let page = doc.page_order()[0];
+    let mut said: Vec<String> = Vec::new();
+    let mut hover = |lines: Vec<ecad_electrical::hover::HoverLine>| said.extend(lines.into_iter().map(|l| l.text).filter(|t| !t.starts_with("id ")));
+    hover(ecad_electrical::cables::hover::cable_lines(&doc, page, cable, None));
+    hover(ecad_electrical::wires::hover::wire_lines(&doc, Some(wire), None, page));
+    for t in doc.connection_points().keys() {
+        hover(ecad_electrical::devices::hover::connection_point_lines(&doc, *t));
+    }
+    said.push(h.run("cableslash", json!({"from": [40, -3], "to": [40, 3]})).unwrap_err());
+    said.push(h.run("cableslash", json!({"from": [40, 7], "to": [40, 13]})).unwrap_err());
+    said.push(h.run("cableadd", json!({"wires": [w]})).unwrap_err());
+    said.push(h.run("ecaddelete", json!({"cable": k})).unwrap()["message"].as_str().unwrap_or_default().to_string());
+    let ids = doc.wires().keys().map(|x| x.hex()).chain(doc.routes().keys().map(|x| x.hex())).chain([cable.hex()]);
+    for id in ids.chain(doc.devices().keys().map(|x| x.hex())) {
+        for line in &said {
+            assert!(!line.contains(&id[..8]), "{line}");
+        }
+    }
+    assert!(said.iter().any(|l| l.contains(":1 to ") || l.contains(" to ")), "a wire is named by its ends: {said:?}");
 }

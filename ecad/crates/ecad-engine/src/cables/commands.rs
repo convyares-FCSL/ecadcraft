@@ -171,6 +171,10 @@ pub struct CableaddParams {
     pub cable: Option<CableId>,
     /// The wires, in order.
     pub wires: Bounded<WireId, 1, MAX_CABLE_MEMBERS>,
+    /// The spare core of `cable` each wire takes (`["3"]`), one for each wire in the same order; without it, the next
+    /// spare ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cores: Option<Vec<String>>,
     /// The new cable's tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
@@ -195,8 +199,8 @@ impl Request for Cableadd {
 impl Command for Cableadd {
     fn run(params: CableaddParams, s: &mut Session) -> Result<CableaddReply, CmdError> {
         in_project(s, |p, pg, _| {
-            let (cable, ops) =
-                rules::add_to_cable(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, params.cable, &params.wires.0, params.tag.as_deref())?;
+            let (cores, tag) = (params.cores.as_deref(), params.tag.as_deref());
+            let (cable, ops) = rules::add_to_cable(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, params.cable, &params.wires.0, cores, tag)?;
             p.apply_edit(pg, "cableadd", "Add to cable", ops)?;
             Ok(CableaddReply { cable })
         })
@@ -267,7 +271,7 @@ impl Request for Cablecore {
 impl Command for Cablecore {
     fn run(params: CablecoreParams, s: &mut Session) -> Result<CablecoreReply, CmdError> {
         if let Some(given) = params.cores {
-            let cable = params.cable.ok_or(CmdError::input("`cable` (hex id) is required"))?;
+            let cable = params.cable.ok_or(CmdError::input("`cable` (tag or hex id) is required"))?;
             return in_project(s, |p, pg, _| {
                 let (cores, ops) = rules::cores(p.ledger.document(), cable, &given)?;
                 let changed = !ops.is_empty();
@@ -277,7 +281,7 @@ impl Command for Cablecore {
                 Ok(CablecoreReply::All { cable, cores, changed })
             });
         }
-        let conductor = params.wire.ok_or(CmdError::input("`wire` (hex id) is required"))?;
+        let conductor = params.wire.ok_or(CmdError::input("`wire` (wire number or hex id) is required"))?;
         let core = params.core.ok_or(CmdError::input("`core` must be a string, or null to clear it"))?;
         in_project(s, |p, pg, _| {
             let set = rules::core(p.ledger.document(), conductor, core.as_deref())?;

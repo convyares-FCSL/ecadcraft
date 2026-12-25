@@ -3,8 +3,10 @@
 //! outline comes from the device's datasheet values when it is read, never stored.
 //!
 //! # Semantics
-//! - [`enclosures`], [`placed`] and [`unplaced`] are what other features (heat, the BOM) read; nothing here
-//!   keeps a copy or a list between commits.
+//! - [`enclosures`], [`devices_of`], [`placed`] and [`unplaced`] are what other features (heat, the BOM) read;
+//!   nothing here keeps a copy or a list between commits.
+//! - An enclosure's devices are those in its location and in the locations under it, up to a location that has an
+//!   enclosure of its own: from there they are that one's ([`enclosure_of`]).
 //! - A device's footprint size is its datasheet front size; a terminal strip's is its positions × pitch
 //!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
 //!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
@@ -46,6 +48,8 @@ use ecad_model::{
     DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, RepresentationId, Role, Subject,
 };
 
+use crate::checks::{Fill, Sentence};
+use crate::language::{Language, Prints};
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 
 /// A rail profile as people write it: `TS35 × 7.5`.
@@ -57,15 +61,21 @@ pub fn profile_text(p: RailProfile) -> &'static str {
     }
 }
 
+/// `name` with the Item number `inline` of its row on the BOM, when it has one to show there.
+pub fn with_item(lang: Language, name: &str, inline: Option<&str>) -> String {
+    inline.map_or_else(|| name.to_string(), |n| lang.said(&Sentence::new("{name} \u{b7} item {number}").with("name", name).with("number", n)))
+}
+
 /// What a rail, trunking run or busbar is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`, `Busbar`;
 /// `None` for cut-outs and dimensions.
-pub fn bom_description(kind: &PanelItemKind) -> Option<String> {
+pub fn bom_description(kind: &PanelItemKind) -> Option<Sentence> {
     match kind {
-        PanelItemKind::Rail { profile, .. } => Some(format!("DIN rail {}", profile_text(*profile))),
+        PanelItemKind::Rail { profile, .. } => Some(Sentence::new("DIN rail {profile}").with("profile", profile_text(*profile))),
         PanelItemKind::Trunking { width, depth, style, .. } => {
-            Some(format!("Trunking {} \u{d7} {} {}", number_text(width.0, ""), number_text(depth.0, ""), style.word()))
+            let size = format!("{} \u{d7} {}", number_text(width.0, ""), number_text(depth.0, ""));
+            Some(Sentence::new("Trunking {size} {style}").with("size", size).with("style", Fill::Word(style.word())))
         }
-        PanelItemKind::Busbar { .. } => Some("Busbar".to_string()),
+        PanelItemKind::Busbar { .. } => Some(Sentence::new("Busbar")),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
     }
 }
@@ -97,6 +107,21 @@ pub struct BusbarSpan {
     pub axis: Axis,
     /// Its length along the rail, mm: from one end device's outer edge to the other's.
     pub length: f64,
+}
+
+/// A busbar's box, across the bar, in text heights: two lines and the room round them.
+const BUSBAR_DEPTH: f64 = 3.2;
+
+impl BusbarSpan {
+    /// The box a panel layout page draws for the bar, its texts `text` high: as long as its devices span, against their
+    /// top edge (their right edge on an upright rail).
+    pub fn drawn(&self, text: f64) -> Rect {
+        let (r, deep) = (self.over, BUSBAR_DEPTH * text);
+        match self.axis {
+            Axis::Horizontal => Rect { x0: r.x0, y0: r.y1, x1: r.x1, y1: r.y1 + deep },
+            Axis::Vertical => Rect { x0: r.x1, y0: r.y0, x1: r.x1 + deep, y1: r.y1 },
+        }
+    }
 }
 
 /// Where busbar `item` lies, read from its end devices' footprints; `None` when it is not a busbar, its rail is gone or
@@ -142,9 +167,10 @@ pub fn busbars(doc: &Document) -> Vec<PanelItemId> {
 }
 
 /// An enclosure in words: `Enclosure 600 × 800 × 250`.
-pub fn enclosure_description(e: &Enclosure) -> String {
+pub fn enclosure_description(e: &Enclosure) -> Sentence {
     let n = |v: ecad_model::geometry::units::Mm| number_text(v.0, "");
-    format!("Enclosure {} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth))
+    let size = format!("{} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth));
+    Sentence::new("Enclosure {size}").with("size", size)
 }
 
 /// Each enclosure, in ID order.
@@ -155,6 +181,39 @@ pub fn enclosures(doc: &Document) -> impl Iterator<Item = (EnclosureId, &Enclosu
 /// The enclosure at location entry `location`, if it has one.
 pub fn enclosure_at(doc: &Document, location: LocationId) -> Option<EnclosureId> {
     enclosures(doc).find(|(_, e)| e.location == location).map(|(id, _)| id)
+}
+
+/// The locations from `l` up to the one whose enclosure holds what is there: `l` alone when it has an enclosure of its
+/// own. Empty when neither it nor any location above it has one.
+pub(crate) fn way_to_enclosure(doc: &Document, l: LocationId) -> Vec<LocationId> {
+    let mut way = Vec::new();
+    let mut at = Some(l);
+    while let Some(x) = at.filter(|_| way.len() < ecad_model::document::project::MAX_LEVELS) {
+        way.push(x);
+        if enclosure_at(doc, x).is_some() {
+            return way;
+        }
+        at = doc.project().location(x).and_then(|e| e.parent);
+    }
+    Vec::new()
+}
+
+/// The enclosure device `d` is in: its location's, else the nearest one's above that has an enclosure.
+pub fn enclosure_of(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
+    let l = crate::locations::location_id(doc, d)?;
+    enclosure_at(doc, *way_to_enclosure(doc, l).last()?)
+}
+
+/// The devices in enclosure `e`, placed or not, in ID order.
+pub fn devices_of(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
+    if !doc.enclosures().contains_key(&e) {
+        return Vec::new();
+    }
+    // Read once per location: a panel has many more devices than locations.
+    let mut held: std::collections::BTreeMap<LocationId, bool> = std::collections::BTreeMap::new();
+    let mut is_held =
+        |l: LocationId| *held.entry(l).or_insert_with(|| way_to_enclosure(doc, l).last().and_then(|l| enclosure_at(doc, *l)) == Some(e));
+    doc.devices().keys().copied().filter(|d| crate::locations::location_id(doc, *d).is_some_and(&mut is_held)).collect()
 }
 
 /// The panel layout overview page of enclosure `e` (both faces, whole: it holds the footprints), if it has one.
@@ -226,29 +285,33 @@ pub fn placed(doc: &Document, e: EnclosureId) -> Vec<(DeviceId, Face)> {
     footprints(doc, e).into_iter().map(|f| (f.device, f.place.face)).collect()
 }
 
-/// The devices whose location is enclosure `e`'s location and that have no footprint, in ID order
-/// (devices mounted elsewhere included; [`to_place`] leaves them out).
+/// The devices in enclosure `e` that have no footprint, in ID order (devices mounted elsewhere included;
+/// [`to_place`] leaves them out).
 pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    let Some(enc) = doc.enclosures().get(&e) else { return Vec::new() };
-    doc.devices()
-        .iter()
-        .filter(|(id, _)| crate::locations::location_id(doc, **id) == Some(enc.location))
-        .map(|(id, _)| *id)
-        .filter(|id| footprint_of(doc, *id).is_none())
-        .collect()
+    devices_of(doc, e).into_iter().filter(|id| footprint_of(doc, *id).is_none()).collect()
+}
+
+/// Whether device `d` still has a place to be given in its enclosure: it is in one, has no footprint and is not mounted
+/// elsewhere.
+pub fn is_to_place(doc: &Document, d: DeviceId) -> bool {
+    footprint_of(doc, d).is_none() && !mounts_elsewhere(doc, d) && enclosure_of(doc, d).is_some()
+}
+
+fn mounts_elsewhere(doc: &Document, d: DeviceId) -> bool {
+    doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere))
 }
 
 /// The devices still to place in enclosure `e`: [`unplaced`] less those mounted elsewhere.
 pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    unplaced(doc, e).into_iter().filter(|id| doc.devices().get(id).is_none_or(|d| d.datasheet.mounting != Some(Mounting::Elsewhere))).collect()
+    unplaced(doc, e).into_iter().filter(|id| !mounts_elsewhere(doc, *id)).collect()
 }
 
-/// What Place from list says when enclosure `e` has nothing left to place: every device of its location is on
-/// the panel, or its location has no devices yet and how to give it one.
+/// What Place from list says when enclosure `e` has nothing left to place: every device in it is on
+/// the panel, or it has no devices yet and how to give it one.
 pub fn nothing_to_place(doc: &Document, e: EnclosureId) -> String {
     let Some(enc) = doc.enclosures().get(&e) else { return String::new() };
     let code = checks::code(doc, enc);
-    if doc.devices().keys().any(|c| crate::locations::location_id(doc, *c) == Some(enc.location)) {
+    if !devices_of(doc, e).is_empty() {
         format!("All devices of {code} are on the panel.")
     } else {
         format!(
@@ -332,6 +395,8 @@ pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
 
 /// The locked layer a panel layout page is drawn on.
 pub const LAYER: &str = "ECAD-PANEL";
+/// The layer of a panel layout page's labels, which a person may drag and delete.
+pub const LABEL_LAYER: &str = "ECAD-PANEL-LABELS";
 
 /// Footprint `rep`, read from its representation.
 pub fn footprint_at(doc: &Document, rep: RepresentationId) -> Option<Footprint> {

@@ -41,9 +41,7 @@ fn fixture(seed: u64) -> F {
 pub(crate) fn texts(h: &mut H, page: PageId) -> Vec<String> {
     let d = h.doc();
     h.cfg(|p| {
-        p.reports();
-        let o = p.kept_reports().unwrap();
-        ecad_engine::pages::generated::parts_of(&d, page, Some(o))
+        ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports()))
             .into_iter()
             .filter_map(|x| match x.kind {
                 EntityKind::Text(t) => Some(t.value),
@@ -55,10 +53,7 @@ pub(crate) fn texts(h: &mut H, page: PageId) -> Vec<String> {
 
 pub(crate) fn sheets_of(h: &mut H, page: PageId) -> usize {
     let d = h.doc();
-    h.cfg(|p| {
-        p.reports();
-        ecad_electrical::pages::generated::sheets_of(&d, page, p.kept_reports())
-    })
+    h.cfg(|p| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports())))
 }
 
 // ---------------------------------------------------------------- packing
@@ -99,9 +94,11 @@ fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     assert_eq!(heads.len(), 3, "{heads:?}");
     assert!(heads[0].starts_with("Slot 1 \u{b7} -A02 \u{b7} DI 16 \u{b7} "), "{heads:?}");
     assert!(heads[0].ends_with("8 used, 0 reserved, 8 spare"), "{heads:?}");
-    // None of these channels has an output address beside its own: no table has the column.
-    assert!(t.iter().all(|x| x != IoColumn::OutputAddress.heading()));
-    for c in IoColumn::ALL.into_iter().filter(|c| *c != IoColumn::OutputAddress) {
+    // None of these channels has an output address beside its own, a range or a word on its safety: no table has
+    // those columns.
+    let left_out = [IoColumn::OutputAddress, IoColumn::Range, IoColumn::Safety];
+    assert!(t.iter().all(|x| left_out.iter().all(|c| x != c.heading())));
+    for c in IoColumn::ALL.into_iter().filter(|c| !left_out.contains(c)) {
         // The title block has a Description too.
         assert!(t.iter().filter(|x| *x == c.heading()).count() >= 3, "{c:?} once per slot");
     }
@@ -151,7 +148,7 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
     assert_eq!(tiles[4].head, "Slot 4");
     assert_eq!(tiles[4].element(), "free.4");
     assert!(!tiles[1].pages.is_empty(), "drawn");
-    assert_eq!((totals.words().as_str(), totals.total()), ("8 used, 1 reserved, 27 spare", 36));
+    assert_eq!((totals.words().english().as_str(), totals.total()), ("8 used, 1 reserved, 27 spare", 36));
     assert_eq!(chips.len(), 1);
     assert_eq!(chips[0].words(), "-A01 CPU");
 }
@@ -456,30 +453,12 @@ fn review_2_the_frame_stands_for_the_card() {
     assert_eq!(words, ecad_electrical::plc::draw::FRAME_DERIVED);
 }
 
-/// A card's symbol moved or its page renumbered rewrites the rack sheet's places.
+/// The rack sheet names a card's page by its number after a renumber.
 #[test]
-fn review_3_the_rack_sheet_follows_a_moved_card_and_a_renumbered_page() {
-    let F { mut h, ai, .. } = fixture(5132);
+fn review_3_the_rack_sheet_follows_a_renumbered_page() {
+    let F { mut h, .. } = fixture(5132);
     let sheet: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
     let first = h.first_page();
-    let d = h.doc();
-    let plc = h.cfg(|p| p.reports().plc.clone());
-    let renumbered = |p: PageId, n: &str| {
-        let before = d.pages()[&p].clone();
-        ecad_model::Op::ModifyPage { id: p, before: before.clone(), after: ecad_model::Page { number: ecad_model::PageNo::parse(n), ..before } }
-    };
-    let renumber = vec![renumbered(first, "7")];
-    assert!(ecad_electrical::plc::sheets::rack_places_touched(&d, &plc, &ecad_model::document::effect::Effects::of(&renumber)));
-    let empty = vec![renumbered(sheet, "9")];
-    assert!(
-        !ecad_electrical::plc::sheets::rack_places_touched(&d, &plc, &ecad_model::document::effect::Effects::of(&empty)),
-        "a page with no PLC symbol"
-    );
-    let item = h.symbol_item(ai);
-    let it = d.items()[&item].clone();
-    let moved = vec![ecad_model::Op::ModifyItem { id: item, before: it.clone(), after: it }];
-    assert!(ecad_electrical::plc::sheets::rack_places_touched(&d, &plc, &ecad_model::document::effect::Effects::of(&moved)));
-    // Through the command path: the sheet's text follows the renumber.
     h.run("pageprops", json!({"page": first.hex(), "number": "7"})).unwrap();
     let t = texts(&mut h, sheet);
     assert!(t.iter().any(|x| x.starts_with("\u{2192}7/")), "{t:?}");

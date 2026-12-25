@@ -110,7 +110,8 @@ impl Server {
             if let Ok(v) = self.rx.try_recv() {
                 return v;
             }
-            assert!(start.elapsed() < Duration::from_secs(10), "no reply within 10 s");
+            // Only so a hang ends: a flush on a busy disk was seen to take 12 s, and an answer waits for one.
+            assert!(start.elapsed() < Duration::from_secs(60), "no reply within 60 s");
             h.run_steps(1);
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -1761,13 +1762,14 @@ fn bridged_sticks_and_a_closed_window_is_said_in_words() {
     a.wire(&mut live, 0.0);
     // The app closes with a call in flight (never pumped again).
     a.send_line(&json!({"jsonrpc": "2.0", "id": 4242, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": "wire", "params": {"points": [[0, 5], [60, 5]]}}}}).to_string());
+    std::thread::sleep(Duration::from_millis(300));
     live.hard_close = true;
     drop(live);
     let r = a.wait(None, Duration::from_secs(75));
     assert_eq!(r["id"], json!(4242));
     let m = r["result"]["content"][0]["text"].as_str().or(r["error"]["message"].as_str()).unwrap_or_default().to_string();
     assert!(r["result"]["isError"] == json!(true) || r.get("error").is_some(), "{r}");
-    assert!(m.contains("The ECAD window at") || m.contains("check ecad_history"), "{m} | full reply: {r}");
+    assert!(m.contains("The ECAD window at") && m.contains("nothing was changed"), "{m} | full reply: {r}");
     // The next call after a real close (the process gone, the socket closed) cannot be made
     // in-process: the listener thread outlives the dropped window. By hand.
     assert_eq!(a.connection(None)["mode"], json!("bridged"));
@@ -2116,4 +2118,33 @@ fn an_active_writer_never_loses_the_role() {
     }
     assert_eq!(writer_name(&h).as_deref(), Some("first"));
     a.exec(&mut h, "wire", wire(40.0));
+}
+
+/// An agent's change is answered once it is on the disk, and the window goes on meanwhile.
+#[test]
+fn an_agents_change_is_answered_once_the_journal_has_it_and_no_frame_waits_for_that() {
+    use ecad_store::dev::drive::{Drive, Held};
+    let mut live = Live::new("write");
+    let work = live.dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let drive = Drive::at(&work);
+    live.h.state_mut().save_as(&work.join("busy.ecad").to_string_lossy()).unwrap();
+    let mut a = Agent::start(&mut live, "x", true);
+    let busy = drive.hold(Held::JournalFlushes);
+    let before = live.wires();
+    let args = json!({"command": "wire", "params": {"points": [[0, 10], [60, 10]]}});
+    a.send_line(&json!({"jsonrpc": "2.0", "id": 77, "method": "tools/call", "params": {"name": "execute", "arguments": args}}).to_string());
+    let start = Instant::now();
+    while live.wires() == before {
+        assert!(start.elapsed() < GUARD, "the call never ran");
+        live.pump();
+    }
+    for _ in 0..50 {
+        live.pump();
+    }
+    assert!(a.from.try_recv().is_err(), "answered before the change is on the disk");
+    drop(busy);
+    let r = a.wait(Some(&mut live), GUARD);
+    assert_eq!((r["id"].clone(), r["result"]["isError"].clone()), (json!(77), Value::Null), "{r}");
+    a.close(Some(&mut live));
 }

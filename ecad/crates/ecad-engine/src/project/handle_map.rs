@@ -43,6 +43,8 @@ pub enum Mapped {
     /// A line or text of a panel layout page, by what it draws (a face, a panel item or a footprint):
     /// computed, not an item. Every edit of it is refused; the panel's own forms move it.
     Panel(crate::panel::draw::PanelObject),
+    /// An image on the page.
+    Image(ecad_model::PlacedImageId),
 }
 
 /// ECAD ID ⇄ canvas handle for one page. Session-only, never saved.
@@ -94,6 +96,8 @@ pub struct HandleMap {
     tees: BTreeMap<(ecad_model::RouteId, u8, u8), Handle>,
     /// A panel layout page's parts: (what it draws, index) → handle.
     panel: BTreeMap<(crate::panel::draw::PanelObject, u32), Handle>,
+    /// The images on the page.
+    images: BTreeMap<ecad_model::PlacedImageId, Handle>,
 }
 
 impl HandleMap {
@@ -117,6 +121,14 @@ impl HandleMap {
     pub fn insert_piece(&mut self, id: ecad_model::ItemId, index: u32, h: Handle) {
         self.pieces.insert((id, index), h);
         self.by_handle.insert(h, Mapped::Item(id));
+    }
+    /// The handle of a placed image.
+    pub fn image(&self, id: ecad_model::PlacedImageId) -> Option<Handle> {
+        self.images.get(&id).copied()
+    }
+    pub fn insert_image(&mut self, id: ecad_model::PlacedImageId, h: Handle) {
+        self.images.insert(id, h);
+        self.by_handle.insert(h, Mapped::Image(id));
     }
     pub fn insert_marker(&mut self, rep: RepresentationId, t: ConnectionPointId, h: Handle) {
         self.markers.insert((rep, t), h);
@@ -192,9 +204,9 @@ impl HandleMap {
     pub fn label(&self, rep: RepresentationId, part: u8) -> Option<Handle> {
         self.labels.get(&(rep, part)).map(|(_, h)| *h)
     }
-    /// The key of part `part` of the label on leg `leg` of its line (`None`: the line's one label).
-    pub fn label_key(leg: Option<usize>, part: u8) -> u8 {
-        leg.map_or(part, |k| 4u8.saturating_add(u8::try_from(k.min(60)).unwrap_or(60).saturating_mul(4)).saturating_add(part))
+    /// The key of part `part` of label `number` of its line, by leg or place (`None`: the line's one label).
+    pub fn label_key(number: Option<usize>, part: u8) -> u8 {
+        number.map_or(part, |k| 4u8.saturating_add(u8::try_from(k.min(60)).unwrap_or(60).saturating_mul(4)).saturating_add(part))
     }
     pub fn insert_label(&mut self, rep: RepresentationId, part: u8, conductor: WireId, h: Handle) {
         self.labels.insert((rep, part), (conductor, h));
@@ -243,6 +255,10 @@ impl HandleMap {
     pub fn insert_panel(&mut self, of: crate::panel::draw::PanelObject, index: u32, h: Handle) {
         self.panel.insert((of, index), h);
         self.by_handle.insert(h, Mapped::Panel(of));
+    }
+    /// Every handle of a panel layout page's drawing.
+    pub fn all_panel_handles(&self) -> impl Iterator<Item = Handle> + '_ {
+        self.panel.values().copied()
     }
     /// The handles of what `of` draws on a panel layout page.
     pub fn panel_handles(&self, of: crate::panel::draw::PanelObject) -> Vec<Handle> {
@@ -329,6 +345,7 @@ impl HandleMap {
                 + self.dashes.len()
                 + self.tees.len()
                 + self.panel.len()
+                + self.images.len()
             && self.dash_routes.len() == self.dashes.len()
             && self.dashes.values().all(|h| matches!(self.by_handle.get(h), Some(Mapped::Label(_))))
             && self.jumper_bars.iter().all(|((c, n, _), h)| self.by_handle.get(h) == Some(&Mapped::JumperBar(*c, *n)))
@@ -347,18 +364,19 @@ impl HandleMap {
             && self.labels.values().all(|(c, h)| self.by_handle.get(h) == Some(&Mapped::Label(*c)))
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
+            && self.images.iter().all(|(id, h)| self.by_handle.get(h) == Some(&Mapped::Image(*id)))
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }
 }
 
 impl HandleMap {
-    /// The route representation whose wire label part `h` is, when it is one.
+    /// The route representation whose wire label part `h` is, when it is one, and that label's number on its line.
     pub fn label_rep(&self, h: Handle) -> Option<(RepresentationId, Option<usize>)> {
-        self.labels.iter().find(|(_, (_, x))| *x == h).map(|((rep, key), _)| (*rep, leg_of_key(*key)))
+        self.labels.iter().find(|(_, (_, x))| *x == h).map(|((rep, key), _)| (*rep, number_of_key(*key)))
     }
 }
 
-/// The leg a label key stands for ([`HandleMap::label_key`]).
-fn leg_of_key(key: u8) -> Option<usize> {
+/// The number on its line a label key stands for ([`HandleMap::label_key`]).
+fn number_of_key(key: u8) -> Option<usize> {
     (key >= 4).then(|| usize::from((key - 4) / 4))
 }

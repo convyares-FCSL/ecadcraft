@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
+use ecad_model::objects::bom::{BomRowId, MAX_ORDER};
+use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+use ecad_model::objects::parts::{MAX_PART_DESCRIPTION, PartDescription};
 use ecad_model::{DeviceId, Document, FunctionId, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,12 +16,16 @@ use serde::{Deserialize, Serialize};
 use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullable};
 use crate::commands::names::DeviceOrHalf;
 use crate::commands::request::{Reply, Request};
-use crate::commands::run::{Cx, Generic, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Pages};
+use crate::defaults::bom::{CablesOnBom, RollUp, WiresOnBom};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
+use crate::reports::BomRow;
 use crate::reports::bom::*;
 use crate::reports::repeats::Repeats;
+use ecad_model::Word;
 use ecad_model::naming::text::TextError;
+use ecad_model::registry::Level;
 
 // ---------------------------------------------------------------------------------------------
 // partline
@@ -59,6 +65,9 @@ pub struct PartlineDevice {
     pub device: DeviceId,
     /// The lines written (their numbers; 0 is the main part).
     pub lines: Vec<u8>,
+    /// The part type of each of those lines that has one, by line number (`{"2": "contact_block"}`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub types: BTreeMap<u8, String>,
 }
 
 /// What `partline` answers: one device's row when it changed one, else the devices.
@@ -74,6 +83,9 @@ pub enum PartlineReply {
         device: DeviceId,
         /// The lines written.
         lines: Vec<u8>,
+        /// The part type of each of those lines that has one, by line number (`{"2": "contact_block"}`).
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        types: BTreeMap<u8, String>,
         /// Always true.
         changed: bool,
         /// What was done, in words.
@@ -95,11 +107,21 @@ impl Reply for PartlineReply {}
 
 /// What `partline` answers for each device and the lines written (`rows`): with no `message` nothing
 /// changed; else one device's row, or the devices for several, with the message.
-pub(crate) fn partline_reply(rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
-    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone() }).collect();
+pub(crate) fn partline_reply(doc: &Document, rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
+    let types = |c: &DeviceId, ns: &[u8]| {
+        let accessories = doc.devices().get(c).map(|d| d.accessories.as_slice()).unwrap_or_default();
+        let typed = |n: &u8| {
+            let t = accessories.get(usize::from(*n).checked_sub(1)?)?.part_type.as_ref()?;
+            Some((*n, crate::styles::parttype::shown(doc, t)?.to_string()))
+        };
+        ns.iter().filter_map(typed).collect()
+    };
+    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone(), types: types(c, ns) }).collect();
     match (message, devices.as_slice()) {
         (None, _) => PartlineReply::Several { devices, changed: false, message: None },
-        (Some(m), [one]) => PartlineReply::One { device: one.device, lines: one.lines.clone(), changed: true, message: m.to_string() },
+        (Some(m), [one]) => {
+            PartlineReply::One { device: one.device, lines: one.lines.clone(), types: one.types.clone(), changed: true, message: m.to_string() }
+        }
         (Some(m), _) => PartlineReply::Several { devices, changed: true, message: Some(m.to_string()) },
     }
 }
@@ -137,7 +159,10 @@ pub(crate) fn partline_targets(
 /// # Errors
 /// [`partline_targets`]'s refusals, a line that does not read, a device with no room or without
 /// that line.
-pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: PartlineChange) -> Result<PartlinePlan, CmdError> {
+pub(crate) fn plan_partline(
+    keyed: &crate::reports::accessories::Keyed<'_>, cs: &[DeviceOrHalf], change: PartlineChange,
+) -> Result<PartlinePlan, CmdError> {
+    let doc = keyed.doc;
     let mut ops = Vec::new();
     let mut rows = Vec::new();
     let no_component = || CmdError::NotFound(ecad_model::Noun::Device);
@@ -161,7 +186,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
             let mut lines_of: BTreeMap<DeviceId, _> = BTreeMap::new();
             for of in cs {
                 let c = &of.device;
-                let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
+                let props = keyed.device(*c).map(|x| &x.properties).ok_or_else(no_component)?;
                 let used = lines_of.entry(*c).or_insert_with(|| used_lines(props));
                 let mut ns = Vec::new();
                 for fields in &lines {
@@ -190,7 +215,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
                             }
                         }
                     }
-                    ops.extend(line_ops(doc, *c, n, &fields)?);
+                    ops.extend(line_ops(keyed, *c, n, &fields)?);
                     ns.push(n);
                 }
                 rows.push((*c, ns));
@@ -211,7 +236,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
             let n = n.ok_or_else(|| CmdError::input(format!("`line` (1 to {MAX_LINES}) is required with `set` or `remove`, or give `add`")))?;
             let set = set.map(sorted);
             for c in &whole(cs) {
-                let props = doc.devices().get(c).map(|x| &x.properties).ok_or_else(no_component)?;
+                let props = keyed.device(*c).map(|x| &x.properties).ok_or_else(no_component)?;
                 if !used_lines(props).contains(&n) {
                     return Err(CmdError::refused(format!("{} has no part line {n}.", crate::devices::tags::tag_words(doc, *c))));
                 }
@@ -221,7 +246,7 @@ pub(crate) fn plan_partline(doc: &Document, cs: &[DeviceOrHalf], change: Partlin
                         ops.push(Op::SetProperty { object: ObjectRef::Device(*c), key: k.clone(), before: Some(v.clone()), after: None });
                     }
                 } else if let Some(fields) = &set {
-                    ops.extend(line_ops(doc, *c, n, fields)?);
+                    ops.extend(line_ops(keyed, *c, n, fields)?);
                 } else {
                     return Err(CmdError::input("Give `add`, `set` or `remove: true`."));
                 }
@@ -254,24 +279,24 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 12] =
-    ["description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "consumable", "stock_length"];
+pub(crate) const ITEM_FIELDS: [&str; 13] =
+    ["tag", "description", "unit", "qty", "location", "function", "part_number", "maker", ARTICLE_KEY, "supplier", "pack", "on_bom", "stock_length"];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
 
 /// The refusal for a parameter that is not an item field (an add without `item`).
 pub(crate) fn not_an_item_field(word: &str) -> CmdError {
-    CmdError::refused(format!("`{word}` is not an item field. Use {}.", ITEM_FIELDS.join(", ")))
+    CmdError::refused(format!("`{word}` is not an item field. Use {} or user.", ITEM_FIELDS.join(", ")))
 }
 
 /// What `bomitem` does.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ItemChange {
-    /// Add an item with these fields.
-    Add(ItemFields),
+    /// Add an item with these fields and user fields.
+    Add { fields: ItemFields, user: crate::user_fields::Given },
     /// Delete item `item`, or set its fields.
-    Edit { item: LoosePartId, delete: bool, set: Option<ItemFields> },
+    Edit { item: LoosePartId, delete: bool, set: Option<ItemFields>, user: crate::user_fields::Given },
 }
 
 /// What `bomitem` records and says.
@@ -307,9 +332,15 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
         let Some(v) = fields.get(key) else { continue };
         let t = v.as_deref().map(str::trim).filter(|t| !t.is_empty());
         match key {
+            // Written as a device's tag is; blank clears it.
+            "tag" => {
+                let style = crate::defaults::print::tag_style(doc);
+                let tag = t.map(|t| ecad_model::naming::tag::normalise(t, style)).transpose().map_err(|e| CmdError::refused(e.to_string()))?;
+                p.tag = tag.and_then(|t| t.parse().ok());
+            }
             // Blank clears it: an item's identity is its id (a missing description is a Checks row).
             "description" => {
-                p.description = t.map(|t| LooseDescription::new(t).map_err(|e| text_refusal(key, MAX_DESCRIPTION, e))).transpose()?;
+                p.part.description = t.map(|t| PartDescription::new(t).map_err(|e| text_refusal(key, MAX_PART_DESCRIPTION, e))).transpose()?;
             }
             UNIT_KEY => p.part.unit = Some(if parse_unit(t.unwrap_or(""))? { ItemUnit::Metres } else { ItemUnit::Pcs }),
             QTY_KEY => p.part.quantity = Some(t.map_or(Ok(Qty::ONE), |t| parse_qty(t, p.unit() == ItemUnit::Metres).map(|q| Qty(q.0)))?),
@@ -333,8 +364,8 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
                     None => None,
                 }
             }
-            "pack" => p.part.pack = t.map(crate::reports::bom::parse_pack).transpose()?,
-            "consumable" => p.part.consumable = t.map(crate::reports::bom::parse_tick).transpose()?,
+            "pack" => p.part.packs = crate::reports::bom::parse_packs(t.unwrap_or_default())?,
+            "on_bom" => p.part.on_bom = t.map(crate::reports::bom::parse_on_bom).transpose()?,
             "stock_length" => p.part.stock_length = t.map(crate::reports::bom::parse_stock_length).transpose()?.map(|l| Qty(l.0)),
             // The part's halves, each on its own (any may be blank).
             _ => {
@@ -362,9 +393,6 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
     if fields.get("stock_length").is_some_and(Option::is_some) && p.part.stock_length.is_some() && p.unit() == ItemUnit::Pcs {
         return Err(CmdError::refused(crate::reports::bom::STOCK_NEEDS_METRES));
     }
-    if p.part.pack.is_some() && p.unit() == ItemUnit::Metres {
-        return Err(CmdError::refused("An item counted in metres comes in no pack."));
-    }
     Ok(p)
 }
 
@@ -376,7 +404,7 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
 /// Not an item, no description, a value that does not read, or a project full of items.
 pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemChange) -> Result<ItemPlan, CmdError> {
     match change {
-        ItemChange::Edit { item, delete, set } => {
+        ItemChange::Edit { item, delete, set, user } => {
             let part = doc.loose_parts().get(&item).ok_or_else(|| CmdError::refused(format!("{} is not an item.", item.hex())))?;
             if delete {
                 let words = item_words(doc, part);
@@ -385,29 +413,32 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
             }
             let fields = set.ok_or(CmdError::input("Give `set: {field: value}` or `delete: true` with `item`."))?;
             let mut ops = Vec::new();
-            let after = with_fields(doc, ids, part.clone(), &fields, &mut ops)?;
+            let mut after = with_fields(doc, ids, part.clone(), &fields, &mut ops)?;
+            crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::Item, &mut after.user, &user)?;
             if after != *part {
                 ops.push(Op::ModifyLoosePart { id: item, before: part.clone(), after });
             }
             let message = (!ops.is_empty()).then(|| "Edited the item.".to_string());
             Ok(ItemPlan { ops, item, label: "Edit item", message })
         }
-        ItemChange::Add(fields) => {
+        ItemChange::Add { fields, user } => {
             let items = doc.loose_parts().len();
             if items >= MAX_ITEMS {
                 return Err(CmdError::refused(format!("This project has {items} items, the most a project holds.")));
             }
             let mut part = LoosePart {
-                description: None,
+                tag: None,
                 part: ecad_model::objects::parts::PartLine { quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..Default::default() },
                 location: None,
                 function: None,
+                user: Default::default(),
             };
             if item_unit_metres(doc) {
                 part.part.unit = Some(ItemUnit::Metres);
             }
             let mut ops = Vec::new();
-            let part = with_fields(doc, ids, part, &fields, &mut ops)?;
+            let mut part = with_fields(doc, ids, part, &fields, &mut ops)?;
+            crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::Item, &mut part.user, &user)?;
             let words = item_words(doc, &part);
             let item: LoosePartId = ids.fresh();
             ops.push(Op::CreateLoosePart { id: item, part });
@@ -434,11 +465,14 @@ pub(crate) struct ArticlePlan {
 ///
 /// # Errors
 /// No part number, an article number that does not read, no such part, or too many.
-pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str>, article_number: Option<&str>) -> Result<ArticlePlan, CmdError> {
+pub(crate) fn plan_article(
+    keyed: &crate::reports::accessories::Keyed<'_>, part_number: &str, maker: Option<&str>, article_number: Option<&str>,
+) -> Result<ArticlePlan, CmdError> {
+    let doc = keyed.doc;
     let pn = Some(part_number.trim()).filter(|t| !t.is_empty()).ok_or(CmdError::input("`part_number` is required"))?;
     let maker = maker.map(str::trim).filter(|m| !m.is_empty());
     let after = plain(ARTICLE_KEY, article_number, MAX_ARTICLE_CHARS)?;
-    let targets = article_targets(doc, pn, maker);
+    let targets = article_targets(keyed, pn, maker);
     if targets.is_empty() {
         return Err(CmdError::refused(format!("No part {pn} in this project.")));
     }
@@ -448,69 +482,83 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut ops = Vec::new();
     // A strip's slots (and the project's) change in one op per owner.
-    type Edits = Vec<(crate::terminal_strips::parts::Slot, ecad_model::objects::parts::PartLine)>;
-    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits)> = Vec::new();
+    type Edits<'a> = Vec<(crate::terminal_strips::parts::Slot<'a>, ecad_model::objects::parts::PartLine)>;
+    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits<'_>)> = Vec::new();
+    // A device's own part and a connector's halves change in one op per device.
+    let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
+    let code = part_text(ARTICLE_KEY, after.as_deref())?;
+    let put = |line: &mut ecad_model::objects::parts::PartLine| {
+        let mut b = line.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
+        b.part_number = code.clone();
+        line.bought_from = (!b.is_blank()).then_some(b);
+    };
     for t in &targets {
         *counts.entry(t.what()).or_default() += 1;
         let (object, key) = match t {
             ArticleTarget::Strip(owner, slot) => {
-                let mut line = crate::terminal_strips::parts::own(doc, *owner, *slot);
-                let mut b = line.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-                b.part_number = part_text(ARTICLE_KEY, after.as_deref())?;
-                line.bought_from = (!b.is_blank()).then_some(b);
+                let mut line = crate::terminal_strips::parts::own(doc, *owner, slot);
+                put(&mut line);
                 match slots.iter_mut().find(|(o, _)| o == owner) {
-                    Some((_, v)) => v.push((*slot, line)),
-                    None => slots.push((*owner, vec![(*slot, line)])),
+                    Some((_, v)) => v.push((slot.clone(), line)),
+                    None => slots.push((*owner, vec![(slot.clone(), line)])),
                 }
                 continue;
             }
             ArticleTarget::Item(id) => {
                 let Some(p) = doc.loose_parts().get(id) else { continue };
                 let mut typed = p.clone();
-                let mut b = typed.part.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-                b.part_number = part_text(ARTICLE_KEY, after.as_deref())?;
-                typed.part.bought_from = (!b.is_blank()).then_some(b);
+                put(&mut typed.part);
                 if typed != *p {
                     ops.push(Op::ModifyLoosePart { id: *id, before: p.clone(), after: typed });
                 }
                 continue;
             }
+            ArticleTarget::Half(c, plug) => {
+                let Some(d) = keyed.device(*c) else { continue };
+                if let ecad_model::DeviceType::Connector(x) = &mut devices.entry(*c).or_insert_with(|| d.clone()).device_type {
+                    put(x.half_mut(*plug));
+                }
+                continue;
+            }
             ArticleTarget::Key(object, key, _) => (object, key),
         };
-        // A device's main article number is its main part's supplier order code: one `ModifyDevice`, first (the
-        // supplier stays as it is, blank or not).
+        // A device's main article number is its main part's supplier order code: one `ModifyDevice` with its
+        // halves', first (the supplier stays as it is, blank or not).
         if let ObjectRef::Device(c) = object
             && key == ARTICLE_KEY
-            && let Some(d) = doc.devices().get(c)
+            && let Some(d) = keyed.device(*c)
         {
-            let mut typed = d.clone();
-            if let Some(m) = typed.main.as_deref_mut() {
-                let code = part_text(ARTICLE_KEY, after.as_deref())?;
-                let mut b = m.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-                b.part_number = code;
-                m.bought_from = (!b.is_blank()).then_some(b);
-            }
-            if typed != *d {
-                ops.insert(0, Op::ModifyDevice { id: *c, before: d.clone(), after: typed });
+            if let Some(m) = devices.entry(*c).or_insert_with(|| d.clone()).main.as_deref_mut() {
+                put(m);
             }
             continue;
         }
         let before = match object {
-            ObjectRef::Device(c) => doc.devices().get(c).and_then(|x| x.properties.get(key)).cloned(),
+            ObjectRef::Device(c) => keyed.device(*c).and_then(|x| x.properties.get(key)).cloned(),
             _ => doc.display().get(key).cloned(),
         };
         if before != after {
             ops.push(Op::SetProperty { object: *object, key: key.clone(), before, after: after.clone() });
         }
     }
+    let changed = devices.into_iter().filter_map(|(id, after)| {
+        let before = keyed.device(id).filter(|d| **d != after)?.clone();
+        Some(Op::ModifyDevice { id, before, after })
+    });
+    ops.splice(0..0, changed);
     for (owner, edits) in slots {
         ops.extend(crate::terminal_strips::parts::set_ops(doc, owner, edits)?);
     }
-    let parts: Vec<String> =
-        [("line", "line", "lines"), ("device", "device", "devices"), ("item", "item", "items"), ("strip", "strip part", "strip parts")]
-            .iter()
-            .filter_map(|(k, one, many)| counts.get(k).map(|n| format!("{n} {}", if *n == 1 { one } else { many })))
-            .collect();
+    let parts: Vec<String> = [
+        ("line", "line", "lines"),
+        ("device", "device", "devices"),
+        ("item", "item", "items"),
+        ("half", "connector half", "connector halves"),
+        ("strip", "strip part", "strip parts"),
+    ]
+    .iter()
+    .filter_map(|(k, one, many)| counts.get(k).map(|n| format!("{n} {}", if *n == 1 { one } else { many })))
+    .collect();
     let n = targets.len();
     let message = match &after {
         Some(a) => format!("Set {a} on {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),
@@ -537,12 +585,12 @@ impl Words for ItemUnit {
     }
 }
 
-/// A tick as given: absent (unchanged), null (cleared: what the thing is says it) or true or false.
-type TickValue = Option<Option<bool>>;
+/// Where the BOM lists a part, as given: absent (unchanged), null (cleared: what the thing is says it), or where.
+type OnBomValue = Option<Option<ecad_model::objects::parts::OnBom>>;
 
-/// `tick` as the field's text (`None`: cleared).
-fn tick_text(tick: TickValue) -> FieldValue {
-    tick.map(|t| t.map(|t| TextOrNumber::Text(ecad_model::naming::words::flag_word(t).to_string())))
+/// `on` as the field's text (`None`: cleared).
+fn on_bom_text(on: OnBomValue) -> FieldValue {
+    on.map(|t| t.map(|t| TextOrNumber::Text(ecad_model::Word::word(t).to_string())))
 }
 
 /// `unit` as the field's text (`None`: cleared).
@@ -560,6 +608,23 @@ fn echoed<R: 'static>(out: Outcome<R>) -> Outcome<R> {
     out.echo_message()
 }
 
+/// The words of a part line's `type`, as its schema lists them; it also takes a name of the person's own.
+struct PartTypeWords;
+
+impl JsonSchema for PartTypeWords {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PartTypeWords".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "examples": ecad_model::objects::parts::PartType::BUILT_IN.map(|(_, word, _)| word)})
+    }
+}
+
 /// The fields of one part line (null clears a field).
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -573,10 +638,15 @@ pub struct LineParams {
     /// What the part is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
+    /// What the accessory is: one of these words, the name of a saved type, or `custom:` and a name of your own
+    /// (`custom:Brake`). Null: an accessory, nothing more said. It changes no quantity and no BOM tick.
+    #[serde(default, rename = "type", deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<PartTypeWords>")]
+    pub part_type: FieldValue,
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
-    /// Pieces per pack (its quantity then counts packs).
+    /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: FieldValue,
     /// The article number.
@@ -588,9 +658,9 @@ pub struct LineParams {
     /// Pieces or metres.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub unit: UnitValue,
-    /// Listed with the BOM's Consumables (null: only what is one by itself, a rail, trunking or busbar).
+    /// Where the BOM lists it: `listed` (null), `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: TickValue,
+    pub on_bom: OnBomValue,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: FieldValue,
@@ -600,6 +670,10 @@ pub struct LineParams {
     /// The sub-items the line is for ("1,2,4").
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub r#for: FieldValue,
+    /// The contacts one of it has, as `setprop contacts` takes them (`1NO+1NC`, `53/54 NO`): the device's, while no list is typed
+    /// on the device itself. Qty counts them; a spare adds none.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub contacts: FieldValue,
     /// On a connector: the half the line belongs to (s or p).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub half: FieldValue,
@@ -616,8 +690,10 @@ pub enum AddParam {
 }
 
 /// Adds part lines to each device (`{component | devices, add, kit?}`, at most 20 lines), sets a line's fields
-/// (`{component, line, set}`), removes a line (`{component, line, remove: true}`), or makes the lines that repeat one
-/// part one line (`{component, line, repeats}`). One transaction.
+/// (`{component, line, set}`), removes a line (`{component, line, remove: true}`), makes a line the main part and the main
+/// part that line (`{component, line, main: true}`), or makes the lines that repeat one part one line (`{component, line,
+/// repeats}`). One transaction. With the devices alone it answers their lines and
+/// the type of each, changing nothing.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartlineParams {
@@ -633,7 +709,7 @@ pub struct PartlineParams {
     /// With `add`: the kit the lines belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<String>,
-    /// With `set`, `remove` or `repeats`: the line's number (1 to 99; with `repeats`, 0 is the main part).
+    /// With `set`, `remove`, `main` or `repeats`: the line's number (1 to 99; with `repeats`, 0 is the main part).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
     /// The line's fields to set (null clears a field).
@@ -642,6 +718,9 @@ pub struct PartlineParams {
     /// True removes the line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove: Option<bool>,
+    /// True makes the line the device's main part, and its main part that line. Given again, it puts them back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<bool>,
     /// With `line` (0: the main part): the lines that give the same part to the same place become one, the main part
     /// when it is one of them, else the first. `merge` adds their quantities up, `remove` keeps that line's own.
     /// Blanks are filled from the others; refused while the lines disagree on a field.
@@ -653,6 +732,12 @@ pub struct PartlineParams {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ItemParams {
+    /// Its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
+    /// Its tag, such as -WD1 (optional).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag: FieldValue,
     /// What the item is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
@@ -677,15 +762,15 @@ pub struct ItemParams {
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
-    /// Pieces per pack (its quantity then counts packs).
+    /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: FieldValue,
     /// The article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
-    /// Listed with the BOM's Consumables.
+    /// Where the BOM lists it: `listed` (null), `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: TickValue,
+    pub on_bom: OnBomValue,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: FieldValue,
@@ -705,6 +790,12 @@ pub struct BomitemParams {
     /// With `item`: true deletes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<bool>,
+    /// A new item: its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
+    /// A new item: its tag, such as -WD1 (optional).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag: FieldValue,
     /// A new item: what it is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
@@ -729,15 +820,15 @@ pub struct BomitemParams {
     /// A new item: who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
-    /// A new item: pieces per pack.
+    /// A new item: the sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: FieldValue,
     /// A new item: the article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
-    /// A new item: listed with the BOM's Consumables.
+    /// A new item: where the BOM lists it, `listed`, `consumables` or `left_out`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: TickValue,
+    pub on_bom: OnBomValue,
     /// A new item: the length one piece is sold in, in metres (unit m only).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: FieldValue,
@@ -764,16 +855,18 @@ impl LineParams {
             (Field::PartNumber, self.part_number),
             (Field::Maker, self.maker),
             (Field::Description, self.description),
+            (Field::Type, self.part_type),
             (Field::ArticleNumber, self.article_number),
             (Field::Supplier, self.supplier),
             (Field::Pack, self.pack),
             (Field::Qty, self.qty),
             (Field::Unit, unit_text(self.unit)),
-            (Field::Consumable, tick_text(self.consumable)),
+            (Field::OnBom, on_bom_text(self.on_bom)),
             (Field::StockLength, self.stock_length),
             (Field::Kit, self.kit),
             (Field::For, self.r#for),
             (Field::Half, self.half),
+            (Field::Contacts, self.contacts),
         ])
     }
 }
@@ -781,6 +874,7 @@ impl LineParams {
 impl ItemParams {
     fn fields(self) -> ItemFields {
         given([
+            ("tag", self.tag),
             ("description", self.description),
             ("unit", unit_text(self.unit)),
             ("qty", self.qty),
@@ -791,7 +885,7 @@ impl ItemParams {
             ("article_number", self.article_number),
             ("supplier", self.supplier),
             ("pack", self.pack),
-            ("consumable", tick_text(self.consumable)),
+            ("on_bom", on_bom_text(self.on_bom)),
             ("stock_length", self.stock_length),
         ])
         .into_iter()
@@ -815,7 +909,26 @@ fn one_line(doc: &Document, cs: &[DeviceId], line: Option<u64>, what: Repeats) -
         Repeats::Merge => "Merge part lines",
         Repeats::Remove => "Remove repeated part line",
     };
-    Ok(echoed(Outcome::edit(label, ops, partline_reply(&rows, Some(&said.join(" "))))))
+    let said = said.join(" ");
+    Ok(echoed(Outcome::edit_then(label, ops, move |doc: &Document| partline_reply(doc, &rows, Some(&said)))))
+}
+
+/// `partline {line, main}`: that line of each device its main part, and its main part that line.
+fn main_part(doc: &Document, cs: &[DeviceId], line: Option<u64>) -> Result<Outcome<PartlineReply>, CmdError> {
+    let line = line.and_then(|n| u8::try_from(n).ok()).ok_or_else(|| CmdError::input("`line` (1 for the first) is required with `main`."))?;
+    let (mut ops, mut rows, mut said) = (Vec::new(), Vec::new(), Vec::new());
+    for c in cs {
+        let before = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+        let swapped = crate::reports::main_part::planned(doc, *c, line)?;
+        let tag = crate::devices::tags::tag_words(doc, *c);
+        let old = if swapped.kept { format!("; the part it was is part line {line}") } else { String::new() };
+        let lost = if swapped.lost.is_empty() { String::new() } else { format!(" A main part has no {}.", swapped.lost.join(", ")) };
+        said.push(format!("Part line {line} of {tag} is its main part{old}.{lost}"));
+        ops.push(Op::ModifyDevice { id: *c, before: before.clone(), after: swapped.after });
+        rows.push((*c, if swapped.kept { vec![0, line] } else { vec![0] }));
+    }
+    let said = said.join(" ");
+    Ok(echoed(Outcome::edit_then("Make main part", ops, move |doc: &Document| partline_reply(doc, &rows, Some(&said)))))
 }
 
 /// `partline`: a device's part lines.
@@ -831,11 +944,18 @@ impl Generic for Partline {
 
     fn run(p: PartlineParams, cx: &mut Cx<'_>) -> Result<Outcome<PartlineReply>, CmdError> {
         if let Some(what) = p.repeats {
-            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() {
+            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() || p.main.is_some() {
                 return Err(CmdError::input("Give `repeats` with `device` and `line` alone."));
             }
             let cs = partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?;
             return one_line(cx.doc, &whole(&cs), p.line, what);
+        }
+        if p.main == Some(true) {
+            if p.add.is_some() || p.set.is_some() || p.remove.is_some() || p.kit.is_some() {
+                return Err(CmdError::input("Give `main` with `device` and `line` alone."));
+            }
+            let cs = partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?;
+            return main_part(cx.doc, &whole(&cs), p.line);
         }
         let change = match p.add {
             Some(add) => {
@@ -845,19 +965,28 @@ impl Generic for Partline {
                 };
                 PartlineChange::Add { lines, kit: p.kit }
             }
+            // The devices alone: what they have, changing nothing.
+            None if p.line.is_none() && p.set.is_none() && p.remove.is_none() && p.kit.is_none() => {
+                let cs = whole(&partline_targets(cx.doc, p.device, p.devices.map(|c| c.0))?);
+                let lines = |c: &DeviceId| {
+                    let props = crate::reports::accessories::line_props(cx.doc, *c);
+                    (*c, used_lines(&props).into_iter().collect::<Vec<u8>>())
+                };
+                return Ok(echoed(Outcome::answer(partline_reply(cx.doc, &cs.iter().map(lines).collect::<Vec<_>>(), None))));
+            }
             None => PartlineChange::Edit { line: p.line, remove: p.remove == Some(true), set: p.set.map(LineParams::fields) },
         };
         let doc = cx.doc;
         let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
-        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
-        let mut plan = plan_partline(&scratch, &cs, change)?;
-        plan.ops = crate::reports::accessories::fold(doc, &scratch, plan.ops)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(doc, Some(&whole(&cs)));
+        let mut plan = plan_partline(&keyed, &cs, change)?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         if plan.ops.is_empty() {
-            return Ok(echoed(Outcome::answer(partline_reply(&plan.rows, None))));
+            return Ok(echoed(Outcome::answer(partline_reply(doc, &plan.rows, None))));
         }
-        let answer = partline_reply(&plan.rows, Some(&plan.message));
-        Ok(echoed(Outcome::edit(plan.label, plan.ops, answer)))
+        let (rows, message) = (plan.rows, plan.message);
+        Ok(echoed(Outcome::edit_then(plan.label, plan.ops, move |doc: &Document| partline_reply(doc, &rows, Some(&message)))))
     }
 }
 
@@ -868,6 +997,9 @@ pub struct BomitemReply {
     pub changed: bool,
     /// The item.
     pub item: LoosePartId,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
     /// What was done, in words (absent when nothing changed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -900,9 +1032,15 @@ impl Generic for Bomitem {
     fn run(p: BomitemParams, cx: &mut Cx<'_>) -> Result<Outcome<BomitemReply>, CmdError> {
         Self::check(&p, cx.registry)?;
         let change = match p.item {
-            Some(item) => ItemChange::Edit { item, delete: p.delete == Some(true), set: p.set.map(ItemParams::fields) },
+            Some(item) => ItemChange::Edit {
+                item,
+                delete: p.delete == Some(true),
+                user: p.set.as_ref().and_then(|s| s.user.clone()).unwrap_or_default(),
+                set: p.set.map(ItemParams::fields),
+            },
             None => {
                 let fields = ItemParams {
+                    tag: p.tag,
                     description: p.description,
                     unit: p.unit,
                     qty: p.qty,
@@ -913,16 +1051,24 @@ impl Generic for Bomitem {
                     article_number: p.article_number,
                     supplier: p.supplier,
                     pack: p.pack,
-                    consumable: p.consumable,
+                    on_bom: p.on_bom,
                     stock_length: p.stock_length,
+                    user: None,
                 };
-                ItemChange::Add(fields.fields())
+                ItemChange::Add { fields: fields.fields(), user: p.user.unwrap_or_default() }
             }
         };
         let plan = plan_bomitem(cx.doc, cx.ids, change)?;
         let item = plan.item;
-        let Some(message) = plan.message else { return Ok(Outcome::answer(BomitemReply { changed: false, item, message: None })) };
-        Ok(echoed(Outcome::edit(plan.label, plan.ops, BomitemReply { changed: true, item, message: Some(message) })))
+        let user_fields = move |doc: &Document| {
+            let values = doc.loose_parts().get(&item).map(|p| &p.user);
+            values.map(|v| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Item, v)).unwrap_or_default()
+        };
+        let Some(message) = plan.message else {
+            return Ok(Outcome::answer(BomitemReply { changed: false, item, user_fields: user_fields(cx.doc), message: None }));
+        };
+        let answer = move |doc: &Document| BomitemReply { changed: true, item, user_fields: user_fields(doc), message: Some(message) };
+        Ok(echoed(Outcome::edit_then(plan.label, plan.ops, answer)))
     }
 }
 
@@ -952,12 +1098,149 @@ impl Generic for Article {
 
     fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
         let value = p.article_number.flatten().map(|t| t.text());
-        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
-        let scratch = crate::reports::accessories::keyed(cx.doc, None);
-        let mut plan = plan_article(&scratch, &p.part_number, p.maker.as_deref(), value.as_deref())?;
-        plan.ops = crate::reports::accessories::fold(cx.doc, &scratch, plan.ops)?;
+        // The part-line rules read numbered keys: planned on the devices written out so, read back into accessories.
+        let keyed = crate::reports::accessories::keyed(cx.doc, None);
+        let mut plan = plan_article(&keyed, &p.part_number, p.maker.as_deref(), value.as_deref())?;
+        plan.ops = crate::reports::accessories::fold(&keyed, plan.ops)?;
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any("Set Supplier Part No", plan.ops, answer)))
+    }
+}
+
+/// Sets the Order qty of one BOM row: a pack size the part comes in, whose packs are counted again when the row's Qty
+/// changes, or an order of your own, which stays (when the Qty is another one, the BOM and Checks say so). Null: the
+/// smallest pack the part comes in again. One transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BomorderParams {
+    /// The row, as `bom` gives it in `row`.
+    pub row: BomRowId,
+    /// A pack size of the row (`packs of 5`; `packs of 1`: singly), or your own: a quantity (`12`, `30 m`) or words (`1 x 25 m
+    /// reel`). Null clears it.
+    #[serde(deserialize_with = "nullable")]
+    #[schemars(required, with = "OrNull<TextOrNumber>")]
+    pub order: FieldValue,
+}
+
+/// What `bomorder` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BomorderReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// The Order qty as the row shows it now; absent when the row is not on the BOM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for BomorderReply {}
+
+/// `bomorder`: the Order qty of a BOM row.
+pub enum Bomorder {}
+impl Request for Bomorder {
+    const ID: &'static str = "bomorder";
+    type Params = BomorderParams;
+    type Reply = BomorderReply;
+}
+
+impl Generic for Bomorder {
+    const TITLE: &'static str = "Order Qty";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: BomorderParams, cx: &mut Cx<'_>) -> Result<Outcome<BomorderReply>, CmdError> {
+        let models = cx.derived.reports(cx.doc);
+        let found = models.bom_row(cx.doc, &p.row);
+        let before = cx.doc.bom_orders().get(&p.row).cloned();
+        let text = p.order.flatten().map(|t| t.text()).filter(|t| !t.trim().is_empty());
+        let name = found.as_ref().map_or_else(|| p.row.part.words(), BomRow::name);
+        let Some(text) = text else {
+            let message =
+                if before.is_some() { format!("{name}: Order qty cleared.") } else { format!("{name}: nothing is kept for its Order qty.") };
+            let reply = BomorderReply { changed: before.is_some(), order: found.map(|r| BomRow { order: None, ..r }.order_text()), message };
+            let ops = before.map(|b| Op::SetBomOrder { row: Box::new(p.row), before: Some(b), after: None });
+            return Ok(echoed(Outcome::edit_if_any("Clear order quantity", ops.into_iter().collect(), reply)));
+        };
+        let mut row = found.ok_or_else(|| CmdError::refused("The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
+        let order = row
+            .order_said(&text)
+            .ok_or_else(|| CmdError::refused(format!("The Order qty is more than 0, or one line of at most {MAX_ORDER} characters.")))?;
+        let changed = before.as_ref() != Some(&order);
+        row.order = Some(order.clone());
+        let shown = row.order_text();
+        let message = if changed { format!("{name}: Order qty {shown}.") } else { format!("{name}: the Order qty is already {shown}.") };
+        let ops = if changed { vec![Op::SetBomOrder { row: Box::new(p.row), before, after: Some(order) }] } else { Vec::new() };
+        Ok(echoed(Outcome::edit_if_any("Order quantity", ops, BomorderReply { changed, order: Some(shown), message })))
+    }
+}
+
+/// How the BOM is made: which cables and wires it lists, and the level of locations it is rolled up to. Only what is given changes; null
+/// takes the company standard's again. One transaction.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BomsetupParams {
+    /// The cables listed when neither the cable nor its type says: `premade`, `all` or `none`.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub cables: Option<Option<CablesOnBom>>,
+    /// Whether wire is listed when its type does not say: `out` or `in`.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub wires: Option<Option<WiresOnBom>>,
+    /// The level of locations the BOM by location is rolled up to: `all` (every location its own rows), or `1` to `8`:
+    /// what is under a location of that level is listed as that location's, one row per part.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub roll_up: Option<Option<RollUp>>,
+    /// project (default), or standard: the company's defaults, which the project then follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Said<Level>>,
+}
+
+/// What `bomsetup` answers: the setup the BOM is made by now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BomsetupReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    pub cables: CablesOnBom,
+    pub wires: WiresOnBom,
+    pub roll_up: RollUp,
+}
+
+impl Reply for BomsetupReply {}
+
+/// `bomsetup`: how the BOM is made.
+pub enum Bomsetup {}
+impl Request for Bomsetup {
+    const ID: &'static str = "bomsetup";
+    type Params = BomsetupParams;
+    type Reply = BomsetupReply;
+}
+
+impl Generic for Bomsetup {
+    const TITLE: &'static str = "BOM Setup";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: BomsetupParams, cx: &mut Cx<'_>) -> Result<Outcome<BomsetupReply>, CmdError> {
+        use crate::styles::commands::defaults::{Target, ops};
+        let level = p.level.map_or(Level::Project, |l| l.0);
+        let word = |w: &str| w.to_string();
+        let given = [
+            (&crate::defaults::bom::CABLES, p.cables.map(|v| v.map(|v| word(v.word())))),
+            (&crate::defaults::bom::WIRES, p.wires.map(|v| v.map(|v| word(v.word())))),
+            (&crate::defaults::bom::ROLL_UP, p.roll_up.map(|v| v.map(|v| word(v.word())))),
+        ];
+        let mut out = Vec::new();
+        for (entry, value) in given {
+            let Some(value) = value else { continue };
+            out.extend(ops(cx.doc, entry, level, Target::Project, value)?);
+            // The project's own value would hide the company's.
+            if level == Level::Standard {
+                out.extend(ops(cx.doc, entry, Level::Project, Target::Project, None)?);
+            }
+        }
+        let changed = !out.is_empty();
+        Ok(Outcome::edit_then("BOM setup", out, move |doc| {
+            let s = Setup::of(doc);
+            BomsetupReply { changed, cables: s.cables, wires: s.wires, roll_up: s.roll_up }
+        }))
     }
 }

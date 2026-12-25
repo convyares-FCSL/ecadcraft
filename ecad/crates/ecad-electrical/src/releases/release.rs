@@ -16,9 +16,10 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::project::ChecksLeftOut;
+use ecad_model::naming::numbering::Places;
 use ecad_model::{Document, Op, Transaction};
 
-use crate::checks::{Check, Listed, Severity};
+use crate::checks::{Check, Listed, Sentence, Severity};
 use crate::reports::{Cell, Table};
 
 ecad_model::word_enum! {
@@ -66,7 +67,7 @@ pub const NO_STRIPS: &str = "No terminal strips in this project.";
 pub(crate) const NO_WIRES: &str = "No loose wires in this project.";
 pub(crate) const NO_CABLES: &str = "No cables in this project.";
 /// Said for a project that was never saved.
-pub const SAVE_FIRST: &str = "Save the project first, so the revision is kept with it and the folder has a place.";
+pub const NEEDS_FILE: &str = "The project has no file yet: use Save As first, so the revision is kept with it and the folder has a place.";
 
 /// A group of the pre-release check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -135,13 +136,13 @@ pub fn grouped(rows: &[Check]) -> BTreeMap<Group, Vec<&Check>> {
     out
 }
 
-/// Counts by severity in the release check: (errors, warnings, info). A cable not drawn yet and
+/// Counts by severity in the release check: (errors, warnings, notes). A cable not drawn yet and
 /// devices not in their panel yet count as warnings here.
 pub fn counts(rows: &[Check]) -> (usize, usize, usize) {
     rows.iter().fold((0, 0, 0), |(e, w, i), c| match c.release_severity() {
         Severity::Error => (e + 1, w, i),
         Severity::Warning => (e, w + 1, i),
-        Severity::Info => (e, w, i + 1),
+        Severity::Note => (e, w, i + 1),
     })
 }
 
@@ -186,11 +187,13 @@ pub fn left_out_words(left: &ChecksLeftOut) -> Option<String> {
 /// `checks.csv`: `Severity, Group, Kind, Where, What, Accepted, Ignored, Reason`: the open rows by group, then the ignored
 /// ones, then a line for each check that is off and each potential left out.
 pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accepted: bool) -> Table {
-    let cell = |t: &str| Cell { text: t.to_string(), flag: None };
-    let line = |c: &Check, acc: &str, ignored: &str, reason: &str| {
+    let word = Cell::word;
+    let mut places = Places::new(doc);
+    let mut line = |c: &Check, acc: &'static str, ignored: &'static str, reason: &str| {
         let g = group_of(c);
-        let cells = [c.severity().name(), g.words(), c.kind.words(), &c.locator(doc), &c.which(), acc, ignored, reason].map(cell).to_vec();
-        (g, cells)
+        let which = Cell::said(c.said.clone());
+        let head = [word(c.severity().name()), word(g.words()), word(c.kind.words()), Cell::ok(c.locator(&mut places)), which];
+        (g, head.into_iter().chain([word(acc), word(ignored), Cell::ok(reason)]).collect::<Vec<_>>())
     };
     let mut out: Vec<(Group, Vec<Cell>)> =
         listed.open.iter().map(|c| line(c, if accepted && c.severity() == Severity::Error { "yes" } else { "" }, "", "")).collect();
@@ -199,10 +202,12 @@ pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accep
     ignored.sort_by_key(|(g, _)| *g);
     out.extend(ignored);
     let mut rows: Vec<Vec<Cell>> = out.into_iter().map(|(_, r)| r).collect();
-    rows.extend(left.off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(cell).to_vec()));
+    rows.extend(left.off.iter().map(|k| [k.severity().name(), "", k.words(), "", "This check is off", "", "", ""].map(word).to_vec()));
     rows.extend(left.potentials.iter().map(|p| {
-        let what = format!("{p} is left out of the checks on supplies and joins");
-        ["", "", "Potential not checked", "", what.as_str(), "", "", ""].map(cell).to_vec()
+        let what = Sentence::new("{potential} is left out of the checks on supplies and joins").with("potential", p.as_str());
+        let mut row = ["", "", "Potential not checked", "", "", "", "", ""].map(word);
+        row[4] = Cell::said(what);
+        row.to_vec()
     }));
     Table { names: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
 }
@@ -218,7 +223,7 @@ pub fn errors_refusal_of(doc: &Document, errors: usize, first: Option<&Check>) -
     if errors == 0 {
         return None;
     }
-    let what = first.map(|c| format!(" ({}, {})", c.kind.words(), c.locator(doc))).unwrap_or_default();
+    let what = first.map(|c| format!(" ({}, {})", c.kind.words(), c.locator(&mut Places::new(doc)))).unwrap_or_default();
     let open = if errors == 1 { "1 error is open".to_string() } else { format!("{errors} errors are open") };
     let it = if errors == 1 { "it" } else { "them" };
     Some(format!("{open}{what}. Fix {it}, or give accept: \"errors\" to release with {it}; checks.csv lists {it}."))
@@ -289,8 +294,8 @@ pub struct Slot {
     pub missing_why: &'static str,
 }
 
-fn bom(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.bom_table_with(crate::reports::Group::Location, o.view.clone(), true))
+fn bom(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    Some(o.bom_table_numbered(doc, crate::reports::Group::Location, o.view.clone(), true))
 }
 fn wires(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     Some(o.wire_table())
@@ -343,7 +348,7 @@ pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
         "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
-        "io-list" => doc.devices().keys().any(|c| crate::plc::card_type_of(doc, *c).is_some_and(|t| t.has_channels())),
+        "io-list" => doc.devices().keys().any(|c| crate::plc::rack::has_channels(doc, *c)),
         "plc-racks" => doc.devices().keys().any(|c| crate::plc::card_type_of(doc, *c).is_some()),
         _ => slot.missing_why.is_empty(),
     }

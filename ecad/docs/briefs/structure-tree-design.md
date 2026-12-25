@@ -1,7 +1,9 @@
 # Design: locations and functions as trees
 
 Status: Approved 2026-12-04. The owner answered all eleven questions as recommended (section 9); the overseer
-approved FP1–FP3 and took FP4's recommendation (section 3).
+approved FP1–FP3 and took FP4's recommendation (section 3). Changed since by the owner: no code for older projects (so
+nothing splits an old flat code), the unused `tag` of an entry goes, and how a symbol's tag shows a location or a function
+is a project setting (5.5).
 Releases: UI groundwork in [0.2.6](release-0.2.6.md), the tree itself in [0.2.8](release-0.2.8.md) (section 6).
 Asked for: the owner, trying the panel layout page: the project's locations and functions are a flat list, which
 is clunky, will not scale, and cannot say "this location is inside that one".
@@ -42,13 +44,11 @@ pub struct ListEntry<I> {
     pub parent: Option<I>,
     /// Its own level's code, with its sign: `+CP1`. Not the full designation.
     pub code: ListCode,
-    pub tag: Option<ListCode>,
     pub descriptions: Vec<ListDescription>,
 }
 ```
 
-- `code` stays the stored name of **one level** (the **segment**), with its sign, so an entry of an old project
-  is read as a top-level node with the same code and shows exactly as before.
+- `code` is the stored name of **one level** (the **segment**), with its sign.
 - The **full designation** is the codes of the node's ancestors and its own, joined: `+SITE` › `+ROOM` ›
   `+CP1` reads `+SITE+ROOM+CP1`. It is derived, never stored: renaming or moving a node changes the full
   designation of it and every node under it, and of every device, box, page and enclosure that stores any of
@@ -108,9 +108,8 @@ pub enum Resolved<I> {
 Uniqueness moves from the whole list to the siblings (owner question 2): `+R1+CP1` and `+R2+CP1` may both
 exist. Full designations are therefore unique, since a path of sibling-unique segments is.
 
-A segment holding a second sign (`+R1+CP1` as one entry) is **not** a read error: projects made before the tree
-can hold one. Commands refuse to make one (`Type +R1+CP1 as two levels: it is read as +R1 › +CP1.`), and Checks
-lists each with a fix, **Split into levels** (section 5.7, owner question 8).
+A segment holding a second sign (`+R1+CP1` as one entry) is not a code of one level: it is refused, as any code that does
+not read is.
 
 ### 2.4 What changes do to devices
 
@@ -122,7 +121,6 @@ Devices, boxes, pages, enclosures, cable ends and the project default store ids.
 | Move a node to another parent | nothing | the new path for it and everything under it |
 | Merge node A into B | each user of A, and of each of A's children merged into B's, takes the kept id | B's designation |
 | Remove a node | refused while it or anything under it is used | — |
-| Split a flat code into levels | the entry keeps its id and becomes the deepest level | the same text |
 
 A move or rename never proposes anything and never touches a device's `Place` state: a `Manual` value stays
 manual. A device at `+R1+CP1` whose `+CP1` moves under `+R2` is now at `+R2+CP1`, because its location is that
@@ -205,7 +203,7 @@ as today.
 | Default | read `●` | the project's default |
 
 A row's menu (the table's wheel or the ⋯ button): **Add child**, **Add level above**, **Make default**,
-**Move to…** (a tree picker), **Merge into…**, **Split into levels** (only on a flat code), **Show devices**
+**Move to…** (a tree picker), **Merge into…**, **Show devices**
 (the Devices panel filtered to this node and below), **Remove** (only when nothing uses it).
 
 The card's foot keeps **Remove unused (n)** and gains **Add top level**.
@@ -263,14 +261,13 @@ designationmove {"aspect":"location","from":"+ROOM+CP1","parent":"+SITE+HALL"}  
 designationmerge {"aspect":"location","from":"+R1","into":"+R2"}
 designationremove {"aspect":"location","code":"+R1","children":true}
 designationremove {"unused":true}
-designationsplit {"aspect":"location","code":"+R1+CP1"}              # or {"all":true}
 ```
 
 `designations` rows gain `parent`, `depth`, `designation` (full), `devices`, `under` (subtree devices) and
 `enclosure`. Every key or code parameter also takes a full designation or a unique short form. Each edit
 command is one transaction and has its row in the MCP contract table (writes off refused in the gate's words
-and nothing recorded; writes on, one transaction by `Author::Agent`). `designationmove` and `designationsplit`
-are new session commands; their parameters text comes from their params structs (`commands::help_of`).
+and nothing recorded; writes on, one transaction by `Author::Agent`). `designationmove`
+is a new command; its parameters text comes from their params structs (`commands::help_of`).
 
 ## 5. How it reaches other things
 
@@ -319,9 +316,10 @@ are new session commands; their parameters text comes from their params structs 
 
 - A title block's `location` and `function` fields show the page's full designation. No new fields. A value too
   long for its field is fitted by the title block's existing rule, and listed by its existing overflow check.
-- A tag's prefix shows the device's full designation where its value differs from the symbol's context, as
-  today: `=PLANT=PUMPS+SITE+ROOM+CP1-K01`. The full value, never a part, so a tag reads the same on any page
-  (owner question 4).
+- A symbol's tag shows its location or function only where its value differs from the box the symbol is in, or else its
+  page. How much it shows is a project setting, one for each: `Full` (the default,
+  `=PLANT=PUMPS+SITE+ROOM+CP1-K01`), `Local` (the last level alone, `=PUMPS+CP1-K01`) or `None`. No other text on a page
+  puts one before a tag; box labels, title blocks, lists, reports and the hover card always give the full designation.
 - Contact and continuation references show what they show today, with full designations.
 - A cable's planned ends store node ids; they show full designations.
 
@@ -338,8 +336,7 @@ an ancestor of its symbol's box (`+R1`, inside box `+R1+CP1`) is a conflict like
 | Location / function used by none of its symbols | unchanged (id equality) |
 | Symbol tied to multiple locations / functions | unchanged |
 | Function or location no longer in the list | unchanged |
-| Two entries share a code | now: two siblings share a segment, or a flat code and a path have one full designation |
-| **Code holds a level sign** (new, Warning) | `+R1+CP1 is one entry; read as levels it is +R1 › +CP1`, fix **Split into levels** |
+| Two entries share a code | now: two siblings share a segment |
 | **Box inside a box of another branch** (new, Info) | 5.1 |
 | `not-in-panel`, `footprint-location` (panel) | read `panel::devices_of`, so a device under the enclosure's node counts as in it |
 
@@ -351,7 +348,7 @@ an ancestor of its symbol's box (`+R1`, inside box `+R1+CP1`) is a conflict like
 | --- | --- | --- |
 | 0.2.5 | Nothing. The panel lane keeps "devices of an enclosure" in one function (5.2), which it nearly has (`panel::unplaced`). | #127 is not blocked: an enclosure keyed by `LocationId` works for a node at any level later, with no format change. |
 | 0.2.6 (UI) | The editor on the shared table with tree rows, search, keyboard walk, counts (own and subtree), **Show devices**; the searchable tree picker; Devices panel grouping by id. On today's flat list every node is top level, so the tree is one level deep until 0.2.8. | All UI, no format change; it fixes most of the clunkiness Carl saw and is reused unchanged by 0.2.8. |
-| 0.2.8 (format) | FP1–FP3 (and FP4 if wanted), the full-designation reading and writing, the new and changed commands, drag and keyboard re-parent, merge with children, Split into levels, and section 5's reach (boxes, panel subtree rule, BOM roll-up, title block, tags, Checks). | Format and ops, alongside A1's field-level ops and the golden corpus. |
+| 0.2.8 (format) | FP1–FP3 (and FP4 if wanted), the full-designation reading and writing, the new and changed commands, drag and keyboard re-parent, merge with children, and section 5's reach (boxes, panel subtree rule, BOM roll-up, title block, tags, Checks). | Format and ops, alongside A1's field-level ops and the golden corpus. |
 
 The alternative (owner question 1) is the whole tree in 0.2.6 with FP1 and FP3 joining version 5 early: sooner
 for Carl, but a format change in the UI release and before migration exists.
@@ -368,8 +365,8 @@ Days are one worker's working days, docs and tests included (docs are part of do
 | S4 | 0.2.6 | Devices panel grouping by id (and nested, ready for depth) | 1 | — |
 | S5 | 0.2.8 | Model: FP1, FP2, `DesignationPath`, `TypedDesignation`, `Resolved`, full-designation read and write; golden file | 2 | yes (format) |
 | S6 | 0.2.8 | Ops: FP3 (and FP4), `Uses`, `rows_changed_since`, branch merge per entry, inspector Raw and Readable | 3 | yes (ops) |
-| S7 | 0.2.8 | Commands: path making in `Pending::store`, `designationadd {parent}`, `designationmove`, merge with children, remove `children` and bottom-up unused, `designationsplit`; MCP contract rows | 2.5 | yes |
-| S8 | 0.2.8 | Editor: add child and sibling, drag and keyboard re-parent, cut and paste, Split into levels | 2 | — |
+| S7 | 0.2.8 | Commands: path making in `Pending::store`, `designationadd {parent}`, `designationmove`, merge with children, remove `children` and bottom-up unused; MCP contract rows | 2.5 | yes |
+| S8 | 0.2.8 | Editor: add child and sibling, drag and keyboard re-parent, cut and paste | 2 | — |
 | S9 | 0.2.8 | Reach: box labels and the new box check, tag prefix, title block, BOM roll-up, `panel::devices_of`, Devices panel depth, Checks | 3 | — |
 
 0.2.6: about 6.5 days. 0.2.8: about 12.5 days. S5 → S6 → S7 in order; S8 and S9 after S7, side by side
@@ -377,8 +374,7 @@ Days are one worker's working days, docs and tests included (docs are part of do
 
 ## 8. Tests that earn their place
 
-- **Model rules** (table-driven, `ecad-model`): one row per rule in 2.3, plus a flat old list reading as roots
-  and a flat code with a second sign reading without error.
+- **Model rules** (table-driven, `ecad-model`): one row per rule in 2.3.
 - **Full designation round trip**: for every node of a generated tree, reading its written designation finds it;
   the short form finds a unique node and is `Ambiguous` for a repeated one; `+R1+` and `++R1` are refused.
 - **Ops**: each FP3 op applies and undoes; a re-parent leaves every device's stored id and `Uses` count
@@ -388,9 +384,9 @@ Days are one worker's working days, docs and tests included (docs are part of do
   of a re-parent (must keep).
 - **Commands** (`ecad-electrical`): move into a descendant and onto a sibling clash are refused and record
   nothing; merge with a clashing child merges both levels and is refused when both have an enclosure; Remove
-  unused keeps a parent with a used child; split keeps the id on the deepest level.
+  unused keeps a parent with a used child.
 - **MCP contract rows** for `designationadd {parent}`, `designationmove`, `designationmerge` (with children),
-  `designationremove {children}` and `designationsplit` (writes off refused; one transaction by the agent).
+  `designationremove {children}` (writes off refused; one transaction by the agent).
 - **Panel**: `devices_of` with a nested enclosure (`+CP1` and `+CP1+JB1` each own their devices; `+CP1+DOOR`
   belongs to `+CP1`).
 - **BOM roll-up**: one table test, levels `all`, 1 and 2 on a three-level project.
@@ -419,7 +415,8 @@ Answered 2026-12-04: the owner took every recommendation. Each answer is recorde
 4. **What tags, box labels and title blocks show.** Always the full designation, or only the part below the
    context (a box `+R1+CP1` inside a box `+R1` labelled `+CP1`)? *Recommend: always full; shorter labels make a
    reader find the box round it to know where a thing is.*
-   **Answer (2026-12-04):** Always the full designation.
+   **Answer (2026-12-04):** Always the full designation. **Changed since:** a symbol's tag follows a project setting, Full,
+   Local or None, for each aspect (5.5); box labels and title blocks stay full.
 5. **Which devices an enclosure holds.** Those at its node and under it, down to the next node with its own
    enclosure, or only those at its own node? *Recommend: its subtree, down to the next enclosure.*
    **Answer (2026-12-04):** Its subtree, down to the next node with its own enclosure.
@@ -431,7 +428,8 @@ Answered 2026-12-04: the owner took every recommendation. Each answer is recorde
    **Answer (2026-12-04):** One section per node in tree order, with a **Roll up to level** setting (default all).
 8. **Old flat codes holding a second sign** (`+R1+CP1` as one entry). Keep them readable with a Checks row and
    **Split into levels**, or refuse such a file? *Recommend: keep readable, with the fix.*
-   **Answer (2026-12-04):** Kept readable, with a Checks row and **Split into levels**.
+   **Answer (2026-12-04):** Kept readable, with a Checks row and **Split into levels**. **Fallen away since:** there is
+   no code for older projects, so a code with a second sign is not a valid code of one level.
 9. **Order of siblings.** Natural sort by code (`+CP2` before `+CP10`), or an order the person sets by dragging?
    *Recommend: natural sort; no stored order.*
    **Answer (2026-12-04):** Natural sort by code; no stored order.

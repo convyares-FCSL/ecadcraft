@@ -13,7 +13,9 @@ use ecad_model::objects::styles::StyleRef;
 use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PageId, PageKind, PanelItemId, Subject};
 
 use super::enclosure::{location_of_code, new_enclosure};
+use crate::checks::Sentence;
 use crate::error::CmdError;
+use crate::language::{Language, Prints};
 use crate::panel::checks::code;
 use crate::panel::{enclosure_at, page_of};
 
@@ -78,12 +80,12 @@ pub fn plan_panel_page(
     };
     let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
     let scale = crate::styles::page::scale_of(doc, &page_type);
-    let shown = doc.project().location(loc).map_or_else(|| location.trim().to_string(), |l| l.code.to_string());
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| location.trim().to_string());
     Ok(PanelPage::New {
         ops,
         kind: PageKind::PanelLayout { enclosure, scale, view: Default::default() },
         page_type,
-        title: format!("Panel layout {shown}"),
+        title: title_in(doc, &shown, None),
         scale: ecad_model::Word::word(scale).to_string(),
     })
 }
@@ -107,8 +109,8 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         Face::Plate => ViewFaces::Plate,
         Face::Door => ViewFaces::Door,
     };
-    let shown = doc.project().location(loc).map_or_else(|| location.trim().to_string(), |l| l.code.to_string());
-    let name = crate::panel::checks::run_numbers(doc, enclosure).into_iter().find(|(r, _)| *r == rail).map_or_else(|| "Rail".to_string(), |(_, n)| n);
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| location.trim().to_string());
+    let name = crate::language::rails_shown(doc, enclosure, &[rail]);
     Ok(PanelPage::New {
         ops: Vec::new(),
         kind: PageKind::PanelLayout {
@@ -117,7 +119,7 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
             view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
         },
         page_type,
-        title: format!("Panel layout {shown} {name}"),
+        title: title_in(doc, &shown, Some(name)),
         scale: ecad_model::Word::word(DETAIL_SCALE).to_string(),
     })
 }
@@ -137,7 +139,7 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
                     (ecad_model::geometry::units::number_text(size.width.0, ""), ecad_model::geometry::units::number_text(size.height.0, ""));
                 return Err(CmdError::refused(format!("That area runs off {code}'s mounting plate, {w} \u{d7} {h} mm. Give corners within it.")));
             }
-            (Face::Plate, Crop::Rect { lo: *lo, hi: *hi }, "detail".to_string())
+            (Face::Plate, Crop::Rect { lo: *lo, hi: *hi }, Sentence::new(crate::language::DETAIL))
         }
         DetailOf::Rail(_) => return Err(CmdError::input("one rail is a rail's detail page")),
     };
@@ -156,19 +158,19 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         return Ok(PanelPage::Open(page));
     }
     let page_type = crate::styles::find(doc, &crate::styles::page::CATALOGUE, ty.unwrap_or(PANEL_TYPE))?;
-    let shown = doc.project().location(loc).map_or_else(|| code.to_string(), |l| l.code.to_string());
+    let shown = doc.project().location_designation(loc).unwrap_or_else(|| code.to_string());
     Ok(PanelPage::New {
         ops: Vec::new(),
         kind: PageKind::PanelLayout { enclosure, scale: DETAIL_SCALE, view },
         page_type,
-        title: format!("Panel layout {shown} {what}"),
+        title: title_in(doc, &shown, Some(what)),
         scale: ecad_model::Word::word(DETAIL_SCALE).to_string(),
     })
 }
 
 /// The band crop of rails `rails` of enclosure `e` ([`DetailOf::Rails`]): their face, the crop naming the top and
 /// bottom rail of them as they lie now (the band holds what is between), and their names for the page's title.
-fn rails_crop(doc: &Document, e: EnclosureId, rails: &[PanelItemId], code: &str) -> Result<(Face, Crop, String), CmdError> {
+fn rails_crop(doc: &Document, e: EnclosureId, rails: &[PanelItemId], code: &str) -> Result<(Face, Crop, Sentence), CmdError> {
     let not_one = || CmdError::refused(format!("That is not a rail of {code}'s enclosure."));
     let mut face = None;
     let mut by_height: Vec<(f64, PanelItemId)> = Vec::new();
@@ -186,9 +188,13 @@ fn rails_crop(doc: &Document, e: EnclosureId, rails: &[PanelItemId], code: &str)
     by_height.sort_by(|a, b| b.0.total_cmp(&a.0));
     by_height.dedup_by_key(|x| x.1);
     let (Some((_, first)), Some((_, last))) = (by_height.first(), by_height.last()) else { return Err(not_one()) };
-    let names = crate::panel::checks::run_numbers(doc, e);
-    let what: Vec<String> = by_height.iter().filter_map(|(_, r)| names.iter().find(|(x, _)| x == r).map(|(_, n)| n.clone())).collect();
-    Ok((face, Crop::Rails { first: *first, last: *last }, what.join(", ")))
+    let shown: Vec<PanelItemId> = by_height.iter().map(|(_, r)| *r).collect();
+    Ok((face, Crop::Rails { first: *first, last: *last }, crate::language::rails_shown(doc, e, &shown)))
+}
+
+/// The title of a new page of the location shown as `code`, in the drawing language.
+fn title_in(doc: &Document, code: &str, what: Option<Sentence>) -> String {
+    Language::of(doc).said(&crate::language::panel_title(code, what))
 }
 
 /// `ops`' added page given the panel layout `kind` and `page_type`.
@@ -252,6 +258,9 @@ pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> 
         }
         // Last first, so each index is the page's place when its op runs.
         for (index, p) in order.iter().enumerate().rev().filter(|(_, p)| pages.contains(p)) {
+            for (id, x) in doc.placed_images().iter().filter(|(_, x)| x.page == *p) {
+                ops.push(Op::DeletePlacedImage { id: *id, placed: Box::new(x.clone()) });
+            }
             if let Some(x) = doc.pages().get(p) {
                 ops.push(Op::RemovePage { id: *p, page: x.clone(), index });
             }

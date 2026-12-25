@@ -62,7 +62,7 @@ pub enum Kind {
     TerminalBlock,
     /// A PLC channel of a card of this type: it joins a card as its next free
     /// channel, its points labelled with pins and keyed `.<i>.<role>` ([`crate::plc::channels`]).
-    Channel(crate::plc::rack::CardType),
+    Channel(crate::plc::points::Wiring),
     /// A change-over contact: common, NC and NO, numbered by the next IEC sequence
     /// digit (`11`/`12`/`14`, `21`/`22`/`24`…), see [`changeover_labels`].
     ChangeOver,
@@ -177,6 +177,8 @@ ecad_model::word_enum! {
         ContinuationFilled,
         Co,
         Swco,
+        Power1,
+        Power2,
         Power4,
         Rcbo2,
         Rcd2,
@@ -203,6 +205,16 @@ ecad_model::word_enum! {
         Valve,
         Valve2,
         Tc,
+        Pressureno,
+        Pressurenc,
+        Flowno,
+        Flownc,
+        Photo3,
+        Pressuretx,
+        Flowtx,
+        Leveltx,
+        Gastx,
+        Rtd3,
         Heater,
         Socket2,
         Socket3,
@@ -343,10 +355,39 @@ impl StarterKey {
             | K::Mcb3
             | K::Mpcb3
             | K::Overload3 => DeviceGroup::Protection,
-            K::Coil | K::No | K::Nc | K::Co | K::Power3 | K::Power4 | K::Ssrin | K::Ssrout | K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3 => {
-                DeviceGroup::Switching
-            }
-            K::Prox3 | K::Floatno | K::Floatnc | K::Rollerno | K::Rollernc | K::Interlockno | K::Interlocknc | K::Tc => DeviceGroup::Sensor,
+            K::Coil
+            | K::No
+            | K::Nc
+            | K::Co
+            | K::Power1
+            | K::Power2
+            | K::Power3
+            | K::Power4
+            | K::Ssrin
+            | K::Ssrout
+            | K::Pbno
+            | K::Pbnc
+            | K::Sel
+            | K::Swco
+            | K::Isolator3 => DeviceGroup::Switching,
+            K::Prox3
+            | K::Floatno
+            | K::Floatnc
+            | K::Rollerno
+            | K::Rollernc
+            | K::Interlockno
+            | K::Interlocknc
+            | K::Tc
+            | K::Pressureno
+            | K::Pressurenc
+            | K::Flowno
+            | K::Flownc
+            | K::Photo3
+            | K::Pressuretx
+            | K::Flowtx
+            | K::Leveltx
+            | K::Gastx
+            | K::Rtd3 => DeviceGroup::Sensor,
             K::Motor1 | K::Motor3 => DeviceGroup::Motor,
             K::Heater | K::Valve | K::Valve2 => DeviceGroup::Load,
             K::Lamp => DeviceGroup::Indicator,
@@ -473,6 +514,8 @@ impl StarterKey {
             | K::ContinuationFilled
             | K::Co
             | K::Swco
+            | K::Power1
+            | K::Power2
             | K::Power4
             | K::Rcbo2
             | K::Rcd2
@@ -490,6 +533,16 @@ impl StarterKey {
             | K::Valve
             | K::Valve2
             | K::Tc
+            | K::Pressureno
+            | K::Pressurenc
+            | K::Flowno
+            | K::Flownc
+            | K::Photo3
+            | K::Pressuretx
+            | K::Flowtx
+            | K::Leveltx
+            | K::Gastx
+            | K::Rtd3
             | K::Heater
             | K::Socket2
             | K::Socket3
@@ -640,6 +693,8 @@ pub struct Starter {
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
+    /// It works either way round though its points are marked + and - (a plain coil or lamp).
+    pub either_way: bool,
 }
 
 /// Which connection points of a symbol are quiet.
@@ -682,12 +737,14 @@ impl Starter {
         let name = ecad_model::DefinitionName::new(self.name)
             .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
         let (graphics, connection_points) = printed::printed(self);
+        let has_polarity = !self.either_way && connection_points.iter().any(|t| t.polarity.is_some());
         let mut d = Definition {
             bridges,
             graphics,
             connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
+            defaults: ecad_model::SymbolDefaults { has_polarity, ..Default::default() },
             ..Definition::new(name)
         };
         let content_hash =
@@ -702,7 +759,7 @@ impl Starter {
     }
 
     /// A placed copy's part in its device: the part its definition
-    /// declares. The power pole sets (`power3`, `power4`) are a contactor's contacts.
+    /// declares. The power pole sets (`power1` to `power4`) are a contactor's contacts.
     pub fn part_role(&self) -> PartRole {
         match self.kind {
             Kind::ConnectorHalf { .. } if crate::connectors::is_pin_starter(self) => PartRole::Pin,
@@ -773,9 +830,17 @@ impl Starter {
                 (&[K::Rollerno, K::Rollernc][..], S::Limit, O::Contact),
                 (&[K::Interlockno, K::Interlocknc][..], S::Interlock, O::Contact),
                 (&[K::Tc][..], S::Temperature, O::Thermocouple),
+                (&[K::Rtd3][..], S::Temperature, O::Signal),
+                (&[K::Pressureno, K::Pressurenc][..], S::Pressure, O::Contact),
+                (&[K::Flowno, K::Flownc][..], S::Flow, O::Contact),
+                (&[K::Photo3][..], S::Light, O::Pnp),
+                (&[K::Pressuretx][..], S::Pressure, O::Signal),
+                (&[K::Flowtx][..], S::Flow, O::Signal),
+                (&[K::Leveltx][..], S::Level, O::Signal),
+                (&[K::Gastx][..], S::Gas, O::Signal),
             ];
             if let Some((_, sensing, output)) = known.iter().find(|(keys, _, _)| keys.contains(&self.key)) {
-                return DeviceType::Sensor(Sensor::empty(*sensing, *output));
+                return DeviceType::Sensor(Box::new(Sensor::empty(sensing.clone(), *output)));
             }
             return t;
         }

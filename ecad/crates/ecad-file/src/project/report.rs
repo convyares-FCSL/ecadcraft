@@ -1,19 +1,31 @@
 //! What opening and saving report: their errors, a save's result and the damage found.
 
-use super::open::format_note;
 use crate::FileError;
+use crate::record::SCHEMA_VERSION;
 use crate::store::StoreError;
 
-/// Why a version 2 file could not be opened at all.
+/// Why a file could not be opened at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OpenError {
     #[error("{0}")]
     Store(#[from] StoreError),
     #[error("{0}")]
     Unsupported(String),
+    /// The file is of another record version: `file` is its `schema_version`. It is left as it is.
+    #[error(
+        "it was saved by {} ECAD in file version {file}, and this ECAD opens only file version {SCHEMA_VERSION}",
+        if *file < SCHEMA_VERSION { "an older" } else { "a newer" }
+    )]
+    OtherVersion { file: u64 },
     /// The container facts or the branch are unusable.
     #[error("the file is damaged: {0}")]
     Damaged(FileError),
+    /// The file is damaged and no state of any branch in it can be proved. Holds what was found wrong first.
+    #[error(
+        "it is damaged and nothing of the project in it can be read, so it was left as it is. Open a copy of it instead: from a backup, or \
+         from OneDrive's version history if its folder is in OneDrive"
+    )]
+    NothingSound(String),
 }
 
 /// Why a save did not complete. The file then holds exactly what it held before, and the
@@ -80,36 +92,91 @@ pub struct Report {
     /// redb repaired the file while opening it (it was not closed cleanly).
     pub repaired: bool,
     pub damage: Option<Damage>,
-    /// The file's `schema_version` (see [`format_note`]).
-    pub schema_version: u64,
+    /// The numbers of the pages with an underlay whose kept drawing the file has lost.
+    pub lost_underlays: Vec<String>,
+    /// The names of the pictures whose bytes a damaged file has lost.
+    pub lost_pictures: Vec<String>,
+    /// Which state is shown, when the file did not open whole ([`super::Project::open_sound`]).
+    pub shown: Option<Shown>,
+}
+
+/// The state shown of a damaged file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    /// When its last change was made (milliseconds since 1970), if that can be read.
+    pub time_ms: Option<u64>,
+    /// How many changes came after it; `None` when the file no longer says.
+    pub missing: Option<u64>,
+    /// The branch shown.
+    pub branch: String,
+    /// The branch that should be shown and cannot be.
+    pub instead_of: Option<LostBranch>,
+}
+
+/// A branch of which nothing can be proved: its name, if that still reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LostBranch {
+    pub name: Option<String>,
 }
 
 impl Report {
+    /// The one sentence a person reads when a damaged file was opened: which state it is and what is missing. `time`
+    /// writes a time (milliseconds since 1970) for them. `None` when the file opened whole.
+    pub fn damaged_sentence(&self, time: impl Fn(u64) -> String) -> Option<String> {
+        let shown = self.shown.as_ref()?;
+        let mut s = String::from("Opened read-only: the file is damaged and is kept as it is; ");
+        match &shown.instead_of {
+            Some(LostBranch { name: Some(name) }) => s.push_str(&format!("branch \"{name}\" cannot be read, so this is branch \"{}\"", shown.branch)),
+            Some(LostBranch { name: None }) => {
+                s.push_str(&format!("the branch shown last cannot be read, so this is branch \"{}\"", shown.branch));
+            }
+            None => s.push_str("this is the project"),
+        }
+        let changes = |n: u64| if n == 1 { "change".to_string() } else { format!("{n} changes") };
+        match (shown.missing, shown.time_ms.map(time)) {
+            (Some(0), _) => s.push_str(" with every change that was saved"),
+            (Some(n), Some(t)) => s.push_str(&format!(" as it was on {t}, without the {} after it", changes(n))),
+            (Some(n), None) => s.push_str(&format!(" without its last {}", changes(n))),
+            (None, Some(t)) => s.push_str(&format!(" as it was on {t}, and whether anything was changed after that is not known")),
+            (None, None) => s.push_str(", and whether its last changes are here is not known"),
+        }
+        match self.lost_underlays.as_slice() {
+            [] if self.lost_pictures.is_empty() => s.push_str(". Save As makes a sound new file from it."),
+            [] => {}
+            [page] => s.push_str(&format!(
+                ". The kept drawing of the underlay on page {page} is lost. Save As makes a sound new file from the rest, without that underlay."
+            )),
+            pages => s.push_str(&format!(
+                ". The kept drawings of underlays on pages {} are lost. Save As makes a sound new file from the rest, without those underlays.",
+                pages.join(", ")
+            )),
+        }
+        let names: Vec<String> = self.lost_pictures.iter().map(|n| format!("\"{n}\"")).collect();
+        match names.as_slice() {
+            [] => {}
+            [name] => s.push_str(&format!(". The picture {name} is lost: Save As makes a sound new file, and Replace puts the picture back there.")),
+            names => s.push_str(&format!(
+                ". The pictures {} are lost: Save As makes a sound new file, and Replace puts each picture back there.",
+                names.join(", ")
+            )),
+        }
+        Some(s)
+    }
+
     /// One paragraph for the user.
     pub fn describe(&self) -> String {
         let mut s = format!("Opened: {} transactions (from the snapshot at {}, then {} replayed).", self.verified_seq, self.snapshot_seq, self.tail);
         if self.repaired {
             s.push_str(" The file was not closed cleanly last time and was recovered to its last save.");
         }
-        // Both facts are said: the format note never hides damage. A file of another format gets no Save As advice
-        // once it is damaged too.
-        let note = format_note(self.schema_version);
-        if let Some(n) = &note {
-            s.push_str(&format!(" Opened read-only: {n}; it is kept exactly as it is."));
-            if self.damage.is_none() {
-                s.push_str(" Use Save As to keep a copy.");
-            }
-        }
         if let Some(d) = &self.damage {
             s.push_str(&format!(
-                " {}: {}{}. {} of {} transactions verified",
-                if note.is_some() { "It is also damaged" } else { "Opened read-only" },
+                " Opened read-only: {}{}. {} of {} transactions verified; use Save As to keep them.",
                 d.seq.map_or(String::new(), |q| format!("at transaction {q}, ")),
                 d.detail,
                 self.verified_seq,
                 self.head
             ));
-            s.push_str(if note.is_some() { "." } else { "; use Save As to keep them." });
         }
         s
     }

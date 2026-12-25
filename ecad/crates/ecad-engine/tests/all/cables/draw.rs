@@ -5,7 +5,7 @@
 //!
 //! Fixture H: two drawn components with connection points at x = 0 and x = 120,
 //! y = 0, 5, 10, 15; four attached wires W1–W4 between them; the slash C1 from (58,-3) to (62,18),
-//! with designation `MOTOR M1` and type `4/C #10`.
+//! with type `4/C #10`.
 //!
 //! Contract tests for the look of a cable and its cores. Reference ends use a
 //! `reference` representation of the cable holding one Point item, built directly here (the
@@ -87,7 +87,6 @@ fn fixture(right: bool) -> Fx {
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("setprop", json!({"cable": c1.hex(), "key": "designation", "value": "MOTOR M1"})).unwrap();
     h.run("setprop", json!({"cable": c1.hex(), "key": "type", "value": "4/C #10"})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-20, -30], "p2": [140, 50]})).unwrap();
     let wires = [wires[0], wires[1], wires[2], wires[3]];
@@ -339,8 +338,8 @@ fn hostile_core_input_is_refused() {
     refused(&mut f.h, json!({"wire": w, "core": "a\nb"}), "A core label cannot contain control characters.");
     refused(&mut f.h, json!({"wire": w, "core": 7}), "`core` must be text, or null");
     refused(&mut f.h, json!({"wire": w}), "`core` must be a string, or null to clear it");
-    refused(&mut f.h, json!({"core": "1"}), "`wire` (hex id) is required");
-    refused(&mut f.h, json!({"wire": "zz", "core": "1"}), "`wire` must be a hex id");
+    refused(&mut f.h, json!({"core": "1"}), "`wire` (wire number or hex id) is required");
+    refused(&mut f.h, json!({"wire": "zz", "core": "1"}), "No wire is numbered zz.");
     refused(&mut f.h, json!({"wire": "000000000000000000000000000000ab", "core": "1"}), "No such wire.");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": ["1"]}), "`cores` must list one label (or null) per member: cable -C01 has 4 members");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": "1"}), "`cores` must be a list of texts");
@@ -468,7 +467,7 @@ fn fan_is_the_worked_example() {
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(lines, ["-C01", "MOTOR M1", "4/C #10"]);
+    assert_eq!(lines, ["-C01", "4/C #10"]);
     // Labels at the tail start: on the left, `1` right-aligned at x = 19, `W1` further left.
     let text = |role: Role, value: &str| -> Pt {
         fan.parts
@@ -588,7 +587,7 @@ fn switching_stays_presentation_only() {
     assert_eq!(f.h.p(|p| p.unsaved_transactions()), unsaved);
 }
 
-/// Hover names cores, designation, type and reference ends; the debugger trail labels a
+/// Hover names cores, type and reference ends; the debugger trail labels a
 /// member with its core.
 #[test]
 fn hover_and_trail_show_cores() {
@@ -601,7 +600,7 @@ fn hover_and_trail_show_cores() {
     let slash = f.h.doc().representations().values().find(|r| r.subject == Subject::Cable(f.c1)).unwrap().items[0];
     let h_slash = f.h.handle_of(f.page, slash);
     let lines = f.h.p(|p| hover_lines(p, uid, h_slash)).unwrap();
-    for want in ["Designation: MOTOR M1", "Cable type: 4/C #10", "  W3  core 3", "  W1"] {
+    for want in ["Cable type: 4/C #10", "  W3  core 3", "  W1"] {
         assert!(lines.iter().any(|l| l == want), "{want} in {lines:?}");
     }
     // A tail in fan view.
@@ -836,7 +835,7 @@ fn cablefan_moves_the_join_along_the_spine() {
         (json!({"cable": k, "at": 0.5}), "is required unless `at` is a point"),
         (json!({"cable": k, "at": "x"}), "`at` must be a point"),
         (json!({"cable": k, "end": "C", "at": 0.5}), "`end` must be"),
-        (json!({"cable": "zz", "at": 0.5}), "`cable` must be a hex id"),
+        (json!({"cable": "zz", "at": 0.5}), "No cable \"zz\""),
         (json!({"cable": "000000000000000000000000000000ab", "end": "A", "at": 0.5}), "No such cable."),
     ];
     for (params, words) in cases {
@@ -953,7 +952,6 @@ fn fixture_on(mut h: H, left: bool, right: bool) -> FxCores {
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("setprop", json!({"cable": c1.hex(), "key": "designation", "value": "MOTOR M1"})).unwrap();
     h.run("setprop", json!({"cable": c1.hex(), "key": "type", "value": "4/C #10"})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-30, -30], "p2": [140, 50]})).unwrap();
     FxCores { h, page, c1, wires }
@@ -1034,7 +1032,7 @@ fn store_core_raw(h: &mut H, cable: CableId, index: usize, core: Option<&str>) {
     let before = h.doc().cables()[&cable].clone();
     let mut after = before.clone();
     let m = &mut after.cores[index];
-    *m = Core { position: m.position, ..Core::unplaced(core.and_then(|c| ecad_model::CoreLabel::new(c).ok())) };
+    *m = Core { id: m.id, position: m.position, ..Core::unplaced(core.and_then(|c| ecad_model::CoreLabel::new(c).ok())) };
     let ops: Vec<Op> = Op::modify_cable(cable, &before, after).into_iter().collect();
     if ops.is_empty() {
         return;
@@ -1111,15 +1109,15 @@ fn cablecore_json_contract_table() {
         Row { name: "core an array", params: |f| json!({"wire": f.wires[0].hex(), "core": ["1"]}), want: Err("`core` must be text, or null") },
         Row { name: "core an object", params: |f| json!({"wire": f.wires[0].hex(), "core": {"v": "1"}}), want: Err("`core` must be text, or null") },
         Row { name: "core missing", params: |f| json!({"wire": f.wires[0].hex()}), want: Err("`core` must be a string, or null to clear it") },
-        Row { name: "empty object", params: |_| json!({}), want: Err("`wire` (hex id) is required") },
-        Row { name: "null params", params: |_| Value::Null, want: Err("`wire` (hex id) is required") },
-        Row { name: "conductor a number", params: |_| json!({"wire": 12, "core": "1"}), want: Err("`wire` must be a hex id, or null") },
-        Row { name: "conductor not hex", params: |_| json!({"wire": "W1", "core": "1"}), want: Err("`wire` must be a hex id, or null") },
+        Row { name: "empty object", params: |_| json!({}), want: Err("`wire` (wire number or hex id) is required") },
+        Row { name: "null params", params: |_| Value::Null, want: Err("`wire` (wire number or hex id) is required") },
         Row {
-            name: "conductor overflows 128 bits",
-            params: |_| json!({"wire": "f".repeat(40), "core": "1"}),
-            want: Err("`wire` must be a hex id, or null"),
+            name: "conductor a number",
+            params: |_| json!({"wire": 12, "core": "1"}),
+            want: Err("`wire` must be a wire number or a hex id, or null"),
         },
+        Row { name: "conductor not hex", params: |_| json!({"wire": "zz", "core": "1"}), want: Err("No wire is numbered zz.") },
+        Row { name: "conductor overflows 128 bits", params: |_| json!({"wire": "f".repeat(40), "core": "1"}), want: Err("No wire is numbered ffff") },
         Row { name: "a cable id as conductor", params: |f| json!({"wire": f.c1.hex(), "core": "1"}), want: Err("No such wire.") },
         Row {
             name: "batch, cores too short",
@@ -1136,7 +1134,11 @@ fn cablecore_json_contract_table() {
             params: |f| json!({"cable": f.c1.hex(), "cores": {"0": "1"}}),
             want: Err("`cores` must be a list of texts, or null"),
         },
-        Row { name: "batch, cores null", params: |f| json!({"cable": f.c1.hex(), "cores": null}), want: Err("`wire` (hex id) is required") },
+        Row {
+            name: "batch, cores null",
+            params: |f| json!({"cable": f.c1.hex(), "cores": null}),
+            want: Err("`wire` (wire number or hex id) is required"),
+        },
         Row {
             name: "batch, an entry a number",
             params: |f| json!({"cable": f.c1.hex(), "cores": ["1", 2, "3", "4"]}),
@@ -1147,7 +1149,7 @@ fn cablecore_json_contract_table() {
             params: |f| json!({"cable": f.c1.hex(), "cores": ["1", "2", "3", "y".repeat(33)]}),
             want: Err("Core 4: A core label can be at most 32 characters."),
         },
-        Row { name: "batch, cable missing", params: |_| json!({"cores": ["1", "2", "3", "4"]}), want: Err("`cable` (hex id) is required") },
+        Row { name: "batch, cable missing", params: |_| json!({"cores": ["1", "2", "3", "4"]}), want: Err("`cable` (tag or hex id) is required") },
         Row {
             name: "batch, no such cable",
             params: |f| json!({"cable": f.wires[0].hex(), "cores": ["1", "2", "3", "4"]}),
@@ -1514,7 +1516,7 @@ fn moving_and_extra_references() {
 
 /// Labels stored by another route (bypassing `cablecore`): the longest a core label holds (32
 /// characters; longer labels or control characters do not store), only spaces, empty cable tag and
-/// wire tag, a 1000-character designation. Both views draw them whole, shortened or not at all,
+/// wire tag, a 1000-character type. Both views draw them whole, shortened or not at all,
 /// never panic, and the projection stays consistent.
 #[test]
 fn long_and_empty_labels_draw_safely_in_both_views() {
@@ -1525,10 +1527,9 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     store_core_raw(&mut f.h, f.c1, 2, Some("   "));
     store_core_raw(&mut f.h, f.c1, 3, Some(""));
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "tag", "value": ""})).ok();
-    // The longest designation a cable holds (a longer one is refused).
-    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(ecad_model::document::doc::cable::MAX_DESIGNATION)}))
-        .unwrap();
-    assert!(f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(1000)})).is_err());
+    // The longest type a cable holds (a longer one is refused).
+    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "type", "value": "D".repeat(ecad_model::document::doc::cable::MAX_TYPE_TEXT)})).unwrap();
+    assert!(f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "type", "value": "D".repeat(1000)})).is_err());
     f.h.run("wirenumber", json!({"wire": f.wires[1].hex(), "value": ""})).ok();
     f.h.run("wirenumber", json!({"wire": f.wires[2].hex(), "value": "T".repeat(24)})).unwrap();
     f.h.check();
@@ -1545,7 +1546,7 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
         assert!(texts.iter().all(|t| !t.chars().any(char::is_control)), "{texts:?}");
         if fan_view {
             assert!(texts.contains(&"T".repeat(24)), "a 24-character wire number shown whole: {texts:?}");
-            assert!(texts.contains(&shown24("D")), "designation shortened to 24: {texts:?}");
+            assert!(texts.contains(&shown24("D")), "type shortened to 24: {texts:?}");
             let d = fan(&mut f.h, f.page, f.c1);
             assert!(all_finite(&d));
             // The tails are long enough for the longest labels on their side.
@@ -1573,7 +1574,7 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     f.h.check();
 }
 
-/// An empty cable tag shows `?` in the label box; a cable with no designation or type has a
+/// An empty cable tag shows `?` in the label box; a cable with no type has a
 /// one-line box.
 #[test]
 fn unnamed_cable_box_shows_a_question_mark() {
@@ -1917,8 +1918,8 @@ fn cablefan_json_contract_table() {
         Row { name: "at strings", params: |k| json!({"cable": k, "end": "A", "at": ["1", "2"]}), want: Err("`at` must be a point") },
         Row { name: "end lower case", params: |k| json!({"cable": k, "end": "a", "at": 0.5}), want: Err("`end` must be") },
         Row { name: "end a number", params: |k| json!({"cable": k, "end": 0, "at": 0.5}), want: Err("`end` must be") },
-        Row { name: "cable missing", params: |_| json!({"end": "A", "at": 0.5}), want: Err("`cable` (hex id) is required") },
-        Row { name: "null params", params: |_| Value::Null, want: Err("`cable` (hex id) is required") },
+        Row { name: "cable missing", params: |_| json!({"end": "A", "at": 0.5}), want: Err("`cable` (tag or hex id) is required") },
+        Row { name: "null params", params: |_| Value::Null, want: Err("`cable` (tag or hex id) is required") },
     ];
     let mut failures = Vec::new();
     for row in &rows {

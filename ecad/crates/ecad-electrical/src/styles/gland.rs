@@ -1,14 +1,15 @@
 //! Gland types: the `gland` catalogue.
 //!
 //! A gland type holds what a cable end needs to know of a gland: its size, the outer diameters it takes, whether it is
-//! for a shielded or an armoured cable, and the part it is bought as. The **standard sizes** are built in, with the
-//! diameters every manufacturer compared takes (`defaults/glands.toml`); they have no part. A project or a standard adds
-//! its own, or gives a standard size a part.
+//! for a shielded or an armoured cable, and the part it is bought as. The **standard sizes** are built in, as a size and
+//! nothing else (`defaults/glands.toml`): the diameters are a manufacturer's, so a project or a standard gives a size its
+//! part and diameters, or adds types of its own.
 //!
 //! Which gland type an end has is [`crate::cables::glands`].
 
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::parts::OnBom;
 use ecad_model::objects::styles::{GlandType, StyleBody};
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::styles::{Builtin, Catalogue, Field};
@@ -25,6 +26,9 @@ pub const DIAMETER_FROM: &str = "diameter_from";
 pub const DIAMETER_TO: &str = "diameter_to";
 pub const FOR_SHIELDED: &str = "for_shielded";
 pub const FOR_ARMOURED: &str = "for_armoured";
+/// Its two ticks are one choice, where the BOM lists it ([`OnBom`]): listed or left out, and listed with the Consumables.
+pub const ON_BOM: &str = "on_bom";
+pub const CONSUMABLE: &str = "consumable";
 
 fn is_size(s: &str) -> bool {
     ecad_model::naming::text::check(s, ecad_model::objects::styles::gland::MAX_SIZE).is_ok()
@@ -41,7 +45,7 @@ const fn field(key: &'static str, label: &'static str, kind: Kind) -> Field {
 const DIAMETER: Kind = Kind::Parsed { max_chars: 16, parse: is_diameter };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: |_| true };
 
-static FIELDS: [Field; 10] = [
+static FIELDS: [Field; 12] = [
     field(SIZE, "Gland size", Kind::Parsed { max_chars: ecad_model::objects::styles::gland::MAX_SIZE, parse: is_size }),
     field(DIAMETER_FROM, "Cable diameter from (mm)", DIAMETER),
     field(DIAMETER_TO, "Cable diameter to (mm)", DIAMETER),
@@ -52,15 +56,13 @@ static FIELDS: [Field; 10] = [
     field("supplier", FieldId::TypeSupplier.label(), TEXT64),
     field("article_number", FieldId::TypeOrderCode.label(), TEXT64),
     field("description", FieldId::TypeDescription.label(), TEXT64),
+    super::on_bom_field(),
+    field(CONSUMABLE, ecad_model::objects::parts::CONSUMABLE, Kind::Flag),
 ];
 
 const fn standard(id: &'static str, name: &'static str) -> Builtin {
     Builtin { id, name, slot: Slot::new(&crate::defaults::data::DATA) }
 }
-
-/// How many of [`BUILTINS`], from the first, are metric: the sizes ECAD chooses from. The PG sizes after them are the
-/// older thread, picked by hand.
-const METRIC: usize = 8;
 
 /// The standard sizes, metric then PG.
 static BUILTINS: [Builtin; 18] = [
@@ -105,26 +107,28 @@ pub static CATALOGUE: Catalogue = Catalogue {
     reach: ecad_model::registry::styles::no_reach,
 };
 
-/// Whether ECAD may choose type `id` by itself: a metric standard size, or any type the project or its standard holds a
-/// record of.
-pub(crate) fn may_be_chosen(doc: &Document, id: &StyleRef) -> bool {
-    let metric = |w: &str| BUILTINS.iter().take(METRIC).any(|b| b.id == w);
-    match id {
-        StyleRef::Own(_) => true,
-        StyleRef::Builtin(w) => {
-            metric(w)
-                || [ecad_model::StyleLayer::Project, ecad_model::StyleLayer::Standard]
-                    .into_iter()
-                    .any(|l| ecad_model::registry::styles::record(doc, l, CATALOGUE.catalogue, id).is_some())
-        }
-    }
-}
-
 /// The value field `key` of a gland style record holds.
 fn body<'a>(_: &'a Document, b: &'a StyleBody, key: &str) -> Option<Value<'a>> {
     match b {
         StyleBody::Gland(t) => get(t, key),
         _ => None,
+    }
+}
+
+/// Where the BOM lists it, when that was chosen.
+fn on_bom(t: &GlandType) -> Option<OnBom> {
+    t.part.as_ref().and_then(|p| p.on_bom)
+}
+
+/// Where the BOM lists it once tick `key` is set to `on` (`None`: cleared): each tick leaves the other's choice as it is.
+fn ticked(now: Option<OnBom>, key: &str, on: Option<bool>) -> Option<OnBom> {
+    match (key, on) {
+        (ON_BOM, Some(false)) => Some(OnBom::LeftOut),
+        (ON_BOM, Some(true)) => now.filter(|n| *n == OnBom::Consumables).or(Some(OnBom::Listed)),
+        (ON_BOM, None) => now.filter(|n| *n == OnBom::Consumables),
+        (_, Some(true)) => Some(OnBom::Consumables),
+        (_, Some(false)) => now.filter(|n| *n == OnBom::LeftOut).or(Some(OnBom::Listed)),
+        (_, None) => now.filter(|n| *n == OnBom::LeftOut),
     }
 }
 
@@ -136,6 +140,8 @@ fn get<'a>(t: &'a GlandType, key: &str) -> Option<Value<'a>> {
         DIAMETER_TO => t.diameter_to.map(|v| Value::Number(v.0)),
         FOR_SHIELDED => t.for_shielded.map(Value::Flag),
         FOR_ARMOURED => t.for_armoured.map(Value::Flag),
+        ON_BOM => on_bom(t).map(|on| Value::Flag(on != OnBom::LeftOut)),
+        CONSUMABLE => on_bom(t).filter(|on| *on != OnBom::LeftOut).map(|on| Value::Flag(on == OnBom::Consumables)),
         _ => t.part.as_ref().and_then(|p| super::part_text(p, key)).map(Value::Text),
     }
 }
@@ -160,6 +166,12 @@ fn set(t: &mut GlandType, key: &str, value: Option<&str>) -> Result<(), CmdError
         DIAMETER_TO => t.diameter_to = diameter(value)?,
         FOR_SHIELDED => t.for_shielded = flag(value)?,
         FOR_ARMOURED => t.for_armoured = flag(value)?,
+        ON_BOM | CONSUMABLE => {
+            let to = ticked(on_bom(t), key, flag(value)?);
+            let mut line = t.part.take().unwrap_or_default();
+            line.on_bom = to;
+            t.part = (!line.is_blank()).then_some(line);
+        }
         _ if super::PART_KEYS.contains(&key) => super::set_part_text(&mut t.part, key, value)?,
         _ => return Err(CmdError::refused(format!("Gland types have no field {key:?}."))),
     }

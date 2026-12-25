@@ -10,6 +10,8 @@
 //!   one deck a level is named by its deck number and that name (`1S`, `2-`).
 //! - `terminal_block.<code>.description`: a type's BOM description, project → built-in (its name).
 //!
+//! - `terminal_block.rule.*`: which end stops, end plates and partitions a strip gets by rule, each yes or no, built-in no.
+//!
 //! - `terminal_block.<key>.prefix`: the tag prefix of each starter:
 //!   the `connection_point` area, following the pattern of `symbol.<key>.prefix`, not its
 //!   area). The project level is the project's `tag_prefixes` setting, keyed by the starter's identity, as for
@@ -74,6 +76,32 @@ pub(crate) static SEPARATOR: Entry = Entry {
     levels: SPO,
     project: ProjectSource::Property,
 };
+
+/// One part of the rule that says which end stops, end plates and partitions a strip gets
+/// ([`crate::terminal_strips::rule`]).
+macro_rules! rules {
+    ($($name:ident $key:literal, $label:literal;)*) => {
+        $(
+            pub(crate) static $name: Entry = Entry {
+                key: concat!("terminal_block.rule.", $key),
+                label: $label,
+                group: GROUP,
+
+                kind: Kind::Flag,
+                slot: Slot::new(&crate::defaults::data::DATA),
+                levels: SPO,
+                project: ProjectSource::Property,
+            };
+        )*
+    };
+}
+
+rules! {
+    RULE_END_STOPS "end_stops", "Rule: an end stop at each end of a strip";
+    RULE_END_PLATES "end_plates", "Rule: an end plate after each row of one terminal type";
+    RULE_POTENTIALS "between_potentials", "Rule: a partition between two potentials";
+    RULE_TYPES "between_types", "Rule: a partition between two terminal types";
+}
 
 /// A prefix as Tag Settings accepts it.
 fn prefix_ok(t: &str) -> bool {
@@ -204,7 +232,7 @@ macro_rules! descriptions {
 
         /// Every entry of this file, in the order `defaults` lists them.
         pub(crate) static ENTRIES: &[&Entry] = &[
-            &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK3_BRIDGED, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, &LEVELS_TERMINAL_BLOCK_SENSOR2, $(&$name,)*
+            &RULE_END_STOPS, &RULE_END_PLATES, &RULE_POTENTIALS, &RULE_TYPES, &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK3_BRIDGED, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, &LEVELS_TERMINAL_BLOCK_SENSOR2, $(&$name,)*
             &TERMINAL_BLOCK2_1, &TERMINAL_BLOCK2_2, &TERMINAL_BLOCK2,
             &TERMINAL_BLOCK2_BRIDGED_1, &TERMINAL_BLOCK2_BRIDGED_2, &TERMINAL_BLOCK2_BRIDGED,
             &TERMINAL_BLOCK3_1, &TERMINAL_BLOCK3_2, &TERMINAL_BLOCK3_3, &TERMINAL_BLOCK3,
@@ -232,12 +260,6 @@ descriptions! {
     DESC_TERMINAL_BLOCK_FUSE = "terminal_block_fuse", "Fuse terminal";
 }
 
-/// Whether `key` is one of this file's keys a strip may hold (the separator, level names): what
-/// [`crate::terminal_strips`]'s update map watches on a strip and on the project.
-pub(crate) fn is_label_key(key: &str) -> bool {
-    key == SEPARATOR.key || (ecad_model::naming::keys::in_area(key, ecad_model::naming::keys::Area::TerminalBlock) && key.ends_with(".levels"))
-}
-
 /// The value `setprop` stores for `key` (`""` on the separator is `none`), or `None` when the key
 /// is not this file's.
 ///
@@ -258,6 +280,7 @@ pub(crate) fn setprop_value(key: &str, value: Option<&str>) -> Option<Result<Opt
                 "`{key}` is the level names, comma-separated, one per level, each 1 to 6 characters without dots or spaces, all different; \
 a name of digits only must be its level's number (so 1.2 on a jumper bar is always level 2)."
             ))),
+            None if matches!(e.kind, Kind::Flag) => Err(CmdError::refused(format!("`{key}` is yes or no."))),
             None => Err(CmdError::refused(format!("`{key}` is 1 to 64 characters, with no control characters."))),
         },
     })

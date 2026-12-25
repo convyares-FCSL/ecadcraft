@@ -219,7 +219,7 @@ fn turned(tag: &str, symbol: &str, count: usize, bars: &[&str]) -> (tempfile::Te
         }
     }
     for b in bars {
-        h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": b})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": b})).unwrap();
     }
     h.run_steps(2);
     (tmp, h, s)
@@ -259,7 +259,7 @@ fn supply_row(tag: &str) -> (tempfile::TempDir, H, DeviceId) {
         strip = run("terminalblocks", at)["strip"].clone();
     }
     for b in ["1.1-4.1", "1.2-4.2", "1.3-4.3"] {
-        run("jumper", json!({"strip": strip, "positions": b}));
+        run("jumperbar", json!({"strip": strip, "positions": b}));
     }
     h.run_steps(2);
     (tmp, h, serde_json::from_value(strip).unwrap())
@@ -351,7 +351,7 @@ fn a_raised_bar_reaches_terminals_that_have_no_wire() {
         }
     }
     for b in ["1, 3", "2, 4"] {
-        h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": b})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": b})).unwrap();
     }
     let s: DeviceId = serde_json::from_value(strip).unwrap();
     let (ps, at) = (pieces(&mut h, s), clamps(&doc(&mut h), s));

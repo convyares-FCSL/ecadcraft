@@ -72,6 +72,10 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
+    /// The name typed there for an accessory of one's own.
+    pub accessory_name: String,
+    /// Terminals' Paste was pressed: the window asks the system for the clipboard's text.
+    pub paste: bool,
     /// What a button did or why it could not, for the bottom bar to say at the next frame.
     pub said: Option<String>,
 }
@@ -80,6 +84,9 @@ pub struct RibbonState {
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     if let Some(words) = t.ribbon.said.take() {
         crate::shell::status_bar::say(ui.ctx(), &words);
+    }
+    if std::mem::take(&mut t.ribbon.paste) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
     }
     // The ribbon floats over the backdrop (on a page, over the canvas, which runs up to the title bar):
     // only its tile and its card take clicks; the backdrop between them stays the canvas's.
@@ -459,6 +466,8 @@ pub(crate) fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
             Some(a) => action_enabled(t, a),
             None => Err(Greyed::from(crate::text::label(crate::commands::actions::COMING))),
         },
+        Run::Menu(_) if !t.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
+        Run::Menu(_) => Ok(()),
         Run::Shell(s) => t.shell_run_enabled(s),
     }
 }
@@ -524,6 +533,17 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
 {why}"
         )),
     };
+    if let Run::Menu(m) = b.run {
+        let g = m.group();
+        if resp.clicked() && can.is_ok() {
+            t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+        }
+        let mut asks = Vec::new();
+        if t.ribbon.open == Some(g.caption) {
+            group_list(t, ui, r, &g, &mut asks);
+        }
+        return asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None });
+    }
     (resp.clicked() && can.is_ok()).then_some(b.run)
 }
 
@@ -719,6 +739,7 @@ impl App {
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
             ShellRun::Fit | ShellRun::SheetSettings | ShellRun::TitleBlocks | ShellRun::Calculations(_) | ShellRun::TableExport => need(open),
+            ShellRun::ImportList(_) => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
             ShellRun::TableColumns => need(open),
             ShellRun::TableGroup => need(open).and_then(|()| {
@@ -744,6 +765,7 @@ impl App {
             }),
             ShellRun::Calc(_) => need(open),
             ShellRun::Panels(r) => self.panels_run_enabled(r),
+            ShellRun::PanelLabel(r) => self.panel_label_enabled(r),
             ShellRun::Library(r) => self.library_run_enabled(r),
             ShellRun::Revision(r) => self.revision_run_enabled(r),
             ShellRun::Parts(r) => self.parts_run_enabled(r),
@@ -824,6 +846,7 @@ impl App {
         use crate::pages::project_panel::Action as P;
         match run {
             Run::Off(_) => {}
+            Run::Menu(m) => self.ribbon.open = Some(m.group().caption),
             Run::Action(id) => {
                 if let Some(a) = actions::find(id) {
                     self.start_from_ribbon(a);
@@ -888,6 +911,7 @@ impl App {
                     self.open_renumber_wires(&picked);
                 }
                 ShellRun::TableExport => self.shell.state.table_export = true,
+                ShellRun::ImportList(kind) => self.open_import_list(kind),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
                 ShellRun::TableGroup => {
@@ -926,6 +950,7 @@ impl App {
                     }
                 }
                 ShellRun::Panels(r) => self.panels_run(r),
+                ShellRun::PanelLabel(r) => self.panel_label(r),
                 ShellRun::Library(r) => self.library_run(r),
                 ShellRun::Revision(r) => self.revision_run(r),
                 ShellRun::Parts(r) => self.parts_run(r),
@@ -998,7 +1023,8 @@ impl App {
 /// can do nothing says why in the bottom bar.
 pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
     let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
-    for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(|b| matches!(b.run, Run::Shell(ShellRun::Row(_)))) {
+    let on_a_row = |b: &&Button| matches!(b.run, Run::Shell(ShellRun::Row(_) | ShellRun::Structure(_)));
+    for b in groups.iter().flat_map(|g| g.buttons.iter()).filter(on_a_row) {
         if b.key.is_some_and(|id| crate::shell::keymap::take(ctx, id)) {
             match enabled(t, b) {
                 Ok(()) => t.ribbon_run(b.run),

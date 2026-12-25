@@ -5,7 +5,7 @@
 //! the strip's fields.
 
 use ecad_model::naming::words::Word;
-use ecad_model::objects::devices::{DeviceType, PositionLabel, TerminalNumbering};
+use ecad_model::objects::devices::{DeviceType, TerminalNumbering};
 use ecad_model::{Document, ObjectRef, Op};
 
 use crate::CmdError;
@@ -40,14 +40,10 @@ pub(crate) fn value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>
     match key.strip_prefix(NUMBERING_PREFIX) {
         Some(p) => {
             let held = doc.connection_points_of(c).any(|(_, t)| t.label.as_ref().is_some_and(|l| l.as_str() == p));
-            let label = PositionLabel::new(p).ok().filter(|_| held).ok_or_else(|| CmdError::refused(format!("This strip has no position {p:?}.")))?;
-            match v.filter(|v| *v != AS_STRIP) {
-                Some(v) => {
-                    s.numbering_at.insert(label, numbering(v)?);
-                }
-                None => {
-                    s.numbering_at.remove(&label);
-                }
+            let own = v.filter(|v| *v != AS_STRIP).map(numbering).transpose()?;
+            match s.block_mut(p).filter(|_| held) {
+                Some(b) => b.numbering = own,
+                None => return Err(CmdError::refused(format!("This strip has no position {p:?}."))),
             }
         }
         None => s.numbering = v.map(numbering).transpose()?.unwrap_or_default(),

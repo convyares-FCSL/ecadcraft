@@ -32,7 +32,13 @@ fn the_tree_lists_a_report_pages_sheets_and_a_go_to_shows_the_right_one() {
     for (i, c) in doc(&mut h).devices().keys().copied().collect::<Vec<_>>().into_iter().enumerate() {
         ok(&mut h, &format!("partset {}", json!({"device": c.hex(), "made_by": {"part_number": format!("CT-{i}")}})));
     }
-    // Each sheet is a page of the Book, its own row by its own number, shown or not.
+    // An edit elsewhere leaves the report's count of sheets as it was last worked out.
+    h.run_steps(3);
+    assert!(h.state().panel.report_sheets(bom).is_none(), "one sheet, until the parts list is looked at");
+    // Looked at, it is up to date. Each sheet is a page of the Book, its own row by its own number, shown or not.
+    ok(&mut h, &format!("openpage {}", json!({"page": bom.hex()})));
+    h.run_steps(3);
+    ok(&mut h, &format!("openpage {}", json!({"page": first.hex()})));
     h.run_steps(3);
     let numbers = h.state().panel.report_sheets(bom).map(<[String]>::to_vec).unwrap_or_default();
     assert_eq!(numbers.len(), 2, "both sheets are pages of the Book");
@@ -80,7 +86,7 @@ fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         let first = d.page_order()[0];
-        p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::input_of(p.ledger.document(), first, p.kept_reports()).1).unwrap()
+        p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::input_of(p.ledger.document(), first, Some(p.reports())).1).unwrap()
     };
     assert_eq!(total, book, "the title block's total counts every sheet");
     // So does Project info's title block preview.
@@ -110,7 +116,7 @@ fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let laid = ecad_electrical::pages::generated::Laid::of(p.ledger.document(), plan, ecad_model::GenKind::TerminalBlocks, p.kept_reports());
+            let laid = ecad_electrical::pages::generated::Laid::of(p.ledger.document(), plan, ecad_model::GenKind::TerminalBlocks, Some(p.reports()));
             laid.rows.iter().map(|r| r.cells.clone()).collect::<Vec<_>>()
         })
         .unwrap()

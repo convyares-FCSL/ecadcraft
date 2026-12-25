@@ -11,17 +11,14 @@
 //! - Distances are millimetres on A3 and scale with the drawing area's width.
 //! - On screen only, each derived block has a dashed outline with its source caption, and the
 //!   notes block its own; they are drawn on a layer that does not print.
-//!
-//! # Update map
-//! [`touches`] says which committed ops change the cover. A symbol placed or removed changes the
-//! legend only when its definition's count of placed copies crosses zero (the document's
-//! definition index); a cable only when the project's first one comes or its last goes.
 
 use std::collections::BTreeSet;
 
-use ecad_model::{DefinitionId, Document, ItemKind, ObjectRef, Op, StyleRef};
+use ecad_model::{DefinitionId, Document, StyleRef};
 
 use crate::CmdError;
+use crate::checks::Sentence;
+use crate::language::{Language, Prints};
 use crate::pages::frames::FrameInput;
 use ecad_model::look::TextKind;
 
@@ -228,17 +225,17 @@ impl Block {
     }
 }
 
-/// The colour words of colours `c`: `BK` black, `GN/YE` green / yellow, from
+/// The colour words of colours `c` in `lang`: `BK` black, `GN/YE` green / yellow, from
 /// [`ecad_model::geometry::colour::ConductorColour::forms`].
-pub fn colour_words(c: &ecad_model::objects::wire::Colours) -> String {
-    c.list().iter().map(|x| x.shown(ecad_model::geometry::colour::ColourWords::Name).to_lowercase()).collect::<Vec<_>>().join(" / ")
+pub fn colour_words(lang: Language, c: &ecad_model::objects::wire::Colours) -> String {
+    c.list().iter().map(|x| lang.say(x.shown(ecad_model::geometry::colour::ColourWords::Name)).to_lowercase()).collect::<Vec<_>>().join(" / ")
 }
 
 /// One line of the wire-colour legend: the categories' names, the cross-section and the colour
 /// code (both may be empty).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLine {
-    pub names: Vec<String>,
+    pub names: Vec<Sentence>,
     pub cross_section: String,
     pub colour: Option<ecad_model::objects::wire::Colours>,
     /// The person's own words for the line (the table editor), shown instead of the generated.
@@ -252,21 +249,21 @@ impl WireLine {
     }
 
     /// `L1, L2, L3 · 2.5 mm² · black`, or the person's label.
-    pub fn text(&self) -> String {
+    pub fn text(&self, lang: Language) -> String {
         if let Some(l) = &self.label {
             return l.clone();
         }
-        self.generated()
+        self.generated(lang)
     }
 
-    /// The generated words, whatever the label.
-    pub fn generated(&self) -> String {
-        let mut parts = vec![self.names.join(", ")];
+    /// The generated words in `lang`, whatever the label.
+    pub fn generated(&self, lang: Language) -> String {
+        let mut parts = vec![self.names.iter().map(|n| lang.said(n)).collect::<Vec<_>>().join(", ")];
         if !self.cross_section.is_empty() {
             parts.push(format!("{} mm²", self.cross_section));
         }
         if let Some(c) = &self.colour {
-            parts.push(colour_words(c));
+            parts.push(colour_words(lang, c));
         }
         parts.join(" · ")
     }
@@ -284,7 +281,8 @@ pub fn wire_lines(doc: &Document) -> Vec<WireLine> {
 /// order, whether each is shown, its label.
 pub fn wire_rows(doc: &Document) -> Vec<(WireLine, EditedRow)> {
     let lines = generated_wire_lines(doc);
-    let rows = arrange(lines.iter().map(|l| (l.key(), l.generated())).collect(), &overrides(doc, WIRE_ROWS_KEY));
+    let lang = Language::of(doc);
+    let rows = arrange(lines.iter().map(|l| (l.key(), l.generated(lang))).collect(), &overrides(doc, WIRE_ROWS_KEY));
     rows.into_iter()
         .filter_map(|(i, r)| {
             let mut l = lines.get(i)?.clone();
@@ -316,8 +314,8 @@ fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
         };
         let (colour, cross_section) = (ecad_model::objects::wire::Colours::parse(&f("colours")), f("size"));
         match out.iter_mut().find(|l| l.colour == colour && l.cross_section == cross_section) {
-            Some(l) => l.names.push(row.name),
-            None => out.push(WireLine { names: vec![row.name], cross_section, colour, label: None }),
+            Some(l) => l.names.push(crate::language::wire_type(&row.id, &row.name)),
+            None => out.push(WireLine { names: vec![crate::language::wire_type(&row.id, &row.name)], cross_section, colour, label: None }),
         }
         if out.len() >= MAX_WIRE_LINES {
             break;
@@ -329,17 +327,18 @@ fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
 /// A cell of the symbol legend: a definition in use, or a drawn mark.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
-    Symbol(DefinitionId, String),
+    Symbol(DefinitionId, Sentence),
     Cable,
     Continuation,
 }
 
 impl Cell {
-    pub fn name(&self) -> &str {
+    /// Its name; a mark's, and a symbol's in ECAD's own words, in `lang`.
+    pub fn name(&self, lang: Language) -> String {
         match self {
-            Cell::Symbol(_, n) => n,
-            Cell::Cable => "Cable",
-            Cell::Continuation => "Continuation",
+            Cell::Symbol(_, n) => lang.said(n),
+            Cell::Cable => lang.say("Cable").to_string(),
+            Cell::Continuation => lang.say("Continuation").to_string(),
         }
     }
 }
@@ -363,7 +362,8 @@ pub fn legend_cells(doc: &Document) -> Vec<Cell> {
 /// Every generated legend cell with the person's overrides.
 pub fn legend_rows(doc: &Document) -> Vec<(Cell, EditedRow)> {
     let cells = generated_cells(doc);
-    let rows = arrange(cells.iter().map(|c| (c.key(), c.name().to_string())).collect(), &overrides(doc, LEGEND_ROWS_KEY));
+    let lang = Language::of(doc);
+    let rows = arrange(cells.iter().map(|c| (c.key(), c.name(lang))).collect(), &overrides(doc, LEGEND_ROWS_KEY));
     rows.into_iter().filter_map(|(i, r)| Some((cells.get(i)?.clone(), r))).collect()
 }
 
@@ -374,7 +374,11 @@ fn generated_cells(doc: &Document) -> Vec<Cell> {
         .definitions()
         .iter()
         .filter(|(id, _)| !doc.items_using(**id).is_empty())
-        .map(|(id, d)| Cell::Symbol(*id, d.name.chars().take(40).filter(|c| !c.is_control()).collect()))
+        .map(|(id, d)| {
+            let typed = || Sentence::subject(d.name.chars().take(40).filter(|c| !c.is_control()).collect::<String>());
+            let built_in = crate::symbols::catalogue::of_definition(d).filter(|s| s.name == d.name.as_str());
+            Cell::Symbol(*id, built_in.map_or_else(typed, |s| Sentence::new(s.name)))
+        })
         .collect();
     if !doc.cables().is_empty() {
         out.push(Cell::Cable);
@@ -389,13 +393,13 @@ fn generated_cells(doc: &Document) -> Vec<Cell> {
 /// each stored entry key as its code and description (`=F1 Pumps`), `?` for
 /// a key with no entry, naturally sorted, at most 200 of each.
 pub fn structure_codes(doc: &Document) -> (Vec<String>, Vec<String>) {
-    use crate::locations::designations::{Aspect, Uses, code_of, description_of};
+    use crate::locations::designations::{Aspect, Uses, code_of};
     let uses = Uses::of(doc);
     let list = |a: Aspect| {
         let shown: BTreeSet<String> = uses
             .keys(a)
             .take(200)
-            .map(|k| match (code_of(doc, a, k), description_of(doc, a, k).filter(|d| !d.trim().is_empty())) {
+            .map(|k| match (code_of(doc, a, k), crate::language::description(doc, a, k)) {
                 (Some(code), Some(d)) => format!("{code} {d}"),
                 (Some(code), None) => code,
                 (None, _) => "?".to_string(),
@@ -406,293 +410,6 @@ pub fn structure_codes(doc: &Document) -> (Vec<String>, Vec<String>) {
         v
     };
     (list(Aspect::Function), list(Aspect::Location))
-}
-
-/// Whether committed `ops` (now in `doc`) change the cover through anything but the wire
-/// categories in use ([`Uses`] keeps those): [`CoverNote`] over their effects.
-pub fn touches(doc: &Document, ops: &[Op]) -> bool {
-    let mut n = CoverNote::default();
-    for e in &ecad_model::document::effect::Effects::of(ops) {
-        n.note(doc, e);
-    }
-    n.changed(doc)
-}
-
-/// What a transaction's effects change on the cover through anything but the wire categories in
-/// use ([`Uses`] keeps those), gathered effect by effect on the document after them
-/// ([`CoverNote::note`]) and read once at the end ([`CoverNote::changed`]): the heading, customer,
-/// site and notes, the revisions, a block toggle; a definition's first copy placed or last removed
-/// (counting the copies the transaction adds, so several new copies at once are seen), a
-/// definition in use redrawn or renamed; the first cable or the last; a continuation; a stored
-/// function or location, or an entry of the project's list, while the structure codes block
-/// is on.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct CoverNote {
-    /// Copies of each definition the transaction adds.
-    added: std::collections::BTreeMap<DefinitionId, usize>,
-    /// Definitions a copy left.
-    removed: BTreeSet<DefinitionId>,
-    /// An effect changed the cover on its own.
-    changed: bool,
-}
-
-impl CoverNote {
-    /// Note `effect`, read in `doc` after the transaction.
-    pub fn note(&mut self, doc: &Document, effect: &ecad_model::document::effect::Effect<'_>) {
-        use ecad_model::document::effect::Effect;
-        let codes_on = || Block::StructureCodes.on(doc);
-        let symbol = |i: &Option<&ecad_model::Item>| match i.map(|i| &i.kind) {
-            Some(ItemKind::Symbol(s)) => Some(s.definition),
-            _ => None,
-        };
-        let changed = match effect {
-            Effect::Item { before, after, .. } => {
-                match (before, after, symbol(before), symbol(after)) {
-                    (None, Some(_), _, Some(d)) => *self.added.entry(d).or_default() += 1,
-                    (Some(_), None, Some(d), _) => {
-                        self.removed.insert(d);
-                    }
-                    (Some(_), Some(_), Some(a), Some(b)) if a != b => {
-                        self.removed.insert(a);
-                        *self.added.entry(b).or_default() += 1;
-                    }
-                    _ => {}
-                }
-                false
-            }
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } => {
-                let (area, key) = (key.area, key.raw);
-                matches!(key, WIRE_ROWS_KEY | LEGEND_ROWS_KEY)
-                    || area == ecad_model::naming::keys::Area::Front
-                    || key == crate::releases::revisions::COLUMNS_KEY
-                    || key == crate::releases::revisions::PENDING_KEY
-                    || (codes_on() && crate::locations::designations::Aspect::of_property(key).is_some())
-            }
-            Effect::Version { .. } => true,
-            // A text style's size changes the cover's texts; a wire category's name, colour or
-            // cross-section its legend line.
-            Effect::Style { catalogue, .. } => *catalogue == ecad_model::StyleCatalogue::Text || *catalogue == ecad_model::StyleCatalogue::Wire,
-            // A definition in use redrawn or renamed (Edit symbol), or a device re-pointed.
-            Effect::Definition { id, .. } => !doc.items_using(*id).is_empty(),
-            Effect::DeviceDefinition { .. } => true,
-            Effect::Cable { before: None, after: Some(_), .. } => doc.cables().len() == 1,
-            Effect::Cable { before: Some(_), after: None, .. } => doc.cables().is_empty(),
-            Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Device(_), key, .. } => {
-                codes_on() && crate::locations::designations::Aspect::of_property(key.raw).is_some()
-            }
-            Effect::Device { before: Some(b), after: Some(a), .. } => codes_on() && (b.location != a.location || b.function != a.function),
-            Effect::Aid { before: Some(a), after: None, .. } | Effect::Aid { before: None, after: Some(a), .. } => {
-                ecad_model::connectivity::continuation_key(a).is_some()
-            }
-            // The revision rows, or a code the cover shows.
-            Effect::Project { before, after } => {
-                before.revisions != after.revisions
-                    || before.info != after.info
-                    || (codes_on()
-                        && crate::locations::designations::Aspect::ALL
-                            .into_iter()
-                            .any(|a| crate::locations::designations::shown_changed(before, after, a)))
-            }
-            Effect::Page { before: Some(b), after: Some(a), index_before: None, index_after: None, .. } => {
-                let ch = b.change(a);
-                codes_on() && (ch.location || ch.function)
-            }
-            Effect::Page { .. }
-            | Effect::Layer { .. }
-            | Effect::Device { .. }
-            | Effect::ConnectionPoint { .. }
-            | Effect::Rep { .. }
-            | Effect::Wire { .. }
-            | Effect::Route { .. }
-            | Effect::Cable { .. }
-            | Effect::Prop { .. }
-            | Effect::Settings { .. }
-            | Effect::Folder { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
-            | Effect::CheckChoice
-            | Effect::Aid { .. }
-            | Effect::LoosePart { .. }
-            | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. }
-            | Effect::Underlay { .. }
-            | Effect::DeviceLink { .. } => false,
-        };
-        self.changed |= changed;
-    }
-
-    /// Whether the noted effects change the cover, read in `doc` after them. A definition is new
-    /// to the legend when every copy it has came in this transaction, and gone when it has none
-    /// left.
-    pub fn changed(&self, doc: &Document) -> bool {
-        self.changed || self.added.iter().any(|(d, n)| doc.items_using(*d).len() <= *n) || self.removed.iter().any(|d| doc.items_using(*d).is_empty())
-    }
-}
-
-/// The wire categories in use: each conductor's category, and how many
-/// conductors each category has. Built once, on the cover's first show; then [`Uses::update`]
-/// re-reads only the conductors of the nets a transaction touched, and says whether a category's
-/// count crossed zero (the only change the wire-colour legend shows).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Uses {
-    of: std::collections::BTreeMap<ecad_model::WireId, Option<StyleRef>>,
-    counts: std::collections::BTreeMap<StyleRef, usize>,
-}
-
-/// What a transaction's effects may change in [`Uses`], gathered effect by effect on the document
-/// after them ([`UsesNote::note`]): every conductor again (`wide`: a wire category record, the
-/// potentials, the project's category choice, a continuation made, removed or renamed), or the conductors
-/// the effects name, the ones at the connection points of a device whose potential changed, and
-/// the conductors removed.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct UsesNote {
-    wide: bool,
-    seeds: BTreeSet<ecad_model::WireId>,
-    gone: BTreeSet<ecad_model::WireId>,
-}
-
-impl UsesNote {
-    /// Note `effect`, read in `doc` after the transaction.
-    pub fn note(&mut self, doc: &Document, effect: &ecad_model::document::effect::Effect<'_>) {
-        use ecad_model::document::effect::Effect;
-        match effect {
-            Effect::Style { catalogue, .. } if *catalogue == ecad_model::StyleCatalogue::Wire => self.wide = true,
-            Effect::Settings { before, after } if before.wiring.potentials != after.wiring.potentials => self.wide = true,
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::styles::WIRE_CATEGORY.key => {
-                self.wide = true;
-            }
-            Effect::Aid { before: Some(a), after: None, .. } | Effect::Aid { before: None, after: Some(a), .. }
-                if ecad_model::connectivity::continuation_key(a).is_some() =>
-            {
-                self.wide = true;
-            }
-            // A continuation renamed joins or splits nets.
-            Effect::Aid { before: Some(b), after: Some(a), .. }
-                if ecad_model::connectivity::continuation_key(b) != ecad_model::connectivity::continuation_key(a) =>
-            {
-                self.wide = true;
-            }
-            Effect::Wire { id, after: Some(_), .. } | Effect::Prop { object: ObjectRef::Wire(id), .. } => {
-                self.seeds.insert(*id);
-            }
-            Effect::Wire { id, after: None, .. } => {
-                self.gone.insert(*id);
-            }
-            Effect::Prop { object: ObjectRef::Device(c), key, .. } if key.raw == ecad_model::connectivity::POTENTIAL => {
-                for (t, _) in doc.connection_points_of(*c) {
-                    self.seeds.extend(doc.ends_at(t).into_iter().map(|(c, _)| c));
-                }
-            }
-            Effect::Page { .. }
-            | Effect::Layer { .. }
-            | Effect::Item { .. }
-            | Effect::Device { .. }
-            | Effect::DeviceDefinition { .. }
-            | Effect::ConnectionPoint { .. }
-            | Effect::Rep { .. }
-            | Effect::Route { .. }
-            | Effect::Cable { .. }
-            | Effect::Prop { .. }
-            | Effect::Definition { .. }
-            | Effect::Settings { .. }
-            | Effect::Version { .. }
-            | Effect::Folder { .. }
-            | Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
-            | Effect::CheckChoice
-            | Effect::Project { .. }
-            | Effect::Aid { .. }
-            | Effect::LoosePart { .. }
-            | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. }
-            | Effect::Underlay { .. }
-            | Effect::DeviceLink { .. } => {}
-        }
-    }
-}
-
-impl Uses {
-    /// Every conductor's category in `doc`.
-    pub fn build(doc: &Document) -> Uses {
-        let draws = crate::styles::wire::WireDraws::new(doc);
-        let mut u = Uses::default();
-        for c in doc.wires().keys() {
-            let k = draws.category(doc, *c).0;
-            u.add(*c, k);
-        }
-        u
-    }
-
-    fn add(&mut self, c: ecad_model::WireId, k: Option<StyleRef>) {
-        if let Some(k) = &k {
-            *self.counts.entry(k.clone()).or_default() += 1;
-        }
-        self.of.insert(c, k);
-    }
-
-    fn drop_one(&mut self, c: ecad_model::WireId) -> bool {
-        let Some(Some(k)) = self.of.remove(&c) else { return false };
-        let n = self.counts.entry(k.clone()).or_default();
-        *n = n.saturating_sub(1);
-        if *n == 0 {
-            self.counts.remove(&k);
-            return true;
-        }
-        false
-    }
-
-    /// The categories in use.
-    pub fn in_use(&self) -> impl Iterator<Item = &StyleRef> {
-        self.counts.keys()
-    }
-
-    /// Follow committed `ops` (now in `doc`): [`UsesNote`] over their effects, then
-    /// [`Uses::apply`].
-    pub fn update(&mut self, doc: &Document, ops: &[Op]) -> bool {
-        let mut n = UsesNote::default();
-        for e in &ecad_model::document::effect::Effects::of(ops) {
-            n.note(doc, e);
-        }
-        self.apply(doc, n)
-    }
-
-    /// Follow a transaction's noted effects (now in `doc`). Returns whether the set of categories
-    /// in use changed. A change of a category's look or of the potentials is not this map's (the
-    /// cover's [`CoverNote`] and a full rebuild handle those).
-    pub fn apply(&mut self, doc: &Document, note: UsesNote) -> bool {
-        let UsesNote { wide, seeds, gone } = note;
-        if wide {
-            let before: BTreeSet<StyleRef> = self.counts.keys().cloned().collect();
-            *self = Uses::build(doc);
-            return before != self.counts.keys().cloned().collect::<BTreeSet<_>>();
-        }
-        if seeds.is_empty() && gone.is_empty() {
-            return false;
-        }
-        let conn = doc.connectivity();
-        let mut all: BTreeSet<ecad_model::WireId> = BTreeSet::new();
-        for c in &seeds {
-            match conn.net_of_conductor(*c).and_then(|n| conn.net(n)) {
-                Some(net) => all.extend(net.wires.iter().copied()),
-                None => {
-                    all.insert(*c);
-                }
-            }
-        }
-        let before: BTreeSet<StyleRef> = self.counts.keys().cloned().collect();
-        for c in gone.iter().chain(all.iter()) {
-            self.drop_one(*c);
-        }
-        let draws = crate::styles::wire::WireDraws::new(doc);
-        for c in all {
-            if doc.wires().contains_key(&c) {
-                let k = draws.category(doc, c).0;
-                self.add(c, k);
-            }
-        }
-        before != self.counts.keys().cloned().collect::<BTreeSet<_>>()
-    }
 }
 
 /// How the symbol legend was laid out: cells shown of all (Checks' `cover-legend-cut`).
@@ -815,30 +532,9 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     }
 }
 
-/// The cover's rows as a [`crate::checks::CheckSource`]: kept on pages with checks
-/// off. No commit scope reaches them: the cover's own update calls `crate::checks::Checks::set_cover`.
-pub(crate) struct CoverRows;
-
-impl crate::checks::CheckSource for CoverRows {
-    fn key(&self) -> crate::checks::Key {
-        crate::checks::Key::Cover
-    }
-    fn touched(&self, _scope: &crate::checks::Scope) -> bool {
-        false
-    }
-    fn kept_on_pages_off(&self) -> bool {
-        true
-    }
-    fn checks(
-        &self, doc: &Document, _registry: &ecad_model::registry::data::Registry, look: &dyn ecad_model::look::Look,
-    ) -> Vec<crate::checks::Check> {
-        check_rows(doc, look)
-    }
-}
-
 /// The cover's Checks rows: `cover-legend-cut` when the legend shows fewer cells
-/// than are used, `cover-notes-cut` when the stored notes are past the bounds. Worked out on open
-/// and again only after a change [`touches`] names (the cover is laid out once for it).
+/// than are used, `cover-notes-cut` when the stored notes are past the bounds. Read with the reports
+/// (`crate::checks::Key::ReportPages`).
 pub fn check_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<crate::checks::Check> {
     use crate::checks::{Check, Kind, Object, Sentence};
     let cover_page = doc.page_order().iter().copied().find(|p| crate::pages::generated::kind_of(doc, *p) == Some(ecad_model::GenKind::Cover));

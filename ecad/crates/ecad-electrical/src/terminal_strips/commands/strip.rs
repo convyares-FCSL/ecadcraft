@@ -2,9 +2,11 @@
 //! marker card size), on a strip or as the project's default. The slots are [`crate::terminal_strips::parts`]; each
 //! command is generic ([`crate::commands::run`]).
 
+use crate::commands::input::TextOrNumber;
 use ecad_model::naming::text::Text;
 use ecad_model::objects::devices::{BAR_LENGTHS, CARD_SIZES, TerminalStrip};
 use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::loose_part::Qty;
 use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
@@ -29,13 +31,16 @@ pub struct StrippartParams {
     /// The project's default for every strip, in place of a strip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<bool>,
-    /// The accessory (end_stop, end_plate, end_plate_pe, partition, marker, strip_label, jumper) or terminal type (PE,
-    /// x2, x3, …).
+    /// The accessory (end_stop, end_plate, end_plate_pe, partition, marker, strip_label, jumper_bar, test_plug,
+    /// shield_clamp, or custom: and its name) or terminal type (PE, x2, x3, …).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
     /// A jumper bar's number, for that bar's own part (over the strip's jumper part).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jumper_bar: Option<u32>,
+    /// A terminal's position label, for that one terminal's own part (over its type's part).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
     /// The maker (null: none of its own).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub maker: Option<Option<String>>,
@@ -51,9 +56,25 @@ pub struct StrippartParams {
     /// What it is, in words.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
+    /// How many of it each terminal, accessory, marker card or bar takes, 1 when none is given (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub qty: Option<Option<TextOrNumber>>,
+    /// The sizes it is sold in, `10` or `1, 5, 10` (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Option<String>>,
+    /// Where the BOM lists it (null: as its default says, else with the parts).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// Clear the whole own line before the fields given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
+}
+
+impl StrippartParams {
+    /// The slot it names.
+    fn slot(&self) -> Result<Slot<'_>, CmdError> {
+        Slot::read(self.item.as_deref(), self.jumper_bar, self.at.as_deref())
+    }
 }
 
 /// `strippart`'s answer: the slot's line as the BOM reads it.
@@ -68,7 +89,14 @@ pub struct StrippartReply {
     pub supplier: Option<String>,
     pub order_code: Option<String>,
     pub description: Option<String>,
-    /// The fields taken from the default (the project's; a jumper bar's: the strip's jumper part).
+    /// How many of it each terminal, accessory, marker card or bar takes, when that was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qty: Option<String>,
+    /// The sizes it is sold in.
+    pub pack: Option<String>,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<ecad_model::objects::parts::OnBom>,
+    /// The fields taken from the default (the project's; a jumper bar's: the strip's jumper part; a terminal's: its type's).
     pub inherited: Vec<String>,
     pub changed: bool,
     /// What to tell the person.
@@ -76,7 +104,7 @@ pub struct StrippartReply {
 }
 impl Reply for StrippartReply {}
 
-/// `strippart`: what a strip's accessory, terminal type or jumper bar is bought as.
+/// `strippart`: what a strip's accessory, terminal type, jumper bar or one terminal is bought as.
 pub enum Strippart {}
 impl Request for Strippart {
     const ID: &'static str = "strippart";
@@ -125,7 +153,7 @@ fn text<const N: usize>(field: &str, v: Option<Option<String>>, now: Option<Text
 }
 
 /// The own line `p` makes of `own`.
-fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
+pub(super) fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
     let mut line = if p.clear.unwrap_or(false) { PartLine::default() } else { own };
     let made = line.made_by.take().unwrap_or(PartRef { company: None, part_number: None });
     let bought = line.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });
@@ -140,11 +168,21 @@ fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, CmdError> {
     line.made_by = (!made.is_blank()).then_some(made);
     line.bought_from = (!bought.is_blank()).then_some(bought);
     line.description = text("description", p.description.clone(), line.description)?;
+    if let Some(v) = &p.qty {
+        let typed = v.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
+        line.quantity = typed.map(|t| crate::reports::bom::parse_qty(&t, false)).transpose()?.map(|q| Qty(q.0));
+    }
+    if let Some(v) = &p.pack {
+        line.packs = crate::reports::bom::parse_packs(v.as_deref().unwrap_or_default())?;
+    }
+    if let Some(v) = p.on_bom {
+        line.on_bom = v;
+    }
     Ok(line)
 }
 
 /// The reply's line and inherited fields, read in `doc`.
-fn read(doc: &Document, owner: Owner, slot: Slot) -> (PartLine, Vec<String>) {
+fn read(doc: &Document, owner: Owner, slot: &Slot<'_>) -> (PartLine, Vec<String>) {
     use ecad_model::naming::words::Word;
     match owner {
         Owner::Strip(c) => (parts::resolved(doc, c, slot), parts::inherited(doc, c, slot).into_iter().map(|f| f.word().to_string()).collect()),
@@ -152,7 +190,7 @@ fn read(doc: &Document, owner: Owner, slot: Slot) -> (PartLine, Vec<String>) {
     }
 }
 
-fn reply(doc: &Document, owner: Owner, slot: Slot, changed: bool) -> StrippartReply {
+fn reply(doc: &Document, owner: Owner, slot: &Slot<'_>, changed: bool) -> StrippartReply {
     let (line, inherited) = read(doc, owner, slot);
     let who = owner_words(doc, owner);
     let item = slot.words();
@@ -179,6 +217,9 @@ fn reply(doc: &Document, owner: Owner, slot: Slot, changed: bool) -> StrippartRe
         supplier: s(line.supplier()),
         order_code: s(line.order_code()),
         description: line.description.as_ref().map(|d| d.as_str().to_string()),
+        qty: line.quantity.map(|q| q.to_string()),
+        pack: (!line.packs.is_empty()).then(|| line.packs.to_string()),
+        on_bom: line.on_bom,
         inherited,
         changed,
         message,
@@ -191,12 +232,12 @@ impl Generic for Strippart {
     fn run(p: StrippartParams, cx: &mut Cx<'_>) -> Result<Outcome<StrippartReply>, CmdError> {
         let doc = cx.doc;
         let owner = owner_of(doc, p.strip, p.project)?;
-        let slot = Slot::read(p.item.as_deref(), p.jumper_bar)?;
-        let line = edited(&p, parts::own(doc, owner, slot))?;
-        let Some(op) = parts::set_op(doc, owner, slot, line)? else {
-            return Ok(Outcome::answer(reply(doc, owner, slot, false)).echo_message());
+        let slot = p.slot()?;
+        let line = edited(&p, parts::own(doc, owner, &slot))?;
+        let Some(op) = parts::set_op(doc, owner, slot.clone(), line)? else {
+            return Ok(Outcome::answer(reply(doc, owner, &slot, false)).echo_message());
         };
-        Ok(Outcome::edit_then("Strip part", vec![op], move |doc| reply(doc, owner, slot, true)).echo_message())
+        Ok(Outcome::edit_then_try("Strip part", vec![op], move |doc| Ok(reply(doc, owner, &p.slot()?, true))).echo_message())
     }
 }
 

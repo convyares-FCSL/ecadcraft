@@ -1,9 +1,9 @@
 //! The style rows of the Checks list.
 //!
-//! - `style-unknown` (Info): an object's (or the project's, or the standard's) style choice names
+//! - `style-unknown` (Note): an object's (or the project's, or the standard's) style choice names
 //!   no style of its catalogue; the object is drawn with the next level's style. A cable's
-//!   `cable_type` naming no cable type is one too.
-//! - `style-limits` (Info): style records past the bounds, which are ignored.
+//!   `cable_type` naming no cable type is one too, and so is an accessory's listed part type.
+//! - `style-limits` (Note): style records past the bounds, which are ignored.
 //! - `defaults-damaged` (Warning): a built-in default failed to load.
 //!
 //! # Update map
@@ -33,12 +33,15 @@ pub(crate) fn touches(effect: &Effect<'_>) -> bool {
 fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
-        Effect::FieldRule { .. } | Effect::CheckChoice => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
         // A potential's name is shown in the category-potential-twice row.
         Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
-        Effect::Prop { key, .. } => is_choice_key(key.raw),
+        // The BOM's setup says which wire types it buys.
+        Effect::Prop { key, .. } => is_choice_key(key.raw) || key.raw == crate::defaults::bom::WIRES.key,
         // A deleted object takes its choices with it.
-        Effect::Device { before: Some(component), after: None, .. } => component.properties.keys().any(|k| is_choice_key(k)),
+        Effect::Device { before: Some(component), after: None, .. } => {
+            component.properties.keys().any(|k| is_choice_key(k)) || component.accessories.iter().any(|a| a.listed_type().is_some())
+        }
         Effect::Wire { before: Some(wire), after: None, .. } => wire.wire_type.is_some() || wire.display.keys().any(|k| is_choice_key(k)),
         Effect::Wire { before: Some(before), after: Some(after), .. } => before.wire_type != after.wire_type || before.display != after.display,
         // A removed page takes its choices with it; a page's type is a choice.
@@ -47,6 +50,13 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         // A cable's type (a dangling one is a row).
         Effect::Cable { before: Some(before), after: Some(after), .. } => before.cable_type != after.cable_type,
         Effect::Cable { before, after, .. } => before.or(*after).is_some_and(|c| c.cable_type.is_some()),
+        // An accessory's listed part type.
+        Effect::Device { before, after, .. } => {
+            let listed = |d: Option<&ecad_model::Device>| -> Vec<StyleRef> {
+                d.map_or_else(Vec::new, |d| d.accessories.iter().filter_map(|a| a.listed_type().cloned()).collect())
+            };
+            listed(*before) != listed(*after)
+        }
         // A location box's own style.
         Effect::Aid { before, after, .. } => {
             before.and_then(|a| a.as_box()).and_then(|b| b.style.as_ref()) != after.and_then(|a| a.as_box()).and_then(|b| b.style.as_ref())
@@ -54,7 +64,6 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Item { .. }
-        | Effect::Device { .. }
         | Effect::DeviceDefinition { .. }
         | Effect::ConnectionPoint { .. }
         | Effect::Rep { .. }
@@ -63,11 +72,14 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         | Effect::Definition { .. }
         | Effect::Version { .. }
         | Effect::Folder { .. }
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }
@@ -81,6 +93,9 @@ fn catalogue_of(registry: &Registry, key: &str) -> Option<&'static Catalogue> {
     }
     if key == crate::styles::gland::PICKED {
         return Some(&crate::styles::gland::CATALOGUE);
+    }
+    if key == ecad_model::objects::parts::PART_TYPE_KEY {
+        return Some(&crate::styles::parttype::CATALOGUE);
     }
     match registry.find(key)?.kind {
         ecad_model::registry::Kind::Style(c)
@@ -156,18 +171,19 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             page: None,
             at: None,
             object: Object::None,
-            said: Sentence::new("Two wire categories are the default for {potential} ({names}); the first is used")
+            said: Sentence::new("Two wire types are the default for {potential} ({names}); the first is used")
                 .with("potential", Fill::names(doc.settings().wiring.potential(pot).map(|p| About::Potential(p.id)), shown))
                 .with("names", Fill::own(names.join(", ")))
                 .also(ids.iter().map(StyleRef::text).collect::<Vec<_>>().join(", ")),
             fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
         });
     }
-    // A category on the BOM (a part number) with no allowance.
+    // A category on the BOM (a part number, and listed) with no allowance.
+    let setup = crate::reports::bom::Setup::of(doc);
     for row in ecad_model::registry::styles::rows(doc, &crate::styles::wire::CATALOGUE) {
         let f = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, &row.id, k, None);
-        let has_part = f("part_number").is_some_and(|r| crate::styles::wire::filled(&r).is_some());
-        if has_part && f("allowance").is_some_and(|r| r.number() <= 0.0) {
+        let listed = crate::reports::supply::WirePart::of(doc, &row.id).is_some_and(|p| p.listed(setup));
+        if listed && f("allowance").is_some_and(|r| r.number() <= 0.0) {
             out.push(Check {
                 kind: Kind::WireAllowance,
                 page: None,

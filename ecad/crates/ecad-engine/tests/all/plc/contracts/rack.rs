@@ -50,7 +50,12 @@ fn built_rows(h: &mut H, kind: Kind) -> Vec<ecad_electrical::checks::Check> {
 /// Run fix button `i` of `fix` as the Checks drawer does.
 fn run_fix(h: &mut H, fix: Fix, i: usize) -> Value {
     let (cmd, params) = h
-        .cfg(|p| accessory_fix_commands(p.reports(), fix).into_iter().nth(i).map(|(_, c, v)| (c.to_string(), v)))
+        .cfg(|p| {
+            accessory_fix_commands(p.ledger.document(), p.derived().plc(p.ledger.document()), fix)
+                .into_iter()
+                .nth(i)
+                .map(|(_, c, v)| (c.to_string(), v))
+        })
         .unwrap_or_else(|| panic!("no button {i} for {fix:?}"));
     h.run(&cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
 }
@@ -182,7 +187,10 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].which(), "-A03 names a node that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
-    h.cfg(|p| p.forget_reports());
+    h.cfg(|p| {
+        let doc = p.ledger.document().clone();
+        p.views_mut().rebuild(&doc);
+    });
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 0);
     assert_eq!(slot(&mut h, a03), Some("2".into()), "Put in rack: the only rack's lowest free slot");
     assert!(checks_of(&mut h, "rack-missing").is_empty());
@@ -287,7 +295,7 @@ fn card_bodies_placed_before_a_rack_are_cards_in_no_rack() {
     assert_eq!(rack_of(&mut h, di), None, "no rack in the project: no prompt, no slot");
     let rows = checks_of(&mut h, "unracked");
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["severity"], "info");
+    assert_eq!(rows[0]["severity"], "note");
     let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
     run_fix(&mut h, Fix::Plc(DeviceId(0), ecad_electrical::plc::PlcFix::Unracked), 0);
     assert_eq!((rack_of(&mut h, di), slot(&mut h, di)), (Some(cpu.hex()), Some("1".into())));
@@ -322,22 +330,6 @@ fn deleting_a_rack_takes_its_cards_out_in_the_same_transaction() {
     for c in &cards {
         assert_eq!(rack_of(&mut h, *c), None);
     }
-    same_as_built(&mut h);
-}
-
-#[test]
-fn an_unrelated_op_changes_nothing_in_the_plc_model() {
-    let Rack { mut h, cards, .. } = rack(4509);
-    h.cfg(|p| {
-        p.reports();
-    });
-    // A wire, a coil: nothing PLC reads differently.
-    h.run("wire", json!({"points": [[0.0, 0.0], [0.0, 50.0]]})).unwrap();
-    placed(&mut h, "coil", 300.0, 300.0);
-    assert!(h.cfg(|p| p.reports().plc.last_changed.is_empty()), "no PLC change for unrelated edits");
-    // A slot move changes the card.
-    h.run("plcslot", json!({"card": cards[1].hex(), "slot": 20})).unwrap();
-    assert!(h.cfg(|p| p.reports().plc.last_changed.contains(&cards[1])), "the moved card changed");
     same_as_built(&mut h);
 }
 
@@ -691,7 +683,7 @@ fn slot_twice_row_and_fix() {
     assert!(checks_of(&mut h, "slot-twice").is_empty());
 }
 
-/// Card bodies with no rack keys open as cards in no rack: one `unracked` Info count row;
+/// Card bodies with no rack keys open as cards in no rack: one `unracked` Note count row;
 /// **Put in rack…** (`plcslot`) works.
 #[test]
 fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
@@ -704,7 +696,7 @@ fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
     let rows = checks_of(&mut h, "unracked");
     assert_eq!(rows.len(), 1, "one count row: {rows:?}");
     assert!(rows[0].to_string().contains("3 PLC slots are in no node"), "{}", rows[0]);
-    assert_eq!(rows[0]["severity"], "info");
+    assert_eq!(rows[0]["severity"], "note");
     let v = h.run("plcracks", json!({})).unwrap();
     assert!(v["unracked"].as_array().is_some_and(|a| a.len() == 3), "{v}");
     let d = h.doc();
@@ -855,7 +847,6 @@ fn registry_a_entries() {
         "plc.dq.channels",
         "plc.ai.channels",
         "plc.ao.channels",
-        "plc.rtd.channels",
         "plc.iol.channels",
         "plc.card.caption",
         "plc.text.caption.show",
@@ -924,4 +915,28 @@ fn a_undo_redo_replay_across_rack_edits() {
     }
     assert_eq!(model_parts(&p.h.doc()), model_parts(&start));
     p.h.check();
+}
+
+/// A node, one of its slots and a wire deleted together: the slot goes, it is not left on no node, and the others are.
+#[test]
+fn a_node_and_a_slot_of_it_are_deleted_in_one_edit() {
+    let mut h = H::new(0x0360_0c03);
+    h.first_page();
+    let add = |h: &mut H, p: Value| -> DeviceId { id(&h.run("plcadd", p).unwrap(), "device") };
+    let node = add(&mut h, json!({"plc_type": "CPU"}));
+    let slots: Vec<DeviceId> = (0..3).map(|_| add(&mut h, json!({"plc_type": "DI", "rack": node.hex()}))).collect();
+    let copy = h.run("ecadduplicate", json!({"devices": [slots[0].hex(), slots[1].hex(), node.hex()]})).unwrap();
+    assert_eq!(copy["made"].as_array().unwrap().len(), 1, "a slot given with its node is copied once, with it: {copy}");
+    h.run("undo", json!({})).unwrap();
+    let wire: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 0.0), (0.0, 40.0)]).unwrap(), "wire");
+    let (before, steps) = (h.doc(), h.cfg(|p| p.ledger.log().len()));
+    h.run("ecaddelete", json!({"devices": [slots[0].hex(), node.hex()], "wires": [wire.hex()]})).unwrap();
+    assert_eq!(h.cfg(|p| p.ledger.log().len()), steps + 1, "one undo step");
+    let d = h.doc();
+    assert!(!d.wires().contains_key(&wire) && [node, slots[0]].iter().all(|c| !d.devices().contains_key(c)));
+    for s in &slots[1..] {
+        assert_eq!(ecad_electrical::plc::rack::rack_ref(&d, *s), ecad_electrical::plc::rack::RackRef::None);
+    }
+    h.run("undo", json!({})).unwrap();
+    assert_eq!((h.doc().devices(), h.doc().wires()), (before.devices(), before.wires()));
 }

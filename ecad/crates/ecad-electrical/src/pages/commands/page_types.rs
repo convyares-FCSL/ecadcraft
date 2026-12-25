@@ -186,6 +186,9 @@ pub fn plan_deletepage(
         if let Some((u, under)) = doc.underlay_on(*page) {
             ops.push(Op::DeleteUnderlay { id: u, underlay: Box::new(under.clone()) });
         }
+        for (id, p) in doc.placed_images().iter().filter(|(_, p)| p.page == *page) {
+            ops.push(Op::DeletePlacedImage { id: *id, placed: Box::new(p.clone()) });
+        }
         ops.push(Op::RemovePage { id: *page, page: x.clone(), index: *index });
     }
     words.reverse();
@@ -327,10 +330,7 @@ impl Generic for Renumberpages {
     fn run(p: RenumberpagesParams, cx: &mut Cx<'_>) -> Result<Outcome<RenumberpagesReply>, CmdError> {
         let doc = cx.doc;
         let scope = folder_scope(doc, p.folder)?;
-        if crate::pages::generated::has_bom_page(doc) {
-            cx.derived.reports(doc);
-        }
-        let plan = plan_renumber(doc, cx.derived.kept_reports(), scope);
+        let plan = plan_renumber(doc, cx.derived.page_reports(doc), scope);
         if plan.ops.is_empty() {
             let line = "Page numbers already in order.".to_string();
             let reply = RenumberpagesReply { renumbered: 0, pages: Vec::new(), message: line.clone(), overlaps: plan.overlaps };

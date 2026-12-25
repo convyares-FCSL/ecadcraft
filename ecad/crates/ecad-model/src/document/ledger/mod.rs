@@ -59,7 +59,8 @@ use types::*;
 /// ```
 #[derive(Debug, Clone)]
 pub struct Ledger {
-    doc: Document,
+    /// Shared with whoever reads this state of it off the thread ([`Ledger::shared`]); an edit made meanwhile copies it.
+    doc: Arc<Document>,
     /// The transactions after [`Ledger::base`], oldest first: `log[i].seq == base + i + 1`.
     log: Vec<Transaction>,
     /// The sequence number the in-memory log starts after: 0 for a ledger replayed from the
@@ -86,5 +87,7 @@ pub struct Ledger {
     /// file's `assets` table. Never part of the document or of a transaction, which name an asset by hash.
     assets: BTreeMap<crate::objects::underlay::AssetHash, crate::objects::underlay::Asset>,
 }
+
+pub use journal::{Pass, Passes};
 
 pub use crate::dev::{set_verify_every, set_verify_invariants, switch_on as verify_switch_on, verify_mode};

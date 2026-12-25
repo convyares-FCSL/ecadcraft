@@ -6,12 +6,14 @@
 //! - A gland **suits** a cable when its diameters take the cable's outer diameter, it is for shielded cable if the cable
 //!   has an overall shield to connect, and it is for armoured cable if the cable has armour. A pair's own shield ends at
 //!   a terminal, never in the gland; an end marked *Shield connected inside* has no shield to connect.
-//! - The **rule** picks among the gland types that suit and have exactly the ticks the cable needs: first one with a part
-//!   (what the company buys), then the smallest. The standard PG sizes are never picked by the rule.
-//! - A cable whose diameter is not known has no gland chosen, and a gland picked for it is not judged on size.
+//! - The **rule** picks among the gland types that say the diameters they take, suit, and have exactly the ticks the
+//!   cable needs: first one with a part (what the company buys), then the smallest. A standard size says no diameters, so
+//!   it is picked by hand, and the values typed for one gland (**Custom**) are that end's only.
+//! - A cable whose diameter is not known has no gland chosen, and a gland picked for it is not judged on size; nor is a
+//!   gland whose type says no diameters. With no such type at all there is nothing to choose from, and nothing is said.
 
 use ecad_model::document::doc::cable::EndGland;
-use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::parts::{OnBom, PartLine};
 use ecad_model::objects::styles::cable::Shield;
 use ecad_model::{CableId, Document, StyleRef};
 
@@ -55,6 +57,8 @@ pub enum AtEnd {
 /// Why the rule gives no gland.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NotChosen {
+    /// No gland type says the cable diameters it takes.
+    NoRanges,
     /// The cable's outer diameter is not known.
     NoDiameter,
     /// No gland type suits.
@@ -62,9 +66,10 @@ pub enum NotChosen {
 }
 
 impl NotChosen {
-    /// The reason in words.
-    pub fn said(self) -> Sentence {
-        match self {
+    /// The reason in words; none when there is nothing to choose from.
+    pub fn said(self) -> Option<Sentence> {
+        Some(match self {
+            NotChosen::NoRanges => return None,
             NotChosen::NoDiameter => Sentence::new("the cable type has no outer diameter"),
             NotChosen::NoneSuits(n, d) => match (n.shielded, n.armoured) {
                 (false, false) => Sentence::new("no gland type takes {diameter}"),
@@ -73,7 +78,7 @@ impl NotChosen {
                 (true, true) => Sentence::new("no gland type for shielded and armoured cable takes {diameter}"),
             }
             .with("diameter", number_text(d, "mm")),
-        }
+        })
     }
 }
 
@@ -120,14 +125,20 @@ pub fn at(doc: &Document, k: CableId, side: Side) -> Option<AtEnd> {
 
 /// The gland type the rule gives for `needs`.
 fn choose(doc: &Document, needs: Needs) -> Result<StyleRef, NotChosen> {
+    let ranges: Vec<(StyleRef, Takes, f64, f64)> = ecad_model::registry::styles::ids(doc, &CATALOGUE)
+        .into_iter()
+        .filter_map(|id| {
+            let t = takes(doc, &id);
+            let (from, to) = (t.from?, t.to?);
+            Some((id, t, from, to))
+        })
+        .collect();
+    if ranges.is_empty() {
+        return Err(NotChosen::NoRanges);
+    }
     let d = needs.diameter.ok_or(NotChosen::NoDiameter)?;
     let mut best: Option<((bool, f64, f64, String), StyleRef)> = None;
-    for id in ecad_model::registry::styles::ids(doc, &CATALOGUE) {
-        if !gland::may_be_chosen(doc, &id) {
-            continue;
-        }
-        let t = takes(doc, &id);
-        let (Some(from), Some(to)) = (t.from, t.to) else { continue };
+    for (id, t, from, to) in ranges {
         if !(from..=to).contains(&d) || (t.shielded, t.armoured) != (needs.shielded, needs.armoured) {
             continue;
         }
@@ -156,17 +167,22 @@ pub fn size_at(doc: &Document, k: CableId, side: Side) -> Option<String> {
 
 /// Gland type `id`'s part.
 pub fn part(doc: &Document, id: &StyleRef) -> PartLine {
-    crate::styles::part_line(|key| gland::text(doc, id, key))
+    let mut part = crate::styles::part_line(|key| gland::text(doc, id, key));
+    let consumable = || gland::text(doc, id, gland::CONSUMABLE).and_then(|v| ecad_model::naming::words::flag(&v));
+    if part.on_bom != Some(OnBom::LeftOut) && consumable() == Some(true) {
+        part.on_bom = Some(OnBom::Consumables);
+    }
+    part
 }
 
 /// What a gland of type `id` is on the BOM when its part has no description: `Cable gland M20, 9–13 mm`.
-pub(crate) fn bom_words(doc: &Document, id: &StyleRef) -> String {
+pub(crate) fn bom_words(doc: &Document, id: &StyleRef) -> Sentence {
     let t = takes(doc, id);
     let takes = match (t.from, t.to) {
         (Some(a), Some(b)) => format!(", {}–{}", number_text(a, ""), number_text(b, "mm")),
         _ => String::new(),
     };
-    format!("Cable gland {}{takes}", size(doc, id))
+    Sentence::new("Cable gland {size}").with("size", format!("{}{takes}", size(doc, id)))
 }
 
 /// Why the gland picked at `side` of cable `k` does not suit it, one sentence per reason; none for a gland that suits,

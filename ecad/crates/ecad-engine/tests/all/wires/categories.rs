@@ -349,6 +349,7 @@ fn reproject_twice(h: &mut H) {
 #[test]
 fn bom_wire_rows_and_the_allowance() {
     let mut h = H::new(0x50b_1501);
+    list_wires(&mut h);
     for y in [20.0, 40.0, 60.0] {
         wire_at(&mut h, y, Some("24V"));
     }
@@ -380,6 +381,11 @@ fn bom_wire_rows_and_the_allowance() {
     assert_eq!(s(&zero["qty"]), "", "allowance 0 gives an empty Qty: {zero}");
 }
 
+/// Wire is on the BOM only when the BOM is set up to list it.
+fn list_wires(h: &mut H) {
+    h.run("bomsetup", json!({"wires": "in"})).unwrap();
+}
+
 /// The metres of part `W-1` the BOM lists.
 fn metres(h: &mut H) -> f64 {
     bom(h).iter().filter(|r| s(&r["part_number"]) == "W-1").filter_map(|r| num(&r["qty"])).sum()
@@ -389,6 +395,7 @@ fn metres(h: &mut H) -> f64 {
 #[test]
 fn bom_wire_metres_are_each_types_own() {
     let mut h = H::new(0x50b_1503);
+    list_wires(&mut h);
     for (id, allowance) in [("dc24", 1), ("dc0", 4)] {
         let fields = json!({"part_number": "W-1", "allowance": allowance, "colours": "BU", "size": "1"});
         h.run("setstyle", json!({"catalogue": "wire", "id": id, "fields": fields})).unwrap();
@@ -402,6 +409,7 @@ fn bom_wire_metres_are_each_types_own() {
 #[test]
 fn a_cables_core_adds_no_wire_to_the_bom() {
     let mut h = H::new(0x50b_1504);
+    list_wires(&mut h);
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"part_number": "W-1", "allowance": 1}})).unwrap();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("24V"));
@@ -552,7 +560,7 @@ fn typed(h: &mut H, w: WireId, v: &str) -> Op {
 }
 
 /// A `wire.category` naming no category draws without one and Checks says `category-unknown`
-/// (Info) with a go-to the conductor.
+/// (Note) with a go-to the conductor.
 #[test]
 fn an_unknown_category_draws_without_one_and_is_reported() {
     let mut h = H::new(0x50b_1902);
@@ -564,7 +572,7 @@ fn an_unknown_category_draws_without_one_and_is_reported() {
     assert_eq!(route_colour(&mut h, page, w), None);
     let rows = checks_of(&mut h, "category-unknown");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].to_string().contains("Wire category not found") && rows[0].to_string().contains(&w.hex()), "{}", rows[0]);
+    assert!(rows[0].to_string().contains("Wire type not found") && rows[0].to_string().contains(&w.hex()), "{}", rows[0]);
 }
 
 /// Hostile input never panics: category values, field values and a potential of 10,000

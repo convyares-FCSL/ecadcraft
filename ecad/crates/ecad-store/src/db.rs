@@ -8,6 +8,9 @@
 //! - **The handle**: after an I/O error redb refuses every further use of a handle; the next read
 //!   or write reopens the database once, recovering to its last commit. Nothing acknowledged is
 //!   lost: a commit that failed was never acknowledged.
+//! - **Reading while another thread writes**: a [`View`] stays good for as long as it is held. A file held for
+//!   reading changes its handle at the first write and after a save, and redb ends every view of a handle that goes:
+//!   the change waits until no view is open ([`Database::unread`]).
 //! - **Damage**: every call into redb runs under the handle's [`Halt`]. A damaged page that makes redb panic
 //!   returns [`DbError::Halted`] instead, and halts the handle: every later call returns the same error, and
 //!   closing it cannot crash either. The views it hands out carry the same [`Halt`] ([`Database::halt`]) for the
@@ -17,8 +20,10 @@
 //! every rule about what may be written.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, RwLockWriteGuard};
+use std::time::{Duration, Instant};
 
+use crate::dry_run::{DryRun, Reads};
 use crate::guard::{Halt, Halted};
 use redb::{Builder, ConcurrencyMode, ReadOnlyDatabase, ReadTransaction, ReadableDatabase, StorageBackend, WriteTransaction};
 
@@ -90,6 +95,50 @@ enum Db {
     ReadOnly(ReadOnlyDatabase),
 }
 
+/// How long a change of the handle waits for the views open on it.
+const VIEWS_WAIT: Duration = Duration::from_secs(10);
+
+/// The views open on one database.
+#[derive(Debug, Default)]
+struct Views {
+    open: Mutex<usize>,
+    closed: Condvar,
+}
+
+/// One open view, counted until it is dropped.
+#[derive(Debug)]
+struct Ticket(Arc<Views>);
+
+impl Ticket {
+    fn new(views: &Arc<Views>) -> Self {
+        let mut n = views.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *n = n.saturating_add(1);
+        Self(views.clone())
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        let mut n = self.0.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *n = n.saturating_sub(1);
+        self.0.closed.notify_all();
+    }
+}
+
+/// A consistent read view: redb's read transaction. The database keeps its handle while one is open.
+pub struct View {
+    // Dropped in this order: the view is closed before it is counted out.
+    txn: ReadTransaction,
+    _ticket: Ticket,
+}
+
+impl std::ops::Deref for View {
+    type Target = ReadTransaction;
+    fn deref(&self) -> &ReadTransaction {
+        &self.txn
+    }
+}
+
 /// How a handle opens its database again after an I/O error.
 type Reopen = Box<dyn Fn() -> Result<Db, DbError> + Send + Sync>;
 
@@ -107,7 +156,32 @@ fn builder(flag: &Arc<AtomicBool>) -> Builder {
 /// to a `FileBackend`), on a file this crate opened.
 fn open_read_only(b: &Builder, path: &std::path::Path) -> Result<ReadOnlyDatabase, redb::DatabaseError> {
     let file = crate::disk::open_read_only(path)?;
+    let file = match crate::dev::fault::storage(path, file)? {
+        Ok(on_a_drive) => return b.open_read_only_with_backend(on_a_drive),
+        Err(file) => file,
+    };
     b.open_read_only_with_backend(redb::backends::FileBackend::new(file)?)
+}
+
+/// The file at `path` to be read by redb, and nothing of it to be written ([`DryRun`]).
+fn dry_run(path: &std::path::Path, reads: Reads) -> Result<DryRun, redb::DatabaseError> {
+    let file = crate::disk::open_read_only(path)?;
+    let under: Box<dyn StorageBackend> = match crate::dev::fault::storage(path, file)? {
+        Ok(on_a_drive) => Box::new(on_a_drive),
+        Err(file) => Box::new(redb::backends::FileBackend::new(file)?),
+    };
+    Ok(DryRun::new(under, reads)?)
+}
+
+/// redb's open for writing of the file at `path`, which must exist.
+fn open_writable(b: &Builder, path: &std::path::Path) -> Result<redb::Database, redb::DatabaseError> {
+    if crate::dev::fault::has(path)
+        && crate::disk::len(path)? > 0
+        && let Ok(on_a_drive) = crate::dev::fault::storage(path, std::fs::OpenOptions::new().read(true).write(true).open(path)?)?
+    {
+        return b.create_with_backend(on_a_drive);
+    }
+    b.open(path)
 }
 
 /// An open redb database.
@@ -122,6 +196,7 @@ pub struct Database {
     /// An existing file opened for writing, held for reading until the first write needs it: its path, to open it
     /// for writing then ([`Database::open`]).
     lazy: Option<std::path::PathBuf>,
+    views: Arc<Views>,
 }
 
 impl Drop for Database {
@@ -141,21 +216,57 @@ impl std::fmt::Debug for Database {
 
 impl Database {
     fn new(db: Db, reopen: Reopen, repaired: bool, halt: Halt) -> Self {
-        Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None }
+        Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None, views: Arc::default() }
+    }
+
+    /// The handle to change, once no view is open on it. `None` when one stayed open for [`VIEWS_WAIT`]. New views
+    /// may open while this waits, so a thread that holds one can open another.
+    fn unread(&self) -> Result<Option<RwLockWriteGuard<'_, Option<Db>>>, DbError> {
+        let until = Instant::now() + VIEWS_WAIT;
+        loop {
+            {
+                let g = self.db.write().map_err(|_| poisoned())?;
+                if *self.views.open.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+                    return Ok(Some(g));
+                }
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let n = self.views.open.lock().unwrap_or_else(PoisonError::into_inner);
+            drop(self.views.closed.wait_timeout_while(n, left, |n| *n > 0));
+        }
     }
 
     /// After a save, a file opened for writing goes back to a read handle: closing the writable handle writes
     /// redb's close state now, as part of the save, so a later close with nothing new writes nothing. The next write
-    /// opens it for writing again. A handle not opened so is left as it is.
+    /// opens it for writing again. A handle not opened so, or still being read, is left as it is.
     pub fn settle(&self) {
         let Some(path) = &self.lazy else { return };
-        let Ok(mut g) = self.db.write() else { return };
+        let Ok(Some(mut g)) = self.unread() else { return };
         if !matches!(g.as_ref(), Some(Db::Writable(_))) {
             return;
         }
         self.halt.drop_guarded(g.take());
         // Without a read handle (the reopen failed) the next use reopens the file, as after an I/O error.
         *g = self.halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly)).ok().flatten();
+    }
+
+    /// Open the file again on a new handle, in place of one that may be dead (its network drive went and came back):
+    /// for reading, as [`Database::open`] does, or at once for writing when the file needs redb's repair.
+    ///
+    /// # Errors
+    /// The file could not be opened or is still being read. A later call, or the next use, tries again.
+    pub fn renew(&self) -> Result<(), DbError> {
+        let Some(mut g) = self.unread()? else { return Err(DbError::Engine("the file is still being read".into())) };
+        self.halt.drop_guarded(g.take());
+        let read = |path: &std::path::PathBuf| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly);
+        *g = Some(self.halt.run(|| match self.lazy.as_ref().and_then(read) {
+            Some(db) => Ok(db),
+            None => (self.reopen)(),
+        })??);
+        Ok(())
     }
 
     /// A file opened for writing but held for reading: the first write opens it for writing ([`Database::writable`]
@@ -170,13 +281,13 @@ impl Database {
         if matches!(self.db.read().map_err(|_| poisoned())?.as_ref(), Some(Db::Writable(_))) {
             return Ok(());
         }
-        let mut g = self.db.write().map_err(|_| poisoned())?;
+        let Some(mut g) = self.unread()? else { return Err(DbError::Engine("the file is still being read; nothing was written".into())) };
         if matches!(g.as_ref(), Some(Db::Writable(_))) {
             return Ok(());
         }
         // The read handle goes first: redb lets one handle in this process have the file.
         self.halt.drop_guarded(g.take());
-        let opened = self.halt.run(|| builder(&Arc::new(AtomicBool::new(false))).open(path).map_err(open_err))?;
+        let opened = self.halt.run(|| open_writable(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))?;
         match opened {
             Ok(db) => {
                 *g = Some(Db::Writable(db));
@@ -226,8 +337,25 @@ impl Database {
         let path = path.to_path_buf();
         Box::new(move || {
             let b = builder(&Arc::new(AtomicBool::new(false)));
-            Ok(if writable { Db::Writable(b.open(&path).map_err(open_err)?) } else { Db::ReadOnly(open_read_only(&b, &path).map_err(open_err)?) })
+            Ok(if writable {
+                Db::Writable(open_writable(&b, &path).map_err(open_err)?)
+            } else {
+                Db::ReadOnly(open_read_only(&b, &path).map_err(open_err)?)
+            })
         })
+    }
+
+    /// Open the database at `path` for writing, held for reading until the first write: nothing is written here, and
+    /// one that needs redb's repair (it was not closed cleanly, or it is damaged) is refused.
+    ///
+    /// # Errors
+    /// The file could not be opened, is not a redb database, or needs a repair.
+    pub fn open_as_is(path: &std::path::Path) -> Result<Self, DbError> {
+        let halt = Halt::new();
+        let db = halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))??;
+        let mut me = Self::new(Db::ReadOnly(db), Self::reopen_path(path, true), false, halt);
+        me.lazy = Some(path.to_path_buf());
+        Ok(me)
     }
 
     /// Open the database at `path`, for writing or read-only.
@@ -235,15 +363,12 @@ impl Database {
     /// # Errors
     /// The file could not be opened, is not a redb database, or [`DbError::Busy`].
     pub fn open(path: &std::path::Path, writable: bool) -> Result<Self, DbError> {
-        // For writing: held for reading until the first write, when the file reads cleanly so (one not closed
-        // cleanly needs redb's repair, which only a writable open makes: it is opened for writing at once).
+        // One not closed cleanly needs redb's repair, which only a writable open makes: it is opened for writing at
+        // once.
         if writable {
-            let halt = Halt::new();
-            let read = halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))?;
-            if let Ok(db) = read {
-                let mut me = Self::new(Db::ReadOnly(db), Self::reopen_path(path, true), false, halt);
-                me.lazy = Some(path.to_path_buf());
-                return Ok(me);
+            match Self::open_as_is(path) {
+                Err(DbError::Engine(_) | DbError::Busy | DbError::Denied(_)) => {}
+                opened => return opened,
             }
         }
         let flag = Arc::new(AtomicBool::new(false));
@@ -251,12 +376,49 @@ impl Database {
         let db = halt.run(|| {
             let b = builder(&flag);
             Ok::<Db, DbError>(if writable {
-                Db::Writable(b.open(path).map_err(open_err)?)
+                Db::Writable(open_writable(&b, path).map_err(open_err)?)
             } else {
                 Db::ReadOnly(open_read_only(&b, path).map_err(open_err)?)
             })
         })??;
         Ok(Self::new(db, Self::reopen_path(path, writable), flag.load(Ordering::SeqCst), halt))
+    }
+
+    /// The database at `path` to try a write on: redb opens it for writing and writes as it always does, but what it
+    /// writes stays in memory and goes with the handle. The file is only read, and no lock is taken on it. `None` when
+    /// redb would repair it first, which reads all of it, unless `repair` says to do that too.
+    ///
+    /// # Errors
+    /// redb could not open the file for writing.
+    pub fn open_dry(path: &std::path::Path, repair: bool) -> Result<Option<Self>, DbError> {
+        let halt = Halt::new();
+        let db = halt.run(|| {
+            let mut b = redb::Database::builder();
+            b.set_repair_callback(move |r| {
+                if !repair {
+                    r.abort();
+                }
+            });
+            match dry_run(path, Reads::Whole).and_then(|d| b.create_with_backend(d)) {
+                Err(redb::DatabaseError::RepairAborted) => Ok(None),
+                db => db.map(Some).map_err(open_err),
+            }
+        })??;
+        let reopen: Reopen = Box::new(|| Err(DbError::Engine("a write that is only tried is not tried again".into())));
+        Ok(db.map(|db| Self::new(Db::Writable(db), reopen, false, halt)))
+    }
+
+    /// The database at `path` for reading where its rows are and not what they hold: of a row too large for a page only
+    /// the first page is read, which has its key and its length, and the rest of it reads as zeros.
+    ///
+    /// # Errors
+    /// As [`Database::open`].
+    pub fn open_places(path: &std::path::Path) -> Result<Self, DbError> {
+        let halt = Halt::new();
+        let flag = Arc::new(AtomicBool::new(false));
+        let db = halt.run(|| dry_run(path, Reads::FirstPages).and_then(|d| builder(&flag).open_read_only_with_backend(d)).map_err(open_err))??;
+        let reopen: Reopen = Box::new(|| Err(DbError::Engine("a file read for its places is not opened again".into())));
+        Ok(Self::new(Db::ReadOnly(db), reopen, false, halt))
     }
 
     /// Open (or create, when empty) a database over `backend`: memory, or a fault-injecting
@@ -329,9 +491,14 @@ impl Database {
             Err(DbError::PreviousIo) => {
                 {
                     let mut g = self.db.write().map_err(|_| poisoned())?;
+                    let written = matches!(g.as_ref(), Some(Db::Writable(_)));
                     // The failed handle goes first: the file allows one writer.
                     self.halt.drop_guarded(g.take());
-                    *g = Some((self.reopen)()?);
+                    *g = Some(match &self.lazy {
+                        // Nothing was written through it: reading a file again, damaged or not, does not write it.
+                        Some(path) if !written => Db::ReadOnly(open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err)?),
+                        _ => (self.reopen)()?,
+                    });
                 }
                 let g = self.db.read().map_err(|_| poisoned())?;
                 match g.as_ref() {
@@ -357,13 +524,16 @@ impl Database {
     ///
     /// # Errors
     /// The engine could not start a read.
-    pub fn read(&self) -> Result<ReadTransaction, DbError> {
+    pub fn read(&self) -> Result<View, DbError> {
         self.with_db(|db| {
-            match db {
+            // Counted while the handle is held, so no change of it can slip in between.
+            let ticket = Ticket::new(&self.views);
+            let txn = match db {
                 Db::Writable(db) => db.begin_read(),
                 Db::ReadOnly(db) => db.begin_read(),
             }
-            .map_err(begin_err)
+            .map_err(begin_err)?;
+            Ok(View { txn, _ticket: ticket })
         })
     }
 

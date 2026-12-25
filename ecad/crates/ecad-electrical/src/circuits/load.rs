@@ -12,7 +12,8 @@
 //! has none. A load that is reached past two sources side by side counts once in what feeds both.
 //!
 //! A wire carries what of its net's loads is past it, by the drawn wires ([`super::wire_loads`]); where its direction cannot
-//! be known, all its net does, and that is said ([`Load::all_of`]). A cable carries what its most loaded core does.
+//! be known, all its net does, and that is said ([`Load::all_of`]). One beside another, by contacts in parallel, can carry a
+//! part of what that carries: the most it can be is told apart ([`NetLoads::beside`]). A cable carries what its most loaded core does.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -32,6 +33,14 @@ use crate::circuits::RatedSubject;
 pub enum LoadFrom {
     Typed,
     Power,
+}
+
+/// The most that can flow in a wire while contacts join two places of the net that feeds it.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Beside {
+    pub amps: f64,
+    /// Whether the current of every load in it is known; else it can be more.
+    pub whole: bool,
 }
 
 /// A running design current (Ib).
@@ -59,6 +68,12 @@ impl LoadSource for TypedLoads {
     fn load(&self, doc: &Document, s: RatedSubject) -> Option<Load> {
         let (_, load) = s.inputs(doc);
         load.map(|amps| Load { amps, from: LoadFrom::Typed, whole: true, all_of: None })
+    }
+}
+
+impl Beside {
+    fn or(self, other: Beside) -> Beside {
+        Beside { amps: self.amps.max(other.amps), whole: self.whole && other.whole }
     }
 }
 
@@ -95,6 +110,8 @@ pub struct NetLoads {
     past: BTreeMap<NetKey, Past>,
     /// Of each net of several wires, what each wire of it carries. A wire that is not there may carry all the net does.
     wires: BTreeMap<NetKey, BTreeMap<WireId, Past>>,
+    /// The most each wire beside another can carry, when that is more than its own loads.
+    beside: BTreeMap<WireId, Beside>,
     /// The sources that give a current and feed a load whose own is not known: Power says that of them.
     partial_sources: BTreeSet<SourceKey>,
     /// What each device that draws a current draws; the larger under two sources.
@@ -426,7 +443,30 @@ impl NetLoads {
             }
         }
         let drawn = drawn_by_each(doc, tree, &b);
-        NetLoads { past, wires, partial_sources, drawn }
+        let mut out = NetLoads { past, wires, beside: BTreeMap::new(), partial_sources, drawn };
+        for key in tree.sources.keys() {
+            for (on, reached) in flows.read(key).map(|(ways, _)| directions.beside(ways, key)).unwrap_or_default() {
+                let p = flows.sum(&b, key, &reached);
+                let most = Beside { amps: p.amps, whole: !p.partial };
+                for w in on {
+                    let own = out.wire(doc, w);
+                    if own.is_none_or(|own| most.amps > own.amps + 1e-9 || (own.whole && !most.whole)) {
+                        out.beside.entry(w).and_modify(|b| *b = b.or(most)).or_insert(most);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The most that can flow in `s` while contacts join two places of the net that feeds it, when that is more than what
+    /// its own loads draw: they take a share, which is not known, of what the net's own wire between those places carries.
+    pub fn beside(&self, doc: &Document, s: RatedSubject) -> Option<Beside> {
+        let of = |w: WireId| self.beside.get(&w).copied();
+        match s {
+            RatedSubject::Wire(w) => of(w),
+            RatedSubject::Cable(k) => doc.cables().get(&k)?.cores.iter().filter_map(|m| of(m.wire()?)).reduce(Beside::or),
+        }
     }
 
     /// What wire `w` of net `n` carries, and whether that is all the net does as its own part is not known.
@@ -484,14 +524,21 @@ impl NetLoads {
     }
 
     /// The nets of which `self` and `other` say something different.
-    pub fn changed(&self, other: &NetLoads) -> Vec<NetKey> {
+    pub fn changed(&self, doc: &Document, other: &NetLoads) -> Vec<NetKey> {
         let nets: BTreeSet<NetKey> = self.past.keys().chain(other.past.keys()).copied().collect();
-        nets.into_iter().filter(|n| self.past.get(n) != other.past.get(n) || self.wires.get(n) != other.wires.get(n)).collect()
+        let on = |w: &WireId| self.beside.get(w) != other.beside.get(w);
+        let beside = |n: &NetKey| doc.connectivity().net(*n).is_some_and(|net| net.wires.iter().any(on));
+        nets.into_iter().filter(|n| self.past.get(n) != other.past.get(n) || self.wires.get(n) != other.wires.get(n) || beside(n)).collect()
     }
 
     /// What device `c` draws: its running current as Power has it, or why there is none.
     pub fn drawn_by(&self, doc: &Document, c: DeviceId) -> Drawn {
         self.drawn.get(&c).map_or(Drawn::NoLoad, |d| budget::drawn(doc, c, d.clone()))
+    }
+
+    /// Whether a motor's current hangs on what its wires come from, however far back.
+    pub(crate) fn follow_a_motor(&self) -> bool {
+        self.drawn.values().any(|(_, from)| matches!(from, CurrentFrom::Motor { .. } | CurrentFrom::MotorNoCurrent))
     }
 
     /// The devices whose current `self` and `other` have different.

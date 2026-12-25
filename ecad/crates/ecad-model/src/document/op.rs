@@ -249,6 +249,34 @@ pub enum Op {
         before: Box<crate::objects::underlay::Underlay>,
         after: Box<crate::objects::underlay::Underlay>,
     },
+    /// An image kept in the project; the op names its bytes by their hash.
+    CreateImage {
+        id: crate::naming::id::ImageId,
+        image: Box<crate::objects::image::Image>,
+    },
+    DeleteImage {
+        id: crate::naming::id::ImageId,
+        image: Box<crate::objects::image::Image>,
+    },
+    ModifyImage {
+        id: crate::naming::id::ImageId,
+        before: Box<crate::objects::image::Image>,
+        after: Box<crate::objects::image::Image>,
+    },
+    /// An image placed on a page.
+    CreatePlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        placed: Box<crate::objects::image::PlacedImage>,
+    },
+    DeletePlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        placed: Box<crate::objects::image::PlacedImage>,
+    },
+    ModifyPlacedImage {
+        id: crate::naming::id::PlacedImageId,
+        before: Box<crate::objects::image::PlacedImage>,
+        after: Box<crate::objects::image::PlacedImage>,
+    },
     CreateCable {
         id: CableId,
         cable: Cable,
@@ -322,8 +350,17 @@ pub enum Op {
         before: Folder,
         after: Folder,
     },
-    /// Change the project's own data: its location and function lists and
-    /// defaults, as one whole value.
+    /// A location or function added to its tree.
+    AddDesignation(crate::document::project::DesignationEntry),
+    /// A location or function taken out of its tree.
+    RemoveDesignation(crate::document::project::DesignationEntry),
+    /// One location or function renamed, described or put under another parent.
+    ModifyDesignation {
+        before: crate::document::project::DesignationEntry,
+        after: crate::document::project::DesignationEntry,
+    },
+    /// Change the project's own data, as one whole value: anything but its locations and functions, which change
+    /// through their own ops.
     ModifyProject {
         before: crate::document::project::Project,
         after: crate::document::project::Project,
@@ -359,6 +396,12 @@ pub enum Op {
         check: crate::objects::checks::CheckKind,
         before: Option<bool>,
         after: Option<bool>,
+    },
+    /// Type the Order qty of a BOM row, change it, or clear it (`None`: worked out). (Boxed: it keeps every op small.)
+    SetBomOrder {
+        row: Box<crate::objects::bom::BomRowId>,
+        before: Option<crate::objects::bom::OrderQty>,
+        after: Option<crate::objects::bom::OrderQty>,
     },
     /// Ignore a finding, change its reason, or put it back (`None`: not ignored).
     SetIgnore {
@@ -398,6 +441,35 @@ impl Op {
     /// the same.
     pub fn modify_cable(id: CableId, before: &Cable, after: Cable) -> Option<Op> {
         (before != &after).then(|| Op::ModifyCable { id, before: before.clone(), after })
+    }
+
+    /// The ops that make the project's own data `before` into `after`: one for each location and function added,
+    /// taken out or changed, then a `ModifyProject` for the rest.
+    pub fn of_project(before: &crate::Project, after: &crate::Project) -> Vec<Op> {
+        use crate::document::project::{DesignationEntry, ListEntry};
+        fn entries<I: Copy + Ord>(a: &[ListEntry<I>], b: &[ListEntry<I>], of: fn(ListEntry<I>) -> DesignationEntry, out: &mut Vec<Op>) {
+            let find = |l: &[ListEntry<I>], id: I| l.iter().find(|e| e.id == id).cloned();
+            out.extend(a.iter().filter(|e| find(b, e.id).is_none()).map(|e| Op::RemoveDesignation(of(e.clone()))));
+            for e in b {
+                match find(a, e.id) {
+                    None => out.push(Op::AddDesignation(of(e.clone()))),
+                    Some(was) if was != *e => out.push(Op::ModifyDesignation { before: of(was), after: of(e.clone()) }),
+                    Some(_) => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        entries(&before.locations, &after.locations, DesignationEntry::Location, &mut out);
+        entries(&before.functions, &after.functions, DesignationEntry::Function, &mut out);
+        // The rest changes between projects that hold the same trees, in the order the ops leave them.
+        let mut trees = after.clone();
+        trees.locations.sort_by_key(|e| e.id);
+        trees.functions.sort_by_key(|e| e.id);
+        let rest = crate::Project { locations: trees.locations.clone(), functions: trees.functions.clone(), ..before.clone() };
+        if rest != trees {
+            out.push(Op::ModifyProject { before: rest, after: trees });
+        }
+        out
     }
 
     /// Edit cable `id` within `ops` (a cable is written whole): `edit` changes the
@@ -474,6 +546,12 @@ impl Op {
             Op::CreateUnderlay { id, underlay } => Op::DeleteUnderlay { id, underlay },
             Op::DeleteUnderlay { id, underlay } => Op::CreateUnderlay { id, underlay },
             Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id, before: after, after: before },
+            Op::CreateImage { id, image } => Op::DeleteImage { id, image },
+            Op::DeleteImage { id, image } => Op::CreateImage { id, image },
+            Op::ModifyImage { id, before, after } => Op::ModifyImage { id, before: after, after: before },
+            Op::CreatePlacedImage { id, placed } => Op::DeletePlacedImage { id, placed },
+            Op::DeletePlacedImage { id, placed } => Op::CreatePlacedImage { id, placed },
+            Op::ModifyPlacedImage { id, before, after } => Op::ModifyPlacedImage { id, before: after, after: before },
             Op::CreateCable { id, cable } => Op::DeleteCable { id, cable },
             Op::DeleteCable { id, cable } => Op::CreateCable { id, cable },
             Op::ModifyCable { id, before, after } => Op::ModifyCable { id, before: after, after: before },
@@ -490,7 +568,11 @@ impl Op {
             Op::SetStandard { before, after } => Op::SetStandard { before: after, after: before },
             Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
+            Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row, before: after, after: before },
             Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding, before: after, after: before },
+            Op::AddDesignation(e) => Op::RemoveDesignation(e),
+            Op::RemoveDesignation(e) => Op::AddDesignation(e),
+            Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: after, after: before },
             Op::ModifyProject { before, after } => Op::ModifyProject { before: after, after: before },
             Op::AddDeviceLink { id, link } => Op::RemoveDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => Op::AddDeviceLink { id, link },
@@ -614,7 +696,7 @@ impl Op {
             }
             Op::DeleteDevice { id, device } => {
                 holds(&doc.devices, *id, device, "device", checked)?;
-                if doc.device_links.values().any(|l| l.names(*id)) {
+                if doc.links_of(*id).next().is_some() {
                     return Err(pre(format!("device {id} is linked to another device; remove its links first")));
                 }
                 if let Some(old) = doc.devices.remove(id) {
@@ -823,6 +905,42 @@ impl Op {
                 }
                 doc.underlays.insert(*id, (**after).clone());
             }
+            Op::CreateImage { id, image } => {
+                absent(&doc.images, *id, "image")?;
+                if let Some(e) = image.problem() {
+                    return Err(pre(format!("image {id}: {e}")));
+                }
+                doc.images.insert(*id, (**image).clone());
+            }
+            Op::DeleteImage { id, image } => {
+                holds(&doc.images, *id, image, "image", checked)?;
+                doc.images.remove(id);
+            }
+            Op::ModifyImage { id, before, after } => {
+                holds(&doc.images, *id, before, "image", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("image {id}: {e}")));
+                }
+                doc.images.insert(*id, (**after).clone());
+            }
+            Op::CreatePlacedImage { id, placed } => {
+                absent(&doc.placed_images, *id, "placed image")?;
+                if let Some(e) = placed.problem() {
+                    return Err(pre(format!("placed image {id}: {e}")));
+                }
+                doc.placed_images.insert(*id, (**placed).clone());
+            }
+            Op::DeletePlacedImage { id, placed } => {
+                holds(&doc.placed_images, *id, placed, "placed image", checked)?;
+                doc.placed_images.remove(id);
+            }
+            Op::ModifyPlacedImage { id, before, after } => {
+                holds(&doc.placed_images, *id, before, "placed image", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("placed image {id}: {e}")));
+                }
+                doc.placed_images.insert(*id, (**after).clone());
+            }
             Op::CreateCable { id, cable } => {
                 absent(&doc.cables, *id, "cable")?;
                 doc.index.cable(*id, cable, Delta::Add);
@@ -895,18 +1013,27 @@ impl Op {
                 if link.a == link.b || !doc.devices.contains_key(&link.a) || !doc.devices.contains_key(&link.b) {
                     return Err(pre(format!("device link {id} must join two different devices that exist")));
                 }
-                if doc.device_links.values().any(|l| l.same_as(link)) {
+                if doc.links_of(link.a).any(|(_, l)| l.same_as(link)) {
                     return Err(pre(format!("device link {id} repeats a link the devices already have")));
                 }
+                doc.index.device_link(*id, link, Delta::Add);
                 doc.device_links.insert(*id, *link);
             }
             Op::RemoveDeviceLink { id, link } => {
                 holds(&doc.device_links, *id, link, "device link", checked)?;
-                doc.device_links.remove(id);
+                if let Some(old) = doc.device_links.remove(id) {
+                    doc.index.device_link(*id, &old, Delta::Remove);
+                }
             }
+            Op::AddDesignation(e) => doc.project.change_entry(None, Some(e), checked)?,
+            Op::RemoveDesignation(e) => doc.project.change_entry(Some(e), None, checked)?,
+            Op::ModifyDesignation { before, after } => doc.project.change_entry(Some(before), Some(after), checked)?,
             Op::ModifyProject { before, after } => {
                 if checked && &doc.project != before {
-                    return Err(pre("the project's lists differ from the recorded value".into()));
+                    return Err(pre("the project's own data differ from the recorded value".into()));
+                }
+                if before.locations != after.locations || before.functions != after.functions {
+                    return Err(pre("a location or function changes through its own op".into()));
                 }
                 doc.project = after.clone();
             }
@@ -990,8 +1117,8 @@ impl Op {
                 }
             }
             Op::SetFieldRule { at, field, before, after } => {
-                if after.as_ref().is_some_and(crate::objects::fields::FieldRule::is_empty) {
-                    return Err(pre(format!("an empty rule for {} is stored as none", field.word())));
+                if let Some(p) = after.as_ref().and_then(|r| crate::objects::fields::rule_problem(*field, r)) {
+                    return Err(pre(p));
                 }
                 let rules = match at {
                     crate::objects::fields::RuleLevel::Project => &mut doc.settings.fields,
@@ -1028,6 +1155,18 @@ impl Op {
                     None => switches.remove(check),
                 };
             }
+            Op::SetBomOrder { row, before, after } => {
+                if checked && doc.bom_orders.get(row) != before.as_ref() {
+                    return Err(pre("the Order qty of a BOM row differs from the recorded value".into()));
+                }
+                if let Some(m) = after.as_ref().and_then(crate::objects::bom::OrderQty::problem) {
+                    return Err(pre(m));
+                }
+                match after {
+                    Some(o) => doc.bom_orders.insert((**row).clone(), o.clone()),
+                    None => doc.bom_orders.remove(row),
+                };
+            }
             Op::SetIgnore { finding, before, after } => {
                 if checked && doc.ignored.get(finding) != before.as_ref() {
                     return Err(pre(format!("whether a finding of {} is ignored differs from the recorded value", finding.check.name())));
@@ -1041,12 +1180,24 @@ impl Op {
         Ok(())
     }
 
-    /// The assets the op names (an underlay's kept DXF): what a save must have in the file.
+    /// The assets the op names (an underlay's kept DXF, an image's bytes): what a save puts in the file.
     pub fn assets(&self) -> Vec<crate::objects::underlay::AssetHash> {
         match self {
             Op::CreateUnderlay { underlay, .. } | Op::DeleteUnderlay { underlay, .. } => vec![underlay.dxf],
             Op::ModifyUnderlay { before, after, .. } if before.dxf == after.dxf => vec![after.dxf],
             Op::ModifyUnderlay { before, after, .. } => vec![before.dxf, after.dxf],
+            Op::CreateImage { .. } | Op::DeleteImage { .. } | Op::ModifyImage { .. } => self.images(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The images' bytes among [`Op::assets`]: read only when a picture is shown, never to open a project, and a
+    /// project whose copy is lost still opens and saves.
+    pub fn images(&self) -> Vec<crate::objects::underlay::AssetHash> {
+        match self {
+            Op::CreateImage { image, .. } | Op::DeleteImage { image, .. } => vec![image.hash],
+            Op::ModifyImage { before, after, .. } if before.hash == after.hash => vec![after.hash],
+            Op::ModifyImage { before, after, .. } => vec![before.hash, after.hash],
             _ => Vec::new(),
         }
     }
@@ -1093,6 +1244,12 @@ impl Op {
             Op::CreateUnderlay { .. } => "CreateUnderlay",
             Op::DeleteUnderlay { .. } => "DeleteUnderlay",
             Op::ModifyUnderlay { .. } => "ModifyUnderlay",
+            Op::CreateImage { .. } => "CreateImage",
+            Op::DeleteImage { .. } => "DeleteImage",
+            Op::ModifyImage { .. } => "ModifyImage",
+            Op::CreatePlacedImage { .. } => "CreatePlacedImage",
+            Op::DeletePlacedImage { .. } => "DeletePlacedImage",
+            Op::ModifyPlacedImage { .. } => "ModifyPlacedImage",
             Op::CreateCable { .. } => "CreateCable",
             Op::DeleteCable { .. } => "DeleteCable",
             Op::ModifyCable { .. } => "ModifyCable",
@@ -1110,6 +1267,10 @@ impl Op {
             Op::SetFieldRule { .. } => "SetFieldRule",
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",
             Op::SetIgnore { .. } => "SetIgnore",
+            Op::SetBomOrder { .. } => "SetBomOrder",
+            Op::AddDesignation(_) => "AddDesignation",
+            Op::RemoveDesignation(_) => "RemoveDesignation",
+            Op::ModifyDesignation { .. } => "ModifyDesignation",
             Op::ModifyProject { .. } => "ModifyProject",
             Op::AddDeviceLink { .. } => "AddDeviceLink",
             Op::RemoveDeviceLink { .. } => "RemoveDeviceLink",

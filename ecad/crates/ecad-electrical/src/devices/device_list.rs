@@ -83,6 +83,8 @@ pub struct DeviceEntry {
     pub properties: Vec<Option<String>>,
     /// Its symbols, in page order, then column.
     pub symbols: Vec<SymbolEntry>,
+    /// The name of the symbol it was given, drawn or not.
+    pub given_symbol: Option<String>,
     /// The symbols it has still to draw ([`crate::devices::next_symbol`]).
     pub next: crate::devices::next_symbol::Next,
     /// What its tag is (S6 #3): `F` after a fixed one, provisional in `ecad.provisional`.
@@ -242,7 +244,8 @@ fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {
     let device = doc.devices().get(&c);
     let parent = device.and_then(|d| d.part_of.as_ref()).map(|p| p.device);
     let slot = crate::plc::slot_tag(doc, c);
-    let names = parent.or_else(|| device.filter(|_| slot.is_some()).and_then(node_of));
+    // Listed by the tag its name starts with: that of the device of its own it belongs to.
+    let names = parent.map(|p| doc.belongs_to(c).last().copied().unwrap_or(p)).or_else(|| device.filter(|_| slot.is_some()).and_then(node_of));
     let listed_by = names.map_or(device, |p| doc.devices().get(&p));
     let place = listed_by.and_then(|d| Some(group_and_number(d.tag()?, d.tag.state().unwrap_or_default())));
     let mut symbols: Vec<(usize, Option<u32>, SymbolEntry)> = doc
@@ -266,6 +269,7 @@ fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {
             .map(|(k, _)| device.and_then(|d| d.value(k)).map(|v| crate::locations::designations::display(doc, k, &v)))
             .collect(),
         symbols: symbols.into_iter().map(|(_, _, s)| s).collect(),
+        given_symbol: device.and_then(|d| d.definition).and_then(|d| doc.definitions().get(&d)).map(|d| d.name.to_string()),
         next: crate::devices::next_symbol::next(doc, c),
         tag_state: device.and_then(|d| d.tag.state()).unwrap_or_default(),
     }

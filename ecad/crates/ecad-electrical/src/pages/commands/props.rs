@@ -57,6 +57,9 @@ pub struct PagepropsParams {
     /// move or keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<proposals::ProposalWord>,
+    /// The page's user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
     /// Refused: a page's kind is set when it is made.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub generated: Option<Option<Value>>,
@@ -320,9 +323,6 @@ impl Generic for Pageprops {
         };
         let mut change = PageChange { number: p.number, title, function: p.function, location: p.location, sheet: p.sheet, mode: Default::default() };
         let doc = cx.doc;
-        if generated::has_bom_page(doc) {
-            cx.derived.reports(doc);
-        }
         let page = p.page.or(cx.page).ok_or(CmdError::input("`page` (hex id) is required: no page is shown"))?;
         if !doc.pages().contains_key(&page) {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
@@ -334,20 +334,27 @@ impl Generic for Pageprops {
         let look = cx.look;
         // A panel layout page's answer names the notes it has no room for.
         let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
-        if !change.writes() && scale.is_none() && p.cable_entry.is_none() {
-            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()))));
+        if !change.writes() && scale.is_none() && p.cable_entry.is_none() && p.user.is_none() {
+            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)))));
         }
         change.mode = proposal_mode(p.proposal);
-        let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, cx.derived.kept_reports())? } else { PropsPlan::default() };
+        // A typed number may be one of the sheets a report page has now.
+        let sheets = if change.number.is_some() { cx.derived.page_reports(doc) } else { cx.derived.last_reports() };
+        let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, sheets)? } else { PropsPlan::default() };
         if scale.is_some() || p.cable_entry.is_some() {
-            with_view(doc, page, scale, p.cable_entry, &mut plan.ops);
+            with_page(doc, page, &mut plan.ops, |x| set_view(x, scale, p.cable_entry));
+        }
+        if let Some(given) = &p.user {
+            let mut user = doc.pages().get(&page).map(|x| x.user.clone()).unwrap_or_default();
+            crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::Page, &mut user, given)?;
+            with_page(doc, page, &mut plan.ops, |x| x.user = user);
         }
         if plan.ops.is_empty() {
-            let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()) };
+            let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)) };
             return Ok(Outcome::answer(with_notes(doc, reply)));
         }
         Ok(props_outcome(doc, "Page properties", plan, &mut cx.state, move |doc, views| {
-            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.kept_reports()) })
+            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.reports_of(doc, page)) })
         }))
     }
 }
@@ -377,29 +384,29 @@ fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::
 /// The refusal of `cable_entry` on a page that is not a panel layout.
 pub const CABLE_ENTRY_PANEL_ONLY: &str = "Only a panel layout page has a cable-entry list.";
 
-/// `ops` with `page`'s scale and cable-entry list set (those given): in the page's own `ModifyPage` when they hold one,
-/// else in one of its own.
-fn with_view(
-    doc: &Document, page: PageId, scale: Option<ecad_model::objects::panel::Scale>, cable_entry: Option<ecad_model::objects::panel::CableEntry>,
-    ops: &mut Vec<Op>,
+/// A panel layout page's scale and cable-entry list set (those given).
+fn set_view(
+    page: &mut ecad_model::Page, scale: Option<ecad_model::objects::panel::Scale>, cable_entry: Option<ecad_model::objects::panel::CableEntry>,
 ) {
-    let set = |kind: &mut ecad_model::PageKind| {
-        if let ecad_model::PageKind::PanelLayout { scale: s, view, .. } = kind {
-            *s = scale.unwrap_or(*s);
-            view.cable_entry = cable_entry.unwrap_or(view.cable_entry);
-        }
-    };
+    if let ecad_model::PageKind::PanelLayout { scale: s, view, .. } = &mut page.kind {
+        *s = scale.unwrap_or(*s);
+        view.cable_entry = cable_entry.unwrap_or(view.cable_entry);
+    }
+}
+
+/// `ops` with `page` changed by `set` too: in the page's own `ModifyPage` when they hold one, else in one of its own.
+fn with_page(doc: &Document, page: PageId, ops: &mut Vec<Op>, set: impl FnOnce(&mut ecad_model::Page)) {
     for op in ops.iter_mut() {
         if let Op::ModifyPage { id, after, .. } = op
             && *id == page
         {
-            set(&mut after.kind);
+            set(after);
             return;
         }
     }
     let Some(before) = doc.pages().get(&page).cloned() else { return };
     let mut after = before.clone();
-    set(&mut after.kind);
+    set(&mut after);
     if after != before {
         ops.push(Op::ModifyPage { id: page, before, after });
     }

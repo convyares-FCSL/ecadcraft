@@ -6,8 +6,8 @@ You can look at any earlier state, mark a named **checkpoint**, try an idea on a
 back. ECAD uses the words checkpoint, revision, branch and merge (see the
 [glossary](../reference/glossary.md)); issuing a **revision** is in [releases.md](releases.md).
 
-Branches and checkpoints live in the project file: a project that was never saved says
-`Branches live in the project file. Save it first.` and offers **Save As…**.
+Branches and checkpoints live in the project file: a project with no file yet says
+`Branches live in the project's file, and it has none yet: use Save As.` and offers **Save As…**.
 
 ## Open the History panel
 
@@ -40,7 +40,7 @@ any others. Selecting a change outlines what it changed on the page, in blue, wi
 
 **Mark a checkpoint** (in the History card's **…** menu) opens **New checkpoint**: type a **Name** (`Checkpoint 1`
 is offered) and, if you like, a **Description**, then **Create**. The checkpoint appears in the list; Undo takes
-it away and Redo brings it back. Save to keep it. Checkpoints are marked at the current state only.
+it away and Redo brings it back. Checkpoints are marked at the current state only.
 
 Typed: `checkpoint {"name":"Before change"}`,
 `checkpoint {"name":"Before change","description":"before the cable rework"}`.
@@ -61,19 +61,21 @@ Select a change or a checkpoint. Its details show what it is, on which branch, w
   new step, and Undo takes it back. The row `Project created` is before the first page, so neither a Restore nor
   a branch goes there: for the project as created, select its first change, `New project` (`restore {"seq":1}`).
 
+**Back to the start of this session** (under **Changes**, once something has changed) restores the project as it was
+when you opened it, in the same way: one new step that Undo takes back.
+
 Typed: `history {}` (more rows: `history {"limit":400}`), `steps {"limit":10}`,
 `pointinfo {"checkpoint":"Before change"}`, `showpoint {"checkpoint":"Before change"}`, `closepoint {}`,
 `restore {"checkpoint":"Before change","preview":true}` (the question only, nothing recorded),
-`restore {"checkpoint":"Before change"}`.
+`restore {"checkpoint":"Before change"}`, `restore {"opened":true}` (the start of this session).
 
 ## Work on a branch
 
 - **New branch** (in Branches) or **Branch from here…** (on a selected point): type a **Name**,
   keep **Switch to the new branch** ticked, **Create**. Once a project has more than one branch, the
   window title (after the project's name) and the panel's branch bar name the branch you are on.
-- **Switch**: double-click a branch, or right-click it ▸ **Switch to "…"**. With unsaved changes it
-  asks first: **Save and switch** saves them, then shows the other branch. Undo works on each
-  branch's own steps.
+- **Switch**: double-click a branch, or right-click it ▸ **Switch to "…"**. What you changed on
+  the branch shown is written first. Undo works on each branch's own steps.
 - **Rename**: right-click ▸ **Rename branch…**, or press **F2** with the History panel shown.
 - **Archive**: right-click ▸ **Archive branch…**. An archived branch is hidden until **Show merged
   and archived**; select it and **Reopen branch** to bring it back.
@@ -87,8 +89,7 @@ with `Revisions are issued on main. Merge "<branch>" into main first.` and the w
 **Merge into main…** and **Switch to main**.
 
 Typed: `branch {"name":"Option B","from":{"checkpoint":"Before change"}}`,
-`switchbranch {"branch":"main","save":true}` (without `save` it is refused while there are unsaved
-changes), `renamebranch {"branch":"Option B","name":"Option C"}`,
+`switchbranch {"branch":"main"}`, `renamebranch {"branch":"Option B","name":"Option C"}`,
 `archivebranch {"branch":"Option C"}`, `reopenbranch {"branch":"Option C"}` (when another open
 branch took the name, add `"name":"Option C (2)"`), `branches {}`.
 
@@ -102,8 +103,8 @@ branch took the name, add `"name":"Option C (2)"`), `branches {}`.
    (`~ -K01 · Description "…" → "Pump 1"`, `+ Wire … added`). **Close branch** is ticked.
 3. Nothing is written yet: **Cancel** leaves everything as it was.
 4. **Merge**. The project shows main, and the command line says
-   `"<branch>" was saved; now on main. Merged "<branch>" into main (2 changes). Save to keep it.`
-   The history has a row `Merged "<branch>"`. After **Save**, a closed branch shows only with
+   `"<branch>" was saved; now on main. Merged "<branch>" into main (2 changes).`
+   The history has a row `Merged "<branch>"`. A closed branch shows only with
    **Show merged and archived**.
 
 The merge is one step on main. A revision issued after it includes the merged changes.
@@ -117,13 +118,26 @@ When main and the branch changed the same value, the dialog lists each conflict 
 **Merge** stays disabled until every conflict has a choice. **Keep main for all** and **Keep branch
 for all** answer every open conflict at once.
 
+### One code on both branches
+
+A project never has two locations, or two functions, with one code under the same parent.
+
+- **Both branches added `+CP1`**, or one added it and the other renamed an entry to it: they are the same place, so the merge
+  makes them one entry with the devices, pages and boxes of both. Under **After the merge** the dialog says
+  `+CP1 is on both branches: the merge makes one of the two.` What is under them is made one the same way. A description typed on
+  both sides in one language, and not alike, is a conflict; in two languages both are kept.
+- **Each branch renamed or moved another entry to `+CP1`:** these are two places, so it is a conflict. The side you keep has the
+  code; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
+- **Both gave their new `+CP1` an enclosure:** a location has one, so the merge waits and says so. Delete one enclosure on its
+  branch, then merge.
+
 ## Update a branch from main
 
 On a branch, after main has changed, click **Update from main…** in the branch bar. The dialog
 `UPDATE "<branch>" FROM main` says it brings main's changes since the branch started (or since the
 last update) into this branch, and that issued revisions are not changed. The sides are named `main`
 and `this branch`; there is no Close box. **Update** records one step on the branch:
-`Updated "<branch>" from main (…). Save to keep it.` A later merge into main compares against that
+`Updated "<branch>" from main (…).` A later merge into main compares against that
 update, so main's changes are not conflicts again.
 
 ## Undo a merge

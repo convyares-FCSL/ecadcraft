@@ -81,8 +81,8 @@ fn bulge_through(a: Vec2, m: Vec2, b: Vec2) -> f64 {
     arc_to_bulge(if forward { arc.sweep() } else { -arc.sweep() })
 }
 
-/// `kind` with grip `index` dragged to `to`.
-pub fn stretch_grip(kind: &EntityKind, index: usize, to: Vec2) -> Option<EntityKind> {
+/// `kind` with grip `index` dragged to `to`. A picture keeps its shape unless `free`.
+pub fn stretch_grip(kind: &EntityKind, index: usize, to: Vec2, free: bool) -> Option<EntityKind> {
     if !to.is_finite() {
         return None;
     }
@@ -114,6 +114,11 @@ pub fn stretch_grip(kind: &EntityKind, index: usize, to: Vec2) -> Option<EntityK
         EntityKind::LwPolyline(p) => stretch_polyline(p, index, to, delta)?,
         EntityKind::Solid(s) => set_xy(s.corners.get_mut(index)?, to),
         EntityKind::Wipeout(w) => w.set_vertex(index, to)?,
+        // The first grip is its middle.
+        EntityKind::Picture(p) => match index.checked_sub(1) {
+            None => return Some(translated(kind, delta)),
+            Some(corner) => *p = p.with_corner(corner, to, free)?,
+        },
     }
     Some(k)
 }

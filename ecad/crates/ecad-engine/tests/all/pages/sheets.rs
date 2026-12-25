@@ -382,7 +382,7 @@ fn save_and_reopen_keep_everything() {
     s.h.run("projectprops", json!({"title": "Panel 7", "customer": "ACME"})).unwrap();
     s.h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
     s.h.run("issuerevision", json!({})).unwrap();
-    s.h.run("qsave", Value::Null).unwrap();
+    s.h.write().unwrap();
     let doc = s.h.doc();
     let medium = s.h.p(|p| p.storage.store.bytes());
     let mut s2 = ecad_canvas::Session::empty();

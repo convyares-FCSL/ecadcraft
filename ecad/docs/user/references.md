@@ -64,6 +64,11 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
   Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
   ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
+- **Contacts from the part.** Each part under **Parts (BOM)** has **Contacts** too: what one of it has, written the same way. The
+  device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
+  Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
+  for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back. By command:
+  `partset {"device": "-K01", "contacts": "3P+1NO"}` and `partline {"device": "-K01", "add": {"part_number": "AB-11", "contacts": "1NO+1NC"}}`.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
@@ -92,6 +97,22 @@ labels (`contact_label.1` to `.3`), its place (`contact_place`) and its descript
 project symbol with one of those keys replaces the built-in one, so a company's own header or rows change
 the look of every table in the project. They need no tag prefix and no connection point.
 
+### Used contacts only, or all
+
+**Rows** in the coil's Symbol card (Contact table) says which contacts its table lists:
+
+- **All contacts** (new projects): every contact the device has. One that is not drawn is a grey row with its numbers, its
+  symbol and `—` for its place: it is free. A device whose contacts nobody has typed lists the drawn ones.
+- **Used only**: the drawn contacts, each with its place. A device with none drawn has no table.
+- **Project** follows the project's choice: Settings ▸ References and contacts ▸ **Contact table rows**.
+
+It changes what is printed, on the page, in the PDF and DXF files and in the preview. The device's own list of contacts
+in its panel, its hover and Checks always know them all.
+
+A **change-over contact** is one row with its three numbers, however you draw it. Drawn whole, or only the side the
+circuit uses as an NC 11/12 or an NO 11/14, it is the device's `11/12/14 CO`: the row shows 11, 12 and 14 and where it is,
+and Checks does not count it as a contact too many.
+
 ### Contact descriptions
 
 A drawn contact can say what it switches (`Kills supply 1`, `Stops the pump`): select the contact and type
@@ -113,6 +134,8 @@ Command window:
 ```
 setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
 setprop {"device": "<device id>", "key": "mirror", "value": "below"}
+setprop {"device": "<device id>", "key": "contact_rows", "value": "used"}
+setdefault {"key": "print.contact_table_rows", "value": "used"}
 mirrormove {"device": "<device id>", "at": [x, y]}
 contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
@@ -120,7 +143,8 @@ references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}
 ```
 
-`mirror` takes `auto`, `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
+`contact_rows` takes `used`, `all`, or `null` for the project's; `contacts` answers the choice in `contact_rows`, whose it
+is in `contact_rows_from`, and every contact in `rows` whatever is printed. `mirror` takes `auto`, `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
 the project). `contacts` and `references` only read. What each answers is its reply in `describe_command`:
 a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `half`, `pin` or
 `continuation`); `contacts` says whose placement the table follows in `placement_from` (`device` or
@@ -141,10 +165,15 @@ reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cab
    page, and a slash across them.
 3. Attach each short wire to its connection point with **Connect**. There is no automatic routing.
 
+A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves:
+place another with **Add reference** where it goes on, and **Continue cable** on the next page. Each reference shows only
+the page its own wires go on to, so a wire is followed page by page. Where two references on a page both wait, a loose wire
+goes with the nearer one.
+
 Each end now shows the other end's place. To jump between them, select a reference and choose **Go to
 reference** on the cable's wheel. **Preview reference** on a reference's wheel shows the other page
 read-only. Hovering a reference lists both ends and, for each wire, the connection point it reaches.
-Erasing one end turns the other into an orphan (`?`) and Checks lists **Cable reference with no other
+Erasing one end turns the one it joined into an orphan (`?`) and Checks lists **Cable reference with no other
 end**; undo brings it back.
 
 Command window:
@@ -156,7 +185,8 @@ cablegoto {"reference": "<id>"}
 cablereferences {}
 ```
 
-`cablecontinue` takes `"members": [...]` to continue only some wires. `cablereferences` lists every
+`cablecontinue` takes `"members": [...]` to continue only some wires. `"from": "<reference id>"` names the
+reference it goes on from, when the cable has several waiting. `cablereferences` lists every
 reference with its text, its partner and whether it is an orphan; it only reads.
 
 More about cables themselves: [Cables](cables.md).
@@ -196,11 +226,10 @@ refgoto {"source": "<representation id>"}
 
 ## Limits
 
-- A cable has at most two references (one continuation). A third is refused; a chain over more pages
-  is not possible yet.
+- A cable has at most 64 references.
 - A cable cannot be continued on a page it is already drawn on.
 - A wire attached at both ends is not continued; the reply names it. To show the cable on such wires
   of another page, slash them with its tag.
-- The contact table lists NO and NC poles only; the offer grammar has no change-over entry.
+- The two sides of a change-over contact cannot be drawn as two contacts in two places: draw one side, or the whole.
 - A contact's place sits at a fixed spot under it; only the whole table of a head can be moved.
 - The hover text of a cable reference is text, not a picture of the other page.

@@ -1,7 +1,7 @@
 //! Cable Slash.
 
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, cursor_words, line_kind, preview_entity, ring_kind};
 use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
@@ -131,7 +131,7 @@ impl CableSlash {
                 .collect();
             Ok(slash::created_lines(doc, cable.into(), &members, ignored, touched))
         })
-        .unwrap_or_else(|_| vec![format!("Cable {} created.", hex_of(&r, "cable"))]);
+        .unwrap_or_else(|_| vec!["Cable created.".to_string()]);
         for l in lines {
             s.echo(l);
         }
@@ -254,8 +254,7 @@ impl Interactive for CableSlash {
         let ring = |at: &Pt, aci: u8| [RING_PX - 1.0, RING_PX, RING_PX + 1.0].map(|d| preview_entity(s, ring_kind(*at, d, px), aci));
         let mut out: Vec<Entity> = draw.join.iter().flat_map(|at| ring(at, ATTACHED_ACI)).collect();
         out.extend(draw.block.iter().flat_map(|at| ring(at, REFUSE_ACI)));
-        let at = Pt::new(cursor.x + 10.0 * px, cursor.y + 10.0 * px);
-        out.push(preview_text(s, at, px, draw.text, if draw.refused { REFUSE_ACI } else { ATTACHED_ACI }));
+        out.push(cursor_words(s, pt(cursor), px, draw.text, draw.refused));
         out
     }
 }

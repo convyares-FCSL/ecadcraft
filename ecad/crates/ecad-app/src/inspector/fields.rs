@@ -3,6 +3,7 @@
 //! its grey placeholder, with where it comes from at the right), or grey text when it cannot be
 //! set. Edits go to the copy's `edits`, run by the app after the frame, exactly as before.
 
+use ecad_electrical::locations::designations::{Aspect, Entry};
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{Button, Target};
 use ecad_text_macros::tr;
@@ -126,11 +127,11 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
         }
         if let Some(c) = chevron {
             let c = c.on_hover_text(tr!("inspector.fields.choose"));
-            let aspect = ecad_electrical::locations::designations::Aspect::of_property(&row.key);
+            let aspect = Aspect::of_property(&row.key);
             egui::Popup::menu(&c).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| match aspect {
                 // A function or location: the project's tree, searched.
                 Some(a) => {
-                    if let Some(v) = tree_pick(ui, a, &row.choices, &row.choice_notes, &row.value, name) {
+                    if let Some(v) = tree_pick(ui, a, &row.entries, &row.value, name, None, true) {
                         out.commit = Some(v);
                         ui.close();
                     }
@@ -150,13 +151,19 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
 }
 
 /// A value Core words in English, in the language shown: the project's sheet (`Project (A3, 8×6)`) and a value
-/// the page takes from the project (`+CP1 (project)`). Any other value is shown as it is.
+/// the page takes from the project (`+CP1 (project)`), a motor's figure worked out from the others. Any other value is shown as it is.
 pub(crate) fn shown_value(v: &str) -> String {
     if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
         return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
     }
-    match v.strip_suffix(" (project)") {
-        Some(code) => tr!("inspector.fields.from_project", value = code.to_string()),
+    if let Some(code) = v.strip_suffix(" (project)") {
+        return tr!("inspector.fields.from_project", value = code.to_string());
+    }
+    if let Some(figure) = v.strip_suffix(ecad_electrical::properties::WORKED_OUT) {
+        return tr!("inspector.fields.worked_out", value = figure.to_string());
+    }
+    match v.strip_suffix(ecad_electrical::properties::SUPPLIED) {
+        Some(volts) => tr!("inspector.fields.its_supply", value = volts.to_string()),
         None => v.to_string(),
     }
 }
@@ -223,20 +230,66 @@ pub(crate) fn buttons(ui: &mut egui::Ui, sh: &mut PropsShared, list: &[Button]) 
     });
 }
 
-/// A function's or location's drop-down: the project's entries (`codes` with their `notes`) as a
-/// tree, searched, `current` ticked. The code picked this frame, if any.
-pub(crate) fn tree_pick(
-    ui: &mut egui::Ui, a: ecad_electrical::locations::designations::Aspect, codes: &[String], notes: &[String], current: &str, name: &str,
-) -> Option<String> {
-    use ecad_electrical::locations::designations::Aspect;
-    let items: Vec<ecad_widgets::control::TreeItem> = codes
+/// The list of a function or location, wherever one is picked: the project's `entries` in tree order, searched, the one
+/// whose full designation is `current` ticked. `none`: a first row that picks nothing (an empty value). `add`: a designation
+/// typed whole that is not there is offered too, for a value that adds its levels. The value picked this frame, if any.
+pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current: &str, name: &str, none: Option<&str>, add: bool) -> Option<String> {
+    let items: Vec<ecad_widgets::control::TreeItem> = entries
         .iter()
-        .enumerate()
-        .map(|(i, code)| ecad_widgets::control::TreeItem { depth: 0, code: code.clone(), note: notes.get(i).cloned().unwrap_or_default() })
+        .map(|e| ecad_widgets::control::TreeItem {
+            depth: u16::try_from(e.depth).unwrap_or(u16::MAX),
+            above: e.designation.strip_suffix(e.code.as_str()).unwrap_or_default().to_string(),
+            code: e.code.clone(),
+            note: e.description.clone().unwrap_or_default(),
+        })
         .collect();
     let find = match a {
         Aspect::Location => tr!("devices.structure.find_a_location"),
         Aspect::Function => tr!("devices.structure.find_a_function"),
     };
-    ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).show(ui)
+    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).none(none);
+    if add { pick.add(a.sign(), tr!("plc.card_editor.add")) } else { pick }.show(ui)
+}
+
+/// What [`tree_select`] did this frame.
+#[derive(Debug, Default)]
+pub(crate) struct TreePicked {
+    /// The value picked.
+    pub value: Option<String>,
+    /// The list is open.
+    pub open: bool,
+}
+
+/// The box of a function or location that is picked and never typed over.
+#[derive(Debug)]
+pub(crate) struct TreeBox<'a> {
+    /// What it shows, its accessible name and its stable id.
+    pub shown: &'a str,
+    pub label: &'a str,
+    pub name: &'a str,
+    /// The list's first row, which picks nothing, and whether a designation typed whole is offered ([`tree_pick`]).
+    pub none: Option<&'a str>,
+    pub add: bool,
+    /// Open the list now.
+    pub open: bool,
+}
+
+/// `b`'s box, whose chevron opens [`tree_pick`]'s list, `current` ticked in it.
+pub(crate) fn tree_select(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current: &str, b: TreeBox<'_>) -> TreePicked {
+    let r = ecad_widgets::control::ValueBox::new(b.shown, b.label).author_id(b.name).chevron(true).show(ui);
+    let id = egui::Popup::default_response_id(&r);
+    if b.open {
+        egui::Popup::open_id(ui.ctx(), id);
+    }
+    let value = egui::Popup::menu(&r)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let v = tree_pick(ui, a, entries, current, b.name, b.none, b.add);
+            if v.is_some() {
+                ui.close();
+            }
+            v
+        })
+        .and_then(|r| r.inner);
+    TreePicked { open: value.is_none() && egui::Popup::is_id_open(ui.ctx(), id), value }
 }

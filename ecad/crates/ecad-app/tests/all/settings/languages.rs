@@ -413,7 +413,6 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Symbol",
             "Position",
             "Ctrl K",
-            "Info",
             "Ctrl",
             "Space",
         ],
@@ -421,6 +420,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
+            "Images",
             "Horizontal",
             "Vertical",
             "Auto",
@@ -455,8 +455,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Placement",
             "Rotation",
             "auto",
-            "Info",
             "Message",
+            "Note",
             "Notes",
         ],
     ),

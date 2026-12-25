@@ -113,6 +113,7 @@ fn bom_and_types(d: &Document) -> (BTreeMap<String, u64>, BTreeMap<String, u64>)
 fn the_wire_types_estimate_is_what_the_bom_buys() {
     let (_tmp, mut h, _) = demo("wire-types");
     let p = page(&mut h, "wire-types");
+    run(&mut h, "bomsetup", json!({"wires": "in"}));
     let used = types_used(&doc(&mut h));
     for (i, id) in used.iter().enumerate() {
         let fields = json!({"part_number": format!("WIRE-{i}"), "maker": "Generic", "allowance": 0.7 + i as f64});
@@ -131,10 +132,12 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     // A length typed on a wire is summed, and the wires without one are counted, never read as 0.
     assert!(listed.iter().all(|r| r["Run length (m)"] == format!("{} without length", r["Wires"])), "{listed:?}");
     let loose = *d.wires().iter().find(|(w, x)| x.busbar.is_none() && d.cables_of(**w).is_empty()).unwrap().0;
-    run(&mut h, "setprop", json!({"wire": loose.hex(), "key": "length", "value": "2.5"}));
+    run(&mut h, "setprop", json!({"wire": loose.hex(), "key": "length", "value": "12.5"}));
     let d = doc(&mut h);
-    assert!(rows(&d, p, GenKind::WireTypes).iter().any(|r| r["Run length (m)"].starts_with("2.5")));
-    assert_eq!(bom_and_types(&d), (bom, types), "a typed length changes neither");
+    assert!(rows(&d, p, GenKind::WireTypes).iter().any(|r| r["Run length (m)"].starts_with("12.5")));
+    let (now, types) = bom_and_types(&d);
+    assert_eq!(now, types);
+    assert_ne!(now, bom, "a typed length counts in place of the allowance");
 }
 
 #[test]

@@ -68,6 +68,11 @@ impl TableSource for Demo {
     fn row_label(&self, key: u32, _: &Words) -> String {
         self.rows.get(&key).map_or_else(String::new, |r| format!("Device {}", r[0]))
     }
+    /// `hall/room` is in `hall`.
+    fn group_levels(&self, _: ColumnId, group: &str) -> Vec<String> {
+        let ends = group.match_indices('/').map(|(at, _)| at).chain([group.len()]);
+        ends.map(|end| group[..end].to_string()).collect()
+    }
     fn chips(&self) -> &[&'static str] {
         &["Coils"]
     }
@@ -90,7 +95,7 @@ fn tags(v: &ViewModel<u32>, src: &Demo) -> Vec<String> {
     v.rows()
         .iter()
         .map(|r| match r {
-            Row::Group { label, count, open } => format!("[{label} {count}{}]", if *open { "" } else { " closed" }),
+            Row::Group { label, count, open, depth } => format!("{}[{label} {count}{}]", ">".repeat(*depth), if *open { "" } else { " closed" }),
             Row::Item(k) => src.rows.get(k).map(|r| r[0].clone()).unwrap_or_default(),
         })
         .collect()
@@ -136,6 +141,31 @@ fn filter_group_and_sort_give_the_expected_order() {
     v.set_group(&src, Some(KIND));
     v.toggle_group(&src, "coil");
     assert_eq!(tags(&v, &src), ["[coil 3 closed]", "[switch 2]", "-Q1", "-S3"]);
+}
+
+/// A group is listed in the groups it is in, each counting every row in it; folded, it folds the groups in it.
+#[test]
+fn a_group_in_a_group_is_counted_and_folded_with_it() {
+    let at = |key, tag, kind| (key, tag, "", "1", kind);
+    let src = Demo::new(&[
+        at(1, "-K1", "hall/room 10"),
+        at(2, "-K2", "hall"),
+        at(3, "-K3", "yard/shed"),
+        at(4, "-K4", "hall/room 2/desk"),
+        at(5, "-K5", "hall/room 2"),
+    ]);
+    let mut v = ViewModel::default();
+    v.rebuild(&src);
+    v.set_group(&src, Some(KIND));
+    let yard = ["[yard 1]", ">[yard/shed 1]", "-K3"];
+    let hall = ["[hall 4]", "-K2", ">[hall/room 2 2]", "-K5", ">>[hall/room 2/desk 1]", "-K4", ">[hall/room 10 1]", "-K1"];
+    assert_eq!(tags(&v, &src), [&hall[..], &yard[..]].concat());
+    v.toggle_group(&src, "hall/room 2");
+    assert_eq!(tags(&v, &src)[..5], ["[hall 4]", "-K2", ">[hall/room 2 2 closed]", ">[hall/room 10 1]", "-K1"]);
+    v.toggle_group(&src, "hall");
+    assert_eq!(tags(&v, &src), [&["[hall 4 closed]"], &yard[..]].concat());
+    v.set_query(&src, "-k4");
+    assert_eq!(tags(&v, &src), ["[hall 1 closed]"]);
 }
 
 /// Criterion 1: the selection is a set of keys, so it survives sort and filter.
@@ -249,6 +279,33 @@ fn the_csv_button_says_it_copies() {
     h.get_by_label("Copy as CSV").click();
     h.run();
     assert!(h.state().2.iter().any(|e| matches!(e, TableEvent::Export(csv) if csv.starts_with("Tag,"))), "the shown rows as CSV");
+}
+
+/// A column off until ticked is on neither the table nor its CSV before its tick in the chooser.
+#[test]
+fn a_column_off_until_ticked_shows_once_it_is_ticked() {
+    let mut src = demo();
+    let page = src.cols.iter().position(|c| c.title == "Page").unwrap();
+    src.cols[page] = src.cols[page].clone().off_until_ticked();
+    let mut h = widget(src);
+    let csv = |h: &mut egui_kittest::Harness<'static, _>| {
+        h.get_by_label("Copy as CSV").click();
+        h.run();
+    };
+    csv(&mut h);
+    let last = |events: &[TableEvent<u32>]| {
+        let csv = events.iter().rev().find_map(|e| if let TableEvent::Export(c) = e { Some(c.clone()) } else { None });
+        csv.unwrap().lines().next().unwrap().to_string()
+    };
+    assert_eq!(last(&h.state().2), "Tag,Description,Kind");
+    h.state_mut().0.columns_open = true;
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Page").click();
+    h.run();
+    h.state_mut().0.columns_open = false;
+    h.run();
+    csv(&mut h);
+    assert_eq!(last(&h.state().2), "Tag,Description,Page,Kind");
 }
 
 /// A synthetic source of `n` rows.
@@ -522,8 +579,8 @@ impl TableSource for Kinds {
     }
     fn cell(&self, key: u32, col: ColumnId) -> Cell {
         match (key, col.0) {
-            (1, 0) => Cell::Tree { depth: 0, open: Some(self.open), text: "L1".into() },
-            (2, 0) => Cell::Tree { depth: 1, open: None, text: "L2".into() },
+            (1, 0) => Cell::Tree { depth: 0, open: Some(self.open), text: "L1".into(), set: false },
+            (2, 0) => Cell::Tree { depth: 1, open: None, text: "L2".into(), set: false },
             (k, 1) => Cell::Input(self.kind.get(k as usize - 1).cloned().unwrap_or_default()),
             _ => Cell::Empty,
         }

@@ -159,7 +159,7 @@ fn prerelease_groups_the_check_and_records_nothing() {
     assert_eq!(v["exists"], false);
     // Each refusal is said up front: never saved, a needed field empty, read-only.
     f.h.cfg(|p| p.path = None);
-    assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::release::SAVE_FIRST);
+    assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::release::NEEDS_FILE);
     f.h.cfg(|p| p.path = Some("x/demo.ecad".into()));
     f.h.run("revision", json!({"drawn": null})).unwrap();
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
@@ -363,8 +363,8 @@ fn a_failure_at_each_step_leaves_nothing_half_done() {
                 assert_eq!(f.h.head(), head + 1, "issued");
                 assert_eq!(v["saved"], false);
                 assert_eq!(v["finished"], true, "the folder is still finished");
-                assert!(v["message"].as_str().unwrap().contains("The project could not be saved: "), "{v}");
-                assert!(v["message"].as_str().unwrap().contains("Save it before closing, or Rev B is not kept."), "{v}");
+                assert!(v["message"].as_str().unwrap().contains("The project's file could not be written: "), "{v}");
+                assert!(v["message"].as_str().unwrap().contains("Rev B is kept in the recovery journal until it can."), "{v}");
                 assert!(f.h.p(|p| p.unsaved()));
                 assert!(out.join("release.json").exists());
             }
@@ -592,20 +592,18 @@ fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
 /// project's title) moves neither `Checks::changed`, the report models' check key nor the
 /// Release dialog's key, so nothing is recounted or rebuilt.
 #[test]
-fn the_badge_counts_are_kept_and_an_unrelated_edit_recounts_nothing() {
+fn the_badge_counts_are_kept_and_an_unrelated_edit_changes_none() {
     let mut f = fixture("badge");
     let counted = |h: &mut H| {
         h.cfg(|p| {
             p.checks();
-            p.reports();
             let tally = |rows: &[ecad_electrical::checks::Check]| {
                 let n = |s| rows.iter().filter(|c| c.severity() == s).count();
                 use ecad_electrical::checks::Severity::*;
-                (n(Error), n(Warning), n(Info))
+                (n(Error), n(Warning), n(Note))
             };
             let rows: Vec<_> = p.kept_checks().unwrap().rows().cloned().collect();
-            let o = p.kept_reports().unwrap();
-            (p.kept_checks().unwrap().counts(), tally(&rows), o.check_counts(), tally(&o.checks()))
+            (p.kept_checks().unwrap().counts(), tally(&rows))
         })
     };
     let edits = [
@@ -618,16 +616,20 @@ fn the_badge_counts_are_kept_and_an_unrelated_edit_recounts_nothing() {
     ];
     for (cmd, params) in edits {
         f.h.run(cmd, params.clone()).unwrap();
-        let (kept, rows, okept, orows) = counted(&mut f.h);
+        let (kept, rows) = counted(&mut f.h);
         assert_eq!(kept, rows, "{cmd} {params}");
-        assert_eq!(okept, orows, "{cmd} {params}");
     }
     f.h.cmdline("u");
-    let (kept, rows, _, _) = counted(&mut f.h);
+    let (kept, rows) = counted(&mut f.h);
     assert_eq!(kept, rows, "after undo");
     assert!(kept.0 + kept.1 > 0, "something to count: {kept:?}");
     // Unrelated edits: nothing changes in the rows, so nothing is recounted or rebuilt.
-    let key = |h: &mut H| h.p(|p| (p.kept_checks().unwrap().changed, p.kept_reports().unwrap().checks_key(), release::dialog_key(p, false)));
+    let key = |h: &mut H| {
+        h.cfg(|p| {
+            p.checks();
+            (p.kept_checks().unwrap().changed, release::dialog_key(p, false))
+        })
+    };
     let before = key(&mut f.h);
     let page = f.supply;
     f.h.run("renamepage", json!({"page": page.hex(), "title": "Supply renamed"})).unwrap();
@@ -828,7 +830,7 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
     let (mut h, _) = project_in(&dir, "D-1001");
     let pre = h.run("prerelease", json!({"limit": 2000})).unwrap();
     let total: u64 = pre["groups"].as_array().unwrap().iter().map(|g| g["count"].as_u64().unwrap()).sum();
-    let sum = pre["errors"].as_u64().unwrap() + pre["warnings"].as_u64().unwrap() + pre["info"].as_u64().unwrap();
+    let sum = pre["errors"].as_u64().unwrap() + pre["warnings"].as_u64().unwrap() + pre["notes"].as_u64().unwrap();
     assert_eq!(total, sum, "{pre}");
     let rows_shown: usize = pre["groups"].as_array().unwrap().iter().map(|g| g["rows"].as_array().unwrap().len()).sum();
     assert_eq!(rows_shown as u64, total, "limit 2000 shows every row: {pre}");
@@ -854,7 +856,7 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
     let m = manifest(&out);
     assert_eq!(m["checks"]["errors"], pre["errors"]);
     assert_eq!(m["checks"]["warnings"], pre["warnings"]);
-    assert_eq!(m["checks"]["info"], pre["info"]);
+    assert_eq!(m["checks"]["notes"], pre["notes"]);
     let checks_file = m["files"].as_array().unwrap().iter().find(|f| f["kind"] == "checks").unwrap().clone();
     assert_eq!(checks_file["rows"].as_u64(), Some(total), "{checks_file}");
     // A saved v2 file: the manifest carries the issue's chain value.
@@ -907,7 +909,7 @@ fn a_partial_left_by_a_crash_is_cleared_by_the_next_release() {
 
 /// A save failure with a real file: the project file has the read-only attribute. Either the
 /// release is refused up front with nothing recorded, or (as on Windows, where the save still
-/// succeeds) the folder is finished; a failed save keeps the issue and says to save.
+/// succeeds) the folder is finished; a failed write keeps the issue and says so.
 #[test]
 // Clears the attribute this test set on its own temporary file, so the folder can be removed.
 #[allow(clippy::permissions_set_readonly_false)]
@@ -936,7 +938,7 @@ fn a_real_save_failure_keeps_the_issue_and_finishes_the_folder() {
     eprintln!("read-only file: saved {} finished {}: {}", v["saved"], v["finished"], v["message"]);
     assert_eq!(h.head(), head + 1, "{v}");
     if v["saved"] == false {
-        assert!(v["message"].as_str().unwrap().contains("Save it before closing, or Rev B is not kept."), "{v}");
+        assert!(v["message"].as_str().unwrap().contains("Rev B is kept in the recovery journal until it can."), "{v}");
         assert!(h.p(|p| p.unsaved()));
     }
     assert_eq!(v["finished"], true, "{v}");
@@ -1068,7 +1070,7 @@ fn follows_undo_redo_and_survives_save_and_reopen() {
     assert_eq!(h.head(), head);
     h.run("redo", Value::Null).unwrap();
     assert_eq!(released(&mut h).as_deref(), Some("release/Rev B"));
-    h.run("qsave", json!({})).unwrap();
+    h.write().unwrap();
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }

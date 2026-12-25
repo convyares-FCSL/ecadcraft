@@ -1,12 +1,16 @@
 pub(crate) mod bom;
 pub(crate) mod bom_bought;
+pub(crate) mod bom_items;
 pub(crate) mod bom_page;
 pub(crate) mod cable_lists;
 pub(crate) mod consumables;
 pub(crate) mod field_names;
 pub(crate) mod lists;
+pub(crate) mod orders;
 pub(crate) mod pages;
 pub(crate) mod part_lines;
+mod part_types;
 pub(crate) mod printed;
 pub(crate) mod ui;
+mod whole_parts;
 pub(crate) mod wire_lists;

@@ -97,6 +97,21 @@ impl Device {
     }
 }
 
+/// Whether device `c`'s main symbol is a coil: a relay, contactor or timer worked by one.
+pub fn has_coil(doc: &Document, c: DeviceId) -> bool {
+    use ecad_model::objects::devices::Operator;
+    matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Switching(s)) if matches!(s.operator, Operator::Coil(_)))
+}
+
+/// Whether device `c` can have a contact table beside its main symbol: a switching device, or any other with contacts
+/// drawn or offered (a breaker's auxiliary contact, a power supply's DC OK).
+pub fn takes_contact_table(doc: &Document, dev: &Device) -> bool {
+    dev.head.is_some()
+        && (!dev.children.is_empty()
+            || matches!(doc.devices().get(&dev.component).map(|d| &d.device_type), Some(ecad_model::DeviceType::Switching(_)))
+            || super::parse::offer_of(doc, dev.component).is_some())
+}
+
 /// The anchor of a representation: a symbol's insertion point, else the
 /// middle of its connection points.
 pub fn anchor(doc: &Document, r: &Representation) -> Option<Pt> {
@@ -126,10 +141,10 @@ pub(super) fn bounds(pts: &[Pt]) -> Option<(Pt, Pt)> {
 /// order.
 pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ecad_model::ConnectionPointId, Pt)> {
     let shown = crate::devices::merge::shown_connection_points(doc, c, r);
-    match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+    match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
         (Form::Symbol, Some((_, pl))) if pl.is_valid() => shown.into_iter().map(|(t, p)| (t, pl.apply(p))).filter(|(_, p)| p.is_finite()).collect(),
         (Form::Symbol, _) => Vec::new(),
-        (Form::Drawn, _) => shown,
+        (Form::Drawn | Form::Slash { .. }, _) => shown,
         (Form::Footprint(_), _) => Vec::new(),
     }
 }
@@ -175,6 +190,11 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
     }
     let lead = crate::symbols::reps::lead(doc, c);
     Device { component: c, head, lead, children, poles }
+}
+
+/// Whether the cross-reference drawn at `rep` is a head's contact table, whose parts are one selectable group.
+pub fn shows_contact_table(doc: &Document, rep: RepresentationId) -> bool {
+    class_in(doc, rep).is_some_and(|(_, c)| c == Class::Head)
 }
 
 /// The class of member `rid` of its group, as the index keeps it.

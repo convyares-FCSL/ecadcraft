@@ -5,9 +5,9 @@
 //! # Semantics
 //! - **One pool, one core left for egui.** The pool has one thread fewer than the machine's cores
 //!   (at least one). If it cannot be built, a job runs on the calling thread instead.
-//! - **Copies only.** A job never sees the live project: its caller copies what it needs through
-//!   `ProjectHandle` under `try_lock`, releases the lock, then spawns. The copy's state is the job's
-//!   [`At`].
+//! - **Never the live project.** A job's caller copies what it needs, or takes the document as it is
+//!   ([`ecad_model::Ledger::shared`]), through `ProjectHandle` under `try_lock`, releases the lock,
+//!   then spawns. The state that was read is the job's [`At`].
 //! - **Stale results are dropped.** [`Jobs::take`] keeps only the results whose [`At`] is the
 //!   state the panel shows now; a result computed at an earlier head (a commit landed while it
 //!   ran) or for another project is counted in [`Jobs::dropped`] and never applied.
@@ -92,12 +92,8 @@ impl<T: Send + 'static> Jobs<T> {
     /// The results ready now that were computed at `now`, in the order they finished. Results at
     /// any other state are dropped (counted in [`Jobs::dropped`]).
     pub fn take(&mut self, now: At) -> Vec<Result<T, JobFailed>> {
-        while let Ok(d) = self.rx.try_recv() {
-            self.ready.push(d);
-        }
-        self.running = self.running.saturating_sub(self.ready.len());
         let mut out = Vec::new();
-        for (at, r) in self.ready.drain(..) {
+        for (at, r) in self.take_any() {
             if at == now {
                 out.push(r);
             } else {
@@ -105,6 +101,15 @@ impl<T: Send + 'static> Jobs<T> {
             }
         }
         out
+    }
+
+    /// The results ready now, each with the state it was computed at.
+    pub fn take_any(&mut self) -> Vec<(At, Result<T, JobFailed>)> {
+        while let Ok(d) = self.rx.try_recv() {
+            self.ready.push(d);
+        }
+        self.running = self.running.saturating_sub(self.ready.len());
+        std::mem::take(&mut self.ready)
     }
 
     /// Jobs started and not yet finished (or finished and not yet taken).

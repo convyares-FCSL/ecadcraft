@@ -241,6 +241,7 @@ fn deleting_the_enclosure_unties_its_underlay() {
                     enclosure: ENC,
                     sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: None },
                     views: Vec::new(),
+                    devices: Vec::new(),
                 }),
                 at: ecad_model::Pt::new(0.0, 0.0),
                 scale: 1.0,

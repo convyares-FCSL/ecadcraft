@@ -63,7 +63,7 @@ impl Command for Refgoto {
             let opened = p.pages.get(&jump.page).and_then(|v| v.uid).is_none();
             let uid = p.open_page(pg, jump.page).map_err(CmdError::from)?;
             // The go-to ring (display only, until the next change), as the Checks tab's.
-            p.display.goto_ring = Some((jump.page, jump.at, ecad_electrical::checks::Severity::Info));
+            p.display.goto_ring = Some((jump.page, jump.at, ecad_electrical::checks::Severity::Note));
             Ok((uid, jump, opened))
         })?;
         if opened {

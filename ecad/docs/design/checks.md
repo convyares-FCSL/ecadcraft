@@ -18,6 +18,14 @@ A **finding** is a check, the objects it is about and the facts it reports.
 A text a check does not declare as an object's name counts as a fact, so a slip in a check brings a row back and never
 hides one.
 
+## A stored value that cannot be used
+
+- What a field can hold is settled by its type, so a file with anything else in it does not decode and opens as damaged.
+  A choice or a switch holding an unknown word opens the project read-only.
+- What is left is a row, never only a fallback: text ECAD does not read under a key it knows, a number past its limits, and an
+  id of something a merge removed. The row names the object, the field and the value, and says what is used instead.
+- A blank is no value, so it is never a row.
+
 ## Ignoring
 
 - The project holds each ignored finding with its reason. A row is ignored while its finding equals one held.

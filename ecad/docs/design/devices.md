@@ -91,8 +91,11 @@ The follow-up after a move is a separate transaction so the movement code stays 
 rules.
 
 Where a symbol's context differs from its device's value, its tag shows the device's value as a
-prefix (`=F1+CP1-K01`, function then location then product, as IEC 81346 orders them). That reads
-only the symbol's own page, so it never makes another page stale.
+prefix (`=F1+CP1-K01`, function then location then product, as IEC 81346 orders them); where it is the
+same, never. The project says how much, for each aspect: the full designation, the last level alone or
+nothing (`tags.location`, `tags.function`). One function decides it (`locations::shown_tag`), and only a
+symbol's tag has such a prefix: contact tables, panel labels, cable tags, strip labels and references
+print the tag alone. It reads only the symbol's own page, so it never makes another page stale.
 
 ### Part of a device somewhere else
 
@@ -116,18 +119,27 @@ location per half (through its socket and plug part locations, set as `location.
 rule serves terminal block levels (see [`terminal-strips.md`](terminal-strips.md)), so connectivity
 needs no catalogue to read it.
 
-## The project's list of functions and locations
+## The project's functions and locations are trees
 
-The project keeps one list per aspect. Each **entry** has a stable key, a code (`+CP1`) unique in its
-aspect, and an optional description. Devices, boxes, pages and the project store **the key**;
-everything a person sees shows the code. So renaming an entry is one change and every tag, box label,
-title block field, BOM row and report follows it: references use IDs, never names.
+The project keeps one tree per aspect. Each **entry** has a stable key, a parent in its tree or none, the
+code of its own **level** (`+CP1`) and an optional description. Its **full designation** (`+SITE+ROOM+CP1`)
+is the codes from the top down: derived, never stored. Devices, boxes, pages, enclosures, planned cable ends
+and the project store **the key**; everything a person sees shows the full designation. So renaming or
+moving an entry is one change, and every tag, box label, title block field, BOM row and report at it or
+under it follows: references use IDs, never names.
 
-Typing an unknown code anywhere adds an entry in the same transaction, and says so. Entries are
-managed with `designations`, `designationadd`, `designationedit` (rename), `designationmerge` and
-`designationremove` (refused while anything uses the entry). `setlocation` and `setfunction` set a
-device's value directly, with no prompt. Only a merge can leave a key with no entry or two entries
-with one code; both are Checks rows with a way out.
+Codes are unique among the entries under one parent, which makes full designations unique. An entry has no
+kind (site, room, cabinet): what it is used for is said by what points at it, as an enclosure does.
+
+Typing a designation anywhere adds the levels that are not there, in the same transaction, and says so. One
+level typed alone finds an entry further down while it is the only one with that code; with several, the
+command is refused and names them. Entries are managed with `designations`, `designationadd`,
+`designationedit` (rename), `designationmove`, `designationmerge` (what is under both entries is merged
+too, and an enclosure moves along) and `designationremove` (refused while anything uses the entry or one
+under it). `setlocation` and `setfunction` set a device's value directly, with no prompt.
+
+Each change of a tree is an op of its own on one entry, so two branches that change different entries, or
+different fields of one, merge without a question.
 
 ## Location boxes
 

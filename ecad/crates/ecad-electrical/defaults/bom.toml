@@ -6,14 +6,20 @@
 
 [values]
 "bom.column.article" = "no"
+"bom.column.part_type" = "no"
 "bom.column.rating" = "none"
+"bom.column.user" = "none"
+"bom.column.cable_user" = "none"
 "bom.lines" = "flat"
 "bom.item.unit" = "pcs"
 "bom.saw_cut" = 0.0
+"bom.cables" = "premade"
+"bom.wires" = "out"
+"bom.roll_up" = "all"
 "bom.page.form" = "list"
 "bom.page.group" = "location"
 "bom.page.tags" = "each"
-"bom.page.columns" = "tag, description, maker, part_number, supplier, article, qty, unit"
-"bom.cables.columns" = "tag, type, description, maker, part_number, cores, used, spare, from, to, length, designation"
+"bom.page.columns" = "item, tag, description, maker, part_number, supplier, article, qty, order, unit"
+"bom.cables.columns" = "tag, type, description, maker, part_number, cores, used, spare, from, to, length"
 "bom.cable_types.columns" = "type, description, maker, part_number, used_length, cables"
 "bom.lists.supplier" = "no"

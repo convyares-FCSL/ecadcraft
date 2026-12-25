@@ -40,9 +40,9 @@ pub const CLOSE_WINDOW: &str = "Close window";
 /// The File menu's entries.
 pub const NEW: &str = "New project";
 pub const OPEN: &str = "Open project…";
-pub const SAVE: &str = "Save";
 pub const SAVE_AS: &str = "Save As…";
 pub const CLOSE: &str = "Close project";
+pub const IMPORT_LIST: &str = "Import a list…";
 
 /// Why an item that is drawn in its place but not built is greyed.
 pub const NOT_IN_RELEASE: &str = "Not in this release";
@@ -114,6 +114,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     ui.painter().text(file.center(), egui::Align2::CENTER_CENTER, file_text, bar::font(ui, ui_type::BODY), bar::ink(false, false, true));
     let mut ask_new = false;
     let mut release = false;
+    let mut import = false;
     egui::Popup::menu(&menu).show(|ui| {
         if ui.button(crate::text::label(NEW)).clicked() {
             ask_new = true;
@@ -126,10 +127,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
         };
         item(ui, crate::text::label(OPEN), true, Action::OpenProject);
-        item(ui, crate::text::label(SAVE), open, Action::Save);
         item(ui, crate::text::label(SAVE_AS), open, Action::SaveAs);
         item(ui, crate::text::label(CLOSE), open, Action::CloseProject);
         ui.separator();
+        if ui.add_enabled(open, egui::Button::new(crate::text::label(IMPORT_LIST))).clicked() {
+            import = true;
+            ui.close();
+        }
         if ui.add_enabled(open, egui::Button::new(Workspace::Release.label())).clicked() {
             release = true;
             ui.close();
@@ -141,15 +145,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     });
     x = file.right() + space::XS;
 
-    // Save, Undo, Redo.
-    let save = square(x, BUTTON);
-    if bar::icon_button(ui, save, Icon::Save, tr!("shell.title_bar.save_ctrl_s"), size::ICON, open)
-        .on_hover_text(tr!("shell.title_bar.save_ctrl_s"))
-        .clicked()
-    {
-        actions.push(Action::Save);
-    }
-    let undo = square(save.right() + space::XXS, BUTTON);
+    // Undo, Redo.
+    let undo = square(x, BUTTON);
     let undo_clicked = bar::icon_button(ui, undo, Icon::Undo, tr!("shell.title_bar.undo_ctrl_z"), size::ICON, writable)
         .on_hover_text(tr!("shell.title_bar.undo_ctrl_z"))
         .clicked();
@@ -255,6 +252,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         Some(HelpPick::WhatsNew) => t.open_home_at(crate::shell::home::View::WhatsNew),
         Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
         None => {}
+    }
+    if import {
+        t.set_home(false);
+        t.open_import_list(ecad_electrical::lists::columns::ListKind::Devices);
     }
     if release {
         t.set_home(false);

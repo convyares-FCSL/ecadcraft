@@ -267,7 +267,16 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         if !d.points.is_empty() {
             let insp = &mut *cx.insp;
             let writable = cx.writable;
+            let polarity =
+                section.and_then(|s| s.rows.iter().find(|r| r.key == ecad_electrical::devices::polarity::HAS_POLARITY_KEY).map(|r| (s, r)));
+            let sh = &mut *cx.sh;
             w::section(ui, &mut folded, full, "points", tr!("library.details.connection_points"), &d.points.len().to_string(), true, |ui| {
+                if let Some((s, row)) = polarity
+                    && let Some(value) = crate::inspector::points::polarity_switch(ui, row, sh.writable && row.editable)
+                    && let Some(t) = &s.target
+                {
+                    sh.edits.push((t.clone(), row.key.clone(), value.map(String::from)));
+                }
                 insp.show_points(ui, &d, writable, out);
             });
         }
@@ -378,18 +387,36 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                     cx.sh.edits.push((t.clone(), dr.key.clone(), word));
                 }
             }
-            w::row(ui, tr!("inspector.layout_tab.rows"), |ui| {
-                w::segmented(
-                    ui,
-                    &[tr!("inspector.layout_tab.used_only"), tr!("inspector.layout_tab.all_contacts")],
-                    Some(1),
-                    false,
-                    CONTACT_ROWS,
-                    crate::text::label(crate::inspector::device::NOT_YET),
-                )
-            });
+            // Which contacts it lists: the used ones or all, unless the project says.
+            if let (Some(t), Some(rr)) = (&s.target, s.rows.iter().find(|r| r.key == ecad_electrical::references::devices::parse::ROWS_KEY)) {
+                use ecad_model::Word;
+                use ecad_model::objects::devices::TableRows;
+                let selected = match TableRows::parse(&rr.value) {
+                    None => 0,
+                    Some(TableRows::Used) => 1,
+                    Some(TableRows::All) => 2,
+                };
+                let pick = w::row(ui, tr!("inspector.layout_tab.rows"), |ui| {
+                    w::segmented(
+                        ui,
+                        &[tr!("inspector.checks_tab.project"), tr!("inspector.layout_tab.used_only"), tr!("inspector.layout_tab.all_contacts")],
+                        Some(selected),
+                        writable,
+                        CONTACT_ROWS,
+                        "",
+                    )
+                });
+                if let Some(i) = pick.filter(|i| *i != selected) {
+                    let word = match i {
+                        1 => Some(TableRows::Used),
+                        2 => Some(TableRows::All),
+                        _ => None,
+                    };
+                    cx.sh.edits.push((t.clone(), rr.key.clone(), word.map(|w| w.word().to_string())));
+                }
+            }
             ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.lists_each_contact_with_its_type"), ui_type::SMALL, w::text_3())).wrap());
-            if let Some(e) = cx.sh.errors.get(&row.key) {
+            for e in [row.key.as_str(), ecad_electrical::references::devices::parse::ROWS_KEY].iter().filter_map(|k| cx.sh.errors.get(*k)) {
                 ui.label(w::rich(ui, e.to_string(), ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
             }
         });
@@ -598,6 +625,8 @@ fn place_line(
         wire: None,
         route: None,
         leg: None,
+        place: None,
+        another: None,
         kind: Some(if row.connection_point.is_some() { PlacedText::PointLabel } else { PlacedText::Tag }),
         connection_point: row.connection_point,
         anchor,

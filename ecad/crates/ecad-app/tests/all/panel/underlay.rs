@@ -124,3 +124,72 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     assert!(!doc(&mut h).underlays().values().next().unwrap().crop);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The section's **Changes** lists each device that was moved, resized or given another part, a line each, on the demo
+/// (`ECAD_TESTER_SHOTS` takes its picture).
+#[test]
+fn the_section_lists_what_was_moved_resized_and_given_another_part_on_the_demo() {
+    let tmp = tempfile::Builder::new().prefix("ecad-3d-changes-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut h = crate::pages::project_workspace::harness(deltas.clone());
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    // Three of the demo's devices on one rail, and a second rail under it.
+    let taken = run(&mut h, "panelexport", json!({"location": "+CP1"}));
+    let on_rail = |d: &&Value| d["placement"]["rail"].is_string() && d["size"].is_array();
+    let first = taken["exchange"]["devices"].as_array().unwrap().iter().find(on_rail).expect("a device on a rail")["placement"].clone();
+    let devices = taken["exchange"]["devices"].as_array().unwrap().iter().filter(on_rail).filter(|d| d["placement"]["rail"] == first["rail"]);
+    let ids: Vec<String> = devices.take(3).map(|d| d["id"].as_str().unwrap()[4..].to_string()).collect();
+    assert_eq!(ids.len(), 3, "three devices on the first rail");
+    let y = first["at"][1].as_f64().unwrap();
+    run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 20], "length": 400}));
+    for d in &ids {
+        run(&mut h, "setprop", json!({"device": d, "key": "size", "value": "18x90x70"}));
+        run(&mut h, "setprop", json!({"device": d, "key": "part_number", "value": "PSU-5A"}));
+    }
+    // The drawing as the 3D program gives it back, nothing changed there.
+    let x = run(&mut h, "panelexport", json!({"location": "+CP1"}));
+    let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
+    let (mut outlines, mut built) = (Vec::new(), Vec::new());
+    for (i, d) in x["exchange"]["devices"].as_array().unwrap().iter().filter(|d| !d["placement"].is_null()).enumerate() {
+        let (x0, y0) = (15.0 + 30.0 * (i % 6) as f64, 15.0 + 60.0 * (i / 6) as f64);
+        let (x1, y1) = (x0 + 20.0, y0 + 45.0);
+        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
+            dxf += &line("VISIBLE", a, b);
+        }
+        outlines.push(json!({"id": d["id"], "tag": d["tag"], "outline": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}));
+        let p = &d["placement"];
+        built.push(json!({"id": d["id"], "exported": {
+            "placement": {"face": p["face"], "at": p["at"], "rail": p["rail"]}, "size": d["size"], "part_number": d["part"]["part_number"]}}));
+    }
+    dxf += "0\nENDSEC\n0\nEOF\n";
+    let map = json!({
+        "format": "ecad.panel-drawing", "version": 1,
+        "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
+        "sheet": {"name": "Panel +CP1", "size": [210, 200]},
+        "views": [{"name": "Plate", "looks_at": "plate", "scale": 0.2, "devices": outlines}], "devices": built
+    });
+    let drawn = run(&mut h, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()}))["page"].clone();
+    run(&mut h, "panelmove", json!({"device": ids[0], "by": [0, 20.0 - y]}));
+    run(&mut h, "setprop", json!({"device": ids[1], "key": "size", "value": "36x90x70"}));
+    run(&mut h, "setprop", json!({"device": ids[2], "key": "part_number", "value": "PSU-10A"}));
+
+    h.state_mut().show_page(serde_json::from_value(drawn).unwrap()).unwrap();
+    h.state_mut().choose_workspace(ecad_app::shell::Workspace::Panels);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::ThreeD);
+    for c in ecad_app::shell::cards::Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
+    }
+    h.run_steps(8);
+    let _ = crate::pages::project_panel::take(&h, &deltas, "devices-pan1.png");
+    let said = h.state().settings.underlay_tab.view.as_ref().expect("the section").changes.clone();
+    assert_eq!(said.len(), 3, "{said:?}");
+    let has = |a: &str, b: &str| said.iter().any(|c| c.contains(a) && c.contains(b));
+    assert!(has("moved from rail", "to rail") && has("18 × 90", "36 × 90") && has("PSU-5A", "PSU-10A"), "{said:?}");
+    for c in &said {
+        assert!(h.query_all_by_label_contains(c.as_str()).next().is_some(), "{c} is on the page");
+    }
+}

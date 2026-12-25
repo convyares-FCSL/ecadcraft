@@ -1,9 +1,8 @@
-//! The report models and the Checks list are first built on the background
-//! pool, on copies; a result computed before a commit landed is never installed.
+//! The Checks list's first build and the report models are worked out on the background pool, on copies. What changes while
+//! the Checks list is built is caught up with; report models of a state the project left are never put in.
 
 use std::time::Duration;
 
-use ecad_engine::warm::Warm;
 use serde_json::json;
 
 use crate::common::H;
@@ -11,31 +10,33 @@ use crate::common::H;
 const WAIT: Duration = Duration::from_secs(30);
 
 #[test]
-fn a_commit_while_the_first_builds_run_drops_the_old_result() {
+fn edits_made_while_the_checks_list_is_first_built_are_on_it() {
     let mut h = H::new(48);
-    let mut warm = Warm::default();
-    // Started at the first head: nothing is kept, nothing is installed in the same call.
-    assert!(!h.cfg(|p| warm.pump(p)), "the builds are only started");
-    assert!(h.p(|p| p.kept_reports().is_none() && p.kept_checks().is_none()));
-    assert_eq!(warm.running(), 2);
-    let before = h.head();
-
-    // A commit lands while they run: their results are for the old head.
+    assert!(!h.cfg(|p| p.pump_checks()), "the build is only started");
+    assert!(h.p(|p| p.kept_checks().is_none()));
+    // Two commits and an undo land while it runs.
     h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();
-    assert_eq!(h.head(), before + 1);
-    assert!(warm.wait(WAIT));
-    assert!(!h.cfg(|p| warm.pump(p)), "the old results are dropped and the builds start again");
-    assert_eq!(warm.dropped(), 2);
-    assert!(h.p(|p| p.kept_reports().is_none() && p.kept_checks().is_none()), "the old results were not applied");
-
-    // Started at the new head, they are installed on the next call.
-    assert!(warm.wait(WAIT));
-    assert!(h.cfg(|p| warm.pump(p)));
-    assert_eq!(warm.dropped(), 2, "nothing more dropped");
-    assert!(h.p(|p| p.kept_reports().is_some() && p.kept_checks().is_some()));
-
-    // From here the pipeline keeps them: a later commit updates them, nothing is built again.
     h.run("place", json!({"at": [150, 0], "rotation": 0})).unwrap();
-    assert!(h.cfg(|p| warm.pump(p)));
-    assert_eq!(warm.running(), 0);
+    h.cmdline("u");
+    assert!(h.cfg(|p| p.warm.wait(WAIT)));
+    assert!(h.cfg(|p| p.pump_checks()), "it is put in, not built again");
+    assert_eq!(h.p(|p| p.warm.dropped()), 0);
+    assert!(h.p(|p| p.kept_checks().is_some()));
+    h.checks_as_built("what changed meanwhile");
+    h.run("place", json!({"at": [200, 0], "rotation": 0})).unwrap();
+    h.checks_as_built("a later edit");
+}
+
+#[test]
+fn report_models_of_a_state_the_project_left_are_dropped() {
+    let mut h = H::new(49);
+    assert!(!h.cfg(|p| p.pump_reports()), "the build is only started");
+    h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();
+    assert!(h.cfg(|p| p.warm.wait(WAIT)));
+    assert!(!h.cfg(|p| p.pump_reports()), "the old result is dropped and the build starts again");
+    assert_eq!(h.p(|p| p.warm.dropped()), 1);
+    assert!(h.p(|p| p.last_reports().is_none()), "the old result was not put in");
+    assert!(h.cfg(|p| p.warm.wait(WAIT)));
+    assert!(h.cfg(|p| p.pump_reports()));
+    assert_eq!(h.p(|p| p.warm.dropped()), 1, "nothing more dropped");
 }

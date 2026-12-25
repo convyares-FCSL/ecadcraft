@@ -4,6 +4,7 @@
 //! the dependencies once instead of once per file.
 
 mod generator;
+mod growth;
 mod options_and_report;
 mod probes;
 mod timings;

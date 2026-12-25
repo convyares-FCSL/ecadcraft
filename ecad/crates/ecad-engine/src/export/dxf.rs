@@ -12,7 +12,7 @@
 //!   (connection point marks) is left out, in blocks too, with its layers; every layer is on and
 //!   unlocked; a symbol's block is named by its symbol; the sheet font's styles name its font
 //!   files (other families stay as family names); the header says the units and the sheet's
-//!   limits.
+//!   limits. Images are left out; the export says so in its notes.
 //! - Before DXF 2007 text is in one code page; the writer keeps a character outside it as a
 //!   `\U+XXXX` escape, which CAD readers show as the character.
 //! - Files are named `<project> <sheet number> <page title>.dxf` ([`file_name`]): the project's
@@ -30,7 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, HVal, color::Color};
+use ecad_canvas::doc::{Drawing, Entity, EntityKind, EntityStore, HVal, color::Color};
 use ecad_canvas::geom::Vec3;
 use ecad_model::{CableId, Document, LengthUnit, PageId};
 use schemars::JsonSchema;
@@ -183,7 +183,8 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId, colour: bool) 
         d.blocks.insert(name, Arc::new(b));
     }
     let mut store = EntityStore::new();
-    for e in d.model.iter().filter(|e| keep(&e.common.layer)) {
+    let written = |e: &Entity| keep(&e.common.layer) && !matches!(e.kind, EntityKind::Picture(_));
+    for e in d.model.iter().filter(|e| written(e)) {
         let mut e = (**e).clone();
         rename(&mut e.kind);
         if !colour {
@@ -365,7 +366,7 @@ pub fn export(
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
-        let mut d = super::printbook::printed_page(doc, *page, fan, tol, &parts, reports, o.colour)?;
+        let mut d = super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour)?;
         tidy(&mut d, doc, *page, o.colour);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);

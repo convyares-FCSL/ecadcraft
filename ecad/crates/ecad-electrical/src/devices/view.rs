@@ -119,7 +119,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             Effect::DeviceLink { .. } => {}
             Effect::Device { id, before, after } => {
                 subject(&Subject::Device(*id));
-                if before.map(|d| (&d.tag, d.location)) != after.map(|d| (&d.tag, d.location)) {
+                if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
                     scope.parents.insert(*id);
                 }
             }
@@ -180,15 +180,19 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
-            | Effect::Underlay { .. } => {}
-            // An entry's code changed: the devices storing it show that code.
-            Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, device_keys};
-                let changed: BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_codes(before, after, a)).collect();
+            | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. } => {}
+            Effect::Project { .. } => {}
+            // An entry reads otherwise: the devices storing it, or one under it, show that.
+            Effect::Designation { .. } => {
+                use crate::locations::designations::{Aspect, changed_entries, device_keys};
+                let changed: BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_entries(doc, effect, a)).collect();
                 if !changed.is_empty() {
                     for (c, x) in doc.devices() {
                         if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {
@@ -216,9 +220,12 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             }
         }
         if all_named || !parents.is_empty() {
-            let names = |d: &ecad_model::Device| d.part_of.as_ref().map(|p| p.device).or_else(|| node_of(d));
-            let of = |d: &ecad_model::Device| names(d).is_some_and(|p| all_named || parents.contains(&p));
+            let of = |d: &ecad_model::Device| match node_of(d) {
+                Some(node) => all_named || parents.contains(&node),
+                None => all_named && d.part_of.is_some(),
+            };
             touch.devices.extend(doc.devices().iter().filter(|(_, d)| of(d)).map(|(c, _)| *c));
+            touch.devices.extend(parents.iter().flat_map(|p| doc.all_sub_parts_of(*p)));
         }
         self.touch = touch;
         Outcome::default()

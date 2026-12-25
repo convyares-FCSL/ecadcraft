@@ -2,7 +2,8 @@
 
 A **panel layout** shows what is inside an enclosure: its mounting plate and its door, side by side and to
 scale, with the DIN rails, trunking, cut-outs and dimensions drawn on them and each device's footprint
-where it sits. One enclosure belongs to one location (`+CP1`).
+where it sits. One enclosure belongs to one location (`+CP1`), and holds the devices of that location and of the
+[locations under it](locations.md#levels) (`+CP1+DOOR`), down to one with an enclosure of its own.
 
 Words used here are in the [glossary](../reference/glossary.md).
 
@@ -36,16 +37,40 @@ standard's placeholder size with `size?`, and while the page has one a line unde
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out draws its cut-out under it.
 
-A device's **tag** stands inside its footprint, with its manufacturer part number under it, both at the size set for them,
-never squeezed. Where only the tag fits, the part number is left out. A tag that does not fit, as on a
-narrow circuit breaker or terminal strip, stands beside the device with a **leader line** to it. Several in a row are
+A device is named by its **tag**, or by its number on the BOM, or both ([Labels](#labels)); its part number is on the BOM,
+not on the panel. A tag stands inside its footprint at the size set for it, never squeezed. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
+device with a **leader line** to it. Several in a row are
 spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
-device or a text; they keep their part numbers while there is room for all of them. A trunking run's size and a rail's
+device or a text. A trunking run's size and a rail's
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 
-Move, grips and editing do not touch the page: the drawing follows the records, so a
+Move, grips and editing do not touch the page, its labels apart: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
+
+## Labels
+
+The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:
+**Inline** (in the device), **Leader** (beside it, with a line) or **Balloon** (in a circle, with a line). It prints and
+exports as it shows.
+
+- **Tag** and **BOM ref** open a list of the looks, and **Not shown**. With devices picked, the choice is theirs alone; with
+  nothing picked, it is the whole page's. **BOM ref** also acts on a picked busbar, rail or trunking run.
+- **Auto place** labels everything on the page with **Tags**, **BOM refs** or **Tags and BOM refs**, and spreads the
+  labels so that none overlaps. Labels you placed or deleted yourself stay as you left them.
+- A new panel layout page shows tags. A device added later is labelled as the page is.
+
+**Move one** by dragging its text: click the label, then drag its grip. It keeps that place beside its device, wherever the
+device goes. An inline label dragged out of its device gets a line to it. **Delete** takes one label off; **Tag** or **BOM
+ref** on its device brings it back. With a device picked, **Properties** ▸ Device ▸ **Labels on this page** shows its two
+labels, their looks and its Item on the BOM; **Place automatically** there lets go of one you dragged. Each of these is
+one step to undo.
+
+**The BOM ref** is the **Item** number of the row that lists the device on the [BOM page](reports.md#bom-page-form), and
+follows it: change a part or how the BOM is grouped and the panel's numbers change with it. With no BOM page yet, it is the
+number that page would print. A terminal strip lists all its rows (`10, 11`). A device with no part is on no row: its label
+is `?`. One you took off the BOM (**Include in BOM**) has no BOM ref. A busbar has a BOM ref as a device does; an enclosure, a rail and a trunking run have one when they have a part, and
+keep their name and size.
 
 ## Views
 
@@ -123,8 +148,8 @@ dimensions and pages (its overview and detail pages), in one transaction; the de
 besides the layout (text, a line) is refused (`+CP1's panel layout page has drawing on it. Delete that first,
 then the enclosure.`) and writes nothing.
 
-A location with an enclosure is in use: `designationremove` refuses it (`+CP1 has an enclosure. Delete it first …`), **Remove unused** leaves it, and merging it into another location is refused; merge
-the other way.
+A location with an enclosure is in use: `designationremove` refuses it (`+CP1 has an enclosure. Delete it first …`), **Remove unused** leaves it. Merged into another location, it
+takes its enclosure along; the merge is refused when both have one.
 
 ## Draw by clicks
 
@@ -159,7 +184,7 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
   in tag order, until `All devices of +CP1 are on the panel.` (A location with no devices yet says so and how
   to give it some: its devices' Location row, or a location box round their symbols.) **Rotate** turns it 90°, **Next** skips to the
-  next device, **Tag** places a device by its tag. A device at another location asks
+  next device, **Tag** places a device by its tag. A device of another enclosure, or at a location in none, asks
   `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
 - **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
   there. A rail carries its devices.
@@ -197,27 +222,33 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 - `panelbusbar {"from":"-Q1","to":"-Q3","part_number":"BB-3P"}` lays a busbar across the devices side by side
   on one rail, from one end device to the other (by tag or ID; both on the panel, on the same rail). It has no
   position or length of its own: it is drawn over its devices as long as they span, as a box against their tops
-  (their right edges on an upright rail) holding `BUSBAR [part number]` over `CUT TO LENGTH`, and it moves and
+  (their right edges on an upright rail) holding `BUSBAR` over `CUT TO LENGTH`, and it moves and
   stretches with them. On the BOM it is its part in metres of that span, tagged with every device it spans (in rail
   order: `-Q01, -Q02, -Q03`, or `-Q01…-Q03` with **BOM page tags** `runs`) and named by its `description` (`"description":"Comb busbar 3-pole"`), or
   `Busbar` without one. `{"item":"<id>", …}` changes its ends or part. An end device taken off the rail draws no bar and puts nothing on the BOM; Checks says so
   (`busbar-off-rail`, **Delete**). Deleting the rail deletes its busbars.
+- `panellabel {"page":"<id>","shows":"bom-ref","look":"balloon"}` sets how a page's labels look: `shows` is `tag` or
+  `bom-ref`, `look` is `inline`, `leader`, `balloon` or `none`. `devices` (tags or IDs), `items` (IDs of busbars, rails and
+  trunking runs) or `"enclosure":true` make it theirs alone, and then `"place":{"by_hand":{"x":12,"y":20}}` puts the label
+  that many paper millimetres from the middle of what it labels; `"place":"auto"` lets it go again (for every such label of
+  the page when none is named).
+- `panelautoplace {"page":"<id>","labels":"both"}` labels everything on the page with `tags`, `bom-refs` or `both`.
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are, and its
   busbars go with it.
 
 ## Place devices
 
-On a panel layout page the **Devices** panel starts with **Not in panel yet**: the devices of the page's
-location with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
+On a panel layout page the **Devices** panel starts with **Not in panel yet**: the enclosure's devices
+with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
 whose location is unset. Each row shows the tag, the description and the size (`45 × 90`), or `size?` in the
 warning colour when the device has none. Click a row to start placing that device; placed, it leaves the group.
 
 - `placefootprint {"device":"-K01","at":[100,610]}` places a device's footprint by its centre, on the page of
-  its location's enclosure (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
+  the enclosure it is in (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
   device that mounts on a rail goes on the rail under its centre, centred on the rail's line. A device already
   on the panel, or mounted `elsewhere`, is refused.
 - Placing (or moving) a device proposes the enclosure's location: an unset location is set in the same
-  transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); another location is left and listed
+  transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); a location under the enclosure's stays, unasked; another is left and listed
   (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
   `face` moves it to the other face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
@@ -259,7 +290,7 @@ page's **Scale**). Select a rail, trunking run, busbar or cut-out to see its sec
 - **Busbar:** its part. Its ends are the devices it lies across (`panelbusbar`).
 - **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, **Stock length** (the length one piece is
   sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
-  [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size.
+  [Consumables](reports.md#consumables)). The BOM counts a run in metres or in pieces of its stock length, so it has no Pack size. **Include in BOM**, beside it, takes a run off the BOM.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
 
 Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking`, `panelbusbar` or `cutout` with `item`); a

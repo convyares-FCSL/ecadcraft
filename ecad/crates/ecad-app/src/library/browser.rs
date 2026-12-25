@@ -65,10 +65,12 @@ pub enum LibraryTab {
     Parts,
     Makers,
     TitleBlocks,
+    Images,
 }
 
 impl LibraryTab {
-    pub const ALL: [LibraryTab; 5] = [LibraryTab::Symbols, LibraryTab::Snippets, LibraryTab::Parts, LibraryTab::Makers, LibraryTab::TitleBlocks];
+    pub const ALL: [LibraryTab; 6] =
+        [LibraryTab::Symbols, LibraryTab::Snippets, LibraryTab::Parts, LibraryTab::Makers, LibraryTab::TitleBlocks, LibraryTab::Images];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -77,6 +79,7 @@ impl LibraryTab {
             LibraryTab::Parts => tr!("devices.detail.parts"),
             LibraryTab::Makers => tr!("library.browser.makers"),
             LibraryTab::TitleBlocks => tr!("library.browser.title_blocks"),
+            LibraryTab::Images => tr!("library.images.tab"),
         }
     }
 
@@ -88,7 +91,7 @@ impl LibraryTab {
     /// What a tab without data says (a placeholder).
     pub fn later(self) -> &'static str {
         match self {
-            LibraryTab::Symbols => "",
+            LibraryTab::Symbols | LibraryTab::Images => "",
             LibraryTab::Snippets => {
                 tr!("library.browser.snippets_are_small_circuits_you_reuse")
             }

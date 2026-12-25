@@ -334,7 +334,7 @@ async function show() {
   if (info.head_hex) h += `<h2>First bytes</h2><pre>${esc(info.head_hex)}</pre>`;
   const o = info.open || {};
   if (o.state === "damaged") {
-    h += msg({ why: `Damage at transaction ${o.damage && o.damage.seq != null ? o.damage.seq : "?"}: shown read-only at ${o.verified_seq}, as the app opens it.`,
+    h += msg({ why: o.said || `Damage at transaction ${o.damage && o.damage.seq != null ? o.damage.seq : "?"}: shown read-only at ${o.verified_seq}, as the app opens it.`,
       way_out: "The Checks tab has Verify's full report; the app's Save As makes a clean copy." });
   }
   if (o.repaired) h += msg({ why: "This copy needed a repair in memory (probably copied while ECAD was saving); the file is unchanged.", way_out: "Wait for the save and drop it again." });
@@ -375,7 +375,7 @@ const views = {
     const info = Object.entries(pr.info || {}).map(([k, v]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${esc(v)}</td></tr>`).join("");
     const props = Object.entries(pr.display).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
     const revs = Object.entries(pr.revisions).map(([n, f]) => `<tr><td>${esc(n)}</td><td>${esc(Object.entries(f).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · "))}</td></tr>`).join("");
-    const entries = (l) => (l || []).map((e) => `<tr><td>${esc(e.code)}</td><td>${esc(e.tag)}</td><td>${esc((e.descriptions || []).join(" · "))}</td><td class="mono">${esc(e.id)}</td></tr>`).join("");
+    const entries = (l) => (l || []).map((e) => `<tr><td>${esc(e.designation)}</td><td>${esc(e.code)}</td><td>${esc(Object.entries(e.descriptions || {}).map(([l, d]) => `${l}: ${d}`).join(" · "))}</td><td class="mono">${esc(e.id)}</td></tr>`).join("");
     const locs = entries(pr.locations), funcs = entries(pr.functions);
     const folders = (pr.folders || []).map((f) => `<tr><td>${esc(f.name)}</td><td>${esc(f.parent)}</td><td>${esc(f.start)}</td><td class="mono">${esc(f.id)}</td></tr>`).join("");
     const counts = Object.entries(pr.counts).map(([k, v]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${esc(v)}</td></tr>`).join("");
@@ -385,8 +385,8 @@ const views = {
       <tr><th>opened branch</th><td>${esc(o.branch)} at ${esc(o.verified_seq)} (snapshot ${esc(o.snapshot_seq)}, tail ${esc(o.tail)})</td></tr></table></div>
       <div><h2>Counts</h2><table>${counts}</table></div></div>
       ${folders ? `<h2>Folders</h2>${table(["Folder", "In", "Start", "ID"], [folders])}` : ""}
-      ${locs ? `<h2>Locations</h2>${table(["Code", "Tag", "Descriptions", "ID"], [locs])}` : ""}
-      ${funcs ? `<h2>Functions</h2>${table(["Code", "Tag", "Descriptions", "ID"], [funcs])}` : ""}
+      ${locs ? `<h2>Locations</h2>${table(["Designation", "Code", "Descriptions", "ID"], [locs])}` : ""}
+      ${funcs ? `<h2>Functions</h2>${table(["Designation", "Code", "Descriptions", "ID"], [funcs])}` : ""}
       ${revs ? `<h2>Revisions</h2>${table(["#", "fields"], [revs])}` : ""}
       <h2>Pages</h2>` + (await paged("pages", "pages", {}, ["Page", "Title", "Folder", "Kind", "Page type", "Sheet", "Title block", "Function", "Location", "Items", "Devices", "Wires", "Display"],
       (r) => `<tr><td>${esc(r.number)}</td><td>${esc(r.title)}</td><td>${esc(r.folder)}</td><td>${esc(r.kind)}${r.strip ? ` (strip ${esc(r.strip)})` : ""}</td>

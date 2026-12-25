@@ -371,7 +371,7 @@ fn esc_at_every_prompt_drops_only_the_pending_input_and_undo_takes_one_object() 
 fn only_component_drawn(d: &Document) -> DeviceId {
     *d.representations()
         .values()
-        .find_map(|r| match (r.form, r.subject) {
+        .find_map(|r| match (&r.form, r.subject) {
             (ecad_model::Form::Drawn, ecad_model::Subject::Device(c)) => Some(c),
             _ => None,
         })
@@ -589,8 +589,8 @@ fn the_overlay_marks_connection_points_and_wire_ends_and_hover_names_them() {
     let marker = h.p(|p| p.pages[&pg].map.marker(rid, t)).unwrap();
     let lines = h.p(|p| ecad_engine::pointer::hover::hover_lines(p, uid, marker)).unwrap();
     assert_eq!(lines[0], "Connection point 1");
-    assert_eq!(lines[1], format!("of component {}", drawn.hex()));
-    assert!(lines[4].starts_with("  wire ") && lines[4].ends_with("end A"), "{lines:?}");
+    assert_eq!(lines[1], "of component (no tag)");
+    assert_eq!(lines[4], "  wire 01");
     // Plain geometry: nothing.
     h.run("line", json!({"points": [[0, 60], [30, 60]]})).unwrap();
     let plain = h.s.doc().unwrap().model.iter().last().unwrap().handle;

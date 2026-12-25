@@ -21,10 +21,11 @@ pub(crate) static RULES: &[PropRule] = &[
         build: Build::Record(crate::terminal_strips::numbering::value),
     },
     PropRule {
-        what: "user fields",
-        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k.starts_with(crate::devices::commands::device_links::USER_PREFIX),
-        build: Build::Record(crate::devices::commands::device_links::user_value),
+        what: "polarity",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::devices::polarity::HAS_POLARITY_KEY,
+        build: Build::Record(crate::devices::polarity::value),
     },
+    PropRule { what: "user fields", claims: |_, _, k| k.starts_with(crate::user_fields::PREFIX), build: Build::Record(crate::user_fields::setprop) },
     PropRule {
         what: "device text fields",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && TextField::of_key(k).is_some(),
@@ -54,6 +55,11 @@ pub(crate) static RULES: &[PropRule] = &[
         what: "contact table descriptions",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::DESCRIPTIONS_KEY,
         build: Build::Record(descriptions_value),
+    },
+    PropRule {
+        what: "contact table rows",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::ROWS_KEY,
+        build: Build::Record(rows_value),
     },
     PropRule {
         what: "a rating field",
@@ -158,6 +164,16 @@ pub(crate) fn table_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&
 pub(crate) fn descriptions_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let (c, d) = device_of(doc, o)?;
     let after = crate::references::devices::parse::with_descriptions(d, &crate::devices::tags::tag_words(doc, c), value)?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// Which contacts a switching device's contact table lists: one `ModifyDevice` of its `contact_table_rows`.
+///
+/// # Errors
+/// [`crate::references::devices::parse::with_rows`]'s refusals.
+pub(crate) fn rows_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let (c, d) = device_of(doc, o)?;
+    let after = crate::references::devices::parse::with_rows(d, &crate::devices::tags::tag_words(doc, c), value)?;
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }
 

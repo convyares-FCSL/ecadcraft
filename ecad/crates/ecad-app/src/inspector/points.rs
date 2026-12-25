@@ -1,12 +1,13 @@
-//! The Symbol level's Connection points: for each point drawn on the selected symbol, how many wires it takes and, on
-//! a power supply or a transformer, the side it is on. Each change is one `pointwires` or `pointrole`. The entry for
-//! the number of wires is the symbol builder's too.
+//! The Symbol level's Connection points: whether the device has a polarity; and for each point drawn on the selected
+//! symbol, its name and its sign (+ or -, to read: it is the symbol's), how many wires it takes and, on a power supply
+//! or a transformer, the side it is on. Each change is one `setprop`, `pointwires` or `pointrole`. The entry for the
+//! number of wires is the symbol builder's too, and the list of a point's polarity is only the builder's.
 
 use ecad_electrical::devices::commands::point_role::{Pointrole, PointroleParams, RoleWord};
 use ecad_electrical::devices::commands::point_wires::{Pointwires, PointwiresParams};
-use ecad_model::PointRole;
+use ecad_model::{PointRole, Polarity};
 use ecad_text_macros::tr;
-use ecad_widgets::control::{Select, TextEntry};
+use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, pos2, vec2};
 
@@ -14,16 +15,25 @@ use crate::AppError;
 use crate::inspector::widgets as w;
 use crate::inspector::{DeviceDetails, Inspector, InspectorAction};
 
-/// The stable ids: a point's wires entry is `<POINTS>.<its name>.wires`, its side `<POINTS>.<its name>.side`, the
+/// The stable ids: a point's wires entry is `<POINTS>.<its name>.wires`, its polarity
+/// `<POINTS>.<its name>.polarity`, its side `<POINTS>.<its name>.side`, the
 /// refusal under them `<POINTS>.refusal`. Also the key of the refusal.
 pub const POINTS: &str = "ecad.inspector.points";
-/// The columns: the point's name and how many wires it takes; the side has the room left.
+/// The columns: the point's name and sign, and how many wires it takes; the side has the room left.
 const NAME_WIDTH: f32 = 56.0;
 const TAKES_WIDTH: f32 = 80.0;
+/// The width of a polarity's list.
+pub(crate) const POLARITY_WIDTH: f32 = 66.0;
 const HEAD_H: f32 = 18.0;
+/// The switch of whether the device has a polarity, and the link that gives it its symbol's again.
+pub const HAS_POLARITY: &str = "ecad.inspector.points.has_polarity";
+pub const AS_SYMBOL: &str = "ecad.inspector.points.as_symbol";
 
 /// The sides a point may be on, in the order the list shows them.
 const SIDES: [Option<PointRole>; 3] = [None, Some(PointRole::Supply), Some(PointRole::Output)];
+
+/// The polarities a point may have, in the order the list shows them.
+const POLARITIES: [Option<Polarity>; 3] = [None, Some(Polarity::Plus), Some(Polarity::Minus)];
 
 fn side_words(r: Option<PointRole>) -> &'static str {
     match r {
@@ -31,6 +41,39 @@ fn side_words(r: Option<PointRole>) -> &'static str {
         Some(PointRole::Supply) => tr!("inspector.points.supply_side"),
         Some(PointRole::Output) => tr!("inspector.points.output"),
     }
+}
+
+/// The list of a point's polarity, showing `now`; `point` is the point's name and `id` its stable id. What was picked,
+/// when it is another.
+pub(crate) fn polarity_list(ui: &mut egui::Ui, (point, id): (&str, &str), now: Option<Polarity>, writable: bool) -> Option<Option<Polarity>> {
+    let names = POLARITIES.map(|p| p.map_or_else(|| tr!("inspector.points.no_polarity"), Polarity::sign));
+    let was = POLARITIES.iter().position(|p| *p == now).unwrap_or(0);
+    let mut at = was;
+    let label = tr!("inspector.points.polarity_of", point = point.to_string());
+    let r = Select::new(&mut at, &names, &label).author_id(id).read_only(!writable).width(POLARITY_WIDTH).show(ui);
+    (r.changed() && at != was).then(|| POLARITIES.get(at).copied().flatten())
+}
+
+/// The switch of `row`, whether the device has a polarity: what to write (`None`: its symbol's again), when it was changed.
+pub(super) fn polarity_switch(ui: &mut egui::Ui, row: &ecad_electrical::properties::Row, writable: bool) -> Option<Option<&'static str>> {
+    use ecad_model::naming::words::{flag, flag_word};
+    let label = tr!("inspector.points.has_polarity");
+    let was = flag(&row.value).unwrap_or(false);
+    w::row(ui, label, |ui| {
+        let mut on = was;
+        Toggle::new(&mut on, label).author_id(HAS_POLARITY).read_only(!writable).show(ui);
+        if on != was {
+            return Some(Some(flag_word(on)));
+        }
+        if row.inherited {
+            ui.label(w::rich(ui, tr!("inspector.points.from_symbol"), ui_type::SMALL, w::text_2()));
+        } else if writable {
+            let r = ecad_widgets::control::link(ui, tr!("inspector.points.use_the_symbols"));
+            ecad_widgets::prim::author_id(&r, AS_SYMBOL);
+            return r.clicked().then_some(None);
+        }
+        None
+    })
 }
 
 /// The number of wires typed for the point called `point`.
@@ -77,7 +120,11 @@ impl Inspector {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
                 let (r, _) = ui.allocate_exact_size(vec2(NAME_WIDTH, w::FIELD_H), Sense::hover());
-                let name = w::ellipsis(&p.name, 8);
+                // A point labelled with its sign is just that.
+                let name = match p.polarity.map(Polarity::sign).filter(|s| *s != p.name) {
+                    Some(sign) => format!("{} ({sign})", w::ellipsis(&p.name, 4)),
+                    None => w::ellipsis(&p.name, 8),
+                };
                 ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, name, w::font(ui, ui_type::BODY_EMPHASIS), w::text());
                 let label = tr!("inspector.points.wires_of", point = p.name.clone());
                 let id = format!("{POINTS}.{}.wires", p.name);

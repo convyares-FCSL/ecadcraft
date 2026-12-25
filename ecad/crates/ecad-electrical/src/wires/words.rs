@@ -5,16 +5,66 @@ use super::*;
 /// Most connection points a net line names before `+n`.
 pub(crate) const MAX_POINTS_SHOWN: usize = 6;
 
-/// A wire as people read it: its net's number (`24V-05`), else its own number, else
-/// `wire <first 8 hex>…`.
+/// A wire after the word "wire", as people read it: its net's number (`24V-05`), else its own number, else where it runs
+/// ([`wire_ends`]).
 pub(crate) fn wire_words(doc: &Document, w: WireId) -> String {
-    ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| crate::cables::slash::wire_name(doc, w))
+    ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| crate::cables::slash::bare_wire_name(doc, w))
+}
+
+/// Where wire `w` runs, which names one with no number: `-K1:A1 to -X1:3`.
+pub(crate) fn wire_ends(doc: &Document, w: WireId) -> String {
+    doc.wires().get(&w).map(|x| x.ends.map(|p| point_words(doc, p)).join(" to ")).unwrap_or_default()
+}
+
+/// Wire `w` from its end at `t`, where that end is said already: `wire 24V-05`, else `wire to -X1:3`.
+pub(crate) fn wire_from(doc: &Document, w: WireId, t: ConnectionPointId) -> String {
+    let Some(x) = doc.wires().get(&w) else { return String::new() };
+    let far = if x.ends[0] == t { x.ends[1] } else { x.ends[0] };
+    x.number_text().map_or_else(|| format!("wire to {}", point_words(doc, far)), |n| format!("wire {n}"))
 }
 
 /// The number a person knows wire `w` by: its net's, else its own (a cable's core, when cores are not numbered); `None`
 /// when it has neither.
 pub(crate) fn number_known(doc: &Document, w: WireId) -> Option<String> {
     ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
+}
+
+/// The wire `text` names: an ID, or the number the app prints for it, through the index of numbers.
+///
+/// # Errors
+/// No wire of that number, or a number more than one wire has, with where each runs.
+pub fn wire_named(doc: &Document, text: &str) -> Result<WireId, CmdError> {
+    let t = text.trim();
+    if let Some(w) = WireId::parse(t).filter(|w| doc.wires().contains_key(w)) {
+        return Ok(w);
+    }
+    let conn = doc.connectivity();
+    let numbered = |n: &str| -> BTreeSet<WireId> {
+        let nets = || conn.nets_numbered(n).filter_map(|(k, _)| conn.net(k));
+        // The number a net's group shows is every wire's in it; a cable's core with none shows its own.
+        let shown: BTreeSet<WireId> = nets()
+            .flat_map(|net| ecad_model::connectivity::wiring::units(doc, net))
+            .filter(|u| ecad_model::connectivity::wiring::net_number(doc, u).as_deref() == Some(n))
+            .flat_map(|u| u.wires.iter().copied().collect::<Vec<_>>())
+            .collect();
+        if !shown.is_empty() {
+            return shown;
+        }
+        let own = |w: &WireId| doc.wires().get(w).and_then(|w| w.number_text()) == Some(n);
+        nets().flat_map(|net| net.wires.iter().copied()).filter(own).collect()
+    };
+    let mut found = numbered(t);
+    if found.is_empty() {
+        found = numbered(&t.to_uppercase());
+    }
+    let shown = crate::cables::clip(t);
+    if found.len() > 1 {
+        return Err(crate::commands::names::choose(
+            &format!("{} wires are numbered {shown}", found.len()),
+            found.iter().map(|w| (wire_ends(doc, *w), w.hex())),
+        ));
+    }
+    found.pop_first().ok_or_else(|| CmdError::refused(format!("No wire is numbered {shown}.")))
 }
 
 /// A wire named in a sentence a person reads: `wire 24V-05`, else `a wire with no number`; never its id.
@@ -35,10 +85,7 @@ pub(crate) fn point_words(doc: &Document, t: ConnectionPointId) -> String {
     }
     let Some(c) = term.device() else { return "?".into() };
     let label = term.label.as_ref().map(ToString::to_string).or_else(|| term.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| "?".into());
-    match crate::devices::tags::tag_shown_of(doc, c) {
-        Some(tag) => format!("{tag}:{label}"),
-        None => format!("{}\u{2026}:{label}", c.hex().get(..8).unwrap_or_default()),
-    }
+    format!("{}:{label}", crate::devices::tags::tag_words(doc, c))
 }
 
 /// The device connection points of a net (not continuations), in words, sorted.

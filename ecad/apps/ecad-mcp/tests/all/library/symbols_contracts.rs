@@ -21,6 +21,8 @@ fn table() -> Vec<(String, &'static str, Vec<String>)> {
     let mut v: Vec<(String, &'static str, Vec<String>)> = vec![
         ("co".into(), "K", l(&["11", "12", "14"])),
         ("swco".into(), "S", l(&["11", "12", "14"])),
+        ("power1".into(), "K", n(2)),
+        ("power2".into(), "K", n(4)),
         ("power4".into(), "K", n(8)),
         ("rcbo2".into(), "Q", l(&["1", "2", "N1", "N2"])),
         ("rcd2".into(), "Q", l(&["1", "2", "N1", "N2"])),
@@ -96,7 +98,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t034 Bibliothek mit Leerzeichen");
     let path = dir.file("Bauteile -F01 (\u{e4}).ecad");
     let table = table();
-    assert_eq!(table.len(), 64);
+    assert_eq!(table.len(), 66);
     let (fb, rcbo, k1) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let mut next: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();

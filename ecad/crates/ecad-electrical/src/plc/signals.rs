@@ -24,13 +24,29 @@ use ecad_model::{DeviceId, Document, Op};
 
 use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
+use crate::language::{Language, Prints};
 use crate::plc::iolist::Target;
-use crate::plc::rack::{self, CardType, RackRef};
+use crate::plc::rack::{self, RackRef};
+use ecad_model::objects::plc::{Channel, ChannelKind, ChannelSafety, PlcModule, Signal};
+use ecad_model::objects::signal_range::{CUSTOM_UNIT, EngineeringUnit, RangeEnd, RangeError, SignalRange};
 use ecad_model::registry::Scope;
 
 /// The field names of a channel's tag and safe state (`plc.ch.<i>.tag`, `plc.ch.<i>.safe`).
 pub const TAG: &str = "tag";
 pub const SAFE: &str = "safe";
+/// Those of its signal, the kind of its signal, and whether it is stated not used.
+pub const SIGNAL: &str = "signal";
+pub const KIND: &str = "kind";
+pub const NOT_USED: &str = "not_used";
+/// Those of what its value stands for: the whole range (`0..10 bar`), and each part of it.
+pub const RANGE: &str = "range";
+pub const MIN: &str = "min";
+pub const MAX: &str = "max";
+pub const UNIT: &str = "unit";
+/// That of its being a safety channel or an ordinary one.
+pub const SAFETY: &str = "safety";
+/// What gives a channel's safety back to its slot, where a word says it.
+pub const AS_SLOT: &str = "slot";
 /// Longest tag.
 pub(crate) const MAX_TAG: usize = 128;
 /// Longest safe value.
@@ -55,35 +71,219 @@ pub(crate) fn tag_value(value: Option<&str>) -> Result<Option<String>, CmdError>
     Ok(Some(v.to_string()))
 }
 
-/// Whether a card of type `t` has a safe state (outputs: DQ, AO, IO-Link).
-pub(crate) fn has_safe(t: CardType) -> bool {
-    matches!(t, CardType::Dq | CardType::Ao | CardType::Iol)
+/// The signal of `kind` that `text` names, or the refusal that lists them.
+///
+/// # Errors
+/// No signal of that name.
+pub fn signal_named(kind: ChannelKind, text: &str) -> Result<Signal, CmdError> {
+    Signal::parse(kind, text).ok_or_else(|| {
+        let words: Vec<String> = kind.signals().iter().map(Signal::text).collect();
+        let own = if kind == ChannelKind::IoLink { "" } else { ", or `custom:` and its name" };
+        CmdError::refused(format!("`{}` is not a signal of {}: {}{own}.", text.trim(), kind_noun(kind), words.join(", ")))
+    })
 }
 
-/// The registry entry of a card type's safe state.
-pub(crate) fn safe_entry(t: CardType) -> Option<&'static ecad_model::registry::Entry> {
-    match t {
-        CardType::Dq => Some(&defaults::plc::SAFE_DQ),
-        CardType::Ao | CardType::Iol => Some(&defaults::plc::SAFE_AO),
-        _ => None,
+/// The refusal of a unit no list has, naming those there are.
+fn no_unit(text: &str) -> CmdError {
+    let units: Vec<&str> = EngineeringUnit::LISTED.iter().map(EngineeringUnit::label).collect();
+    CmdError::refused(format!("`{text}` is not a unit: {}, or `{CUSTOM_UNIT}` and its name.", units.join(", ")))
+}
+
+/// The refusal of a range for a channel of `kind`.
+pub(crate) fn no_range(kind: ChannelKind) -> CmdError {
+    CmdError::refused(format!("{} has no range: only an analogue, a position or a measurement channel has one.", capital(kind_noun(kind))))
+}
+
+/// Range `now` with `what` of it ([`RANGE`], [`MIN`], [`MAX`] or [`UNIT`]) as `value` says; `None` clears that. The name
+/// of a unit of the person's own that it has already needs no `custom:`.
+///
+/// # Errors
+/// A value that is not a number, or a unit that is not listed.
+pub(crate) fn range_with(now: SignalRange, what: &str, value: Option<&str>) -> Result<SignalRange, CmdError> {
+    let value = value.map(str::trim).filter(|v| !v.is_empty());
+    let own = now.unit.clone().filter(|u| u.quantity().is_none());
+    let end = |t: &str| {
+        RangeEnd::parse(t).ok_or_else(|| CmdError::refused(format!("`{}` is not a value of a range: a number, as `0` or `2.5`.", t.trim())))
+    };
+    let unit = |t: &str| {
+        let same = own.clone().filter(|u| u.label() == t.trim());
+        EngineeringUnit::parse(t).or(same).ok_or_else(|| no_unit(t.trim()))
+    };
+    Ok(match what {
+        MIN => SignalRange { min: value.map(end).transpose()?, ..now },
+        MAX => SignalRange { max: value.map(end).transpose()?, ..now },
+        UNIT => SignalRange { unit: value.map(unit).transpose()?, ..now },
+        _ => {
+            let text = value.unwrap_or_default();
+            let kept = own.as_ref().and_then(|u| text.trim_end().strip_suffix(u.label()));
+            match (SignalRange::parse(text), kept) {
+                (Ok(r), _) => r,
+                (Err(_), Some(ends)) if SignalRange::parse(ends).is_ok_and(|r| r.unit.is_none()) => {
+                    SignalRange { unit: own, ..SignalRange::parse(ends).unwrap_or_default() }
+                }
+                (Err(RangeError::Unit(u)), _) => return Err(no_unit(&u)),
+                (Err(RangeError::Value(v)), _) => {
+                    return Err(CmdError::refused(format!("`{v}` is not a value of a range: write both ends and the unit, as `0..10 bar`.")));
+                }
+            }
+        }
+    })
+}
+
+/// What `text` says of a channel's safety: `safety`, `standard`, or `None` for what its slot says ([`AS_SLOT`]).
+///
+/// # Errors
+/// Any other word, with those there are.
+pub(crate) fn safety_named(text: &str) -> Result<Option<ChannelSafety>, CmdError> {
+    use ecad_model::Word;
+    if ["", AS_SLOT, AS_ITS_SLOT].iter().any(|w| text.trim().eq_ignore_ascii_case(w)) {
+        return Ok(None);
+    }
+    // As Properties offers it: `Safety channel`.
+    let word = text.trim().trim_end_matches("channel");
+    ChannelSafety::parse(word).map(Some).ok_or_else(|| {
+        let words = ChannelSafety::WORDS.join(", ");
+        CmdError::refused(format!("`{}` is not what a channel's safety can be: {words}, or `{AS_SLOT}` for as its slot is.", text.trim()))
+    })
+}
+
+/// [`AS_SLOT`] as a list offers it.
+pub const AS_ITS_SLOT: &str = "As its slot";
+
+/// A channel's safety as a list offers it, where nothing beside it says what it is of.
+pub fn safety_choice(s: ChannelSafety) -> &'static str {
+    match s {
+        ChannelSafety::Safety => "Safety channel",
+        ChannelSafety::Standard => "Standard channel",
     }
 }
 
-/// The value check of a safe state for a card of type `t` (`None`: any output, as `setprop` sees
-/// a key without its card's type). Words are stored in lower case; a value is kept as typed,
+/// `noun` with a capital, to begin a sentence.
+fn capital(noun: &str) -> String {
+    noun.get(..1).unwrap_or_default().to_uppercase() + noun.get(1..).unwrap_or_default()
+}
+
+/// The code of a channel's kind, as a slot of only such channels is called (`DI`).
+pub fn kind_code(kind: ChannelKind) -> &'static str {
+    match kind {
+        ChannelKind::DigitalIn => "DI",
+        ChannelKind::DigitalOut => "DQ",
+        ChannelKind::AnalogIn => "AI",
+        ChannelKind::AnalogOut => "AO",
+        ChannelKind::IoLink => "IOL",
+        ChannelKind::Position => "Position",
+        ChannelKind::Measurement => "Measurement",
+    }
+}
+
+/// `4 DI, 2 DQ, 2 AI`: how many channels of each kind carry `signals`, the kinds in the order they come.
+pub fn kind_counts<'a>(signals: impl IntoIterator<Item = &'a Signal>) -> Vec<(ChannelKind, u32)> {
+    let mut counts: Vec<(ChannelKind, u32)> = Vec::new();
+    for kind in signals.into_iter().map(Signal::kind) {
+        match counts.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n = n.saturating_add(1),
+            None => counts.push((kind, 1)),
+        }
+    }
+    counts
+}
+
+/// [`kind_counts`] in words: `4 DI, 2 DQ, 2 AI`.
+pub fn counts_words(counts: &[(ChannelKind, u32)]) -> String {
+    counts_in(Language::English, counts)
+}
+
+/// [`counts_words`] in `lang`.
+pub(crate) fn counts_in(lang: Language, counts: &[(ChannelKind, u32)]) -> String {
+    counts.iter().map(|(k, n)| format!("{n} {}", lang.say(kind_code(*k)))).collect::<Vec<_>>().join(", ")
+}
+
+/// The signal's name in `lang`; one of a person's own as they typed it.
+pub(crate) fn signal_words(lang: Language, s: &Signal) -> &str {
+    if s.text().starts_with(ecad_model::objects::plc::CUSTOM_SIGNAL) { s.label() } else { lang.say(s.label()) }
+}
+
+/// What a channel of `kind` is, in a list: `Digital input`.
+pub fn kind_name(kind: ChannelKind) -> &'static str {
+    match kind {
+        ChannelKind::DigitalIn => "Digital input",
+        ChannelKind::DigitalOut => "Digital output",
+        ChannelKind::AnalogIn => "Analogue input",
+        ChannelKind::AnalogOut => "Analogue output",
+        ChannelKind::IoLink => "IO-Link port",
+        ChannelKind::Position => "Position",
+        ChannelKind::Measurement => "Measurement",
+    }
+}
+
+/// `a digital input`.
+pub fn kind_noun(kind: ChannelKind) -> &'static str {
+    match kind {
+        ChannelKind::DigitalIn => "a digital input",
+        ChannelKind::DigitalOut => "a digital output",
+        ChannelKind::AnalogIn => "an analogue input",
+        ChannelKind::AnalogOut => "an analogue output",
+        ChannelKind::IoLink => "an IO-Link port",
+        ChannelKind::Position => "a position input",
+        ChannelKind::Measurement => "a measurement input",
+    }
+}
+
+/// The kind `text` names: its code (`DQ`, `DO`) or its word (`digital_out`), in any case.
+///
+/// # Errors
+/// No kind of that name, with those there are.
+pub fn kind_named(text: &str) -> Result<ChannelKind, CmdError> {
+    use ecad_model::Word;
+    let t = text.trim();
+    let t = if t.eq_ignore_ascii_case("do") { "DQ" } else { t };
+    ChannelKind::ALL.iter().copied().find(|k| kind_code(*k).eq_ignore_ascii_case(t) || k.word().eq_ignore_ascii_case(t)).ok_or_else(|| {
+        let codes: Vec<&str> = ChannelKind::ALL.iter().map(|k| kind_code(*k)).collect();
+        CmdError::refused(format!("`{t}` is not what a channel can be: {}.", codes.join(", ")))
+    })
+}
+
+/// The safe states a slot's outputs take when they have none of their own, as the project sets them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SafeDefaults {
+    digital: Option<String>,
+    other: Option<String>,
+}
+
+impl SafeDefaults {
+    /// Those of card `c`: the registry's at the card's level.
+    pub fn of(doc: &Document, c: DeviceId) -> SafeDefaults {
+        let at = Scope { component: Some(c), ..Scope::project() };
+        let read = |e| Some(ecad_model::registry::resolve(doc, e, at).text()).filter(|w| !w.is_empty());
+        SafeDefaults { digital: read(&defaults::plc::SAFE_DQ), other: read(&defaults::plc::SAFE_AO) }
+    }
+
+    /// The one a channel of `kind` takes; `None` for an input.
+    pub fn for_kind(&self, kind: ChannelKind) -> Option<&str> {
+        match kind {
+            ChannelKind::DigitalOut => self.digital.as_deref(),
+            ChannelKind::AnalogOut | ChannelKind::IoLink => self.other.as_deref(),
+            ChannelKind::DigitalIn | ChannelKind::AnalogIn | ChannelKind::Position | ChannelKind::Measurement => None,
+        }
+    }
+}
+
+/// The value check of a safe state for a channel of `kind` (`None`: any output, for a channel whose signal is not
+/// known). Words are stored in lower case; a value is kept as typed,
 /// trimmed. Empty clears.
 ///
 /// # Errors
-/// An input card, a word the type does not take, too long, or a control character.
-pub fn safe_value(t: Option<CardType>, value: Option<&str>) -> Result<Option<String>, CmdError> {
+/// An input, a word the kind does not take, too long, or a control character.
+pub fn safe_value(kind: Option<ChannelKind>, value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
-    if let Some(t) = t
-        && !has_safe(t)
+    if let Some(k) = kind
+        && !k.direction().sets()
     {
-        return Err(CmdError::refused(format!("A {} has no safe state; only outputs have one.", t.noun())));
+        let noun = capital(kind_noun(k));
+        return Err(CmdError::refused(format!("{noun} has no safe state; only outputs have one.")));
     }
     let lower = v.to_lowercase();
-    if t == Some(CardType::Dq) {
+    if kind == Some(ChannelKind::DigitalOut) {
         return DQ_SAFE
             .iter()
             .find(|w| **w == lower)
@@ -93,7 +293,7 @@ pub fn safe_value(t: Option<CardType>, value: Option<&str>) -> Result<Option<Str
     if let Some(w) = DQ_SAFE.iter().chain(AO_SAFE.iter()).find(|w| **w == lower) {
         // `on` and `off` are a digital output's words; an analogue output takes a value instead.
         let digital_only = <SafeState as ecad_model::Word>::parse(w).is_some_and(|s| s != SafeState::Hold);
-        if matches!(t, Some(CardType::Ao)) && digital_only {
+        if kind == Some(ChannelKind::AnalogOut) && digital_only {
             return Err(CmdError::refused("An analogue output's safe state is Hold, Min, Max or a value (`4 mA`)."));
         }
         return Ok(Some((*w).to_string()));
@@ -101,16 +301,23 @@ pub fn safe_value(t: Option<CardType>, value: Option<&str>) -> Result<Option<Str
     if v.chars().count() > MAX_SAFE || v.chars().any(char::is_control) {
         return Err(CmdError::refused(format!("A safe value is 1 to {MAX_SAFE} characters, with no control characters.")));
     }
-    if t.is_none() || matches!(t, Some(CardType::Ao | CardType::Iol)) {
-        return Ok(Some(v.to_string()));
-    }
-    Err(CmdError::refused("A digital output's safe state is Off, On or Hold."))
+    Ok(Some(v.to_string()))
 }
 
-/// The safe state the part of slot `c` (type `t`) fixes, which nothing typed changes: a safety-rated digital output
-/// switches off. `None`: the part fixes none.
-pub fn safe_fixed(doc: &Document, c: DeviceId, t: CardType) -> Option<&'static str> {
-    (t == CardType::Dq && safety_of(doc, c).is_rated()).then_some("off")
+/// Take from `ch` what a channel of `kind` cannot hold: a safe state of another kind, a range.
+pub(crate) fn drop_what_does_not_fit(ch: &mut Channel, kind: Option<ChannelKind>) {
+    if ch.safe.as_ref().is_some_and(|s| safe_value(kind, Some(&s.to_string())).is_err()) {
+        ch.safe = None;
+    }
+    if !kind.is_some_and(ChannelKind::has_range) {
+        ch.range = None;
+    }
+}
+
+/// The safe state the part fixes for a channel of `kind` that is a `safety` channel, which nothing typed changes: a
+/// safety output switches off. `None`: the part fixes none.
+pub fn safe_fixed(kind: ChannelKind, safety: Option<ChannelSafety>) -> Option<&'static str> {
+    (kind == ChannelKind::DigitalOut && safety == Some(ChannelSafety::Safety)).then_some("off")
 }
 
 /// Who states that a slot is safety-rated.
@@ -146,28 +353,22 @@ pub fn safety_of(doc: &Document, c: DeviceId) -> SafetyRated {
     }
 }
 
-/// [`safe_value`] for a channel of slot `c` of type `t`: the value it may take there.
+/// [`safe_value`] for channel `i` of slot `c`, which is now as `m` says: the value it may take there.
 ///
 /// # Errors
 /// Those of [`safe_value`], and a value other than the one the part fixes. Clearing is always taken.
-pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, t: CardType, value: Option<&str>) -> Result<Option<String>, CmdError> {
-    let v = safe_value(Some(t), value)?;
-    match (safe_fixed(doc, c, t), &v) {
+pub(crate) fn safe_value_on(doc: &Document, c: DeviceId, m: &PlcModule, i: u32, value: Option<&str>) -> Result<Option<String>, CmdError> {
+    let kind = m.signal_of(i).map(Signal::kind);
+    let v = safe_value(kind, value)?;
+    let safety = m.safety_of(i, safety_of(doc, c) == SafetyRated::Part);
+    match (kind.and_then(|k| safe_fixed(k, safety)), &v) {
         (Some(fixed), Some(w)) if w != fixed => Err(CmdError::refused(format!(
-            "{} is safety-rated: the part fixes its outputs' safe state at {}.",
-            crate::devices::tags::tag_words(doc, c),
+            "{} is safety-rated: the part fixes its safe state at {}.",
+            crate::plc::channels::channel_words(doc, c, i),
             safe_words(fixed)
         ))),
         _ => Ok(v),
     }
-}
-
-/// The safe state channels of card `c` (type `t`) take when they have none: the registry's at the
-/// card's level. `None` for inputs.
-pub fn safe_default(doc: &Document, c: DeviceId, t: CardType) -> Option<String> {
-    let e = safe_entry(t)?;
-    let at = Scope { component: Some(c), ..Scope::project() };
-    Some(ecad_model::registry::resolve(doc, e, at).text()).filter(|w| !w.is_empty())
 }
 
 /// A safe value in words: `Off`, `On`, `Hold`, `Min`, `Max`, or the value as stored.
@@ -183,6 +384,12 @@ pub fn safe_words(v: &str) -> String {
         "max" => "Max".into(),
         other => other.to_string(),
     }
+}
+
+/// [`safe_words`] in `lang`: a value of a person's own as they typed it.
+pub(crate) fn safe_in(lang: Language, v: &str) -> String {
+    let words = safe_words(v);
+    if words == v { words } else { lang.say(&words).to_string() }
 }
 
 /// The PLC a card belongs to: its rack, or `None` for the cards in no rack (one PLC together).
@@ -323,7 +530,7 @@ impl TestState {
     }
 }
 
-/// The ops of **Make PLC variables** on `cards`: every used or reserved channel with no tag gets one from its
+/// The ops of **Make PLC variables** on `cards`: every used or reserved channel with no tag, not stated not used, gets one from its
 /// description, unique in its PLC. Returns the ops and how many tags per card.
 pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec<(DeviceId, usize)>) {
     let mut ops = Vec::new();
@@ -339,7 +546,7 @@ pub(crate) fn make_tags_ops(doc: &Document, cards: &[DeviceId]) -> (Vec<Op>, Vec
             if made >= MAX_MADE {
                 break;
             }
-            if ch.tag.is_some() || ch.state() == crate::plc::ChannelState::Spare {
+            if ch.not_used || ch.tag.is_some() || ch.state().is_free() {
                 continue;
             }
             let Some(base) = ch.text.as_deref().and_then(make_tag) else { continue };

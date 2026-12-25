@@ -35,7 +35,7 @@
 //! | I19 | The folder order lists each folder exactly once | folders, folder order | any folder added or removed (whole order, which is short) |
 //! | I20 | A folder's parent exists, the parents form no cycle and it nests at most 8 deep | folder → parent folders | touched folders, their sub-folders (all levels) and the sub-folders of a removed one |
 //! | I21 | A page's `folder` property names an existing folder | page → folder | touched pages and pages whose properties changed; pages in a touched folder |
-//! | I22 | The location and function lists hold each id and code once, codes with their sign | project | any change to the project's own data |
+//! | I22 | The location and function trees are well formed: each id once, every parent there, no entry inside itself, a code one level with its sign and once under its parent | project | any change to the project's own data |
 //! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, connection points, routes | touched routes; routes on a touched page, landing on a touched connection point (a cable's or a cable reference's named points count as touched with it) or on a touched route |
 //! | I25 | A drawing aid is well formed: a box's panel temperature is a number | aid | touched aids |
 //! | I26 | A loose part is well formed: a description, a quantity more than 0 and at most 9 999, whole for pieces | loose part | touched loose parts |
@@ -44,6 +44,8 @@
 //! | I29 | A footprint depicts a device, lies on a panel layout page, holds no items or connection points and has a valid placement; a device has at most one; its rail is a rail of the page's enclosure on the same face; the footprint role and form go together | representation → device, page, panel item | touched representations; representations of a touched device; representations on every panel layout page when I27 is checked |
 //! | I30 | A device's datasheet values are well formed, and only a terminal strip has a pitch | device | touched devices |
 //! | I31 | An underlay is well formed, lies on an existing drawn page, at most one per page, and its enclosure, when set, exists | underlay → page, enclosure | any underlay, page or enclosure touched (every underlay: few) |
+//! | I32 | An image is well formed; every image a device links to exists, once each | device → image | touched images; touched devices; every device when an image is removed |
+//! | I33 | A placed image is well formed, and its image, page and layer exist | placed image → image, page, layer | any image, placed image, page or layer touched (every placed image: few) |
 //!
 //! Not invariants of the document: properties (other than a page's `folder`), layer names, project
 //! settings. Named versions are
@@ -58,6 +60,8 @@
 //! This module changes nothing: it only reads the document.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use rayon::prelude::*;
 
 use crate::document::effect::{Effect, Effects};
 use crate::document::index::referrers;
@@ -98,7 +102,13 @@ pub struct Touched {
     pub underlays: BTreeSet<crate::naming::id::UnderlayId>,
     /// An underlay, a page or an enclosure made, removed or changed: I31 is checked for every underlay.
     pub underlay_refs: bool,
-    /// An enclosure, a panel item, a panel layout page or a footprint made, removed or changed, or the project's
+    /// Images made, removed or changed.
+    pub images: BTreeSet<crate::naming::id::ImageId>,
+    /// Placed images made, removed or changed.
+    pub placed_images: BTreeSet<crate::naming::id::PlacedImageId>,
+    /// An image, a placed image, a page or a layer made, removed or changed: I33 is checked for every placed image.
+    pub image_refs: bool,
+    /// An enclosure, a panel item, a panel layout page (or a page with panel labels) or a footprint made, removed or changed, or the project's
     /// own data changed: I27 to I29 are checked for every panel record.
     pub panel: bool,
     pub definitions: BTreeSet<DefinitionId>,
@@ -138,12 +148,14 @@ impl Touched {
                 self.page_order = true;
                 self.pages.insert(*id);
                 self.underlay_refs = true;
-                if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some()) {
+                self.image_refs = true;
+                if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some() || !p.panel_labels.is_default()) {
                     self.panel = true;
                 }
             }
             Effect::Layer { id, .. } => {
                 self.layers.insert(*id);
+                self.image_refs = true;
             }
             Effect::Item { id, .. } => {
                 self.items.insert(*id);
@@ -193,6 +205,14 @@ impl Touched {
                 self.underlays.insert(*id);
                 self.underlay_refs = true;
             }
+            Effect::Image { id, .. } => {
+                self.images.insert(*id);
+                self.image_refs = true;
+            }
+            Effect::PlacedImage { id, .. } => {
+                self.placed_images.insert(*id);
+                self.image_refs = true;
+            }
             Effect::PanelItem { id, .. } => {
                 self.panel_items.insert(*id);
                 self.panel = true;
@@ -229,8 +249,8 @@ impl Touched {
             }
             Effect::Style { .. } | Effect::Standard { .. } => self.styles = true,
             // A rule is read by checks and reports only; no stored object refers to it.
-            Effect::FieldRule { .. } | Effect::CheckChoice => {}
-            Effect::Project { .. } => {
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+            Effect::Designation { .. } | Effect::Project { .. } => {
                 self.project = true;
                 // An enclosure's location entry may be gone (I27).
                 self.panel = true;
@@ -251,50 +271,42 @@ fn bad(m: String) -> Result<()> {
     Err(ModelError::Invariant(m))
 }
 
+/// Run `check` on every object of `map`, side by side when there are many; the first violation in the map's order.
+fn every<K: Copy + Ord + Sync, V: Sync>(map: &BTreeMap<K, V>, check: impl Fn(K, &V) -> Result<()> + Sync) -> Result<()> {
+    /// Fewer objects than this are not worth a thread of their own.
+    const SIDE_BY_SIDE: usize = 1024;
+    if map.len() <= SIDE_BY_SIDE {
+        return map.iter().try_for_each(|(id, v)| check(*id, v));
+    }
+    let all: Vec<(&K, &V)> = map.iter().collect();
+    match all.into_par_iter().with_min_len(SIDE_BY_SIDE).find_map_first(|(id, v)| check(*id, v).err()) {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
 impl Document {
-    /// Verify every invariant (I1 to I18 in [`crate::document::invariant`]).
+    /// Verify every invariant (I1 to I18 in [`crate::document::invariant`]). Each object is checked by reading the
+    /// document alone, so those of a kind are checked side by side; the violation named is the same on any computer.
     ///
     /// # Errors
     /// [`ModelError::Invariant`] naming the first violation found.
     pub fn check(&self) -> Result<()> {
         self.check_page_order()?;
-        for (id, item) in &self.items {
-            self.check_item(*id, item)?;
-        }
-        for (id, d) in &self.definitions {
-            check_definition(*id, d)?;
-        }
-        for (id, t) in &self.connection_points {
-            self.check_connection_point(*id, t)?;
-        }
-        for (id, c) in &self.devices {
-            self.check_component(*id, c)?;
-        }
-        let mut owner: BTreeMap<ItemId, RepresentationId> = BTreeMap::new();
-        for (id, r) in &self.representations {
-            let id = *id;
-            self.check_representation(id, r, |item| match owner.insert(item, id) {
-                Some(other) => bad(format!("item {item} belongs to representations {other} and {id}")),
-                None => Ok(()),
-            })?;
-        }
-        for (id, c) in &self.wires {
-            self.check_conductor(*id, c)?;
-        }
-        for (id, c) in &self.cables {
-            self.check_cable(*id, c)?;
-        }
-        for (id, r) in &self.routes {
-            self.check_route(*id, r)?;
-        }
-        for (id, a) in &self.aids {
-            self.check_aid(*id, a)?;
-        }
-        for (id, p) in &self.loose_parts {
-            self.check_loose_part(*id, p)?;
-        }
+        every(&self.items, |id, item| self.check_item(id, item))?;
+        every(&self.definitions, check_definition)?;
+        every(&self.connection_points, |id, t| self.check_connection_point(id, t))?;
+        every(&self.devices, |id, c| self.check_component(id, c))?;
+        every(&self.representations, |id, r| self.check_representation(id, r, |_| Ok(())))?;
+        self.check_owners()?;
+        every(&self.wires, |id, c| self.check_conductor(id, c))?;
+        every(&self.cables, |id, c| self.check_cable(id, c))?;
+        every(&self.routes, |id, r| self.check_route(id, r))?;
+        every(&self.aids, |id, a| self.check_aid(id, a))?;
+        every(&self.loose_parts, |id, p| self.check_loose_part(id, p))?;
         self.check_panel()?;
         self.check_underlays()?;
+        self.check_images()?;
         self.check_folder_order()?;
         for id in self.folders.keys() {
             self.check_folder(*id)?;
@@ -305,6 +317,17 @@ impl Document {
         self.check_styles()?;
         self.check_project()?;
         Ok(())
+    }
+
+    /// An item belongs to one representation at most.
+    fn check_owners(&self) -> Result<()> {
+        let mut owned: Vec<(ItemId, RepresentationId)> =
+            self.representations.iter().flat_map(|(id, r)| r.items.iter().map(|item| (*item, *id))).collect();
+        owned.par_sort_unstable();
+        match owned.windows(2).find_map(|w| if let [(a, x), (b, y)] = w { (a == b).then_some((a, x, y)) } else { None }) {
+            Some((item, one, other)) => bad(format!("item {item} belongs to representations {one} and {other}")),
+            None => Ok(()),
+        }
     }
 
     /// I22: the location and function lists are well formed
@@ -344,7 +367,15 @@ impl Document {
         }
         let mut shown = BTreeSet::new();
         for (id, p) in &self.pages {
-            let Some(e) = p.kind.enclosure() else { continue };
+            let Some(e) = p.kind.enclosure() else {
+                if !p.panel_labels.is_default() {
+                    return bad(format!("page {id} has panel labels and is not a panel layout page"));
+                }
+                continue;
+            };
+            if let Some(why) = p.panel_labels.problem() {
+                return bad(format!("panel layout page {id}: {why}"));
+            }
             if !self.enclosures.contains_key(&e) {
                 return bad(format!("panel layout page {id} shows a missing enclosure {e}"));
             }
@@ -393,6 +424,46 @@ impl Document {
         Ok(())
     }
 
+    /// I32 and I33: every image and placed image. (A device's links are checked with the device.)
+    fn check_images(&self) -> Result<()> {
+        for (id, i) in &self.images {
+            if let Some(p) = i.problem() {
+                return bad(format!("image {id}: {p}"));
+            }
+        }
+        for (id, p) in &self.placed_images {
+            if let Some(e) = p.problem() {
+                return bad(format!("placed image {id}: {e}"));
+            }
+            if !self.images.contains_key(&p.image) {
+                return bad(format!("placed image {id} names a missing image {}", p.image));
+            }
+            if !self.pages.contains_key(&p.page) {
+                return bad(format!("placed image {id} is on a missing page {}", p.page));
+            }
+            if !self.layers.contains_key(&p.layer) {
+                return bad(format!("placed image {id} is on a missing layer {}", p.layer));
+            }
+        }
+        Ok(())
+    }
+
+    /// I32 for the images device `id` links to.
+    fn check_device_images(&self, id: DeviceId, d: &crate::Device) -> Result<()> {
+        if d.images.len() > crate::objects::image::MAX_DEVICE_IMAGES {
+            return bad(format!("device {id} links to more than {} images", crate::objects::image::MAX_DEVICE_IMAGES));
+        }
+        for (n, i) in d.images.iter().enumerate() {
+            if !self.images.contains_key(i) {
+                return bad(format!("device {id} names a missing image {i}"));
+            }
+            if d.images.iter().take(n).any(|x| x == i) {
+                return bad(format!("device {id} names image {i} twice"));
+            }
+        }
+        Ok(())
+    }
+
     /// The representations on every panel layout page: I29 is re-checked for them when a panel record changes.
     fn panel_page_reps(&self) -> BTreeSet<RepresentationId> {
         let mut out = BTreeSet::new();
@@ -433,8 +504,7 @@ impl Document {
         Ok(())
     }
 
-    /// I24: every device's user values name a field the project defines
-    /// and are of its kind; every device link joins two different devices that exist, once; the
+    /// I24: every device link joins two different devices that exist, once; every field rule is one its field can have; the
     /// project's diversity groups are well formed.
     fn check_project(&self) -> Result<()> {
         if let Some(p) = self.project.problem() {
@@ -446,32 +516,21 @@ impl Document {
         if let Some(p) = self.settings.strips.problem() {
             return bad(p);
         }
-        for (id, d) in self.devices.iter().filter(|(_, d)| !d.user.is_empty()) {
-            self.check_user_values(*id, d)?;
+        for (f, r) in self.settings.fields.iter().chain(self.standard.iter().flat_map(|s| &s.fields)) {
+            if let Some(p) = crate::objects::fields::rule_problem(*f, r) {
+                return bad(p);
+            }
         }
         self.check_device_links()
     }
 
-    fn check_user_values(&self, id: DeviceId, c: &Device) -> Result<()> {
-        for (f, v) in &c.user {
-            match self.project.user_field(*f) {
-                None => return bad(format!("device {id} has a value of user field {f}, which the project does not define")),
-                Some(def) if !v.fits(&def.kind) => {
-                    return bad(format!("device {id}'s value of user field \"{}\" is not a {} value", def.name.as_str(), def.kind.word()));
-                }
-                Some(_) => {}
-            }
-        }
-        Ok(())
-    }
-
     fn check_device_links(&self) -> Result<()> {
-        let links: Vec<_> = self.device_links.iter().collect();
-        for (i, (id, l)) in links.iter().enumerate() {
+        let mut seen = BTreeSet::new();
+        for (id, l) in &self.device_links {
             if l.a == l.b || !self.devices.contains_key(&l.a) || !self.devices.contains_key(&l.b) {
                 return bad(format!("device link {id} does not join two different devices that exist"));
             }
-            if links.get(..i).unwrap_or_default().iter().any(|(_, k)| k.same_as(l)) {
+            if !seen.insert((l.kind, l.a.min(l.b), l.a.max(l.b))) {
                 return bad(format!("device link {id} repeats another link"));
             }
         }
@@ -636,6 +695,14 @@ impl Document {
         if touched.underlay_refs {
             self.check_underlays()?;
         }
+        if touched.image_refs {
+            self.check_images()?;
+        }
+        if touched.images.iter().any(|i| !self.images.contains_key(i)) {
+            for (id, d) in &self.devices {
+                self.check_device_images(*id, d)?;
+            }
+        }
 
         if touched.folder_order {
             self.check_folder_order()?;
@@ -769,7 +836,7 @@ impl Document {
         if let Some(k) = c.properties.keys().find(|k| crate::naming::keys::is_reserved_on(crate::naming::keys::Holder::Device, k)) {
             return bad(format!("device {id} holds {k} in its properties; it is a field"));
         }
-        self.check_user_values(id, c)?;
+        self.check_device_images(id, c)?;
         // I30.
         if let Some(p) = c.datasheet.problem() {
             return bad(format!("device {id}'s datasheet values: {p}"));
@@ -779,6 +846,16 @@ impl Document {
         }
         if let Some(p) = c.device_type.problem() {
             return bad(format!("device {id}: {p}"));
+        }
+        // A strip's main part is its feed-through terminals', counted from the strip.
+        if c.device_type.as_strip().is_some()
+            && let Some(why) = c.main.as_deref().and_then(crate::objects::parts::PartLine::problem_in_pieces)
+        {
+            return bad(format!("device {id}: its main part: {why}"));
+        }
+        // The contacts its parts bring are as many as one list holds.
+        if let Err(why) = c.part_contacts() {
+            return bad(format!("device {id}: {why}"));
         }
         // A sub-part is named by its parent: no tag of its own, never its own parent.
         if let Some(p) = &c.part_of {
@@ -865,7 +942,7 @@ impl Document {
             }
             doc05(*item)?;
         }
-        match r.form {
+        match &r.form {
             Form::Symbol => {
                 let instance = match r.items.as_slice() {
                     [only] => match self.items.get(only).map(|i| &i.kind) {
@@ -901,13 +978,17 @@ impl Document {
                     _ => return bad(format!("symbol representation {id} must depict a device, a continuation or a cable mark")),
                 }
             }
-            Form::Drawn => {
+            Form::Drawn | Form::Slash { .. } => {
                 if r.items.iter().filter_map(|i| self.items.get(i)).any(|i| matches!(i.kind, ItemKind::Symbol(_))) {
                     return bad(format!("drawn representation {id} holds a symbol instance"));
                 }
             }
-            Form::Footprint(at) => self.check_footprint(id, r, &at)?,
+            Form::Footprint(at) => self.check_footprint(id, r, at)?,
         }
+        if (r.role == crate::Role::Slash) != r.form.slash().is_some() {
+            return bad(format!("representation {id} is a slash by its role or by its form, not by both"));
+        }
+        self.check_slash(id, r)?;
         // A description says what a drawn device symbol is for (a contact: what it switches).
         if r.description.is_some() && !(r.form == Form::Symbol && matches!(r.subject, Subject::Device(_))) {
             return bad(format!("representation {id} has a description but is not a device's symbol"));
@@ -965,6 +1046,17 @@ impl Document {
         Ok(())
     }
 
+    /// A slash shows cores of its own cable.
+    fn check_slash(&self, id: RepresentationId, r: &Representation) -> Result<()> {
+        let Some(cores) = r.form.slash() else { return Ok(()) };
+        let Subject::Cable(k) = r.subject else { return bad(format!("slash {id} is not a cable's")) };
+        let has: BTreeSet<_> = self.cables.get(&k).into_iter().flat_map(|c| &c.cores).map(|m| m.id).collect();
+        match cores.iter().find(|c| !has.contains(c)) {
+            Some(c) => bad(format!("slash {id} shows core {c}, which its cable does not have")),
+            None => Ok(()),
+        }
+    }
+
     /// I18.
     fn check_cable(&self, id: CableId, c: &Cable) -> Result<()> {
         // A key that became a cable field is never in the cable's bag.
@@ -973,7 +1065,14 @@ impl Document {
         }
         let mut seen = BTreeSet::new();
         let mut points = BTreeSet::new();
+        let mut ids = BTreeSet::new();
+        for (rep, r) in self.representations_of(Subject::Cable(id)) {
+            self.check_slash(rep, r)?;
+        }
         for m in &c.cores {
+            if !ids.insert(m.id) {
+                return bad(format!("cable {id} has two cores with the id {}", m.id));
+            }
             // Each named point is one core's, placed by one reference of the cable.
             for t in &m.through {
                 if !points.insert(*t) || self.connection_points.contains_key(t) {

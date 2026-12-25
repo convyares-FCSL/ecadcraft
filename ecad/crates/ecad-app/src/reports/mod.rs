@@ -1,5 +1,6 @@
 //! Reports.
 
+pub mod bom_setup;
 pub(crate) mod detail;
 pub(crate) mod list;
 pub mod panel;

@@ -37,6 +37,19 @@ pub struct PointRow {
     /// How many wires it takes.
     pub takes: usize,
     pub role: Option<ecad_model::PointRole>,
+    pub polarity: Option<ecad_model::Polarity>,
+}
+
+/// One row of "Linked devices": the device at the other end of a link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkRow {
+    pub link: ecad_model::LinkId,
+    pub tag: String,
+    pub description: String,
+    /// What joins them, in the language shown; empty when they just belong together.
+    pub kind: &'static str,
+    /// The symbol a click goes to; `None` for a device that is not drawn.
+    pub rep: Option<RepresentationId>,
 }
 
 /// The selected symbol's placement, read from the drawing.
@@ -56,7 +69,7 @@ pub struct DeviceDetails {
     pub rep: Option<RepresentationId>,
     pub tag: String,
     pub description: String,
-    /// `coil A1–A2`.
+    /// `coil A1–A2`, `Power supply L, N, PE, +, -`.
     pub symbol_words: String,
     /// `2/D4`.
     pub place: String,
@@ -68,6 +81,8 @@ pub struct DeviceDetails {
     /// How many rows of [`DeviceDetails::drawn`] are drawn.
     pub drawn_count: usize,
     pub connections: Vec<ConnRow>,
+    /// The devices linked with it.
+    pub links: Vec<LinkRow>,
     /// The points drawn on the selected symbol, each once.
     pub points: Vec<PointRow>,
     /// It passes power from a supply side to its outputs (a power supply, a transformer), so its points have a side.
@@ -92,6 +107,25 @@ pub(crate) fn size_words(s: &ecad_model::look::TextStyle) -> String {
     format!("{h}{}", if bold { " B" } else { "" })
 }
 
+/// The devices linked with `c`, by tag.
+fn links(doc: &Document, c: DeviceId, deps: &mut BTreeSet<ObjectRef>) -> Vec<LinkRow> {
+    let mut rows = Vec::new();
+    for (link, l) in doc.links_of(c).take(MAX_ROWS) {
+        let other = l.other(c);
+        deps.insert(ObjectRef::Device(other));
+        let first = || doc.representations_of(ecad_model::Subject::Device(other)).next().map(|(r, _)| r);
+        rows.push(LinkRow {
+            link,
+            tag: ecad_electrical::devices::tags::tag_words(doc, other),
+            description: doc.devices().get(&other).and_then(|x| x.description.as_ref()).map(ToString::to_string).unwrap_or_default(),
+            kind: if l.kind == ecad_model::LinkKind::BelongTogether { "" } else { crate::text::label(l.kind.label()) },
+            rep: ecad_electrical::symbols::reps::head(doc, other).or_else(first),
+        });
+    }
+    rows.sort_by_cached_key(|r| ecad_electrical::references::devices::table::natural_key(&r.tag));
+    rows
+}
+
 /// Build the details of device `c` with symbol `rep` selected, adding what they read to `deps`.
 pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &[TextKind], deps: &mut BTreeSet<ObjectRef>) -> DeviceDetails {
     let mut d = DeviceDetails { component: Some(c), rep: Some(rep), ..DeviceDetails::default() };
@@ -107,15 +141,16 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         deps.insert(ObjectRef::Page(r.page));
         d.symbol_name = ecad_electrical::devices::tags::rep_definition(doc, r)
             .map_or_else(|| tr!("inspector.details.drawn_symbol").to_string(), |(d, _)| crate::text::label(&d.name).to_string());
-        let role = if dev.head == Some(rep) {
-            tr!("inspector.details.coil").to_string()
-        } else if dev.children.contains(&rep) {
-            tr!("inspector.details.contact").to_string()
-        } else {
-            d.symbol_name.to_lowercase()
-        };
+        // A coil and a contact are read across their numbers (`A1–A2`); any other symbol's points are a list.
         let labels = crate::references::drawn::rep_labels(doc, c, r);
-        d.symbol_words = if labels.is_empty() { role } else { format!("{role} {}", crate::references::drawn::pins(&labels)) };
+        let (role, points) = if dev.head == Some(rep) && ecad_electrical::references::devices::classify::has_coil(doc, c) {
+            (tr!("inspector.details.coil").to_string(), crate::references::drawn::pins(&labels))
+        } else if dev.children.contains(&rep) {
+            (tr!("inspector.details.contact").to_string(), crate::references::drawn::pins(&labels))
+        } else {
+            (d.symbol_name.clone(), labels.join(", "))
+        };
+        d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
         d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
@@ -140,6 +175,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     let (drawn, drawn_count) = crate::references::drawn::rows(doc, c, rep, &dev, &mut places, deps);
     d.drawn = drawn;
     d.drawn_count = drawn_count;
+    d.links = links(doc, c, deps);
     d.has_sides = doc.devices().get(&c).is_some_and(|x| matches!(x.device_type, ecad_model::DeviceType::PowerSupply(_)));
     // Connections: each connection point, its net's wire number and the other points on it, and whether it is
     // drawn on the selected symbol.
@@ -165,7 +201,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
             let name = ecad_electrical::devices::merge::label_of(doc, t);
             // A terminal shows one point on several sides.
             if let Some(x) = doc.connection_points().get(&t).filter(|_| !d.points.iter().any(|p| p.name == name)) {
-                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role });
+                d.points.push(PointRow { name, takes: x.accepts.get(), role: x.role, polarity: x.polarity });
             }
         }
         let Some(net) = net else {

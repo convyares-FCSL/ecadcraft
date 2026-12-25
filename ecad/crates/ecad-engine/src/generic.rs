@@ -104,7 +104,7 @@ impl Entry {
         Entry { interactive: Some(f), ..self }
     }
 
-    /// Also grouped in the drawing's undo (`linkdevices`, `unlinkdevices`, `userfield`).
+    /// Also grouped in the drawing's undo (`linkdevices`, `unlinkdevices`).
     pub(crate) const fn undoable(self) -> Entry {
         Entry { undoable: true, ..self }
     }

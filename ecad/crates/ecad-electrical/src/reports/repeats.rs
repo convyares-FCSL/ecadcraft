@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{Fill, Sentence};
 use crate::error::CmdError;
 use crate::reports::bom::{MAX_QTY_MILLI, Qty};
+use crate::reports::same_text;
 use crate::symbols::Side;
 
 /// What becomes of the lines that repeat a part.
@@ -55,7 +56,7 @@ pub(crate) enum Differ {
     Supplier(Vec<String>),
     OrderCode(Vec<String>),
     Description(Vec<String>),
-    Pack(Vec<String>),
+    Contacts(Vec<String>),
 }
 
 impl Differ {
@@ -65,21 +66,17 @@ impl Differ {
             Differ::Supplier(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different suppliers ({values})"), v),
             Differ::OrderCode(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different supplier part numbers ({values})"), v),
             Differ::Description(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different descriptions ({values})"), v),
-            Differ::Pack(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different pack sizes ({values})"), v),
+            Differ::Contacts(v) => (Sentence::new("{tag} lists {pn} on {n} lines with different contacts ({values})"), v),
         };
         s.with("tag", Fill::own(tag.to_string())).with("pn", pn.to_string()).with("n", n).with("values", values.join(", "))
     }
-}
-
-fn low(v: Option<&str>) -> String {
-    v.unwrap_or("").trim().to_lowercase()
 }
 
 /// The one value `values` give, blanks left out and case ignored, or all of them when they differ.
 fn agreed<'a>(values: impl Iterator<Item = Option<&'a str>>) -> Result<(), Vec<String>> {
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
     for v in values.flatten().filter(|v| !v.trim().is_empty()) {
-        seen.entry(low(Some(v))).or_insert_with(|| v.trim().to_string());
+        seen.entry(same_text(Some(v))).or_insert_with(|| v.trim().to_string());
     }
     if seen.len() > 1 { Err(seen.into_values().collect()) } else { Ok(()) }
 }
@@ -89,11 +86,8 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
     agreed(lines.iter().map(|l| l.supplier())).map_err(Differ::Supplier)?;
     agreed(lines.iter().map(|l| l.order_code())).map_err(Differ::OrderCode)?;
     agreed(lines.iter().map(|l| l.description.as_ref().map(|t| t.as_str()))).map_err(Differ::Description)?;
-    // A line with no pack counts pieces, so its quantity does not add to one that counts packs.
-    let packs: BTreeSet<u32> = lines.iter().map(|l| l.pack.map_or(1, std::num::NonZeroU32::get)).collect();
-    if packs.len() > 1 {
-        return Err(Differ::Pack(packs.iter().map(u32::to_string).collect()));
-    }
+    let contacts: Vec<Option<String>> = lines.iter().map(|l| l.text("contacts")).collect();
+    agreed(contacts.iter().map(Option::as_deref)).map_err(Differ::Contacts)?;
     let mut kept = lines.first().map(|l| (*l).clone()).unwrap_or_default();
     let mut bought = kept.bought_from.take().unwrap_or(PartRef { company: None, part_number: None });
     for l in lines {
@@ -101,7 +95,11 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         bought.company = bought.company.or_else(|| other.and_then(|r| r.company.clone()));
         bought.part_number = bought.part_number.or_else(|| other.and_then(|r| r.part_number.clone()));
         kept.description = kept.description.or_else(|| l.description.clone());
-        kept.consumable = kept.consumable.or(l.consumable);
+        kept.on_bom = kept.on_bom.or(l.on_bom);
+        if kept.contacts.is_empty() {
+            kept.contacts.clone_from(&l.contacts);
+        }
+        kept.packs.add(&l.packs);
     }
     kept.bought_from = (!bought.is_blank()).then_some(bought);
     Ok(kept)
@@ -129,7 +127,7 @@ pub(crate) fn repeats(d: &Device, halves: &[Side], main: bool) -> Vec<Repeat> {
         if line.part_number().is_none() || line.counted_in() == ItemUnit::Metres {
             continue;
         }
-        groups.entry((low(line.maker()), low(line.part_number()), place, kit, named)).or_default().push((n, line));
+        groups.entry((same_text(line.maker()), same_text(line.part_number()), place, kit, named)).or_default().push((n, line));
     }
     let mut out: Vec<Repeat> = groups
         .into_values()

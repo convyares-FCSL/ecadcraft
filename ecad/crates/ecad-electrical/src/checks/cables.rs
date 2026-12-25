@@ -3,17 +3,20 @@
 use super::places::*;
 use super::*;
 
-/// The checks of cable `k`'s reference ends: a cable with exactly one
-/// reference end has an orphan (`/?`). Reads that cable's representations only.
+/// The checks of cable `k`'s reference ends: one row for each with no other end (`/?`).
+/// Reads that cable's cores and representations only.
 pub fn reference_checks(doc: &Document, k: CableId) -> Vec<Check> {
-    let references = crate::references::cables::references_of(doc, k);
-    let [(rid, r)] = references.as_slice() else { return Vec::new() };
-    let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
-        ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at }) if at.is_finite() => Some(*at),
-        _ => None,
-    });
-    let said = Sentence::subject(Fill::own(format!("{} /?", crate::cables::cable_title(doc, k))));
-    vec![Check { kind: Kind::OrphanReference, page: Some(r.page), at, object: Object::Reference(*rid), said, fix: None }]
+    let orphans = ecad_model::connectivity::derive::orphan_references_of(doc, k);
+    let place = |rid: ecad_model::RepresentationId| {
+        let r = doc.representations().get(&rid)?;
+        let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
+            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at }) if at.is_finite() => Some(*at),
+            _ => None,
+        });
+        let said = Sentence::subject(Fill::own(format!("{} /?", crate::cables::cable_title(doc, k))));
+        Some(Check { kind: Kind::OrphanReference, page: Some(r.page), at, object: Object::Reference(rid), said, fix: None })
+    };
+    orphans.into_iter().filter_map(place).collect()
 }
 
 /// The checks of cable `k`: a provisional tag; a tag another cable or a device holds.
@@ -25,7 +28,7 @@ pub fn cable_checks(doc: &Document, k: ecad_model::CableId) -> Vec<Check> {
 pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -> Vec<Check> {
     let doc = places.doc();
     let mut out = Vec::new();
-    // A cable not drawn yet has one Info row and no core rows; its
+    // A cable not drawn yet has one Note row and no core rows; its
     // planned ends and glands are not checked until it is drawn.
     let drawn = crate::cables::is_drawn(doc, k);
     if !drawn && doc.cables().contains_key(&k) {
@@ -41,6 +44,7 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     }
     out.extend(crate::cables::value_checks(doc, k, drawn));
     core_place_checks(doc, k, &mut out);
+    slash_checks(doc, k, &mut out);
     // Every core is connected at both ends or marked spare.
     let open = if drawn { crate::styles::cable::open_cores(doc, k) } else { Vec::new() };
     if !open.is_empty() {
@@ -95,6 +99,35 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
         });
     }
     out
+}
+
+/// How near a slash must pass a line to meet it, in drawing units.
+const ON_LINE: f64 = 1e-6;
+
+/// A row for each slash of cable `k` that does not meet a line of a core it shows, at the slash; none for a cable drawn
+/// as text, which draws no slash.
+fn slash_checks(doc: &Document, k: ecad_model::CableId, out: &mut Vec<Check>) {
+    let Some(cable) = doc.cables().get(&k) else { return };
+    if crate::defaults::wires::cable_form(doc, k) == ecad_model::CableForm::Text {
+        return;
+    }
+    for (id, r) in doc.representations_of(Subject::Cable(k)) {
+        let missed = crate::cables::slash::missed(doc, id, r, ON_LINE);
+        let named =
+            |(i, m): (usize, &ecad_model::Core)| missed.contains(&m.id).then(|| m.label_str().map_or_else(|| (i + 1).to_string(), str::to_string));
+        let cores: Vec<String> = cable.cores.iter().enumerate().filter_map(named).collect();
+        if cores.is_empty() {
+            continue;
+        }
+        let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
+            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, .. }) => Some(*a),
+            _ => None,
+        });
+        let said = Sentence::new("{name} core {core}: its slash does not meet the wire. Move one back, or erase the slash and draw it again.")
+            .with("name", Fill::own(crate::cables::cable_title(doc, k)))
+            .with("core", crate::cables::slash::name_list(&cores));
+        out.push(Check { kind: Kind::SlashMissesCore, page: Some(r.page), at, object: Object::Cable(k), said, fix: None });
+    }
 }
 
 /// The rows of cable `k`'s cores on lines: a core whose line has one end

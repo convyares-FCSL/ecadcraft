@@ -241,6 +241,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     label: Some((i + 1).to_string().parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -391,4 +392,71 @@ pub(crate) fn all_by_key<'n>(h: &'n Harness<'static, App>, key: &'n str) -> Vec<
     use egui_kittest::kittest::Queryable;
     let by_id: Vec<_> = h.query_all_by_id(key).collect();
     if by_id.is_empty() { h.query_all_by_label(key).collect() } else { by_id }
+}
+
+// ------------------------------------------------------------------ colours in a picture
+
+/// The colour `meaning` has on the sheet the project is shown on: what the app draws it in, so a check of a picture
+/// follows the sheet's palette.
+pub(crate) fn sheet_colour(h: &mut Harness<'static, App>, meaning: ecad_model::palette::Meaning) -> egui::Color32 {
+    ecad_widgets::color(shown_sheet(h).color(meaning))
+}
+
+/// The colour lines and texts with no colour of their own are drawn in on the sheet shown: the canvas's standard
+/// colour, set against the sheet.
+pub(crate) fn drawn_colour(h: &mut Harness<'static, App>) -> egui::Color32 {
+    use ecad_canvas::doc::color::{aci_rgb, display_rgb};
+    let c = display_rgb(aci_rgb(7), true, ecad_engine::cables::draw::rgb(shown_sheet(h).sheet));
+    egui::Color32::from_rgb(c.0, c.1, c.2)
+}
+
+/// Where the text `text` stands on the page shown (its middle), and the colour it is drawn in. The frame's own texts
+/// are not looked at.
+pub(crate) fn drawn_text(h: &mut Harness<'static, App>, text: &str) -> (Pos2, egui::Color32) {
+    use ecad_canvas::doc::{EntityKind, color::Color};
+    let d = h.state().cad.session.doc().unwrap();
+    let e = (d.model.iter())
+        .filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER)
+        .find(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == text))
+        .unwrap_or_else(|| panic!("{text} is not drawn"));
+    let b = ecad_canvas::doc::entity_bounds(d, e, 0);
+    let own = match e.common.color {
+        Color::ByLayer | Color::ByBlock | Color::Index(7) => None,
+        c => Some(c.resolve(Color::Index(7), Color::Index(7))),
+    };
+    let middle = ecad_canvas::geom::Vec2::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+    let at = h.state().cad.canvas.xf.expect("the canvas was laid out").to_screen(middle);
+    (at, own.map_or_else(|| drawn_colour(h), |c| egui::Color32::from_rgb(c.0, c.1, c.2)))
+}
+
+fn shown_sheet(h: &mut Harness<'static, App>) -> &'static ecad_model::palette::Sheet {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.read(&mut t.cad.session, |p, _| p.display.sheet).unwrap()
+}
+
+/// Whether two colours of a picture are the same but for smoothing. Close enough to tell a line in the drawing's ink
+/// from the title block's lighter lines and from the backdrop around the sheet.
+fn same_colour(c: egui::Color32, want: egui::Color32) -> bool {
+    [(c.r(), want.r()), (c.g(), want.g()), (c.b(), want.b())].iter().all(|(a, b)| a.abs_diff(*b) <= 30)
+}
+
+fn pixel(img: &egui::ColorImage, x: i32, y: i32) -> Option<egui::Color32> {
+    let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
+    (x < img.size[0]).then(|| img.pixels.get(y * img.size[0] + x).copied()).flatten()
+}
+
+/// Whether `want` is painted within `r` pixels of `at`.
+pub(crate) fn colour_near(img: &egui::ColorImage, at: Pos2, r: i32, want: egui::Color32) -> bool {
+    let (x, y) = (at.x.round() as i32, at.y.round() as i32);
+    (-r..=r).any(|dx| (-r..=r).any(|dy| pixel(img, x + dx, y + dy).is_some_and(|c| same_colour(c, want))))
+}
+
+/// How thick the line through `at` is, in pixels, measured up and down within `r`: what is nearer to `want` than to
+/// the sheet's own colour, so a thick line's smoothed edges count.
+pub(crate) fn thickness(img: &egui::ColorImage, at: Pos2, r: i32, want: egui::Color32, sheet: egui::Color32) -> usize {
+    let far =
+        |a: egui::Color32, b: egui::Color32| u32::from(a.r().abs_diff(b.r())) + u32::from(a.g().abs_diff(b.g())) + u32::from(a.b().abs_diff(b.b()));
+    let (x, y) = (at.x.round() as i32, at.y.round() as i32);
+    (-r..=r).filter_map(|dy| pixel(img, x, y + dy)).filter(|c| far(*c, want) < far(*c, sheet)).count()
 }

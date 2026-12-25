@@ -1,6 +1,7 @@
 //! Project ▸ Cables: the workspace's right panel for the selected cable.
 
 use ecad_electrical::reports::kept::CableColumn;
+use ecad_model::objects::parts::OnBom;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 
@@ -31,7 +32,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     if let Some(n) = v.source.spare(k).filter(|n| *n > 0) {
         checks.push((format!("{}.", ecad_electrical::cables::cores::spare_core_words(n)), Tone::Neutral));
     }
-    // A cable not drawn says so (Info), with no core rows.
+    // A cable not drawn says so (Note), with no core rows.
     let drawn = v.source.drawn(k);
     if !drawn {
         checks.push((tr!("cables.detail.tag_is_not_in_the_drawing", tag = tag.to_string()), Tone::Neutral));
@@ -71,11 +72,19 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
                     description: v.edit.value(ecad_electrical::cables::CableField::Description).0,
                     maker: v.edit.value(ecad_electrical::cables::CableField::Maker).0,
                     part_number: v.edit.value(ecad_electrical::cables::CableField::PartNumber).0,
+                    supplier: v.edit.value(ecad_electrical::cables::CableField::Supplier).0,
+                    article_number: v.edit.value(ecad_electrical::cables::CableField::ArticleNumber).0,
+                    pack: v.edit.value(ecad_electrical::cables::CableField::Pack).0,
+                    supplied: v.edit.copy.supplied,
+                    on_bom: {
+                        let on = |listed: bool| if listed { OnBom::Listed } else { OnBom::LeftOut };
+                        crate::workspace::detail::Ticks { now: on(v.edit.copy.on_bom.0), unset: on(v.edit.copy.on_bom.1) }
+                    },
                     ..PartLine::default()
                 }],
             }),
             match v.source.rating(k) {
-                Some(r) => rating_section(t, Some(r), &v.source.rating.methods),
+                Some(r) => rating_section(Some(r), &v.source.rating),
                 None => Section {
                     title: tr!("cables.detail.rating"),
                     hint: tr!("cables.detail.not_rated").into(),

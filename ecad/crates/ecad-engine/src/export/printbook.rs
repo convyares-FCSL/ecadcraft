@@ -19,7 +19,7 @@
 use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_canvas::doc::{Drawing, EntityStore, color::Color};
+use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
@@ -208,6 +208,16 @@ pub fn build_pending(
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
+    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, pending, colour)
+}
+
+/// [`build_in`] with the files of the images on the pages ([`crate::Project::images_for`]); without them an image prints
+/// as a lost one.
+#[allow(clippy::too_many_arguments)]
+fn build_with(
+    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool,
+    colour: bool,
+) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
     crate::styles::draw::install(&mut scratch, doc);
@@ -217,7 +227,7 @@ pub fn build_in(
     let mut x = 0.0;
     for page in pages {
         let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, pending);
-        let d = printed_page(doc, *page, fan, tol, &parts, reports, colour)?;
+        let d = printed_page(doc, *page, images, fan, tol, &parts, reports, colour)?;
         for l in &d.layers {
             if scratch.layer(&l.name).is_none() {
                 scratch.layers.push(l.clone());
@@ -266,12 +276,12 @@ pub fn build_in(
 /// # Errors
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
-    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part], reports: Option<&ReportModels>,
-    colour: bool,
+    doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
+    reports: Option<&ReportModels>, colour: bool,
 ) -> Result<Drawing, ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
-    let (mut d, map) =
-        project_page_framed(doc, page, &base_drawing(), &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
+    let base = Drawing { picture_files: images.clone(), ..base_drawing() };
+    let (mut d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
@@ -388,20 +398,20 @@ pub struct Printed {
 }
 
 /// Print `pages` of `doc` to `path` (or return the PDF bytes): every sheet of each page, or of a page in `only`
-/// just the sheets (0-based) it lists.
+/// just the sheets (0-based) it lists. The images on them show from `images` ([`crate::Project::images_for`]).
 ///
 /// # Errors
 /// A projection, plot or write failure; nothing is written then.
 pub fn print(
-    doc: &Document, pages: &[PageId], only: &BTreeMap<PageId, BTreeSet<usize>>, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
-    o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
+    doc: &Document, pages: &[PageId], only: &BTreeMap<PageId, BTreeSet<usize>>, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64,
+    reports: Option<&ReportModels>, o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Printed, ProjectError> {
     if pages.is_empty() {
         return Err(ProjectError::refused("No page matches."));
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let (mut scratch, mut sheets) = build_in(doc, pages, fan, tol, reports, o.pending, !o.mono)?;
+    let (mut scratch, mut sheets) = build_with(doc, pages, images, fan, tol, reports, o.pending, !o.mono)?;
     sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
     if o.text_weight == crate::styles::draw::TextWeight::Regular {
         crate::styles::draw::plain_text(&mut scratch, doc);
@@ -451,12 +461,9 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), ProjectError> {
 /// The dialog's notes for printing `scope` of `p`: a continuation sheet's number
 /// chooses its whole page, and the pending-revision note. Reads only.
 pub fn notes(p: &mut crate::Project, scope: &Scope) -> Vec<String> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     p.refresh_pending();
     let doc = p.ledger.document();
-    let mut out = resolve_with(doc, scope, p.kept_reports()).map(|r| r.notes).unwrap_or_default();
+    let mut out = resolve_with(doc, scope, p.derived().page_reports(doc)).map(|r| r.notes).unwrap_or_default();
     out.extend(ecad_electrical::releases::revisions::pending_note(doc, p.frame.pending));
     out
 }
@@ -464,18 +471,15 @@ pub fn notes(p: &mut crate::Project, scope: &Scope) -> Vec<String> {
 /// What printing `scope` of `p` would give, for the dialog's live counts: sheets, numbers that
 /// match no page, `?` values on generated pages. Reads pages only (and the kept report models).
 pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usize) {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     let doc = p.ledger.document();
-    let Ok(r) = resolve_with(doc, scope, p.kept_reports()) else { return (0, Vec::new(), 0) };
+    let Ok(r) = resolve_with(doc, scope, p.derived().page_reports(doc)) else { return (0, Vec::new(), 0) };
     let sheets = r
         .pages
         .iter()
-        .map(|pg| r.only.get(pg).map_or_else(|| ecad_electrical::pages::generated::sheets_of(doc, *pg, p.kept_reports()), BTreeSet::len))
+        .map(|pg| r.only.get(pg).map_or_else(|| ecad_electrical::pages::generated::sheets_of(doc, *pg, p.derived().page_reports(doc)), BTreeSet::len))
         .sum();
     let generated: BTreeSet<PageId> = r.pages.iter().copied().filter(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg).is_some()).collect();
-    (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.kept_reports()))
+    (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.derived().page_reports(doc)))
 }
 
 #[cfg(test)]

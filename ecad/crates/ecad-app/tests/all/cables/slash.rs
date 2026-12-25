@@ -9,7 +9,7 @@
 //!   group, between Disconnect and Add to Cable) starts the interactive form with an empty Command
 //!   field and the first prompt.
 //! - two canvas clicks on fixture F make one cable of W0, W5, W10; the
-//!   overlay paints one filled `ecad.cable` (magenta) 5 px dot at each member crossing and none on
+//!   overlay paints one filled 5 px dot in the cable colour at each member crossing and none on
 //!   the plain line; a blocked second slash is refused and keeps the first point.
 //! - reference screenshots of the slash preview, the slash and the refused slash,
 //!   written to `$ECAD_TESTER_SHOTS` when set and a wgpu adapter exists; pixel checks then run on
@@ -303,8 +303,7 @@ fn painted_near(img: &egui::ColorImage, at: Pos2, r: f32, want: egui::Color32) -
     (-ri..=ri).any(|dx| (-ri..=ri).any(|dy| close(pixel(img, at + egui::vec2(dx as f32, dy as f32)))))
 }
 
-// The cable meaning's token colour.
-const MAGENTA: egui::Color32 = egui::Color32::from_rgb(0x7a, 0x3f, 0xe0);
+// The colours of a preview that will be made, and of one that will be refused.
 const GREEN: egui::Color32 = egui::Color32::from_rgb(0, 255, 0);
 const RED: egui::Color32 = egui::Color32::from_rgb(255, 0, 0);
 
@@ -391,19 +390,20 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     let away = screen(&h, 10.0, -8.0);
     pointer_to(&mut h, away);
     h.run_steps(3);
+    let cable = common::sheet_colour(&mut h, ecad_model::palette::Meaning::Cable);
     let shapes = overlay_shapes(&h);
     for y in [0.0, 5.0, 10.0] {
         let (x, y) = crossing(y);
         let at = screen(&h, x, y);
         assert!(
-            shapes.iter().any(|s| (s.0 - at).length() < 1.0 && s.2 == MAGENTA && s.3 && (s.1 - 5.0).abs() < 0.01),
-            "5 px magenta dot at {x},{y}: {:?}",
+            shapes.iter().any(|s| (s.0 - at).length() < 1.0 && s.2 == cable && s.3 && (s.1 - 5.0).abs() < 0.01),
+            "5 px cable-colour dot at {x},{y}: {:?}",
             shapes.iter().filter(|s| (s.0 - at).length() < 3.0).collect::<Vec<_>>()
         );
     }
     let (x, y) = crossing(15.0);
     let on_line = screen(&h, x, y);
-    assert!(!shapes.iter().any(|s| (s.0 - on_line).length() < 3.0 && s.2 == MAGENTA), "no dot on the plain line");
+    assert!(!shapes.iter().any(|s| (s.0 - on_line).length() < 3.0 && s.2 == cable), "no dot on the plain line");
     for (x, y) in [(28.0, -3.0), (32.0, 18.0)] {
         let at = screen(&h, x, y);
         assert!(!shapes.iter().any(|s| (s.0 - at).length() < 1.0), "the slash has no end marks at {x},{y}");
@@ -426,7 +426,8 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     assert_eq!(head(&mut h), head1);
     // A slash across no wires previews `-> no wires` in red, rendered as the no-wires screenshot.
     common::press(&mut h, "Cable Slash");
-    let (p, q) = (screen(&h, 10.0, -3.0), screen(&h, 14.0, -8.0));
+    // On the sheet: what lies outside it is covered by the backdrop.
+    let (p, q) = (screen(&h, 10.0, 1.0), screen(&h, 14.0, 4.0));
     click(&mut h, p);
     pointer_to(&mut h, q);
     h.run_steps(3);
@@ -436,10 +437,10 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     h.run_steps(2);
     assert_eq!(head(&mut h), head1);
     if let Some(img) = &none_img {
-        // Red text 10 px right of and 10 px above the cursor, and no green there.
+        // Red text beside the cursor, and no green there.
         let count = |want: fn(egui::Color32) -> bool| {
-            (8..160)
-                .flat_map(|dx| (-30..0).map(move |dy| (dx, dy)))
+            (-160..160)
+                .flat_map(|dx| (-120..120).map(move |dy| (dx, dy)))
                 .filter(|(dx, dy)| want(pixel(img, none_cursor + egui::vec2(*dx as f32, *dy as f32))))
                 .count()
         };
@@ -454,7 +455,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     };
     for y in [0.0, 5.0, 10.0] {
         let (x, y) = crossing(y);
-        assert!(painted_near(&done, screen(&h, x, y), 2.0, MAGENTA), "magenta dot at {x},{y} in 004-slash.png");
+        assert!(painted_near(&done, screen(&h, x, y), 2.0, cable), "cable-colour dot at {x},{y} in 004-slash.png");
     }
     if let Some(img) = preview_img {
         for y in [0.0, 5.0, 10.0] {

@@ -1,10 +1,12 @@
 //! The grammar of what a part offers and where its contact table goes: `3P+1NO+1NC`, `at 12,-30`.
 
+use std::borrow::Cow;
+
 use crate::CmdError;
 use crate::devices::traits::DeviceKind;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::objects::devices::contacts::{MAX_OFFSET_MM, MAX_POLES};
-use ecad_model::objects::devices::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable};
+use ecad_model::objects::devices::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, TableRows};
 use ecad_model::{ContactMirror, Device as StoredDevice, DeviceId, DeviceType, Document, Pt};
 
 /// The `setprop` key of the contacts a part offers: `3P+1NO+1NC`. A typed field, never in a
@@ -148,9 +150,58 @@ pub(crate) fn contacts_of(doc: &Document, c: DeviceId) -> Option<&ContactSet> {
     doc.devices().get(&c)?.device_type.as_contacts().map(|x| x.contacts())
 }
 
-/// What component `c` offers, as written and numbered, when it offers any.
+/// The contacts device `d` offers: the list typed on it, else what its parts bring together
+/// ([`StoredDevice::part_contacts`]); none for a group with no contacts.
+pub(crate) fn offered(d: &StoredDevice) -> Option<Cow<'_, ContactSet>> {
+    let own = d.device_type.as_contacts()?.contacts();
+    let set = if own.is_empty() { Cow::Owned(d.part_contacts().unwrap_or_default()) } else { Cow::Borrowed(own) };
+    (!set.is_empty()).then_some(set)
+}
+
+/// `set`, what device `d` offers, in words: as typed when one list says it all, whether the device's or one part's; added
+/// up when several parts bring it.
+fn offer_words(d: &StoredDevice, set: &ContactSet) -> String {
+    let own = d.device_type.as_contacts().map(|x| x.contacts());
+    let mut typed = own.into_iter().chain(d.main.iter().map(|m| &m.contacts)).chain(d.accessories.iter().map(|a| &a.line.contacts));
+    if typed.any(|t| t == set) { set.to_string() } else { set.added_up().to_string() }
+}
+
+/// The contacts the parts of device `c` bring, in words, when no list is typed on it: what its panel shows as the
+/// part's.
+pub fn from_its_parts(doc: &Document, c: DeviceId) -> Option<String> {
+    let d = doc.devices().get(&c)?;
+    d.device_type.as_contacts().filter(|x| x.contacts().is_empty())?;
+    offered(d).map(|s| offer_words(d, &s))
+}
+
+/// What component `c` offers, in words and numbered, when it offers any.
 pub fn offer_of(doc: &Document, c: DeviceId) -> Option<(String, Vec<OfferedPole>)> {
-    contacts_of(doc, c).filter(|s| !s.is_empty()).map(|s| (s.to_string(), poles_offered(s)))
+    let d = doc.devices().get(&c)?;
+    offered(d).map(|s| (offer_words(d, &s), poles_offered(&s)))
+}
+
+/// The contacts typed for a part of device `d` (named `who`); blank clears them.
+///
+/// # Errors
+/// A device whose group has no contacts; as [`parse_set`].
+pub(crate) fn part_contacts(d: &StoredDevice, who: &str, text: Option<&str>) -> Result<ContactSet, CmdError> {
+    match text.map(str::trim).filter(|t| !t.is_empty()) {
+        None => Ok(ContactSet::default()),
+        Some(_) if d.device_type.as_contacts().is_none() => Err(no_contacts(d, who)),
+        Some(t) => parse_set(t),
+    }
+}
+
+/// Refuses device `d` (named `who`) when its parts bring more contacts together than a device has.
+///
+/// # Errors
+/// They do, in words.
+pub(crate) fn parts_fit(d: &StoredDevice, who: &str) -> Result<(), CmdError> {
+    d.part_contacts().map(drop).map_err(|why| CmdError::refused(format!("{who}: {why}.")))
+}
+
+fn no_contacts(d: &StoredDevice, who: &str) -> CmdError {
+    CmdError::refused(format!("{who} is a {}: it has no contacts.", d.device_type.group().label().to_lowercase()))
 }
 
 /// Device `d` (named `who` in refusals) with its contacts set to the typed `text` (`None` or blank
@@ -168,7 +219,7 @@ pub fn with_contacts(d: &StoredDevice, who: &str, text: Option<&str>) -> Result<
         Some(x) => *x.contacts_mut() = set,
         None if set.is_empty() => {}
         None => {
-            return Err(CmdError::refused(format!("{who} is a {}: it has no contacts.", d.device_type.group().label().to_lowercase())));
+            return Err(no_contacts(d, who));
         }
     }
     Ok(out)
@@ -340,4 +391,40 @@ pub fn descriptions_shown(doc: &Document, c: DeviceId) -> bool {
         ecad_model::registry::resolve(doc, &crate::defaults::print::CONTACT_TABLE_DESCRIPTIONS, ecad_model::registry::Scope::project()).word()
             != "hidden"
     })
+}
+
+/// The property key of which contacts a switching device's contact table lists (`used`, `all`, or null for the
+/// project's default).
+pub const ROWS_KEY: &str = "contact_rows";
+
+/// Device `d` (named `who`) with its table listing the contacts `value` says (`used`, `all`, none: the project's
+/// default).
+///
+/// # Errors
+/// A word that is not `used` or `all`, or a device that is not a switching device.
+pub(crate) fn with_rows(d: &StoredDevice, who: &str, value: Option<&str>) -> Result<StoredDevice, CmdError> {
+    let v = match value.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => Some(<TableRows as ecad_model::Word>::parse(t).ok_or_else(|| {
+            CmdError::refused(format!("\"{t}\" is not a choice of contacts for the contact table: say used or all, or null for the project's."))
+        })?),
+        None => None,
+    };
+    let mut out = d.clone();
+    match &mut out.device_type {
+        DeviceType::Switching(s) => s.contact_table_rows = v,
+        _ if v.is_none() => {}
+        _ => return Err(CmdError::refused(format!("{who} has no contact table: only a switching device has one."))),
+    }
+    Ok(out)
+}
+
+/// Which contacts device `c`'s contact table lists, and whether the device says so itself (else the project's default).
+pub fn rows_listed(doc: &Document, c: DeviceId) -> (TableRows, bool) {
+    if let Some(DeviceType::Switching(s)) = doc.devices().get(&c).map(|d| &d.device_type)
+        && let Some(own) = s.contact_table_rows
+    {
+        return (own, true);
+    }
+    let project = ecad_model::registry::resolve(doc, &crate::defaults::print::CONTACT_TABLE_ROWS, ecad_model::registry::Scope::project());
+    (<TableRows as ecad_model::Word>::parse(project.word()).unwrap_or(TableRows::All), false)
 }

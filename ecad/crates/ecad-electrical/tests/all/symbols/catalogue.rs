@@ -49,6 +49,8 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("continuation_filled", 0x0000_ecad_0018_5ea1_0000_0000_0001_0016),
     ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
     ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
+    ("power1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0113),
+    ("power2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0114),
     ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
     ("rcbo2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0104),
     ("rcd2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0105),
@@ -75,6 +77,16 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("valve", 0x0000_ecad_0018_5ea1_0000_0000_0001_0208),
     ("valve2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0209),
     ("tc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020a),
+    ("pressureno", 0x0000_ecad_0018_5ea1_0000_0000_0001_020c),
+    ("pressurenc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020d),
+    ("flowno", 0x0000_ecad_0018_5ea1_0000_0000_0001_020e),
+    ("flownc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020f),
+    ("photo3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0210),
+    ("pressuretx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0211),
+    ("flowtx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0212),
+    ("leveltx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0213),
+    ("gastx", 0x0000_ecad_0018_5ea1_0000_0000_0001_0214),
+    ("rtd3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0215),
     ("heater", 0x0000_ecad_0018_5ea1_0000_0000_0001_020b),
     ("socket2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0301),
     ("socket3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0302),
@@ -204,9 +216,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
+    // 20 + 21 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
+    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -225,6 +237,8 @@ fn every_starter_is_valid_and_on_the_grid() {
 const NEW: &[(&str, f64, f64, &str)] = &[
     ("co", 5.0, 10.0, "11/12/14"),
     ("swco", 13.0, 10.0, "11/12/14"),
+    ("power1", 2.0, 10.0, "1/2"),
+    ("power2", 7.0, 10.0, "1/2/3/4"),
     ("power4", 17.0, 10.0, "1/2/3/4/5/6/7/8"),
     ("rcbo2", 11.5, 20.0, "1/2/N1/N2"),
     ("rcd2", 11.5, 20.0, "1/2/N1/N2"),
@@ -251,6 +265,16 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("valve", 8.5, 10.0, "A1/A2"),
     ("valve2", 16.0, 10.0, "A1/A2/B1/B2"),
     ("tc", 10.5, 7.75, "+/-"),
+    ("pressureno", 6.5, 10.0, "13/14"),
+    ("pressurenc", 8.5, 10.0, "11/12"),
+    ("flowno", 6.5, 10.0, "13/14"),
+    ("flownc", 8.5, 10.0, "11/12"),
+    ("photo3", 20.0, 10.0, "1/3/4"),
+    ("pressuretx", 20.0, 10.0, "+/-"),
+    ("flowtx", 20.0, 10.0, "+/-"),
+    ("leveltx", 20.0, 10.0, "+/-"),
+    ("gastx", 20.0, 10.0, "+/-/S"),
+    ("rtd3", 10.165, 6.75, "1/2/3"),
     ("heater", 2.5, 10.0, "1/2"),
     ("socket2", 12.0, 7.5, "1/2"),
     ("socket3", 17.0, 7.5, "1/2/3"),
@@ -326,29 +350,29 @@ fn new_symbols_have_the_designed_box_and_labels() {
 }
 
 /// The 21 basic starters keep their content hashes
-/// (a changed hash would make every old project's embedded copy a different symbol).
+/// (a changed hash would make every project's embedded copy a different symbol).
 #[test]
 fn the_basic_starters_keep_their_content_hashes() {
     let want: &[(&str, &str)] = &[
-        ("coil", "5ba65deb8035eb52f274bbd45fe5c7a7df8400197a2fa501a33caceae0f6c973"),
+        ("coil", "3feb5c0e926b8c054e8a10e45bbc422bbdad023b6b79b4e214a2e31b4cc3ca03"),
         ("no", "9f3afa690b6aa667b36eaf209f13467a6eac97fa5b848305993fcf48f02d0022"),
         ("nc", "8b9835845f2c3e9df1ac77d8597592a9df6756d16a01585bb5ed957f9f9a6a73"),
         ("power3", "dfcc731a0b3de1df9d163fff1c1e5a0523cf04d13f5ec5c63c2639b165a4a8b2"),
         ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
         ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
         ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
-        ("psu", "b7c6f1224e2b12473b63d26fa7bf7b6f308dab7d519965d952d919ce4a5d5cf5"),
+        ("psu", "9090cb5961baf543ac2b221e7ca595d78c8712f347ebf4fc6d719bccfef3ebed"),
         ("pbno", "64bca5481c21a0cbf715097b4ad29b33b4813e0f6c4c9e559442c7b092fa56ea"),
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
-        ("lamp", "c6aeb045a7b01cefc90859cf9840429bff4354bb89a34fd15a5270d36aa80703"),
+        ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
         ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
         ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
-        ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
-        ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
+        ("di", "b009a223fdd83baf31c361f73f8db24a4e9cd8071427f44eb29b4e765cce6005"),
+        ("do", "e7e11b85e67c5e94dac3aa35074c9526adce7503357fbd608ddcdd856e97e35e"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
@@ -446,7 +470,7 @@ fn search_table() {
             "chao", "chrtd", "chtc", "chiol"
         ]
     );
-    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);
+    assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);
     assert_eq!(
         keys("fuse"),
         ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]

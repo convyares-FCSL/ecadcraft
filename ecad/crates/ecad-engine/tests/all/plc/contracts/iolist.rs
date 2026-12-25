@@ -65,8 +65,11 @@ fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
     assert_eq!(all[9]["text"], "Spare sensor");
     assert_eq!(all[10]["state"], "spare");
     assert_eq!(all[10]["drawn"], false);
-    // Tag and safe are edited too.
-    assert!(r0["editable"].as_array().is_some_and(|e| e.len() == 5));
+    // What a person sets on a channel is edited here.
+    let edited: Vec<&str> = r0["editable"].as_array().unwrap().iter().filter_map(|e| e["field"].as_str()).collect();
+    for field in ["text", "tag", "safe", "signal", "not_used"] {
+        assert!(edited.contains(&field), "{field}: {edited:?}");
+    }
     // Filters.
     assert_eq!(rows(&mut h, json!({"state": "spare", "limit": 2000})).len(), 7 + 4 + 16);
     assert_eq!(rows(&mut h, json!({"card": "-A02", "limit": 2000})).len(), 16);
@@ -109,18 +112,10 @@ fn the_release_csv_and_its_missing_reason() {
 }
 
 #[test]
-fn renaming_a_target_patches_only_its_cards_rows() {
+fn renaming_a_target_shows_on_its_cards_rows() {
     let F { mut h, di, lamps } = fixture(4545);
-    h.cfg(|p| {
-        p.reports();
-    });
     h.run("setprop", json!({"device": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
-    let changed = h.cfg(|p| p.reports().plc.rows_changed.clone());
-    assert_eq!(changed.into_iter().collect::<Vec<_>>(), [di], "only the DI card's rows");
     let r = rows(&mut h, json!({"card": "-A02"}));
     assert!(r[0]["targets"].as_array().unwrap().iter().any(|t| t["device"] == "-P99"), "{}", r[0]);
-    // A commit touching no PLC data leaves the list alone.
-    placed(&mut h, "coil", 400.0, 100.0);
-    assert!(h.cfg(|p| p.reports().plc.rows_changed.is_empty()));
     assert!(prop(&mut h, di, "plc.rack").is_some());
 }

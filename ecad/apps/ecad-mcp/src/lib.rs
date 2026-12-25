@@ -37,6 +37,8 @@ pub mod launch;
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
+use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::time::{Duration, Instant};
 
 use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
@@ -68,6 +70,17 @@ pub(crate) struct Local {
     pub(crate) project: ProjectHandle,
 }
 
+impl Local {
+    /// With writes on, the Checks list is built beside the first calls, so that a change's reply can name the problems it
+    /// made as soon as the list is there; no call waits for it.
+    fn begin(&mut self, write: bool) -> Result<(), String> {
+        if !write {
+            return Ok(());
+        }
+        self.project.configure(&mut self.session, |p| p.pump_checks()).map(drop).map_err(|e| e.to_string())
+    }
+}
+
 /// The session, the project, the gate's settings and the bridge, shared by the server and its
 /// tools.
 pub(crate) struct State {
@@ -97,7 +110,9 @@ impl State {
             let (mut session, project) = open()?;
             let name = self.agent.clone();
             project.configure(&mut session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
-            self.local = Some(Local { session, project });
+            let mut local = Local { session, project };
+            local.begin(self.write)?;
+            self.local = Some(local);
         }
         self.local.as_mut().ok_or_else(|| NO_LOCAL.to_string())
     }
@@ -463,7 +478,9 @@ impl EcadMcp {
     }
 
     fn with(session: Session, project: ProjectHandle, opts: Options) -> Result<Self, String> {
-        Self::build(Some(Local { session, project }), None, None, opts)
+        let mut local = Local { session, project };
+        local.begin(opts.write)?;
+        Self::build(Some(local), None, None, opts)
     }
 
     /// A `--connect` server: headless until an ECAD window answers on `port`, bridged
@@ -540,28 +557,52 @@ impl EcadMcp {
 
     /// Tell the window this server is going (`ecad.bye`, best effort). Called when input closes.
     pub fn bye(&mut self) {
-        if let Ok(mut s) = self.state_mut()
-            && let Some(l) = s.link.as_mut()
-        {
-            l.bye();
+        if let Ok(mut s) = self.state_mut() {
+            if let Some(l) = s.local.as_mut()
+                && let Err(e) = l.project.write_rest(&mut l.session)
+            {
+                eprintln!("ecad-mcp: {}", l.project.left_with(&mut l.session, &e));
+            }
+            if let Some(l) = s.link.as_mut() {
+                l.bye();
+            }
         }
     }
 
-    /// Serve newline-delimited JSON-RPC until `input` closes, then say `ecad.bye` when bridged. A
+    /// Serve newline-delimited JSON-RPC until `input` closes, then write what the project's file lacks and say
+    /// `ecad.bye` when bridged. A
     /// line longer than [`MAX_REQUEST_BYTES`] is answered with an Invalid Request error and
-    /// skipped.
+    /// skipped. `input` is read on a thread of its own, so that the project's file is written between requests too.
     ///
     /// # Errors
     /// Reading `input` or writing `output` failed.
-    pub fn serve(&mut self, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let (read, over) = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES)?;
-            if read == 0 {
-                self.bye();
-                return Ok(());
+    pub fn serve(&mut self, mut input: impl BufRead + Send + 'static, mut output: impl Write) -> std::io::Result<()> {
+        // One line read ahead at most.
+        let (tx, lines) = sync_channel(0);
+        std::thread::Builder::new().name("ecad-mcp-input".into()).spawn(move || {
+            loop {
+                let mut line = Vec::new();
+                let read = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES).map(|(read, over)| (read > 0).then_some((line, over)));
+                let more = matches!(read, Ok(Some(_)));
+                if tx.send(read).is_err() || !more {
+                    return;
+                }
             }
+        })?;
+        loop {
+            let next = match self.write_when_due() {
+                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(again) => lines.recv_timeout(again),
+            };
+            let (line, over) = match next {
+                Err(RecvTimeoutError::Timeout) => continue,
+                Ok(Ok(Some(line))) => line,
+                Ok(Err(e)) => return Err(e),
+                Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => {
+                    self.bye();
+                    return Ok(());
+                }
+            };
             let reply = if over {
                 Some(error(Value::Null, INVALID_REQUEST, format!("request too large (over {MAX_REQUEST_BYTES} bytes)")).to_string())
             } else {
@@ -596,7 +637,7 @@ impl EcadMcp {
             return Some(error(Value::Null, INVALID_REQUEST, format!("request too large (over {MAX_REQUEST_BYTES} bytes)")).to_string());
         }
         self.new_line();
-        let reply = match serde_json::from_str::<Value>(line) {
+        let mut reply = match serde_json::from_str::<Value>(line) {
             Ok(Value::Array(batch)) if batch.is_empty() => Some(error(Value::Null, INVALID_REQUEST, "empty batch")),
             Ok(Value::Array(batch)) if batch.len() > MAX_BATCH => {
                 Some(error(Value::Null, INVALID_REQUEST, format!("batch too long (at most {MAX_BATCH} messages)")))
@@ -608,23 +649,40 @@ impl EcadMcp {
             Ok(msg) => self.handle_one(msg),
             Err(e) => Some(error(Value::Null, PARSE_ERROR, format!("parse error: {e}"))),
         };
-        self.end_line();
+        self.end_line(reply.as_mut());
         reply.map(|r| r.to_string())
     }
 
     /// Answer one JSON-RPC message, as one call (its own request line).
     pub fn handle(&mut self, msg: Value) -> Option<Value> {
         self.new_line();
-        let r = self.handle_one(msg);
-        self.end_line();
+        let mut r = self.handle_one(msg);
+        self.end_line(r.as_mut());
         r
     }
 
-    /// A request line was answered.
-    fn end_line(&mut self) {
+    /// A request line is about to be answered: what it changed is on the disk first, and `reply` says so when it cannot be.
+    fn end_line(&mut self, reply: Option<&mut Value>) {
         if let Ok(mut st) = self.state_mut() {
+            if let Some(l) = st.local.as_mut()
+                && let Err(e) = l.project.keep_changes(&mut l.session)
+                && let Some(reply) = reply
+            {
+                match reply {
+                    Value::Array(batch) => batch.iter_mut().for_each(|r| tools::say_not_kept(r, &e.to_string())),
+                    r => tools::say_not_kept(r, &e.to_string()),
+                }
+            }
             st.release_unstuck();
         }
+        self.write_when_due();
+    }
+
+    /// Write the headless project's file when it is due, as the window does each frame. Returns when to look again.
+    fn write_when_due(&mut self) -> Option<Duration> {
+        let mut st = self.state_mut().ok()?;
+        let l = st.local.as_mut()?;
+        l.project.autosave(&mut l.session, Instant::now())
     }
 
     /// Answer one message of the request line being answered.
@@ -655,13 +713,24 @@ impl EcadMcp {
                 let Some(name) = params.get("name").and_then(Value::as_str) else { return self.inner.handle(msg) };
                 let args = params.get("arguments").cloned().unwrap_or(Value::Null);
                 Some(match self.inner.tools().run(name, &args) {
-                    Ok(v) => craft_mcp_server::response(id, v),
+                    Ok(v) => craft_mcp_server::response(id, with_error_field(v)),
                     Err(m) => error(id, INVALID_PARAMS, m),
                 })
             }
             _ => self.inner.handle(msg),
         }
     }
+}
+
+/// A tool's result, with the sentence of a failed one in `structuredContent.error` as well, so a client reads a field and
+/// need not parse prose. Its `content` stays as it was, and a result that is no failure, or has no text, is left alone.
+fn with_error_field(mut result: Value) -> Value {
+    let failed = result.get("isError").and_then(Value::as_bool) == Some(true);
+    let said = result.pointer("/content/0/text").and_then(Value::as_str).filter(|_| failed).map(str::to_string);
+    if let (Some(said), Some(o)) = (said, result.as_object_mut()) {
+        o.insert("structuredContent".into(), json!({ "error": said }));
+    }
+    result
 }
 
 /// Read one line into `buf` (newline included), keeping at most `max` bytes: a longer line is

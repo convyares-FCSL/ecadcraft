@@ -1,7 +1,6 @@
 {
   "en": {
     "agent.agent_session_e": "Agent session: {e}",
-    "agent.busy.recover_unsaved_work": "Recover unsaved work",
     "agent.controls.agent_access_settings": "Agent access settings",
     "agent.controls.an_agent_may_also_change_the": "An agent may also change the project. Every change is yours to undo.",
     "agent.controls.an_agent_may_read_this_project": "An agent may read this project and its pages. It cannot change anything.",
@@ -339,7 +338,6 @@
   },
   "fr": {
     "agent.agent_session_e": "Session agent : {e}",
-    "agent.busy.recover_unsaved_work": "Récupérer le travail non enregistré",
     "agent.controls.agent_access_settings": "Paramètres d'accès agent",
     "agent.controls.an_agent_may_also_change_the": "Un agent peut aussi modifier le projet. Vous pouvez annuler chaque modification.",
     "agent.controls.an_agent_may_read_this_project": "Un agent peut lire ce projet et ses pages. Il ne peut rien modifier.",
@@ -673,7 +671,6 @@
   },
   "de": {
     "agent.agent_session_e": "Agentensitzung: {e}",
-    "agent.busy.recover_unsaved_work": "Nicht gespeicherte Arbeit wiederherstellen",
     "agent.controls.agent_access_settings": "Einstellungen für den Agentenzugriff",
     "agent.controls.an_agent_may_also_change_the": "Ein Agent darf das Projekt auch ändern. Jede Änderung können Sie rückgängig machen.",
     "agent.controls.an_agent_may_read_this_project": "Ein Agent darf dieses Projekt und seine Seiten lesen. Er kann nichts ändern.",

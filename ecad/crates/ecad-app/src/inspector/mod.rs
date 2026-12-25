@@ -5,7 +5,7 @@
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]) or a page drawn from 3D
 //!   ([`underlay_page`]). It folds itself while something is selected, unless pinned.
 //! - **Device** ([`device`]): what is true of every symbol of the selected device and its Row button (its row in
-//!   Project ▸ Devices); a wire, a cable… fills it with that object's fields. It also holds the Agent panel, the
+//!   Project ▸ Devices) and its images; a wire, a cable, an image ([`images`])… fills it with that object's fields. It also holds the Agent panel, the
 //!   Text panel, a table's selected row and the device about to be placed.
 //! - **Symbol** ([`symbol`]): this one drawing: placement, texts with their position box, connections, the
 //!   contact table, line and colour.
@@ -32,6 +32,7 @@ pub(crate) mod check_card;
 pub(crate) mod details;
 pub(crate) mod device;
 pub(crate) mod fields;
+pub mod images;
 pub mod page;
 pub mod panel_page;
 pub(crate) mod placing_view;
@@ -42,7 +43,7 @@ pub mod underlay_page;
 pub(crate) mod widgets;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails, PointRow};
-pub use device::{CONNECTIONS_LINK, DRAWN_ROW};
+pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGES, CONTACTS};
@@ -155,6 +156,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     t.sync_placing();
     if let Some(p) = placing_view::of(t) {
         device_summary = p.summary();
+    } else if let Some(i) = images::picked(t) {
+        device_summary = format!("{} {}", tr!("library.images.image"), i.name);
     }
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
@@ -173,6 +176,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
 }
 
+/// A card's fields in `rect`, scrolled when the card is shorter than they are.
+fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
+    crate::shell::in_rect(ui, rect, id, |ui| {
+        egui::ScrollArea::vertical().id_salt("scroll").auto_shrink([false, false]).show(ui, fields);
+    });
+}
+
 /// The Device card's body when it shows something else: the Text panel, the Agent panel, the Library's details or
 /// a table's selected row. Returns whether it drew one.
 fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
@@ -188,9 +198,7 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
         let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
-        crate::shell::in_rect(ui, body, crate::library::details::DETAILS, |ui| {
-            egui::ScrollArea::vertical().id_salt("library.details.scroll").auto_shrink([false, false]).show(ui, |ui| t.library_right(ui));
-        });
+        in_scroll(ui, body, crate::library::details::DETAILS, |ui| t.library_right(ui));
         return true;
     }
     // Project workspace: the selected row with its own head, its properties and its own checks (`lists::detail`).
@@ -201,6 +209,13 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     // One cable selected on a page: the same panel as Wiring ▸ Cables shows for it.
     if let Some(row) = t.draw_cable_row() {
         crate::workspace::detail::show_with(t, ui, rect, Some(crate::workspace::detail::Selected::Cable(row)));
+        return true;
+    }
+    // One image picked on a page.
+    if let Some(v) = images::picked(t) {
+        let writable = t.project_open() && t.writable();
+        let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
+        in_scroll(ui, body, "ecad.image.card", |ui| images::show(t, ui, &v, writable));
         return true;
     }
     false
@@ -248,7 +263,11 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // The Page card: a generated page's blocks and pages, a panel layout page's sections (nothing or one rail, run
     // or cut-out selected), a page drawn from 3D, else the page's own fields.
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
+    t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
+    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
+    let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
+    let mut image_act = None;
     let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
@@ -302,7 +321,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             underlay_page::show(t, ui, v, writable, full);
                         } else {
                             let mut cx = cx!();
-                            device::page_fields(ui, &mut cx);
+                            device::page_fields(ui, &mut cx, &mut acts);
                             device::page_defaults(ui, &mut cx, &mut acts);
                             out = cx.panel_out;
                         }
@@ -313,6 +332,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        if let Some(v) = &device_images {
+                            image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
+                        }
                         out = cx.panel_out;
                     }
                     Card::Symbol => {
@@ -343,6 +365,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     }
     if let Some(i) = slash_pick {
         t.slash_pick(i);
+    }
+    if let Some(a) = image_act {
+        images::run(t, a);
     }
     if row && let Some(c) = device {
         t.show_device_row(c);
@@ -428,6 +453,9 @@ pub fn shows_word(t: &mut App) -> &'static str {
             _ => tr!("commands.actions.properties"),
         };
     }
+    if t.shell.state.workspace == crate::shell::Workspace::Library && t.shell.state.tab() == crate::shell::Tab::Images {
+        return tr!("library.images.image");
+    }
     if t.settings.inspector.device.is_some() {
         return tr!("commands.actions.device");
     }
@@ -476,6 +504,8 @@ pub struct Row {
     /// The object's own choice names no style ("Not found: drawn as
     /// Tag").
     pub dangling: Option<String>,
+    /// The wire's own values, when its category is **Custom**.
+    pub custom: Option<crate::settings::custom_type::Values>,
 }
 
 impl Row {
@@ -541,8 +571,7 @@ impl ConnectorSet {
     }
 }
 
-/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's
-/// Description, Maker, Part number and Location, and for a pin symbol its Pin and Mate.
+/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's Location (its part is in Parts), and for a pin symbol its Pin and Mate.
 fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Vec<ConnectorRow> {
     use ecad_electrical::connectors as cn;
     use ecad_electrical::symbols::Side;
@@ -550,9 +579,6 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         return Vec::new();
     }
     let d = cn::drawn(doc, c);
-    // A half's part has the fields every part has, by the names the project shows them by.
-    let names = ecad_electrical::required_fields::renamed(doc);
-    let field = |f| crate::reports::report::field_name(&names, f);
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
         heading: None,
@@ -565,52 +591,21 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     let mut cache = ecad_electrical::locations::BoxCache::default();
     for h in cn::half_rows(doc, c, &mut cache) {
         let Some(letter) = h.side.letter() else { continue };
-        let own = |f: &str| cn::half_prop(doc, c, h.side, f).is_some();
-        let row =
-            |field: &'static str, label: std::borrow::Cow<'static, str>, value: Option<String>, origin: &'static str, heading: Option<String>| {
-                ConnectorRow {
-                    key: format!("half.{letter}.{field}"),
-                    heading,
-                    label,
-                    value: value.unwrap_or_else(|| "?".into()),
-                    origin,
-                    set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
-                    goto: Vec::new(),
-                }
-            };
-        let desc_origin = if own("description") {
-            tr!("cables.editor.set_here")
-        } else if doc
-            .display()
-            .keys()
-            .any(|k| ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Connector) && k.ends_with(".description"))
-        {
-            tr!("inspector.device.from_project")
-        } else {
-            tr!("inspector.from_standard")
-        };
         // The half's override, else the connector's stored value.
         let loc_origin = match h.location.source {
             ecad_electrical::locations::Source::Override => tr!("cables.editor.set_here"),
             ecad_electrical::locations::Source::Device => tr!("inspector.from_device"),
             _ => "none",
         };
-        out.push(row("description", tr!("cables.editor.description").into(), h.description.clone(), desc_origin, Some(h.tag.clone())));
-        out.push(row(
-            "maker",
-            field(FieldId::PartMaker).into(),
-            h.maker.clone(),
-            if own("maker") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
-            None,
-        ));
-        out.push(row(
-            "part_number",
-            field(FieldId::PartNumber).into(),
-            h.part_number.clone(),
-            if own("part_number") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
-            None,
-        ));
-        out.push(row("location", tr!("cables.editor.location").into(), h.location.value.clone(), loc_origin, None));
+        out.push(ConnectorRow {
+            key: format!("half.{letter}.location"),
+            heading: Some(h.tag.clone()),
+            label: tr!("cables.editor.location").into(),
+            value: h.location.value.clone().unwrap_or_else(|| "?".into()),
+            origin: loc_origin,
+            set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.location") }),
+            goto: Vec::new(),
+        });
     }
     // A pin symbol: its pin, and where its mate is.
     let Some(r) = doc.representations().get(&rep) else { return out };
@@ -663,6 +658,8 @@ pub enum InspectorAction {
     Placements(Vec<RepresentationId>),
     /// The contacts typed for the device being placed.
     PlacingContacts(String),
+    /// Change a label of the device picked on a panel layout page.
+    PanelLabel(ecad_electrical::panel::commands::PanellabelParams),
     /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
     PlacingTyped(Option<String>),
     /// Place this contact of the device's list; `dragged` off its row.
@@ -693,6 +690,8 @@ pub struct Inspector {
     connector_edits: BTreeMap<String, String>,
     /// The values being typed, by key.
     edits: BTreeMap<&'static str, String>,
+    /// What is being typed under a wire's **Custom** category.
+    custom: crate::settings::custom_type::State,
     /// A refusal per key.
     pub errors: BTreeMap<&'static str, String>,
     /// Full builds of the rows (tests: the update map).
@@ -701,13 +700,15 @@ pub struct Inspector {
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     /// How many of its main part the selected device takes, in words (`2`, `2.5 m`); `None` for no device and for a
     /// terminal strip, which is bought by its terminals.
-    main_qty: Option<String>,
+    main_qty: Option<MainQty>,
     /// The selected device's part lines (the main part always among them), the one picked and what is being typed.
     pub part_store: crate::workspace::detail::FieldStore,
     /// "update available" for the selected symbol.
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
     pub texts: Option<SymbolTexts>,
+    /// The selected device's labels on the panel layout page shown.
+    pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
     /// With nothing selected, the page's number and title (the header).
@@ -753,7 +754,7 @@ fn style_row(
     {
         let draws = styles::wire::WireDraws::new(doc);
         let (id, from) = draws.category(doc, c);
-        let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).collect();
+        let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
         let value = match (name, from) {
             (Some(n), styles::wire::CategoryFrom::Potential(p)) => {
@@ -788,8 +789,10 @@ struct Built {
     placements: Vec<RepresentationId>,
     connector: Vec<ConnectorRow>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
-    main_qty: Option<String>,
+    main_qty: Option<MainQty>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The project's own part types, for a line's list.
+    part_types: Vec<String>,
     /// The fields the project shows by another name.
     names: crate::reports::report::Names,
     update: Option<SymbolUpdate>,
@@ -928,6 +931,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 },
                 styles,
                 dangling,
+                custom: scope
+                    .conductor
+                    .filter(|_| e.key == ecad_model::connectivity::wiring::WIRE_CATEGORY)
+                    .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
         .collect();
@@ -946,7 +953,9 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
     };
     let parts = if lines.1.len() > 1 { lines.1.clone() } else { Vec::new() };
     let main_qty = match what {
-        What::Symbol(c, _) if ecad_electrical::terminal_strips::strip_of(doc, c).is_none() => lines.1.first().map(|r| r.qty.clone()),
+        What::Symbol(..) => {
+            lines.1.first().map(|r| MainQty { typed: crate::workspace::detail::typed_qty_of(r), unset: r.unset.count().to_string(), strip: r.pieces })
+        }
         _ => None,
     };
     let update = match what {
@@ -976,6 +985,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         parts,
         main_qty,
         lines,
+        part_types: ecad_electrical::styles::parttype::names(doc),
         names: ecad_electrical::required_fields::renamed(doc),
         update,
         device,
@@ -1030,13 +1040,14 @@ fn sync(t: &mut App) {
             i.table = table;
             if what != i.what {
                 i.edits.clear();
+                i.custom = Default::default();
                 i.errors.clear();
             }
             i.what = what;
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
-            i.part_store.names = b.names;
+            (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1195,6 +1206,14 @@ impl Inspector {
                     }
                 }
             }
+            if let Some(values) = &row.custom {
+                let id = format!("ecad.inspector.style.{}", row.key);
+                if let Some((on, change)) = crate::settings::custom_type::show(ui, &id, values, &mut self.custom, writable) {
+                    let p = crate::settings::custom_type::params(on, change);
+                    let line = ecad_engine::commands::line::<ecad_electrical::styles::commands::custom::Customtype>(&p).map_err(AppError::from);
+                    out.push(InspectorAction::Run(row.key, line));
+                }
+            }
             if let Some(d) = &row.dangling {
                 ui.label(RichText::new(d).small().color(ui.visuals().warn_fg_color));
             }
@@ -1217,6 +1236,14 @@ impl Inspector {
     }
 }
 
+/// How many of its main part the device takes: as typed, what a blank is, and whether it is a strip's.
+#[derive(Debug, Clone, PartialEq)]
+struct MainQty {
+    typed: String,
+    unset: String,
+    strip: bool,
+}
+
 /// The stable id (author id) of the main part's quantity field, and its key in the edits and refusals.
 pub const MAIN_QTY: &str = "ecad.inspector.parts.qty";
 /// The stable id (author id) of the picked part line's fields: `<id>.<n>.<key>` (0 the main part).
@@ -1225,19 +1252,19 @@ pub const PART: &str = "ecad.inspector.part";
 impl Inspector {
     /// How many of its main part device `c` takes, typed here.
     pub(super) fn show_main_qty(&mut self, ui: &mut egui::Ui, c: ecad_model::DeviceId, writable: bool, out: &mut Vec<InspectorAction>) {
-        let Some(stored) = self.main_qty.clone() else { return };
+        let Some(MainQty { typed: stored, unset, strip }) = self.main_qty.clone() else { return };
         let label = &crate::reports::report::field_name(&self.part_store.names, FieldId::PartQuantity);
         if !writable {
-            widgets::read(ui, label, &stored, MAIN_QTY);
+            widgets::read(ui, label, if stored.is_empty() { &unset } else { &stored }, MAIN_QTY);
             return;
         }
         let invalid = self.errors.contains_key(MAIN_QTY);
         let buf = self.edits.entry(MAIN_QTY).or_insert_with(|| stored.clone());
         let id = ui.make_persistent_id((MAIN_QTY, c));
-        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, ("", "", label, MAIN_QTY), id, invalid));
+        let r = widgets::row(ui, label, |ui| widgets::input(ui, buf, (unset.as_str(), "", label, MAIN_QTY), id, invalid));
         let typed = buf.trim().to_string();
         if r.lost_focus() && !crate::shell::keys::take_escape(ui.ctx()) && typed != stored {
-            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed).map_err(AppError::from)));
+            out.push(InspectorAction::Run(MAIN_QTY, crate::workspace::detail::main_qty_line(c, &typed, strip).map_err(AppError::from)));
         } else if !r.has_focus() {
             // Not being typed in: it follows the stored value.
             self.edits.remove(MAIN_QTY);
@@ -1355,6 +1382,7 @@ impl App {
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
+            InspectorAction::PanelLabel(change) => self.set_panel_label(&change),
             InspectorAction::PlacingContacts(text) => self.set_offer(&text),
             InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
             InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),

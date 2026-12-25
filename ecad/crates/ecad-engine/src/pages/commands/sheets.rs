@@ -93,9 +93,6 @@ pub fn specs() -> Vec<CommandSpec> {
 pub(crate) fn new_page_ops_at(
     p: &mut Project, title: String, number: Option<String>, folder: Option<FolderId>, after: Option<PageId>, before: &[Op],
 ) -> Result<(PageId, String, Vec<Op>), CmdError> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     let mut ahead = None;
     if !before.is_empty() {
         let mut d = p.ledger.document().clone();
@@ -105,7 +102,7 @@ pub(crate) fn new_page_ops_at(
         ahead = Some(d);
     }
     let doc = ahead.as_ref().unwrap_or_else(|| p.ledger.document());
-    let reports = p.kept_reports();
+    let reports = p.derived().page_reports(p.ledger.document());
     rules::check_folder(doc, folder)?;
     let book = Book::of(doc);
     let (folder, index, place) = rules::new_page_at(doc, &book, folder, after)?;
@@ -238,7 +235,7 @@ impl Command for Issuerevision {
                 let label = format!("Re-issue Rev {rev}");
                 p.apply_edit(pg, Issuerevision::ID, &label, ops)?;
                 let transaction = p.ledger.head();
-                let message = format!("Rev {rev} re-issued (transaction {transaction}). Save to keep it.");
+                let message = format!("Rev {rev} re-issued (transaction {transaction}).");
                 pg.echo(message.clone());
                 Ok(IssuerevisionReply { rev, date, at: head, transaction, message })
             });
@@ -256,8 +253,8 @@ impl Command for Issuerevision {
             p.apply_edit(pg, Issuerevision::ID, &label, all)?;
             let transaction = p.ledger.head();
             let message = match &note {
-                Some(n) => format!("Rev {rev} issued (transaction {transaction}) {n}. Save to keep it."),
-                None => format!("Rev {rev} issued (transaction {transaction}). Save to keep it."),
+                Some(n) => format!("Rev {rev} issued (transaction {transaction}) {n}."),
+                None => format!("Rev {rev} issued (transaction {transaction})."),
             };
             pg.echo(message.clone());
             Ok(IssuerevisionReply { rev, date, at: head, transaction, message })

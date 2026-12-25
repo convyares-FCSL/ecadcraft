@@ -2,14 +2,14 @@
 
 use super::*;
 
-use crate::plc::rack::CardType as CT;
+use crate::plc::points::Wiring;
 
 /// A PLC channel cell: `Kind::Channel`, every point quiet.
-pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static [&'static str], t: CT, id: DefinitionId) -> Starter {
-    st(key, name, aliases, Kind::Channel(t), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
+pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static [&'static str], w: Wiring, id: DefinitionId) -> Starter {
+    st(key, name, aliases, Kind::Channel(w), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
 }
 
-/// A cell's width and its points (role, x): its card type's data ([`crate::plc::points::cell_shape`]).
+/// A cell's width and its points (role, x): its wiring's data ([`crate::plc::points::cell_shape`]).
 pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ecad_model::ChannelRole, f64)>)> {
     crate::plc::points::cell_shape(key)
 }
@@ -85,6 +85,8 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::ContinuationFilled
         | K::Co
         | K::Swco
+        | K::Power1
+        | K::Power2
         | K::Power4
         | K::Rcbo2
         | K::Rcd2
@@ -107,6 +109,16 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Valve
         | K::Valve2
         | K::Tc
+        | K::Pressureno
+        | K::Pressurenc
+        | K::Flowno
+        | K::Flownc
+        | K::Photo3
+        | K::Pressuretx
+        | K::Flowtx
+        | K::Leveltx
+        | K::Gastx
+        | K::Rtd3
         | K::Heater
         | K::Socket2
         | K::Socket3

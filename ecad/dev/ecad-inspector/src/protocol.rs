@@ -238,10 +238,9 @@ fn op(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
         "row" => store(s).and_then(|st| row(st, req)),
         "check_chain" => match s.chain() {
             Some(c) => Ok(report_json(c)),
-            None => Err(s
-                .problem()
-                .cloned()
-                .unwrap_or_else(|| Problem::new("unavailable", "The chain was not checked.", "Open a version 2 project file."))),
+            None => {
+                Err(s.problem().cloned().unwrap_or_else(|| Problem::new("unavailable", "The chain was not checked.", "Open a `.ecad` project file.")))
+            }
         },
         "invariants" => model(s).map(|o| invariants(&o.doc)),
         "verify" => Ok(verify_json(&s.verify())),
@@ -257,7 +256,7 @@ fn store(s: &dyn Source) -> Result<&Store, Problem> {
     s.store().ok_or_else(|| {
         s.problem()
             .cloned()
-            .unwrap_or_else(|| Problem::new("unavailable", "The file has no tables this build reads.", "Open a version 2 project file."))
+            .unwrap_or_else(|| Problem::new("unavailable", "The file has no tables this build reads.", "Open a `.ecad` project file."))
     })
 }
 
@@ -382,6 +381,7 @@ fn summary(s: &dyn Source) -> Value {
                 "snapshot_seq": r.snapshot_seq,
                 "tail": r.tail,
                 "repaired": r.repaired,
+                "said": r.damaged_sentence(|t| ecad_file::history::full_time_in(Some(t), None)),
                 "damage": r.damage.as_ref().map(|d| json!({"seq": d.seq, "detail": d.detail})),
             });
             let d = &o.doc;
@@ -469,15 +469,19 @@ fn project(d: &Document) -> Value {
     }
     // The revision rows, numbered from 1.
     let revisions: BTreeMap<String, Value> = d.project().revisions.iter().zip(1u32..).map(|(r, n)| (n.to_string(), json!(r))).collect();
-    // The location and function lists and the project's defaults.
-    let list = |l: Vec<(String, String, Option<String>, Vec<String>)>| -> Vec<Value> {
-        l.into_iter().map(|(id, code, tag, descriptions)| json!({"id": id, "code": code, "tag": tag, "descriptions": descriptions})).collect()
-    };
-    let entry = |id: String, code: &ecad_model::ListCode, tag: &Option<ecad_model::ListCode>, ds: &[ecad_model::ListDescription]| {
-        (id, code.to_string(), tag.as_ref().map(ToString::to_string), ds.iter().map(ToString::to_string).collect())
-    };
-    let locations = list(d.project().locations.iter().map(|e| entry(e.id.to_string(), &e.code, &e.tag, &e.descriptions)).collect());
-    let functions = list(d.project().functions.iter().map(|e| entry(e.id.to_string(), &e.code, &e.tag, &e.descriptions)).collect());
+    // The locations and functions, each with its full designation, and the project's defaults.
+    let p = d.project();
+    let entry = |id: String, parent: Option<String>, code: &ecad_model::ListCode, full: Option<String>, ds: &ecad_model::Descriptions| json!({"id": id, "parent": parent, "code": code, "designation": full, "descriptions": ds});
+    let locations: Vec<Value> = p
+        .locations
+        .iter()
+        .map(|e| entry(e.id.to_string(), e.parent.map(|x| x.to_string()), &e.code, p.location_designation(e.id), &e.descriptions))
+        .collect();
+    let functions: Vec<Value> = p
+        .functions
+        .iter()
+        .map(|e| entry(e.id.to_string(), e.parent.map(|x| x.to_string()), &e.code, p.function_designation(e.id), &e.descriptions))
+        .collect();
     json!({
         "display": props,
         "info": d.project().info,
@@ -511,14 +515,14 @@ fn project(d: &Document) -> Value {
     })
 }
 
-/// A location id as its code, or `? (id)` when the list has no such entry.
+/// A location id as its full designation, or `? (id)` when the list has no such entry.
 fn location_code(d: &Document, id: ecad_model::LocationId) -> String {
-    d.project().location(id).map_or_else(|| format!("? ({id})"), |e| e.code.to_string())
+    d.project().location_designation(id).unwrap_or_else(|| format!("? ({id})"))
 }
 
-/// A function id as its code, or `? (id)` when the list has no such entry.
+/// A function id as its full designation, or `? (id)` when the list has no such entry.
 fn function_code(d: &Document, id: ecad_model::FunctionId) -> String {
-    d.project().function(id).map_or_else(|| format!("? ({id})"), |e| e.code.to_string())
+    d.project().function_designation(id).unwrap_or_else(|| format!("? ({id})"))
 }
 
 fn pages(d: &Document) -> Vec<Value> {
@@ -556,6 +560,7 @@ fn pages(d: &Document) -> Vec<Value> {
                 "title_block": p.title_block.as_ref().map(ToString::to_string),
                 "location": p.location.map(|l| location_code(d, l)),
                 "function": p.function.map(|f| function_code(d, f)),
+                "panel_labels": p.kind.enclosure().map(|_| &p.panel_labels),
                 "display": p.display,
                 "items": items.get(id).copied().unwrap_or(0),
                 "devices": devices.get(id).map_or(0, BTreeSet::len),

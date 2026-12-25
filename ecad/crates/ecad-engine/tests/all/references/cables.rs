@@ -444,7 +444,7 @@ fn the_text_is_derived_erasing_it_erases_the_reference_and_moving_it_is_refused(
 #[test]
 fn save_reopen_and_replay_keep_cable_drawings_and_references() {
     let mut r = connected();
-    r.h.run("qsave", Value::Null).unwrap();
+    r.h.write().unwrap();
     let doc = r.h.doc();
     let references = r.h.run("cablereferences", json!({})).unwrap();
     let medium = r.h.p(|p| p.storage.store.bytes());
@@ -540,13 +540,12 @@ fn refusals_say_why_and_change_nothing() {
     let lone: WireId = id(&wire_pp(&mut r.h, json!([[0, 40], [60, 40]])).unwrap(), "wire");
     let c2: CableId = id(&r.h.run("cableadd", json!({"wires": [lone.hex()], "tag": "C2"})).unwrap(), "cable");
     let cases: Vec<(PageId, &str, Value, &str)> = vec![
-        (r.supply, "cablereference", json!({"cable": c1, "at": [70, 0]}), "Cable -C01 already has a reference on this page."),
-        (third, "cablereference", json!({"cable": c1, "at": [0, 0]}), "Cable -C01 already has a reference on this page."),
+        (third, "cablereference", json!({"cable": c1, "at": [0, 0]}), "Cable -C01 has no wires drawn on this page"),
         (
             third,
             "cablecontinue",
             json!({"cable": c1, "at": [0, 0], "toward": [10, 0]}),
-            "Cable -C01 already continues to another page; a cable can have only two references in this version.",
+            "Cable -C01 already goes on to another page from each of its references",
         ),
         (
             third,
@@ -565,9 +564,7 @@ fn refusals_say_why_and_change_nothing() {
         r.h.activate(page);
         let head = r.h.head();
         let e = r.h.run(cmd, params.clone()).unwrap_err();
-        // "Already has a reference" on Third reads as "already continues" when the cable already
-        // has its two references elsewhere.
-        assert!(e.contains(want) || (page == third && cmd == "cablereference" && e.contains("already continues")), "{cmd} {params}: {e}");
+        assert!(e.contains(want), "{cmd} {params}: {e}");
         assert_eq!(r.h.head(), head, "{cmd}: nothing recorded");
     }
     // Continuing on the reference's own page is refused.
@@ -577,6 +574,84 @@ fn refusals_say_why_and_change_nothing() {
     let e = f.h.run("cablecontinue", json!({"cable": f.c1.hex(), "at": [80, 5], "toward": [90, 5]})).unwrap_err();
     assert!(e.contains("Cable -C01 is already drawn on this page; continue it on another page."), "{e}");
     assert_eq!(f.h.head(), head);
+}
+
+/// A cable that runs over three pages: on the middle page its cores arrive at one reference and leave at another, and
+/// each reference shows the one its own cores go on to, so a wire is followed page by page.
+#[test]
+fn a_cable_goes_on_over_a_third_page() {
+    let (mut r, _) = continued();
+    let c1 = r.c1.hex();
+    let far: PageId = id(&r.h.run("newpage", json!({"title": "Far"})).unwrap(), "page");
+    let k3 = component(&mut r.h, far, "line 100,-5 110,-5 110,15 100,15 c", [(100.0, 0.0), (100.0, 5.0), (100.0, 10.0)], "K3");
+    r.h.activate(r.field);
+    let out = r.h.run("cablereference", json!({"cable": c1, "at": [45, 5]})).unwrap();
+    assert_eq!(out["orphan"], json!(true), "it waits for its own other end, though the cable has others: {out}");
+    r.h.activate(far);
+    let v = r.h.run("cablecontinue", json!({"cable": c1, "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let routes = v["routes"].as_array().cloned().unwrap_or_default();
+    assert_eq!(routes.len(), 3, "every core goes on: {v}");
+    for (s, t) in routes.iter().zip(k3) {
+        r.h.run("connect", json!({"route": s["route"], "end": s["free_end"], "connection_point": t.hex()})).unwrap();
+    }
+    let doc = r.h.doc();
+    let references = cable_references(&doc);
+    assert_eq!(references.len(), 4);
+    let on = |p: PageId| references.iter().filter(|x| x.page == p).collect::<Vec<_>>();
+    let (first, last) = (on(r.supply)[0], on(far)[0]);
+    let [arrives, leaves] = on(r.field)[..] else { panic!("two references on Field") };
+    let ends = |x: &ecad_model::connectivity::derive::CableReference| x.partners.clone();
+    assert_eq!(ends(first), vec![arrives.reference]);
+    assert_eq!(ends(arrives), vec![first.reference]);
+    assert_eq!(ends(leaves), vec![last.reference]);
+    assert_eq!(ends(last), vec![leaves.reference]);
+    assert_eq!((first.text.as_str(), leaves.text.as_str()), (arrives.locator().as_str(), last.locator().as_str()));
+    // Each core is one wire from K1 to K3.
+    let wires: Vec<WireId> = doc.cables()[&r.c1].cores.iter().filter_map(|c| c.wire()).collect();
+    assert_eq!(wires.len(), 3, "{:?}", doc.cables()[&r.c1].cores);
+    assert!(wires.iter().zip(k3).all(|(w, t)| doc.wires()[w].ends.contains(&t)), "each wire ends on K3");
+    // Erasing the last end leaves the others as they are.
+    let item = last.item.unwrap();
+    let handle = r.h.handle_of(far, item);
+    r.h.run("erase", json!({"handles": [handle.hex()]})).unwrap();
+    let after = cable_references(&r.h.doc());
+    let state: Vec<bool> = after.iter().map(|x| x.orphan).collect();
+    assert_eq!(state, [false, false, true], "only the end that led there has no other end: {after:?}");
+    let doc = r.h.doc();
+    let rows = ecad_electrical::checks::cables::reference_checks(&doc, r.c1);
+    assert_eq!(rows.iter().map(|c| c.page).collect::<Vec<_>>(), [Some(r.field)], "Checks lists that end alone");
+    // It can go on to another page instead.
+    let other: PageId = id(&r.h.run("newpage", json!({"title": "Other"})).unwrap(), "page");
+    r.h.activate(other);
+    let v = r.h.run("cablecontinue", json!({"cable": c1, "at": [20, 5], "toward": [40, 5]})).unwrap();
+    assert_eq!(v["routes"].as_array().map(Vec::len), Some(3), "{v}");
+    assert!(cable_references(&r.h.doc()).iter().all(|x| !x.orphan), "every end has its other end again");
+}
+
+/// A cable whose cores leave one page for two others: two references on the page, each with its own cores and its own
+/// other end.
+#[test]
+fn a_cable_leaves_one_page_for_two_others() {
+    let mut r = before_reference();
+    let c1 = r.c1.hex();
+    let far: PageId = id(&r.h.run("newpage", json!({"title": "Far"})).unwrap(), "page");
+    r.h.activate(r.supply);
+    for at in [[65, 0], [65, 10]] {
+        r.h.run("cablereference", json!({"cable": c1, "at": at})).unwrap();
+    }
+    let waiting = cable_references(&r.h.doc());
+    assert!(waiting.len() == 2 && waiting.iter().all(|x| x.orphan), "neither is the other's end: {waiting:?}");
+    let low = waiting.iter().find(|x| x.at.unwrap().y < 5.0).unwrap().reference;
+    let high = waiting.iter().find(|x| x.at.unwrap().y > 5.0).unwrap().reference;
+    r.h.activate(r.field);
+    let a = r.h.run("cablecontinue", json!({"cable": c1, "from": low.hex(), "members": [r.w[0].hex()], "at": [20, 0], "toward": [40, 0]})).unwrap();
+    r.h.activate(far);
+    let b = r.h.run("cablecontinue", json!({"cable": c1, "from": high.hex(), "members": [r.w[2].hex()], "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let references = cable_references(&r.h.doc());
+    let of = |k: RepresentationId| references.iter().find(|x| x.reference == k).unwrap();
+    assert_eq!(of(low).partners, vec![id::<RepresentationId>(&a, "reference")]);
+    assert_eq!(of(high).partners, vec![id::<RepresentationId>(&b, "reference")]);
+    assert_eq!((of(low).wires_here, of(high).wires_here), (1, 1), "each counts its own cores");
 }
 
 /// The JSON forms of every new or changed command, as an agent drives them:
@@ -638,8 +713,8 @@ fn hostile_input_is_refused_in_words() {
     let w0 = r.w[0].hex();
     let many: Vec<String> = (0..10_001).map(|i| format!("{i:032x}")).collect();
     let rows: Vec<(&str, Value, &str)> = vec![
-        ("cablereference", json!({"at": [0, 0]}), "`cable` (hex id) is required"),
-        ("cablereference", json!({"cable": "zz", "at": [0, 0]}), "`cable` must be a hex id"),
+        ("cablereference", json!({"at": [0, 0]}), "`cable` (tag or hex id) is required"),
+        ("cablereference", json!({"cable": "zz", "at": [0, 0]}), "No cable \"zz\""),
         ("cablereference", json!({"cable": "00000000000000000000000000000001", "at": [0, 0]}), "No such cable."),
         ("cablereference", json!({"cable": c1}), "`at` (point [x, y]) is required"),
         ("cablereference", json!({"cable": c1, "at": [f64::NAN, 0]}), "`at` must be a point [x, y]"),
@@ -647,12 +722,20 @@ fn hostile_input_is_refused_in_words() {
         ("cablereference", json!({"cable": c1, "at": "x"}), "`at` must be a point [x, y]"),
         ("cablecontinue", json!({"cable": c1, "at": [0, 0]}), "`toward` (point [x, y]) is required"),
         ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [0, 0]}), "`toward` must differ from `at`"),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": "x"}), "`members` must be a list of hex ids, or null"),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": [1]}), "`members` must be a list of hex ids, or null"),
+        (
+            "cablecontinue",
+            json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": "x"}),
+            "`members` must be a list of wire number or hex ids, or null",
+        ),
+        (
+            "cablecontinue",
+            json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": [1]}),
+            "`members` must be a list of wire number or hex ids, or null",
+        ),
         ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": many}), "`members` lists more than 10000 wires"),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": w0}), "No such reference."),
-        ("cablereferences", json!({"cable": "nope"}), "`cable` must be a hex id, or null"),
+        ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
         ("cablereferences", json!({"cable": "00000000000000000000000000000001"}), "No such cable."),
         ("renamepage", json!({"page": page, "title": ""}), "`title` must be a non-empty string of at most 200 characters"),
         ("renamepage", json!({"page": page, "title": "   "}), "`title` must be a non-empty string"),
@@ -688,8 +771,8 @@ fn hostile_input_is_refused_in_words() {
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(1));
 }
 
-/// Hand-built documents (as a file could hold): four references of one cable and a reference
-/// whose point is not finite are derived without panicking (`+N`, `?`).
+/// Hand-built documents (as a file could hold): four references of one cable on a page, one whose point is not finite, and
+/// more than a cable may have on another page are derived without panicking (`+N`, `?`).
 #[test]
 fn hostile_documents_derive_without_panicking() {
     let page: PageId = PageId::from(1);
@@ -704,8 +787,12 @@ fn hostile_documents_derive_without_panicking() {
     });
     let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     doc.edit_parts(|parts| {
-        for (i, x) in [0.0, 50.0, 100.0, 150.0, f64::NAN].into_iter().enumerate() {
-            let item = ItemId::from(100 + i as u128);
+        let more = PageId::from(4);
+        parts.pages.insert(more, Page::titled("2").unwrap());
+        parts.page_order.push(more);
+        let here = [0.0, 50.0, 100.0, 150.0, f64::NAN].into_iter().map(|x| (page, x));
+        for (i, (page, x)) in here.chain((0..70).map(|x| (more, f64::from(x)))).enumerate() {
+            let item = ItemId::from(1_000 + i as u128);
             parts.items.insert(item, Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(x, 0.0) }) });
             parts.representations.insert(
                 RepresentationId::from(200 + i as u128),
@@ -725,13 +812,13 @@ fn hostile_documents_derive_without_panicking() {
     // As a file's document on open: the maps were set directly, so the index is built (a page's
     // markers read the page index).
     let references = cable_references(&doc);
-    assert_eq!(references.len(), 5);
-    assert_eq!(references[0].text, "1/F1, 1/F2, 1/F3, +1");
+    assert_eq!(references.len(), 75);
+    assert!(references[0].text.ends_with(", +67"), "the other page's, three by name: {}", references[0].text);
     let lost = references.iter().find(|r| r.at.is_none()).unwrap();
     assert_eq!(lost.locator(), "?");
     assert!(markers_on_page(&doc, page, &ecad_engine::styles::draw::LOOK).len() == 4, "an end that cannot be located is not drawn");
     let lines = ecad_electrical::references::cables::diagnostics(&doc);
-    assert!(lines.iter().any(|l| l.contains("has 5 references; only two are supported.")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("has 75 references; at most 64 are supported.")), "{lines:?}");
     let snap_references = ecad_electrical::references::cables::over_referenced(&references);
     assert_eq!(snap_references, vec![cable]);
 
@@ -796,6 +883,8 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     doc.edit_parts(|parts| {
         parts.pages.insert(page, Page::titled("1").unwrap());
         parts.page_order.push(page);
+        parts.pages.insert(PageId::from(4), Page::titled("2").unwrap());
+        parts.page_order.push(PageId::from(4));
         parts.layers.insert(layer, Layer { name: "0".parse().unwrap() });
         parts.cables.insert(cable, Cable::default());
     });
@@ -804,6 +893,8 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     let fill = |doc: &mut Document, n: usize| {
         doc.edit_parts(|parts| {
             for i in 0..n {
+                // Half on each of two pages, so each reference has the other page's as its other ends.
+                let page = if i < n / 2 { page } else { PageId::from(4) };
                 let item = ItemId::from(1_000_000 + i as u128);
                 parts
                     .items
@@ -831,8 +922,8 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     assert_eq!(references.len(), n);
     let kept: usize = references.iter().map(|r| r.partners.len()).sum();
     assert!(kept <= 3 * n, "{kept} partner IDs kept for {n} references");
-    assert!(references.iter().all(|r| r.partner_count == n - 1 && r.partners.len() == 3));
-    assert!(references[0].text.ends_with(&format!("+{}", n - 1 - 3)), "{}", references[0].text);
+    assert!(references.iter().all(|r| r.partner_count == n / 2 && r.partners.len() == 3));
+    assert!(references[0].text.ends_with(&format!("+{}", n / 2 - 3)), "{}", references[0].text);
     assert!(took < std::time::Duration::from_secs(10), "one derivation took {took:?}");
     let _ = ecad_electrical::references::cables::diagnostics(&doc);
     // The references' leaving ends are folded into the cable's drawing (`quiet`). Drawing is
@@ -930,7 +1021,7 @@ fn fan_view_keeps_the_reference_drawn() {
 /// A cable of `MAX_CABLE_MEMBERS` (10 000) loose lines with a reference is
 /// continued on another page in one transaction, in bounded time, with a stub per line.
 #[test]
-#[ignore = "slow: ten-thousand-wire cable, about 7 s"]
+#[ignore = "slow: ten-thousand-wire cable, over a minute in a debug build"]
 fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     use ecad_model::Author;
     let n = ecad_electrical::cables::slash::MAX_CABLE_MEMBERS;
@@ -942,10 +1033,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
         // Loose lines landed on the left only: a line with a free end carries no wire, and only
         // such a line can continue on another page.
         let (mut ops, made) = crate::common::loose_lines(&mut p.ids, supply, style.clone(), n, |i| (Pt::new(0.0, i as f64), Pt::new(60.0, i as f64)));
-        let cores = made
-            .into_iter()
-            .map(|(route, landed)| Core { position: ecad_model::CorePosition::Route { route, landed: Some(landed) }, ..Core::unplaced(None) })
-            .collect();
+        let cores = made.into_iter().map(|(route, landed)| Core::at(ecad_model::CorePosition::Route { route, landed: Some(landed) }, None)).collect();
         ops.push(Op::CreateCable { id: cable, cable: Cable { cores, ..Cable::default() } });
         let (it, r): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
         ops.push(Op::AddItem { id: it, item: Item { page: supply, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 0.0) }) } });
@@ -965,10 +1053,10 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
         (cable, ops)
     });
     let (cable, ops) = ops;
-    // The page is not reprojected after this direct commit: save and reopen, and use the reopened
-    // project (as other bulk tests do).
+    // The page is not reprojected after this direct commit: write the file and open it, and use the reopened project (as
+    // other bulk tests do). `H::write` would check the drawing, which is behind until then.
     h.cfg(|p| p.ledger.commit(Author::User, "bulk cable", ops)).unwrap();
-    h.s.execute("qsave", &Value::Null).unwrap();
+    ecad_engine::write_project(&mut h.s).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = Session::empty();
     let project = ProjectHandle::open_from(&mut s, "Big", medium, SEED + 7).unwrap();
@@ -1258,6 +1346,14 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
     }
     // (row, what it does, whether a reference must change, whether the effects must name no cable)
     let rows: Vec<(&str, Act, bool, bool)> = vec![
+        (
+            "a renumber, which sets the project's high-water marks",
+            Box::new(|r, _| {
+                r.h.run("renumber", json!({"kind": "devices", "scope": "all", "start": 20})).unwrap();
+            }),
+            false,
+            true,
+        ),
         (
             "a device tag rename",
             Box::new(|r, i| {
@@ -1931,7 +2027,7 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     if !w {
         assert!(cr.is_err(), "cablereference refused like wire on a read-only project: {cr:?}");
     }
-    assert!(h.run("qsave", Value::Null).is_err(), "Save refused read-only");
+    assert!(h.write().is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
 }
 
@@ -2279,7 +2375,7 @@ fn hostile_documents_never_panic() {
                     &HandleMap::default(),
                     ecad_engine::project::engine_views().report_models(&doc).as_ref(),
                 );
-                let _ = plan_continue(&doc, *p, cable, None, Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), 1e-6, &ecad_engine::styles::draw::LOOK);
+                let _ = plan_continue(&doc, *p, cable, None, None, Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), 1e-6, &ecad_engine::styles::draw::LOOK);
                 let _ = ecad_electrical::references::cables::check_reference(&doc, *p, cable);
             }
             let _ = diagnostics(&doc);
@@ -2334,9 +2430,8 @@ fn a_large_cable_continues_in_bounded_time() {
     assert!(started.elapsed() < Duration::from_secs(5), "hover took {:?}", started.elapsed());
 }
 
-/// At most two references, made only by the commands: COPY of a reference point, of its text, or
-/// of the whole Field drawing never gives a cable a third reference or a second reference on one
-/// page; every such call is refused or leaves the references as they were.
+/// References are made only by the commands: COPY of a reference point, of its text, or
+/// of the whole Field drawing never gives a cable another one; every such call is refused or leaves the references as they were.
 #[test]
 fn copying_reference_drawings_never_makes_a_third_reference() {
     // (row, page, what to select)
@@ -2438,7 +2533,7 @@ fn many_references_of_one_cable_derive_in_bounded_time() {
         let started = Instant::now();
         let lines = diagnostics(&doc);
         assert!(started.elapsed() < Duration::from_secs(secs), "diagnostics took {:?}", started.elapsed());
-        assert!(lines.iter().any(|l| l.contains("references; only two are supported.")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("references; at most 64 are supported.")), "{lines:?}");
     }
 }
 

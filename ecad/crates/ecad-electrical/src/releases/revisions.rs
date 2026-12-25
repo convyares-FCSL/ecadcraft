@@ -15,6 +15,8 @@
 //! This module reads and plans; the commands commit (`ecad_engine::pages::commands::sheets`).
 
 use crate::CmdError;
+use crate::checks::Sentence;
+use crate::language::{Language, Prints};
 use ecad_model::document::book::MAX_FOLDER_DEPTH;
 use ecad_model::{Document, FolderId, ObjectRef, Op, PointName, Project, Rev, RevField, RevValue, Word};
 
@@ -26,12 +28,12 @@ pub const SIX: [&str; 6] = ["rev", "date", "description", "drawn", "checked", "a
 /// The dates of the checker's and the approver's signature, `YYYY-MM-DD` like `date`. A project's column list names
 /// them (`checked_date:Validation date`); they are no custom fields.
 pub const ROLE_DATES: [&str; 2] = ["checked_date", "approved_date"];
-/// The old key prefix of revision properties (reserved on the project).
+/// The key prefix of revision properties (reserved on the project).
 pub const PREFIX: &str = ecad_model::document::project::REVISIONS_KEY;
 /// The field set by issuing.
 pub(crate) const ISSUED: &str = "issued";
 /// The field set by issuing through a release: the release folder, relative to
-/// the project file's folder (absolute on another drive). Unknown to older builds, which skip it.
+/// the project file's folder (absolute on another drive).
 pub const RELEASED: &str = "released";
 /// Most revisions a project may hold (a bound on hostile files).
 pub const MAX_REVISIONS: usize = ecad_model::document::project::MAX_REVISIONS;
@@ -293,6 +295,8 @@ pub(crate) fn columns_ok(text: &str) -> bool {
 pub struct Column {
     pub field: String,
     pub header: String,
+    /// Whether `header` is ECAD's word, which prints in the drawing language.
+    pub ecads: bool,
     /// Millimetres on A3; `None` for Description, which takes what is left.
     pub width: Option<f64>,
 }
@@ -348,6 +352,8 @@ fn columns_of(doc: &Document, specs: Vec<ColumnSpec>) -> Vec<Column> {
         .into_iter()
         .map(|c| {
             let at = FIELDS.iter().position(|f| *f == c.field);
+            // A header a person gave, and a field of their own, are their words.
+            let ecads = at.is_some() && c.header.is_none();
             let header = c.header.clone().unwrap_or_else(|| match at.and_then(|i| BUILTIN_HEADERS.get(i)) {
                 Some(h) => (*h).to_string(),
                 None => c.field.to_uppercase(),
@@ -357,9 +363,16 @@ fn columns_of(doc: &Document, specs: Vec<ColumnSpec>) -> Vec<Column> {
             } else {
                 c.width.or_else(|| builtin.iter().find(|b| b.field == c.field).and_then(|b| b.width)).or(Some(custom))
             };
-            Column { field: c.field, header, width }
+            Column { field: c.field, header, ecads, width }
         })
         .collect()
+}
+
+impl Column {
+    /// Its header as a page in `lang` heads it.
+    pub fn shown(&self, lang: Language) -> &str {
+        if self.ecads { lang.say(&self.header) } else { &self.header }
+    }
 }
 
 /// The widths of `cols` across `total` millimetres: fixed widths as given,
@@ -449,7 +462,7 @@ pub fn rev_box(doc: &Document, pending: bool) -> String {
     let Some(newest) = issued(doc).into_iter().next() else { return "-".into() };
     match (pending, PendingStyle::of(doc)) {
         (true, PendingStyle::Star) => format!("{}*", newest.rev()),
-        (true, PendingStyle::Draft) => format!("{} (draft)", pending_rev(doc)),
+        (true, PendingStyle::Draft) => Language::of(doc).said(&Sentence::new("{rev} (draft)").with("rev", pending_rev(doc))),
         _ => newest.rev().to_string(),
     }
 }

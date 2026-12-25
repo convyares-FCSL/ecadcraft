@@ -28,16 +28,17 @@ docs below and the brief moves to the archive.
 
 ## User guides
 
-- [Quick start](user/quick-start.md): install, open a project, draw a first circuit, save.
+- [Quick start](user/quick-start.md): install, open a project, draw a first circuit, close and reopen.
 - [Workspace](user/workspace.md): the bars, panels and workspaces of the window.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
-- [Projects](user/projects.md): open, save, locks, read-only files and project settings.
+- [Projects](user/projects.md): new, open, Save As, locks, read-only files and project settings.
 - [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
 - [Saving](user/saving.md): how work is kept, and the ways back to an earlier state.
-- [Recovering unsaved work](user/recovery.md): the recovery journal, and what the next open offers after a crash.
+- [Recovery](user/recovery.md): what the next open puts back after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
 - [Library](user/library.md): the built-in symbols, search and the symbol builder.
+- [Images](user/images.md): the pictures a project keeps, and where each is used.
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
 - [Cables](user/cables.md): cables, cores, the slash, views and the cable manager.
 - [References](user/references.md): device and cable references, continuation arrows.
@@ -83,6 +84,7 @@ docs below and the brief moves to the archive.
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
 - [File format](reference/file-format.md): the `.ecad` file as built.
 - [Panel exchange file](reference/panel-exchange.md): the enclosure file ECAD writes for a 3D program.
+- [Speed](reference/benchmarks.md): what each step took in each version, on which machine, and how to time a build.
 - [Design tokens](reference/tokens.md): every colour, size and line weight (read by the doc-sync tests).
 
 ## Design: decisions and why
@@ -93,6 +95,8 @@ docs below and the brief moves to the archive.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
-  [interaction](design/interaction.md), [nets](design/nets.md), [numbering](design/numbering.md),
-  [object model](design/object-model.md), [PLC](design/plc.md), [references](design/references.md), [styles](design/styles.md),
+  [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
+  [numbering](design/numbering.md),
+  [object model](design/object-model.md), [panel labels](design/panel-labels.md), [PLC](design/plc.md),
+  [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).

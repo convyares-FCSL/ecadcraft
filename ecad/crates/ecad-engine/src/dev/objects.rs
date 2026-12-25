@@ -65,6 +65,12 @@ pub fn op_view(op: &Op) -> OpView {
         Op::CreateUnderlay { underlay, .. } => (None, val(underlay)),
         Op::DeleteUnderlay { underlay, .. } => (val(underlay), None),
         Op::ModifyUnderlay { before, after, .. } => (val(before), val(after)),
+        Op::CreateImage { image, .. } => (None, val(image)),
+        Op::DeleteImage { image, .. } => (val(image), None),
+        Op::ModifyImage { before, after, .. } => (val(before), val(after)),
+        Op::CreatePlacedImage { placed, .. } => (None, val(placed)),
+        Op::DeletePlacedImage { placed, .. } => (val(placed), None),
+        Op::ModifyPlacedImage { before, after, .. } => (val(before), val(after)),
         Op::CreateCable { cable, .. } => (None, val(cable)),
         Op::DeleteCable { cable, .. } => (val(cable), None),
         Op::ModifyCable { before, after, .. } => (val(before), val(after)),
@@ -88,10 +94,16 @@ pub fn op_view(op: &Op) -> OpView {
         Op::SetCheckSwitch { at, check, before, after } => {
             (val(&json!({"at": at, "check": check, "on": before})), val(&json!({"at": at, "check": check, "on": after})))
         }
+        Op::SetBomOrder { row, before, after } => {
+            (before.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))), after.as_ref().and_then(|o| val(&json!({"row": row, "order": o}))))
+        }
         Op::SetIgnore { finding, before, after } => (
             before.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
             after.as_ref().and_then(|i| val(&json!({"finding": finding, "ignored": i}))),
         ),
+        Op::AddDesignation(e) => (None, val(e)),
+        Op::RemoveDesignation(e) => (val(e), None),
+        Op::ModifyDesignation { before, after } => (val(before), val(after)),
         Op::ModifyProject { before, after } => (val(before), val(after)),
         Op::AddDeviceLink { link, .. } => (None, val(link)),
         Op::RemoveDeviceLink { link, .. } => (val(link), None),
@@ -193,6 +205,11 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
             out.push(ObjectId::Page(underlay.page));
         }
         Op::ModifyUnderlay { id, .. } => out.push(ObjectId::Underlay(*id)),
+        Op::CreateImage { id, .. } | Op::DeleteImage { id, .. } | Op::ModifyImage { id, .. } => out.push(ObjectId::Image(*id)),
+        Op::CreatePlacedImage { id, placed } | Op::DeletePlacedImage { id, placed } => {
+            out.extend([ObjectId::PlacedImage(*id), ObjectId::Image(placed.image), ObjectId::Page(placed.page)]);
+        }
+        Op::ModifyPlacedImage { id, .. } => out.push(ObjectId::PlacedImage(*id)),
         Op::CreateCable { id, cable } | Op::DeleteCable { id, cable } => {
             out.push(ObjectId::Cable(*id));
             out.extend(cable.cores.iter().filter_map(member_object));
@@ -210,10 +227,26 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         }),
         Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => out.push(ObjectId::Definition(*id)),
         Op::SetProjectSettings { .. } | Op::ModifyProject { .. } => out.push(ObjectId::Settings),
+        // A location or function is the project's own data, like its defaults.
+        Op::AddDesignation(_) | Op::RemoveDesignation(_) | Op::ModifyDesignation { .. } => out.push(ObjectId::Settings),
         // A device link shows in the history of both devices it joins.
         Op::AddDeviceLink { link, .. } | Op::RemoveDeviceLink { link, .. } => {
             out.push(ObjectId::Device(link.a));
             out.push(ObjectId::Device(link.b));
+        }
+        // A typed order shows in the history of the thing its row is of, when it names one.
+        Op::SetBomOrder { row, .. } => {
+            use ecad_model::objects::bom::{RowOwner, RowPart};
+            out.push(ObjectId::Settings);
+            if let RowPart::Of { owner, .. } = &row.part {
+                match owner {
+                    RowOwner::Device(x) => out.push(ObjectId::Device(*x)),
+                    RowOwner::Item(x) => out.push(ObjectId::LoosePart(*x)),
+                    RowOwner::Enclosure(x) => out.push(ObjectId::Enclosure(*x)),
+                    RowOwner::PanelItem(x) => out.push(ObjectId::PanelItem(*x)),
+                    RowOwner::Cable(x) => out.push(ObjectId::Cable(*x)),
+                }
+            }
         }
         // An ignored finding shows in the history of what it is about.
         Op::SetIgnore { finding, .. } => {
@@ -247,6 +280,10 @@ fn about_object(a: About) -> Option<ObjectId> {
         About::Folder(_) | About::Potential(_) | About::Location(_) | About::Function(_) => None,
     }
 }
+
+/// The typed BOM orders, as the project's settings show them.
+#[derive(serde::Serialize)]
+struct OrdersView<'a>(#[serde(with = "ecad_model::objects::bom::as_list")] &'a ecad_model::objects::bom::BomOrders);
 
 /// The ignored findings, as the project's settings show them.
 #[derive(serde::Serialize)]
@@ -306,9 +343,10 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::SymbolLink(..) => {}
         // A T's dot stands for the route that ends there.
         Mapped::Tee(_) => {}
-        // A footprint's outline stands for its footprint; a face or panel item for nothing with items.
-        Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep)) => r.representation = Some(rep),
-        Mapped::Panel(_) => {}
+        // A footprint's outline or label stands for its footprint; a face or panel item for nothing with items.
+        Mapped::Panel(of) => r.representation = of.footprint(),
+        // An image stands for its place on the page.
+        Mapped::Image(i) => r.ids.push(ObjectId::PlacedImage(i)),
     }
     r.subject = match mapped {
         Mapped::Fan(k) => Some(Subject::Cable(k)),
@@ -357,9 +395,11 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).and_then(val),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
         ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
+        ObjectId::Image(i) => doc.images().get(&i).and_then(val),
+        ObjectId::PlacedImage(i) => doc.placed_images().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
         // The project's settings, its standard's field rules and check switches (the company's) when it has a standard,
-        // and the ignored findings when there are any.
+        // the ignored findings and the typed BOM orders when there are any.
         ObjectId::Settings => {
             let mut v = val(&doc.settings())?;
             if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
@@ -367,6 +407,9 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
                 if !s.checks.is_empty() {
                     o.insert("standard_checks".into(), val(&s.checks)?);
                 }
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.bom_orders().is_empty()) {
+                o.insert("bom_orders".into(), val(&OrdersView(doc.bom_orders()))?);
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.ignored().is_empty()) {
                 o.insert("ignored_checks".into(), val(&IgnoredView(doc.ignored()))?);
@@ -460,22 +503,50 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
             .get(&i)
             .map(|u| std::iter::once(ObjectId::Page(u.page)).chain(u.enclosure.map(ObjectId::Enclosure)).collect())
             .unwrap_or_default(),
+        ObjectId::Image(i) => doc
+            .placed_images()
+            .iter()
+            .filter(|(_, x)| x.image == i)
+            .map(|(k, _)| ObjectId::PlacedImage(*k))
+            .chain(doc.devices().iter().filter(|(_, d)| d.images.contains(&i)).map(|(k, _)| ObjectId::Device(*k)))
+            .collect(),
+        ObjectId::PlacedImage(i) => doc.placed_images().get(&i).map(|x| vec![ObjectId::Image(x.image), ObjectId::Page(x.page)]).unwrap_or_default(),
         ObjectId::Layer(_) | ObjectId::Item(_) | ObjectId::LoosePart(_) | ObjectId::Settings => Vec::new(),
     }
 }
 
 /// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`.
 pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
-    let at = doc.project().location(e.location).map_or_else(|| e.location.short(), |l| l.code.to_string());
+    let at = doc.project().location_designation(e.location).unwrap_or_else(|| e.location.short());
     format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
+}
+
+/// An image as the debugger lists it: `image Logo · 800 × 300 pixels · image/png · 21540 bytes · 9f2c11d0…`.
+pub(crate) fn image_label(i: &ecad_model::Image) -> String {
+    let hash = i.hash.hex();
+    format!(
+        "image {} · {} × {} pixels · {} · {} bytes · {}…",
+        i.name,
+        i.px[0],
+        i.px[1],
+        ecad_model::Word::word(i.media),
+        i.bytes,
+        hash.get(..8).unwrap_or_default()
+    )
+}
+
+/// An image on a page as the debugger lists it: `Logo on page 101 · 40 × 15 mm`.
+pub(crate) fn placed_image_label(doc: &Document, x: &ecad_model::PlacedImage) -> String {
+    let name = doc.images().get(&x.image).map_or_else(|| x.image.short(), |i| i.name.to_string());
+    format!("{name} on page {} · {} × {} mm", ecad_model::document::book::page_number(doc, x.page), x.size[0], x.size[1])
 }
 
 /// An underlay as the debugger lists it: `underlay on page 302 · +CP1 · C:/Panels/+CP1.dxf · 1:1.41, cropped · map: 3 views,
 /// 36 devices · built from 9f2c…`.
 pub(crate) fn underlay_label(doc: &Document, u: &ecad_model::Underlay) -> String {
     let mut parts = vec![format!("underlay on page {}", ecad_model::document::book::page_number(doc, u.page))];
-    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location(e.location)) {
-        parts.push(at.code.to_string());
+    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location_designation(e.location)) {
+        parts.push(at);
     }
     parts.push(u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string));
     let scale = if (u.scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / u.scale) };
@@ -550,10 +621,12 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::LoosePart(i) => doc
             .loose_parts()
             .get(&i)
-            .map_or_else(String::new, |p| format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string()),
+            .map_or_else(String::new, |p| format!("loose part {}", p.description().unwrap_or_default()).trim_end().to_string()),
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
         ObjectId::Underlay(i) => doc.underlays().get(&i).map_or_else(String::new, |u| underlay_label(doc, u)),
+        ObjectId::Image(i) => doc.images().get(&i).map_or_else(String::new, image_label),
+        ObjectId::PlacedImage(i) => doc.placed_images().get(&i).map_or_else(String::new, |x| placed_image_label(doc, x)),
         ObjectId::ConnectionPoint(i) => doc.connection_points().get(&i).map_or_else(String::new, |t| {
             let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| i.short());
             format!("{}:{name}", subject_label(doc, t.owner.subject()))
@@ -586,6 +659,8 @@ pub fn objects(doc: &Document) -> Vec<ObjectId> {
     out.extend(doc.enclosures().keys().map(|i| ObjectId::Enclosure(*i)));
     out.extend(doc.panel_items().keys().map(|i| ObjectId::PanelItem(*i)));
     out.extend(doc.underlays().keys().map(|i| ObjectId::Underlay(*i)));
+    out.extend(doc.images().keys().map(|i| ObjectId::Image(*i)));
+    out.extend(doc.placed_images().keys().map(|i| ObjectId::PlacedImage(*i)));
     out.extend(doc.representations().keys().map(|i| ObjectId::Representation(*i)));
     out.extend(doc.items().keys().map(|i| ObjectId::Item(*i)));
     out.extend(doc.definitions().keys().map(|i| ObjectId::Definition(*i)));

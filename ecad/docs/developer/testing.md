@@ -45,6 +45,8 @@ Which crate a test belongs to:
   own thread only; the scoped check still runs on every commit.
 - **UI tests** run the app headless (`egui_kittest`). A test that writes screenshots writes them only when
   `$ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
+  A check of a picture takes its colours from the sheet shown (`common::sheet_colour`, `common::drawn_colour`), never a
+  value of its own.
   A test finds a control by its stable id with `crate::common::ById` (`query_by_id`, `get_by_id`,
   `query_all_by_id`; the filter is `common::by_id`), and by its words with kittest's label queries. The accessible
   name is words, never an id: `settings::no_ids_on_screen` checks the demo's screens for names that look like ids.
@@ -147,9 +149,9 @@ to docs or doc comments lands, and at the end gate, where it must report no warn
 ## The load benchmark
 
 `cargo xtask bench` builds synthetic projects, writes them as `.ecad` files and times opening, the first page,
-an edit, saving, drawing edits, page switching, list rebuilds and more per area. It is a release build, run on
-demand: never part of `cargo xtask ci`, `cargo test --workspace` or the pull-request checks. The large tier runs
-at the QA gate.
+an edit, saving, drawing edits, page switching, list rebuilds, a whole call of an agent, a wire drawn by hand, and
+more per area. It is a release build, run on demand: never part of `cargo xtask ci`, `cargo test --workspace` or the
+pull-request checks. The large tier runs at the QA gate.
 
 ```sh
 cargo xtask bench                         # small, medium and the print project
@@ -183,29 +185,32 @@ cargo xtask bench --tier medium --projects <folder> --compare target/bench/<earl
 - It sets no pass or fail limits; it fails only if a project does not open cleanly. Results depend on the
   machine, so compare runs from the same machine.
 
-### The ratio gate
+### The speed gate
 
-`cargo xtask bench-gate` fails when a step of the medium tier is more than 1.5 times and 1 ms slower than this
-machine's baseline (`RATIO` and `FLOOR_MS` in `dev/xtask/src/bench_gate.rs`, with the reason). A step over that
-in one run is measured again, and fails only if it is over in both: one run puts a few short steps over on
-unchanged code. It is run on its own, never inside
-another check: at the end gate, and by hand after a change made for speed. It needs a quiet machine, with
-nothing else building or testing: a busy machine looks like a slower step (another lane's builds put the
-report steps at about 2× in both runs). Both sides measure
-the same project files: `cargo xtask bench-gate record` runs the medium tier, keeping its projects beside the
-baseline in `ecad/target/bench/baseline-medium/`, and the gate measures copies of those files rather than
-generating new ones. If the recorded files are not the project the gate measured (a missing row, another file),
-it refuses and asks for a new baseline; record one again after a format change.
-
-```sh
-cargo xtask bench-gate record   # once, on the commit to compare with
-cargo xtask bench-gate          # after the change
-```
+`cargo xtask bench-gate <machine>` times the medium and the large project and compares each step with the figures recorded
+for that machine in [`../reference/benchmarks.md`](../reference/benchmarks.md), which says what is measured, how to run it
+and what a higher figure needs. It names every step above the list and by how much. It is run on its own, never inside
+another check, and needs a quiet machine: another build or test at the same time looks like a slower step.
 
 **When to bench.** While building, bench on the **medium** project. Run the large tier once, at the end, and only
 for the operations the change sets targets for. Print Book and release use the **print** project (25 pages),
 never the 100- or 500-page tiers. A view that keeps an update map needs large-tier evidence that a full rebuild
-costs more than about 5 ms per edit ([`architecture.md`](architecture.md#derived-views)).
+costs more than about 5 ms per edit ([`architecture.md`](architecture.md#derived-views)). The report models keep none:
+an edit does not touch them, and they are built afresh when somebody reads them.
+
+**Whole calls.** The other rows time an edit. `calls` times what a command costs an agent, from the request to the answer of
+the real `ecad-mcp` program (a session's first command, a wire, its undo, a move and a refused command), and `by_hand` the
+longest frame of the window for a wire a person draws, with its parts: the edit, the kept views, the journal, the page, the
+rest of its own frame, and the frame after it with the checks in it. `ecad-bench --part calls <file>` and `--part window
+<file>` measure them alone on a project written with `ecad-bench --write large lean <file>`; `calls` runs the `ecad-mcp` beside
+the program, so build that first (`cargo xtask bench` does).
+
+**Growth, without a clock.** `growth` in `ecad-bench`'s tests runs the same edits (a wire drawn, moved and undone,
+a device moved, a command refused, a list of devices brought in) on two small generated projects, one four times the other, and counts what each edit
+goes through (`ecad_electrical::views::Work`: the check rows read again, circuits rated, supplies walked, PLC slots read,
+and pages drawn). It fails when an edit goes through more than the project grew, when a refused command goes through
+anything, and when an edit works a report out. It counts what is read again, not every loop inside: a list searched in a
+loop over itself is still for a review to find.
 
 `cargo test -p ecad-bench` runs only the small tests of the generator's shape; `translate_differential`
 (randomised edits on the small project) is in the slow set.

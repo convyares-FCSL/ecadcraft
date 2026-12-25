@@ -1,7 +1,8 @@
 //! The symbols a device has still to draw: what the Devices list and `place` with a device and no symbol place next.
 //!
 //! The main symbol comes first and alone (a contactor's coil before its contacts). After it come the contacts its part
-//! offers and the page lacks, one entry for each kind, and a connector's missing half or pin.
+//! offers and the page lacks, one entry for each kind, and a connector's missing half or pin. A terminal strip's are the
+//! terminals it offers and a PLC slot's its channels, one after another.
 //! Read only: `place` draws them.
 
 use std::collections::BTreeSet;
@@ -14,9 +15,12 @@ use crate::devices::device_list::SymbolPage;
 use crate::devices::placing::{join_labels, labels_of};
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
+use crate::plc::channels;
 use crate::references::devices::places::Places;
 use crate::references::devices::{classify, parse, table};
 use crate::symbols::{self, Kind, Side, Starter, StarterKey as K};
+use crate::terminal_strips::strip_model::spare_positions;
+use crate::terminal_strips::terminal_blocks as tt;
 
 /// A symbol to draw: a built-in one, or one of the project's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +34,9 @@ pub enum What {
 pub struct NextSymbol {
     pub what: What,
     pub labels: Vec<String>,
+    /// Which one of its device it is, as `place` takes it in `pin`: a strip's terminal by its label, a slot's channel by
+    /// its number. `None` where the symbol says it.
+    pub pin: Option<String>,
 }
 
 impl NextSymbol {
@@ -50,9 +57,6 @@ impl NextSymbol {
     }
 }
 
-/// The symbol the library lacks for fewer than three main contacts, in the refusals.
-const NO_FEW_POLE_SYMBOL: &str = "The symbol library has no 1-pole or 2-pole power contacts";
-
 /// Why a device has no symbol to place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoneLeft {
@@ -60,11 +64,7 @@ pub enum NoneLeft {
     Drawn,
     /// Every symbol it is known to have is drawn, and it is a relay or contactor whose contacts nobody has listed.
     NoContactsListed,
-    /// Only main contacts are left, too few for the symbols there are ([`NoSymbol::FewMain`]).
-    FewMain,
-    /// PLC hardware on a page: its channels are placed one by one.
-    Channels,
-    /// A terminal strip: its terminals are placed one by one.
+    /// A terminal strip whose offered terminals are all drawn: more are placed one by one.
     Strip,
     /// A busbar: it is drawn on the terminals it joins.
     Busbar,
@@ -78,11 +78,9 @@ impl NoneLeft {
             NoneLeft::NoContactsListed => {
                 format!("{tag} is fully drawn: it lists no contacts. List them with setprop `contacts`, or name a symbol with `symbol`.")
             }
-            NoneLeft::FewMain => {
-                format!("{tag} has main contacts left to draw, fewer than the three or four that are drawn together. {NO_FEW_POLE_SYMBOL}.")
+            NoneLeft::Strip => {
+                format!("Every terminal {tag} offers is drawn: place one more with `symbol` (`terminal_block`), or raise its offer.")
             }
-            NoneLeft::Channels => format!("{tag} is on a page: place its next channel with `symbol`."),
-            NoneLeft::Strip => format!("{tag} is a terminal strip: place its next terminal with `symbol` (`terminal_block`)."),
             NoneLeft::Busbar => format!("{tag} is a busbar: it is drawn on the terminals it joins (`busbar`)."),
         }
     }
@@ -134,19 +132,50 @@ pub fn labels_joining(doc: &Document, c: DeviceId, s: &Starter) -> Result<Vec<St
 /// Symbol `key` as the next one of `c`, when it can join it.
 fn joining(doc: &Document, c: DeviceId, key: K) -> Option<NextSymbol> {
     let labels = labels_joining(doc, c, symbols::catalogue::starter(key)).ok()?;
-    Some(NextSymbol { what: What::Starter(key), labels })
+    Some(NextSymbol { what: What::Starter(key), labels, pin: None })
+}
+
+/// The terminals strip `c` offers and no page draws, first one first: a level that a terminal drawn in part lacks, then
+/// the spares.
+fn terminals(doc: &Document, c: DeviceId) -> Vec<NextSymbol> {
+    let symbol = |key: K, label: String| NextSymbol { what: What::Starter(key), labels: vec![label.clone()], pin: Some(label) };
+    let drawn = tt::positions(doc, c);
+    let lacks = drawn.iter().flat_map(|p| {
+        let levels = u32::try_from(p.ty.level_starters.len().max(1)).unwrap_or(1);
+        let missing = (1..=levels).filter(|n| !p.has(*n));
+        missing.map(|n| symbol(p.ty.starter_key(Some(n)), p.label.clone()))
+    });
+    let at: Vec<(&str, &'static tt::BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
+    let strip = crate::terminal_strips::strip_of(doc, c);
+    let offer = strip.and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?)));
+    let spare = offer.map(|(s, o)| spare_positions(&o, &at, &crate::terminal_strips::strip_model::listed(s))).unwrap_or_default();
+    lacks.chain(spare.into_iter().map(|(l, ty)| symbol(ty.starter_key(None), l))).collect()
+}
+
+/// Channel `i` of slot `c` as the next one, when no page draws it: the cell its signal is wired as.
+fn channel(doc: &Document, c: DeviceId, i: u32) -> Option<NextSymbol> {
+    let key = crate::plc::points::wiring_of(doc, c, i)?.cell();
+    let shown = i + channels::first_number(doc, c);
+    let join = channels::join(doc, c, symbols::catalogue::starter(key), Some(shown), &BTreeSet::new(), &BTreeSet::new()).ok()?;
+    let labels = join.pins.into_iter().map(|(_, pin)| pin).collect();
+    Some(NextSymbol { what: What::Starter(key), labels, pin: Some(shown.to_string()) })
+}
+
+/// The first channel of slot `c` that no page draws.
+fn next_channel(doc: &Document, c: DeviceId) -> Option<NextSymbol> {
+    let drawn = channels::points(doc, c);
+    (0..crate::plc::rack::channel_count(doc, c)).filter(|i| !drawn.contains_key(i)).find_map(|i| channel(doc, c, i))
 }
 
 /// What device `c` can be placed as next. O(its symbols and points).
 pub fn next(doc: &Document, c: DeviceId) -> Next {
     let Some(device) = doc.devices().get(&c) else { return Next::None(NoneLeft::Drawn) };
     match &device.device_type {
-        // A strip with no terminal yet starts with one; its later ones are the strip's own.
+        // A strip that offers none starts with one.
         DeviceType::TerminalStrip(_) => {
-            return match doc.connection_points_of(c).next() {
-                None => list(joining(doc, c, K::TerminalBlock).into_iter().collect()),
-                Some(_) => Next::None(NoneLeft::Strip),
-            };
+            let first = terminals(doc, c).into_iter().next();
+            let first = first.or_else(|| joining(doc, c, K::TerminalBlock).filter(|_| doc.connection_points_of(c).next().is_none()));
+            return first.map_or(Next::None(NoneLeft::Strip), |n| Next::Symbols(vec![n]));
         }
         DeviceType::Busbar(_) => return Next::None(NoneLeft::Busbar),
         _ => {}
@@ -173,12 +202,12 @@ pub fn next(doc: &Document, c: DeviceId) -> Next {
             let newest = symbols::project::project_by_key(doc, v.key()?)?;
             let labels =
                 newest.def.connection_points.iter().map(|p| p.label.as_ref().map_or_else(|| p.key.to_string(), ToString::to_string)).collect();
-            Some(NextSymbol { what: What::Project { key: newest.key()?.to_string(), name: newest.def.name.to_string() }, labels })
+            Some(NextSymbol { what: What::Project { key: newest.key()?.to_string(), name: newest.def.name.to_string() }, labels, pin: None })
         });
-        return project.map_or(Next::Any, |n| Next::Symbols(vec![n]));
+        return project.or_else(|| next_channel(doc, c)).map_or(Next::Any, |n| Next::Symbols(vec![n]));
     }
     if matches!(device.device_type, DeviceType::PlcRack(_) | DeviceType::PlcModule(_)) {
-        return Next::None(NoneLeft::Channels);
+        return list(next_channel(doc, c).into_iter().collect());
     }
     if main.is_some_and(|s| s.key == K::Coil) && parse::offer_of(doc, c).is_none() {
         return Next::None(NoneLeft::NoContactsListed);
@@ -220,7 +249,7 @@ fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
     let counts = table::counts(&classify::device(doc, c), &offer);
     let left = |power: bool, kind: PoleKind| counts.get(&(power, kind)).map_or(0, |(drawn, offered)| offered.saturating_sub(*drawn));
     let used = labels_of(doc, c);
-    let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3] };
+    let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3, K::Power2, K::Power1] };
     let main = sets.iter().copied().find(|k| {
         let poles = symbols::catalogue::starter(*k).poles;
         poles.iter().all(|&(kind, power)| left(power, kind) >= poles.iter().filter(|p| **p == (kind, power)).count())
@@ -232,17 +261,12 @@ fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
         .chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k))
         .filter_map(|k| joining(doc, c, k))
         .collect();
-    if found.is_empty() && !solid_state && (1..3).contains(&left(true, PoleKind::No)) {
-        return Next::None(NoneLeft::FewMain);
-    }
     list(found)
 }
 
 /// Why a contact of a device's list that no page draws cannot be placed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoSymbol {
-    /// Main contacts are drawn three or four together, and fewer than three are left.
-    FewMain,
     /// No built-in symbol draws a contact of its kind (a main contact that opens).
     Kind,
     /// Another connection point of the device has this number.
@@ -253,9 +277,6 @@ impl NoSymbol {
     /// The refusal in words, for the contact `contact` of device `tag`.
     fn words(&self, tag: &str, contact: &str) -> String {
         match self {
-            NoSymbol::FewMain => {
-                format!("{tag}'s {contact} is a main contact: they are drawn three or four together, and fewer are left. {NO_FEW_POLE_SYMBOL}.")
-            }
             NoSymbol::Kind => format!("No symbol draws {tag}'s contact {contact}."),
             NoSymbol::Taken(l) => format!("{tag} already has connection point {l}, so its contact {contact} cannot be placed."),
         }
@@ -294,37 +315,63 @@ pub fn undrawn(doc: &Document, c: DeviceId) -> Vec<Undrawn> {
             (true, PoleKind::No) if solid_state => (K::Ssrout, row.labels.clone()),
             (true, PoleKind::No) => {
                 let (key, n) = match main.len() {
-                    0..=2 => return Err(NoSymbol::FewMain),
+                    0 | 1 => (K::Power1, 1),
+                    2 => (K::Power2, 2),
                     3 => (K::Power3, 3),
                     _ => (K::Power4, 4),
                 };
                 let at = main.iter().position(|r| std::ptr::eq(*r, row)).unwrap_or(0);
-                let first = (at / n * n).min(main.len() - n);
+                let first = (at / n * n).min(main.len().saturating_sub(n));
                 (key, main.iter().skip(first).take(n).flat_map(|r| r.labels.iter().cloned()).collect())
             }
             (true, _) => return Err(NoSymbol::Kind),
         };
         match taken(&labels) {
             Some(l) => Err(NoSymbol::Taken(l)),
-            None => Ok(NextSymbol { what: What::Starter(key), labels }),
+            None => Ok(NextSymbol { what: What::Starter(key), labels, pin: None }),
         }
     };
     spare.iter().map(|row| Undrawn { labels: row.labels.clone(), symbol: symbol(row) }).collect()
 }
 
-/// The contact of device `c`'s list that `text` names by its numbers (`21/22`), as the list writes it.
+/// What `text` names of device `c`: a contact of its list by its numbers (`21/22`), as the list writes it; an undrawn
+/// terminal of a strip by its label, or an undrawn channel of a slot by its number.
 pub fn listed(doc: &Document, c: DeviceId, text: &str) -> Option<String> {
+    if let Some(n) = by_pin(doc, c, text) {
+        return n.pin;
+    }
     let want: Vec<&str> = text.split(['/', '\u{2013}']).map(str::trim).collect();
     let (_, offer) = parse::offer_of(doc, c)?;
     offer.iter().find(|o| o.labels.iter().map(String::as_str).eq(want.iter().copied())).map(|o| o.labels.join("/"))
 }
 
-/// The symbol that draws the contact `text` names (`21/22`) of device `c`'s list, with its own numbers.
+/// The undrawn terminal of strip `c` with label `text`, or the undrawn channel of slot `c` with that number.
+fn by_pin(doc: &Document, c: DeviceId, text: &str) -> Option<NextSymbol> {
+    let text = text.trim();
+    match doc.devices().get(&c)?.device_type {
+        DeviceType::TerminalStrip(_) => terminals(doc, c).into_iter().find(|n| n.pin.as_deref() == Some(text)),
+        DeviceType::PlcModule(_) => channel(doc, c, text.parse::<u32>().ok()?.checked_sub(channels::first_number(doc, c))?),
+        _ => None,
+    }
+}
+
+/// The symbol that draws what `text` names of device `c`: a contact of its list (`21/22`) with its own numbers, a strip's
+/// terminal or a slot's channel.
 ///
 /// # Errors
 /// The device lists no contacts, or not that one; it is drawn already; no symbol draws it.
 pub fn contact(doc: &Document, c: DeviceId, text: &str) -> Result<NextSymbol, CmdError> {
+    if let Some(n) = by_pin(doc, c, text) {
+        return Ok(n);
+    }
     let tag = tag_words(doc, c);
+    match doc.devices().get(&c).map(|d| &d.device_type) {
+        Some(DeviceType::TerminalStrip(_)) => {
+            return Err(CmdError::refused(format!("{tag} offers no undrawn terminal {}.", text.trim())));
+        }
+        Some(DeviceType::PlcModule(_)) => return Err(CmdError::refused(format!("{tag} has no undrawn channel {}.", text.trim()))),
+        _ => {}
+    }
     let Some((all, _)) = parse::offer_of(doc, c) else {
         return Err(CmdError::refused(format!("{tag} lists no contacts. List them with setprop `contacts`.")));
     };

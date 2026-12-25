@@ -267,11 +267,15 @@ pub enum IdOf {
     Electrical,
     /// `{"wire": id, "end": "A"|"B"}`.
     End,
+    /// `{"jumper_bar": {"strip": id, "n": number}, "shown": false}`: the jumper bar whose line was clicked.
+    HideJumperBar,
 }
 
 /// What the window itself does for an [`Params::App`] action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum App {
+    /// A command of Devices \u{25b8} Structure on the entry picked there.
+    Structure(crate::commands::ribbon::StructureRun),
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -282,6 +286,8 @@ pub enum App {
     DeviceRow,
     /// Lists ▸ Terminal plan.
     TerminalStripRow,
+    /// Swap which clamps the wires of the terminal clicked land on.
+    SwapTerminal,
     /// Lists ▸ Reports (the cable report).
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
@@ -644,15 +650,36 @@ pub const ACTIONS: &[Action] = &[
     ),
     tool(
         "terminal_block.jumper_bar",
-        "jumper",
+        "jumperbar",
         "Draw a jumper bar",
         Icon::Connect,
         ToolGroup::TerminalBlock,
         2,
         &["jumper bar", "jumper", "terminal"],
     ),
-    coming_tool("terminal_block.swap", "Swap top and bottom", Icon::Mirror, ToolGroup::TerminalBlock, 3),
-    coming_tool("terminal_block.reorder", "Reorder the strip…", Icon::Move, ToolGroup::TerminalBlock, 4),
+    Action {
+        params: Params::App(App::SwapTerminal),
+        ..tool(
+            "terminal_block.swap",
+            "stripposition",
+            "Swap top and bottom",
+            Icon::Mirror,
+            ToolGroup::TerminalBlock,
+            3,
+            &["swap", "turn over", "terminal", "clamp"],
+        )
+    },
+    // The Terminals table, where a row is dragged to its place.
+    group_app(
+        "terminal_block.reorder",
+        "",
+        App::TerminalStripRow,
+        "Reorder the strip…",
+        Icon::Move,
+        Some((ToolGroup::TerminalBlock, 4)),
+        &["reorder", "strip", "drag"],
+        ok,
+    ),
     group_app(
         "terminal_block.renumber",
         "renumber",
@@ -700,6 +727,7 @@ pub const ACTIONS: &[Action] = &[
     tool("draw.rectangle", "rectang", "Rectangle", Icon::Rectangle, ToolGroup::Draw, 2, &["geometry"]),
     tool("draw.circle", "circle", "Circle", Icon::Circle, ToolGroup::Draw, 3, &["geometry"]),
     tool("draw.arc", "arc", "Arc", Icon::Arc, ToolGroup::Draw, 4, &["geometry"]),
+    tool("draw.image", "placeimage", "Image", Icon::Image, ToolGroup::Draw, 5, &["picture", "photo", "logo"]),
     tool("box.location", "locationbox", "Location box", Icon::LocationBox, ToolGroup::Location, 0, &["location", "+"]),
     tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
     coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
@@ -891,10 +919,24 @@ pub const ACTIONS: &[Action] = &[
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
     slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
-    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
+    slot("terminal_block.jumper", "jumperbar", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
+    // On a jumper bar's line only ([`wheel_for`]).
+    Action {
+        id: "jumper.hide",
+        command: "jumperbar",
+        params: Params::Id(IdOf::HideJumperBar),
+        label: "Hide jumper bar",
+        icon: Icon::Eye,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &[],
+        searchable: false,
+        enabled: write,
+    },
     // ---- Cable.
     slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
     slot("cable.continuehere", "cablecontinue", Params::Start, "Continue", Icon::GoTo, &[(K::Cable, S::TopRight)], write),
@@ -1026,6 +1068,22 @@ pub const ACTIONS: &[Action] = &[
         Icon::Devices,
         &["main symbol", "additional main symbol"],
     ),
+    search_only(
+        "structure.moveup",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUp)),
+        "Move up a level",
+        Icon::Move,
+        &["promote", "outdent", "location", "function", "structure"],
+    ),
+    search_only(
+        "structure.moveunder",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUnder)),
+        "Move under the one above",
+        Icon::Move,
+        &["demote", "indent", "location", "function", "structure"],
+    ),
     search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
@@ -1056,7 +1114,16 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),
     search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
     search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
+    search_only("wire.takeoffcable", "cabletakeoff", Params::Id(IdOf::Conductors), "Take off cable", Icon::Disconnect, &["remove from cable"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
+    search_only(
+        "wire.numberagain",
+        "textplace",
+        Params::StartWith(&["Another"]),
+        "Wire number at another place",
+        Icon::Number,
+        &["show number again", "second number"],
+    ),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only(
@@ -1209,16 +1276,19 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
     ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
-    ("strippart", "the Device panel's strip part rows run it on a strip; None yet for the project's defaults: commands and agents"),
+    (
+        "strippart",
+        "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
+    ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
-    // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
-    ("userfield", "None yet: commands and agents set user fields"),
-    ("linkdevices", "None yet: commands and agents link devices"),
-    ("unlinkdevices", "None yet: commands and agents link devices"),
+    ("linkdevices", "the Device panel's Linked devices, Link to"),
+    ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
+    ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
+    ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
@@ -1232,14 +1302,15 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("conflicts", "The prompt strip's conflict list: Move and Leave"),
     ("setfunction", "Inspector ▸ Device: Function row"),
     ("designations", "Settings ▸ Project info: Functions and locations"),
-    ("designationadd", "Settings ▸ Project info: + Add"),
-    ("designationedit", "Settings ▸ Project info: a code or description cell"),
-    ("designationmerge", "Settings ▸ Project info: Merge into…"),
-    ("designationremove", "Settings ▸ Project info: Remove"),
+    ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
+    ("designationedit", "Devices ▸ Structure: a code or description cell"),
+    ("designationmerge", "Devices ▸ Structure: Merge into"),
+    ("designationremove", "Devices ▸ Structure: Remove"),
     ("setdefault", "Settings ▸ Standards"),
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
     ("setstyle", "Settings ▸ Standards: a style's detail"),
+    ("customtype", "Custom on a cable's type and glands and on a wire's category: the boxes under it"),
     ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
     ("promote", "Settings ▸ Standards: Promote to standard"),
     ("styles", "a read; Settings ▸ Standards shows the catalogues"),
@@ -1247,6 +1318,16 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("folderprops", "the Book: a folder row's Start number…"),
     ("renumberpages", "the Book: Renumber pages"),
     ("deletepage", "the Page tab's front page toggles, and the Book's Delete on generated pages"),
+    // Library ▸ Images lists, adds, renames, replaces and removes them.
+    ("images", "a read; Library ▸ Images lists them"),
+    ("addimage", "Library ▸ Images: Add image"),
+    ("renameimage", "Library ▸ Images: the name cell"),
+    ("replaceimage", "Library ▸ Images: Replace"),
+    ("removeimage", "Library ▸ Images: Remove"),
+    ("cleanupimages", "Library ▸ Images: Clean up"),
+    ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
+    ("deleteplacedimage", "Delete on a picked image"),
+    ("deviceimages", "The Device card: Images"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),
@@ -1308,13 +1389,18 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ PLC's card header, Compare and Import tags.
     ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
     ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
-    ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
+    ("importlist", "File ▸ Import a list…, Devices ▸ Devices: Import and Project ▸ PLC ▸ Import I/O list"),
+    ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
+    ("strippaste", "Terminals ▸ Strips: Ctrl+V in the table, and the ribbon's Paste"),
+    ("placebyrule", "Terminals ▸ Strips: the ribbon's Place by rule, and the Checks row's Place them"),
+    ("todevice", "Terminals ▸ Strips: the ribbon's Promote on a fuse terminal, and its menu's Make it a device"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
-    ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
+    ("bomorder", "Devices ▸ Parts list: the Order qty cell's list"),
+    ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…, and Add to project when the page is a BOM"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
     // The builder's Save and the review drawer.
     ("symbolnew", "the builder's Save"),
@@ -1333,9 +1419,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
     ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
-    // The Recover unsaved work? dialog when a project opens.
-    ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
-    ("discardjournal", "the Recover unsaved work? dialog: Discard"),
 ];
 
 /// The action with this id.
@@ -1361,7 +1444,8 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 }
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
-/// representation is a drawing offers Make symbol where a symbol offers Edit symbol.
+/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, and a jumper bar's line has Hide
+/// jumper bar on its strip's wheel.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1370,6 +1454,11 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && slot.is_some_and(|a| a.id == "symbol.edit")
     {
         *slot = find("symbol.make");
+    }
+    if target.jumper_bar.is_some()
+        && let Some(slot) = out.get_mut(Slot::Left.index())
+    {
+        *slot = find("jumper.hide");
     }
     out
 }

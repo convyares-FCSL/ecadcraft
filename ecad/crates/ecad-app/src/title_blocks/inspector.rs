@@ -89,6 +89,12 @@ fn sources() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
             }
         }
     }
+    // The page's user fields, by number: a title block serves projects that name them differently.
+    let user = ["page:user_1", "page:user_2", "page:user_3", "page:user_4", "page:user_5"];
+    let user = user.into_iter().filter_map(|b| Some((b, crate::text::label(&bind::name(&Binding::parse(b).ok()?)).to_string())));
+    if let Some(page) = groups.iter_mut().find(|g| g.0 == tr!("cables.detail.page")) {
+        page.1.extend(user);
+    }
     groups
 }
 

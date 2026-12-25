@@ -487,6 +487,13 @@ pub fn along_wire(doc: &Document, on: &crate::wires::placing::OnRoute) -> Radian
     }
 }
 
+/// The rotation a pin symbol asked for at `degrees` takes on a route segment: along it, turned end for end from a half
+/// turn up. A quarter turn off the wire never leaves the pin across it.
+pub fn turned_along_wire(doc: &Document, on: &crate::wires::placing::OnRoute, degrees: Degrees) -> Radians {
+    let turn = if degrees.0.rem_euclid(360.0) >= 180.0 { std::f64::consts::PI } else { 0.0 };
+    Radians(along_wire(doc, on).0 + turn)
+}
+
 /// What a pins placement places.
 struct Pins<'a> {
     device: Option<DeviceId>,
@@ -625,7 +632,7 @@ fn place_pins(
         let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
         let land =
             cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
-                Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_name(doc, w))),
+                Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::bare_wire_name(doc, w))),
                 None => e,
             })?;
         splits.push((land.route, land.new));

@@ -5,8 +5,9 @@
 //! connector `X01` on sensor `-B07` is the device [`PartOf`] `{device: -B07, name: X01}` and prints
 //! `-B07 X01`. It has no tag of its own (the document refuses one), so the tag index never holds it
 //! and two connectors called `X01` on two sensors are two devices. One name names one sub-part of a
-//! parent; a sub-part's parent is not itself a sub-part. Both are kept by the commands, and a merge
-//! or import that breaks them is a Checks row, as is a parent that no longer exists.
+//! parent. A parent may be a sub-part itself (`-B07 X01 A1`); no device belongs to one of its own
+//! sub-parts. Both are kept by the commands, and a merge or import that breaks them is a Checks row,
+//! as is a parent that no longer exists.
 //!
 //! This module excludes how the full name prints (the separator is a project setting, read where
 //! the tag is drawn) and any device kind: any device may be a sub-part.

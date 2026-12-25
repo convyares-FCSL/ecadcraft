@@ -85,7 +85,7 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "pcs"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"ratingtable"|"text"|"wire""#),
+        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"ratingtable"|"text"|"wire""#),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
@@ -116,8 +116,11 @@ fn closed_word_sets_are_listed() {
         ("issuerevision", r#"provisional?: "finalise"|"issue""#),
         ("renumber", r#"kind?: "devices"|"cables"|"wires"|"terminal_blocks"|"all""#),
         ("setprop", r#"conflict?: "swap"|"merge"|"next""#),
-        ("plccardtype", r#"type: "DI"|"DQ"|"AI"|"AO"|"RTD"|"IOL"|"PS"|"PM"|"CM""#),
-        ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"RTD"|"IOL""#),
+        (
+            "plccardtype",
+            r#"type: "DI"|"DQ"|"AI"|"AO"|"MIXED"|"IOL"|"POSITION"|"MEASUREMENT"|"STEPPER DRIVE"|"SERVO DRIVE"|"DC MOTOR DRIVE"|"PS"|"PM"|"POTENTIAL"|"FUSING"|"CM"|"SAFETY LOGIC"|"custom: <name>""#,
+        ),
+        ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"IOL""#),
         ("plcaddress", r#"style?: "byte.bit"|"iec"|"percent"|"slot"|"none"|null"#),
         ("connector", r#"halves?: "socket"|"plug"|"both""#),
         ("connector", r#"family?: "plain"|"dsub"|"m12"|"rj45"|"usba"|"usbb""#),
@@ -150,7 +153,7 @@ fn a_schema_says_what_the_command_takes() {
     assert_eq!(wire["properties"]["points"]["items"]["format"], json!("point"));
     assert_eq!(wire["additionalProperties"], json!(false), "unknown parameters are refused");
     let net = schema_of("net").unwrap_or(Value::Null);
-    assert!(net["properties"]["wire"].to_string().contains("hex-id"), "{net}");
+    assert!(net["properties"]["wire"].to_string().contains("WireId"), "{net}");
     let renumber = schema_of("renumberwires").unwrap_or(Value::Null);
     assert!(renumber.to_string().contains("\"unnumbered\""), "{renumber}");
 }
@@ -166,7 +169,7 @@ fn the_wire_commands_refuse_input_uniformly() {
         ("wire", json!({"points": [[0, 0], [9, 0]], "potential": 5}), "`potential` must be text, or null"),
         ("wire", json!({"points": [[0, 0], [9, 0]], "join": 1}), "`join` must be true or false, or null"),
         ("nets", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
-        ("net", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
+        ("net", json!({"wire": "zz"}), "No wire is numbered zz."),
         ("wirenumber", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
         ("wirenumber", json!({"wire": "00000000000000000000000000000001", "value": 3}), "`value` must be text, or null"),
         (
@@ -177,7 +180,7 @@ fn the_wire_commands_refuse_input_uniformly() {
         ("potential", json!({}), "`value` (text, or null) is required"),
         ("potential", json!({"value": "24V"}), "Give one of `wire` or `line`."),
         ("potential", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
-        ("category", json!({"wires": "1", "value": null}), "`wires` must be a list of hex ids, or null"),
+        ("category", json!({"wires": "1", "value": null}), "`wires` must be a list of wire number or hex ids, or null"),
         ("wiresettings", json!({"scheme": 1}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
         ("wiresettings", json!({"scheme": "pages"}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
         ("wiresettings", json!({"potentials": 1}), "`potentials` must be a list of objects, or null"),
@@ -368,7 +371,11 @@ fn the_output_commands_keep_their_rule_words() {
             r#"`proposal` must be one of "propose", "move", "keep", or null"#,
         ),
         ("bom", json!({"group": "x"}), r#"`group` must be one of "location", "part", or null"#),
-        ("bom", json!({"columns": ["x"]}), "`columns` lists optional columns: \"article\" and \"rating.<word>\" (a rating field word, each once)"),
+        (
+            "bom",
+            json!({"columns": ["x"]}),
+            "`columns` lists optional columns: \"article\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
+        ),
         ("printbook", json!({"scope": "some"}), scope),
         ("printbook", json!({"scope": {}}), scope),
         ("printbook", json!({"colour": "pink"}), r#"`colour` must be one of "mono", "colour", or null"#),
@@ -491,7 +498,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -503,13 +510,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -586,7 +593,11 @@ fn the_designation_commands_refuse_input_uniformly() {
         ("designationadd", json!({"aspect": "function"}), "`code` (text) is required"),
         ("designationedit", json!({"aspect": "function", "code": "=F1", "description": 5}), "`description` must be text, or null"),
         ("designationmerge", json!({"aspect": "function", "from": "=F1"}), "`into` (text) is required"),
-        ("designationremove", json!({"unused": true, "x": 1}), "`x` is not a parameter of this command; it takes `aspect`, `code`, `key`, `unused`"),
+        (
+            "designationremove",
+            json!({"unused": true, "x": 1}),
+            "`x` is not a parameter of this command; it takes `aspect`, `children`, `code`, `key`, `unused`",
+        ),
     ];
     let mut h = H::new(7017);
     for (cmd, params, says) in rows {
@@ -623,16 +634,16 @@ fn the_typed_designation_commands_still_work() {
     assert_eq!((&a["changed"], &a["code"]), (&json!(true), &json!("=F1")));
     let key = a["key"].as_str().unwrap_or_default().to_string();
     let e = h.run("designationedit", json!({"aspect": "function", "key": key, "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3"}));
+    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3", "designation": "=F3"}));
     let same = h.run("designationedit", json!({"aspect": "function", "code": "=F3", "description": "Pumps"})).unwrap_or(Value::Null);
     assert_eq!(same["changed"], json!(false));
     assert!(h.run("designationadd", json!({"aspect": "f", "code": "=F4"})).is_ok());
     let m = h.run("designationmerge", json!({"aspect": "function", "from": "=F4", "into": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!((&m["from"], &m["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
+    assert_eq!((&m["merged"][0]["from"], &m["merged"][0]["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
     let list = h.run("designations", json!({"aspect": "function"})).unwrap_or(Value::Null);
     assert_eq!(list["functions"]["entries"].as_array().map(Vec::len), Some(1), "{list}");
     let r = h.run("designationremove", json!({"aspect": "function", "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(r, json!({"changed": true, "code": "=F3"}));
+    assert_eq!(r, json!({"changed": true, "removed": ["=F3"]}));
     let none = h.run("designationremove", json!({"unused": true})).unwrap_or(Value::Null);
     assert_eq!(none, json!({"changed": false, "removed": []}));
 }
@@ -735,7 +746,7 @@ fn the_reference_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("references", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("references", json!({"after": -1}), "`after` must be a whole number, or null"),
-        ("references", json!({"cable": "zz"}), "`cable` must be a hex id, or null"),
+        ("references", json!({"cable": "zz"}), "No cable \"zz\"."),
         ("contacts", json!({}), "`device` (tag or hex id) is required"),
         ("refgoto", json!({"target": "00000000000000000000000000000001"}), "`source` (hex id) is required"),
         ("mirrormove", json!({"device": "00000000000000000000000000000001", "at": [1]}), "`at` must be a point [x, y], or null"),
@@ -806,7 +817,7 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
         ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (pin name or hex id) is required"),
         ("stripplan", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("stripplan", json!({"accessories": 1}), "`accessories` must be true or false, or null"),
-        ("cablecores", json!({}), "`cable` (hex id) is required"),
+        ("cablecores", json!({}), "`cable` (tag or hex id) is required"),
         ("cablecores", json!({"cable": "00000000000000000000000000000001", "x": 1}), "`x` is not a parameter of this command; it takes `cable`"),
     ];
     let mut h = H::new(7026);
@@ -876,7 +887,7 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcchannel", json!({"channel": 0}), "`card` (text) is required"),
         ("plcchannel", json!({"card": "-A1", "channel": 0, "text": 5}), "`text` must be text, or null"),
         ("plcchannel", json!({"card": "-A1", "channel": 0, "pins": {"in": 4}}), "`pins` must be an object, or null"),
-        ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", or null"),
+        ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", \"not_used\", or null"),
         ("iolist", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("plcaddress", json!({"card": "-A1", "start": true}), "`start` must be text, or null"),
         ("plcpage", json!({}), "`card` (text) is required"),
@@ -885,7 +896,11 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcexport", json!({"path": 1}), "`path` must be text, or null"),
         ("plcimport", json!({"what": "all"}), "`what` must be one of \"both\", \"tags\", \"descriptions\", or null"),
         ("plcimport", json!({"dry_run": "yes"}), "`dry_run` must be true or false, or null"),
-        ("plccardtype", json!({"card": "-A1"}), r#"`type` (one of "DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM") is required"#),
+        (
+            "plccardtype",
+            json!({"card": "-A1"}),
+            r#"`type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
+        ),
         ("plccardtype", json!({"card": "-A1", "type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `card`, `type`"),
     ];
     let mut h = H::new(7030);
@@ -912,11 +927,7 @@ fn the_plc_commands_keep_their_rule_words() {
         ("plcchannels", json!({"card": "-A1", "rest": true, "at": [1e13, 0]}), "`at` must be a point [x, y] on the sheet"),
         ("plcchannels", json!({"card": "-A1"}), "`from` [x,y] is required"),
         ("plcchannels", json!({"first": "x", "from": [0, 0], "to": [9, 9]}), "A channel is a whole number from 0 to 9999."),
-        (
-            "plcchannels",
-            json!({"type": "ZZ", "from": [0, 0], "to": [9, 9]}),
-            r#"`type` must be one of "DI", "DQ", "AI", "AO", "RTD", "IOL", or null"#,
-        ),
+        ("plcchannels", json!({"type": "ZZ", "from": [0, 0], "to": [9, 9]}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "IOL", or null"#),
         ("plcchannel", json!({"card": "-A1"}), "`channel` (a number as shown) is required"),
         ("plcchannel", json!({"card": "-A1", "channel": 99}), "-A01 has 16 channels (0–15)."),
         ("plcchannel", json!({"card": "-A1", "channel": 0, "move_to": null}), "`move_to` is a channel number"),
@@ -926,7 +937,7 @@ fn the_plc_commands_keep_their_rule_words() {
         ("plcmaketags", json!({}), "Give `card` or `rack` (an ID or tag)."),
         ("plcexport", json!({"format": "xml"}), "No tag table format \"xml\"; the formats are: csv."),
         ("plcimport", json!({}), "Give `path` (a file) or `text` (the tag table)."),
-        ("plccardtype", json!({"card": "-A1", "type": "XX"}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "RTD", "IOL""#),
+        ("plccardtype", json!({"card": "-A1", "type": "XX"}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
         ("plccardtype", json!({"card": "-A1", "type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `card`, `type`"),
     ];
     for (cmd, params, says) in rows {
@@ -1052,7 +1063,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cablenew",
             json!({"colour": 1}),
-            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `part_number`, `shield`, `supplier`, `tag`, `to`, `type`",
+            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `on_bom`, `pack`, `part_number`, `shield`, `supplied`, `supplier`, `tag`, `to`, `type`",
         ),
         ("cablenew", json!({"length": true}), "`length` must be text, or null"),
         ("cablenew", json!({"from": "+CAB1"}), "`from` must be an object, or null"),
@@ -1231,9 +1242,9 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "add": []}), "`add` names no line"),
         ("partline", json!({"device": k, "add": {"kit": "K"}}), "`kit` is not a part line field. Use part_number,"),
         ("partline", json!({"device": k, "add": {"part_number": " "}}), "A part line needs at least one field: part_number, maker or description."),
-        ("partline", json!({"device": k}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
+        ("partline", json!({"device": k, "set": {"maker": "M"}}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
         ("partline", json!({"device": k, "line": 1}), "-K"),
-        ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use description,"),
+        ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use tag, description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),
         ("article", json!({"part_number": " ", "article_number": "A"}), "`part_number` is required"),
         ("article", json!({"part_number": "NOPE", "article_number": "A"}), "No part NOPE in this project."),
@@ -1472,7 +1483,7 @@ fn the_connector_commands_refuse_input_uniformly() {
         ("connector", json!({"pins": "4"}), "`pins` must be a whole number, or null"),
         ("connector", json!({"swap": 1}), "`swap` must be true or false, or null"),
         ("connector", json!({"device": 5}), "`device` must be text, or null"),
-        ("connector", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
+        ("connector", json!({"wire": "zz"}), "No wire is numbered zz."),
         ("pinlabel", json!({"device": "-X1"}), "`to` (text) is required"),
         ("pinlabel", json!({"to": 3}), "`to` must be text"),
     ];
@@ -1530,10 +1541,9 @@ fn the_accessory_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("accessory", json!({"strip": "zz"}), "No device -ZZ."),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "on": "yes"}), "`on` must be true or false, or null"),
-        ("accessory", json!({"strip": "00000000000000000000000000000001", "clear": "acc.start"}), "`clear` must be a list of texts, or null"),
-        ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
-        ("jumper", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
-        ("jumper", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
+        ("jumperbar", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
+        ("jumperbar", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
+        ("jumperbar", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
     ];
     let mut h = H::new(7057);
     for (cmd, params, says) in rows {
@@ -1548,9 +1558,9 @@ fn the_accessory_commands_keep_their_rule_words() {
         ("accessory", json!({"at": "start"}), "`strip` or `connection_point` (hex id) is required"),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "at": "start", "add": ["end_stop"]}), "No such strip."),
         ("accessory", json!({"connection_point": "00000000000000000000000000000001", "at": "start", "add": ["end_stop"]}), "No such terminal block."),
-        ("jumper", json!({}), "`strip` with `positions`, or `connection_points`, is required"),
-        ("jumper", json!({"jumper_bar": {"n": 1}}), "`strip` (hex id) is required"),
-        ("jumper", json!({"strip": "00000000000000000000000000000001", "positions": "1-2"}), "No such strip."),
+        ("jumperbar", json!({}), "`strip` with `positions`, or `connection_points`, is required"),
+        ("jumperbar", json!({"jumper_bar": {"n": 1}}), "`strip` (hex id) is required"),
+        ("jumperbar", json!({"strip": "00000000000000000000000000000001", "positions": "1-2"}), "No such strip."),
     ];
     let mut h = H::new(7058);
     for (cmd, params, says) in rows {
@@ -1574,11 +1584,11 @@ fn the_typed_accessory_commands_still_work() {
     assert_eq!(m["places"].as_array().map(Vec::len), Some(3), "{m}");
     let none = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": null})).unwrap_or_else(|e| json!(e));
     assert_eq!(none["places"][0]["items"], json!([]), "{none}");
-    let l = h.run("jumper", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
+    let l = h.run("jumperbar", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
     assert_eq!((l["jumper_bar"].clone(), l["changed"].clone()), (json!(1), json!(true)), "{l}");
-    let e = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
+    let e = h.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
     assert_eq!(e["positions"], json!("1-2"), "{e}");
-    let d = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})).unwrap_or_else(|e| json!(e));
+    let d = h.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})).unwrap_or_else(|e| json!(e));
     assert_eq!((d["positions"].clone(), d["changed"].clone()), (Value::Null, json!(true)), "{d}");
 }
 
@@ -1982,7 +1992,7 @@ fn the_device_commands_refuse_input_uniformly() {
         ("deviceprops", json!({}), "`device` (tag or hex id) is required"),
         ("deviceprops", json!({"device": "zz"}), "No device -ZZ."),
         ("devicedelete", json!({}), "`device` (tag or hex id) is required"),
-        ("ecaddelete", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
+        ("ecaddelete", json!({"wire": "zz"}), "No wire is numbered zz."),
         ("tagsettings", json!({"padding": "x"}), "`padding` must be a whole number, or null"),
         ("tagsettings", json!({"prefixes": {"coil": 5}}), "`prefixes` must be an object, or null"),
         ("convertcomponent", json!({"handles": "x"}), "`handles` must be a list of texts, or null"),
@@ -2001,7 +2011,7 @@ fn the_device_commands_keep_their_rule_words() {
     let rows: &[(&str, Value, &str)] = &[
         ("deviceprops", json!({"device": "000000000000000000000000000000ab"}), "No such device."),
         ("devicedelete", json!({"device": "000000000000000000000000000000ab"}), "No such device."),
-        ("ecaddelete", json!({}), "`wire`, `device` or `cable` (hex id) is required"),
+        ("ecaddelete", json!({}), "say what to delete with `wire`, `device`, `cable`, `wires`, `devices` or `cables` (hex ids)"),
         ("ecaddelete", json!({"wire": "000000000000000000000000000000ab"}), "No such wire."),
         ("ecaddelete", json!({"cable": "000000000000000000000000000000ab"}), "No such cable."),
         ("tagsettings", json!({"padding": 7}), "`padding` must be a whole number from 1 to 6"),

@@ -43,7 +43,7 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     h.activate(first);
 
     // Save before the project has a file: refused, nothing written.
-    let e = h.run("qsave", Value::Null).unwrap_err();
+    let e = h.write().unwrap_err();
     assert!(e.contains("no file yet"), "{e}");
     assert!(h.p(|p| p.unsaved()));
 
@@ -63,7 +63,7 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     let handles = h.rep_handles(first, c1);
     h.run("move", json!({"handles": handles, "delta": [0, 5]})).unwrap();
     assert!(h.p(|p| p.unsaved()));
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.unsaved()));
     h.check();
     let live = h.doc();
@@ -101,7 +101,7 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     h2.run("redo", Value::Null).unwrap();
     assert_eq!(h2.doc(), live);
     assert!(h2.p(|p| p.unsaved()), "undo and redo are new transactions to save");
-    h2.run("qsave", Value::Null).unwrap();
+    h2.write().unwrap();
     assert!(!h2.p(|p| p.unsaved()));
 }
 
@@ -120,7 +120,7 @@ fn a_second_session_opens_read_only_and_can_save_a_copy() {
     assert!(h2.p(|p| p.file_status().read_only.is_some()));
     h2.run("newpage", json!({"title": "mine"})).unwrap();
     let before = std::fs::read(&path).unwrap();
-    let e = h2.run("qsave", Value::Null).unwrap_err();
+    let e = h2.write().unwrap_err();
     assert!(e.contains("another session is editing it") && e.contains("Save As"), "{e}");
     assert_eq!(std::fs::read(&path).unwrap(), before, "the other session's file is untouched");
     // Save As to another file keeps the work and the project ID.
@@ -186,7 +186,7 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
         (open(F::Store(S::Halted("a damaged page".into()))), |e| matches!(e, ProjectFileError::Damaged(_))),
         (open(F::Project(OpenError::Store(S::Halted("a damaged page".into())))), |e| matches!(e, ProjectFileError::Damaged(_))),
         (open(F::Project(OpenError::Damaged(FileError::SnapshotPoint))), |e| matches!(e, ProjectFileError::Damaged(_))),
-        (open(F::Project(OpenError::Unsupported("older format version".into()))), |e| matches!(e, ProjectFileError::OtherFormat(_))),
+        (open(F::Project(OpenError::OtherVersion { file: 1 })), |e| matches!(e, ProjectFileError::OtherVersion(_))),
         (open(F::Store(S::Busy)), |e| matches!(e, ProjectFileError::Locked(_))),
         (open(F::Store(S::Denied("Access is denied.".into()))), |e| matches!(e, ProjectFileError::Denied(_))),
         (open(F::Store(S::Engine("I/O error".into()))), |e| matches!(e, ProjectFileError::Io(_))),
@@ -267,10 +267,10 @@ fn accessories_and_links_survive_save_and_reopen() {
     h.run("accessory", json!({"strip": strip, "at": "start", "items": ["end_stop", "strip_label"]})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "2", "add": ["partition"]})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": ["marker"]})).unwrap();
-    h.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
-    h.run("jumper", json!({"strip": strip, "positions": "3, 5, 7", "skip": true})).unwrap();
+    h.run("jumperbar", json!({"strip": strip, "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": strip, "positions": "3, 5, 7", "skip": true})).unwrap();
     h.run("strippart", json!({"strip": strip, "jumper_bar": 2, "part_number": "JB-BU"})).unwrap();
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let (doc, log) = (h.doc(), h.p(|p| p.ledger.full_log().unwrap()));
     let plan = h.run("stripplan", json!({})).unwrap();
     let bom = h.run("bom", json!({})).unwrap();
@@ -328,7 +328,7 @@ fn a_justified_text_saves_and_reopens_aligned() {
     };
     assert_eq!(align("MID"), Some((ecad_model::TextHAlign::Center, ecad_model::TextVAlign::Middle)));
     assert_eq!(align("LEFT"), Some((ecad_model::TextHAlign::Left, ecad_model::TextVAlign::Baseline)));
-    // The left text's record has no alignment fields (older files read and save the same).
+    // The left text's record has no alignment fields.
     let plain = serde_json::to_string(&ecad_model::Primitive::Text {
         at: Pt::new(0.0, 0.0),
         height: 1.0,

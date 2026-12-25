@@ -15,7 +15,7 @@ use ecad_model::objects::power::{
 };
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
-    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op, PointRole,
+    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op, PointRole, Polarity,
     StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
@@ -59,30 +59,45 @@ fn power_values_are_shown_raw_and_readable() {
         label: Some("L1".parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: Some(PointRole::Supply),
     };
     l.commit(
         Author::User,
         "power",
-        vec![
-            Op::ModifyProject { before: project_before, after: project_after },
-            Op::CreateDevice { id: g, device: Device { datasheet: Box::new(Datasheet { power, ..Datasheet::default() }), ..Device::default() } },
-            Op::SetProjectSettings { before: settings_before, after: settings_after },
-            Op::CreateEnclosure { id: e, enclosure },
-            Op::SetStyle {
-                layer: StyleLayer::Project,
-                catalogue: StyleCatalogue::HeatTransfer,
-                id: StyleRef::builtin("steel").unwrap(),
-                before: None,
-                after: Some(StyleRecord::new(
-                    "Test steel (made up)",
-                    StyleBody::HeatTransfer(HeatTransferEntry { k: Some(5.5), source: Some(Text::new("made up").unwrap()) }),
-                )),
-            },
-            Op::AddConnectionPoint { id: t, connection_point: point.clone() },
-            Op::ModifyConnectionPoint { id: t, before: point.clone(), after: ConnectionPoint { role: Some(PointRole::Output), ..point } },
-        ],
+        [
+            Op::of_project(&project_before, &project_after),
+            vec![
+                Op::CreateDevice {
+                    id: g,
+                    device: Device {
+                        datasheet: Box::new(Datasheet { power, ..Datasheet::default() }),
+                        has_polarity: Some(false),
+                        ..Device::default()
+                    },
+                },
+                Op::SetProjectSettings { before: settings_before, after: settings_after },
+                Op::CreateEnclosure { id: e, enclosure },
+                Op::SetStyle {
+                    layer: StyleLayer::Project,
+                    catalogue: StyleCatalogue::HeatTransfer,
+                    id: StyleRef::builtin("steel").unwrap(),
+                    before: None,
+                    after: Some(StyleRecord::new(
+                        "Test steel (made up)",
+                        StyleBody::HeatTransfer(HeatTransferEntry { k: Some(5.5), source: Some(Text::new("made up").unwrap()) }),
+                    )),
+                },
+                Op::AddConnectionPoint { id: t, connection_point: point.clone() },
+                Op::ModifyConnectionPoint {
+                    id: t,
+                    before: point.clone(),
+                    after: ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Minus), ..point },
+                },
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     let path = written(&dir, &l);
@@ -116,6 +131,8 @@ fn power_values_are_shown_raw_and_readable() {
         "\"source\":\"made up\"",
         "\"role\":\"supply\"",
         "\"role\":\"output\"",
+        "\"polarity\":\"minus\"",
+        "\"has_polarity\":false",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }

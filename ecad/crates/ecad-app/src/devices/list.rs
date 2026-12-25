@@ -13,6 +13,7 @@
 //! they change, the devices whose current differs are read again, that column only. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
+use crate::reports::report::user_field;
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
@@ -21,6 +22,7 @@ use ecad_electrical::circuits::budget::{self, CurrentFrom, Drawn, NotKnown};
 use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::devices::device_list::DeviceEntry;
 use ecad_electrical::devices::ratings::{RatedAt, rated_at};
+use ecad_electrical::locations::designations::{self, Aspect};
 use ecad_model::DeviceId;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
@@ -37,8 +39,8 @@ pub const STATE: ColumnId = ColumnId(7);
 pub const PARTS: ColumnId = ColumnId(8);
 /// The main part's maker.
 pub const MAKER: ColumnId = ColumnId(9);
-/// Whether the device is left out of the BOM (a virtual item): no data yet.
-pub const EXCLUDE: ColumnId = ColumnId(10);
+/// Whether the BOM lists the device's main part.
+pub const INCLUDE: ColumnId = ColumnId(10);
 
 /// The heat the device gives off at its rated load, the current it draws, and whether it is in its panel.
 pub const LOSS: ColumnId = ColumnId(11);
@@ -70,7 +72,7 @@ pub fn property(col: ColumnId) -> Option<&'static str> {
     match col {
         TAG => Some("tag"),
         DESCRIPTION => Some("description"),
-        _ => None,
+        _ => user_field(col).map(ecad_electrical::user_fields::key),
     }
 }
 
@@ -97,14 +99,19 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
+        Column::read(INCLUDE.0, en!("workspace.detail.include_in_bom"), Width::Initial(120.0)),
         Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
         Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
         Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
     ];
-    crate::reports::report::named_columns(cols, &FIELDS, names)
+    let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
+    // Before the last, which takes the room left.
+    let last = cols.pop();
+    cols.extend(crate::reports::report::user_columns(ecad_model::objects::fields::Object::Device, names, true));
+    cols.extend(last);
+    cols
 }
 
 /// The columns that show a field a project may rename.
@@ -124,14 +131,18 @@ pub const NOT_YET: &str = "not yet";
 /// One device's row: its list entry and its location as shown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRow {
+    pub user: ecad_model::UserValues,
     pub entry: DeviceEntry,
     /// `+CP1`, `+CP1 (from box on 105)`, `?`.
     pub location: String,
-    /// Its location and function as (entry key, code); `None` when unset or the key has no entry.
-    pub location_entry: Option<(String, String)>,
-    pub function_entry: Option<(String, String)>,
+    /// The entries from the top of the project's locations, and of its functions, down to its own: each one's key and full
+    /// designation. Empty when unset or the key has no entry.
+    pub location_path: Vec<(String, String)>,
+    pub function_path: Vec<(String, String)>,
     /// Its part set's lines (`ecad_electrical::reports::bom::part_set`).
     pub parts: usize,
+    /// Whether the BOM lists its main part.
+    pub on_bom: bool,
     /// Its datasheet's dissipation, watts.
     pub loss: Option<f64>,
     /// The current it draws, as Project ▸ Power has it.
@@ -139,6 +150,13 @@ pub struct DeviceRow {
     /// What it is rated or set at.
     pub rated: Vec<RatedAt>,
     pub panel: InPanel,
+}
+
+impl DeviceRow {
+    /// Whether `code`, a whole location or function (`+CP1`, `=PUMP`), is the device's or one above it.
+    pub(crate) fn is_in(&self, code: &str) -> bool {
+        self.location_path.iter().chain(&self.function_path).any(|(_, c)| c.eq_ignore_ascii_case(code.trim()))
+    }
 }
 
 /// The devices as a table source, in the Devices list's order.
@@ -161,9 +179,14 @@ fn location(doc: &ecad_model::Document, c: DeviceId, cache: &mut ecad_electrical
     ecad_electrical::locations::resolve_with(doc, c, cache).shown(doc)
 }
 
-/// The entry a resolved location or function names: its key and code.
-fn entry_of(l: ecad_electrical::locations::Located) -> Option<(String, String)> {
-    l.key.zip(l.value)
+/// The groups that a list's group `text` is in: a location or function (`place`) is in those above it.
+pub(crate) fn groups_of(place: bool, text: &str) -> Vec<String> {
+    if place { designations::levels(text).into_iter().map(str::to_string).collect() } else { vec![text.to_string()] }
+}
+
+/// The entries down to the one that `l`, a resolved value of aspect `a`, names.
+fn path_of(doc: &ecad_model::Document, a: Aspect, l: ecad_electrical::locations::Located) -> Vec<(String, String)> {
+    l.key.map(|k| designations::path_of(doc, a, &k)).unwrap_or_default()
 }
 
 /// What device `c` draws: from `loads`, the kept currents of Power, or read alone until they are kept.
@@ -175,10 +198,10 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
     let main = e.properties.get(3).is_some_and(|p| p.as_deref().is_some_and(|p| !p.trim().is_empty()));
-    // Placed when it has a footprint; to place when its location's enclosure is waiting for it.
+    // Placed when it has a footprint; to place when its enclosure is waiting for it.
     let panel = if ecad_electrical::panel::footprint_of(doc, e.id).is_some() {
         InPanel::Placed
-    } else if ecad_electrical::panel::enclosures(doc).any(|(enc, _)| ecad_electrical::panel::to_place(doc, enc).contains(&e.id)) {
+    } else if ecad_electrical::panel::is_to_place(doc, e.id) {
         InPanel::ToPlace
     } else {
         InPanel::NoPanel
@@ -186,11 +209,13 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
     DeviceRow {
         entry: e.clone(),
         location: location(doc, e.id, cache),
-        location_entry: entry_of(ecad_electrical::locations::resolve(doc, e.id)),
-        function_entry: entry_of(ecad_electrical::locations::resolve_function(doc, e.id)),
+        location_path: path_of(doc, Aspect::Location, ecad_electrical::locations::resolve(doc, e.id)),
+        function_path: path_of(doc, Aspect::Function, ecad_electrical::locations::resolve_function(doc, e.id)),
         parts: if set > 0 { set } else { usize::from(main) },
+        on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
         loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
+        user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
         rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
         panel,
     }
@@ -225,6 +250,7 @@ fn drawn_tip(d: &Drawn) -> Option<String> {
             CurrentFrom::Power { watts, volts } | CurrentFrom::Coil { watts, volts } => {
                 tr!("devices.list.worked_out_from_power", watts = n(*watts), volts = n(*volts))
             }
+            CurrentFrom::Motor { watts, volts } => tr!("devices.list.worked_out_from_shaft", watts = n(*watts), volts = n(*volts)),
             CurrentFrom::SupplyInput { share } => tr!("devices.list.worked_out_from_input", percent = n((share * 100.0).round())),
             CurrentFrom::Backplane => tr!("devices.list.from_the_backplane").into(),
             CurrentFrom::Typed | CurrentFrom::SupplyCurrent | CurrentFrom::Branch | CurrentFrom::MotorNoCurrent | CurrentFrom::NoData => return None,
@@ -314,8 +340,11 @@ impl TableSource for DevicesSource {
                 None => Cell::Input(String::new()),
             },
             DESCRIPTION => Cell::Input(prop(1)),
+            _ if let Some(n) = user_field(col) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
+            // On no page yet: the symbol it will be drawn with, when it has one.
+            SYMBOL if e.symbols.is_empty() => Cell::read(e.given_symbol.clone().unwrap_or_default()),
             SYMBOL => {
                 let mut names: Vec<&str> = Vec::new();
                 for s in &e.symbols {
@@ -334,7 +363,7 @@ impl TableSource for DevicesSource {
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's maker and order code; a device with no part says so quietly.
             MAKER => Cell::read(prop(2)),
-            EXCLUDE => Cell::Check(false),
+            INCLUDE => Cell::Check(r.on_bom),
             PART => {
                 let part = prop(3);
                 if part.is_empty() { Cell::Badge(crate::text::label(NO_PARTS).into(), Tone::Neutral) } else { Cell::read(part) }
@@ -394,18 +423,23 @@ impl TableSource for DevicesSource {
         }
     }
 
+    fn group_levels(&self, col: ColumnId, group: &str) -> Vec<String> {
+        groups_of(col == LOCATION || col == FUNCTION, group)
+    }
+
     fn matches(&self, key: DeviceId, query: &str) -> Option<bool> {
         if !self.search {
             return None;
         }
-        // A whole location or function code (`+CP1`, `=PUMP`) finds the devices that have it.
         let q = query.trim();
         let close = |t: &str| t.to_lowercase().replace(' ', "");
+        // A user field nobody sees finds nothing.
+        let user =
+            |r: &DeviceRow| self.cols.iter().filter_map(|c| r.user.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&q.to_lowercase()));
         let rated = |r: &DeviceRow| close(&rated_text(&r.rated)).contains(&close(q));
-        let code = |e: &Option<(String, String)>| e.as_ref().is_some_and(|(_, c)| c.eq_ignore_ascii_case(q));
-        Some(self.rows.get(&key).is_some_and(|r| {
-            ecad_electrical::devices::device_list::matches(&r.entry, query) || code(&r.location_entry) || code(&r.function_entry) || rated(r)
-        }))
+        Some(
+            self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query) || r.is_in(q) || rated(r) || user(r)),
+        )
     }
 }
 

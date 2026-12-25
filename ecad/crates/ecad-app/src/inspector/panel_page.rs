@@ -13,6 +13,7 @@
 //!
 //! Excluded: dimensions and footprints (a footprint shows its device, a dimension has no section).
 
+use ecad_model::objects::parts::OnBom;
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -108,6 +109,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     use ecad_electrical::panel;
     use ecad_engine::panel::draw::PanelObject;
     use ecad_engine::project::Mapped;
+    use ecad_model::objects::panel_labels::{LabelKey, Labelled};
     let doc = p.ledger.document();
     let ecad_model::PageKind::PanelLayout { enclosure: eid, scale, .. } = doc.pages().get(&page)?.kind else { return None };
     let enclosure = doc.enclosures().get(&eid)?.clone();
@@ -116,7 +118,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         let map = &p.pages.get(&page)?.map;
         for h in selection.iter().take(256) {
             match map.get(*h) {
-                Some(Mapped::Panel(PanelObject::Item(i))) => {
+                Some(Mapped::Panel(PanelObject::Item(i) | PanelObject::Label(LabelKey { of: Labelled::Item(i), .. }))) => {
                     items.insert(i);
                 }
                 _ => return None,
@@ -282,14 +284,10 @@ impl Ed<'_> {
         if let Some(t) = typed {
             out = Some(("stock_length", Value::String(t)));
         }
-        // A run is a consumable until the tick is cleared.
-        let mut on = part.consumable.unwrap_or(true);
-        let r = w::row(ui, tr!("workspace.detail.bom"), |ui| {
-            ui.add_enabled_ui(self.writable, |ui| ecad_widgets::prim::Checkbox::new(&mut on, tr!("workspace.detail.consumable")).show(ui)).inner
-        });
-        ecad_widgets::prim::author_id(&r, &format!("{name}.consumable"));
-        if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
-            out = Some(("consumable", Value::Bool(on)));
+        // A run is a consumable until it is ticked otherwise.
+        let ticks = crate::workspace::detail::Ticks::of(part.on_bom, OnBom::Consumables);
+        if let Some(to) = crate::workspace::detail::bom_row(ui, name, ticks, true, self.writable) {
+            out = Some(("on_bom", to.map_or(Value::Null, |on| json!(ecad_model::Word::word(on)))));
         }
         out
     }
@@ -336,7 +334,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
     let axis_words = [tr!("commands.actions.horizontal"), tr!("commands.actions.vertical")];
     let axis_index = |a: Axis| usize::from(a == Axis::Vertical);
     let axis_of = |k: usize| if k == 1 { "vertical" } else { "horizontal" };
-    let described = ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default();
+    let described = ecad_electrical::panel::bom_description(&i.item.kind).map(|d| crate::text::said(&d)).unwrap_or_default();
     match &i.item.kind {
         PanelItemKind::Rail { from, length, axis, profile, part } => {
             w::section(ui, folded, full, RAIL, &i.name, i.used.as_deref().unwrap_or_default(), false, |ui| {

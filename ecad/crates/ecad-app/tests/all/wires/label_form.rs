@@ -1,4 +1,4 @@
-//! Wire label forms and bare tags on the demo (docs/user/wires.md, "Wire labels"; docs/user/devices.md, "Tags"):
+//! Wire label forms and the tags' function and location on the demo (docs/user/wires.md, "Wire labels"; docs/user/devices.md, "Tags"):
 //! `above` (one run, the default) or `inline` (the number in a box across the wire, size and colour beside it); a
 //! symbol's tag prefixed with its function and location where its box says otherwise, or bare.
 
@@ -80,7 +80,7 @@ fn inline_labels_sit_on_their_wires_clear_of_each_other() {
 }
 
 #[test]
-fn bare_tags_leave_the_function_and_location_to_the_boxes() {
+fn tags_that_show_neither_leave_the_function_and_location_to_the_boxes() {
     let (_tmp, mut h, _) = demo("tags-bare");
     let tags = |h: &mut H| -> Vec<String> {
         let d = doc(h);
@@ -92,8 +92,9 @@ fn bare_tags_leave_the_function_and_location_to_the_boxes() {
             .collect()
     };
     let before = tags(&mut h);
-    assert!(before.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "prefixed by default: {before:?}");
-    run(&mut h, "setdefault", json!({"key": "tags.designation", "value": "bare"}));
+    assert!(before.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "shown by default: {before:?}");
+    run(&mut h, "setdefault", json!({"key": "tags.location", "value": "none"}));
+    run(&mut h, "setdefault", json!({"key": "tags.function", "value": "none"}));
     let after = tags(&mut h);
     assert!(after.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "{after:?}");
     assert!(after.iter().any(|t| t == "-K01"), "{after:?}");

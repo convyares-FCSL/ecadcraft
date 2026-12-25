@@ -12,7 +12,7 @@ impl Ledger {
     /// An empty project. `seed` seeds transaction IDs.
     pub fn new(seed: u64) -> Self {
         Self {
-            doc: Document::default(),
+            doc: Arc::default(),
             log: Vec::new(),
             base: 0,
             history: None,
@@ -107,7 +107,7 @@ impl Ledger {
             }
         }
         let mut me = Self {
-            doc,
+            doc: Arc::new(doc),
             log: Vec::new(),
             base: seq,
             history: Some(history),
@@ -148,10 +148,10 @@ impl Ledger {
     /// Append as much of `log` (the transactions after the head, in order) as is valid, checking
     /// each as when it was committed; the first failure and its position in `log`. Everything
     /// appended counts as persisted (it was read from a file). The nets are then compared with a fresh build, as
-    /// after a merge: a step read back is applied as it was when it was committed.
+    /// after a merge ([`Ledger::renew_nets`]): a step read back is applied as it was when it was committed.
     pub(super) fn extend_prefix(&mut self, log: Vec<Transaction>) -> Option<(usize, ModelError)> {
         let mut failure = None;
-        let any = !log.is_empty();
+        let held = self.log.len();
         let start = self.head();
         for (i, tx) in log.into_iter().enumerate() {
             let expected = start.checked_add(i as u64).and_then(|n| n.checked_add(1));
@@ -165,12 +165,12 @@ impl Ledger {
                 let stacks = &self.stacks;
                 let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
                 check_bookmarks(&tx.ops, tx.seq)
-                    .and_then(|()| apply_tx(&mut self.doc, &tx.ops, false, Some(committed), &mut self.health, || stacks.admit(&tx)))
+                    .and_then(|()| apply_tx(Arc::make_mut(&mut self.doc), &tx.ops, false, Some(committed), &mut self.health, || stacks.admit(&tx)))
             };
             if self.health.broken {
                 // Never expected: a rollback failed and the good prefix did not replay either.
                 // Open nothing rather than a document that may be corrupt.
-                self.doc = Document::default();
+                self.doc = Arc::default();
                 self.stacks = Stacks::default();
                 self.log.clear();
                 self.base = 0;
@@ -195,9 +195,7 @@ impl Ledger {
                 }
             }
         }
-        if any {
-            self.renew_nets("reading the history");
-        }
+        self.renew_nets_after("reading the history", held);
         self.persisted = self.head();
         failure
     }
@@ -312,7 +310,7 @@ impl Ledger {
         let persisted = log.len() as u64;
         let last = log.last().map_or(0, |t| t.id.0);
         Ok(Self {
-            doc,
+            doc: Arc::new(doc),
             log,
             base: 0,
             history: None,

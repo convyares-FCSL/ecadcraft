@@ -1,6 +1,6 @@
 //! Tag tables in and out:
 //! **Export PLC variables** writes a rack's (or every rack's) tagged channels as a tag table;
-//! **Import an I/O list** fills channels' tags and descriptions from one, one way.
+//! **Import PLC variables** fills channels' tags and descriptions from one, one way.
 //!
 //! # Semantics
 //! - Files only: nothing is kept of an imported table, and nothing is compared with a PLC
@@ -11,7 +11,7 @@
 //!   are counted, never placed. Import never adds cards, channels or addresses.
 //! - Tags stay unique per PLC (without case): an import that would give two channels of one PLC
 //!   the same tag is refused whole, in words.
-//! - One import is one transaction, `Import an I/O list`; `dry_run` says what it would do and
+//! - One import is one transaction, `Import PLC variables`; `dry_run` says what it would do and
 //!   writes nothing. Export changes nothing.
 //! - Exported fields that a spreadsheet would run as a formula are written with a leading `'`
 //!   ([`crate::plc::tagtable::neutral`]), which the reader takes off again.
@@ -25,41 +25,22 @@ use crate::plc::tagtable::{self, Caps, Read, TagFormat, TagRow};
 use crate::plc::{CardData, iolist, kept::Plc, signals};
 
 /// The transaction label of an import.
-pub(crate) const IMPORT_LABEL: &str = "Import an I/O list";
+pub(crate) const IMPORT_LABEL: &str = "Import PLC variables";
 /// Longest `name` given with `text`.
 pub(crate) const MAX_NAME: usize = 255;
 
-/// The normalised addresses of card `card`'s channels `idx`, with the rack's style and the card's
-/// word size read once per card (not once per channel).
-fn card_addresses(doc: &Document, plc: &Plc, card: &CardData, idx: &[u32]) -> Vec<Option<String>> {
-    use crate::plc::address;
-    let auto: Option<(address::Style, &address::Block, u32, u32)> = match (card.rack, plc.blocks.get(&card.id), card.slot) {
-        (crate::plc::rack::RackRef::Rack(r), Some(b), Some(slot)) => {
-            Some((address::Style::of_card(doc, r, card.id), b, slot, address::word_size(doc, card.id, card.ty)))
-        }
-        _ => None,
-    };
-    let output = address::shows_output(card.ty);
-    idx.iter()
-        .map(|i| {
-            let a = match card.chans.get(i).and_then(|c| c.typed.clone()) {
-                Some(t) => Some(t),
-                None => auto.as_ref().and_then(|(style, b, slot, word)| {
-                    address::automatic(*style, card.ty, b, *slot, *i, i.saturating_add(card.first), *word, output)
-                }),
-            };
-            a.and_then(|a| tagtable::key_of(&a))
-        })
-        .collect()
+/// The normalised address of each of card `card`'s channels `idx`.
+fn card_addresses(plc: &Plc, card: &CardData, idx: &[u32]) -> Vec<Option<String>> {
+    idx.iter().map(|i| plc.address_of(card.id, *i).0.and_then(|a| tagtable::key_of(&a))).collect()
 }
 
-/// The data type of a card type's channels on export: `Bool`, `Int`, `Word`.
-pub(crate) fn data_type(t: crate::plc::rack::CardType) -> &'static str {
-    use crate::plc::rack::CardType;
-    match t {
-        CardType::Di | CardType::Dq => "Bool",
-        CardType::Iol => "Word",
-        _ => "Int",
+/// The data type of a channel on export: `Bool`, `Word` for an IO-Link port, else `Int`.
+pub(crate) fn data_type(signal: Option<&ecad_model::objects::plc::Signal>) -> &'static str {
+    use ecad_model::objects::plc::ChannelKind;
+    match signal.map(ecad_model::objects::plc::Signal::kind) {
+        Some(ChannelKind::DigitalIn | ChannelKind::DigitalOut) => "Bool",
+        Some(ChannelKind::IoLink) => "Word",
+        Some(ChannelKind::AnalogIn | ChannelKind::AnalogOut | ChannelKind::Position | ChannelKind::Measurement) | None => "Int",
     }
 }
 
@@ -99,7 +80,7 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
             continue;
         }
         for row in iolist::rows_of(doc, plc, card) {
-            if row.is_free() {
+            if row.is_free() || (row.not_used && row.tag.is_none()) {
                 continue;
             }
             let Some(name) = row.tag.clone() else {
@@ -123,7 +104,7 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
                 out.rows.push(TagRow {
                     name: name.clone(),
                     address: a,
-                    data_type: data_type(card.ty).into(),
+                    data_type: data_type(row.signal.as_ref()).into(),
                     comment: row.text.clone().unwrap_or_default(),
                     extra: Some(tagtable::Extra {
                         card: row.card_tag.clone(),
@@ -131,6 +112,8 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
                         safe: row.safe_shown().map(|(s, _)| signals::safe_words(s)).unwrap_or_default(),
                         drives: signals::drives_words(&row.targets),
                         page: row.place.clone().unwrap_or_default(),
+                        range: row.range.as_ref().map(ToString::to_string).unwrap_or_default(),
+                        safety: row.safety.map(ecad_model::objects::plc::ChannelSafety::label).unwrap_or_default().into(),
                     }),
                 });
             }
@@ -206,7 +189,7 @@ pub(crate) fn plan_fill(doc: &Document, plc: &Plc, rows: &[TagRow], tags: bool, 
     let mut at: BTreeMap<String, (DeviceId, u32)> = BTreeMap::new();
     for card in iolist::cards_in_order(plc) {
         let idx = iolist::indexes(card);
-        for (i, a) in idx.iter().zip(card_addresses(doc, plc, card, &idx)) {
+        for (i, a) in idx.iter().zip(card_addresses(plc, card, &idx)) {
             if let Some(a) = a {
                 at.entry(a).or_insert((card.id, *i));
             }

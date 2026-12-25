@@ -13,7 +13,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     let (page, at) = first.map_or((None, None), |c| conductor_place(doc, c, None));
     let object = first.map_or(Object::None, Object::Wire);
     // Joined on a terminal strip: the row is at the bar, the bridge or the terminal.
-    let strips = if net.potentials.len() + net.names.len() > 1 { joined_on_strips(doc, id, net) } else { Joined::default() };
+    let mut strips = if net.potentials.len() + net.names.len() > 1 { joined_on_strips(doc, id, net) } else { Joined::default() };
     // The net's own row is then only for wires that name two potentials without the strip.
     let told = !strips.rows.is_empty() || strips.said;
     let w = &doc.settings().wiring;
@@ -71,28 +71,45 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
             });
         }
     }
-    let mixed = if told { strips.apart } else { vec![net.potentials.keys().copied().filter(|p| w.by_id(*p).is_none_or(|p| p.checked)).collect()] };
+    let mixed = if told {
+        std::mem::take(&mut strips.apart)
+    } else {
+        vec![net.potentials.keys().copied().filter(|p| w.by_id(*p).is_none_or(|p| p.checked)).collect()]
+    };
     for potentials in mixed.into_iter().filter(|p| p.len() > 1 && !returns) {
-        // A line joined to a return or an earth, by the kinds given in the table, is a short; any other mix is a note.
+        // A line joined to a return or an earth, by the kinds given in the table, is a short; two lines are what they are at a
+        // jumper bar; any other mix is a note.
         let short = shorts(doc, &potentials);
-        let kind = if short { Kind::JoinsPotentials } else { Kind::MixedPotentials };
+        let lines = if short { None } else { lines_by_wire(doc, id, net, &potentials, &mut strips.nets) };
+        let (kind, sentence) = match lines {
+            // Across a pole of a device: that device's row says it.
+            Some(Verdict::Said) => continue,
+            Some(Verdict::Short) => (Kind::JoinsPotentials, Some(Sentence::new("{potentials} are joined by a wire: a short circuit"))),
+            Some(Verdict::ToCheck) => (Kind::PotentialsToCheck, Some(Sentence::new("{potentials} are joined by a wire: check that it is meant"))),
+            Some(Verdict::Fine) | None if short => (Kind::JoinsPotentials, None),
+            Some(Verdict::Fine) | None => (Kind::MixedPotentials, None),
+        };
         let main = wiring::net_potential(doc, net).name;
         let odd = net
             .wires
             .iter()
             .find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| potentials.contains(&p) && Some(w.potential_name(p)) != main));
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
+        let names = Fill::names(
+            potentials.iter().map(|p| About::Potential(*p)),
+            potentials.iter().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", "),
+        );
         // An arrow's name may have said it already.
-        if !short || joined.is_empty() {
+        if kind != Kind::JoinsPotentials || joined.is_empty() {
             out.push(Check {
                 kind,
                 page: p,
                 at: a,
                 object: odd.map_or(object, |c| Object::Wire(*c)),
-                said: Sentence::subject(Fill::names(
-                    potentials.iter().map(|p| About::Potential(*p)),
-                    potentials.iter().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", "),
-                )),
+                said: match sentence {
+                    Some(s) => s.with("potentials", names),
+                    None => Sentence::subject(names),
+                },
                 fix: None,
             });
         }
@@ -141,6 +158,12 @@ pub(super) fn looks_connected_fix(at: Pt) -> Fix {
     Fix::Join(at)
 }
 
+/// Whether a wire on connection point `t` carries a potential: a line that runs on from there with a free end is a
+/// supply's feed, not an open end.
+pub(crate) fn feeds(doc: &Document, t: ConnectionPointId) -> bool {
+    doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some()))
+}
+
 /// Which end of a line a row is about.
 fn end_word(end: End) -> Fill {
     Fill::Word(if end == End::A { "start" } else { "end" })
@@ -159,13 +182,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     let loose: Vec<End> = End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect();
     // A supply's feed: one end free, the other on a connection point whose wires carry a potential (a terminal's
     // sides are one point: a wire on any side counts). Its open end is where the supply goes on, not a mistake.
-    let feed = loose.len() == 1
-        && route
-            .ends
-            .iter()
-            .filter_map(|e| e.point())
-            .flat_map(|t| one_point(doc, t))
-            .any(|t| doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some())));
+    let feed = loose.len() == 1 && route.ends.iter().filter_map(|e| e.point()).flat_map(|t| one_point(doc, t)).any(|t| feeds(doc, t));
     match loose.len() {
         2 => {
             let (page, at) = route_place(doc, r, None);

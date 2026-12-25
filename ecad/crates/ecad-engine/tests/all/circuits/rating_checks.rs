@@ -178,6 +178,32 @@ fn volt_drop_over_names_the_larger_size() {
     assert!(checks_of(&mut f.h, "voltdrop-over").is_empty());
 }
 
+/// Above 16 mm² the reactance counts and no volt drop is worked out, so no such size is offered with a figure: the row says how
+/// far it was looked.
+#[test]
+fn no_size_is_offered_above_the_largest_a_volt_drop_is_worked_out_for() {
+    let mut f = fixture();
+    let csv = "kind,a,b,c,d,value\nresistance,5,10,2.0\nresistance,5,16,1.25\nresistance,5,25,0.8\nresistance,5,35,0.5\n";
+    let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "csv": csv})).unwrap();
+    f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
+    let ty = f.h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Feeder 10", "fields": {"size": "10", "conductor_class": "5", "max_temperature": "70"}})).unwrap();
+    f.h.run(
+        "rating",
+        json!({"cable": f.w01.hex(), "cable_type": ty["id"], "system": "dc", "voltage": 24, "load": "20", "basis": "manual", "manual": "50"}),
+    )
+    .unwrap();
+    // At 16 mm² and 22 m: 2 × 1.25 × 1.1965 × 20 A × 22 m / 1000 = 1.32 V, 5.5 % of 24 V, over the 5 %.
+    setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("22 m"));
+    let over = texts(&checks_of(&mut f.h, "voltdrop-over"));
+    assert_eq!(over.len(), 1, "{over:?}");
+    assert!(!over[0].contains("25 mm") && !over[0].contains("35 mm"), "{over:?}");
+    assert!(over[0].contains("up to 16 mm\u{b2}"), "{over:?}");
+    // A shorter run passes at 16 mm², and that is offered.
+    setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("18 m"));
+    let over = texts(&checks_of(&mut f.h, "voltdrop-over"));
+    assert!(over.len() == 1 && over[0].contains("(16 mm\u{b2} would drop"), "{over:?}");
+}
+
 #[test]
 fn manual_basis_and_refusals() {
     let mut f = fixture();
@@ -1109,7 +1135,7 @@ fn volt_drop_over_the_limit_names_the_next_size() {
     assert_eq!(vd_percent(&r), None);
 }
 
-/// No load and no device: no volt drop, Info `rating-no-current` (count).
+/// No load and no device: no volt drop, Note `rating-no-current` (count).
 #[test]
 fn no_current_no_volt_drop() {
     let R { mut h, .. } = fixture_json(5715);
@@ -1529,22 +1555,22 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
     }
 }
 
-// ---------------------------------------------------------------- old files
+// ---------------------------------------------------------------- no rating data
 
 /// The golden project (written with no rating data) opens with no new transaction, no rating rows, no
 /// rated subjects, `rating.table` none, and saves back to a file that reopens equal.
 #[test]
-fn an_old_file_opens_unchanged_with_no_rating_rows() {
+fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
     let dir = std::env::temp_dir().join(format!("t057 alt ä {}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("old project.ecad");
+    let path = dir.join("golden project.ecad");
     std::fs::copy(&src, &path).unwrap();
     let before = std::fs::read(&path).unwrap();
     let mut h = reopen(&path.display().to_string(), 5727);
     let head = h.head();
     let doc = h.doc();
-    assert_eq!(all_rating_rows(&mut h), 0, "no rating rows in an old file");
+    assert_eq!(all_rating_rows(&mut h), 0, "no rating rows");
     let v = h.run("ratings", json!({})).unwrap();
     assert_eq!(v["total"], 0, "{v}");
     let d = h.run("defaults", json!({})).unwrap().to_string();

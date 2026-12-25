@@ -11,6 +11,7 @@ use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::language::Prints;
 use ecad_electrical::pages::commands::sheets as rules;
 use ecad_electrical::panel::commands as panel_rules;
 use ecad_model::{DeviceId, FolderId, PageId};
@@ -147,7 +148,8 @@ impl Command for Newpage {
                 _ => ecad_electrical::terminal_strips::pages::Style::Table,
             };
             let of_strip = kind.strip.and_then(|c| ecad_electrical::terminal_strips::pages::title_of_strip(p.ledger.document(), c, style));
-            let title = params.title.or(type_title).or(of_strip).unwrap_or_else(|| default_title.to_string());
+            let title = params.title.or(type_title).or(of_strip);
+            let title = title.unwrap_or_else(|| ecad_electrical::language::Language::of(p.ledger.document()).say(default_title).to_string());
             // A new folder for it: added first, in the same transaction.
             let (folder, before) = match &params.new_folder {
                 Some(_) if params.folder.is_some() || params.after.is_some() => {
@@ -291,7 +293,7 @@ impl Command for Openpage {
             None => Ok(OpenpageReply { page, document: open(s, page)?, sheet: None, sheets: None }),
             // Show sheet `n` (1-based) of the page.
             Some(n) => in_any_page(s, |p, pg| {
-                p.set_sheet(pg, page, n.get().saturating_sub(1));
+                p.set_sheet(pg, page, n.get().saturating_sub(1), true);
                 let document = p.open_page(pg, page).map_err(CmdError::from)?;
                 let (shown, sheets) = p.shown_sheet(page);
                 Ok(OpenpageReply { page, document, sheet: Some(shown + 1), sheets: Some(sheets) })

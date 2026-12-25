@@ -96,6 +96,7 @@ fn the_tree_feed_follows_its_update_map() {
     let doc = Document::default();
     for (what, ops, want) in cases {
         let mut views = Views::new(EngineInputs {
+            lost_images: std::sync::Arc::default(),
             look: std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth)),
             registry: &ecad_drawing_style::REGISTRY,
         });
@@ -301,8 +302,11 @@ fn the_connectors_view_follows_the_document() {
     h.cmdline("redo");
     let log = h.p(|p| p.ledger.log().to_vec());
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let mut views =
-        ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs { look: metrics, registry: &ecad_drawing_style::REGISTRY });
+    let mut views = ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
+        lost_images: std::sync::Arc::default(),
+        look: metrics,
+        registry: &ecad_drawing_style::REGISTRY,
+    });
     let mut doc = Document::default();
     views.rebuild(&doc);
     // The view on its own, for its pages: the pipeline's `Changes.pages` holds every view's.
@@ -320,7 +324,7 @@ fn the_connectors_view_follows_the_document() {
         }
         views.finish(&doc, &tx.ops, pending);
         note_view::<_, Inputs<'_>>(&alone, &NoteCx { doc: &doc, phase: Phase::After, effects: &effects }, &mut scope);
-        let pages = alone.update(&doc, scope, &Inputs { engine: views.inputs(), frame_page: None, rating: None, power: None }).pages;
+        let pages = alone.update(&doc, scope, &Inputs { engine: views.inputs(), frame_page: None }).pages;
         let what = format!("transaction {} {:?}", tx.seq, tx.label);
         assert_eq!(views.connectors(), &connectors::Index::build(&doc), "{what}: a fresh build");
         let want: BTreeSet<PageId> = tx
@@ -432,7 +436,8 @@ fn the_frame_view_follows_its_update_map() {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
     for (what, ops, want) in cases {
         let after = crate::common::applied(&doc, &ops);
-        let mut views = Views::new(EngineInputs { look: metrics.clone(), registry: &ecad_drawing_style::REGISTRY });
+        let mut views =
+            Views::new(EngineInputs { lost_images: std::sync::Arc::default(), look: metrics.clone(), registry: &ecad_drawing_style::REGISTRY });
         let pending = views.begin(&doc, &ops);
         assert!(!views.finish(&after, &ops, pending).frame_stale, "{what}: no frame shown");
         views.frame_mut().show(first, input.clone());
@@ -455,6 +460,7 @@ fn frame_stale_after(doc: &Document, page: PageId, ops: &[Op]) -> bool {
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(doc),
     );
     let mut views = Views::new(EngineInputs {
+        lost_images: std::sync::Arc::default(),
         look: std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(metrics)),
         registry: &ecad_drawing_style::REGISTRY,
     });
@@ -502,9 +508,10 @@ fn the_frame_view_follows_the_rest_of_its_map() {
         ("the standard unchanged", first, vec![Op::SetStandard { before: current.clone(), after: current.clone() }], false),
         ("the next page renumbered", first, vec![renumber(second)], true),
         ("a later page renumbered", first, vec![renumber(third)], false),
-        ("Contents: another page retitled", contents, vec![retitle(third)], true),
+        // A generated page is worked out again when it is looked at, not by the edit.
+        ("Contents: another page retitled", contents, vec![retitle(third)], false),
         ("a schematic: another page retitled", first, vec![retitle(third)], false),
-        ("Revisions: a project property", revisions, vec![note.clone()], true),
+        ("Revisions: a project property", revisions, vec![note.clone()], false),
         ("a schematic: a project property", first, vec![note], false),
     ];
     for (what, shown, ops, want) in cases {
@@ -532,6 +539,7 @@ fn a_dropped_pending_leaves_the_frame_alone() {
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(&doc),
     );
     let mut views = Views::new(EngineInputs {
+        lost_images: std::sync::Arc::default(),
         look: std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(metrics)),
         registry: &ecad_drawing_style::REGISTRY,
     });
@@ -605,10 +613,10 @@ fn a_revision_marks_the_revisions_page_behind() {
     assert!(pages.as_ref().is_none_or(|p| p.contains(&r)), "{pages:?}");
 }
 
-/// Each front kind's trigger (the cover and contents included) puts its page in the change log, and
-/// an edit that leaves it does not.
+/// Each front kind (the cover and contents included) shows its trigger when it is looked at, and an edit that leaves it
+/// changes nothing on it. The edit itself works none of them out.
 #[test]
-fn every_front_kind_redraws_after_its_trigger() {
+fn every_front_kind_shows_its_trigger_when_looked_at() {
     use serde_json::json;
     let mut h = crate::common::H::new(6491);
     let page = |h: &mut crate::common::H, v: serde_json::Value| -> PageId { crate::common::id(&h.run("newpage", v).unwrap(), "page") };
@@ -617,21 +625,36 @@ fn every_front_kind_redraws_after_its_trigger() {
     let revisions = page(&mut h, json!({"type": "front", "generated": "revisions"}));
     let first = h.first_page();
     h.activate(first);
-    let after = |h: &mut crate::common::H, cmd: &str, v: serde_json::Value| {
-        let n = h.p(|p| p.change_count());
+    let sheets = [cover, contents, revisions];
+    let texts = |h: &mut crate::common::H| {
+        let shown = sheets.map(|page| {
+            h.activate(page);
+            h.check();
+            h.pv(|p, pages| pages.entities_of(p, page))
+                .into_iter()
+                .filter(|e| e.common.layer == ecad_electrical::pages::generated::LAYER)
+                .map(|e| format!("{:?}", e.kind))
+                .collect::<Vec<_>>()
+        });
+        h.activate(first);
+        shown
+    };
+    let mut before = texts(&mut h);
+    let mut changed = |h: &mut crate::common::H, cmd: &str, v: serde_json::Value| {
+        let builds = h.p(|p| p.last_reports().map(|o| o.build_id));
         h.run(cmd, v).unwrap();
-        h.p(|p| p.changes_since(n)).expect("not every page")
+        assert_eq!(h.p(|p| p.last_reports().map(|o| o.build_id)), builds, "{cmd} works no report out");
+        let now = texts(h);
+        let changed = [0, 1, 2].map(|i| before[i] != now[i]);
+        before = now;
+        changed
     };
     // The first coil is new to the cover's symbol legend; the second is not.
-    let pages = after(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
-    assert!(pages.contains(&cover) && !pages.contains(&contents) && !pages.contains(&revisions), "{pages:?}");
-    let pages = after(&mut h, "place", json!({"symbol": "coil", "at": [150, 100]}));
-    assert!(!pages.contains(&cover) && !pages.contains(&contents) && !pages.contains(&revisions), "{pages:?}");
+    assert_eq!(changed(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]})), [true, false, false], "a new symbol");
+    assert_eq!(changed(&mut h, "place", json!({"symbol": "coil", "at": [150, 100]})), [false; 3], "one that is there");
     // A retitled page is listed on the contents.
-    let pages = after(&mut h, "renamepage", json!({"page": first.hex(), "title": "Supply"}));
-    assert!(pages.contains(&contents) && !pages.contains(&cover) && !pages.contains(&revisions), "{pages:?}");
-    // A revision is in every page's frame, so every page redraws: the revisions page's own map is
-    // `a_revision_marks_the_revisions_page_behind`.
+    assert_eq!(changed(&mut h, "renamepage", json!({"page": first.hex(), "title": "Supply"})), [false, true, false], "a title");
+    // The revisions list, the cover's revisions and every frame's Rev box: `a_revision_marks_the_revisions_page_behind`.
 }
 
 /// The page type rows of a kept Checks list, as words.

@@ -17,6 +17,7 @@
 
 pub(crate) mod bom;
 pub mod cables;
+pub mod calls;
 pub mod connectors;
 pub mod container;
 pub mod generate;
@@ -32,6 +33,7 @@ pub(crate) mod release;
 pub mod report;
 pub(crate) mod reports;
 pub mod rich;
+pub mod saves;
 pub(crate) mod strips;
 pub mod styles;
 pub mod symbols;
@@ -39,6 +41,7 @@ pub mod text;
 pub mod title_blocks;
 pub(crate) mod underlay;
 pub mod views;
+pub mod window;
 pub mod wires_nets;
 
 use std::path::{Path, PathBuf};
@@ -143,10 +146,7 @@ fn copy_given(from: &Path, tier: Tier, variant: Variant, to: &Path) -> Result<()
 /// A copy of `file` in `scratch` to measure, replacing an earlier one.
 fn measured_copy(file: &Path, scratch: &Path) -> Result<PathBuf, String> {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let copy = scratch.join(format!("measured-{name}"));
-    measure::remove(&copy);
-    std::fs::copy(file, &copy).map_err(|e| format!("copying {} to {}: {e}", file.display(), copy.display()))?;
-    Ok(copy)
+    measure::copied(file, scratch, &format!("measured-{name}"))
 }
 
 /// Measure one tier, lean and churned. With `given`, the projects an earlier `--keep` wrote there are copied
@@ -173,8 +173,7 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
             return Err(format!("tier {}: the lean and churned histories end in different documents", tier.name));
         }
         for g in [&lean, &churned] {
-            // Written straight in the version 2 format the app opens; an earlier file there (a
-            // stale one from an older build included) is replaced, never converted.
+            // Written straight in the format the app opens; an earlier file there is replaced.
             let path = project_file(folder, tier, g.variant);
             measure::claim(&path)?;
             eprintln!("{} {}: writing {}…", tier.name, g.variant.name(), path.display());
@@ -218,6 +217,9 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
         eprintln!("{} {}: measuring PLC racks and cards…", tier.name, variant.name());
         let plc = plc::measure(&v2_path, runs, scratch);
         measure::release_lock_file(&v2_path);
+        eprintln!("{} {}: measuring whole calls, and a wire by hand…", tier.name, variant.name());
+        let calls = calls::measure(&v2_path, scratch);
+        let by_hand = window::measure(&v2_path, scratch);
         rows.push(report::Row {
             tier: tier.name.into(),
             variant: variant.name().into(),
@@ -232,14 +234,15 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
             text: Some(text?),
             wires: Some(wires?),
             plc: Some(plc?),
+            calls: Some(calls?),
+            by_hand: Some(by_hand?),
         });
     }
     Ok(rows)
 }
 
-/// Measure one group of rows (`measure`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`, `underlay` or
-/// `release`) on the
-/// written project at `path`, and return them as text.
+/// Measure one group of rows (`measure`, `container`, `history`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`,
+/// `underlay`, `release`, `calls` or `window`) on the written project at `path`, and return them as text.
 ///
 /// # Errors
 /// An unknown group, or the measurement failed.
@@ -248,6 +251,8 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
     let runs = measure::RUNS;
     let r = match part {
         "measure" => measure::measure(path, runs, &scratch).map(|(m, _)| format!("{m:#?}")),
+        "container" => container::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "history" => history::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "reports" => reports::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "strips" => strips::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "text" => text::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
@@ -256,6 +261,8 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         "panel" => panel::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "underlay" => underlay::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "release" => release::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
+        "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
         other => Err(format!("unknown part {other}")),
     };
     measure::release_lock_file(path);

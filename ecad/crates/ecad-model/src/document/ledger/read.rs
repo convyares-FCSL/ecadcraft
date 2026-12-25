@@ -47,9 +47,21 @@ impl Ledger {
         self.health.nets_renewed
     }
 
+    /// How often the kept nets were compared with a fresh build, a pass over the whole project: once after a merge, a
+    /// Restore or the steps read back on opening, and not at all when they changed nothing the nets are built from.
+    pub fn nets_compared(&self) -> u32 {
+        self.health.nets_compared
+    }
+
     /// The current document.
     pub fn document(&self) -> &Document {
         &self.doc
+    }
+
+    /// The current document for work off the thread: this state of it, whatever is changed after. Nothing is copied
+    /// here; the first edit while it is still held copies the document.
+    pub fn shared(&self) -> Arc<Document> {
+        self.doc.clone()
     }
 
     /// The transactions held in memory, oldest first: the whole log when [`Ledger::base`] is 0,

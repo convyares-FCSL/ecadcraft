@@ -443,39 +443,6 @@ fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> O
     Some(image)
 }
 
-fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
-    let (x, y) = (at.x.round() as usize, at.y.round() as usize);
-    img.pixels.get(y * img.size[0] + x).copied().unwrap_or_default()
-}
-
-fn magenta_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            c.r() > 180 && c.b() > 180 && c.g() < 90
-        })
-    })
-}
-
-/// Anything brighter than the background (a drawn line) within `r` px.
-fn drawn_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b()) > 300
-        })
-    })
-}
-
-fn red_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            c.r() > 180 && c.g() < 90 && c.b() < 90
-        })
-    })
-}
-
 fn doc(h: &mut Harness<'static, App>) -> Document {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
@@ -611,7 +578,9 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     pointer_to(&mut h, toward);
     h.run_steps(3);
     let preview = take(&h, &deltas, "010-continue-preview.png");
-    let preview_stubs = [0.0, 5.0, 10.0].map(|y| screen(&h, 30.0, y));
+    // Between the grid's dots, which are drawn over the lines; the stub at y = 0 lies on the sheet's edge, under the
+    // backdrop.
+    let preview_stubs = [5.0, 10.0].map(|y| screen(&h, 34.0, y));
     assert_eq!(head(&mut h), before, "the preview records nothing");
     click(&mut h, toward);
     assert!(h.state().cad.session.running.is_none(), "{}", said(&h));
@@ -645,7 +614,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     park(&mut h);
     let target = take(&h, &deltas, "010-ref-target.png");
     let target_ring = screen(&h, 20.0, 5.0);
-    let target_text = screen(&h, 13.0, 5.0);
+    let (target_text, _) = common::drawn_text(&mut h, "1/F2");
     // Soft checks, asserted at the end so the screenshots are still written.
     let mut soft: Vec<String> = Vec::new();
     // Go to Reference by label, click Field's reference point: Supply, its point selected.
@@ -670,7 +639,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     park(&mut h);
     let source = take(&h, &deltas, "010-ref-source.png");
     let source_ring = screen(&h, 65.0, 5.0);
-    let source_text = screen(&h, 72.0, 5.0);
+    let (source_text, _) = common::drawn_text(&mut h, "2/F1");
     // Hover the reference: the lens names Field and K2.
     let r = screen(&h, 65.0, 5.0);
     pointer_to(&mut h, r);
@@ -717,10 +686,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     park(&mut h);
     let orphan = take(&h, &deltas, "010-ref-orphan.png");
     let orphan_ring = screen(&h, 65.0, 5.0);
-    // On the `?`, half a text height up: in the marker the text starts at the point and
-    // `?` ends near x = 70, so (71, 5) sampled just past it, and only the `?` dot reaches the
-    // baseline.
-    let orphan_text = screen(&h, 68.0, 6.25);
+    let (orphan_text, orphan_colour) = common::drawn_text(&mut h, "?");
     ok(&mut h, "u");
     // The undo brings Field, where the erase was, to the front.
     assert_eq!(current_page(&mut h), field, "the undo shows the page it changed");
@@ -733,15 +699,22 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
         assert!(soft.is_empty(), "{soft:#?}");
         return;
     };
+    // A linked reference has a ring in the cable colour and its text in the drawing's ink; one with no other end has the
+    // error disc instead, and its `?` in a colour of its own.
+    let (ink, ring) = (common::drawn_colour(&mut h), common::sheet_colour(&mut h, ecad_model::palette::Meaning::Cable));
+    let error = common::sheet_colour(&mut h, ecad_model::palette::Meaning::Error);
     for at in preview_stubs {
-        assert!(drawn_near(&preview, at, 2), "a previewed stub at {at:?} in 010-continue-preview.png");
+        assert!(common::colour_near(&preview, at, 2, ink), "a previewed stub at {at:?} in 010-continue-preview.png");
     }
-    assert!(magenta_near(&source, source_ring, 8), "magenta ring at Supply's reference");
-    assert!(magenta_near(&source, source_text, 6), "magenta 2/F1 right of Supply's reference");
-    assert!(magenta_near(&target, target_ring, 8), "magenta ring at Field's reference");
-    assert!(magenta_near(&target, target_text, 6), "magenta 1/F2 left of Field's reference");
-    assert!(red_near(&orphan, orphan_ring, 8), "red ring on the orphan");
-    assert!(red_near(&orphan, orphan_text, 6), "red ? on the orphan");
-    assert!(!magenta_near(&orphan, orphan_ring, 3), "no magenta ring on the orphan");
+    assert!(source_text.x > source_ring.x, "2/F1 right of Supply's reference");
+    assert!(target_text.x < target_ring.x, "1/F2 left of Field's reference");
+    assert!(common::colour_near(&source, source_ring, 8, ring), "ring at Supply's reference");
+    assert!(common::colour_near(&source, source_text, 6, ink), "2/F1 at Supply's reference");
+    assert!(common::colour_near(&target, target_ring, 8, ring), "ring at Field's reference");
+    assert!(common::colour_near(&target, target_text, 6, ink), "1/F2 at Field's reference");
+    assert!(common::colour_near(&orphan, orphan_ring, 8, error), "error disc on the orphan");
+    assert_ne!(orphan_colour, ink, "the orphan's ? stands out");
+    assert!(common::colour_near(&orphan, orphan_text, 6, orphan_colour), "the orphan's ? is painted");
+    assert!(!common::colour_near(&orphan, orphan_ring, 8, ring), "no linked ring on the orphan");
     assert!(soft.is_empty(), "{soft:#?}");
 }

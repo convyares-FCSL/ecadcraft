@@ -59,6 +59,14 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<crate::objects::symbol_link::SymbolLink>,
+    /// Whether it works one way round only, when a person has said so for this device: over its symbol's own
+    /// ([`SymbolDefaults::has_polarity`](crate::SymbolDefaults)). Left out while it is as its symbol says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = has_polarity_shown)]
+    pub has_polarity: Option<bool>,
+    /// Pictures of it kept in the project (a photo, a nameplate), in order; left out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<crate::naming::id::ImageId>,
     /// Its rating note: text that did not read as its group's typed rating.
     #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,
@@ -70,10 +78,10 @@ pub struct Device {
     /// What the device is.
     #[merge(with = crate::merge::fields::device_type)]
     pub device_type: DeviceType,
-    /// Its values of the project's user fields, by field; left out while empty.
+    /// Its values of a device's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::user)]
-    pub user: BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>,
+    pub user: crate::objects::user::UserValues,
     /// Its datasheet values (size, mounting, door cut-out, a strip's pitch); left out while empty. Boxed:
     /// most devices have none, and a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "crate::objects::panel::Datasheet::is_empty")]
@@ -81,10 +89,40 @@ pub struct Device {
     pub datasheet: Box<crate::objects::panel::Datasheet>,
 }
 
+/// A device's own polarity setting in words, as a merge shows it.
+fn has_polarity_shown(v: &Option<bool>, _: &[&crate::Document]) -> String {
+    v.map_or("as its symbol", crate::naming::words::flag_word).to_string()
+}
+
 impl Device {
     /// A new device drawn by `definition` (`id`), with the type the symbol declares.
     pub fn of_definition(id: DefinitionId, definition: &Definition, properties: Properties) -> Device {
         Device { properties, definition: Some(id), device_type: definition.device_type.clone(), ..Device::default() }
+    }
+
+    /// The contacts its parts bring together, in part order: its main part's, then each accessory's, as many times as it is
+    /// fitted ([`crate::objects::parts::Accessory::fitted`]). A list typed on the device wins over them.
+    ///
+    /// # Errors
+    /// More than one list holds ([`crate::objects::devices::contacts::MAX_POLES`]).
+    pub fn part_contacts(&self) -> Result<crate::objects::devices::ContactSet, crate::objects::devices::contacts::TooManyContacts> {
+        use crate::objects::devices::ContactSet;
+        use crate::objects::devices::contacts::{MAX_POLES, TooManyContacts};
+        let mut all = Vec::new();
+        let mut poles = 0u64;
+        let main = self.main.as_deref().map(|m| (m, m.pieces()));
+        for (line, times) in main.into_iter().chain(self.accessories.iter().map(|a| (&a.line, a.fitted()))) {
+            let each = u64::try_from(line.contacts.poles()).unwrap_or(u64::MAX);
+            poles = poles.saturating_add(each.saturating_mul(times));
+            if poles > MAX_POLES as u64 {
+                return Err(TooManyContacts(poles));
+            }
+            // Bounded by the check above: a line with no contacts adds none however many there are.
+            if each > 0 {
+                (0..times).for_each(|_| all.extend_from_slice(line.contacts.entries()));
+            }
+        }
+        Ok(ContactSet::new(all))
     }
 
     /// Whether its tag is fixed.
@@ -423,6 +461,10 @@ pub struct ConnectionPoint {
     /// known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<PointRole>,
+    /// Whether it is the + or the − of a DC device, copied from its definition terminal when it is made and changed per
+    /// device by [`crate::Op::ModifyConnectionPoint`]. `None` when it has none or it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<Polarity>,
 }
 
 impl ConnectionPoint {
@@ -432,9 +474,10 @@ impl ConnectionPoint {
     }
 
     /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
-    /// (its role) different.
+    /// (its role and polarity) different.
     pub fn same_point(&self, other: &ConnectionPoint) -> bool {
-        ConnectionPoint { role: None, ..self.clone() } == ConnectionPoint { role: None, ..other.clone() }
+        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, ..p.clone() };
+        rest(self) == rest(other)
     }
 }
 
@@ -449,6 +492,27 @@ crate::word_enum! {
     }
 }
 
+crate::word_enum! {
+    /// Which pole of a DC supply a connection point goes to, or comes from on a power supply's output.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Polarity {
+        /// The positive pole (`24V`).
+        Plus,
+        /// The negative pole (`0V`).
+        Minus,
+    }
+}
+
+impl Polarity {
+    /// Its sign (`+`, `-`).
+    pub fn sign(self) -> &'static str {
+        match self {
+            Polarity::Plus => "+",
+            Polarity::Minus => "-",
+        }
+    }
+}
+
 /// A terminal of a definition, in the symbol's local frame.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionPointDef {
@@ -459,4 +523,7 @@ pub struct ConnectionPointDef {
     /// from it.
     #[serde(default, skip_serializing_if = "Accepts::is_two")]
     pub accepts: Accepts,
+    /// Whether it is the + or the − of a DC device; copied to each [`ConnectionPoint`] made from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<Polarity>,
 }

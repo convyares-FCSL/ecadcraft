@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::connectivity::jumper_bars::{End, Item as BarItem, JumperBar, parse};
+use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
 use ecad_model::merge::apply::plan;
 use ecad_model::merge::state::{Choice, Inputs, Obj, RuleError, Scope};
 use ecad_model::naming::tag::HighWater;
@@ -45,7 +45,8 @@ const SYMBOLS: [(DefinitionId, &[&[&str]]); 10] = [
 ];
 
 fn definition(bridges: &[&[&str]]) -> Definition {
-    let point = |k: &str| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: Pt::new(0.0, 0.0), accepts: Default::default() };
+    let point =
+        |k: &str| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: Pt::new(0.0, 0.0), accepts: Default::default(), polarity: None };
     Definition {
         connection_points: ["1", "2", "3"].map(point).to_vec(),
         bridges: bridges.iter().map(|g| g.iter().map(|k| k.parse().unwrap()).collect()).collect(),
@@ -59,6 +60,7 @@ fn point(owner: impl Into<ecad_model::ConnectionPointOwner>, key: Option<&str>, 
         label: label.map(|l| l.parse().unwrap()),
         key: key.map(|k| k.parse().unwrap()),
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     }
@@ -142,18 +144,9 @@ fn plain_nets(doc: &Document) -> BTreeSet<Members> {
         let DeviceType::TerminalStrip(s) = &d.device_type else { continue };
         // The ends a jumper bar names: a position, a level of it and a clamp of that level.
         type Place = (String, u32, u8);
+        let label_of = |e: &BarEnd| s.blocks().find(|(i, _)| *i == e.item).map(|(_, b)| b.label.to_string());
         let names = |j: &JumperBar, (p, level, clamp): &Place| {
-            let on = |e: &End| e.level() == *level && e.clamp() == *clamp;
-            j.positions.0.iter().any(|i| match i {
-                BarItem::One(e) => e.position.as_str() == p && on(e),
-                BarItem::Range { from, to } if from.position == to.position && from.level() != to.level() => {
-                    from.position.as_str() == p && (from.level()..=to.level()).contains(level) && *clamp == 1
-                }
-                BarItem::Range { from, to } => {
-                    let clamp_of = if from.clamp() == 1 { to.clamp() } else { from.clamp() };
-                    (from.position.as_str()..=to.position.as_str()).contains(&p.as_str()) && from.level() == *level && *clamp == clamp_of
-                }
-            })
+            j.ends.iter().any(|e| u32::from(e.level) == *level && e.clamp == *clamp && label_of(e).as_ref() == Some(p))
         };
         let place = |label: &str, key: &str| -> Option<Place> {
             let mut n = key.strip_prefix('.')?.split('.');
@@ -161,7 +154,7 @@ fn plain_nets(doc: &Document) -> BTreeSet<Members> {
         };
         // Two bars at one place meet there, whether or not a point is drawn at it.
         let bars: Vec<((u8, u128), &JumperBar)> = s.jumper_bars.iter().map(|(n, j)| ((3, (id.0 << 32) | u128::from(*n)), j)).collect();
-        let written = bars.iter().flat_map(|(_, j)| j.positions.0.iter().flat_map(BarItem::ends)).map(|e| e.position.to_string());
+        let written = bars.iter().flat_map(|(_, j)| j.ends.iter().filter_map(label_of));
         for label in written.chain(["1", "2", "3"].map(String::from)).collect::<BTreeSet<_>>() {
             for (level, clamp) in (1..=3).flat_map(|l| [(l, 1), (l, 2)]) {
                 let here: Vec<_> = bars.iter().filter(|(_, j)| names(j, &(label.clone(), level, clamp))).collect();
@@ -379,7 +372,8 @@ impl Drawer {
             let n = 1 + self.rng.below(3) as u32;
             if s.jumper_bars.remove(&n).is_none() || self.rng.chance(50) {
                 let text = *self.one(&["1-2", "2-3", "1, 3", "1.2-3.2", "2.1-2.3", "1.3, 3.3", "1/2, 2", "3.2, 1.2"]);
-                s.jumper_bars.insert(n, JumperBar::of(parse(text).unwrap()));
+                let bar = super::bar(s, text);
+                s.jumper_bars.insert(n, bar);
             }
         } else {
             after = after.with_tag(Some(&format!("K{}", self.rng.below(9))), Default::default());
@@ -647,7 +641,7 @@ fn merge(target: &mut Ledger, source: &Ledger, ancestor: &Document, scope: &Scop
             let (source_head, ancestor) = (StepPoint { seq: 1, chain: [0; 32] }, BranchPoint { branch: [0; 16], seq: 1, chain: [0; 32] });
             let kind = TxKind::Merge { source: [1; 16], source_head, ancestor };
             let before = target.document().clone();
-            let merged = target.commit_merge(Author::User, "Merge", kind, p.ops.clone(), None);
+            let merged = target.commit_merge(Author::User, "Merge", kind, p.ops.clone(), None, ecad_model::Passes::default());
             let kept = kept(&merged, &format!("merge of {}", names(&p.ops)))?;
             // The ledger puts wrong nets right after a merge: that it had to is a fault too.
             if target.nets_renewed() > 0 {

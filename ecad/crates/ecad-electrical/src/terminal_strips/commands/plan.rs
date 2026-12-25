@@ -160,14 +160,17 @@ pub struct BlockPlan {
     /// The rating, for a type that breaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<String>,
+    /// The part number of the part of its own, when it has one (else its type's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
     /// The level bridged inside the block, when one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub internal_bridge: Option<usize>,
     /// The wires on each clamp, clamp 1 first: each wire under the clamp it lands on.
     pub clamps: Vec<Vec<SideCellPlan>>,
-    /// The bridge group (1, 2… per strip) it is in.
+    /// The first bridge it is on (1, 2… per strip).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bridge_group: Option<usize>,
+    pub bridge: Option<usize>,
     /// Every wire bridge it is on, with the clamps its wires land on: a terminal that breaks the circuit may be on one at
     /// each clamp.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -320,9 +323,10 @@ pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan 
         label_overridden: r.label_overridden,
         breaks: r.breaks(),
         rating: r.rating.clone(),
+        part_number: r.part.as_ref().and_then(|p| p.part_number()).map(str::to_string),
         internal_bridge: r.internal_bridge,
         clamps: r.clamps.iter().map(|v| v.iter().map(side).collect()).collect(),
-        bridge_group: r.bridges.first().map(|b| b.group),
+        bridge: r.bridges.first().map(|b| b.group),
         bridges: r.bridges.iter().map(|b| BridgePlan { group: b.group, clamps: b.clamps.iter().copied().collect() }).collect(),
         place: r.place.as_ref().map(|p| p.text(style)),
         editable,
@@ -368,9 +372,9 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
         .map(|item| match item {
             PlanItem::Gap { gap, acc } => PlanRow::Accessory(GapPlan {
                 state: RowState::Accessory,
-                accessory: *acc,
+                accessory: (*acc).clone(),
                 gap: (*gap).to_string(),
-                part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
+                part_number: s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
                 maker: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
             }),
             PlanItem::Block(i, r) => {
@@ -399,7 +403,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
         types,
         first_row: (first > 0).then_some(first),
         rows,
-        accessories: accessories.then(|| Acc::ALL.iter().map(|a| (*a, s.acc.count(*a))).collect()),
+        accessories: accessories.then(|| s.acc.placed()),
         jumper_bars: accessories.then(|| s.acc.jumper_bars.iter().map(jumper_bar).collect()),
     }
 }

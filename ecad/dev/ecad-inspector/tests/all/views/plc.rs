@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::plc::{ChannelGroup, ModuleFunction, PlcModule, PlcRack, Protocol, RackHead, Signal};
+use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, DigitalSignal, PlcModule, PlcRack, PlcType, Protocol, RackHead, Signal};
+use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{Author, Device, DeviceId, DeviceType, IdAllocator, Op};
 
 use crate::common::*;
@@ -19,7 +20,15 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
         device_type: DeviceType::PlcRack(PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat }, ..PlcRack::default() }),
         ..Device::default()
     };
-    let mut m = PlcModule::new(ModuleFunction::AnalogIn(ChannelGroup::new(Signal::Rtd, 4)));
+    let mut m = PlcModule::new(PlcType::Mixed, vec![ChannelGroup::new(Signal::AnalogIn(AnalogSignal::Pt100), 4)]);
+    // A channel with a signal of its own, and one that is not used.
+    m.edit_channel(1, |c| c.signal = Some(Signal::DigitalOut(DigitalSignal::Relay)));
+    m.edit_channel(2, |c| c.not_used = true);
+    // One with a range, stated to be an ordinary channel.
+    m.edit_channel(3, |c| {
+        c.range = SignalRange::parse("-50..150 °C").ok();
+        c.safety = Some(ChannelSafety::Standard);
+    });
     m.rack = Some(r);
     let before = Device { device_type: DeviceType::PlcModule(m.clone()), ..Device::default() };
     m.attributes.intrinsically_safe = true;
@@ -30,7 +39,24 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     let path = written(&dir, &l);
 
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();
-    for want in ["ModifyDevice", "plc_module", "analog_in", "rtd", "intrinsically_safe", "plc_rack", "coupler", "ethercat"] {
+    for want in [
+        "ModifyDevice",
+        "plc_module",
+        "plc_type",
+        "mixed",
+        "analog_in",
+        "pt100",
+        "digital_out",
+        "relay",
+        "not_used",
+        "range",
+        "celsius",
+        "standard",
+        "intrinsically_safe",
+        "plc_rack",
+        "coupler",
+        "ethercat",
+    ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -42,6 +68,9 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
     assert!(text.contains("ModifyDevice") && text.contains("intrinsically_safe") && text.contains("\"slot\""), "{text}");
+    for want in ["plc_type", "mixed", "groups", "pt100", "digital_out", "relay", "not_used", "range", "celsius", "standard"] {
+        assert!(text.contains(want), "{want} in the readable row: {text}");
+    }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     let rd = f.store().unwrap().reader().unwrap();
     let mut bytes = None;

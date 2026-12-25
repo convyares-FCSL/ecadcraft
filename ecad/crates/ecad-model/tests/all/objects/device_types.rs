@@ -215,18 +215,19 @@ fn a_connector_s_data_is_its_type_s() {
     let mut x = Connector::of_family(ConnectorFamily::Dsub);
     x.pins = PinCount::new(9);
     x.pin_names = ["L", "N", "PE"].map(|n| PinName::new(n).unwrap()).to_vec();
-    x.plug.part_number = Some(ecad_model::objects::devices::PartText::new("PLG-9").unwrap());
+    x.plug.made_by = Some(ecad_model::objects::parts::PartRef { company: None, part_number: "PLG-9".parse().ok() });
     let d = Device { device_type: DeviceType::Connector(Box::new(x.clone())), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(
         json,
-        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"part_number": "PLG-9"}}})
+        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"made_by": {"part_number": "PLG-9"}}}})
     );
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
     for bad in [
         serde_json::json!({"connector": {"family": "dsub9"}}),
         serde_json::json!({"connector": {"family": "plain", "colour": "red"}}),
         serde_json::json!({"connector": {"family": "plain", "pins": 0}}),
+        serde_json::json!({"connector": {"family": "plain", "plug": {"colour": "red"}}}),
     ] {
         assert!(serde_json::from_value::<DeviceType>(bad.clone()).is_err(), "{bad}");
     }
@@ -234,7 +235,7 @@ fn a_connector_s_data_is_its_type_s() {
     assert_eq!(d.value("pin_names").as_deref(), Some("L,N,PE"));
     assert_eq!(d.value("half.p.part_number").as_deref(), Some("PLG-9"));
     assert_eq!(d.value("half.s.part_number"), None);
-    // The invariant: a name twice is refused; the keys never sit in a bag.
+    // The invariant: a half in metres and a name twice are refused; the keys never sit in a bag.
     let mut ids = IdAllocator::seeded(14);
     let mut l = Ledger::new(14);
     let c: DeviceId = ids.fresh();
@@ -242,6 +243,10 @@ fn a_connector_s_data_is_its_type_s() {
     twice.pin_names.push(PinName::new("pe").unwrap());
     let bad = Device { device_type: DeviceType::Connector(Box::new(twice)), ..Device::default() };
     assert!(l.commit(Author::User, "twice", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
+    let mut metres = x.clone();
+    metres.plug.unit = Some(ecad_model::objects::loose_part::ItemUnit::Metres);
+    let bad = Device { device_type: DeviceType::Connector(Box::new(metres)), ..Device::default() };
+    assert!(l.commit(Author::User, "metres", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     for key in ["pins", "pin_names", "half.s.maker"] {
         let mut bagged = Device::default();
         bagged.properties.insert(key.into(), "1".into());
@@ -387,7 +392,7 @@ fn a_sensor_s_rating_is_typed() {
     use ecad_model::objects::devices::{Output, RatingNote, Sensing, Sensor};
     let v24 = RatedVoltage { volts: Volts(24.0), current: Current::Dc };
     let b = Sensor { sensing: Sensing::Proximity, output: Output::Pnp, supply: Some(v24), ..Sensor::default() };
-    let d = Device { device_type: DeviceType::Sensor(b), ..Device::default() };
+    let d = Device { device_type: DeviceType::Sensor(Box::new(b)), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(json, serde_json::json!({"sensor": {"sensing": "proximity", "output": "pnp", "supply": {"volts": 24.0, "current": "dc"}}}));
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
@@ -403,16 +408,17 @@ fn a_sensor_s_rating_is_typed() {
     }
     // An unrated PNP sensor has no rating, also with a note; an unrated contact is not warned about.
     let prox = Device {
-        device_type: DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Npn)),
+        device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Npn))),
         rating_note: Some(RatingNote::new("see datasheet").unwrap()),
         ..Device::default()
     };
     assert!(prox.has_no_rating());
     assert_eq!(prox.value("rating").as_deref(), Some("see datasheet"));
-    let float = Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Float, Output::Contact)), ..Device::default() };
+    let float = Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Float, Output::Contact))), ..Device::default() };
     assert!(!float.has_no_rating());
     assert!(
-        !Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Temperature, Output::Thermocouple)), ..Device::default() }.has_no_rating()
+        !Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Temperature, Output::Thermocouple))), ..Device::default() }
+            .has_no_rating()
     );
     // The invariant: a supply on a contact, or out of range, is refused.
     let mut ids = IdAllocator::seeded(17);
@@ -422,48 +428,62 @@ fn a_sensor_s_rating_is_typed() {
         Sensor { supply: Some(RatedVoltage { volts: Volts(f64::NAN), current: Current::Dc }), ..Sensor::empty(Sensing::Proximity, Output::Pnp) },
     ] {
         let c: DeviceId = ids.fresh();
-        let bad = Device { device_type: DeviceType::Sensor(wild), ..Device::default() };
+        let bad = Device { device_type: DeviceType::Sensor(Box::new(wild)), ..Device::default() };
         assert!(l.commit(Author::User, "wild", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     }
     let c: DeviceId = ids.fresh();
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// A strip's fuse position ratings are typed fields by
-/// position label, shown from them (`rating.<p>`); an unknown field, a fuse with no value, a value
-/// out of range, or a `rating.<p>` left in the strip's properties is refused.
+/// A strip's fuse position ratings are typed fields of its fuse blocks, shown from them (`rating.<p>`); an unknown
+/// field, a value out of range, two blocks with one label, or a `rating.<p>` left in the strip's properties is refused.
 #[test]
 fn a_strip_s_fuse_position_ratings_are_typed() {
     use ecad_model::geometry::units::Amps;
-    use ecad_model::objects::devices::{Fuse, FuseClass, PositionLabel, TerminalStrip};
-    let mut s = TerminalStrip::default();
-    s.fuses.insert(PositionLabel::new("3").unwrap(), Fuse { rated_current: Some(Amps(6.3)), class: Some(FuseClass::T), ..Fuse::default() });
-    let d = Device { device_type: DeviceType::TerminalStrip(s.clone()), ..Device::default() };
+    use ecad_model::naming::prefix::SymbolId;
+    use ecad_model::objects::devices::{BlockFunction, Fuse, FuseClass, PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
+    use ecad_model::{DefinitionId, LibraryId, StripItemId};
+    let fuse_type = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(2) });
+    let block = |label: &str, f: Fuse| TerminalBlock {
+        function: BlockFunction::Fuse(f),
+        ..TerminalBlock::new(PositionLabel::new(label).unwrap(), fuse_type)
+    };
+    let strip = |blocks: Vec<TerminalBlock>| Device {
+        device_type: DeviceType::TerminalStrip(TerminalStrip {
+            items: blocks.into_iter().zip(5u128..).map(|(b, n)| StripItem::block(StripItemId(n), b)).collect(),
+            ..TerminalStrip::default()
+        }),
+        ..Device::default()
+    };
+    let rated = Fuse { rated_current: Some(Amps(6.3)), class: Some(FuseClass::T), ..Fuse::default() };
+    let d = strip(vec![block("3", rated.clone()), block("4", Fuse::default())]);
     let json = serde_json::to_value(&d.device_type).unwrap();
-    assert_eq!(json, serde_json::json!({"terminal_strip": {"fuses": {"3": {"rated_current": 6.3, "class": "t"}}}}));
-    assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
+    let kind = &json["terminal_strip"]["items"][0]["kind"]["terminal_block"];
+    assert_eq!((&kind["label"], &kind["function"]), (&serde_json::json!("3"), &serde_json::json!({"fuse": {"rated_current": 6.3, "class": "t"}})));
+    assert_eq!(serde_json::from_value::<DeviceType>(json.clone()).unwrap(), d.device_type, "round-trips");
     assert_eq!(serde_json::to_value(DeviceType::TerminalStrip(TerminalStrip::default())).unwrap(), serde_json::json!({"terminal_strip": {}}));
     assert_eq!(d.value("rating.3").as_deref(), Some("6.3 A, T"));
-    assert_eq!((d.value("rating.4"), d.value("rating")), (None, None));
+    assert_eq!((d.value("rating.4"), d.value("rating")), (None, None), "a fuse with no value set is not rated");
     assert!(!d.has_no_rating(), "a strip itself is not warned about");
+    let with = |path: &str, v: serde_json::Value| {
+        let mut j = json.clone();
+        *j.pointer_mut(&format!("/terminal_strip/items/0/kind/terminal_block/{path}")).unwrap() = v;
+        j
+    };
     for bad in [
         serde_json::json!({"terminal_strip": {"accepts": []}}),
-        serde_json::json!({"terminal_strip": {"fuses": {"3": {"curve": "b"}}}}),
-        serde_json::json!({"terminal_strip": {"fuses": {" 3": {"rated_current": 4.0}}}}),
+        with("function", serde_json::json!({"fuse": {"curve": "b"}})),
+        with("label", serde_json::json!(" 3")),
     ] {
         assert!(serde_json::from_value::<DeviceType>(bad.clone()).is_err(), "{bad}");
     }
-    // The invariant: a fuse with no value, a value out of range, or the old property is refused.
+    // The invariant: a value out of range, one label twice, or the old property is refused.
     let mut ids = IdAllocator::seeded(19);
     let mut l = Ledger::new(19);
-    let label = PositionLabel::new("1").unwrap();
-    let wild = |f: Fuse| Device {
-        device_type: DeviceType::TerminalStrip(TerminalStrip { fuses: [(label.clone(), f)].into(), ..TerminalStrip::default() }),
-        ..Device::default()
-    };
     let mut old = d.clone();
     old.properties.insert("rating.3".into(), "4 A".into());
-    for bad in [wild(Fuse::default()), wild(Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() }), old] {
+    let wild = strip(vec![block("1", Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() })]);
+    for bad in [wild, strip(vec![block("1", rated.clone()), block("1", rated)]), old] {
         let c: DeviceId = ids.fresh();
         assert!(l.commit(Author::User, "wild", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     }
@@ -768,69 +788,19 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
     assert_eq!(serde_json::from_value::<Definition>(v).unwrap(), head);
 }
 
-/// A device's user values must name a field the project defines and be
-/// of its kind; removing a field a device still uses is refused; a file holding a bad value is an
-/// invariant breach.
+/// A user field's rule gives it a name and nothing else, on the op and in a document read back.
 #[test]
-fn user_values_name_a_defined_field_of_its_kind() {
-    use ecad_model::naming::text::Text;
-    use ecad_model::{Project, UserFieldDef, UserFieldId, UserFieldKind, UserValue};
+fn a_user_field_has_a_name_and_is_never_required() {
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+    let rule = |required| FieldRule { required, name: Some(FieldName::new("Panel row").unwrap()) };
+    let set = |r| Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(r) };
     let mut l = Ledger::new(31);
-    let mut ids = IdAllocator::seeded(31);
-    let (c, f, g): (DeviceId, UserFieldId, UserFieldId) = (ids.fresh(), ids.fresh(), ids.fresh());
-    let side = UserFieldKind::Choice { options: vec![Text::new("Left").unwrap(), Text::new("Right").unwrap()] };
-    let defs = vec![
-        UserFieldDef { id: f, name: Text::new("Row").unwrap(), kind: UserFieldKind::Number { unit: None } },
-        UserFieldDef { id: g, name: Text::new("Side").unwrap(), kind: side.clone() },
-    ];
-    let project = Project { user_fields: defs, ..Project::default() };
-    l.commit(Author::User, "fields", vec![Op::ModifyProject { before: Project::default(), after: project.clone() }]).unwrap();
-    l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: Device::default() }]).unwrap();
-    let set = |user: Vec<(UserFieldId, UserValue)>| {
-        let mut d = Device::default();
-        d.user.extend(user);
-        Op::ModifyDevice { id: c, before: Device::default(), after: d }
-    };
-    let cases: Vec<(&str, Vec<(UserFieldId, UserValue)>, bool)> = vec![
-        ("a number", vec![(f, UserValue::Number(3.0))], true),
-        ("an offered choice", vec![(g, UserValue::Choice(Text::new("Left").unwrap()))], true),
-        ("text in a number field", vec![(f, UserValue::Text(Text::new("3").unwrap()))], false),
-        ("a choice not offered", vec![(g, UserValue::Choice(Text::new("Up").unwrap()))], false),
-        ("not a finite number", vec![(f, UserValue::Number(f64::NAN))], false),
-        ("an unknown field", vec![(ids.fresh(), UserValue::Flag(true))], false),
-    ];
-    for (name, user, ok) in cases {
-        let r = l.commit(Author::User, name, vec![set(user)]);
-        assert_eq!(r.is_ok(), ok, "{name}: {r:?}");
-        if ok {
-            l.undo(Author::User).unwrap();
-        }
-    }
-    // A field a device uses cannot go while the value is there.
-    l.commit(Author::User, "value", vec![set(vec![(f, UserValue::Number(3.0))])]).unwrap();
-    let mut fewer = project.clone();
-    fewer.user_fields.retain(|d| d.id != f);
-    assert!(l.commit(Author::User, "drop", vec![Op::ModifyProject { before: project.clone(), after: fewer.clone() }]).is_err());
-    // Read back: the value survives a JSON round trip, and the parser reads each kind.
-    let doc = l.document();
-    let back: ecad_model::Document = serde_json::from_str(&serde_json::to_string(doc).unwrap()).unwrap();
-    assert_eq!(&back, doc);
-    assert!(back.check().is_ok());
-    assert!(
-        matches!(UserValue::parse(&UserFieldKind::Number { unit: Some(Text::new("mm").unwrap()) }, "12.5 mm"), Ok(UserValue::Number(n)) if n == 12.5)
-    );
-    assert!(UserValue::parse(&side, "right").is_ok_and(|v| v == UserValue::Choice(Text::new("Right").unwrap())));
-    assert!(UserValue::parse(&side, "up").is_err());
-    assert!(UserValue::parse(&UserFieldKind::Flag, "maybe").is_err());
-    // Two fields of one name, or a choice field with no choices, are not a project.
-    let mut twice = project.clone();
-    twice.user_fields.push(UserFieldDef { id: ids.fresh(), name: Text::new("row").unwrap(), kind: UserFieldKind::Flag });
-    assert!(twice.problem().is_some_and(|p| p.contains("twice")), "{:?}", twice.problem());
-    let none = Project {
-        user_fields: vec![UserFieldDef { id: ids.fresh(), name: Text::new("X").unwrap(), kind: UserFieldKind::Choice { options: vec![] } }],
-        ..Project::default()
-    };
-    assert!(none.problem().is_some());
+    assert!(l.commit(Author::User, "required", vec![set(rule(Some(true)))]).is_err());
+    l.commit(Author::User, "named", vec![set(rule(None))]).unwrap();
+    let mut v = serde_json::to_value(l.document()).unwrap();
+    assert!(serde_json::from_value::<ecad_model::Document>(v.clone()).unwrap().check().is_ok());
+    v["settings"]["fields"]["device.user_1"]["required"] = true.into();
+    assert!(serde_json::from_value::<ecad_model::Document>(v).unwrap().check().is_err());
 }
 
 /// `AddDeviceLink`/`RemoveDeviceLink` join two different devices once,
@@ -869,4 +839,22 @@ fn device_links_join_two_devices_once() {
     assert!(json.contains("\"device_links\"") && json.contains("mechanical_interlock"), "{json}");
     let read: ecad_model::Document = serde_json::from_str(&json).unwrap();
     assert_eq!(read, doc);
+}
+
+/// A strip buys its terminals and accessories in pieces: a part of it in metres does not read.
+#[test]
+fn a_strips_parts_are_counted_in_pieces() {
+    use ecad_model::objects::loose_part::ItemUnit;
+    use ecad_model::objects::parts::PartLine;
+    let metres = PartLine { unit: Some(ItemUnit::Metres), ..PartLine::default() };
+    let strip = |part: Option<PartLine>, main: Option<PartLine>| {
+        let mut s = ecad_model::objects::devices::TerminalStrip::default();
+        s.parts.extend(part.map(|p| (ecad_model::objects::devices::StripPart::EndStop, p)));
+        Device { device_type: DeviceType::TerminalStrip(s), main: main.map(Box::new), ..Device::default() }
+    };
+    let mut ids = IdAllocator::seeded(15);
+    let mut l = Ledger::new(15);
+    let mut made = |device: Device| l.commit(Author::User, "strip", vec![Op::CreateDevice { id: ids.fresh(), device }]).is_ok();
+    assert!(made(strip(Some(PartLine::default()), None)));
+    assert!(!made(strip(Some(metres.clone()), None)) && !made(strip(None, Some(metres))));
 }

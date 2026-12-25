@@ -49,6 +49,10 @@ fn cross_reference_commands_through_execute() {
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Move contact table");
     assert_eq!(last.author, Author::Agent(AGENT.into()));
+    // Which contacts the table lists: set, and refused with the choices named.
+    c.exec("setprop", json!({"device": k1, "key": "contact_rows", "value": "used"}));
+    let no_choice = c.refused("execute", json!({"command": "setprop", "params": {"device": k1, "key": "contact_rows", "value": "some"}}));
+    assert!(no_choice.to_string().contains("used or all"), "{no_choice}");
     // The reads record nothing.
     let n = c.log().len();
     let x = c.exec("references", json!({"device": k1}));
@@ -56,6 +60,7 @@ fn cross_reference_commands_through_execute() {
     let t = c.exec("contacts", json!({"device": k1}));
     assert_eq!(t["offer"], json!("3P+1NO+1NC"));
     assert_eq!(t["rows"].as_array().unwrap().len(), 5);
+    assert_eq!((&t["contact_rows"], &t["contact_rows_from"]), (&json!("used"), &json!("device")));
     let g = c.exec("refgoto", json!({"source": hex(&no, "representation")}));
     assert_eq!(g["target"], json!(hex(&coil, "representation")));
     assert_eq!(c.log().len(), n, "reads record nothing");

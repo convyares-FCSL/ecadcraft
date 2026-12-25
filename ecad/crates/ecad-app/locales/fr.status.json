@@ -163,10 +163,6 @@
     "en": "Save As",
     "status": "draft"
   },
-  "agent.busy.save_changes": {
-    "en": "Save changes",
-    "status": "draft"
-  },
   "agent.busy.the_designer_has_the_title_dialog": {
     "en": "the designer has the {title} dialog open",
     "status": "draft"
@@ -603,8 +599,8 @@
     "en": "Go to Rating defaults",
     "status": "draft"
   },
-  "checks.list.info": {
-    "en": "Info",
+  "checks.list.note": {
+    "en": "Note",
     "status": "draft"
   },
   "checks.list.message": {
@@ -685,10 +681,6 @@
   },
   "checks.panel.move_table": {
     "en": "Move table…",
-    "status": "draft"
-  },
-  "checks.panel.move_to_end": {
-    "en": "Move to end",
     "status": "draft"
   },
   "checks.panel.move_to_free_slot": {
@@ -915,10 +907,6 @@
     "en": "List Devices",
     "status": "draft"
   },
-  "cmd.discardjournal": {
-    "en": "Discard Unsaved Work",
-    "status": "draft"
-  },
   "cmd.finalise": {
     "en": "Finalise Numbering",
     "status": "draft"
@@ -1063,10 +1051,6 @@
     "en": "Rating Table",
     "status": "draft"
   },
-  "cmd.recoverjournal": {
-    "en": "Recover Unsaved Work",
-    "status": "draft"
-  },
   "cmd.references": {
     "en": "List References",
     "status": "draft"
@@ -1185,10 +1169,6 @@
   },
   "cmd.unlinkdevices": {
     "en": "Unlink Devices",
-    "status": "draft"
-  },
-  "cmd.userfield": {
-    "en": "User Field",
     "status": "draft"
   },
   "cmd.wirelist": {
@@ -2043,14 +2023,6 @@
     "en": "the Rating section of Project ▸ Wires and Cables",
     "status": "draft"
   },
-  "commands.actions.the_recover_unsaved_work_dialog_discard": {
-    "en": "the Recover unsaved work? dialog: Discard",
-    "status": "draft"
-  },
-  "commands.actions.the_recover_unsaved_work_dialog_recover": {
-    "en": "the Recover unsaved work? dialog: Recover",
-    "status": "draft"
-  },
   "commands.actions.the_wire_inspector_s_category_row": {
     "en": "the wire inspector's Category row",
     "status": "draft"
@@ -2428,7 +2400,7 @@
     "status": "draft"
   },
   "commands.tools.set_a_property_such_as_the": {
-    "en": "Set a property such as the tag, or a cable's designation or type (opens the ECAD command field)",
+    "en": "Set a property such as the tag, or a cable's type (opens the ECAD command field)",
     "status": "draft"
   },
   "commands.tools.set_property": {
@@ -2901,10 +2873,6 @@
   },
   "developer.debugger.the_project_has_no_version_2": {
     "en": "The project has no version 2 file yet (Save As writes one).",
-    "status": "draft"
-  },
-  "developer.debugger.the_project_panel_counts_unsaved_a": {
-    "en": " The Project panel counts {unsaved}: a new project's own setup is not counted as a change until the project has a file.",
     "status": "draft"
   },
   "developer.debugger.the_row_stored_bytes_stored_holds": {
@@ -3540,7 +3508,7 @@
     "status": "draft"
   },
   "history.panel.branches_live_in_the_project_file": {
-    "en": "Branches live in the project file. Save it first.",
+    "en": "Branches live in the project's file, and this project has none yet. Use Save As first.",
     "status": "draft"
   },
   "history.panel.changes": {
@@ -3569,18 +3537,6 @@
   },
   "history.panel.compare_with_label": {
     "en": "Compare with {label}",
-    "status": "draft"
-  },
-  "history.panel.cur_name_has_unsaved_and_the": {
-    "en": "{cur_name} has {unsaved} and the file is read-only.",
-    "status": "draft"
-  },
-  "history.panel.cur_name_has_unsaved_they_are": {
-    "en": "{cur_name} has {unsaved}; they are saved first.",
-    "status": "draft"
-  },
-  "history.panel.cur_name_has_unsaved_they_are_2": {
-    "en": "{cur_name} has {unsaved}. They are saved, then the project shows \"{name}\".",
     "status": "draft"
   },
   "history.panel.cur_name_now": {
@@ -3639,10 +3595,6 @@
     "en": "{n} error stops a full release|{n} errors stop a full release",
     "status": "draft"
   },
-  "history.panel.n_unsaved_change": {
-    "en": "{n} unsaved change|{n} unsaved changes",
-    "status": "draft"
-  },
   "history.panel.n_warning_to_look_at": {
     "en": "{n} warning to look at|{n} warnings to look at",
     "status": "draft"
@@ -3677,10 +3629,6 @@
   },
   "history.panel.now_name": {
     "en": "Now · {name}",
-    "status": "draft"
-  },
-  "history.panel.now_name_unsaved_unsaved": {
-    "en": "Now · {name} · {unsaved} unsaved",
     "status": "draft"
   },
   "history.panel.on_branch": {
@@ -6415,10 +6363,6 @@
     "en": "Updates",
     "status": "draft"
   },
-  "reports.headers.designation": {
-    "en": "Designation",
-    "status": "draft"
-  },
   "reports.headers.from_location": {
     "en": "From location",
     "status": "draft"
@@ -7916,27 +7860,11 @@
     "status": "draft"
   },
   "shell.app.last_save_not_confirmed_durable_save": {
-    "en": "Last save not confirmed durable: Save again.",
-    "status": "draft"
-  },
-  "shell.app.n_change_not_saved": {
-    "en": "{n} change not saved|{n} changes not saved",
-    "status": "draft"
-  },
-  "shell.app.no_unsaved_changes": {
-    "en": "no unsaved changes",
-    "status": "draft"
-  },
-  "shell.app.not_saved_to_a_file_yet": {
-    "en": "not saved to a file yet",
+    "en": "The last write was not confirmed on the disk. ECAD writes again by itself.",
     "status": "draft"
   },
   "shell.app.parent_name_step_seq": {
     "en": "{parent_name}, step {seq}",
-    "status": "draft"
-  },
-  "shell.app.project_name_pages_file_changes": {
-    "en": "Project \"{name}\": {pages}, {file}, {changes}.",
     "status": "draft"
   },
   "shell.app.read_only_r_use_save_as": {
@@ -8199,22 +8127,6 @@
     "en": "A .ecad project file (the extension is added if missing). Keep projects in a local folder, for example {example}; other locations are unverified.",
     "status": "draft"
   },
-  "shell.dialogs.a_project_that_had_no_file": {
-    "en": "A project that had no file yet has {n} unsaved change from a session that ended without saving.|A project that had no file yet has {n} unsaved changes from a session that ended without saving.",
-    "status": "draft"
-  },
-  "shell.dialogs.closing_the_project_it_has_n": {
-    "en": "Closing the project. It has {n} unsaved change.|Closing the project. It has {n} unsaved changes.",
-    "status": "draft"
-  },
-  "shell.dialogs.discard_closes_it_and_loses_the": {
-    "en": "Discard closes it and loses the unsaved changes.",
-    "status": "draft"
-  },
-  "shell.dialogs.discard_exports_a_snapshot_first_note": {
-    "en": "Discard exports a snapshot first. {note}",
-    "status": "draft"
-  },
   "shell.dialogs.issue_anyway": {
     "en": "Issue anyway",
     "status": "draft"
@@ -8227,60 +8139,16 @@
     "en": "No .ecad files in {folder}.",
     "status": "draft"
   },
-  "shell.dialogs.only_the_changes_before_the_damage": {
-    "en": "Only the changes before the damage can be recovered ({cut}).",
-    "status": "draft"
-  },
   "shell.dialogs.open_project": {
     "en": "Open project",
-    "status": "draft"
-  },
-  "shell.dialogs.recover": {
-    "en": "Recover",
-    "status": "draft"
-  },
-  "shell.dialogs.recover_applies_them_and_leaves_the": {
-    "en": "Recover applies them and leaves the project unsaved. Discard keeps the journal, renamed, and changes nothing.",
-    "status": "draft"
-  },
-  "shell.dialogs.recover_unsaved_work": {
-    "en": "Recover unsaved work?",
-    "status": "draft"
-  },
-  "shell.dialogs.save_changes_to_project_name": {
-    "en": "Save changes to project \"{name}\"?",
     "status": "draft"
   },
   "shell.dialogs.save_project_as": {
     "en": "Save project as",
     "status": "draft"
   },
-  "shell.dialogs.save_writes_them_to_p": {
-    "en": "Save writes them to {p}.",
-    "status": "draft"
-  },
-  "shell.dialogs.the_last_label": {
-    "en": "The last: {label}",
-    "status": "draft"
-  },
-  "shell.dialogs.the_project_has_no_file_yet": {
-    "en": "The project has no file yet; Save asks for a file name.",
-    "status": "draft"
-  },
-  "shell.dialogs.the_project_is_read_only_r": {
-    "en": "The project is read-only ({r}); Save asks for another file name.",
-    "status": "draft"
-  },
-  "shell.dialogs.this_project_has_n_unsaved_change": {
-    "en": "This project has {n} unsaved change from a session that ended without saving.|This project has {n} unsaved changes from a session that ended without saving.",
-    "status": "draft"
-  },
   "shell.files.close_cancelled_the_ecad_project_stays": {
     "en": "Close cancelled; the ECAD project stays open.",
-    "status": "draft"
-  },
-  "shell.files.not_saved_message": {
-    "en": "Not saved: {message}",
     "status": "draft"
   },
   "shell.files.saved_message": {
@@ -8295,24 +8163,8 @@
     "en": "Snapshot written: {path} ({note})",
     "status": "draft"
   },
-  "shell.files.the_ecad_project_was_discarded_without": {
-    "en": "The ECAD project was discarded without being saved.",
-    "status": "draft"
-  },
-  "shell.files.the_project_was_not_saved_message": {
-    "en": "The project was not saved.\n\n{message}",
-    "status": "draft"
-  },
-  "shell.files.the_unsaved_work_was_discarded_its": {
-    "en": "The unsaved work was discarded; its journal was kept as {to}.",
-    "status": "draft"
-  },
-  "shell.files.unsaved_changes_were_discarded_p_keeps": {
-    "en": "Unsaved changes were discarded; {p} keeps its last saved state.",
-    "status": "draft"
-  },
   "shell.files.unsaved_work_is_not_being_kept": {
-    "en": "Unsaved work is not being kept safe: {message}. Save the project to keep it.",
+    "en": "The recovery journal cannot be written: {message}. ECAD still writes your changes into the project's file.",
     "status": "draft"
   },
   "shell.intent.intent_line": {
@@ -8491,10 +8343,6 @@
     "en": "No project",
     "status": "draft"
   },
-  "shell.status_bar.not_saved_yet": {
-    "en": "Not saved yet",
-    "status": "draft"
-  },
   "shell.status_bar.only_the_screen_changes_pdfs_and": {
     "en": "Only the screen changes. PDFs and prints always use paper colours. Set the default for new projects in Settings.",
     "status": "draft"
@@ -8553,10 +8401,6 @@
   },
   "shell.status_bar.the_page_s_sheet_page_properties": {
     "en": "The page's sheet (Page properties)",
-    "status": "draft"
-  },
-  "shell.status_bar.unsaved_changes_unsaved": {
-    "en": "Unsaved changes ({unsaved})",
     "status": "draft"
   },
   "shell.status_bar.zoom": {

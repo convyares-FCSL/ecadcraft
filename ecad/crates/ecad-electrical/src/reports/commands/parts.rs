@@ -1,6 +1,6 @@
 //! `partset`: a device's main part, in the one part shape ([`ecad_model::objects::parts::PartLine`]): who makes it
 //! (manufacturer and manufacturer part number), who it is bought from (supplier and order code), what it is in
-//! words, how many and in what unit, and the pack size. Every field may be blank: whether a part is complete is a
+//! words, how many and in what unit, and the pack sizes. Every field may be blank: whether a part is complete is a
 //! Check (the project's Required fields), never a refusal.
 //!
 //! Every way of setting a main part (the inspector, an agent, a script) runs these rules: `setprop` on one field
@@ -73,7 +73,7 @@ pub struct PartRefParams {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartsetParams {
-    /// The device, by id or tag. A connector's half (-X10.P) takes `made_by` and `description`.
+    /// The device, by id or tag. A connector's half (-X10.P) has a part of its own, counted in pieces.
     pub device: String,
     /// True clears the whole part (no part chosen yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,15 +93,19 @@ pub struct PartsetParams {
     /// pcs (default) or m.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
-    /// Pieces per pack, when bought in packs (null clears it).
+    /// The sizes it is sold in, `10` or `1, 5, 10` (null clears them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Option<u32>>,
-    /// Listed with the BOM's Consumables (null: only what is one by itself, a busbar).
+    pub pack: Option<Option<TextOrNumber>>,
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts; a busbar with the Consumables).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<Option<bool>>,
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// The length one piece is sold in, in metres: the BOM then buys whole pieces (unit m only; null clears it).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Option<TextOrNumber>>,
+    /// The contacts it has, as `setprop contacts` takes them (`3P+1NO`, `13/14 NO`): the device's, with what its accessories
+    /// bring, while no list is typed on the device itself (null clears them).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<Option<String>>,
 }
 
 /// `partset`'s answer.
@@ -153,14 +157,52 @@ fn part_ref(what: &str, before: Option<&PartRef>, p: Option<&PartRefParams>) -> 
 /// Device `c`'s main part after `p`, or the refusal in words.
 ///
 /// # Errors
-/// No such device; a company or code that is too long or holds a hidden character; a quantity, unit or pack that
-/// does not read.
+/// No such device, or what [`edited`] refuses.
 pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Option<PartLine>, CmdError> {
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
-    if p.remove == Some(true) {
-        return Ok(None);
+    let who = || crate::devices::tags::tag_words(doc, c);
+    let mut line = edited(d.main.as_deref().cloned().unwrap_or_default(), p)?;
+    if let Some(t) = &p.contacts {
+        line.contacts = crate::references::devices::parse::part_contacts(d, &who(), t.as_deref())?;
     }
-    let mut line = d.main.as_deref().cloned().unwrap_or_default();
+    if line.counted_in() == ItemUnit::Metres && d.device_type.as_strip().is_some() {
+        return Err(CmdError::refused(format!("{}'s terminals are counted in pieces.", who())));
+    }
+    Ok((!line.is_blank()).then_some(line))
+}
+
+/// `line` with the field a command calls `key` set to `value` (`None`: cleared). `key` is one of
+/// [`crate::connectors::HALF_FIELDS`].
+///
+/// # Errors
+/// As [`edited`].
+pub(crate) fn with_field(line: &PartLine, key: &str, value: Option<&str>) -> Result<PartLine, CmdError> {
+    use ecad_model::objects::devices::{ARTICLE_KEY, DESCRIPTION_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+    let own = || Some(value.map(str::to_string));
+    let code = |company, part_number| Some(Some(PartRefParams { company, part_number }));
+    let mut p = PartsetParams::default();
+    match key {
+        MAKER_KEY => p.made_by = code(own(), None),
+        PART_NUMBER_KEY => p.made_by = code(None, own()),
+        SUPPLIER_KEY => p.bought_from = code(own(), None),
+        ARTICLE_KEY => p.bought_from = code(None, own()),
+        DESCRIPTION_KEY => p.description = own(),
+        "qty" => p.quantity = Some(value.unwrap_or("1").to_string()),
+        "pack" => p.pack = Some(value.map(|v| TextOrNumber::Text(v.to_string()))),
+        "on_bom" => p.on_bom = Some(value.map(crate::reports::bom::parse_on_bom).transpose()?),
+        _ => {}
+    }
+    edited(line.clone(), &p)
+}
+
+/// `line` after `p`: the one way a part's fields are set, a main part's and a connector half's.
+///
+/// # Errors
+/// A company or code that is too long or holds a hidden character; a quantity, unit or pack that does not read.
+fn edited(mut line: PartLine, p: &PartsetParams) -> Result<PartLine, CmdError> {
+    if p.remove == Some(true) {
+        return Ok(PartLine::default());
+    }
     if let Some(m) = &p.made_by {
         line.made_by = part_ref("manufacturer", line.made_by.as_ref(), m.as_ref())?;
     }
@@ -176,11 +218,11 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     if let Some(q) = &p.quantity {
         line.quantity = Some(Qty::parse(q.trim()).ok_or_else(|| CmdError::refused("`quantity` is a number more than 0, at most 9999."))?);
     }
-    if let Some(k) = p.pack {
-        line.pack = k.map(|n| std::num::NonZeroU32::new(n).ok_or_else(|| CmdError::refused("A pack holds at least 1 piece."))).transpose()?;
+    if let Some(k) = &p.pack {
+        line.packs = crate::reports::bom::parse_packs(&k.as_ref().map(TextOrNumber::text).unwrap_or_default())?;
     }
-    if let Some(t) = p.consumable {
-        line.consumable = t;
+    if let Some(t) = p.on_bom {
+        line.on_bom = t;
     }
     if let Some(l) = &p.stock_length {
         let text = l.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
@@ -192,55 +234,27 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     if let Some(why) = line.problem() {
         return Err(CmdError::refused(format!("The part is refused: {why}.")));
     }
-    Ok((!line.is_blank()).then_some(line))
+    Ok(line)
 }
 
 /// `partset` of half `side` of connector `c`: that half's part, the other half and the connector's own part kept.
 fn half_part(doc: &Document, c: DeviceId, side: crate::symbols::Side, p: &PartsetParams) -> Result<Outcome<PartsetReply>, CmdError> {
-    use ecad_model::objects::devices::{MAKER_KEY, PART_NUMBER_KEY};
     let tag = crate::connectors::half_tag(doc, c, side);
-    if p.bought_from.is_some() || p.quantity.is_some() || p.unit.is_some() || p.pack.is_some() || p.consumable.is_some() || p.stock_length.is_some() {
-        return Err(CmdError::refused(format!("{tag}: {}", crate::connectors::HALF_HAS_NO)));
-    }
     let before = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
-    let mut set: Vec<(&str, Option<String>)> = Vec::new();
-    match &p.made_by {
-        _ if p.remove == Some(true) => set.extend([(MAKER_KEY, None), (PART_NUMBER_KEY, None), ("description", None)]),
-        Some(None) => set.extend([(MAKER_KEY, None), (PART_NUMBER_KEY, None)]),
-        Some(Some(m)) => {
-            set.extend(m.company.clone().map(|v| (MAKER_KEY, v)));
-            set.extend(m.part_number.clone().map(|v| (PART_NUMBER_KEY, v)));
-        }
-        None => {}
-    }
-    if p.remove != Some(true) {
-        set.extend(p.description.clone().map(|v| ("description", v)));
-    }
-    let letter = side.letter().unwrap_or_default();
     let mut after = before.clone();
-    for (field, value) in set {
-        after = crate::connectors::with_field(&after, &tag, &format!("{}{letter}.{field}", crate::connectors::HALF_PREFIX), value.as_deref())?;
-    }
-    let changed = after != *before;
-    let main = match &after.device_type {
-        ecad_model::DeviceType::Connector(x) => {
-            let h = x.half(side == crate::symbols::Side::Plug);
-            let line = PartLine {
-                made_by: part_ref(
-                    "manufacturer",
-                    None,
-                    Some(&PartRefParams {
-                        company: Some(crate::connectors::half_field(h, MAKER_KEY).map(str::to_string)),
-                        part_number: Some(crate::connectors::half_field(h, PART_NUMBER_KEY).map(str::to_string)),
-                    }),
-                )?,
-                description: text("description", crate::connectors::half_field(h, "description"))?,
-                ..PartLine::default()
-            };
-            (!line.is_blank()).then(|| serde_json::to_value(line).ok()).flatten()
-        }
-        _ => None,
+    let ecad_model::DeviceType::Connector(x) = &mut after.device_type else {
+        return Err(CmdError::refused(format!("{tag} is not a connector's half.")));
     };
+    let half = x.half_mut(side == crate::symbols::Side::Plug);
+    if p.contacts.as_ref().is_some_and(Option::is_some) {
+        return Err(CmdError::refused(format!("{tag} has no contacts.")));
+    }
+    *half = edited(half.clone(), p)?;
+    if half.counted_in() == ItemUnit::Metres {
+        return Err(CmdError::refused(format!("{tag} is counted in pieces.")));
+    }
+    let main = (!half.is_blank()).then(|| serde_json::to_value(&*half).ok()).flatten();
+    let changed = after != *before;
     let message = format!("{tag}'s part {}.", if changed { "set" } else { "unchanged" });
     let reply = PartsetReply { changed, device: c, main, accessories: before.accessories.len(), message };
     Ok(match changed {
@@ -275,6 +289,7 @@ impl Generic for Partset {
         }
         let mut after = before.clone();
         after.main = main.map(Box::new);
+        crate::references::devices::parse::parts_fit(&after, &tag)?;
         let ops = vec![Op::ModifyDevice { id: c, before: before.clone(), after }];
         Ok(Outcome::edit("Part", ops, reply(true)))
     }

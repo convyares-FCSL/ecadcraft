@@ -26,8 +26,8 @@ pub fn connection_point_positions(doc: &Document, page: PageId) -> Vec<(Connecti
 }
 
 /// Where `connection_point` is shown on `page`: the first entry for it in [`connection_point_positions`], found
-/// through its component's representations only, so the cost does not grow with the page or
-/// the project.
+/// through its component's representations on that page only, so the cost does not grow with the
+/// project.
 ///
 /// # Semantics
 /// The same answer as `connection_point_positions(doc, page)`'s first entry for `connection_point` on any valid
@@ -39,9 +39,7 @@ pub fn connection_point_position(doc: &Document, page: PageId, connection_point:
         Some(t) => t.owner.subject(),
         None => Subject::Cable(doc.cable_point(connection_point)?.0),
     };
-    doc.representations_of(subject)
-        .filter(|(_, r)| r.page == page)
-        .find_map(|(_, r)| shown_by(doc, r).into_iter().find(|(t, _)| *t == connection_point).map(|(_, p)| p))
+    doc.representations_of_on(subject, page).find_map(|(_, r)| shown_by(doc, r).into_iter().find(|(t, _)| *t == connection_point).map(|(_, p)| p))
 }
 
 /// The terminals a component representation shows, with their positions, in the order
@@ -56,8 +54,8 @@ fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> 
         Subject::Aid(a) => a.into(),
         _ => return Vec::new(),
     };
-    match r.form {
-        Form::Drawn => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
+    match &r.form {
+        Form::Drawn | Form::Slash { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
         Form::Symbol => {
             let Some(ItemKind::Symbol(inst)) = r.items.first().and_then(|i| doc.items.get(i)).map(|i| &i.kind) else {
                 return Vec::new();
@@ -235,9 +233,9 @@ enum Node {
 /// linear, not quadratic, memory.
 pub const MAX_LISTED_PARTNERS: usize = 3;
 
-/// Most references one cable may have: one continuation. More
+/// Most references one cable may have. More
 /// can only come from a file; they are reported, never made by a command.
-pub const MAX_REFERENCES_PER_CABLE: usize = 2;
+pub const MAX_REFERENCES_PER_CABLE: usize = 64;
 
 /// Most member routes on a page whose direction is averaged to place one reference text: enough
 /// for any real cable, and a bound on the work per reference.
@@ -334,18 +332,22 @@ pub struct CableReference {
     pub row_label: Option<String>,
     /// The project's reference style when derived.
     pub style: ReferenceStyle,
-    /// The cable's other references, in page order, then column, then ID: at most
-    /// [`MAX_LISTED_PARTNERS`] of them (the count is [`CableReference::partner_count`]).
+    /// Its other ends, in page order, then column, then ID: at most
+    /// [`MAX_LISTED_PARTNERS`] of them (the count is [`CableReference::partner_count`]). The references its own cores go
+    /// on to; for one no core goes on through yet, the cable's others like it on other pages.
     pub partners: Vec<RepresentationId>,
-    /// How many other references the cable has.
+    /// How many other ends it has.
     pub partner_count: usize,
+    /// A core goes on through it to one of its partners.
+    pub linked: bool,
     /// The place of each partner ([`CableReference::locator`], at most [`MAX_LISTED_PARTNERS`],
     /// then `+N`), separated by a space; [`unlocated`] for an orphan, and for a partner that
     /// cannot be located.
     pub text: String,
-    /// The cable has no other reference.
+    /// It has no other end.
     pub orphan: bool,
-    /// The cable's members whose conductor has a route on `page`.
+    /// The cores that go on through it with a line on `page`; for one no core goes on through yet, all the cable's cores
+    /// with a line there.
     pub wires_here: usize,
     /// The unit direction from `at` toward its text: away from the wires (the opposite of the mean
     /// direction in which the member routes on the page run away from `at`); `+x` when no member
@@ -416,6 +418,43 @@ pub fn cable_references_of(doc: &Document, cables: &BTreeSet<CableId>) -> Vec<Ca
     references_from(doc, references)
 }
 
+/// The references of `cable` with no other end ([`CableReference::orphan`]), in ID order, without working out what any shows.
+pub fn orphan_references_of(doc: &Document, cable: CableId) -> Vec<RepresentationId> {
+    let references: Vec<(RepresentationId, PageId, CableId)> =
+        doc.representations_of(Subject::Cable(cable)).filter(|(_, r)| r.role == crate::Role::Reference).map(|(id, r)| (id, r.page, cable)).collect();
+    let links = links_between(doc, &references);
+    let waiting: Vec<_> = references.iter().enumerate().filter(|(i, _)| !links.contains_key(i)).map(|(_, r)| r).collect();
+    // Of those waiting, one on another page is an other end: only when all are on one page has none.
+    let one_page = waiting.windows(2).all(|p| matches!(p, [a, b] if a.1 == b.1));
+    if one_page { waiting.into_iter().map(|r| r.0).collect() } else { Vec::new() }
+}
+
+/// The references joined by a core that goes on from one page to the next through both, each by its place in `references`:
+/// a core's named points are in the order it runs, so two neighbours on different pages are one page break.
+fn links_between(doc: &Document, references: &[(RepresentationId, PageId, CableId)]) -> BTreeMap<usize, BTreeSet<usize>> {
+    let mut at: BTreeMap<ConnectionPointId, usize> = BTreeMap::new();
+    for (i, r) in references.iter().enumerate() {
+        let points = doc.representations.get(&r.0).into_iter().flat_map(|x| x.connection_points.keys());
+        at.extend(points.map(|t| (*t, i)));
+    }
+    let mut out: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    if at.is_empty() {
+        return out;
+    }
+    let cables: BTreeSet<CableId> = references.iter().map(|r| r.2).collect();
+    for m in cables.iter().filter_map(|k| doc.cables.get(k)).flat_map(|c| &c.cores) {
+        let ends: Vec<usize> = m.through.iter().filter_map(|t| at.get(t).copied()).collect();
+        for pair in ends.windows(2) {
+            let [a, b] = pair else { continue };
+            if references.get(*a).map(|r| r.1) != references.get(*b).map(|r| r.1) {
+                out.entry(*a).or_default().insert(*b);
+                out.entry(*b).or_default().insert(*a);
+            }
+        }
+    }
+    out
+}
+
 /// [`cable_references`] of the reference representations `references` (each listed once).
 fn references_from(doc: &Document, references: Vec<(RepresentationId, &Representation)>) -> Vec<CableReference> {
     if references.is_empty() {
@@ -427,8 +466,8 @@ fn references_from(doc: &Document, references: Vec<(RepresentationId, &Represent
     let mut pages: BTreeMap<PageId, (Grid, String)> = BTreeMap::new();
     // Route ends per (conductor, page), looked up once each (a cable may list a conductor twice).
     let mut routes: BTreeMap<(WireId, PageId), Option<(Pt, Pt)>> = BTreeMap::new();
-    // The member routes of each (cable, page) with a reference, built once per pair.
-    let mut here: BTreeMap<(CableId, PageId), Vec<(Pt, Pt)>> = BTreeMap::new();
+    // The member routes of each (cable, page) with a reference, by the core's place in the cable, built once per pair.
+    let mut here: BTreeMap<(CableId, PageId), Vec<(usize, (Pt, Pt))>> = BTreeMap::new();
     for (_, r) in &references {
         let Subject::Cable(cable) = r.subject else { continue };
         if here.contains_key(&(cable, r.page)) {
@@ -436,17 +475,20 @@ fn references_from(doc: &Document, references: Vec<(RepresentationId, &Represent
         }
         let members = doc.cables.get(&cable).map(|c| c.cores.as_slice()).unwrap_or_default();
         let line = |route: &crate::objects::route::Route| route.end_points().filter(|_| route.page == r.page).map(|[a, b]| (a, b));
-        let ends: Vec<(Pt, Pt)> = members
+        let ends: Vec<(usize, (Pt, Pt))> = members
             .iter()
-            .filter_map(|m| {
+            .enumerate()
+            .filter_map(|(i, m)| {
                 // The line landing on the core's named point on this page, else its wire's
                 // route here, else the loose line it sits on.
                 let through = m.through.iter().flat_map(|t| doc.routes_at(*t)).filter_map(|x| doc.routes.get(&x)).find_map(line);
-                through.or_else(|| match m.position {
-                    crate::CorePosition::Wire(w) => *routes.entry((w, r.page)).or_insert_with(|| route_ends_on(doc, w, r.page)),
-                    crate::CorePosition::Route { route, .. } => doc.routes.get(&route).and_then(line),
-                    crate::CorePosition::Unplaced => None,
-                })
+                through
+                    .or_else(|| match m.position {
+                        crate::CorePosition::Wire(w) => *routes.entry((w, r.page)).or_insert_with(|| route_ends_on(doc, w, r.page)),
+                        crate::CorePosition::Route { route, .. } => doc.routes.get(&route).and_then(line),
+                        crate::CorePosition::Unplaced => None,
+                    })
+                    .map(|ends| (i, ends))
             })
             .collect();
         here.insert((cable, r.page), ends);
@@ -459,7 +501,11 @@ fn references_from(doc: &Document, references: Vec<(RepresentationId, &Represent
             ItemKind::Primitive(Primitive::Point { at }) if at.is_finite() => Some(*at),
             _ => None,
         });
-        let ends = here.get(&(cable, r.page)).map(Vec::as_slice).unwrap_or_default();
+        let cores = doc.cables.get(&cable).map(|c| c.cores.as_slice()).unwrap_or_default();
+        let own = |i: &usize| {
+            r.connection_points.is_empty() || cores.get(*i).is_some_and(|m| m.through.iter().any(|t| r.connection_points.contains_key(t)))
+        };
+        let ends: Vec<(Pt, Pt)> = here.get(&(cable, r.page)).into_iter().flatten().filter(|(i, _)| own(i)).map(|(_, e)| *e).collect();
         let wires_here = ends.len();
         let (mut sx, mut sy) = (0.0_f64, 0.0_f64);
         for (a, b) in ends.iter().take(MAX_DIRECTION_SAMPLES) {
@@ -488,6 +534,7 @@ fn references_from(doc: &Document, references: Vec<(RepresentationId, &Represent
             style,
             partners: Vec::new(),
             partner_count: 0,
+            linked: false,
             text: String::new(),
             orphan: true,
             wires_here,
@@ -496,19 +543,33 @@ fn references_from(doc: &Document, references: Vec<(RepresentationId, &Represent
     }
     // Page order (a page in no order last), then column, then ID.
     out.sort_by_key(|r| (r.position.unwrap_or(usize::MAX), r.column.unwrap_or(u32::MAX), r.reference));
-    // Partners: the cable's other references, already in that order. Each reference keeps at
-    // most MAX_LISTED_PARTNERS of them and a count, so the work and memory are linear in the
-    // number of references (a hostile file may hold many of one cable).
-    let mut by_cable: BTreeMap<CableId, Vec<usize>> = BTreeMap::new();
-    for (i, r) in out.iter().enumerate() {
-        by_cable.entry(r.cable).or_default().push(i);
+    let links = links_between(doc, &out.iter().map(|r| (r.reference, r.page, r.cable)).collect::<Vec<_>>());
+    // Of the references no core goes on through yet: the first few of each cable's pages and how many there are, so the work
+    // and memory are linear in the number of references (a hostile file may hold many of one cable).
+    let mut waiting: BTreeMap<CableId, BTreeMap<(usize, PageId), (Vec<usize>, usize)>> = BTreeMap::new();
+    for (i, r) in out.iter().enumerate().filter(|(i, _)| !links.contains_key(i)) {
+        let (first, n) = waiting.entry(r.cable).or_default().entry((r.position.unwrap_or(usize::MAX), r.page)).or_default();
+        if first.len() < MAX_LISTED_PARTNERS {
+            first.push(i);
+        }
+        *n += 1;
     }
+    let waiting_count: BTreeMap<CableId, usize> = waiting.iter().map(|(k, pages)| (*k, pages.values().map(|(_, n)| n).sum())).collect();
     let locators: Vec<String> = out.iter().map(CableReference::locator).collect();
     let ids: Vec<RepresentationId> = out.iter().map(|r| r.reference).collect();
     for (i, r) in out.iter_mut().enumerate() {
-        let same = by_cable.get(&r.cable).map(Vec::as_slice).unwrap_or_default();
-        let count = same.len().saturating_sub(1);
-        let shown: Vec<usize> = same.iter().copied().filter(|j| *j != i).take(MAX_LISTED_PARTNERS).collect();
+        let linked = links.get(&i);
+        let (shown, count): (Vec<usize>, usize) = match linked {
+            Some(to) => (to.iter().copied().take(MAX_LISTED_PARTNERS).collect(), to.len()),
+            None => {
+                let pages = waiting.get(&r.cable);
+                let here = pages.and_then(|p| p.get(&(r.position.unwrap_or(usize::MAX), r.page))).map_or(0, |(_, n)| *n);
+                let elsewhere =
+                    pages.into_iter().flatten().filter(|((_, page), _)| *page != r.page).flat_map(|(_, (first, _))| first.iter().copied());
+                (elsewhere.take(MAX_LISTED_PARTNERS).collect(), waiting_count.get(&r.cable).map_or(0, |n| n - here))
+            }
+        };
+        r.linked = linked.is_some();
         r.partners = shown.iter().filter_map(|j| ids.get(*j).copied()).collect();
         r.partner_count = count;
         r.orphan = count == 0;

@@ -8,12 +8,15 @@
 //! from absent. Input is strict: a value of the wrong kind is refused, never ignored.
 //!
 //! A parameter that does not read is refused in one uniform wording, built from its name and the
-//! kind its schema gives ([`parse`]): "`wire` (hex id) is required", "`at` must be a point
+//! kind its schema gives ([`parse`]): "`page` (hex id) is required", "`at` must be a point
 //! [x, y]", "`colour` is not a parameter of this command; it takes …". A field of an object
 //! parameter is named by its path: "`set.shield` must be one of …". The JSON Schema comes from
 //! the same struct ([`schema`]), so what an agent reads cannot drift from what the command takes.
 //!
 //! Excludes: running a command (the engine's runner and its session commands).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use crate::CmdError;
 use crate::commands::names::Named;
@@ -189,13 +192,16 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
         }
     }
     let pair = |n: &str, p: &str| (n.to_string(), p.to_string());
-    let k = if let Some(words) = s["enum"].as_array() {
+    // The words of a set that also takes a name of the person's own are its examples ([`Words::OPEN`]).
+    let k = if let Some(words) = s["enum"].as_array().or_else(|| s["examples"].as_array()) {
         let words: Vec<String> = words.iter().filter(|w| !w.is_null()).map(Value::to_string).collect();
         (format!("one of {}", words.join(", ")), format!("one of {}", words.join(", ")))
     } else if let Some(named) = Named::of(s) {
         match named {
-            Named::Device | Named::DeviceOrHalf => pair("tag or hex id", "a tag or a hex id"),
+            Named::Device | Named::DeviceOrHalf | Named::Cable => pair("tag or hex id", "a tag or a hex id"),
             Named::Point => pair("pin name or hex id", "a pin name (-K01:A1) or a hex id"),
+            Named::Image => pair("image name or hex id", "an image's name or a hex id"),
+            Named::Wire => pair("wire number or hex id", "a wire number or a hex id"),
         }
     } else if s["format"] == "hex-id" {
         pair("hex id", "a hex id")
@@ -220,8 +226,8 @@ fn describe(root: &Value, s: &Value) -> ((String, String), bool) {
     (k, nullable)
 }
 
-/// The JSON Schema of the parameters `P` as a caller may give them: [`schema`], where a device or connection
-/// point may also be its printed name ([`crate::commands::names`]), so its text need not be an ID.
+/// The JSON Schema of the parameters `P` as a caller may give them: [`schema`], where a device, connection
+/// point, cable or wire may also be its printed name ([`crate::commands::names`]), so its text need not be an ID.
 pub fn params_schema<P: JsonSchema>() -> Value {
     fn open(s: &mut Value) {
         let named = Named::of(s).is_some();
@@ -240,6 +246,13 @@ pub fn params_schema<P: JsonSchema>() -> Value {
     let mut s = schema::<P>();
     open(&mut s);
     s
+}
+
+/// [`schema`], made once for each struct: every call of a command reads its parameters by it.
+pub(crate) fn kept_schema<P: JsonSchema>() -> Arc<Value> {
+    static KEPT: LazyLock<Mutex<BTreeMap<String, Arc<Value>>>> = LazyLock::new(Mutex::default);
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(kept.entry(P::schema_id().into_owned()).or_insert_with(|| Arc::new(schema::<P>())))
 }
 
 /// The JSON Schema of `P`.
@@ -290,7 +303,11 @@ fn shape(root: &Value, s: &Value, open: bool) -> String {
         let w: Option<Vec<String>> = alts.iter().filter(|a| !a.is_null()).map(|a| a.get("const").map(Value::to_string)).collect();
         w.filter(|w| !w.is_empty()).map(|w| w.join("|"))
     };
-    if let Some(e) = s["enum"].as_array().and_then(|e| words(&e.iter().map(|w| serde_json::json!({"const": w})).collect::<Vec<_>>())) {
+    if let Some(e) = s["enum"]
+        .as_array()
+        .or_else(|| s["examples"].as_array())
+        .and_then(|e| words(&e.iter().map(|w| serde_json::json!({"const": w})).collect::<Vec<_>>()))
+    {
         return e;
     }
     for key in ["anyOf", "oneOf"] {
@@ -481,6 +498,8 @@ impl TextOrNumber {
 pub trait Words: Sized {
     /// The words the help lists.
     const WORDS: &'static [&'static str];
+    /// Whether it also takes a name of the person's own, so that the words are not the whole of it.
+    const OPEN: bool = false;
 
     /// The value `text` names (surrounding space and case ignored), if any.
     fn read(text: &str) -> Option<Self>;
@@ -514,6 +533,9 @@ impl<T: Words> JsonSchema for Said<T> {
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        if T::OPEN {
+            return schemars::json_schema!({"type": "string", "examples": T::WORDS});
+        }
         schemars::json_schema!({"type": "string", "enum": T::WORDS})
     }
 }
@@ -588,13 +610,13 @@ mod tests {
     #[test]
     fn input_refusals_are_uniform() {
         let rows = [
-            (json!({}), "`wire` (hex id) is required"),
-            (Value::Null, "`wire` (hex id) is required"),
+            (json!({}), "`wire` (wire number or hex id) is required"),
+            (Value::Null, "`wire` (wire number or hex id) is required"),
             (json!([1, 2, 3]), NOT_AN_OBJECT),
             (json!("x"), NOT_AN_OBJECT),
             (json!(5), NOT_AN_OBJECT),
-            (json!({"wire": 5}), "`wire` must be a hex id"),
-            (json!({"wire": "zz"}), "`wire` must be a hex id"),
+            (json!({"wire": 5}), "`wire` must be a wire number or a hex id"),
+            (json!({"wire": "zz"}), "`wire` must be a wire number or a hex id"),
             (json!({"wire": "00000000000000000000000000000001", "at": "here"}), "`at` must be a point [x, y], or null"),
             (json!({"wire": "00000000000000000000000000000001", "on": 1}), "`on` must be true or false, or null"),
             (json!({"wire": "00000000000000000000000000000001", "value": 1}), "`value` must be text, or null"),
@@ -602,7 +624,7 @@ mod tests {
                 json!({"wire": "00000000000000000000000000000001", "many": ["00000000000000000000000000000001", "00000000000000000000000000000002", "00000000000000000000000000000003"]}),
                 "`many` takes at most 2 entries",
             ),
-            (json!({"wire": "00000000000000000000000000000001", "many": ["x"]}), "`many` must be a list of hex ids, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "many": ["x"]}), "`many` must be a list of wire number or hex ids, or null"),
             (
                 json!({"wire": "00000000000000000000000000000001", "colour": 1}),
                 "`colour` is not a parameter of this command; it takes `at`, `many`, `on`, `set`, `value`, `wire`",

@@ -55,6 +55,7 @@ pub(crate) fn cable_named(doc: &ecad_model::Document, m: Mapped) -> Result<Cable
         | Mapped::DeviceReference(_)
         | Mapped::JumperBar(..)
         | Mapped::SymbolLink(..)
+        | Mapped::Image(_)
         | Mapped::Panel(_) => Err(NOT_A_CABLE),
     }
 }
@@ -68,9 +69,8 @@ impl CableView {
         }
         let r = commit(s, "cableview", &params)?;
         let shown = r.get("view").and_then(Value::as_str).and_then(View::parse).unwrap_or(View::Traditional);
-        let mut line = read(s, |p, _| Ok(ecad_electrical::cables::layout::switched(p.ledger.document(), cable, shown.name()))).unwrap_or_else(|_| {
-            format!("Cable {}… now shown in {} view.", ecad_electrical::terminal_strips::terminal_blocks::short(&cable.hex()), shown.name())
-        });
+        let mut line = read(s, |p, _| Ok(ecad_electrical::cables::layout::switched(p.ledger.document(), cable, shown.name())))
+            .unwrap_or_else(|_| format!("Cable now shown in {} view.", shown.name()));
         if let Some(reason) = r.get("reason").and_then(Value::as_str) {
             line.pop();
             line.push_str(&format!(" (not remembered: {reason})."));

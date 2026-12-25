@@ -116,7 +116,6 @@ channels! {
     CHANNELS_DQ = "dq", "DQ";
     CHANNELS_AI = "ai", "AI";
     CHANNELS_AO = "ao", "AO";
-    CHANNELS_RTD = "rtd", "RTD";
     CHANNELS_IOL = "iol", "IO-Link";
 }
 
@@ -168,7 +167,6 @@ colours! {
     COLOUR_DQ = "dq", "a DQ slot";
     COLOUR_AI = "ai", "an AI slot";
     COLOUR_AO = "ao", "an AO slot";
-    COLOUR_RTD = "rtd", "an RTD slot";
     COLOUR_IOL = "iol", "an IO-Link slot";
     COLOUR_PS = "ps", "a power supply slot";
     COLOUR_PM = "pm", "a power feed slot";
@@ -394,6 +392,17 @@ pub static SPARE_TEXT: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+pub static NOT_USED_TEXT: Entry = Entry {
+    key: "plc.not_used.text",
+    label: "Text under a channel marked not used",
+    group: GROUP,
+
+    kind: Kind::Text { max_chars: 16 },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 pub static ADDRESS_SHOW: Entry = Entry {
     key: "plc.text.address.show",
     label: "Show addresses on channels",
@@ -502,7 +511,6 @@ pub static ENTRIES: &[&Entry] = &[
     &CHANNELS_DQ,
     &CHANNELS_AI,
     &CHANNELS_AO,
-    &CHANNELS_RTD,
     &CHANNELS_IOL,
     &CAPTION,
     &CAPTION_SHOW,
@@ -519,6 +527,7 @@ pub static ENTRIES: &[&Entry] = &[
     &ANALOG_BYTES,
     &IOL_BYTES,
     &SPARE_TEXT,
+    &NOT_USED_TEXT,
     &ADDRESS_SHOW,
     &ROTATION,
     &REFERENCE_TABLE,
@@ -539,7 +548,6 @@ pub static ENTRIES: &[&Entry] = &[
     &COLOUR_DQ,
     &COLOUR_AI,
     &COLOUR_AO,
-    &COLOUR_RTD,
     &COLOUR_IOL,
     &COLOUR_PS,
     &COLOUR_PM,

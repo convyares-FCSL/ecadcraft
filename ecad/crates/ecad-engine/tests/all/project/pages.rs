@@ -18,7 +18,7 @@ fn save_from_either_page_saves_the_whole_project() {
     h.activate(p1);
     h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
     h.activate(p2);
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let (head, persisted, len) = h.p(|p| (p.ledger.head(), p.ledger.persisted(), p.ledger.log().len()));
     assert_eq!(persisted, head);
     let (stored, id) = h.p(|p| (p.storage.store.bytes(), p.id));
@@ -32,7 +32,7 @@ fn save_from_either_page_saves_the_whole_project() {
     h.activate(p1);
     let i1 = h.page_index(p1).unwrap();
     assert!(h.s.doc_unsaved(i1), "still unsaved after switching");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.ledger.is_unsaved()));
     assert!(!h.s.doc_unsaved(i1));
     h.check();

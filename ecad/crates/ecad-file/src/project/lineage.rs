@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use ecad_model::{Document, History, ModelError, ProjectId, Transaction, TxId, TxKind};
+use ecad_model::{Document, DocumentParts, History, ModelError, ProjectId, Transaction, TxId, TxKind};
 use rayon::prelude::*;
 use serde_json::Value;
 
@@ -201,9 +201,18 @@ pub(super) fn nearest_snapshot(r: &Reader, branch: BranchId, seq: u64) -> Result
 /// Missing or damaged rows or chunks, and replay failures.
 pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(Document, HighWater), FileError> {
     let line = lineage.get(i).ok_or(FileError::LineageIndex)?;
-    let (mut doc, mut high, from, prev) = match nearest_snapshot(r, line.branch, seq)? {
-        Some(v) => {
-            let (doc, meta) = load_snapshot(r, &v)?;
+    // One that does not load is passed over for the one before it: the steps in between give the same state.
+    let mut nearest = nearest_snapshot(r, line.branch, seq)?.map(|v| (load_snapshot(r, &v), v));
+    while let Some((Err(_), v)) = &nearest {
+        let Some(before) = v.point.seq.checked_sub(1) else {
+            nearest = None;
+            break;
+        };
+        nearest = nearest_snapshot(r, line.branch, before)?.map(|v| (load_snapshot(r, &v), v));
+    }
+    let (mut doc, mut high, from, prev) = match nearest {
+        Some((loaded, v)) => {
+            let (doc, meta) = loaded?;
             // A snapshot without cached marks has them counted from the history.
             let high = match meta {
                 Some(m) => m.tag_high,
@@ -292,6 +301,17 @@ fn scan_tag_high(r: &Reader, branch: BranchId, mut high: HighWater, after: u64, 
 
 /// Read a snapshot's document and its `model:meta`: every chunk, each checked against its hash.
 pub(super) fn load_snapshot(r: &Reader, v: &VersionRecord) -> Result<(Document, Option<ModelMeta>), FileError> {
+    let (parts, meta) = snapshot_parts(r, v)?;
+    Ok((Document::from_parts(parts), meta))
+}
+
+/// [`load_snapshot`] with every invariant checked, beside the building of its nets.
+pub(super) fn load_checked(r: &Reader, v: &VersionRecord) -> Result<(Document, Option<ModelMeta>), FileError> {
+    let (parts, meta) = snapshot_parts(r, v)?;
+    Ok((Document::from_parts_checked(parts)?, meta))
+}
+
+fn snapshot_parts(r: &Reader, v: &VersionRecord) -> Result<(DocumentParts, Option<ModelMeta>), FileError> {
     let set = ChunkSet::from_record(&v.chunks)?;
     let mut stored = Vec::with_capacity(set.chunks.len());
     for (key, hash) in &set.chunks {

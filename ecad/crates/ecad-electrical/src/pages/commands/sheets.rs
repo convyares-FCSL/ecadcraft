@@ -472,7 +472,7 @@ fn absorb(into: &mut Planned, x: Planned) {
 
 /// The code of entry `key` of aspect `a`, also when `pending` adds it in this transaction.
 fn code_with(doc: &Document, pending: &Pending, a: Aspect, key: &str) -> String {
-    designations::code_of(doc, a, key).or_else(|| pending.new_codes.iter().rev().find(|(x, _)| *x == a).map(|(_, c)| c.clone())).unwrap_or_default()
+    pending.code_of(doc, a, key).unwrap_or_default()
 }
 
 /// `pageprops`: the ops writing `change` to `page`.
@@ -1267,6 +1267,9 @@ pub struct PageReply {
     /// A panel layout page's cable-entry list: shown or hidden.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
     /// A panel layout page's notes it has no room for, one line each (`pageprops` only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes_not_shown: Vec<String>,
@@ -1309,6 +1312,7 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
             Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.cable_entry),
             _ => None,
         },
+        user_fields: pg.map(|x| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Page, &x.user)).unwrap_or_default(),
         notes_not_shown: Vec::new(),
         changed: None,
     }

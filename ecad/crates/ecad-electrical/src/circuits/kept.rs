@@ -52,6 +52,21 @@ pub struct Touch {
 }
 
 impl Touch {
+    /// Add what `other`, a later change, reaches.
+    pub fn extend(&mut self, other: Touch) {
+        self.subjects.extend(other.subjects);
+        self.retrace.extend(other.retrace);
+        self.nets.extend(other.nets);
+        self.devices.extend(other.devices);
+        self.styles.extend(other.styles);
+        self.locations.extend(other.locations);
+        self.boxes.extend(other.boxes);
+        self.moved.extend(other.moved);
+        self.pages.extend(other.pages);
+        self.all_results |= other.all_results;
+        self.table |= other.table;
+    }
+
     /// Add what `ops` reach in `doc`: [`Touch::note`] for each of their effects.
     pub fn collect(&mut self, doc: &Document, ops: &[Op]) {
         for effect in &ecad_model::document::effect::Effects::of(ops) {
@@ -112,11 +127,12 @@ impl Touch {
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
-            // A location entry's code changed (or the entry came or went): the rows
-            // naming it are worded again.
-            Effect::Project { before, after } => {
-                self.locations.extend(crate::locations::designations::changed_codes(before, after, crate::locations::designations::Aspect::Location));
+            // A location reads otherwise (or came or went): the rows naming it, or one under it, are worded again.
+            Effect::Designation { .. } => {
+                let changed = crate::locations::designations::changed_entries(doc, effect, crate::locations::designations::Aspect::Location);
+                self.locations.extend(changed);
             }
+            Effect::Project { .. } => {}
             Effect::Style { catalogue, id, .. } => {
                 if *catalogue == ecad_model::StyleCatalogue::RatingTable {
                     self.all_results = true;
@@ -129,7 +145,7 @@ impl Touch {
                     }
                 }
             }
-            Effect::FieldRule { .. } | Effect::CheckChoice => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.table = true;
@@ -222,6 +238,8 @@ impl Touch {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }
@@ -241,8 +259,8 @@ pub struct Kept {
     unread: BTreeMap<DeviceId, (usize, String)>,
     /// The rating table's own rows.
     table_rows: Vec<Issue>,
-    /// How many subjects the last build or update evaluated, and re-traced (the update map's
-    /// counters).
+    /// How many subjects the last build or update evaluated, and how many nets it traced from for them (the update
+    /// map's counters).
     pub evaluated: usize,
     pub retraced: usize,
     /// Bumped by every build and update; with [`Kept::last`], a view that copied the results
@@ -267,6 +285,14 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// The volt drop from the supply to the far end of `s`, on the load tree `tree` these results are of.
+    pub fn from_supply(&self, doc: &Document, tree: &super::load_tree::LoadTree, s: RatedSubject) -> Option<super::from_supply::Dropped> {
+        use super::from_supply::{FromSupply, Own};
+        self.results.get(&s).filter(|r| r.has_drop())?;
+        let to = super::supply::nets_of(doc, s).into_iter().collect();
+        FromSupply::new(doc, tree, &to, &mut |s| Own::of(self.results.get(&s))).of(doc, s)
+    }
+
     /// Every subject, from scratch, the load tree traced now.
     pub fn build(doc: &Document) -> Self {
         Kept::build_with(doc, std::sync::Arc::new(NetLoads::of(doc, &super::load_tree::tree(doc))))
@@ -284,6 +310,7 @@ impl Kept {
             k.put(doc, &mut ctx, s, true);
         }
         k.unrated_pass(doc, &mut ctx);
+        k.retraced = ctx.traces.walked();
         k.table_rows = table_issues(&ctx);
         k.methods = ctx.table.as_ref().map(|t| t.data.methods()).unwrap_or_default();
         k.epoch = 1;
@@ -397,11 +424,9 @@ impl Kept {
                 && !self.results.is_empty()
                 && is_panel_wire(doc, c)
                 && doc.wires().contains_key(&c)
+                && crate::styles::custom::On::Wire(c).values(doc).is_none()
             {
-                let f = found.unwrap_or_else(|| {
-                    self.retraced += 1;
-                    trace::trace_subject(doc, s)
-                });
+                let f = found.unwrap_or_else(|| ctx.traces.of(doc, s));
                 if !f.devices.is_empty() {
                     self.unrated.insert(c);
                     // On the path index (a connectivity change re-traces it), not on `protects`: a
@@ -415,13 +440,7 @@ impl Kept {
             return;
         }
         self.evaluated += 1;
-        let found = match found {
-            Some(f) => f,
-            None => {
-                self.retraced += 1;
-                trace::trace_subject(doc, s)
-            }
-        };
+        let found = found.unwrap_or_else(|| ctx.traces.of(doc, s));
         let r = evaluate(doc, ctx, s, &found);
         for n in &found.path {
             self.path.entry(*n).or_default().insert(s);
@@ -466,7 +485,6 @@ impl Kept {
     /// current changed and their cables. Returns the subjects whose rows may have changed.
     pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
         self.evaluated = 0;
-        self.retraced = 0;
         // The rating table is parsed again only when an op reaches it.
         let fresh = touch.table || touch.all_results;
         // Location boxes reached are read again; the rest are kept.
@@ -481,7 +499,7 @@ impl Kept {
             && *power != *self.power
         {
             let conn = doc.connectivity();
-            for n in power.changed(&self.power) {
+            for n in power.changed(doc, &self.power) {
                 for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
                     loaded.insert(RatedSubject::Wire(*c));
                     loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
@@ -501,10 +519,12 @@ impl Kept {
                 retrace.extend(set.iter().copied());
             }
         }
-        // New subjects on touched nets: the conductors there and their cables.
+        // New subjects on touched nets: the conductors there and their cables. While nothing is rated, a wire that did
+        // not change itself becomes rated only by the type its net gives it, and a cable by nothing of its nets.
         let conn = doc.connectivity();
+        let rated = !self.results.is_empty();
         for n in &touch.nets {
-            if let Some(net) = conn.net(*n) {
+            if let Some(net) = conn.net(*n).filter(|net| rated || net_rates_wires(doc, &ctx, net)) {
                 for c in &net.wires {
                     retrace.insert(RatedSubject::Wire(*c));
                     for k in doc.cables_of(*c) {
@@ -563,9 +583,11 @@ impl Kept {
             self.put(doc, &mut ctx, *s, false);
             changed.insert(*s);
         }
-        if touch.all_results || touch.table {
+        // The project's first rated wire, or its last one gone: the others count as unrated from here on, or no more.
+        if touch.all_results || touch.table || rated == self.results.is_empty() {
             self.unrated_pass(doc, &mut ctx);
         }
+        self.retraced = ctx.traces.walked();
         if touch.table || touch.all_results {
             self.table_rows = table_issues(&ctx);
             self.methods = ctx.table.as_ref().map(|t| t.data.methods()).unwrap_or_default();

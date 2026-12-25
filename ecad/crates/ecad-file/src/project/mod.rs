@@ -1,19 +1,25 @@
-//! A project in a version 2 file: opening from the latest snapshot and its tail, and saving.
+//! A project in its file: opening from the latest snapshot and its tail, and saving.
 //!
 //! - **Open** reads `meta`, the branch row and its head transaction, the latest snapshot's chunks
 //!   (the whole active snapshot) and the transactions after it, each checked against its chain value and
 //!   replayed with every check. It never reads other
 //!   branches, older versions, transactions before the snapshot, or assets. Older transactions are
-//!   read on demand through [`StoreHistory`] (undo past the snapshot, `state_at`).
+//!   read on demand through [`StoreHistory`] (undo past the snapshot, `state_at`), and once more beside the open
+//!   project by [`HistoryCheck`].
+//! - **A damaged file** opens at the newest state that can be proved, read-only, from a copy of what still reads
+//!   ([`Project::open_sound`]).
 //! - **Save** writes the pending transactions, the snapshots of any versions they name and of an
 //!   automatic snapshot every `cache.every` transactions, the branch head and `meta` in one redb
 //!   write transaction. Chunks are built incrementally from the last snapshot ([`crate::chunks::Dirty`]).
 //!   Nothing stored is read back to check it; its cost follows what is written.
 
+mod assets;
 mod branches;
+mod history_check;
 mod lineage;
 mod open;
 mod report;
+mod salvage;
 mod save;
 
 use std::collections::BTreeMap;
@@ -29,12 +35,16 @@ use crate::store::Store;
 use ecad_model::naming::tag::HighWater;
 use lineage::StackState;
 
+pub use assets::Freed;
 pub use branches::check_branch_name;
+pub use history_check::HistoryCheck;
 pub use lineage::{Line, StoreHistory, line_state, lineage};
 pub(crate) use lineage::{Lineage, decode_row};
 pub use open::project_id;
-pub(crate) use open::{format_note, main_branch_pub, read_facts_pub};
-pub use report::{BranchError, Damage, OpenError, Report, SaveError, Saved};
+pub(crate) use open::{main_branch_pub, read_facts_pub};
+pub use report::{BranchError, Damage, LostBranch, OpenError, Report, SaveError, Saved, Shown};
+pub use salvage::Again;
+pub use save::{Prepared, Written};
 
 /// The in-memory snapshot the next one is built from. `set` is `None` for a branch opened from
 /// its parent's state (it has no snapshot of its own yet): its first snapshot is built whole.
@@ -44,7 +54,7 @@ struct Snap {
     set: Option<ChunkSet>,
 }
 
-/// A project bound to a version 2 database.
+/// A project bound to its database.
 #[derive(Debug)]
 pub struct Project {
     store: Arc<Store>,
@@ -69,6 +79,8 @@ pub struct Project {
     read_only: Option<String>,
     /// Why the file is read-only, apart from damage on the branch shown (kept across a switch).
     file_read_only: Option<String>,
+    /// `store` is a copy of what could be read of a damaged file ([`salvage`]).
+    salvaged: bool,
     created_ms: Option<u64>,
     last_save: Option<Saved>,
     /// `meta.writer` names this build already (written by the first save of a session).
@@ -118,7 +130,7 @@ struct MergeFollow {
     reopened: BTreeMap<u64, BranchId>,
 }
 
-/// A project opened from a version 2 database.
+/// A project opened from its database.
 #[derive(Debug)]
 pub struct Opened {
     pub project: Project,
@@ -126,7 +138,7 @@ pub struct Opened {
     pub report: Report,
     /// Words this build does not read in the file's container facts: each `meta` name not in
     /// [`META_NAMES`](crate::schema::META_NAMES). When there are any the project opens read-only
-    /// (pre-v1 strict reading) and the file is kept as it is.
+    /// and the file is kept as it is.
     pub unknown_words: Vec<ecad_model::document::strict::UnknownWord>,
 }
 
@@ -195,9 +207,33 @@ impl Project {
         self.read_only.as_deref()
     }
 
+    /// Whether this is what could be read of a damaged file, held in memory ([`Project::open_sound`]).
+    pub fn salvaged(&self) -> bool {
+        self.salvaged
+    }
+
     /// Make the project read-only (another session holds the file's lock).
     pub(crate) fn set_read_only(&mut self, why: String) {
         self.read_only = Some(why);
+    }
+
+    /// Make the file read-only for the rest of the session, whichever branch is shown: its history is damaged.
+    pub(crate) fn refuse_writes(&mut self, why: String) {
+        self.file_read_only.get_or_insert_with(|| why.clone());
+        self.read_only.get_or_insert(why);
+    }
+
+    /// Go on as `now`, the same file opened again: what this session knows beyond the file (the merges that close
+    /// their source when saved, the sources an undo opened again) stays.
+    pub(crate) fn follow(&mut self, now: Project) {
+        let was = std::mem::replace(self, now);
+        self.closing = was.closing;
+        self.reopened = was.reopened;
+    }
+
+    /// The name written as the file's writer.
+    pub(crate) fn writer(&self) -> &str {
+        &self.writer
     }
 
     /// When the file was created (informational).

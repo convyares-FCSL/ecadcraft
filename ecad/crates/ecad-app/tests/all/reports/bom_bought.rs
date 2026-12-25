@@ -24,7 +24,7 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
         let d = p.ledger.document();
         let page =
             *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, p.kept_reports());
+        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
@@ -51,12 +51,7 @@ fn ruled(rows: &[TRow]) -> Vec<&TRow> {
 fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.configure(&mut t.cad.session, |p| {
-        let mut rows: Vec<_> = p.checks().rows().cloned().collect();
-        rows.extend(p.reports().checks());
-        rows
-    })
-    .unwrap()
+    p.configure(&mut t.cad.session, |p| p.checks().rows().cloned().collect::<Vec<_>>()).unwrap()
 }
 
 fn device(h: &mut H, tag: &str) -> ecad_model::DeviceId {
@@ -71,7 +66,7 @@ fn a_device_with_no_part_is_a_checks_row_and_not_a_bom_row() {
     let (cols, rows) = laid(&mut h);
     let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
     let parts = part_rows(&rows);
-    let tag_of = |r: &TRow| r.cells.first().cloned().unwrap_or_default();
+    let tag_of = |r: &TRow| r.cells[col("Tag")].clone();
     assert!(!parts.iter().any(|r| tag_of(r) == "-S01"), "-S01 has no part: no BOM row");
     assert!(unbought_rows(&rows).iter().any(|r| tag_of(r) == "-S01"), "the page names it at its end");
     for r in &parts {
@@ -120,11 +115,11 @@ fn jumper_links_that_meet_are_bought_as_whole_bars() {
     run(
         &mut h,
         "strippart",
-        json!({"strip": x02, "item": "jumper", "part_number": "JB-10", "maker": "Generic", "description": "Jumper bar, 10-way"}),
+        json!({"strip": x02, "item": "jumper_bar", "part_number": "JB-10", "maker": "Generic", "description": "Jumper bar, 10-way"}),
     );
     // Nineteen links, 1-2 to 19-20, on one level: one run of 20 positions, two 10-way bars.
     for n in 1..20 {
-        run(&mut h, "jumper", json!({"strip": x02, "positions": format!("{n}-{}", n + 1)}));
+        run(&mut h, "jumperbar", json!({"strip": x02, "positions": format!("{n}-{}", n + 1)}));
     }
     let bom = run(&mut h, "bom", json!({"limit": 500})).to_string();
     let rows: Value = serde_json::from_str(&bom).unwrap();
@@ -177,8 +172,8 @@ fn a_catalogue_description_longer_than_a_part_number_is_kept_whole() {
     run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "description": main}));
     let k = device(&mut h, "-K01").hex();
     run(&mut h, "partline", json!({"device": k, "add": {"part_number": "AB-1NO", "maker": "Generic", "description": extra}}));
-    run(&mut h, "strippart", json!({"strip": x02, "item": "jumper", "part_number": "JB-10", "maker": "Generic", "description": strip}));
-    run(&mut h, "jumper", json!({"strip": x02, "positions": "1-2"}));
+    run(&mut h, "strippart", json!({"strip": x02, "item": "jumper_bar", "part_number": "JB-10", "maker": "Generic", "description": strip}));
+    run(&mut h, "jumperbar", json!({"strip": x02, "positions": "1-2"}));
     run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100", "maker": "Generic", "description": item}));
     let bom = run(&mut h, "bom", json!({"limit": 500}));
     let printed: Vec<&str> = bom["rows"].as_array().unwrap().iter().filter_map(|r| r["description"].as_str()).collect();

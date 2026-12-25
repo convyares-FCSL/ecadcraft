@@ -32,7 +32,7 @@ fn laid(h: &mut H, page: PageId, kind: GenKind) -> (Vec<String>, Vec<TRow>) {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
-        let l = Laid::of(p.ledger.document(), page, kind, p.kept_reports());
+        let l = Laid::of(p.ledger.document(), page, kind, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
@@ -236,7 +236,7 @@ fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
     // Blank clears it again; the item stays.
     run(&mut h, "bomitem", json!({"item": item, "set": {"description": ""}})).unwrap();
     assert_eq!(items_undescribed(&mut h).len(), 1);
-    assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description.is_none()).count(), 1);
+    assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description().is_none()).count(), 1);
 }
 
 #[test]
@@ -312,8 +312,8 @@ fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
     let (printed, laid_on, rows) = p
         .read(&mut t.cad.session, |p, _| {
             let d = p.ledger.document();
-            let l = Laid::of(d, c, GenKind::Contents, p.kept_reports());
-            (ecad_electrical::pages::generated::sheets_of(d, c, p.kept_reports()), l.sheets.len(), l.rows.len())
+            let l = Laid::of(d, c, GenKind::Contents, Some(p.reports()));
+            (ecad_electrical::pages::generated::sheets_of(d, c, Some(p.reports())), l.sheets.len(), l.rows.len())
         })
         .unwrap();
     assert!(printed >= 2, "{rows} lines at {per} a sheet print on {printed} sheet(s)");

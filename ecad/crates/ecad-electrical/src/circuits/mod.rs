@@ -47,11 +47,13 @@
 pub mod budget;
 pub mod circuit;
 pub mod commands;
+pub mod from_supply;
 mod graph;
 pub mod heat_command;
 pub mod kept;
 pub mod load;
 pub mod load_tree;
+pub(crate) mod motor_figures;
 pub mod power_checks;
 pub mod power_command;
 pub mod power_view;
@@ -66,8 +68,8 @@ pub(crate) mod wire_loads;
 mod worst_line;
 
 use circuit::{
-    BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code, sheet,
-    subjects, wire_is_rated,
+    BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code,
+    net_rates_wires, sheet, subjects, wire_is_rated,
 };
 use protection::{Device, device_of};
 use std::collections::{BTreeMap, BTreeSet};

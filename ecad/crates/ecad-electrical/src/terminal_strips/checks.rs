@@ -4,6 +4,7 @@
 
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::reports::kept;
+use ecad_model::{DeviceId, Document};
 
 /// Whether the position before gap `gap` of strip `s` is PE (the end gap: the last position).
 pub(crate) fn gap_pe(s: &crate::terminal_strips::strip_model::StripData, gap: &str) -> bool {
@@ -14,7 +15,7 @@ pub(crate) fn gap_pe(s: &crate::terminal_strips::strip_model::StripData, gap: &s
     }
 }
 
-/// Checks rows of one strip: orphan places, jumper bars across partitions, jumper bars naming
+/// Checks rows of one strip: jumper bars across partitions, jumper bars naming
 /// missing positions. The go-to is the strip's last terminal block, or the jumper bar's first drawn
 /// terminal block.
 pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripData) -> Vec<Check> {
@@ -23,26 +24,6 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
     let obj = |r: Option<&crate::terminal_strips::strip_model::BlockRow>| {
         r.and_then(|r| r.connection_point).map_or(Object::Device(s.component), Object::ConnectionPoint)
     };
-    for (i, (spot, items)) in s.acc.orphans.iter().enumerate() {
-        let label = spot.label().unwrap_or("?");
-        let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
-        let on = spot.is_on();
-        out.push(Check {
-            kind: Kind::AccessoryOrphan,
-            page: last.map(|(p, _)| p),
-            at: last.map(|(_, a)| a),
-            object: obj(s.highest()),
-            said: if on {
-                Sentence::new("{strip}: {accessories} on {label}, but {strip} has no position {label}")
-            } else {
-                Sentence::new("{strip}: {accessories} after {label}, but {strip} has no position {label}")
-            }
-            .with("strip", Fill::own(s.tag.clone()))
-            .with("accessories", Fill::Words(words))
-            .with("label", label),
-            fix: Some(Fix::AccessoryOrphan(s.component, u16::try_from(i).unwrap_or(u16::MAX))),
-        });
-    }
     for l in &s.acc.jumper_bars {
         let first = l.labels.iter().find_map(|x| s.rows.iter().find(|r| r.label == *x && !r.spare()));
         let go = first.and_then(|r| r.go).or(last);
@@ -75,40 +56,45 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
             });
         }
     }
+    if !s.acc.lacking.is_empty() {
+        out.push(Check {
+            kind: Kind::StripRuleNotFollowed,
+            page: last.map(|(p, _)| p),
+            at: last.map(|(_, a)| a),
+            object: Object::Device(s.component),
+            said: Sentence::new("{strip} does not have what its rule places: {what}")
+                .with("strip", Fill::own(s.tag.clone()))
+                .with("what", Fill::Saids(crate::terminal_strips::rule::said(&s.acc.lacking))),
+            fix: Some(Fix::PlaceByRule(s.component)),
+        });
+    }
     out
 }
 
+/// Strip `c` as it is drawn, if there is one.
+pub(crate) fn strip(doc: &Document, c: DeviceId) -> Option<crate::terminal_strips::strip_model::StripData> {
+    crate::terminal_strips::strip_of(doc, c)?;
+    Some(crate::terminal_strips::strip_model::strip_data(doc, c, &kept::ReportModels::default(), &crate::reports::PageCx::of(doc)))
+}
+
 /// The JSON forms that carry out a strip check's fix, one per button: (button words, command,
-/// params), each one transaction (**Move to end**, **Remove**; **Split jumper bar at 4**,
+/// params), each one transaction (**Split jumper bar at 4**,
 /// **Remove partition**; **Drop missing positions**, **Delete jumper bar**; **Move to next free**;
-/// **Drop missing levels**; **Make -F01 a strip position**). Empty when the strip or key is gone, or
+/// **Drop missing levels**; **Place them**; **Make -F01 a strip position**). Empty when the strip or key is gone, or
 /// for a fix that is not a strip's.
-pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
+pub(crate) fn fix_commands(doc: &Document, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
     use serde_json::json;
     match fix {
-        Fix::AccessoryOrphan(c, i) => {
-            let Some((spot, items)) = o.strips.get(c).and_then(|s| s.acc.orphans.get(usize::from(i))) else { return Vec::new() };
-            let Some(label) = spot.label() else { return Vec::new() };
-            let mut out = Vec::new();
-            if spot.is_on() {
-                out.push(("Remove".to_string(), "accessory", json!({"strip": c.hex(), "on": true, "clear": [label]})));
-            } else {
-                let words: Vec<&str> = items.iter().map(|a| a.key()).collect();
-                out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [label]})));
-                out.push(("Remove".to_string(), "accessory", json!({"strip": c.hex(), "clear": [label]})));
-            }
-            out
-        }
         Fix::JumperBarAcrossPartition(c, n, i) => {
-            let Some(label) = o.strips.get(c).and_then(|s| s.rows.get(usize::from(i))).map(|r| r.label.clone()) else { return Vec::new() };
+            let Some(label) = strip(doc, c).and_then(|s| Some(s.rows.get(usize::from(i))?.label.clone())) else { return Vec::new() };
             vec![
-                (format!("Split jumper bar at {label}"), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "split_at": label})),
+                (format!("Split jumper bar at {label}"), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "split_at": label})),
                 ("Remove partition".to_string(), "accessory", json!({"strip": c.hex(), "at": label, "remove": ["partition"]})),
             ]
         }
         Fix::JumperBarOrphan(c, n) => vec![
-            ("Drop missing positions".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
-            ("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})),
+            ("Drop missing positions".to_string(), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
+            ("Delete jumper bar".to_string(), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})),
         ],
         Fix::MoveToNextFree(t) => {
             vec![("Move to next free".to_string(), "terminalblocklabel", json!({"connection_point": t.hex(), "move_to": "next"}))]
@@ -117,7 +103,7 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
             vec![("Move to new position".to_string(), "terminalblocklabel", json!({"connection_point": t.hex(), "move_to": "new"}))]
         }
         Fix::LevelMissing(c, n) => {
-            let Some(s) = o.strips.get(c) else { return Vec::new() };
+            let Some(s) = strip(doc, c) else { return Vec::new() };
             let kept = s.level_missing.iter().find(|(m, _)| *m == u32::from(n)).map(|(_, items)| items.clone()).unwrap_or_default();
             let after = s
                 .acc
@@ -131,17 +117,18 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
                 && !v.0.is_empty()
             {
                 let at = json!({"strip": c.hex(), "n": n});
-                out.push(("Drop missing levels".to_string(), "jumper", json!({"jumper_bar": at, "positions": v.text()})));
+                out.push(("Drop missing levels".to_string(), "jumperbar", json!({"jumper_bar": at, "positions": v.text()})));
             }
-            out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
+            out.push(("Delete jumper bar".to_string(), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
             out
         }
-        Fix::FuseDevices => o
-            .strips
-            .fuse_devices
-            .iter()
+        Fix::PlaceByRule(c) => vec![("Place them".to_string(), "placebyrule", json!({"strips": [c.hex()]}))],
+        Fix::FuseDevices => doc
+            .devices()
+            .keys()
+            .filter(|d| crate::terminal_strips::fuse_terminal_block_of(doc, **d).is_some())
             .map(|d| {
-                let tag = o.device(*d).map_or_else(|| "?".to_string(), |x| x.tag.clone());
+                let tag = crate::devices::tags::tag_shown_of(doc, *d).unwrap_or_else(|| "?".to_string());
                 (format!("Make {tag} a strip position"), "toposition", json!({"device": d.hex()}))
             })
             .collect(),

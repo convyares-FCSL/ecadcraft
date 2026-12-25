@@ -41,19 +41,19 @@ craft-ui = { workspace = true }
 craft-window = { workspace = true }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
-[build-dependencies]
-# Folds `locales/pending/*.json` into one file the catalogs read.
-serde_json = { workspace = true }
-
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The UI tests apply ops directly with `apply_ops` (test-only feature); the bridge tests make an
-# ECAD command panic (fault injection).
-ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "fault-injection"] }
+# ECAD command panic (fault injection); one rebuilds what is kept by hand (`test-support`).
+ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "test-support", "fault-injection"] }
+# The close tests keep the disk busy.
+ecad-store = { workspace = true, features = ["fault-injection"] }
 # Clicks through the window without a screen.
 egui_kittest = "=0.37.0"
 # The print test reads the text a PDF page shows (its streams are deflated).
 flate2 = "1"
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
+# The Images list is shown with pictures made in its tests.
+craft-image-codecs = { workspace = true }

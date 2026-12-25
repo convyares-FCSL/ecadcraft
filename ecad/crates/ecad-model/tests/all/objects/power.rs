@@ -92,7 +92,7 @@ fn a_power_value_changed_on_both_sides_is_one_conflict_in_words() {
 }
 
 /// The plan of merging `t_ops` and `s_ops` (each made from the document after `base`), and the target.
-fn three_way(base: Vec<Op>, t_ops: impl Fn(&Document) -> Vec<Op>, s_ops: impl Fn(&Document) -> Vec<Op>) -> (Plan, Ledger) {
+pub(crate) fn three_way(base: Vec<Op>, t_ops: impl Fn(&Document) -> Vec<Op>, s_ops: impl Fn(&Document) -> Vec<Op>) -> (Plan, Ledger) {
     let mut l = Ledger::new(9);
     if !base.is_empty() {
         l.commit(Author::User, "base", base).unwrap();
@@ -159,6 +159,7 @@ fn a_connection_points_role_conflict_shows_the_roles() {
         label: Some("+".parse().unwrap()),
         key: None,
         accepts: Default::default(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };
@@ -185,8 +186,8 @@ fn an_enclosures_heat_merges_apart_from_its_size() {
     let before = l.document().project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
-    l.commit(Author::User, "p", vec![Op::ModifyProject { before: before.clone(), after: after.clone() }]).unwrap();
-    let base = vec![Op::ModifyProject { before, after }, Op::CreateEnclosure { id: e, enclosure: enc.clone() }];
+    l.commit(Author::User, "p", Op::of_project(&before, &after)).unwrap();
+    let base = [Op::of_project(&before, &after), vec![Op::CreateEnclosure { id: e, enclosure: enc.clone() }]].concat();
     let modify = |f: fn(&mut Enclosure)| {
         let enc = enc.clone();
         move |_: &Document| {

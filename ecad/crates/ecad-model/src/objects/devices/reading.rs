@@ -115,7 +115,7 @@ pub fn read(t: &DeviceType, text: &str) -> Reading {
         return Reading::NotARating;
     }
     // A kind with none of its group's rating fields (a contact sensor): its text is the note.
-    if fields.iter().filter(|f| f.source != FieldSource::Datasheet).all(|f| (f.set)(&mut t.clone(), None) == Err(FieldError::NotHere)) {
+    if fields.iter().filter(|f| in_the_text(f)).all(|f| (f.set)(&mut t.clone(), None) == Err(FieldError::NotHere)) {
         return Reading::NotARating;
     }
     let ps = expand(t, pieces(text));
@@ -241,13 +241,18 @@ fn expand(t: &DeviceType, ps: Vec<String>) -> Vec<String> {
     out
 }
 
+/// Whether field `f` is one a rating text gives: the nameplate's and the design's; the others are set by themselves.
+fn in_the_text(f: &RatingField) -> bool {
+    matches!(f.source, FieldSource::Plate | FieldSource::Design)
+}
+
 /// The fields of the rating text that read `span` on `out`. When `span`'s unit is some field's own
 /// unit (`mA`), only such fields may take it, even where this kind has none of them (an MCB's
 /// `30 mA` is no current).
 fn takers<'f>(out: &DeviceType, fields: &'f [RatingField], span: &str) -> Vec<&'f RatingField> {
     let unit = number_unit(span).map(|(_, u)| u.trim().to_string()).filter(|u| !u.is_empty());
     let own = |f: &RatingField| unit.as_deref().is_some_and(|u| u == f.ty.unit().to_lowercase());
-    let open: Vec<&RatingField> = fields.iter().filter(|f| f.source != FieldSource::Datasheet && admits(f, span)).collect();
+    let open: Vec<&RatingField> = fields.iter().filter(|f| in_the_text(f) && admits(f, span)).collect();
     let any_own = fields.iter().any(|f| admits(f, span) && own(f));
     open.into_iter().filter(|f| !any_own || own(f)).filter(|f| (f.set)(&mut out.clone(), Some(span)).is_ok()).collect()
 }
@@ -323,7 +328,7 @@ fn asked(t: &DeviceType, out: &DeviceType, fields: &[RatingField], span: &str) -
     if number_unit(span).is_some_and(|(_, u)| u.is_empty()) {
         let units: Vec<String> = fields
             .iter()
-            .filter(|f| f.source != FieldSource::Datasheet && (f.set)(&mut out.clone(), None) != Err(FieldError::NotHere))
+            .filter(|f| in_the_text(f) && (f.set)(&mut out.clone(), None) != Err(FieldError::NotHere))
             .filter(|f| !f.ty.unit().is_empty() || f.ty.reads_voltages())
             .map(|f| format!("{} ({})", f.ty.example(), named(f.label)))
             .collect();
@@ -340,7 +345,7 @@ fn asked(t: &DeviceType, out: &DeviceType, fields: &[RatingField], span: &str) -
     // A number with a field's unit that its type refuses (a voltage without AC or DC).
     let unit = number_unit(span).map(|(_, u)| u.trim().to_string()).filter(|u| !u.is_empty());
     let refused = unit.and_then(|unit| {
-        fields.iter().filter(|f| f.source != FieldSource::Datasheet && admits(f, span)).find_map(|f| {
+        fields.iter().filter(|f| in_the_text(f) && admits(f, span)).find_map(|f| {
             let own = f.ty.unit().to_lowercase();
             let near =
                 if own.is_empty() { f.ty.reads_voltages() && (unit.starts_with('v') || unit.starts_with('/')) } else { unit.starts_with(&own) };
@@ -356,7 +361,7 @@ fn asked(t: &DeviceType, out: &DeviceType, fields: &[RatingField], span: &str) -
     // A value without its marker.
     let unmarked: Vec<&RatingField> = fields
         .iter()
-        .filter(|f| f.source != FieldSource::Datasheet && matches!(f.marker, Marker::Needed(_)) && (f.reads)(span))
+        .filter(|f| in_the_text(f) && matches!(f.marker, Marker::Needed(_)) && (f.reads)(span))
         .filter(|f| (f.set)(&mut out.clone(), Some(span)).is_ok())
         .collect();
     let marked = |f: &&RatingField| {
@@ -461,7 +466,7 @@ mod tests {
             "manual" => DeviceType::Switching(OperatorKind::Manual.empty()),
             "load" => DeviceType::Load(Load::default()),
             "lamp" => DeviceType::Indicator(Indicator::empty(SignalType::Steady)),
-            "pnp" => DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Pnp)),
+            "pnp" => DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Pnp))),
             other => panic!("no kind {other}"),
         }
     }
@@ -593,7 +598,7 @@ mod tests {
         let mut compared = 0;
         for k in ["motor", "mcb", "rcd", "rcbo", "fuse", "fuse terminal", "psu", "transformer", "coil", "ssr", "manual", "load", "lamp", "pnp"] {
             let t = kind(k);
-            for f in t.group().rating_fields().iter().filter(|f| f.source != FieldSource::Datasheet) {
+            for f in t.group().rating_fields().iter().filter(|f| in_the_text(f)) {
                 let example = f.ty.example();
                 // A needed marker is written in a rating text; set on its own, the field also takes
                 // the value alone.

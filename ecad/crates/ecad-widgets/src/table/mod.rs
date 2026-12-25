@@ -9,7 +9,8 @@
 //! The table draws and reports [`TableEvent`]s; it never runs a command. Its owner turns a commit
 //! into the same command the page runs (`ecad-app`'s `lists`), and reports changes back through
 //! [`Table::update`] with the keys its update map names. A source may give rows a right-click menu
-//! ([`TableSource::row_menu`]); the item picked is read with [`Table::take_menu`]. Rows are virtualised
+//! ([`TableSource::row_menu`]; the Menu key or Shift+F10 opens it on the cursor's row); the item picked is read with
+//! [`Table::take_menu`]. Rows can be dropped on each other ([`Table::row_drop`], [`TableSource::drop_onto`]). Rows are virtualised
 //! (`egui_extras::TableBuilder`, heterogeneous rows): a frame lays out only the visible ones.
 //!
 //! Excluded: anything about projects or commands; the proposal row state; XLSX.
@@ -23,10 +24,12 @@ pub mod strip;
 pub(crate) mod tint;
 pub(crate) mod view_model;
 
+pub use cells::paint_picture;
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
 pub use source::{
-    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Lane, LaneCell, MenuItem, TableSource, TerminalCell, Width, Words,
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Landing, Lane, LaneCell, MenuItem, Picture, TableSource, TerminalCell,
+    Width, Words,
 };
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
@@ -74,6 +77,28 @@ fn choice_editor<K>(
         e.text = words.get(next).copied().unwrap_or_default().to_string();
     }
     (enter || esc || tab).then_some((!esc, tab, true))
+}
+
+/// The editor of an [`Editor::Pick`] cell: its list opens with the edit; a pick commits, closing it does not.
+fn pick_editor<S: TableSource>(ui: &mut Ui, e: &mut CellEdit<S::Key>, src: &S, label: &str, width: f32) -> Option<(bool, bool, bool)> {
+    let list = src.picks(e.key, e.col);
+    let opened = std::mem::take(&mut e.focus);
+    // Keys typed on the cell open its list with them in the field.
+    let query = if opened && e.typed { std::mem::replace(&mut e.text, e.original.clone()) } else { String::new() };
+    let of_text = || list.items.iter().find(|i| i.value == e.text || i.text == e.text).map_or(e.text.as_str(), |i| i.value.as_str());
+    let current = list.typed.as_deref().unwrap_or_else(of_text);
+    let shown = crate::pick::PickSelect::new(&list, current, &e.text, label).width(width).open(opened).query(query).show(ui);
+    match shown.picked {
+        Some(p) => {
+            e.text = match p {
+                crate::pick::Picked::Item(v) => v,
+                crate::pick::Picked::Own(v) => src.own_value(e.col, &v),
+            };
+            e.typed = true;
+            Some((true, false, true))
+        }
+        None => (!shown.open).then_some((false, false, true)),
+    }
 }
 
 /// What an empty table says unless its owner gives its own words.
@@ -133,6 +158,8 @@ pub struct Table<K: Ord> {
     /// The column chooser is open: a tick per column, which ones the table shows. Opened from the
     /// ribbon's Columns or a right-click on a column title; what is hidden is remembered per person.
     pub columns_open: bool,
+    /// The columns ticked on among those hidden until then ([`Column::off`]), read as each frame starts.
+    ticked: Vec<u16>,
     /// The Columns button at the header row's right end, as last drawn: the chooser drops from it.
     chooser_button: Option<Rect>,
     /// The row menu item last picked (the row and the item's index), until [`Table::take_menu`] takes it.
@@ -141,6 +168,14 @@ pub struct Table<K: Ord> {
     pub row_drag: bool,
     /// The row a drag started on, until [`Table::take_dragged`] takes it.
     dragged: Option<K>,
+    /// Rows can be dragged onto each other ([`Table::take_dropped`]); the source says what a drop does.
+    pub row_drop: bool,
+    /// The row being dragged onto another.
+    dropping: Option<K>,
+    /// The row last dropped and the one it was dropped on, until [`Table::take_dropped`] takes them.
+    dropped: Option<(K, Option<K>)>,
+    /// The row whose menu the keyboard opened, and whether it is still to be opened.
+    key_menu: Option<(K, bool)>,
 }
 
 /// A caption over the columns from `first` to `last`.
@@ -152,9 +187,27 @@ pub struct Band {
 }
 
 impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
-    /// The columns the person hid, kept per table across sessions.
-    fn hidden(&self, ctx: &egui::Context) -> Vec<u16> {
-        ctx.data_mut(|d| d.get_persisted::<Vec<u16>>(self.id.with("hidden"))).unwrap_or_default()
+    /// The columns of `cols` not shown: those the person hid, and those off until ticked that are not ticked. Both
+    /// choices are kept per table across sessions.
+    fn hidden(&mut self, ctx: &egui::Context, cols: &[Column]) -> Vec<u16> {
+        let kept = |key: &str| ctx.data_mut(|d| d.get_persisted::<Vec<u16>>(self.id.with(key))).unwrap_or_default();
+        let (hidden, ticked) = (kept("hidden"), kept("ticked"));
+        self.ticked = ticked;
+        let off = |c: &&Column| if c.off { !self.ticked.contains(&c.id.0) } else { hidden.contains(&c.id.0) };
+        cols.iter().filter(off).map(|c| c.id.0).collect()
+    }
+
+    /// Show or hide column `c`, for this person.
+    fn show_column(&self, ctx: &egui::Context, c: &Column, on: bool) {
+        let key = self.id.with(if c.off { "ticked" } else { "hidden" });
+        ctx.data_mut(|d| {
+            let mut kept = d.get_persisted::<Vec<u16>>(key).unwrap_or_default();
+            kept.retain(|x| *x != c.id.0);
+            if on == c.off {
+                kept.push(c.id.0);
+            }
+            d.insert_persisted(key, kept);
+        });
     }
 
     /// The column chooser, dropping from the Columns button at the header row's right end: a tick
@@ -162,8 +215,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// button again.
     fn chooser<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, area: Rect) {
         let s = crate::SHELL;
-        let key = self.id.with("hidden");
-        let mut hidden = self.hidden(ui.ctx());
+        let hidden = self.hidden(ui.ctx(), src.columns());
         let titled: Vec<&Column> = src.columns().iter().filter(|c| !c.title.is_empty()).collect();
         let shown = titled.iter().filter(|c| !hidden.contains(&c.id.0)).count();
         let name = crate::i18n::t(ui.ctx(), "Columns");
@@ -186,12 +238,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             let last = on && shown <= 1;
                             let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { &c.title } else { c.long });
                             if ui.add_enabled(!last, egui::Checkbox::new(&mut on, title)).changed() {
-                                if on {
-                                    hidden.retain(|h| *h != c.id.0);
-                                } else {
-                                    hidden.push(c.id.0);
-                                }
-                                ui.data_mut(|d| d.insert_persisted(key, hidden.clone()));
+                                self.show_column(ui.ctx(), c, on);
                             }
                         }
                         ui.add_space(space::XS);
@@ -233,10 +280,15 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             rows_drawn: 0,
             bands: Vec::new(),
             columns_open: false,
+            ticked: Vec::new(),
             chooser_button: None,
             menu: None,
             row_drag: false,
             dragged: None,
+            row_drop: false,
+            dropping: None,
+            dropped: None,
+            key_menu: None,
         }
     }
 
@@ -248,6 +300,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The row a drag has started on since the last call, in a table whose rows can be dragged ([`Table::row_drag`]).
     pub fn take_dragged(&mut self) -> Option<K> {
         self.dragged.take()
+    }
+
+    /// The row dropped since the last call and the row it was dropped on (`None`: above or below them all), in a table whose
+    /// rows can be dropped on each other ([`Table::row_drop`]), where [`TableSource::drop_onto`] allows it.
+    pub fn take_dropped(&mut self) -> Option<(K, Option<K>)> {
+        self.dropped.take()
     }
 
     pub fn id(&self) -> Id {
@@ -323,14 +381,21 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.announce = Some(why);
             return false;
         }
+        let picks = src.columns().iter().any(|c| c.id == col && c.kind == ColumnKind::Set(Editor::Pick));
         match src.cell(key, col) {
+            Cell::Colour(_, v) if picks => {
+                self.edit = Some(CellEdit::new(key, col, v));
+                self.refusal = None;
+                self.cursor_col = Some(col);
+                true
+            }
             Cell::Terminal(t) if set && t.editable => {
                 self.edit = Some(CellEdit::new(key, col, t.label));
                 self.refusal = None;
                 self.cursor_col = Some(col);
                 true
             }
-            Cell::Input(v) if set => {
+            Cell::Input(v) | Cell::Tree { text: v, set: true, .. } if set => {
                 self.edit = Some(CellEdit::new(key, col, v));
                 self.refusal = None;
                 self.cursor_col = Some(col);
@@ -354,7 +419,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 if n == start && pos <= after {
                     continue;
                 }
-                if matches!(src.cell(*k, c.id), Cell::Input(_)) || matches!(src.cell(*k, c.id), Cell::Terminal(t) if t.editable) {
+                let picks = c.kind == ColumnKind::Set(Editor::Pick);
+                if matches!(src.cell(*k, c.id), Cell::Colour(..) if picks)
+                    || matches!(src.cell(*k, c.id), Cell::Input(_) | Cell::Tree { set: true, .. })
+                    || matches!(src.cell(*k, c.id), Cell::Terminal(t) if t.editable)
+                {
                     return Some((*k, c.id));
                 }
             }
@@ -364,7 +433,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// The keyboard while the table has focus and no cell is being edited.
     fn keys<S: TableSource<Key = K>>(&mut self, ui: &Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
-        let (left, right) = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
+        let (left, right) =
+            ui.input(|i| (i.modifiers.is_none() && i.key_pressed(Key::ArrowLeft), i.modifiers.is_none() && i.key_pressed(Key::ArrowRight)));
+        let menu = ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::F10) || i.consume_key(Modifiers::NONE, Key::Menu));
         let (up, down, enter, f2, tab, all, shift, esc) = ui.input(|i| {
             (
                 i.key_pressed(Key::ArrowUp),
@@ -394,6 +465,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.refusal = None;
         }
         let Some(k) = self.selection.cursor() else { return };
+        // The Menu key, or Shift+F10, opens the row's menu as a right-click does.
+        if menu && src.has_row_menu() {
+            self.key_menu = Some((k, true));
+            self.scroll_to = Some(k);
+            return;
+        }
         // On a tree row, Right unfolds a folded row (as a click on its chevron), then goes to its first
         // row under it; Left folds an open row, then goes to the row it is under.
         if left || right {
@@ -452,6 +529,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             && let Some(col) = col
         {
             if self.start_edit(src, k, col) {
+                // The Enter that opens a cell's list picks nothing from it.
+                ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
                 return;
             }
             if !enter {
@@ -526,7 +605,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The rows shown, as CSV (the toolbar's Copy as CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
         let keys = self.view.visible_keys();
-        export::csv(src, src.columns(), &keys, self.view.words())
+        let cols: Vec<Column> = src.columns().iter().filter(|c| !c.off || self.ticked.contains(&c.id.0)).cloned().collect();
+        export::csv(src, &cols, &keys, self.view.words())
     }
 
     /// The toolbar: search, chips, group, export, the row count. The row count and Copy as CSV keep the right end of the
@@ -629,10 +709,133 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         out
     }
 
+    /// Row `k`'s menu while it is open: by a right-click at the pointer, by the keyboard under the row. The item picked.
+    /// `key_menu`: [`Table::key_menu`]; `table`: the table's id, which has the keyboard again after it.
+    fn row_menu<S: TableSource<Key = K>>(key_menu: &mut Option<(K, bool)>, table: Id, resp: &Response, src: &S, k: K) -> Option<usize> {
+        let ctx = &resp.ctx;
+        if resp.secondary_clicked() {
+            *key_menu = None;
+        }
+        let by_key = key_menu.filter(|(x, _)| *x == k).map(|(_, opening)| opening);
+        // A row that offers nothing opens nothing.
+        if (resp.secondary_clicked() || by_key == Some(true)) && src.row_menu(k).is_empty() {
+            *key_menu = None;
+            return None;
+        }
+        let mut popup = egui::Popup::context_menu(resp);
+        if let Some(opening) = by_key {
+            if opening {
+                egui::Popup::open_id(ctx, egui::Popup::default_response_id(resp));
+            }
+            popup = popup.at_position(resp.rect.left_bottom() + vec2(space::XL, 0.0));
+        }
+        let mut picked = None;
+        let shown = popup.show(|ui| {
+            let mut enabled = Vec::new();
+            let items = src.row_menu(k);
+            // The keys stand in one column after the longest words.
+            let keys_at = ui.min_rect().left() + items.iter().filter(|i| i.key.is_some()).map(|i| label_width(ui, &i.label)).fold(0.0, f32::max);
+            for (i, item) in items.iter().enumerate() {
+                let b = ui
+                    .horizontal(|ui| {
+                        let b = ui.add_enabled(item.greyed.is_none(), prim::Button::new(&item.label).kind(Kind::Quiet).small());
+                        if let Some(key) = &item.key {
+                            ui.add_space((keys_at - ui.cursor().left()).max(0.0));
+                            prim::keycap(ui, key);
+                        }
+                        b
+                    })
+                    .inner;
+                let b = match &item.greyed {
+                    Some(why) => b.on_disabled_hover_text(why),
+                    None => {
+                        enabled.push(b.id);
+                        b
+                    }
+                };
+                if b.clicked() {
+                    picked = Some(i);
+                    ui.close();
+                }
+            }
+            if let Some(opening) = by_key {
+                walk_menu(ui, &enabled, opening);
+            }
+        });
+        if by_key.is_some() {
+            if shown.is_some() && picked.is_none() {
+                *key_menu = Some((k, false));
+            } else {
+                // Closed: the table has the keyboard again.
+                *key_menu = None;
+                ctx.memory_mut(|m| m.request_focus(table));
+            }
+        }
+        picked
+    }
+
+    /// While row `k` is dragged: the row it would land on is ringed (`over`; anywhere else in `area`, the whole table) and the
+    /// pointer says what letting go does, or why it does nothing. Esc drops it nowhere.
+    fn drag_over<S: TableSource<Key = K>>(&mut self, ui: &Ui, src: &S, k: K, over: Option<(K, Rect)>, area: Rect) {
+        let s = crate::SHELL;
+        let (at, released, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.primary_released(), i.pointer.primary_down()));
+        if crate::keys::escape_pressed(ui.ctx()) || !(down || released) {
+            self.dropping = None;
+            ui.ctx().stop_dragging();
+            return;
+        }
+        if released {
+            self.dropping = None;
+        }
+        let Some(p) = at.filter(|p| area.contains(*p)) else {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::NoDrop);
+            return;
+        };
+        let onto = over.map(|(x, _)| x);
+        let (words, ok) = match src.drop_onto(k, onto) {
+            Landing::There(w) => (w, true),
+            Landing::Nowhere(w) => (w, false),
+        };
+        if released {
+            if ok {
+                self.dropped = Some((k, onto));
+            }
+            return;
+        }
+        ui.ctx().set_cursor_icon(if ok { egui::CursorIcon::Grabbing } else { egui::CursorIcon::NoDrop });
+        if ok {
+            let ring = over.map_or(area, |(_, r)| r.intersect(area)).shrink(line::FOCUS_RING_PX);
+            ui.painter().rect_stroke(
+                ring,
+                crate::style::corner(crate::tokens::radius::FIELD),
+                Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if words.is_empty() {
+            return;
+        }
+        let ink = color(if ok { s.text } else { s.warning });
+        egui::Area::new(self.id.with("drop")).order(egui::Order::Tooltip).interactable(false).fixed_pos(p + vec2(space::L, space::L)).show(
+            ui.ctx(),
+            |ui| {
+                let edge = Stroke::new(line::HAIRLINE_PX, color(s.line_strong));
+                egui::Frame::NONE.fill(color(s.raised)).stroke(edge).inner_margin(space::S).show(ui, |ui| {
+                    let g = cells::fitted(ui, &words, ui_type::SMALL, ink, 420.0);
+                    let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+                    ui.painter().galley(r.min, g, ink);
+                });
+            },
+        );
+    }
+
     fn body<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, focused: bool, now: f64, out: &mut Vec<TableEvent<K>>) {
         let s = crate::SHELL;
+        let area = ui.available_rect_before_wrap();
+        let pointer = ui.input(|i| i.pointer.interact_pos()).filter(|_| self.dropping.is_some());
+        let mut over: Option<(K, Rect)> = None;
         // The columns the person shows (the chooser hides the others); widths are kept per set shown.
-        let hidden = self.hidden(ui.ctx());
+        let hidden = self.hidden(ui.ctx(), src.columns());
         let cols: Vec<Column> = src.columns().iter().filter(|c| !hidden.contains(&c.id.0)).cloned().collect();
         // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
         // so a longer heading in another language is not cut off.
@@ -808,7 +1011,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 drawn += 1;
                 let Some(r) = rows.get(row.index()) else { return };
                 match r {
-                    Row::Group { label, count, open } => {
+                    Row::Group { label, count, open, depth } => {
                         let name = if label.is_empty() { "(none)" } else { label.as_str() };
                         // A source that says more about its group gives a title, words and a summary.
                         let head = src.group_head(label);
@@ -831,7 +1034,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 let x0 = *start.get_or_insert(rect.left());
                                 let full = Rect::from_min_size(pos2(x0, rect.top()), vec2(total, rect.height()));
                                 let icon = Rect::from_center_size(
-                                    pos2(full.left() + space::M + size::ICON / 2.0, rect.center().y),
+                                    pos2(full.left() + space::M + size::ICON / 2.0 + *depth as f32 * space::L, rect.center().y),
                                     vec2(size::ICON, size::ICON),
                                 );
                                 if i == 0 {
@@ -890,7 +1093,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     // own clicks; anywhere else selects the row.
                                     let full = Rect::from_min_size(rect.min, vec2(total, rect.height()));
                                     let resp = interact_unclipped(ui, full, body_clip, self.id.with(("row", k)));
-                                    let resp = if self.row_drag { resp.interact(Sense::drag()) } else { resp };
+                                    let resp = if self.row_drag || self.row_drop { resp.interact(Sense::drag()) } else { resp };
+                                    if pointer.is_some_and(|p| full.intersect(body_clip).contains(p)) {
+                                        over = Some((k, full));
+                                    }
                                     // The label is made only when accessibility asks for it.
                                     resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
                                     row_resp = Some(resp);
@@ -913,6 +1119,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 );
                                 let editing = self.edit.as_ref().is_some_and(|e| e.key == k && e.col == c.id);
                                 if editing {
+                                    let rect = match src.cell(k, c.id) {
+                                        Cell::Tree { depth, .. } => cells::tree_field(rect, depth),
+                                        _ => rect,
+                                    };
                                     if let Some(e) = self.edit.as_mut() {
                                         let label = crate::i18n::format(
                                             ui.ctx(),
@@ -926,6 +1136,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                         );
                                         if let ColumnKind::Set(Editor::Choice(words)) = c.kind {
                                             edit_end = choice_editor(&mut child, e, words, &label, rect.width() - 2.0 * space::XXS, self.id);
+                                        } else if let ColumnKind::Set(Editor::Pick) = c.kind {
+                                            edit_end = pick_editor(&mut child, e, src, &label, rect.width() - 2.0 * space::XXS);
                                         } else {
                                             let resp = Field::new(&mut e.text, FieldKind::Text, &label)
                                                 .width(rect.width() - 2.0 * space::XXS)
@@ -953,6 +1165,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     }
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                                     let id = self.id.with(("cell", k, c.id));
+                                    if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) {
+                                        cells::input_frame(ui, rect, at_cursor);
+                                    }
                                     match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
                                         Some(cells::Hit::Go) => goto = Some((k, c.id)),
                                         Some(cells::Hit::Button(index)) => button = Some((k, c.id, index)),
@@ -972,7 +1187,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             let col =
                                 resp.interact_pointer_pos().and_then(|p| col_rects.iter().find(|(_, r)| r.x_range().contains(p.x)).map(|(c, _)| *c));
                             if resp.drag_started_by(egui::PointerButton::Primary) {
-                                self.dragged = Some(k);
+                                if self.row_drop {
+                                    self.dropping = Some(k);
+                                } else {
+                                    self.dragged = Some(k);
+                                }
                             }
                             if resp.double_clicked() {
                                 clicked = Some((k, col, true, Modifiers::NONE));
@@ -982,20 +1201,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 clicked = Some((k, col, false, Modifiers::NONE));
                             }
                             // A right-click opens the row's menu, when the source gives rows one.
-                            if src.has_row_menu() {
-                                resp.context_menu(|ui| {
-                                    for (i, item) in src.row_menu(k).into_iter().enumerate() {
-                                        let b = ui.add_enabled(item.greyed.is_none(), prim::Button::new(&item.label).kind(Kind::Quiet).small());
-                                        let b = match &item.greyed {
-                                            Some(why) => b.on_disabled_hover_text(why),
-                                            None => b,
-                                        };
-                                        if b.clicked() {
-                                            menu = Some((k, i));
-                                            ui.close();
-                                        }
-                                    }
-                                });
+                            if src.has_row_menu()
+                                && let Some(i) = Self::row_menu(&mut self.key_menu, self.id, &resp, src, k)
+                            {
+                                menu = Some((k, i));
                             }
                         }
                     }
@@ -1022,6 +1231,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         if menu.is_some() {
             self.menu = menu;
+        }
+        if let Some(k) = self.dropping {
+            self.drag_over(ui, src, k, over, area);
         }
 
         if open_chooser {
@@ -1073,7 +1285,16 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 }
             } else {
                 let shown = self.view.visible_keys();
-                if m.shift {
+                // A list opened on one of several rows picked is for all of them: they stay picked.
+                let picks = |c: ColumnId| src.columns().iter().any(|x| x.id == c && x.kind == ColumnKind::Set(Editor::Pick));
+                let several = self.selection.contains(k) && self.selection.in_order(&shown).len() > 1;
+                if several
+                    && !m.shift
+                    && !m.command
+                    && let Some(c) = col.filter(|c| picks(*c))
+                {
+                    self.start_edit(src, k, c);
+                } else if m.shift {
                     self.selection.extend_to(k, &shown);
                 } else if m.command {
                     self.selection.toggle(k);
@@ -1084,6 +1305,31 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 out.push(TableEvent::Selected(self.selection.in_order(&shown)));
             }
         }
+    }
+}
+
+/// How wide a menu item saying `label` is, with room after it.
+fn label_width(ui: &Ui, label: &str) -> f32 {
+    let g = ui.painter().layout_no_wrap(label.to_string(), crate::fonts::font(ui.ctx(), ui_type::BODY), color(crate::SHELL.text));
+    g.size().x + 4.0 * space::L
+}
+
+/// Up and Down move along the enabled items of a menu the keyboard opened, round from the last to the first; `opening`: the
+/// first takes the keyboard.
+fn walk_menu(ui: &Ui, items: &[Id], opening: bool) {
+    let Some(first) = items.first().copied() else { return };
+    if opening {
+        ui.memory_mut(|m| m.request_focus(first));
+        return;
+    }
+    let Some(at) = items.iter().position(|id| ui.memory(|m| m.has_focus(*id))) else { return };
+    let filter = egui::EventFilter { vertical_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| items.iter().for_each(|id| m.set_focus_lock_filter(*id, filter)));
+    let (up, down) = ui.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::ArrowUp), i.consume_key(Modifiers::NONE, Key::ArrowDown)));
+    if up || down {
+        let n = items.len();
+        let to = if down { (at + 1) % n } else { (at + n - 1) % n };
+        ui.memory_mut(|m| m.request_focus(items.get(to).copied().unwrap_or(first)));
     }
 }
 

@@ -64,15 +64,17 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
                 continue;
             }
             Some(Mapped::Frame(_)) => continue,
-            // A footprint stands for its device; a face or panel item has no properties here.
-            Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(r))) => Some(r),
-            Some(Mapped::Panel(_)) => continue,
+            // A footprint or its label stands for its device; a face or panel item has no properties here.
+            Some(Mapped::Panel(of)) => match of.footprint() {
+                Some(r) => Some(r),
+                None => continue,
+            },
             // A conductor label stands for its wire.
             Some(Mapped::Label(w)) => {
                 out.wires.insert(w);
                 continue;
             }
-            None => None,
+            Some(Mapped::Image(_)) | None => None,
         };
         let Some((rid, r)) = rep.and_then(|id| doc.representations().get(&id).map(|r| (id, r))) else {
             out.plain += 1;
@@ -148,12 +150,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         && let Some((c, n)) = k.jumper_bars.first().copied()
     {
         v.deps.insert(ObjectRef::Device(c));
-        v.sections.push(jumper_bar_section(
-            doc,
-            c,
-            n,
-            p.kept_reports().and_then(|o| o.strips.get(c)).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map(|l| l.bars),
-        ));
+        v.sections.push(jumper_bar_section(doc, c, n, ecad_electrical::terminal_strips::jumper_bars::bars(doc, c, n)));
         return v;
     }
     let kinds = [
@@ -210,7 +207,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         if let Some(r) = k.symbol.and_then(|s| doc.representations().get(&s)) {
             v.deps.insert(ObjectRef::Page(r.page));
         }
-        v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, p.kept_reports().map(|o| &o.plc), &k.devices, k.symbol));
+        v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, Some(p.derived().plc(doc)), &k.devices, k.symbol));
     } else if !k.boxes.is_empty() {
         // An aid has no `ObjectRef`, so an aid op rebuilds the view
         // (`ecad_electrical::properties::view`). Devices inside and codes: its page and the list.

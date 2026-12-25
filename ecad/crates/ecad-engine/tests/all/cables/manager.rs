@@ -8,7 +8,7 @@
 //!   one transaction; undo and redo are exact.
 //! - Reducing cores below those assigned is refused, naming the cores in use.
 //! - Each end's plan is checked against that same end only; ends differing is normal.
-//! - Not drawn is Info, Warning in the release check.
+//! - Not drawn is Note, Warning in the release check.
 //! - The assign rule (crossing order, core labels, no `core-open` while not drawn, "not
 //!   assigned").
 //! - Typed params and bounded words, hostile and oversized input (JSON forms and the command
@@ -80,18 +80,18 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert!(!cables::is_drawn(&doc, k));
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
+    assert_eq!(rows[0]["severity"], json!("note"));
     assert_eq!(rows[0]["which"], json!("-W01"), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
     assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     // Warning in the release check.
     let c =
         ecad_electrical::checks::cables::cable_checks(&doc, k).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).unwrap();
-    assert_eq!(c.severity(), Severity::Info);
+    assert_eq!(c.severity(), Severity::Note);
     assert_eq!(c.release_severity(), Severity::Warning);
     assert_eq!(ecad_electrical::releases::release::counts(&[c]), (0, 1, 0));
     // The cable's row in the report says not drawn.
-    let drawn = h.p(|p| p.kept_reports().and_then(|o| o.cable_row(k)).map(|r| r.drawn));
+    let drawn = h.p(|p| p.reports().cable_row(k).map(|r| r.drawn));
     assert!(drawn != Some(true));
 }
 
@@ -390,7 +390,7 @@ fn a_cable_not_drawn_survives_join_and_the_report_lists_it() {
     let mut h = H::new(5912);
     let k = new_cable(&mut h, json!({"from": {"location": "+CAB1"}, "to": {"location": "+FIELD", "gland": "M20"}}));
     let doc = h.doc();
-    let row = h.p(|p| p.kept_reports().and_then(|o| o.cable_row(k).cloned()));
+    let row = h.p(|p| p.reports().cable_row(k).cloned());
     if let Some(r) = row {
         assert!(!r.drawn);
         assert_eq!(r.planned[1].as_deref(), Some("+FIELD"));
@@ -484,13 +484,15 @@ fn the_picker_lists_cables_not_drawn_first_then_drawn_ones_slashed_here_too() {
     }
 }
 
-/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Info); a
+/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Note); a
 /// cable with no diameter, one not drawn and an end marked as having no gland raise none.
 #[test]
 fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
     let mut h = H::new(5916);
     let ty = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth thick", "fields": {"size": "1.5"}})).unwrap();
     let k = new_cable(&mut h, json!({"cable_type": ty["id"]}));
+    // The glands this project has the diameters of.
+    h.run("setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"diameter_from": 7, "diameter_to": 13}})).unwrap();
     let diameter = |h: &mut H, d: &str| {
         h.run("setstyle", json!({"catalogue": "cable", "id": ty["id"], "fields": {"outer_diameter": d}})).unwrap();
     };
@@ -500,7 +502,7 @@ fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
     slash(&mut h, Some(k)).unwrap();
     let rows = checks_of(&mut h, "no-gland");
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows.iter().all(|r| r["severity"] == json!("info") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
+    assert!(rows.iter().all(|r| r["severity"] == json!("note") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
     // One end goes into a connector.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": "none"}}})).unwrap();
     assert_eq!(checks_of(&mut h, "no-gland").len(), 1);
@@ -871,12 +873,12 @@ fn not_drawn_is_info_and_a_warning_in_the_release_check() {
     let k = new_cable_json(&mut h, json!({"cable_type": ty}));
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
+    assert_eq!(rows[0]["severity"], json!("note"));
     assert!(checks_of(&mut h, "core-open").is_empty(), "a type giving 4G raises no core-open while not drawn");
     let release = h.cfg(ecad_engine::releases::release::check_rows).open;
     let row: Vec<&ecad_electrical::checks::Check> = release.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).collect();
     assert_eq!(row.len(), 1);
-    assert_eq!(row[0].severity(), Severity::Info);
+    assert_eq!(row[0].severity(), Severity::Note);
     assert_eq!(row[0].release_severity(), Severity::Warning);
     let (_, warnings, _) = ecad_electrical::releases::release::counts(&release);
     assert!(warnings >= 1);
@@ -1242,49 +1244,37 @@ fn a_refusal_in_the_middle_of_several_fields_writes_none_of_them() {
     assert!(ecad_electrical::locations::designations::code_of(&doc, Aspect::Location, "+NEWPLACE").is_none(), "no stray list entry");
 }
 
-fn scope_words(h: &mut H, before: &Document, ops: &[Op]) -> (String, String) {
+fn scope_words(h: &mut H, before: &Document, ops: &[Op]) -> String {
     let after = h.doc();
-    h.cfg(|p| {
-        let checks_scope = |d: &Document| {
-            let mut s = ecad_electrical::checks::Scope::default();
-            for e in &ecad_model::document::effect::Effects::of(ops) {
-                s.note(d, e);
-            }
-            s
-        };
-        let a = format!("{:?} {:?}", checks_scope(before), checks_scope(&after));
-        let scope = |d: &Document| {
-            let mut s = ecad_electrical::reports::Scope::default();
-            s.collect(d, ops);
-            s
-        };
-        let o = p.kept_reports().map(|_| format!("{:?} {:?}", scope(before), scope(&after))).unwrap_or_default();
-        (a, o)
-    })
+    let scope = |d: &Document| {
+        let mut s = ecad_electrical::checks::Scope::default();
+        for e in &ecad_model::document::effect::Effects::of(ops) {
+            s.note(d, e);
+        }
+        s
+    };
+    format!("{:?} {:?}", scope(before), scope(&after))
 }
 
 #[test]
-fn a_cable_edit_touches_only_that_cables_views() {
+fn a_cable_edit_checks_only_that_cable() {
     let mut h = H::new(59_803);
     // Another cable, drawn, with members, and a device: none of them is in the edit's scope.
     let (a, b, y, x) = two_devices(&mut h, "+CAB1", "+JB1");
     let other: CableId = id(&slash_across(&mut h, (x - 5.0, y), (x + 5.0, y), None).unwrap(), "cable");
     let k = new_cable_json(&mut h, json!({"cores": "4G"}));
     h.cfg(|p| {
-        p.reports();
         p.checks();
     });
     let before = h.doc();
     h.run("cableedit", json!({"cable": k.hex(), "set": {"length": 12, "to": {"gland": "M20"}, "shield": "pairs"}})).unwrap();
     let (_, ops) = last_tx(&mut h);
-    let (c, o) = scope_words(&mut h, &before, &ops);
+    let c = scope_words(&mut h, &before, &ops);
     assert!(c.contains("all: false"), "checks scope: {c}");
     assert!(!c.contains(&format!("{other:?}")), "the other cable is not re-checked: {c}");
     assert!(!c.contains(&format!("{a:?}")) && !c.contains(&format!("{b:?}")), "no device is re-checked: {c}");
     assert!(c.contains("wires: {}") && c.contains("devices: {}"), "an undrawn cable's edit reaches no wire or device: {c}");
     assert!(c.contains(&format!("{k:?}")), "the cable itself is re-checked: {c}");
-    assert!(!o.contains(&format!("{other:?}")), "outputs: the other cable's row is not patched: {o}");
-    assert!(o.contains(&format!("{k:?}")), "outputs: its row is patched: {o}");
     // The kept rows equal a fresh build afterwards.
     let doc = h.doc();
     let (kept, built, row, fresh) = h.cfg(|p| {
@@ -1502,6 +1492,9 @@ fn more_wires_than_free_cores_at_the_tool_is_refused_and_writes_nothing() {
 fn a_gland_picked_on_an_end_stays_and_the_other_follows_the_cable_type() {
     let mut h = H::new(59_907);
     let ty = synth_type(&mut h, "Synth Gland", json!({"cores": "3G", "size": "1.5", "outer_diameter": "11"}));
+    for (size, from, to) in [("M16", 5, 10), ("M20", 7, 13)] {
+        h.run("setstyle", json!({"catalogue": "gland", "name": size, "fields": {"diameter_from": from, "diameter_to": to}})).unwrap();
+    }
     let k = new_cable_json(&mut h, json!({"cable_type": ty}));
     let doc = h.doc();
     for s in Side::BOTH {

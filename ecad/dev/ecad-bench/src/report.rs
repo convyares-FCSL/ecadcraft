@@ -33,6 +33,9 @@ pub struct Row {
     pub wires: Option<crate::wires_nets::MeasuredWires>,
     /// PLC racks and cards on that file.
     pub plc: Option<crate::plc::MeasuredPlc>,
+    /// One command as an agent and a person give it, on that file.
+    pub calls: Option<crate::calls::MeasuredCalls>,
+    pub by_hand: Option<crate::window::ByHand>,
 }
 
 /// Which project a row measured: the SHA-256 of its file's bytes before anything opened it, and its size.
@@ -336,8 +339,8 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
         let Some(o) = &r.reports else { continue };
         out.push_str(&format!(
             "\nOutputs on {} {} ({} devices; box holds {}): reportfirst {:.1} ms, locset {:.2} ms, boxmove {:.2} ms \
-             (plain move {:.2} ms), symin {:.2} ms, projloc {:.2} ms, bomupd {:.2} ms, wireupd {:.2} ms; most rows one edit \
-             recomputed: {}; renamebench {:.2} ms, mergebench {:.2} ms ({} users)\n",
+             (plain move {:.2} ms), symin {:.2} ms, projloc {:.2} ms, bomupd {:.2} ms, wireupd {:.2} ms; \
+             renamebench {:.2} ms, mergebench {:.2} ms ({} users)\n",
             r.tier,
             r.variant,
             o.devices,
@@ -350,7 +353,6 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
             o.projloc_ms,
             o.bomupd_ms,
             o.wireupd_ms,
-            o.work,
             o.renamebench_ms,
             o.mergebench_ms,
             o.designation_users
@@ -386,7 +388,7 @@ Wires and nets on {} {}: wmerge {:.2} ms (within 10% of wopen {:.2} ms), jjoin {
         out.push_str(&format!(
             "\nTerminal strips on {} {} ({} strips, {} terminals, {} cables): stripbuild {:.1} ms (target < 50), \
              tplace {:.2} ms (< 16), tfence {:.2} ms (< 16), stripupd {:.2} ms (< 2 beyond attach {:.2} ms), relocate {:.2} ms (< 16), \
-             tplan {:.1} ms (< 100), trenum {:.2} ms (< 16); most strips one edit recomputed: {}\n",
+             tplan {:.1} ms (< 100), trenum {:.2} ms (< 16)\n",
             r.tier,
             r.variant,
             t.strips,
@@ -400,42 +402,33 @@ Wires and nets on {} {}: wmerge {:.2} ms (within 10% of wopen {:.2} ms), jjoin {
             t.relocate_ms,
             t.tplan_ms,
             t.trenum_ms,
-            t.work
         ));
         // The strip accessory rows.
         out.push_str(&format!(
-            "Strip accessories: accset {:.2} ms (< 2 beyond edit), accmany {:.2} ms (< 16), accproj {:.2} ms (< 16; {} strips recomputed), \
+            "Strip accessories: accset {:.2} ms (< 2 beyond edit), accmany {:.2} ms (< 16), accproj {:.2} ms (< 16), \
              linkset {:.2} ms (< 16), linkpage {:.3} ms (< 4)\n",
-            t.accset_ms, t.accmany_ms, t.accproj_ms, t.accproj_work, t.linkset_ms, t.linkpage_ms
+            t.accset_ms, t.accmany_ms, t.accproj_ms, t.linkset_ms, t.linkpage_ms
         ));
         // The multi-level terminal block rows.
         out.push_str(&format!(
-            "Multi-level terminals: lvlfence {:.2} ms (< 16), lvlplace {:.2} ms (< 16), lvlsep {:.2} ms (< 16; {} strips recomputed), \
+            "Multi-level terminals: lvlfence {:.2} ms (< 16), lvlplace {:.2} ms (< 16), lvlsep {:.2} ms (< 16), \
              toposition {:.2} ms (< 16), lvltrenum {:.2} ms (< 16)\n",
-            t.lvlfence_ms, t.lvlplace_ms, t.lvlsep_ms, t.lvlsep_work, t.toposition_ms, t.lvltrenum_ms
+            t.lvlfence_ms, t.lvlplace_ms, t.lvlsep_ms, t.toposition_ms, t.lvltrenum_ms
         ));
         // The strip page rows.
         out.push_str(&format!(
             "Strip pages: spage {:.2} ms (< 100), spageupd {:.2} ms (< 16), spageoff {:.2} ms ({} projections; stripupd + < 1), \
-             spagetype {:.2} ms (< 16; {} strips marked), spageall {:.2} ms ({} sheets; < 16), spbuild {:.2} ms (part of stripbuild; growth < 10 %)\n",
-            t.spage_ms,
-            t.spageupd_ms,
-            t.spageoff_ms,
-            t.spageoff_projections,
-            t.spagetype_ms,
-            t.spagetype_work,
-            t.spageall_ms,
-            t.spageall_sheets,
-            t.spbuild_ms
+             spagetype {:.2} ms (< 16), spageall {:.2} ms ({} sheets; < 16), spbuild {:.2} ms (part of stripbuild; growth < 10 %)\n",
+            t.spage_ms, t.spageupd_ms, t.spageoff_ms, t.spageoff_projections, t.spagetype_ms, t.spageall_ms, t.spageall_sheets, t.spbuild_ms
         ));
     }
     for r in rows {
         let Some(t) = &r.plc else { continue };
         out.push_str(&format!(
             "
-PLC on {} {} ({} racks, {} cards): plcbuild {:.2} ms (target < 30), slotmove {:.2} ms (< 16; {} racks and cards recomputed),              chfence {:.2} ms (< 16), plcstyle {:.2} ms (< 16), iolist {:.2} ms ({} rows; < 50), iolistupd {:.2} ms (< 5)
+PLC on {} {} ({} racks, {} cards): plcbuild {:.2} ms (target < 30), slotmove {:.2} ms (< 16),              chfence {:.2} ms (< 16), plcstyle {:.2} ms (< 16), iolist {:.2} ms ({} rows; < 50), iolistupd {:.2} ms (< 5)
 ",
-            r.tier, r.variant, t.racks, t.cards, t.plcbuild_ms, t.slotmove_ms, t.work, t.chfence_ms, t.plcstyle_ms, t.iolist_ms, t.rows, t.iolistupd_ms
+            r.tier, r.variant, t.racks, t.cards, t.plcbuild_ms, t.slotmove_ms, t.chfence_ms, t.plcstyle_ms, t.iolist_ms, t.rows, t.iolistupd_ms
         ));
         // The PLC drawing rows.
         out.push_str(&format!(
@@ -456,6 +449,33 @@ PLC on {} {} ({} racks, {} cards): plcbuild {:.2} ms (target < 30), slotmove {:.
              prerelrev {:.2} ms (off the UI thread; {:.2} ms on it)\n",
             r.tier, r.variant, o.rows, o.prerelease_ms, o.prereleaseui_ms, o.orphanupd_ms, o.orphanwork_ms, o.prerelrev_ms, o.prerelrevui_ms
         ));
+    }
+    for r in rows {
+        if let Some(c) = &r.calls {
+            out.push_str(&format!("\nAn agent's whole call on {} {}, through ecad-mcp:\n", r.tier, r.variant));
+            for (name, t) in c.named() {
+                out.push_str(&format!("  {name:<8} {:>8.1} ms, worst {:>8.1} ms\n", t.median, t.worst));
+            }
+        }
+        if let Some(h) = &r.by_hand {
+            let p = h.parts;
+            out.push_str(&format!(
+                "\nA wire by hand on {} {}: longest frame {:.1} ms, worst {:.1} ms (no frame over {} ms)\n  its own frame: edit {:.1}, views {:.1}, \
+                 journal {:.1}, page {:.1}, the window {:.1}; the frame after: {:.1}, {:.1} of it checks\n",
+                r.tier,
+                r.variant,
+                h.frame.median,
+                h.frame.worst,
+                crate::window::FRAME_MS,
+                p.edit_ms,
+                p.views_ms,
+                p.journal_ms,
+                p.page_ms,
+                p.window_ms,
+                p.next_ms,
+                p.checks_ms
+            ));
+        }
     }
     if let Some(p) = print {
         out.push_str(&format!(
@@ -635,7 +655,7 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
                     "plainmove_ms": o.plainmove_ms, "symin_ms": o.symin_ms, "projloc_ms": o.projloc_ms,
                     "bomupd_ms": o.bomupd_ms, "wireupd_ms": o.wireupd_ms,
                     "renamebench_ms": o.renamebench_ms, "mergebench_ms": o.mergebench_ms, "designation_users": o.designation_users,
-                    "work": o.work, "devices": o.devices, "inside": o.inside,
+                    "devices": o.devices, "inside": o.inside,
                 })),
                 "release": r.release.as_ref().map(|o| json!({
                     "prerelease_ms": o.prerelease_ms, "prereleaseui_ms": o.prereleaseui_ms, "orphanupd_ms": o.orphanupd_ms, "orphanwork_ms": o.orphanwork_ms, "prerelrev_ms": o.prerelrev_ms, "prerelrevui_ms": o.prerelrevui_ms,
@@ -645,7 +665,6 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
                     "stripbuild_ms": t.stripbuild_ms, "tplace_ms": t.tplace_ms, "tfence_ms": t.tfence_ms,
                     "stripupd_ms": t.stripupd_ms, "attach_ms": t.attach_ms, "relocate_ms": t.relocate_ms, "tplan_ms": t.tplan_ms,
                     "trenum_ms": t.trenum_ms, "strips": t.strips, "connection_points": t.connection_points, "cables": t.cables,
-                    "work": t.work,
                     // The strip accessory rows.
                     "acc": acc_json(t),
                     // The strip page rows.
@@ -678,12 +697,21 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
             row["wires"] = r.wires.as_ref().map_or(Value::Null, wires_json);
             // The PLC columns (set apart, as the device reference columns).
             row["plc"] = r.plc.as_ref().map_or(Value::Null, |t| {
-                json!({"plcbuild_ms": t.plcbuild_ms, "slotmove_ms": t.slotmove_ms, "racks": t.racks, "cards": t.cards, "work": t.work,
+                json!({"plcbuild_ms": t.plcbuild_ms, "slotmove_ms": t.slotmove_ms, "racks": t.racks, "cards": t.cards,
                     "chfence_ms": t.chfence_ms, "plcstyle_ms": t.plcstyle_ms,
                     "iolist_ms": t.iolist_ms, "iolistupd_ms": t.iolistupd_ms, "rows": t.rows,
                     "plcframe_ms": t.plcframe_ms, "plcframeupd_ms": t.plcframeupd_ms, "plcstrip_ms": t.plcstrip_ms, "plcrack_ms": t.plcrack_ms,
                     "plcimport_ms": t.plcimport_ms,
                     "plcexport_ms": t.plcexport_ms, "drives_ms": t.drives_ms})
+            });
+            row["calls"] = r.calls.as_ref().map_or(Value::Null, |c| {
+                c.named().into_iter().flat_map(|(name, t)| [(format!("{name}_ms"), json!(t.median)), (format!("{name}_worst_ms"), json!(t.worst))]).collect()
+            });
+            row["by_hand"] = r.by_hand.as_ref().map_or(Value::Null, |h| {
+                let p = h.parts;
+                json!({"frame_ms": h.frame.median, "frame_worst_ms": h.frame.worst,
+                    "parts": {"edit_ms": p.edit_ms, "views_ms": p.views_ms, "journal_ms": p.journal_ms, "page_ms": p.page_ms,
+                        "window_ms": p.window_ms, "next_ms": p.next_ms, "checks_ms": p.checks_ms}})
             });
             // The BOM columns, set apart for the macro's recursion limit.
             row["bom"] = r.reports.as_ref().map_or(Value::Null, |o| {
@@ -779,7 +807,7 @@ fn text_json(t: &crate::text::MeasuredText) -> serde_json::Value {
 fn spage_json(t: &crate::strips::MeasuredStrips) -> serde_json::Value {
     json!({
         "spage_ms": t.spage_ms, "spageupd_ms": t.spageupd_ms, "spageoff_ms": t.spageoff_ms,
-        "spageoff_projections": t.spageoff_projections, "spagetype_ms": t.spagetype_ms, "spagetype_work": t.spagetype_work,
+        "spageoff_projections": t.spageoff_projections, "spagetype_ms": t.spagetype_ms,
         "spageall_ms": t.spageall_ms, "spageall_sheets": t.spageall_sheets, "spbuild_ms": t.spbuild_ms,
     })
 }
@@ -787,8 +815,8 @@ fn spage_json(t: &crate::strips::MeasuredStrips) -> serde_json::Value {
 fn acc_json(t: &crate::strips::MeasuredStrips) -> serde_json::Value {
     serde_json::json!({
         "accset_ms": t.accset_ms, "accmany_ms": t.accmany_ms, "accproj_ms": t.accproj_ms,
-        "accproj_work": t.accproj_work, "linkset_ms": t.linkset_ms, "linkpage_ms": t.linkpage_ms,
-        "lvlfence_ms": t.lvlfence_ms, "lvlplace_ms": t.lvlplace_ms, "lvlsep_ms": t.lvlsep_ms, "lvlsep_work": t.lvlsep_work,
+        "linkset_ms": t.linkset_ms, "linkpage_ms": t.linkpage_ms,
+        "lvlfence_ms": t.lvlfence_ms, "lvlplace_ms": t.lvlplace_ms, "lvlsep_ms": t.lvlsep_ms,
         "toposition_ms": t.toposition_ms, "lvltrenum_ms": t.lvltrenum_ms,
     })
 }

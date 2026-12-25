@@ -18,6 +18,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::objects::parts::PartLine;
+
 crate::word_enum! {
     /// The group of a [`DeviceType`], without its data: for lists, filters and messages.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -42,6 +44,8 @@ crate::word_enum! {
 /// it by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldSource {
+    /// What the device is (what a sensor senses): its symbol gives it, a person changes it, and it is no rating.
+    Kind,
     /// The nameplate: shown by default.
     Plate,
     /// How the device is used in this design (a motor's starting, a lamp's flashing): shown by
@@ -141,7 +145,7 @@ impl DeviceGroup {
 
     /// The fields its rating line shows by default: the plate and design fields, in order.
     pub fn default_template(self) -> Vec<&'static str> {
-        self.rating_fields().iter().filter(|f| f.source != FieldSource::Datasheet).map(|f| f.word).collect()
+        self.rating_fields().iter().filter(|f| matches!(f.source, FieldSource::Plate | FieldSource::Design)).map(|f| f.word).collect()
     }
 
     /// Whether a symbol of the group draws its rating line beside it as a text of its own (a
@@ -208,7 +212,7 @@ pub enum DeviceType {
     /// K and S: relays, contactors, SSRs, timers, push buttons, selectors, switch-disconnectors.
     Switching(Switching),
     /// B: proximity, float, limit and interlock switches, temperature sensors.
-    Sensor(Sensor),
+    Sensor(Box<Sensor>),
     /// M: motors.
     Motor(Motor),
     /// E and MB: heaters, valves, solenoids and other consumers.
@@ -257,7 +261,7 @@ impl DeviceType {
             DeviceGroup::PowerSupply => DeviceType::PowerSupply(PowerSupply::default()),
             DeviceGroup::Protection => DeviceType::Protection(Protection::default()),
             DeviceGroup::Switching => DeviceType::Switching(Switching::default()),
-            DeviceGroup::Sensor => DeviceType::Sensor(Sensor::default()),
+            DeviceGroup::Sensor => DeviceType::Sensor(Box::default()),
             DeviceGroup::Motor => DeviceType::Motor(Motor::default()),
             DeviceGroup::Load => DeviceType::Load(Load::default()),
             DeviceGroup::Indicator => DeviceType::Indicator(Indicator::default()),
@@ -289,7 +293,7 @@ impl DeviceType {
     /// Its set rating fields as shown, each with its field word ([`DeviceGroup::rating_fields`]),
     /// in the order [`DeviceType::rating`] writes them.
     pub fn rating_parts(&self) -> Vec<(&'static str, String)> {
-        self.group().rating_fields().iter().filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
+        self.group().rating_fields().iter().filter(|f| f.source != FieldSource::Kind).filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
     }
 
     /// Its rating line by a template: the set fields named by `words`, in that order, joined by
@@ -312,19 +316,14 @@ impl DeviceType {
         match self {
             DeviceType::Protection(p) => DeviceType::Protection(p.unrated()),
             DeviceType::Switching(s) => DeviceType::Switching(s.unrated()),
-            DeviceType::Sensor(s) => DeviceType::Sensor(s.unrated()),
+            DeviceType::Sensor(s) => DeviceType::Sensor(Box::new(s.unrated())),
             DeviceType::Motor(m) => DeviceType::Motor(m.unrated()),
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
             DeviceType::PowerSupply(p) => DeviceType::PowerSupply(p.unrated()),
             DeviceType::Busbar(_) => DeviceType::Busbar(Busbar::default()),
-            // A strip's ratings are its fuse positions'; its jumper bars, accessories, parts and offer stay.
-            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(TerminalStrip {
-                fuses: Default::default(),
-                numbering: Default::default(),
-                numbering_at: Default::default(),
-                ..s.clone()
-            }),
+            // A strip's ratings are its fuses'; what is on its rail, its jumper bars, parts and offer stay.
+            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(s.unrated()),
             DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
         }
     }
@@ -470,7 +469,7 @@ pub mod reading;
 pub mod sensor;
 pub mod switching;
 pub(crate) mod terminal_strip;
-pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind, TableDescriptions};
+pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind, TableDescriptions, TableRows};
 
 pub use power_supply::{PowerSupply, Psu, Transformer};
 
@@ -494,8 +493,9 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 pub use ip_code::IpCode;
 
 pub use terminal_strip::{
-    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults,
-    StripPart, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+    Accessory, AccessoryName, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS,
+    PositionLabel, StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount,
+    TypePart,
 };
 
 /// A connector: its family, pins and the part of each half.
@@ -507,7 +507,7 @@ pub use terminal_strip::{
 ///   symbols'.
 /// - `pin_names` is a typed list of pin names in pin order (each 1 to [`MAX_PIN_NAME`]
 ///   characters, all different ignoring case, at most [`MAX_PINS`]); names not drawn yet are kept.
-/// - `socket` and `plug` are each half's own part (the BOM lists a half with a part number).
+/// - `socket` and `plug` are each half's own part, whole ([`PartLine`]): counted in pieces, so with no stock length.
 /// - `mating` is whether it has mating halves (a socket and a plug): set by its
 ///   starter (a half or pin) or the `connector` command, never worked out from its symbol. A
 ///   one-piece connector (a bulkhead, `rj45`) is Connector-typed with `mating` false.
@@ -520,10 +520,10 @@ pub struct Connector {
     pub pins: Option<PinCount>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pin_names: Vec<PinName>,
-    #[serde(default, skip_serializing_if = "HalfPart::is_empty")]
-    pub socket: HalfPart,
-    #[serde(default, skip_serializing_if = "HalfPart::is_empty")]
-    pub plug: HalfPart,
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub socket: PartLine,
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub plug: PartLine,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mating: bool,
     /// Its rated current per contact, from its datasheet.
@@ -547,12 +547,12 @@ impl Connector {
     }
 
     /// The part of half `plug` (`false`: the socket).
-    pub fn half(&self, plug: bool) -> &HalfPart {
+    pub fn half(&self, plug: bool) -> &PartLine {
         if plug { &self.plug } else { &self.socket }
     }
 
     /// The part of half `plug`, to change.
-    pub fn half_mut(&mut self, plug: bool) -> &mut HalfPart {
+    pub fn half_mut(&mut self, plug: bool) -> &mut PartLine {
         if plug { &mut self.plug } else { &mut self.socket }
     }
 
@@ -562,7 +562,7 @@ impl Connector {
     }
 
     /// The value `setprop`'s `key` names, as text: the pin count, the pin names joined by commas, or a
-    /// half's `description`, `maker` or `part_number`.
+    /// field of a half's part ([`PartLine::text`]).
     pub fn value(&self, key: &str) -> Option<String> {
         if key == "pins" {
             return self.pins.map(|n| n.get().to_string());
@@ -577,13 +577,7 @@ impl Connector {
                 "p" => &self.plug,
                 _ => return None,
             };
-            let t = match field {
-                "description" => h.description.as_ref().map(|t| t.as_str()),
-                "maker" => h.manufacturer.as_ref().map(|t| t.as_str()),
-                "part_number" => h.part_number.as_ref().map(|t| t.as_str()),
-                _ => None,
-            };
-            return t.map(str::to_string);
+            return h.text(field);
         }
         None
     }
@@ -605,6 +599,11 @@ impl Connector {
             || self.cross_section_max.is_some_and(|s| !within(s.0, CONNECTOR_MAX_MM2))
         {
             return Some("a rating value of a connector is out of range".to_string());
+        }
+        for (half, name) in [(&self.socket, "socket"), (&self.plug, "plug")] {
+            if let Some(why) = half.problem_in_pieces() {
+                return Some(format!("a connector's {name}: {why}"));
+            }
         }
         let mut seen = std::collections::BTreeSet::new();
         for n in &self.pin_names {
@@ -640,14 +639,20 @@ static PLC_RACK_FIELDS: &[RatingField] = &[
     rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcRack(r) => r.power),
 ];
 
-/// A PLC module's rating fields, from its datasheet: it has no rating line.
-static PLC_MODULE_FIELDS: &[RatingField] = &[rating_field!(
-    "backplane_current",
-    "Backplane current",
-    Datasheet,
-    crate::geometry::units::MilliAmps,
-    DeviceType::PlcModule(m) => m.backplane_current
-)];
+/// A PLC module's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
+static PLC_MODULE_FIELDS: &[RatingField] = &[RatingField {
+    word: "backplane_current",
+    label: "Backplane current",
+    source: FieldSource::Datasheet,
+    ty: fields::FieldType::SmallCurrent,
+    marker: Marker::None,
+    get: |t| if let DeviceType::PlcModule(m) = t { fields::shown(m.backplane_current) } else { None },
+    set: |t, v| {
+        let DeviceType::PlcModule(m) = t else { return Err(fields::FieldError::NotHere) };
+        fields::put_draw(&mut m.backplane_current, v)
+    },
+    reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
+}];
 
 static CONNECTOR_FIELDS: &[RatingField] = &[
     rating_field!("current", "Rated current per contact", Datasheet, crate::geometry::units::Amps, DeviceType::Connector(c) => c.rated_current),
@@ -714,25 +719,6 @@ impl ConnectorFamily {
             "subd" => Some(ConnectorFamily::Dsub),
             other => <ConnectorFamily as crate::naming::words::Word>::parse(other),
         }
-    }
-}
-
-/// One half's own part: what the BOM lists for it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct HalfPart {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<Description>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-}
-
-impl HalfPart {
-    /// Whether nothing is set.
-    pub fn is_empty(&self) -> bool {
-        *self == HalfPart::default()
     }
 }
 

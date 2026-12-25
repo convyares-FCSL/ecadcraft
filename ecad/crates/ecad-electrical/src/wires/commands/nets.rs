@@ -279,7 +279,8 @@ pub struct CategoryParams {
     /// These wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<Bounded<WireId, 0, { MAX_HANDLES }>>,
-    /// The wire category (its ID or name), or null to clear the wires' own.
+    /// The wire category (its ID or name), `custom` for values of each wire's own (`customtype` types them), or null to
+    /// clear the wires' own.
     #[serde(deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
     pub value: Option<Option<String>>,
@@ -352,6 +353,9 @@ pub struct PotentialRowParam {
     /// source on their own wires. Absent: Power finds the source from the wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fed_by: Option<String>,
+    /// What you say of it (`55-0-55, centre tapped`), one line; nothing reads it. Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// Refused: colours belong to wire categories now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<Value>,
@@ -451,6 +455,9 @@ pub struct PotentialSetting {
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
     pub fed_by: Option<String>,
+    /// What a person says of it (none: nothing typed).
+    #[serde(default)]
+    pub description: Option<wiring::PotentialText>,
 }
 
 /// The project's wire numbering and label settings (the label rule as resolved).
@@ -726,7 +733,7 @@ impl Generic for Category {
             (None, None, Some(v)) => Wires::Many(v),
             _ => return Err(CmdError::input("Give one of `wire`, `net` or `wires`.")),
         };
-        let done = rules::category(cx.doc, which, value.as_deref())?;
+        let done = rules::category(cx.doc, cx.ids, which, value.as_deref())?;
         let reply =
             CategoryReply { changed: !done.ops.is_empty(), wires: done.wires, category: done.category.map(|i| i.text()), message: done.message };
         Ok(Outcome::edit_if_any(done.label, done.ops, reply))
@@ -763,6 +770,7 @@ impl Generic for Wiresettings {
                             checked: r.checked.unwrap_or(true),
                             kind: r.kind,
                             fed_by,
+                            description: r.description.unwrap_or_default(),
                             colours: r.colour.is_some() || r.cross_section.is_some(),
                         })
                     })
@@ -830,16 +838,17 @@ impl Generic for Checks {
         let kinds: Option<BTreeSet<_>> = p.kinds.map(|words| words.iter().filter_map(|k| crate::checks::Kind::parse(k)).collect());
         let limit = p.limit.unwrap_or(crate::checks::DEFAULT_LIMIT).clamp(1, crate::checks::MAX_LIMIT);
         let after = p.after.unwrap_or(0);
-        // The project's kept report models (built on first use, then kept from each change).
-        let reports = cx.derived.reports(cx.doc);
         let asked = |k: crate::checks::Kind| kinds.as_ref().is_none_or(|kinds| kinds.contains(&k));
-        let all = crate::checks::listed(cx.doc, cx.tolerance, reports, cx.look, cx.registry);
+        let kept = cx.derived.checks(cx.doc, cx.tolerance);
+        let mut all = crate::checks::Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
+        all.sort(cx.doc);
+        let mut places = ecad_model::naming::numbering::Places::new(cx.doc);
         let rows: Vec<_> = all.open.into_iter().filter(|c| asked(c.kind)).collect();
         let ignored = all.ignored.into_iter().filter(|r| after == 0 && asked(r.check.kind));
-        let ignored = ignored.take(crate::checks::MAX_LIMIT).map(|r| IgnoredCheck { row: r.check.row(cx.doc), reason: r.reason }).collect();
+        let ignored = ignored.take(crate::checks::MAX_LIMIT).map(|r| IgnoredCheck { row: r.check.row(&mut places), reason: r.reason }).collect();
         let off = crate::checks::choice::off(cx.doc).into_iter().filter(|k| asked(*k)).map(|k| k.name().to_string()).collect();
         let potentials_not_checked = crate::checks::choice::potentials_left_out(cx.doc).iter().map(ToString::to_string).collect();
-        let checks = rows.iter().skip(after).take(limit).map(|c| c.row(cx.doc)).collect();
+        let checks = rows.iter().skip(after).take(limit).map(|c| c.row(&mut places)).collect();
         let next = (rows.len() > after + limit).then_some(after + limit);
         Ok(Outcome::answer(ChecksReply { checks, total: rows.len(), ignored, off, potentials_not_checked, next }))
     }

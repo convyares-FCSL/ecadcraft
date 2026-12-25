@@ -151,33 +151,54 @@ fn project_key_drawn_nowhere(key: ecad_model::document::effect::Key<'_>) -> bool
     area == ecad_model::naming::keys::Area::Connector
 }
 
-/// What a change of the project's data redraws, read in `doc`
-/// before it.
-fn project_pages(doc: &Document, before: &ecad_model::document::project::Project, after: &ecad_model::document::project::Project, out: &mut PageSet) {
-    use crate::locations::designations::{Aspect, changed_codes, default_key, page_key};
-    // The info and the revision rows are drawn in every page's frame.
-    if before.info != after.info || before.revisions != after.revisions {
+/// What a change of the project's data redraws.
+fn project_pages(before: &ecad_model::document::project::Project, after: &ecad_model::document::project::Project, out: &mut PageSet) {
+    use crate::locations::designations::{Aspect, default_key};
+    // The info and the revision rows are drawn in every page's frame, a new default on every page that sets none.
+    let defaults = Aspect::ALL.into_iter().any(|a| default_key(before, a) != default_key(after, a));
+    if before.info != after.info || before.revisions != after.revisions || defaults {
         *out = PageSet::All;
-        return;
     }
+}
+
+/// What a change of a location or function redraws, read in `doc` before it: the pages that are in it or in one
+/// under it, and those that show a device or a box that is.
+fn designation_pages(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
+    use crate::locations::designations::{Aspect, box_key, changed_entries, default_key, device_keys, inherited_key};
+    let reads = !matches!(effect, Effect::Designation { before: Some(b), after: Some(a) } if b.reads_as(a));
     for a in Aspect::ALL {
-        // A new default is drawn on every page that sets none.
-        if default_key(before, a) != default_key(after, a) {
+        let changed: BTreeSet<String> = changed_entries(doc, effect, a).into_iter().collect();
+        if changed.is_empty() {
+            continue;
+        }
+        for (b, x) in doc.aids() {
+            if x.as_box().and_then(|x| box_key(x, a)).is_some_and(|k| changed.contains(&k)) {
+                extend(out, subject_pages(doc, Subject::Aid(*b)));
+            }
+        }
+        // A description is drawn on a box's label alone.
+        if !reads {
+            continue;
+        }
+        if default_key(doc.project(), a).is_some_and(|k| changed.contains(&k)) {
             *out = PageSet::All;
             return;
         }
-        for entry in changed_codes(before, after, a) {
-            if default_key(after, a).as_deref() == Some(entry.as_str()) {
-                *out = PageSet::All;
-                return;
+        for (c, x) in doc.devices() {
+            if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {
+                extend(out, subject_pages(doc, Subject::Device(*c)));
+                sub_part_pages(doc, *c, out);
             }
-            for (c, x) in doc.devices() {
-                if crate::locations::designations::device_keys(x).iter().any(|(_, v)| *v == entry) {
-                    extend(out, subject_pages(doc, Subject::Device(*c)));
-                }
-            }
-            extend(out, doc.pages().iter().filter(|(_, x)| page_key(x, a).as_deref() == Some(entry.as_str())).map(|(p, _)| *p));
         }
+        extend(out, doc.pages().keys().copied().filter(|p| inherited_key(doc, *p, a).is_some_and(|k| changed.contains(&k))));
+    }
+}
+
+/// The pages of every sub-part below device `c`: each prints its device's tag, after its device's function and location
+/// where the page has others.
+fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
+    for s in doc.all_sub_parts_of(c) {
+        extend(out, subject_pages(doc, Subject::Device(s)));
     }
 }
 
@@ -216,6 +237,9 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         }
         // An underlay is drawn on its own page.
         Effect::Underlay { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|u| u.page)),
+        // Its copies on pages, wherever its picture changed.
+        Effect::Image { id, .. } => extend(out, doc.placed_images().values().filter(|p| p.image == *id).map(|p| p.page)),
+        Effect::PlacedImage { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|p| p.page)),
         Effect::Device { id, before: None, after: Some(_) } if !doc.devices().contains_key(id) => {}
         Effect::Wire { id, before: None, after: Some(_) } if !doc.wires().contains_key(id) => {}
         Effect::Wire { before: Some(w), after: None, .. } => extend(out, points_pages(doc, &w.ends)),
@@ -265,10 +289,9 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             extend(out, subject_pages(doc, Subject::Device(*c)));
             if b.tag != a.tag {
                 extend(out, crate::plc::pages_touched(doc, None, *c, ecad_model::naming::tag::TAG_KEY, a.tag()));
-                // A sub-part prints its parent's tag.
-                for s in doc.sub_parts_of(*c) {
-                    extend(out, subject_pages(doc, Subject::Device(s)));
-                }
+            }
+            if crate::locations::sub_parts_read(b) != crate::locations::sub_parts_read(a) {
+                sub_part_pages(doc, *c, out);
             }
             if crate::plc::is_plc(b) || crate::plc::is_plc(a) {
                 extend(out, crate::plc::pages_modified(doc, None, *c, b, a));
@@ -286,7 +309,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 extend(out, crate::cables::member_pages(doc, m));
             }
         }
-        Effect::Project { before, after } => project_pages(doc, before, after, out),
+        Effect::Project { before, after } => project_pages(before, after, out),
+        Effect::Designation { .. } => designation_pages(doc, effect, out),
         Effect::Prop { object: ObjectRef::Project, key, .. } => {
             if !project_key_drawn_nowhere(*key) {
                 *out = PageSet::All;
@@ -311,7 +335,11 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 None => *out = PageSet::All,
             }
         }
-        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {}
+        // A title block may show a page's user field: every page has one.
+        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
+            *out = PageSet::All;
+        }
+        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -356,12 +384,16 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
-        | Effect::Underlay { .. } => {}
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => {}
     }
 }
 
@@ -375,8 +407,13 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
             Phase::Before => {
                 scope.seen += 1;
                 if !scope.is_all() {
+                    // The effect's own pages are gathered apart, so that the views of their enclosures are looked up for
+                    // these alone and not for every page gathered so far.
+                    let so_far = std::mem::replace(&mut scope.pages, PageSet::Only(BTreeSet::new()));
                     before(cx.doc, self.registry, cx.effects, effect, scope);
                     every_view(cx.doc, &mut scope.pages);
+                    let own = std::mem::replace(&mut scope.pages, so_far);
+                    scope.pages.union(own);
                 } else if let Effect::Item { before, after, .. } = effect {
                     scope.named.extend(before.iter().chain(after.iter()).map(|i| i.page));
                 } else if let Effect::Rep { before, after, .. } = effect {

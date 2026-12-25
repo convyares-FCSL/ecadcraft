@@ -21,14 +21,16 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
+use ecad_electrical::pages::generated::{LAYER, MISSING, continued};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::pages::*;
 use ecad_electrical::terminal_strips::strip_model::{BarSide, BlockRow, BridgeLine, SideCell, StripData};
 use ecad_model::look::TextDraw;
+use ecad_model::objects::devices::GapItem;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
-use {ecad_electrical::pages::generated::LAYER, ecad_electrical::pages::generated::MISSING};
 
 /// Guard: at most this many cable bar lanes; further cables share the last.
 pub(crate) const MAX_CABLE_LANES: usize = 8;
@@ -252,7 +254,7 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
             let (lo, hi) = (pen.p(l + 1.0, yc - 3.0), pen.p(l + g.tagbox - 1.0, yc + 3.0));
             pen.out.extend(crate::pages::generated::missing_mark(doc, lo, hi, pen.k, lk.table));
         }
-        Ok(None) => pen.text((l, yc), lk.table, NO_STRIPS, HAlign::Left, false, Some(r - l)),
+        Ok(None) => pen.text((l, yc), lk.table, Language::of(doc).say(NO_STRIPS), HAlign::Left, false, Some(r - l)),
         Ok(Some((s, j, _))) => {
             let avail = page_avail(doc, page, o);
             let frame = Frame { l, b, t, yc, lead, x_first: l + g.tagbox + TAG_GAP_MM, shows: shows_of(doc, page) };
@@ -303,11 +305,10 @@ fn lead_x(cx: f64, k: usize, n: usize) -> f64 {
 #[allow(clippy::too_many_arguments)]
 fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64, g: &Geometry, fr: &Frame, lk: &Draws, o: &ReportModels) {
     let (cols, blocks) = columns(s, g);
-    let widths: Vec<f64> = blocks.iter().map(|(_, _, w)| *w).collect();
-    let sheets = paginate(&widths, avail);
+    let sheets = paginate(&blocks, avail);
     let (b0, b1) = sheets.get(j).copied().unwrap_or((0, 0));
-    let c0 = blocks.get(b0).map_or(cols.len(), |b| b.0);
-    let c1 = if b1 > b0 { blocks.get(b1 - 1).map_or(c0, |b| b.1) } else { c0 };
+    let c0 = blocks.get(b0).map_or(cols.len(), |b| b.first);
+    let c1 = if b1 > b0 { blocks.get(b1 - 1).map_or(c0, |b| b.end) } else { c0 };
     let mut placed: Vec<Placed<'_>> = Vec::with_capacity(c1.saturating_sub(c0));
     let mut x = fr.x_first;
     for (col, w) in cols.get(c0..c1).unwrap_or_default() {
@@ -317,7 +318,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     let style = doc.settings().reference_style();
     let (half, yc) = (g.body / 2.0, fr.yc);
     // The strip tag box.
-    tag_box(pen, s, g, fr, lk);
+    tag_box(Language::of(doc), pen, s, g, fr, lk);
     let bridge_lines = s.bridge_lines();
     let lanes = BarLanes::of(s, &bridge_lines, g, yc);
     // Bodies, labels, leads.
@@ -325,7 +326,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     let mut out_leads: Vec<(f64, &SideCell)> = Vec::new();
     for p in &placed {
         match p.col {
-            Col::Gap(acc) => gap(pen, acc, p, g, yc, s, lk),
+            Col::Gap(acc) => gap(Language::of(doc), pen, acc, p, g, yc, s, lk),
             Col::Block(_, r) => {
                 let up = ecad_electrical::terminal_strips::raise(r);
                 let (bot, top) = (yc - half + up, yc + half + up);
@@ -384,11 +385,12 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                 if r.connection_point.is_none() {
                     continue;
                 }
-                side(doc, pen, r.clamp(1), cx, top, fr.yc + half + fr.lead, true, fr, lk);
-                side(doc, pen, r.clamp(2), cx, bot, fr.yc - half - fr.lead, false, fr, lk);
+                side(doc, pen, &r.side(1), cx, top, fr.yc + half + fr.lead, true, fr, lk);
+                side(doc, pen, &r.side(2), cx, bot, fr.yc - half - fr.lead, false, fr, lk);
                 for (clamp, leads) in [(1, &mut in_leads), (2, &mut out_leads)] {
-                    let n = r.clamp(clamp).len().min(MAX_LEADS_PER_SIDE);
-                    for (k, c) in r.clamp(clamp).iter().take(MAX_LEADS_PER_SIDE).enumerate() {
+                    let on = r.side(clamp);
+                    let n = on.len().min(MAX_LEADS_PER_SIDE);
+                    for (k, c) in on.into_iter().take(MAX_LEADS_PER_SIDE).enumerate() {
                         if c.cable.is_some() {
                             leads.push((lead_x(cx, k, n), c));
                         }
@@ -410,7 +412,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
             let ends: Vec<(f64, Option<(DeviceId, WireId)>)> = placed
                 .iter()
                 .map(|p| match p.col {
-                    Col::Block(_, r) => (p.cx(), r.clamp(clamp).iter().find_map(|c| c.far.zip(c.conductor))),
+                    Col::Block(_, r) => (p.cx(), r.side(clamp).iter().find_map(|c| c.far.zip(c.conductor))),
                     Col::Gap(_) => (p.cx(), None),
                 })
                 .collect();
@@ -424,7 +426,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
 }
 
 /// The tag box left of the first column.
-fn tag_box(pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
+fn tag_box(lang: Language, pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
     let (x0, x1) = (fr.l, fr.l + g.tagbox);
     let (y0, y1) = (fr.yc - g.body / 2.0 - 4.0, fr.yc + g.body / 2.0 + 4.0);
     pen.rect((x0, y0), (x1, y1));
@@ -432,28 +434,33 @@ fn tag_box(pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
     pen.text((x0 + g.tagbox * 0.3, fr.yc), lk.tag, &s.tag, HAlign::Center, true, room);
     let loc = s.location.clone().unwrap_or_else(|| MISSING.into());
     pen.text((x0 + g.tagbox * 0.62, fr.yc), lk.location, &loc, HAlign::Center, true, room);
-    pen.text((x0 + g.tagbox * 0.85, fr.yc), lk.description, &s.counts_text(), HAlign::Center, true, room);
+    pen.text((x0 + g.tagbox * 0.85, fr.yc), lk.description, &lang.said(&s.counts()), HAlign::Center, true, room);
     // The lanes the band uses: jumper bars in its upper half and wire bridges in its lower; at a fuse, each in its clamp's.
     if !s.acc.jumper_bars.is_empty() {
-        pen.text((x0, y1 + 2.0), lk.description, "jumper bars \u{25b8}", HAlign::Left, false, Some(g.tagbox));
+        pen.text((x0, y1 + 2.0), lk.description, lang.say("jumper bars \u{25b8}"), HAlign::Left, false, Some(g.tagbox));
     }
     if s.rows.iter().any(|r| !r.bridges.is_empty()) {
-        pen.text((x0, y0 - 2.0), lk.description, "bridges \u{25b8}", HAlign::Left, false, Some(g.tagbox));
+        pen.text((x0, y0 - 2.0), lk.description, lang.say("bridges \u{25b8}"), HAlign::Left, false, Some(g.tagbox));
     }
 }
 
 /// A gap accessory's column.
-fn gap(pen: &mut Pen, acc: Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &StripData, lk: &Draws) {
+fn gap(lang: Language, pen: &mut Pen, acc: &Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &StripData, lk: &Draws) {
     let half = g.body / 2.0;
     match acc {
-        Acc::EndStop => {
+        Acc::Gap(GapItem::EndStop) => {
             let (y0, y1) = (yc - half - 2.0, yc + half + 2.0);
             pen.bar((p.x + 0.25, y0), (p.x + 1.25, y1));
             pen.bar((p.x + 1.75, y0), (p.x + 2.75, y1));
         }
-        Acc::EndPlate => pen.bar((p.x + 0.25, yc - half), (p.x + p.w - 0.25, yc + half)),
-        Acc::Partition => pen.bar((p.x + 0.4, yc - half - 3.0), (p.x + p.w - 0.4, yc + half + 3.0)),
-        Acc::StripLabel | Acc::Marker => {
+        Acc::Gap(GapItem::EndPlate) => pen.bar((p.x + 0.25, yc - half), (p.x + p.w - 0.25, yc + half)),
+        Acc::Gap(GapItem::Partition) => pen.bar((p.x + 0.4, yc - half - 3.0), (p.x + p.w - 0.4, yc + half + 3.0)),
+        // Any other part says what it is.
+        Acc::Gap(GapItem::TestPlug | GapItem::ShieldClamp | GapItem::Custom(_)) => {
+            pen.rect((p.x + 0.4, yc - half), (p.x + p.w - 0.4, yc + half));
+            pen.text((p.cx(), yc), lk.description, &lang.said(&acc.words()), HAlign::Center, true, Some(g.body - 2.0));
+        }
+        Acc::Gap(GapItem::StripLabel) | Acc::Marker => {
             pen.rect((p.x + 0.5, yc - half * 0.8), (p.x + p.w - 0.5, yc + half * 0.8));
             pen.text((p.cx(), yc), lk.description, &s.tag, HAlign::Center, true, Some(g.body * 0.75));
         }
@@ -463,7 +470,7 @@ fn gap(pen: &mut Pen, acc: Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &Strip
 /// One clamp's leads of a column (`up`: clamp 1, drawn above the strip): lead, dot, wire number, a cable core's colour
 /// (else its label), target. A cabled lead's target keeps clear of its cable's bar.
 #[allow(clippy::too_many_arguments)]
-fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, to: f64, up: bool, fr: &Frame, lk: &Draws) {
+fn side(doc: &Document, pen: &mut Pen, cells: &[&SideCell], cx: f64, from: f64, to: f64, up: bool, fr: &Frame, lk: &Draws) {
     let n = cells.len().min(MAX_LEADS_PER_SIDE);
     let lead = (to - from).abs();
     for (k, c) in cells.iter().take(MAX_LEADS_PER_SIDE).enumerate() {
@@ -471,6 +478,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
         pen.line((x, from), (x, to));
         pen.dot((x, from), DOT_MM);
         let core = c.colour.as_deref().or(c.core.as_deref());
+        let target = c.target_said().map(|t| Language::of(doc).said(&t));
         // A lead drawn on to its cable's bar: its target sits beside it; past the targets is the bar, or an end device.
         let cabled = c.cable.is_some() && fr.shows.cable_box;
         let named = c.cable.is_some() && fr.shows.core_colours;
@@ -486,7 +494,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
             }
             let room = (fr.t - to - 2.0).clamp(5.0, if short { OUT_TARGET_MM } else { IN_TARGET_MM });
             let tx = if cabled { x - 1.0 } else { x };
-            pen.value(doc, (tx, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
+            pen.value(doc, (tx, to + 1.0), lk.reference, target.as_deref(), HAlign::Left, Some(room));
         } else {
             if numbered {
                 pen.value(doc, (x - 1.0, from - 1.5), lk.wire, c.wire.as_deref(), HAlign::Right, Some(lead * 0.45));
@@ -495,7 +503,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
                 pen.value(doc, (x + 1.0, from - lead * 0.55), lk.cable, core, HAlign::Right, Some(lead * 0.4));
             }
             let tx = if cabled { x - 1.0 } else { x };
-            pen.value(doc, (tx, to - 1.0), lk.reference, c.target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
+            pen.value(doc, (tx, to - 1.0), lk.reference, target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
         }
     }
     if cells.len() > MAX_LEADS_PER_SIDE {
@@ -683,7 +691,7 @@ fn potentials(pen: &mut Pen, placed: &[Placed<'_>], up: bool, g: &Geometry, yc: 
     };
     // The space between a column's leads (with the wire number left of each) and the next column's.
     let leads = |p: &Placed<'_>| match p.col {
-        Col::Block(_, r) if r.clamp(if up { 1 } else { 2 }).len() > 1 => LEAD_OFFSET_MM,
+        Col::Block(_, r) if r.side(if up { 1 } else { 2 }).len() > 1 => LEAD_OFFSET_MM,
         _ => 0.0,
     };
     let after = |p: &Placed<'_>| p.cx() + leads(p) + 0.8;
@@ -850,7 +858,7 @@ fn cables(
         .unwrap_or_default()
         .iter()
         .filter_map(|(c, _)| if let Col::Block(_, r) = c { Some(r) } else { None })
-        .flat_map(|r| r.clamp(clamp).iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
+        .flat_map(|r| r.side(clamp).into_iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
         .collect();
     for ((k, a, b, tag, far), lane) in order.iter().zip(&lanes) {
         let y = bar0 + d * *lane as f64 * CABLE_LANE_MM;
@@ -867,7 +875,7 @@ fn cables(
         let mid = (box_hi + box_lo) / 2.0;
         let row = o.cable_row(*k);
         let tag_text = match tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            Some(t) if earlier.contains(k) => Some(format!("{t} (cont.)")),
+            Some(t) if earlier.contains(k) => Some(Language::of(doc).said(&continued(t.to_string()))),
             Some(t) => Some(t.to_string()),
             None => None,
         };

@@ -13,7 +13,7 @@ These names hold in code as well as on screen.
 | **terminal block** | `TerminalBlock` | One unit on the DIN rail, in the IEC 60947-7-1 sense. It may have several levels, each with its own connection points. On screen "terminal" may still stand for it where the meaning is clear; in code never. | `-X01:1` |
 | **terminal strip** | `TerminalStrip` | One tagged run of terminal blocks side by side on a rail, with its accessories (end stops, plates, markers, jumper bars). | `-X01` with blocks 1, 2, 3 |
 | **connector** | `Connector` | A plug or socket (or both halves that mate, or a bulkhead). Its pins are connection points. | `-X10` |
-| **jumper bar** | `JumperBar` | A plug-in or screw part that joins terminal blocks of one terminal strip, or levels of one block: a part on the strip, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. A wire between two blocks is a **bridge**; levels the block joins itself are an **internal bridge**. | `-X01` 1-4 |
+| **jumper bar** | `JumperBar` | A plug-in or screw part that joins terminal blocks of one terminal strip, or levels of one block: a part on the strip, not a wire. ECAD stores it on the strip as the ends it joins (`TerminalStrip.jumper_bars`), shows them as text (`1-4`, `7, 9, 11`) and draws it as a dashed line through the blocks on every page. A wire between two blocks is a **bridge**; levels the block joins itself are an **internal bridge**. | `-X01` 1-4 |
 
 **"Terminal" alone is never a code word:** a type, field, module, file or function says `ConnectionPoint`,
 `TerminalBlock` or `TerminalStrip`, whichever it means. **Link** is not the word for a jumper bar, a bridge or an internal bridge.
@@ -45,7 +45,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fuse terminal block** | A fuse in a DIN-rail terminal housing, placed as a protection device of its own (protection type `FuseTerminalBlock`): `-F02`. A terminal strip can also hold fuse positions (terminal block type fuse), each with its own rating. |
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
-| **sub-part** | A device that belongs to another device and is named by it, with no tag of its own: a sensor's connector `X01` prints as `-B07 X01`. In code `PartOf` on the device. |
+| **sub-part** | A device that belongs to another device and is named by it, with no tag of its own: a sensor's connector `X01` prints as `-B07 X01`. It can have sub-parts of its own. In code `PartOf` on the device. |
 
 ## Connections
 
@@ -65,6 +65,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **assign** | Make wires the cores of an existing cable, by slashing them or with **Add to cable**. |
 | **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the cabinet end), set before it is drawn. |
 | **gland** | The cable gland at an end of a cable. A **gland type** (`GlandType`) is a library entry: its gland size (`M20`), the cable diameters it takes, whether it is for shielded or armoured cable, and its part. An end's gland is **picked** by hand, **chosen by rule**, or there is none (`EndGland`). |
+| **custom type** | The values typed for one cable, one wire or the gland at one cable end, instead of a type from the list: a style record of the kind `custom` (`RecordKind`), on no list. **Save as type** names it and puts it there. |
 | **shield connected inside** | A cable end whose shield is joined to earth inside the enclosure, not in the gland. |
 | **drawing order** | Page in book order, then column, then row of the sheet grid, then top to bottom and left to right inside a cell. Renumber and Finalise number in it. |
 | **fixed** | A tag or wire number chosen by hand that Renumber and Finalise never change (`F`). Typing a tag fixes it. |
@@ -97,10 +98,12 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | Means |
 | --- | --- |
-| **function** | What a device is for (`=F1`, `=PUMPS`), the IEC 81346 `=` aspect. Stored on the device and set by you; a function box or page function proposes it when you place or move a symbol. Each function is an entry in the project's list (Settings ▸ Project info); renaming it there renames it everywhere. |
-| **location** | Where a device physically is (`+CP1`, `+FIELD`), the IEC 81346 `+` aspect. Stored on the device and set by you; a location box or page location proposes it when you place or move a symbol. A part of a device (a connector half, a field device's cabinet-side terminal blocks) may have its own. Each location is an entry in the project's list (Settings ▸ Project info); renaming it there renames it everywhere. |
+| **function** | What a device is for (`=F1`, `=PUMPS`), the IEC 81346 `=` aspect. Stored on the device and set by you; a function box or page function proposes it when you place or move a symbol. Functions are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
+| **location** | Where a device physically is (`+CP1`, `+FIELD`), the IEC 81346 `+` aspect. Stored on the device and set by you; a location box or page location proposes it when you place or move a symbol. A part of a device (a connector half, a field device's cabinet-side terminal blocks) may have its own. Locations are a tree: one can be inside another. Renaming one in Devices ▸ Structure renames it everywhere. |
+| **full designation** | A location or function with every level above it, from the top down: `+SITE+ROOM+CP1`, `=PLANT=PUMPS`. What is shown and typed; never stored. |
+| **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire report, cable report), shown and exported as CSV, never stored. Wires are never on the BOM. |
+| **report** | A table derived from the project (BOM, wire report, cable report), shown and exported as CSV, never stored. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables
@@ -131,7 +134,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fill** | — | How much of a trunking run's cross-section the wires through it take, as a percentage, against its limit. |
 | **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
-| **consumable** | `PartLine::consumable` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run and busbar by what they are, anything else by its tick (ferrules, labels, cable ties). |
+| **consumable** | `OnBom::Consumables` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run and busbar by what they are, anything else by its tick (ferrules, labels, cable ties). |
 | **stock length** | `PartLine::stock_length` | The length one piece of a part is sold in, when it is cut to length: a 2 m DIN rail. The lengths made from it are its **cuts**. |
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
@@ -163,7 +166,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | Means |
 | --- | --- |
-| **accessory** | A part on the rail that is not a terminal block: end stop, end plate, partition plate, marker, strip label, jumper bar. Placed by you; nothing is added by a rule. |
+| **item** | One thing on a strip's rail: a terminal block, an end stop, an end plate, a partition or a strip label. The strip is the ordered list of them (`TerminalStrip.items`). |
+| **accessory** | A part on the rail that is not a terminal block: end stop, end plate, partition plate, marker, strip label, jumper bar. Placed by you, or by the strip's rule when you ask. |
 | **end stop** | The clamp that holds a strip on the rail (an "end clamp"). |
 | **end plate** | The cover on a terminal block's open side. |
 | **partition** | A partition plate between two positions: separates groups and stops a jumper bar. |
@@ -180,7 +184,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** | One deck of a position, with its clamps (two connection points; a fuse or disconnect level does not join them). Numbered 1… from the top deck. A level drawn with one clamp is a Checks error. |
 | **terminal block type** | What a position is: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse. |
 | **level name** | A level's short name in its label: `L`, `N`, `PE`; `S`, `+`, `-`; `1`, `2`, `3`. A default a project or strip can change. |
-| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (`TerminalStrip.level_labels`). |
+| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (`TerminalBlock.levels`). |
 | **internal bridge** | Levels of one position joined inside the block by its type (a bridged two-level terminal block). |
 | **free level** | A level of a drawn position that no symbol draws yet. |
 

@@ -105,7 +105,7 @@ fn a_device_s_location_and_function_are_shown() {
         function: ecad_model::document::book::Place::Proposed(fun),
         ..before.clone()
     };
-    l.commit(Author::User, "list", vec![Op::ModifyProject { before: Project::default(), after: project }]).unwrap();
+    l.commit(Author::User, "list", Op::of_project(&Project::default(), &project)).unwrap();
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "place", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
@@ -127,7 +127,8 @@ fn a_device_s_location_and_function_are_shown() {
 /// A connector's family, pins and half parts show in the readable log.
 #[test]
 fn a_connector_s_data_is_shown() {
-    use ecad_model::objects::devices::{Connector, ConnectorFamily, PartText, PinCount};
+    use ecad_model::objects::devices::{Connector, ConnectorFamily, PinCount};
+    use ecad_model::objects::parts::{PartLine, PartRef};
     let dir = TempDir::new("072b-conn");
     let mut l = history();
     let mut ids = IdAllocator::seeded(75);
@@ -135,13 +136,14 @@ fn a_connector_s_data_is_shown() {
     let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::M12))), ..Device::default() };
     let mut x = Connector::of_family(ConnectorFamily::M12);
     x.pins = PinCount::new(5);
-    x.socket.manufacturer = Some(PartText::new("Acme").unwrap());
+    let code = |company: &str, number: &str| PartRef { company: company.parse().ok(), part_number: number.parse().ok() };
+    x.socket = PartLine { bought_from: Some(code("Shop", "S-9-X")), ..PartLine::one(code("Acme", "S-9")) };
     let after = Device { device_type: DeviceType::Connector(Box::new(x)), ..before.clone() };
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "pins", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme"] {
+    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme", "Shop", "S-9-X"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
 }
@@ -161,19 +163,20 @@ fn a_connector_s_mating_is_shown_raw_and_readable() {
 /// readable log and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
-    use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, ContactTable, OperatorKind, PoleKind};
+    use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, ContactTable, OperatorKind, PoleKind, TableRows};
     let before = Device { device_type: DeviceType::Switching(OperatorKind::Coil.empty()), ..Device::default() };
     let mut k = OperatorKind::Coil.empty();
     k.contacts =
         ContactSet::new(vec![ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true }]);
     k.contact_table = Some(ContactTable::Below);
+    k.contact_table_rows = Some(TableRows::Used);
     let after = Device { device_type: DeviceType::Switching(k), ..before.clone() };
     shown_raw_and_readable(
         "072b-contacts",
         84,
         before,
         after,
-        &["switching", "contacts", "count", "power", "contact_table", "below"],
+        &["switching", "contacts", "count", "power", "contact_table", "below", "contact_table_rows", "used"],
         "contact_table",
     );
 }
@@ -227,10 +230,32 @@ fn a_switching_rating_is_shown_raw_and_readable() {
 fn a_sensor_rating_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
     use ecad_model::objects::devices::{Output, Sensing, Sensor};
-    let before = Device { device_type: DeviceType::Sensor(Sensor::empty(Sensing::Proximity, Output::Pnp)), ..Device::default() };
-    let b = Sensor { supply: Some(RatedVoltage { volts: Volts(24.0), current: Current::Dc }), ..Sensor::empty(Sensing::Proximity, Output::Pnp) };
-    let after = Device { device_type: DeviceType::Sensor(b), ..before.clone() };
-    shown_raw_and_readable("072b-sensor", 78, before, after, &["sensor", "sensing", "proximity", "pnp", "supply", "dc"], "supply");
+    let before = Device { device_type: DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Pnp))), ..Device::default() };
+    let b = Sensor {
+        supply: Some(RatedVoltage { volts: Volts(24.0), current: Current::Dc }),
+        signal: Some(ecad_model::objects::plc::Signal::IoLink),
+        range: ecad_model::objects::signal_range::SignalRange::parse("0..10 bar").ok(),
+        ..Sensor::empty(Sensing::Proximity, Output::Pnp)
+    };
+    let after = Device { device_type: DeviceType::Sensor(Box::new(b)), ..before.clone() };
+    shown_raw_and_readable(
+        "072b-sensor",
+        78,
+        before,
+        after,
+        &["sensor", "sensing", "proximity", "pnp", "supply", "dc", "signal", "io_link", "range", "bar"],
+        "supply",
+    );
+}
+
+/// A strip whose rail has a terminal block at each of `labels`.
+fn strip_of(labels: &[&str]) -> ecad_model::objects::devices::TerminalStrip {
+    use ecad_model::objects::devices::{PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
+    let ty =
+        TerminalTypeRef(ecad_model::naming::prefix::SymbolId { library: ecad_model::LibraryId(0x11), definition: ecad_model::DefinitionId(0x22) });
+    let block = |l: &&str| TerminalBlock::new(PositionLabel::new(l).unwrap(), ty);
+    let items = labels.iter().map(block).zip(1u128..).map(|(b, n)| StripItem::block(ecad_model::StripItemId(n), b)).collect();
+    TerminalStrip { items, ..TerminalStrip::default() }
 }
 
 /// A strip's typed fuse position rating shows in the readable log
@@ -238,23 +263,25 @@ fn a_sensor_rating_is_shown_raw_and_readable() {
 #[test]
 fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::Amps;
-    use ecad_model::objects::devices::{Fuse, PositionLabel, TerminalStrip};
+    use ecad_model::objects::devices::{BlockFunction, Fuse, TerminalStrip};
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
     let fuse = Fuse { rated_current: Some(Amps(4.0)), ..Fuse::default() };
-    let s = TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse)].into(), ..TerminalStrip::default() };
+    let mut s = strip_of(&["3"]);
+    s.block_mut("3").unwrap().function = BlockFunction::Fuse(fuse);
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
-    shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "fuses", "rated_current"], "fuses");
+    shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "items", "fuse", "rated_current"], "fuse");
 }
 
 /// A strip's hidden jumper bar (`shown: false`) shows in the readable log and the Readable row view, and the Raw view is
 /// the stored bytes.
 #[test]
 fn a_hidden_jumper_bar_is_shown_raw_and_readable() {
-    use ecad_model::connectivity::jumper_bars::{self, JumperBar};
+    use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
     use ecad_model::objects::devices::TerminalStrip;
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
-    let mut s = TerminalStrip::default();
-    s.jumper_bars.insert(1, JumperBar { shown: false, ..JumperBar::of(jumper_bars::parse("1-4").unwrap()) });
+    let mut s = strip_of(&["1", "2"]);
+    let ends = s.blocks().map(|(item, _)| BarEnd { item, level: 1, clamp: 1 }).collect();
+    s.jumper_bars.insert(1, JumperBar { shown: false, ..JumperBar::of(ends) });
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
     shown_raw_and_readable("hidden-jumper-bar", 83, before, after, &["terminal_strip", "jumper_bars", "shown"], "shown");
 }
@@ -263,15 +290,12 @@ fn a_hidden_jumper_bar_is_shown_raw_and_readable() {
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_strip_terminal_numbering_is_shown_raw_and_readable() {
-    use ecad_model::objects::devices::{PositionLabel, TerminalNumbering, TerminalStrip};
+    use ecad_model::objects::devices::{TerminalNumbering, TerminalStrip};
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
-    let s = TerminalStrip {
-        numbering: TerminalNumbering::NewNumber,
-        numbering_at: [(PositionLabel::new("2").unwrap(), TerminalNumbering::PassThrough)].into(),
-        ..TerminalStrip::default()
-    };
+    let mut s = TerminalStrip { numbering: TerminalNumbering::NewNumber, ..strip_of(&["2"]) };
+    s.block_mut("2").unwrap().numbering = Some(TerminalNumbering::PassThrough);
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
-    shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "numbering_at", "pass_through"], "numbering");
+    shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "terminal_block", "pass_through"], "numbering");
 }
 /// A motor's phases and typed nameplate show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
@@ -399,25 +423,21 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     );
 }
 
-/// The project's field list (`ModifyProject`) and a
-/// device's value (`ModifyDevice`) show in the readable log and the Readable row view, and the
-/// Raw view is the stored bytes.
+/// A user field's name (`SetFieldRule`) and a device's value of it (`ModifyDevice`) show in the readable log and the
+/// Readable row view, and the Raw view is the stored bytes.
 #[test]
-fn user_fields_and_a_device_s_value_are_shown_raw_and_readable() {
-    use ecad_model::naming::text::Text;
-    use ecad_model::{Project, UserFieldDef, UserFieldId, UserFieldKind, UserValue};
+fn a_user_field_s_name_and_a_device_s_value_are_shown_raw_and_readable() {
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
     let mut ids = IdAllocator::seeded(86);
-    let (c, f): (DeviceId, UserFieldId) = (ids.fresh(), ids.fresh());
-    let def = UserFieldDef { id: f, name: Text::new("Panel row").unwrap(), kind: UserFieldKind::Number { unit: Some(Text::new("mm").unwrap()) } };
-    let project = Project { user_fields: vec![def], ..Project::default() };
-    let add_field = Op::ModifyProject { before: Project::default(), after: project.clone() };
+    let c: DeviceId = ids.fresh();
+    let after = FieldRule { required: None, name: Some(FieldName::new("Panel row").unwrap()) };
+    let named = Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(after) };
     let device = vec![Op::CreateDevice { id: c, device: Device::default() }];
-    shown("072b-user-field", device, vec![add_field], "ModifyProject", &["user_fields", "Panel row", "number", "mm"], "Panel row");
+    shown("user-field-name", device.clone(), vec![named], "SetFieldRule", &["device.user_1", "Panel row"], "Panel row");
     let before = Device::default();
     let mut after = before.clone();
-    after.user.insert(f, UserValue::Number(12.5));
-    let setup = vec![Op::ModifyProject { before: Project::default(), after: project }, Op::CreateDevice { id: c, device: before.clone() }];
-    shown("072b-user-value", setup, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "12.5"], "12.5");
+    after.user.insert(ecad_model::UserFieldNo::One, "row 12".parse().unwrap());
+    shown("user-field-value", device, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "row 12"], "row 12");
 }
 
 /// `AddDeviceLink` and `RemoveDeviceLink` show

@@ -4,9 +4,12 @@
 //!
 //! It is drawn when it opens and again only on a resize, a zoom or pan inside it, or a change that
 //! could touch its page (the project's change log, [`ecad_engine::Project::changes_since`]); it
-//! is never redrawn per frame. The project is held only while the page is projected; the display
-//! list is built and rasterised with the project released. It records nothing and never touches
-//! the active page's selection, view or history.
+//! is never redrawn per frame. A page drawn from the reports shows them as they were last worked out and is drawn again
+//! when the next are there ([`crate::shell::app::App::follow_lists`]): no frame works them out for it, except the first
+//! time. The project is held only while the page is projected; the display
+//! list is built and rasterised with the project released. A page drawn again under the same view keeps its last picture
+//! while the next is made off the thread; a zoom, a pan, a resize and an agent's screenshot make it at once. It records
+//! nothing and never touches the active page's selection, view or history.
 //!
 //! Excluded: terminal and wire-end marks, selection, grips and any editing.
 
@@ -14,8 +17,9 @@ use ecad_text_macros::tr;
 use std::sync::Arc;
 
 use ecad_canvas::doc::Drawing;
-use ecad_engine::ProjectHandle;
-use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, preview_drawing, rasterise};
+use ecad_engine::background::{At, Jobs};
+use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewImage, PreviewView, rasterise, window_drawing};
+use ecad_engine::{ProjectError, ProjectHandle};
 use ecad_model::{PageId, Pt};
 use eframe::egui::{self, Rect, RichText, Sense, Stroke, pos2, vec2};
 
@@ -41,6 +45,9 @@ pub enum Action {
     Close,
 }
 
+/// What a picture shows: which projection, at what image size and view.
+type Shown = (u64, [u32; 2], PreviewView);
+
 /// The preview of one page.
 pub struct Preview {
     pub page: PageId,
@@ -54,11 +61,18 @@ pub struct Preview {
     drawing: Option<Arc<Drawing>>,
     /// The project change count the projection was made at.
     projected_at: Option<u64>,
+    /// The reports it was projected from ([`ecad_engine::Project::shown_as_of`]).
+    projected_from: (Option<u64>, u64),
     /// The sheet the project is shown on, as the projection was made for it: the image's
     /// background and colours.
     sheet: &'static ecad_model::palette::Sheet,
-    /// What the texture shows: image size and view.
-    drawn: Option<([u32; 2], PreviewView)>,
+    /// What the texture shows.
+    drawn: Option<Shown>,
+    /// The pictures being made off the thread, and what the last one asked for shows.
+    pub pictures: Jobs<(Shown, Result<PreviewImage, ProjectError>)>,
+    asked: Option<Shown>,
+    /// Make the next picture at once: the project's lists are built inline too, or an agent takes a screenshot.
+    pub at_once: bool,
     texture: Option<egui::TextureHandle>,
     /// Image size wanted now (the window's image area, in pixels).
     size: [u32; 2],
@@ -86,8 +100,12 @@ impl Preview {
             ring,
             drawing: None,
             projected_at: None,
+            projected_from: (None, 0),
             sheet: &ecad_model::palette::sheet::PAPER,
             drawn: None,
+            pictures: Jobs::default(),
+            asked: None,
+            at_once: false,
             texture: None,
             size: [DEFAULT_SIZE[0] as u32, DEFAULT_SIZE[1] as u32],
             image_rect: None,
@@ -126,21 +144,21 @@ impl Preview {
                     page = (ecad_electrical::references::cables::page_number(&doc, page)).to_string(),
                     title = (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()
                 );
-                match ecad_engine::pages::preview::preview_drawing_of(&doc, page, tol, sheet) {
+                let images = project.read(s, |p, _| p.images_for(&doc, &[page])).unwrap_or_default();
+                match ecad_engine::pages::preview::preview_drawing_of(&doc, page, images, tol, sheet) {
                     Ok(d) => {
                         if self.view.height <= 0.0 {
                             self.view = PreviewView::extents(&d, self.size[0], self.size[1]);
                         }
                         self.drawing = Some(Arc::new(d));
                         self.projections += 1;
-                        self.drawn = None;
                     }
                     Err(e) => self.error = Some(e.to_string()),
                 }
             }
             return true;
         }
-        let (since, shown_on) = (self.projected_at, self.sheet);
+        let (since, from, shown_on) = (self.projected_at, self.projected_from, self.sheet);
         // One short read: the change count, whether anything since touches this page or the sheet
         // changed, and (only then) the projection, its sheet and the title.
         let read = project.read(s, |p, _| {
@@ -157,13 +175,16 @@ impl Preview {
             let stale = *p.display.sheet != *shown_on
                 || match since {
                     None => true,
-                    Some(n) => p.changes_since(n).is_none_or(|t| t.contains(&page)),
+                    Some(n) => p.shown_as_of(page) != from || p.changes_since(n).is_none_or(|t| t.contains(&page)),
                 };
-            let drawing = stale.then(|| preview_drawing(p, page));
-            Some((count, title, drawing, p.display.sheet))
+            let drawing = stale.then(|| window_drawing(p, page));
+            // Read after the drawing: the first one may have worked the reports out.
+            Some((count, p.shown_as_of(page), title, drawing, p.display.sheet, p.warm.inline))
         });
         let Ok(read) = read else { return true }; // busy: try again next frame
-        let Some((count, title, drawing, sheet)) = read else { return false };
+        let Some((count, from, title, drawing, sheet, inline)) = read else { return false };
+        self.at_once |= inline;
+        self.projected_from = from;
         self.title = title;
         self.sheet = sheet;
         match drawing {
@@ -173,7 +194,6 @@ impl Preview {
                 }
                 self.drawing = Some(Arc::new(d));
                 self.projections += 1;
-                self.drawn = None;
                 self.error = None;
             }
             Some(Err(e)) => self.error = Some(e.to_string()),
@@ -183,15 +203,45 @@ impl Preview {
         true
     }
 
-    /// Rasterise again if the size or view changed or the page was projected again.
+    /// Rasterise again if the size or view changed or the page was projected again: off the thread when only
+    /// the projection is new, as the picture there is can stay until then.
     fn redraw(&mut self, ctx: &egui::Context) {
+        let now = (self.projections, self.size, self.view);
+        for (_, made) in self.pictures.take_any() {
+            match made {
+                Ok((shown, picture)) if shown == now => self.show_picture(ctx, shown, picture),
+                // Asked for before the page or the view changed again.
+                Ok(_) => {}
+                Err(e) => self.error = Some(e.to_string()),
+            }
+        }
+        let at_once = std::mem::take(&mut self.at_once);
         let Some(d) = &self.drawing else { return };
-        if self.drawn == Some((self.size, self.view)) && self.texture.is_some() {
+        if self.drawn == Some(now) && self.texture.is_some() {
             return;
         }
         let paper = self.sheet.sheet;
         let bg = [paper.r, paper.g, paper.b];
-        match rasterise(d, self.view, self.size[0], self.size[1], bg, 96.0 / 25.4) {
+        let make = move |d: &Drawing| rasterise(d, now.2, now.1[0], now.1[1], bg, 96.0 / 25.4);
+        let same_view = self.drawn.is_some_and(|(_, size, view)| (size, view) == (now.1, now.2)) && self.texture.is_some();
+        if at_once || !same_view {
+            let picture = make(d);
+            self.show_picture(ctx, now, picture);
+            return;
+        }
+        if self.asked != Some(now) {
+            self.asked = Some(now);
+            let d = d.clone();
+            // A picture is told apart by what it shows, not by the project's state.
+            self.pictures.spawn(At { project: ecad_model::ProjectId(0), head: now.0 }, move || (now, make(&d)));
+        }
+        if self.pictures.running() > 0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
+    }
+
+    fn show_picture(&mut self, ctx: &egui::Context, shown: Shown, picture: Result<PreviewImage, ProjectError>) {
+        match picture {
             Ok(img) => {
                 let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &img.rgba);
                 match &mut self.texture {
@@ -201,7 +251,7 @@ impl Preview {
                     }
                 }
                 self.draws += 1;
-                self.drawn = Some((self.size, self.view));
+                self.drawn = Some(shown);
             }
             Err(e) => self.error = Some(e.to_string()),
         }

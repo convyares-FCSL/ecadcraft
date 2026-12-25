@@ -1,23 +1,45 @@
-//! What a part line says of the BOM's Consumables and of the length it is sold in is shown in the inspector's Readable
+//! What a part line says of where the BOM lists it, and of the lengths and packs it is sold in, is shown in the inspector's Readable
 //! view; the Raw view is the stored bytes.
 
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, Qty};
+use ecad_model::objects::loose_part::{ItemUnit, LoosePart, Qty};
+use ecad_model::objects::parts::PartDescription;
 use ecad_model::{Author, IdAllocator, Op};
 
 use crate::common::*;
 
 #[test]
-fn a_consumable_and_its_stock_length_are_shown_raw_and_readable() {
+fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
     let dir = TempDir::new("consumables");
     let mut l = history();
-    let mut rail = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(1200));
+    let mut rail = LoosePart::new(PartDescription::new("DIN rail").unwrap(), Qty(1200));
     rail.part.unit = Some(ItemUnit::Metres);
-    rail.part.consumable = Some(true);
+    rail.part.on_bom = Some(ecad_model::objects::parts::OnBom::Consumables);
+    rail.part.packs = ecad_model::objects::bom::PackSizes::parse("1, 20").unwrap();
     rail.part.stock_length = Some(Qty(2000));
-    l.commit(Author::User, "rail", vec![Op::CreateLoosePart { id: IdAllocator::seeded(0x38).fresh(), part: rail }]).unwrap();
+    // With it, a premade cable, and a wire type that is on the BOM and sold in reels.
+    let premade = ecad_model::objects::styles::cable::Supplied::Premade;
+    let cable = ecad_model::Cable { supplied: Some(premade), ..Default::default() };
+    let reels = ecad_model::objects::styles::wire::WireType {
+        packs: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
+        on_bom: Some(true),
+        ..Default::default()
+    };
+    let mut ids = IdAllocator::seeded(0x38);
+    let ops = vec![
+        Op::CreateLoosePart { id: ids.fresh(), part: rail },
+        Op::CreateCable { id: ids.fresh(), cable },
+        Op::SetStyle {
+            layer: ecad_model::objects::styles::StyleLayer::Project,
+            catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+            id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
+            before: None,
+            after: Some(ecad_model::objects::styles::StyleRecord::new("Reels", ecad_model::objects::styles::StyleBody::Wire(reels))),
+        },
+    ];
+    l.commit(Author::User, "rail", ops).unwrap();
     let path = written(&dir, &l);
 
     let src = FileSource::from_path(&path);
@@ -27,7 +49,15 @@ fn a_consumable_and_its_stock_length_are_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["DIN rail", "\"consumable\":true", "\"stock_length\""] {
+    for want in [
+        "DIN rail",
+        "\"on_bom\":\"consumables\"",
+        "\"stock_length\"",
+        "\"packs\":[1,20]",
+        "\"supplied\":\"premade\"",
+        "\"packs\":[25,100]",
+        "\"on_bom\":true",
+    ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));

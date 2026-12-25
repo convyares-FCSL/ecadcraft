@@ -1,17 +1,21 @@
-//! The project's own data: the location and function lists and the project's
+//! The project's own data: the trees of locations and functions and the project's
 //! default location and function.
 //!
 //! # Semantics
-//! - The project holds one list of locations (`+CP1`) and one of functions (`=F1`). Each entry has
-//!   a stable id, allocated when it is made and recorded in the op, a **code** unique (ignoring
-//!   case) within its list and starting with its list's sign, an optional **tag** and any number
-//!   of **descriptions** (description 1, description 2, …).
-//! - Pages, the project and devices refer to an entry by its id, so renaming a code is one
-//!   edit of the list. An id with no entry (an entry a merge removed) shows `?`.
+//! - The project holds one tree of locations (`+CP1`) and one of functions (`=F1`). Each entry has
+//!   a stable id, allocated when it is made and recorded in the op, the entry it sits under (none at
+//!   the top), the **code** of its own level, starting with its tree's sign and unique (ignoring
+//!   case) among the entries under the same parent, and any number of **descriptions**.
+//! - An entry's **full designation** is the codes from the top level down to it, `+SITE+ROOM+CP1`
+//!   ([`Project::location_designation`]). It is worked out, never stored.
+//! - Pages, the project and devices refer to an entry by its id, so renaming or moving an entry is one
+//!   edit of that entry. An id with no entry (an entry a merge removed) shows `?`.
+//! - An entry changes only through its own ops ([`DesignationEntry`]); the lists are kept in the order
+//!   of the ids, so an entry taken out and put back is where it was.
 //! - The revision rows are [`Revision`]s in issue order, numbered from 1; every
 //!   row but the last is issued, and the last is the pending one while it is not. The revision
 //!   table's columns and marker stay registry values (they have a standard level).
-//! - The whole project changes through one op, [`crate::Op::ModifyProject`].
+//! - The rest of the project changes through one op, [`crate::Op::ModifyProject`].
 //!
 //! This module excludes what a code means for a device (ecad-electrical's `locations` and
 //! `designations`) and the commands.
@@ -21,45 +25,77 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Word;
 use crate::document::rev::{Rev, RevScheme};
 use crate::naming::id::{FunctionId, LocationId};
 use crate::naming::text::Text;
+use crate::{ModelError, Word};
 
-/// Most characters of a list code (with its sign) and of a tag.
+/// Most characters of a code (with its sign).
 pub const MAX_CODE: usize = 16;
 /// Most characters of one description of a list entry.
 pub(crate) const MAX_LIST_DESCRIPTION: usize = 128;
-/// Most descriptions one entry holds.
-pub(crate) const MAX_DESCRIPTIONS: usize = 8;
+/// Most levels of a location or a function.
+pub const MAX_LEVELS: usize = 8;
+/// Most entries in one tree (a bound on hostile files).
+pub(crate) const MAX_ENTRIES: usize = 10_000;
 
-/// A list code (`+CP1`, `=F1`) or tag.
+/// The code of one level of a location or function (`+CP1`, `=F1`).
 pub type ListCode = Text<MAX_CODE>;
 /// One description of a list entry.
 pub type ListDescription = Text<MAX_LIST_DESCRIPTION>;
 
-/// One entry of the location or function list.
+crate::word_enum! {
+    /// A language a project's pages and reports can print in, and a description can be typed in.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum Language {
+        #[default]
+        English,
+        German,
+        French,
+    }
+}
+
+/// The descriptions of a list entry, at most one per language, in the order of [`Language`]. A language without one is
+/// not in it.
+pub type Descriptions = BTreeMap<Language, ListDescription>;
+
+/// One entry of the location or function tree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ListEntry<I> {
     pub id: I,
+    /// The entry it sits under; `None` at the top level.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub parent: Option<I>,
+    /// Its own level's code, with its sign: `+CP1`. Not the full designation.
     pub code: ListCode,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tag: Option<ListCode>,
-    /// Description 1, description 2, … in order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub descriptions: Vec<ListDescription>,
+    /// Its descriptions, each under the language it was typed in.
+    #[serde(default, skip_serializing_if = "Descriptions::is_empty")]
+    pub descriptions: Descriptions,
+}
+
+fn none<I>() -> Option<I> {
+    None
 }
 
 impl<I> ListEntry<I> {
-    /// An entry with `code` and nothing else.
+    /// A top-level entry with `code` and nothing else.
     pub fn new(id: I, code: ListCode) -> Self {
-        ListEntry { id, code, tag: None, descriptions: Vec::new() }
+        ListEntry { id, parent: None, code, descriptions: Descriptions::new() }
     }
 
-    /// Description 1, if any.
-    pub fn description(&self) -> Option<&ListDescription> {
-        self.descriptions.first()
+    /// The description a project drawn in `language` shows: the one in it, else the first there is.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::{Language, ListEntry, LocationId};
+    /// let mut e = ListEntry::new(LocationId(1), "+CP1".parse().unwrap());
+    /// assert_eq!(e.description(Language::French), None);
+    /// e.descriptions.insert(Language::German, "Pumpenrahmen".parse().unwrap());
+    /// assert_eq!(e.description(Language::French).unwrap().as_str(), "Pumpenrahmen");
+    /// ```
+    pub fn description(&self, language: Language) -> Option<&ListDescription> {
+        self.descriptions.get(&language).or_else(|| self.descriptions.values().next())
     }
 }
 
@@ -68,6 +104,75 @@ pub type Location = ListEntry<LocationId>;
 /// A function (`=F1`).
 pub type Function = ListEntry<FunctionId>;
 
+/// One entry of either tree, as the ops that add, remove and change it hold it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum DesignationEntry {
+    Location(Location),
+    Function(Function),
+}
+
+impl DesignationEntry {
+    /// Its id's number.
+    pub fn raw_id(&self) -> u128 {
+        match self {
+            DesignationEntry::Location(e) => e.id.0,
+            DesignationEntry::Function(e) => e.id.0,
+        }
+    }
+
+    /// The code of its own level.
+    pub fn code(&self) -> &ListCode {
+        match self {
+            DesignationEntry::Location(e) => &e.code,
+            DesignationEntry::Function(e) => &e.code,
+        }
+    }
+
+    /// The number of the entry it sits under, if any.
+    pub fn raw_parent(&self) -> Option<u128> {
+        match self {
+            DesignationEntry::Location(e) => e.parent.map(|p| p.0),
+            DesignationEntry::Function(e) => e.parent.map(|p| p.0),
+        }
+    }
+
+    /// Its descriptions.
+    pub fn descriptions(&self) -> &Descriptions {
+        match self {
+            DesignationEntry::Location(e) => &e.descriptions,
+            DesignationEntry::Function(e) => &e.descriptions,
+        }
+    }
+
+    /// Itself with `code` and `descriptions`, under the entry numbered `parent` of its tree.
+    pub fn with(&self, parent: Option<u128>, code: ListCode, descriptions: Descriptions) -> DesignationEntry {
+        match self {
+            DesignationEntry::Location(e) => DesignationEntry::Location(ListEntry { id: e.id, parent: parent.map(LocationId), code, descriptions }),
+            DesignationEntry::Function(e) => DesignationEntry::Function(ListEntry { id: e.id, parent: parent.map(FunctionId), code, descriptions }),
+        }
+    }
+
+    /// Whether `other` is the same entry (same tree, same id), whatever it says.
+    pub fn same_entry(&self, other: &DesignationEntry) -> bool {
+        match (self, other) {
+            (DesignationEntry::Location(a), DesignationEntry::Location(b)) => a.id == b.id,
+            (DesignationEntry::Function(a), DesignationEntry::Function(b)) => a.id == b.id,
+            _ => false,
+        }
+    }
+
+    /// Whether it and `other` read the same: the same code under the same parent. What everything under it is
+    /// called depends on nothing else.
+    pub fn reads_as(&self, other: &DesignationEntry) -> bool {
+        match (self, other) {
+            (DesignationEntry::Location(a), DesignationEntry::Location(b)) => a.code == b.code && a.parent == b.parent,
+            (DesignationEntry::Function(a), DesignationEntry::Function(b)) => a.code == b.code && a.parent == b.parent,
+            _ => false,
+        }
+    }
+}
+
 /// The project's own data. Every field is left out of records while empty.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,10 +180,10 @@ pub struct Project {
     /// What the project is: title, drawing number, customer, site, status, the cover's notes.
     #[serde(default, skip_serializing_if = "ProjectInfo::is_empty")]
     pub info: ProjectInfo,
-    /// The location list, in the order entries were made.
+    /// The locations, by id; each names the one it sits under.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locations: Vec<Location>,
-    /// The function list, in the order entries were made.
+    /// The functions, by id; each names the one it sits under.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub functions: Vec<Function>,
     /// The location of every page that sets none.
@@ -90,9 +195,6 @@ pub struct Project {
     /// The revision rows, in issue order (row `n` is at `n - 1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<Revision>,
-    /// The project-defined user fields, in the order they were made.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub user_fields: Vec<crate::objects::user::UserFieldDef>,
     /// Which revs the project has and what follows each. Fixed once anything is issued.
     #[serde(default, skip_serializing_if = "RevScheme::is_default")]
     pub rev_scheme: RevScheme,
@@ -136,13 +238,42 @@ impl Project {
         self.functions.iter().find(|e| e.id == id)
     }
 
-    /// Why the project is not well formed, if it is not: an id twice in a list, a code twice
-    /// (ignoring case), a code without its list's sign (`+`, `=`), or too many descriptions.
+    /// The full designation of location `id` (`+SITE+ROOM+CP1`), if the project has it.
+    pub fn location_designation(&self, id: LocationId) -> Option<String> {
+        designation(&self.locations, id)
+    }
+
+    /// The full designation of function `id` (`=PLANT=PUMPS`), if the project has it.
+    pub fn function_designation(&self, id: FunctionId) -> Option<String> {
+        designation(&self.functions, id)
+    }
+
+    /// `self` with entry `after` in place of `before`: `None` for one that is added, or taken out.
+    ///
+    /// # Errors
+    /// The entry added is there, or the one changed or taken out is not there as `before` says (only that it is
+    /// there, when not `checked`).
+    pub fn change_entry(&mut self, before: Option<&DesignationEntry>, after: Option<&DesignationEntry>, checked: bool) -> Result<(), ModelError> {
+        use DesignationEntry as E;
+        match (before, after) {
+            (Some(E::Location(b)), Some(E::Location(a))) => change(&mut self.locations, Some(b), Some(a), "location", checked),
+            (Some(E::Function(b)), Some(E::Function(a))) => change(&mut self.functions, Some(b), Some(a), "function", checked),
+            (Some(E::Location(b)), None) => change(&mut self.locations, Some(b), None, "location", checked),
+            (Some(E::Function(b)), None) => change(&mut self.functions, Some(b), None, "function", checked),
+            (None, Some(E::Location(a))) => change(&mut self.locations, None, Some(a), "location", checked),
+            (None, Some(E::Function(a))) => change(&mut self.functions, None, Some(a), "function", checked),
+            (None, None) => Ok(()),
+            (Some(_), Some(_)) => Err(ModelError::Precondition("a location never becomes a function, nor a function a location".into())),
+        }
+    }
+
+    /// Why the project is not well formed, if it is not: an id twice in a tree, a parent that is not there, an entry
+    /// inside itself, too many levels or entries, a code twice under one parent (ignoring case), or a code that is not
+    /// one level of its tree (`+CP1`, `=F1`).
     pub fn problem(&self) -> Option<String> {
         list_problem(&self.locations, '+', "location")
             .or_else(|| list_problem(&self.functions, '=', "function"))
             .or_else(|| revisions_problem(&self.revisions, &self.rev_scheme))
-            .or_else(|| crate::objects::user::fields_problem(&self.user_fields))
             .or_else(|| {
                 let bad = |p: &TagPrefix| !p.as_str().bytes().all(|b| b.is_ascii_uppercase());
                 let tall = |m: &HighMark| m.mark > crate::naming::tag::MAX_TAG_NUMBER || m.was > crate::naming::tag::MAX_TAG_NUMBER;
@@ -151,11 +282,6 @@ impl Project {
                     .find(|(p, m)| bad(p) || tall(m))
                     .map(|(p, _)| format!("a high-water mark's prefix is 1 to 8 upper-case letters and its numbers are tag numbers: {p}"))
             })
-    }
-
-    /// The user field `id`, if the project defines it.
-    pub(crate) fn user_field(&self, id: crate::naming::id::UserFieldId) -> Option<&crate::objects::user::UserFieldDef> {
-        self.user_fields.iter().find(|f| f.id == id)
     }
 }
 
@@ -186,21 +312,89 @@ fn revisions_problem(rows: &[Revision], scheme: &RevScheme) -> Option<String> {
     rows.iter().take(last).position(|r| !r.issued).map(|i| format!("revision {} is not issued but a later one exists", i + 1))
 }
 
+/// The full designation of entry `id` of `list`: its ancestors' codes from the top, then its own.
+pub(crate) fn designation<I: Copy + PartialEq>(list: &[ListEntry<I>], id: I) -> Option<String> {
+    let find = |id: I| list.iter().find(|e| e.id == id);
+    let mut at = find(id)?;
+    let mut codes = vec![at.code.as_str()];
+    while let Some(up) = at.parent.and_then(find).filter(|_| codes.len() < MAX_LEVELS) {
+        codes.push(up.code.as_str());
+        at = up;
+    }
+    codes.reverse();
+    Some(codes.concat())
+}
+
+/// Put `after` in `list` in place of `before` ([`Project::change_entry`]).
+fn change<I: Copy + Ord + std::fmt::Display>(
+    list: &mut Vec<ListEntry<I>>, before: Option<&ListEntry<I>>, after: Option<&ListEntry<I>>, what: &str, checked: bool,
+) -> Result<(), ModelError> {
+    let refuse = |msg: String| Err(ModelError::Precondition(msg));
+    let at = |list: &[ListEntry<I>], id: I| list.iter().position(|e| e.id == id);
+    if let Some(b) = before {
+        let i = at(list, b.id).ok_or_else(|| ModelError::Precondition(format!("{what} {} does not exist", b.id)))?;
+        if checked && list.get(i) != Some(b) {
+            return refuse(format!("{what} {} differs from the recorded value", b.id));
+        }
+        if after.is_some_and(|a| a.id != b.id) {
+            return refuse(format!("{what} {}: an entry keeps its id", b.id));
+        }
+        match (after, list.get_mut(i)) {
+            (Some(a), Some(slot)) => *slot = a.clone(),
+            _ => {
+                list.remove(i);
+            }
+        }
+        return Ok(());
+    }
+    let Some(a) = after else { return Ok(()) };
+    if at(list, a.id).is_some() {
+        return refuse(format!("{what} {} already exists", a.id));
+    }
+    list.insert(list.partition_point(|e| e.id < a.id), a.clone());
+    Ok(())
+}
+
+/// Why `code` is not one level of a tree whose sign is `sign`, if it is not: it starts with the sign, once, and has
+/// a name after it.
+fn level_problem(code: &str, sign: char) -> Option<&'static str> {
+    match code.strip_prefix(sign) {
+        None | Some("") => Some("does not start with its sign and a name"),
+        Some(name) if name.contains(sign) => Some("has a second sign: each level is an entry of its own"),
+        Some(_) => None,
+    }
+}
+
 fn list_problem<I: Copy + Ord + std::fmt::Display>(list: &[ListEntry<I>], sign: char, what: &str) -> Option<String> {
-    let mut ids = std::collections::BTreeSet::new();
+    if list.len() > MAX_ENTRIES {
+        return Some(format!("more than {MAX_ENTRIES} {what}s"));
+    }
+    let mut parents = BTreeMap::new();
     let mut codes = std::collections::BTreeSet::new();
     for e in list {
-        if !ids.insert(e.id) {
+        if parents.insert(e.id, e.parent).is_some() {
             return Some(format!("{what} {} is listed twice", e.id));
         }
-        if !codes.insert(e.code.as_str().to_uppercase()) {
-            return Some(format!("{what} code {} is listed twice", e.code));
+        if let Some(p) = level_problem(e.code.as_str(), sign) {
+            return Some(format!("{what} code {} {p}", e.code));
         }
-        if !e.code.as_str().starts_with(sign) || e.code.as_str().len() == sign.len_utf8() {
-            return Some(format!("{what} code {} does not start with {sign} and a name", e.code));
+        if !codes.insert((e.parent, e.code.as_str().to_uppercase())) {
+            return Some(format!("{what} code {} is there twice under one parent", e.code));
         }
-        if e.descriptions.len() > MAX_DESCRIPTIONS {
-            return Some(format!("{what} {} has more than {MAX_DESCRIPTIONS} descriptions", e.code));
+    }
+    for e in list {
+        let mut above = vec![e.id];
+        let mut parent = e.parent;
+        while let Some(p) = parent {
+            let Some(next) = parents.get(&p) else { return Some(format!("{what} {} is under {p}, which is not there", e.code)) };
+            if above.contains(&p) {
+                return Some(format!("{what} {} is inside itself", e.code));
+            }
+            above.push(p);
+            if above.len() > MAX_LEVELS {
+                return Some(format!("{what} {} is more than {MAX_LEVELS} levels deep", e.code));
+            }
+            parent = *next;
         }
     }
     None

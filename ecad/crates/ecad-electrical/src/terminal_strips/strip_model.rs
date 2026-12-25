@@ -4,15 +4,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::derive::Place;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, WireId};
+use ecad_model::objects::devices::GapItem;
+use ecad_model::objects::parts::PartLine;
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, RouteEnd, RouteId, WireId};
 
 use super::*;
+use crate::checks::{Fill, Sentence};
 use crate::reports::PageCx;
+use crate::reports::bom::Qty;
 use crate::reports::kept::ReportModels;
 
 /// One conductor on one clamp of a terminal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SideCell {
+    /// The clamp it is on, from 1.
+    pub clamp: u8,
     /// The wire; `None` for a line that ends in a continuation with no counterpart (it carries no wire).
     pub conductor: Option<WireId>,
     /// The far end as shown (`-K01:A1`, `24V >`); `None` for a loose end.
@@ -32,6 +38,16 @@ pub struct SideCell {
 }
 
 impl SideCell {
+    /// The far end as every terminal plan shows it: with its clamp from the third on, as clamp 2's side holds those too.
+    pub fn target_said(&self) -> Option<Sentence> {
+        let target = self.target.as_deref()?;
+        Some(if self.clamp < 3 {
+            Sentence::subject(target)
+        } else {
+            Sentence::new("{target} (clamp {clamp})").with("target", target).with("clamp", usize::from(self.clamp))
+        })
+    }
+
     /// The wire number as every terminal plan shows it: empty where none is due, `None` where one is missing.
     pub fn number_shown(&self) -> Option<String> {
         self.wire.clone().or_else(|| (!self.takes_number).then(String::new))
@@ -55,6 +71,17 @@ pub struct BridgeLine {
     pub lane: usize,
     /// The terminals it goes through, as [`StripData::bar_points`].
     pub points: Vec<(usize, BarSide)>,
+}
+
+/// A line drawn from a terminal whose far end is on nothing: it carries no wire until it is joined.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpenLine {
+    /// The clamp it is drawn from.
+    pub clamp: u8,
+    pub route: RouteId,
+    /// Where its free end is.
+    pub page: PageId,
+    pub at: Pt,
 }
 
 /// One row of a strip's plan: one level of a position (a one-level position is
@@ -86,10 +113,16 @@ pub struct BlockRow {
     pub internal_bridge: Option<usize>,
     /// The conductors on each clamp: `clamps[0]` is clamp 1. As many entries as the level's highest clamp drawn.
     pub clamps: Vec<Vec<SideCell>>,
+    /// The lines drawn from it that end on nothing.
+    pub open: Vec<OpenLine>,
     /// The wire bridges it is on, clamp 1's first; at most one unless the terminal breaks the net.
     pub bridges: Vec<RowBridge>,
     pub place: Option<Place>,
     pub go: Option<(PageId, Pt)>,
+    /// What it is bought as, when its position has a part of its own; else its type's ([`StripData::types`]).
+    pub part: Option<Box<PartLine>>,
+    /// Whether a terminal plan goes on to a new sheet at it: on a position's first row, never on the strip's first.
+    pub new_sheet: bool,
 }
 
 impl BlockRow {
@@ -119,6 +152,12 @@ impl BlockRow {
         n.checked_sub(1).and_then(|i| self.clamps.get(i)).map_or(&[], Vec::as_slice)
     }
 
+    /// The conductors on one side of the terminal, as plans and the strip page show them: side 1 is clamp 1; side 2 is
+    /// clamp 2 and any further clamp, in clamp order.
+    pub fn side(&self, n: usize) -> Vec<&SideCell> {
+        if n < 2 { self.clamp(1).iter().collect() } else { self.clamps.iter().skip(1).flatten().collect() }
+    }
+
     /// The bridges the row is on: each one's group, and where the terminal breaks the net the clamps its wires land on
     /// (`2`; `1+2` for one on both).
     pub fn bridge_clamps(&self) -> impl Iterator<Item = (usize, Option<String>)> + '_ {
@@ -126,9 +165,9 @@ impl BlockRow {
         self.bridges.iter().map(move |b| (b.group, self.breaks().then(|| clamps(b))))
     }
 
-    /// The lines the row takes in a plan: its most conductors on one clamp, at least 1.
+    /// The lines the row takes in a plan: its most conductors on one side ([`BlockRow::side`]), at least 1.
     pub fn lines(&self) -> usize {
-        self.clamps.iter().map(Vec::len).max().unwrap_or(0).max(1)
+        self.clamp(1).len().max(self.clamps.iter().skip(1).map(Vec::len).sum()).max(1)
     }
 
     fn blank(label: String, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, level: u32, level_name: String) -> BlockRow {
@@ -147,9 +186,12 @@ impl BlockRow {
             potentials: [None, None],
             internal_bridge: None,
             clamps: Vec::new(),
+            open: Vec::new(),
             bridges: Vec::new(),
             place: None,
             go: None,
+            part: None,
+            new_sheet: false,
         }
     }
 }
@@ -160,27 +202,52 @@ pub struct TypeCount {
     pub ty: &'static crate::terminal_strips::terminal_blocks::BlockType,
     pub drawn: usize,
     pub spare: usize,
+    /// How many of its part each position takes.
+    pub each: Qty,
+    /// How many of them are bought as a part of their own ([`StripData::own_parts`]).
+    pub own: usize,
+    /// The part as resolved: the fields below in one line.
+    pub line: PartLine,
     pub part_number: Option<String>,
     pub maker: Option<String>,
     /// Read at the level its part number came from.
     pub article_number: Option<String>,
     pub supplier: Option<String>,
     pub description: String,
+    /// The words of `description`, when ECAD worked them out: they print in the drawing language.
+    pub worked: Option<Sentence>,
     /// Whether `description` is the part's own words, not the strip's or a default.
     pub described: bool,
+    /// The sizes it is sold in.
+    pub packs: ecad_model::objects::bom::PackSizes,
+    /// Where the BOM lists it, when that was chosen.
+    pub on_bom: Option<ecad_model::objects::parts::OnBom>,
 }
 
 impl TypeCount {
-    /// BOM quantity: positions, drawn and spare.
+    /// Positions, drawn and spare.
     pub fn qty(&self) -> usize {
         self.drawn + self.spare
+    }
+
+    /// BOM quantity: its positions but those bought as a part of their own.
+    pub fn bought(&self) -> usize {
+        self.qty().saturating_sub(self.own)
     }
 
     /// Whether it is on the BOM: some positions, and a part that names something to buy (a maker, part number,
     /// supplier or order code).
     pub fn on_bom(&self) -> bool {
-        self.qty() > 0 && (self.maker.is_some() || self.part_number.is_some() || self.supplier.is_some() || self.article_number.is_some())
+        self.bought() > 0 && (self.maker.is_some() || self.part_number.is_some() || self.supplier.is_some() || self.article_number.is_some())
     }
+}
+
+/// Terminals of one type that have the same part of their own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnPart {
+    /// Their position labels, in plan order.
+    pub positions: Vec<String>,
+    pub bought: TypeCount,
 }
 
 /// One strip's derived data.
@@ -209,6 +276,8 @@ pub struct StripData {
     /// Positions and their BOM part data per type, in catalogue order (types with
     /// positions only).
     pub types: Vec<TypeCount>,
+    /// The terminals bought as a part of their own, by part, in plan order.
+    pub own_parts: Vec<OwnPart>,
     /// Positions whose levels are drawn by symbols of another type: (position, a terminal).
     pub mixed: Vec<(String, ConnectionPointId)>,
     /// Jumper bars naming levels their positions lack: (jumper bar number, the items as written).
@@ -221,31 +290,43 @@ pub struct StripData {
     pos_of_row: Vec<usize>,
     /// The type word of each `mixed` terminal's own symbol.
     mixed_types: BTreeMap<ConnectionPointId, &'static str>,
-    /// Lines of its terminal plan section (its heading first) and rows of its BOM: kept with the strip, so
-    /// sheet counts never walk the rows ([`StripData::sheets`]).
+    /// Lines of its terminal plan section (its heading first): kept with the strip, so sheet counts never walk the
+    /// rows ([`StripData::sheets`]).
     pub lines: usize,
-    pub bom_rows: usize,
+    /// The lines of that section, counted after its heading, at which it goes on to a new sheet.
+    pub breaks: Vec<usize>,
     /// The accessories placed and the jumper bars.
     pub acc: crate::terminal_strips::accessories::StripAcc,
-    /// What this strip's rows read, for the update map.
-    wires: BTreeSet<WireId>,
-    far: BTreeSet<DeviceId>,
-    pages: BTreeSet<PageId>,
-    cables: BTreeSet<CableId>,
 }
 
 impl StripData {
     /// Sheets of its terminal plan section at `per` lines a sheet: its heading is repeated on each sheet.
     #[must_use]
     pub fn sheets(&self, per: usize) -> usize {
-        self.lines.saturating_sub(1).div_ceil(per.saturating_sub(1).max(1)).max(1)
+        let (rows, room) = (self.lines.saturating_sub(1), per.saturating_sub(1).max(1));
+        let ends = self.breaks.iter().copied().chain([rows]);
+        let starts = std::iter::once(0).chain(self.breaks.iter().copied());
+        starts.zip(ends).map(|(a, b)| b.saturating_sub(a).div_ceil(room).max(1)).sum()
     }
 
     /// `12 positions: 10 drawn, 2 spare`, or `4 drawn` with no offer.
-    pub fn counts_text(&self) -> String {
+    pub fn counts(&self) -> Sentence {
         match self.offer {
-            Some(o) => format!("{} positions: {} drawn, {} spare", o.positions, self.drawn, self.spare),
-            None => format!("{} drawn", self.drawn),
+            Some(o) => Sentence::new("{positions} positions: {drawn} drawn, {spare} spare")
+                .with("positions", o.positions)
+                .with("drawn", self.drawn)
+                .with("spare", self.spare),
+            None => Sentence::new("{n} drawn").with("n", self.drawn),
+        }
+    }
+
+    /// What accessory `acc` in a gap is called in the plan; the strip label with the strip's tag.
+    pub(crate) fn gap_words(&self, acc: &crate::terminal_strips::accessories::Acc) -> Sentence {
+        match acc {
+            crate::terminal_strips::accessories::Acc::Gap(GapItem::StripLabel) => {
+                Sentence::new("strip label {strip}").with("strip", self.tag.as_str())
+            }
+            _ => acc.words(),
         }
     }
 
@@ -258,8 +339,7 @@ impl StripData {
     /// The types whose drawn positions are more than the offer gives them.
     pub fn over_offer(&self) -> Vec<(&TypeCount, u32)> {
         let Some(o) = self.offer else { return Vec::new() };
-        // With no type codes: feed-through and PE counted together.
-        if o.counts.iter().skip(2).all(|n| *n == 0) && self.types.iter().all(|t| t.ty.legacy()) {
+        if o.counts_together(self.types.iter().map(|t| t.ty)) {
             return match self.types.first() {
                 Some(t) if self.drawn > o.positions as usize => vec![(t, o.positions)],
                 _ => Vec::new(),
@@ -268,13 +348,9 @@ impl StripData {
         self.types.iter().filter(|t| t.drawn > o.of(t.ty) as usize).map(|t| (t, o.of(t.ty))).collect()
     }
 
-    /// Its Checks rows: (`terminal-block-twice` errors, `too-many-terminal-blocks` and `position-mixed`
-    /// warnings).
-    pub fn check_rows(&self) -> (usize, usize) {
-        (
-            self.twice.len(),
-            self.over_offer().len() + self.mixed.len() + self.level_missing.len() + usize::from(self.unknown_types > 0) + self.acc.warnings(),
-        )
+    /// What its terminals are bought as: each type's part, then each part some terminals have of their own.
+    pub fn bought(&self) -> impl Iterator<Item = &TypeCount> {
+        self.types.iter().chain(self.own_parts.iter().map(|p| &p.bought))
     }
 
     /// Which of its own fields it leaves blank (the Checks list's `required-blank` counts), in
@@ -282,7 +358,7 @@ impl StripData {
     /// type it has (on a strip with a tag only); a level of a multi-level position
     /// with no label of its own.
     pub fn blanks(&self) -> [bool; 6] {
-        let part = |f: fn(&TypeCount) -> bool| self.tagged && self.types.iter().any(f);
+        let part = |f: fn(&TypeCount) -> bool| self.tagged && self.bought().any(|t| t.bought() > 0 && f(t));
         [
             self.offer.is_none(),
             part(|t| t.maker.is_none()),
@@ -327,9 +403,9 @@ impl StripData {
     /// by its `acc.after` items, then `acc.end`'s items. With `accessories` off, the plain rows only.
     pub fn plan(&self, accessories: bool) -> Vec<PlanItem<'_>> {
         let mut out = Vec::with_capacity(self.rows.len() + self.acc.gap_rows());
-        fn gap<'a>(out: &mut Vec<PlanItem<'a>>, on: bool, g: &'a str, items: &[crate::terminal_strips::accessories::Acc]) {
+        fn gap<'a>(out: &mut Vec<PlanItem<'a>>, on: bool, g: &'a str, items: &'a [crate::terminal_strips::accessories::Acc]) {
             if on {
-                out.extend(items.iter().map(|a| PlanItem::Gap { gap: g, acc: *a }));
+                out.extend(items.iter().map(|a| PlanItem::Gap { gap: g, acc: a }));
             }
         }
         gap(&mut out, accessories, "start", &self.acc.start);
@@ -431,12 +507,9 @@ impl StripData {
     /// The jumper bars and bridges cell of a terminal row: `bridge n` per wire bridge (`bridge n clamp 2` where the
     /// terminal breaks the net), then one mark per jumper bar lane: `●` on a terminal it joins, `┆` past one it does not;
     /// then the clamps joined where it breaks the net.
-    pub fn joins_cell(&self, i: usize) -> String {
-        let bridge = |(g, clamps): (usize, Option<String>)| match clamps {
-            Some(c) => format!("bridge {g} clamp {c}"),
-            None => format!("bridge {g}"),
-        };
-        let mut text = self.rows.get(i).into_iter().flat_map(BlockRow::bridge_clamps).map(bridge).collect::<Vec<_>>().join(", ");
+    pub(crate) fn joins_cell(&self, i: usize) -> Sentence {
+        let bridges: Vec<Sentence> = self.rows.get(i).into_iter().flat_map(BlockRow::bridge_clamps).map(bridge).collect();
+        let mut bars = String::new();
         let at = self.jumper_bars_at(i);
         let lanes = at.iter().map(|(l, _)| l.lane + 1).max().unwrap_or(0);
         if lanes > 0 {
@@ -446,16 +519,35 @@ impl StripData {
                     *m = if *on { '\u{25cf}' } else { '\u{2506}' };
                 }
             }
-            if !text.is_empty() {
-                text.push(' ');
+            if !bridges.is_empty() {
+                bars.push(' ');
             }
-            text.extend(marks);
+            bars.extend(marks);
         }
-        if let Some(clamps) = self.bar_clamps(i) {
-            text.push_str(&format!(" clamp {clamps}"));
+        let joins = Sentence::new(JOINS).with("bridges", Fill::Saids(bridges)).with("bars", bars);
+        match self.bar_clamps(i) {
+            Some(clamps) => joins.with("clamps", Sentence::new(AFTER_BARS).with("clamps", on_clamp(clamps))),
+            None => joins.with("clamps", ""),
         }
-        text
     }
+}
+
+/// The bridges of a terminal row, then its jumper bars and the clamps they are on.
+const JOINS: &str = "{bridges}{bars}{clamps}";
+/// The clamps, after the bars' marks.
+const AFTER_BARS: &str = " {clamps}";
+
+/// One bridge of a row by its number: `bridge 2`, or where the terminal breaks the net `bridge 2 clamp 1+2`.
+pub(crate) fn bridge((group, clamps): (usize, Option<String>)) -> Sentence {
+    match clamps {
+        Some(c) => Sentence::new("bridge {n} clamp {clamps}").with("n", group).with("clamps", c),
+        None => Sentence::new("bridge {n}").with("n", group),
+    }
+}
+
+/// Where the terminal breaks the net, the clamps something is on: `clamp 1+2`.
+pub(crate) fn on_clamp(clamps: String) -> Sentence {
+    Sentence::new("clamp {clamps}").with("clamps", clamps)
 }
 
 /// The side of a terminal's break a jumper bar is on: clamp 1's, or that of clamp 2 and any after it.
@@ -469,7 +561,7 @@ pub enum BarSide {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PlanItem<'a> {
     /// An accessory in a gap: `start`, `end` or the label it follows.
-    Gap { gap: &'a str, acc: crate::terminal_strips::accessories::Acc },
+    Gap { gap: &'a str, acc: &'a crate::terminal_strips::accessories::Acc },
     /// A position (its index in [`StripData::rows`]).
     Block(usize, &'a BlockRow),
 }
@@ -480,252 +572,21 @@ pub const BLANK_FIELDS: [ecad_model::objects::fields::FieldId; 6] = {
     [F::StripOffer, F::StripMaker, F::StripNumber, F::StripSupplier, F::StripOrderCode, F::StripLevelLabel]
 };
 
-/// The strips of a project (see the module's update map).
+/// The strips of a project, worked out with the report models.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Strips {
     pub strips: BTreeMap<DeviceId, StripData>,
-    by_conductor: BTreeMap<WireId, BTreeSet<DeviceId>>,
-    by_far: BTreeMap<DeviceId, BTreeSet<DeviceId>>,
-    by_page: BTreeMap<PageId, BTreeSet<DeviceId>>,
-    by_cable: BTreeMap<CableId, BTreeSet<DeviceId>>,
-    /// The strips reading each project `strip_*` key (no value of their own).
-    inherits: BTreeMap<String, BTreeSet<DeviceId>>,
-    /// Placed accessories with no part number, over every strip (one info row).
-    pub acc_no_part: usize,
-    /// The fuse terminal devices (the `fuse-device` Info row).
-    pub fuse_devices: BTreeSet<DeviceId>,
-    /// How many strips the last update recomputed (tests, bench).
-    pub last_work: usize,
-    /// Kept totals: BOM rows per location.
-    pub bom_rows: BTreeMap<Option<String>, usize>,
-    /// Kept Checks rows of the strips (for the badge): `terminal-block-twice` errors and
-    /// `too-many-terminal-blocks` warnings.
-    pub check_errors: usize,
-    pub check_warnings: usize,
-    /// Bumped by an update that changed a strip, and the value at each strip's last change: what
-    /// a copy of the plan (Reports ▸ Terminals) is keyed on.
-    pub revision: u64,
-    changed_at: BTreeMap<DeviceId, u64>,
-    /// The strips whose data the last update changed (added, removed or different): what a shown
-    /// terminal plan page depends on.
-    pub last_changed: BTreeSet<DeviceId>,
-}
-
-fn add_to<K: Ord + Clone>(map: &mut BTreeMap<K, BTreeSet<DeviceId>>, keys: &BTreeSet<K>, c: DeviceId) {
-    for k in keys {
-        map.entry(k.clone()).or_default().insert(c);
-    }
-}
-
-fn remove_from<K: Ord + Clone>(map: &mut BTreeMap<K, BTreeSet<DeviceId>>, keys: &BTreeSet<K>, c: DeviceId) {
-    for k in keys {
-        if let Some(set) = map.get_mut(k) {
-            set.remove(&c);
-            if set.is_empty() {
-                map.remove(k);
-            }
-        }
-    }
-}
-
-/// What a recompute of the strips needs to know beyond the document.
-pub struct StripScope<'a> {
-    pub devices: &'a BTreeSet<DeviceId>,
-    pub wires: &'a BTreeSet<WireId>,
-    pub cables: &'a BTreeSet<CableId>,
-    pub pages: &'a BTreeSet<PageId>,
-    /// Project registry keys (`terminal_block.*`) that changed.
-    pub project_keys: &'a BTreeSet<String>,
 }
 
 impl Strips {
     /// Every strip, from scratch.
     pub fn build(doc: &Document, o: &ReportModels, cx: &PageCx) -> Strips {
         let mut s = Strips::default();
-        for c in doc.devices().keys() {
-            if strip_of(doc, *c).is_some() {
-                s.set(doc, *c, o, cx);
-            }
-            if fuse_terminal_block_of(doc, *c).is_some() {
-                s.fuse_devices.insert(*c);
-            }
+        for c in doc.devices().keys().filter(|c| strip_of(doc, **c).is_some()) {
+            let d = strip_data(doc, *c, o, cx);
+            s.strips.insert(*c, d);
         }
         s
-    }
-
-    /// The strips that read project key `key` (no value of their own).
-    pub fn inheriting(&self, key: &str) -> Vec<DeviceId> {
-        self.inherits.get(key).map(|s| s.iter().copied().collect()).unwrap_or_default()
-    }
-
-    /// Keep the fuse terminal devices among `devices` (the ops' devices) up to date.
-    /// Returns whether the set changed.
-    pub fn note_devices(&mut self, doc: &Document, devices: &BTreeSet<DeviceId>) -> bool {
-        let mut changed = false;
-        for c in devices {
-            changed |= if fuse_terminal_block_of(doc, *c).is_some() { self.fuse_devices.insert(*c) } else { self.fuse_devices.remove(c) };
-        }
-        changed
-    }
-
-    /// The strips `scope` touches, before recomputing.
-    pub fn touched(&self, doc: &Document, scope: &StripScope<'_>) -> BTreeSet<DeviceId> {
-        let mut out = BTreeSet::new();
-        for c in scope.devices {
-            if self.strips.contains_key(c) || strip_of(doc, *c).is_some() {
-                out.insert(*c);
-            }
-            out.extend(self.by_far.get(c).into_iter().flatten().copied());
-        }
-        let mut wires: BTreeSet<WireId> = scope.wires.clone();
-        for k in scope.cables {
-            out.extend(self.by_cable.get(k).into_iter().flatten().copied());
-            if let Some(cab) = doc.cables().get(k) {
-                wires.extend(cab.cores.iter().filter_map(|m| m.wire()));
-            }
-        }
-        for w in &wires {
-            out.extend(self.by_conductor.get(w).into_iter().flatten().copied());
-            if let Some(cond) = doc.wires().get(w) {
-                out.extend(cond.ends.iter().filter_map(|t| strip_of_connection_point(doc, *t)));
-            }
-        }
-        for p in scope.pages {
-            out.extend(self.by_page.get(p).into_iter().flatten().copied());
-        }
-        // A project level separator or level names relabel the strips inheriting them.
-        for k in scope.project_keys.iter().filter(|k| crate::defaults::terminal_blocks::is_label_key(k)) {
-            out.extend(self.inherits.get(k).into_iter().flatten().copied());
-        }
-        out
-    }
-
-    /// The strips reading a changed project registry key (no value of their own), or what changed of the strip
-    /// defaults (`defaults`: before and after, [`crate::terminal_strips::parts::defaults_reach`]), not already in
-    /// `full`: only their accessories need recomputing.
-    pub fn touched_acc(
-        &self, doc: &Document, project_keys: &BTreeSet<String>,
-        defaults: Option<&(ecad_model::objects::devices::StripDefaults, ecad_model::objects::devices::StripDefaults)>, full: &BTreeSet<DeviceId>,
-    ) -> BTreeSet<DeviceId> {
-        let mut out: BTreeSet<DeviceId> =
-            project_keys.iter().flat_map(|k| self.inherits.get(k).into_iter().flatten().copied()).filter(|c| !full.contains(c)).collect();
-        if let Some((before, after)) = defaults {
-            out.extend(self.strips.keys().copied().filter(|c| {
-                !full.contains(c)
-                    && self
-                        .strips
-                        .get(c)
-                        .is_some_and(|d| crate::terminal_strips::parts::defaults_reach(doc, *c, d.types.iter().map(|t| t.ty), before, after))
-            }));
-        }
-        out
-    }
-
-    /// Recompute only the accessories of `which` (a project default changes
-    /// part data, never terminal rows). Adds to [`Strips::last_changed`] and `last_work`.
-    pub fn recompute_acc(&mut self, doc: &Document, which: &BTreeSet<DeviceId>) {
-        let mut changed = false;
-        for c in which {
-            let Some(old) = self.strips.get(c) else { continue };
-            let Some(strip) = doc.devices().get(c) else { continue };
-            let typed = strip.device_type.as_strip().cloned().unwrap_or_default();
-            let mut acc = crate::terminal_strips::accessories::strip_acc(doc, &typed, &old.rows);
-            // A project part or description default reaches the type rows too.
-            let mut d = old.clone();
-            acc.inherits.extend(d.refresh_types(doc, strip));
-            // The level label keys a strip inherits are not this pass's (they rebuild the strip).
-            acc.inherits.extend(old.acc.inherits.iter().filter(|k| crate::defaults::terminal_blocks::is_label_key(k)).cloned());
-            if acc == old.acc && d.types == old.types {
-                continue;
-            }
-            d.acc = acc;
-            d.finish();
-            self.remove(*c);
-            self.insert(*c, d);
-            self.last_changed.insert(*c);
-            changed = true;
-        }
-        if changed {
-            self.revision += 1;
-            for c in which.iter().filter(|c| self.last_changed.contains(c)) {
-                self.changed_at.insert(*c, self.revision);
-            }
-        }
-        self.last_work += which.len();
-    }
-
-    /// Recompute `which` on `doc`.
-    pub fn recompute(&mut self, doc: &Document, which: &BTreeSet<DeviceId>, o: &ReportModels, cx: &PageCx) {
-        self.last_changed.clear();
-        for c in which {
-            let before = self.strips.get(c).cloned();
-            self.set(doc, *c, o, cx);
-            if self.strips.get(c) != before.as_ref() {
-                self.last_changed.insert(*c);
-            }
-        }
-        if !self.last_changed.is_empty() {
-            self.revision += 1;
-            for c in &self.last_changed {
-                self.changed_at.insert(*c, self.revision);
-            }
-        }
-        self.last_work = which.len();
-    }
-
-    fn remove(&mut self, c: DeviceId) {
-        let Some(old) = self.strips.remove(&c) else { return };
-        let (er, wa) = old.check_rows();
-        self.check_errors = self.check_errors.saturating_sub(er);
-        self.check_warnings = self.check_warnings.saturating_sub(wa);
-        if let Some(n) = self.bom_rows.get_mut(&old.location) {
-            *n = n.saturating_sub(old.bom_rows);
-            if *n == 0 {
-                self.bom_rows.remove(&old.location);
-            }
-        }
-        remove_from(&mut self.by_conductor, &old.wires, c);
-        remove_from(&mut self.by_far, &old.far, c);
-        remove_from(&mut self.by_page, &old.pages, c);
-        remove_from(&mut self.by_cable, &old.cables, c);
-        remove_from(&mut self.inherits, &old.acc.inherits, c);
-        self.acc_no_part = self.acc_no_part.saturating_sub(old.acc.no_part);
-    }
-
-    fn set(&mut self, doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) {
-        self.remove(c);
-        if strip_of(doc, c).is_none() {
-            return;
-        }
-        let d = strip_data(doc, c, o, cx);
-        self.insert(c, d);
-    }
-
-    fn insert(&mut self, c: DeviceId, d: StripData) {
-        add_to(&mut self.by_conductor, &d.wires, c);
-        add_to(&mut self.by_far, &d.far, c);
-        add_to(&mut self.by_page, &d.pages, c);
-        add_to(&mut self.by_cable, &d.cables, c);
-        add_to(&mut self.inherits, &d.acc.inherits, c);
-        self.acc_no_part += d.acc.no_part;
-        let (er, wa) = d.check_rows();
-        self.check_errors += er;
-        self.check_warnings += wa;
-        if d.bom_rows > 0 {
-            *self.bom_rows.entry(d.location.clone()).or_default() += d.bom_rows;
-        }
-        self.strips.insert(c, d);
-    }
-
-    /// How many strips leave each of [`BLANK_FIELDS`] blank.
-    pub fn blank_counts(&self) -> [usize; 6] {
-        let mut n = [0; 6];
-        for d in self.strips.values() {
-            for (c, b) in n.iter_mut().zip(d.blanks()) {
-                *c += usize::from(b);
-            }
-        }
-        n
     }
 
     /// The strips sorted by tag naturally.
@@ -733,31 +594,6 @@ impl Strips {
         let mut v: Vec<&StripData> = self.strips.values().collect();
         v.sort_by(|a, b| crate::locations::natural_key(&a.tag).cmp(&crate::locations::natural_key(&b.tag)).then(a.component.cmp(&b.component)));
         v
-    }
-
-    /// Whether `other` holds the same strips and indexes (verify mode: the kept model against a
-    /// rebuild).
-    pub fn same_as(&self, other: &Strips) -> bool {
-        self.strips == other.strips
-            && self.by_conductor == other.by_conductor
-            && self.by_far == other.by_far
-            && self.by_page == other.by_page
-            && self.by_cable == other.by_cable
-            && self.inherits == other.inherits
-            && self.acc_no_part == other.acc_no_part
-            && self.fuse_devices == other.fuse_devices
-            && self.check_errors == other.check_errors
-            && self.check_warnings == other.check_warnings
-            && self.bom_rows == other.bom_rows
-    }
-
-    /// The revision at which strip `c` last changed (0: not since the build); with `None`, the
-    /// revision of any strip's change.
-    pub fn changed_at(&self, c: Option<DeviceId>) -> u64 {
-        match c {
-            Some(c) => self.changed_at.get(&c).copied().unwrap_or(0),
-            None => self.revision,
-        }
     }
 
     /// Sheets of every strip's terminal plan section at `per` lines a sheet (O(strips), never the rows).
@@ -799,50 +635,106 @@ fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
     (!names.is_empty()).then(|| names.into_iter().collect::<Vec<_>>().join(" + "))
 }
 
-fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
-    v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
-}
-
-/// The spare positions offer `off` gives a strip whose drawn positions are `drawn` (label and type), in number order
-/// per type: the numbers 1…n no drawn position has, given to the offer's types in its order (feed-through first). An
-/// offer with no type codes gives its PE spares after the last drawn PE terminal.
-pub(crate) fn spare_positions(
-    off: &Offer, drawn: &[(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)],
-) -> Vec<(u32, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
-    use crate::terminal_strips::terminal_blocks as tt;
-    let taken: BTreeSet<&str> = drawn.iter().map(|(l, _)| *l).collect();
-    let mut free = (1..=off.positions).filter(|n| !taken.contains(n.to_string().as_str()));
-    let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| std::ptr::eq(*t, ty)).count();
-    if off.counts.iter().skip(2).all(|n| *n == 0) && drawn.iter().all(|(_, t)| t.legacy()) {
-        // With no type codes: the PE spares follow the last drawn PE terminal; feed-through the rest.
-        let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
-        let spare: Vec<u32> = free.collect();
-        let pe_wanted = (off.pe as usize).saturating_sub(of_type(pe)).min(spare.len());
-        let last_pe = drawn.iter().filter(|(_, t)| std::ptr::eq(*t, pe)).filter_map(|(l, _)| l.parse::<u32>().ok()).max().unwrap_or(0);
-        let mut pe_set: BTreeSet<u32> = spare.iter().copied().filter(|n| *n > last_pe).take(pe_wanted).collect();
-        for n in spare.iter().rev() {
-            if pe_set.len() >= pe_wanted {
-                break;
-            }
-            pe_set.insert(*n);
-        }
-        return spare.into_iter().map(|n| (n, if pe_set.contains(&n) { pe } else { ft })).collect();
-    }
+/// The lines from a level's connection points `points` that end on nothing, by the rule of the Checks list's open ends: a
+/// supply's feed is none.
+fn open_lines(doc: &Document, points: &[ConnectionPointId]) -> Vec<OpenLine> {
+    let on_a_side = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some());
     let mut out = Vec::new();
-    for ty in &tt::TYPES {
-        let want = (off.of(ty) as usize).saturating_sub(of_type(ty));
-        out.extend(free.by_ref().take(want).map(|n| (n, ty)));
+    for t in points {
+        for r in doc.routes_at(*t) {
+            let Some(route) = doc.routes().get(&r) else { continue };
+            let free = match route.ends {
+                [RouteEnd::Free, RouteEnd::Point(_)] => route.points.first(),
+                [RouteEnd::Point(_), RouteEnd::Free] => route.points.last(),
+                _ => None,
+            };
+            let Some(at) = free.copied() else { continue };
+            // The sides of a terminal's circle are one point.
+            let feed = if on_a_side(t) {
+                points.iter().filter(|x| on_a_side(x)).any(|x| crate::checks::nets::feeds(doc, *x))
+            } else {
+                crate::checks::nets::feeds(doc, *t)
+            };
+            if !feed {
+                let clamp = crate::terminal_strips::terminal_blocks::level_of(doc, *t).1.max(1);
+                out.push(OpenLine { clamp, route: r, page: route.page, at });
+            }
+        }
     }
     out
 }
 
+fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
+    v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// The terminal blocks on a strip's rail, in rail order, each with its type: what a spare keeps its number or name and its
+/// type by ([`spare_positions`]).
+pub(crate) fn listed(
+    strip: &ecad_model::objects::devices::TerminalStrip,
+) -> Vec<(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
+    strip.blocks().filter_map(|(_, b)| Some((b.label.as_str(), crate::terminal_strips::terminal_blocks::by_type_ref(b.terminal_type)?))).collect()
+}
+
+/// The spare positions offer `off` gives a strip whose drawn positions are `drawn` (label and type), per type in the
+/// offer's order. One on the rail already (`listed`) keeps its number or name while the offer has one of its type left, the
+/// first on the rail first. The rest are given the lowest free numbers, type by type (feed-through first). An offer with no
+/// type codes gives its new PE spares after the last drawn PE terminal, or last while none is drawn.
+pub(crate) fn spare_positions(
+    off: &Offer, drawn: &[(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)],
+    listed: &[(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)],
+) -> Vec<(String, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
+    use crate::terminal_strips::terminal_blocks as tt;
+    let mut taken: BTreeSet<&str> = drawn.iter().map(|(l, _)| *l).collect();
+    let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| std::ptr::eq(*t, ty)).count();
+    let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
+    let together = off.counts_together(drawn.iter().map(|(_, t)| *t));
+    let mut want: Vec<(&'static tt::BlockType, usize)> = if together {
+        let spare = (off.positions as usize).saturating_sub(drawn.len());
+        let of_pe = (off.pe as usize).saturating_sub(of_type(pe)).min(spare);
+        vec![(ft, spare - of_pe), (pe, of_pe)]
+    } else {
+        tt::TYPES.iter().map(|ty| (ty, (off.of(ty) as usize).saturating_sub(of_type(ty)))).collect()
+    };
+    let mut out = Vec::with_capacity(want.iter().map(|(_, n)| n).sum());
+    for (label, ty) in listed {
+        if let Some((_, left)) = want.iter_mut().find(|(t, left)| *left > 0 && std::ptr::eq(*t, *ty))
+            && taken.insert(label)
+        {
+            *left -= 1;
+            out.push(((*label).to_string(), *ty));
+        }
+    }
+    let new: Vec<u32> = (1..).filter(|n: &u32| !taken.contains(n.to_string().as_str())).take(want.iter().map(|(_, n)| n).sum()).collect();
+    if together {
+        let of_pe = want.get(1).map_or(0, |(_, n)| *n);
+        let last_pe = drawn.iter().filter(|(_, t)| std::ptr::eq(*t, pe)).filter_map(|(l, _)| l.parse::<u32>().ok()).max().unwrap_or(0);
+        let pe_set: BTreeSet<u32> = {
+            let after = new.iter().filter(|n| last_pe > 0 && **n > last_pe);
+            let mut set = BTreeSet::new();
+            for n in after.chain(new.iter().rev()) {
+                if set.len() >= of_pe {
+                    break;
+                }
+                set.insert(*n);
+            }
+            set
+        };
+        out.extend(new.into_iter().map(|n| (n.to_string(), if pe_set.contains(&n) { pe } else { ft })));
+    } else {
+        let given = want.into_iter().flat_map(|(ty, left)| std::iter::repeat_n(ty, left));
+        out.extend(new.into_iter().map(|n| n.to_string()).zip(given));
+    }
+    out.sort_by_key(|(_, ty)| tt::index_of(ty));
+    out
+}
+
 /// One strip's data on `doc`.
-fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> StripData {
+pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> StripData {
     use crate::terminal_strips::terminal_blocks as tt;
     // Each cable type's core colours, read once per cable.
     let mut type_colours: BTreeMap<CableId, Vec<String>> = BTreeMap::new();
     let strip = doc.devices().get(&c).cloned().unwrap_or_default();
-    let props = &strip.properties;
     let typed = strip.device_type.as_strip().cloned().unwrap_or_default();
     let device = o.device(c);
     let location = match device {
@@ -866,6 +758,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         twice: Vec::new(),
         one_clamp: Vec::new(),
         types: Vec::new(),
+        own_parts: Vec::new(),
         mixed: Vec::new(),
         level_missing: Vec::new(),
         no_rating: 0,
@@ -879,12 +772,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         pos_of_row: Vec::new(),
         mixed_types: BTreeMap::new(),
         lines: 1,
-        bom_rows: 0,
+        breaks: Vec::new(),
         acc: crate::terminal_strips::accessories::StripAcc::default(),
-        wires: BTreeSet::new(),
-        far: BTreeSet::new(),
-        pages: BTreeSet::new(),
-        cables: BTreeSet::new(),
     };
     let drawn = drawn_at(doc, c);
     let shown_at: BTreeMap<ConnectionPointId, (RepresentationId, bool, Option<Pt>)> =
@@ -908,16 +797,14 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mut bridged: BTreeSet<ConnectionPointId> = BTreeSet::new();
     let separator = tt::separator(doc, c);
     let mut names_of: BTreeMap<crate::symbols::StarterKey, Vec<String>> = BTreeMap::new();
-    let mut inherits: BTreeSet<String> = BTreeSet::new();
-    let own = |k: &str| props.get(k).is_some_and(|v| !v.trim().is_empty());
     // The conductors on one terminal, under the clamp it is.
-    let mut cells = |t: ConnectionPointId, row: &mut BlockRow, d: &mut StripData| {
-        let clamp = usize::from(tt::level_of(doc, t).1.max(1));
+    let mut cells = |t: ConnectionPointId, row: &mut BlockRow| {
+        let on = tt::level_of(doc, t).1.max(1);
+        let clamp = usize::from(on);
         if row.clamps.len() < clamp {
             row.clamps.resize_with(clamp, Vec::new);
         }
         for (w, end) in doc.ends_at(t) {
-            d.wires.insert(w);
             let Some(cond) = doc.wires().get(&w) else { continue };
             let far_end = match end {
                 End::A => End::B,
@@ -935,11 +822,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 continue;
             }
             let (target, far) = far_cell(doc, o, w, far_end, cx);
-            if let Some(f) = far {
-                d.far.insert(f);
-            }
             let cable = doc.cables_of(w).into_iter().next().map(|k| {
-                d.cables.insert(k);
                 let tag = doc.cables().get(&k).and_then(|x| clean(x.tag_shown().as_deref()));
                 (k, tag)
             });
@@ -957,6 +840,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             });
             let row_of = o.wire(w);
             let cell = SideCell {
+                clamp: on,
                 conductor: Some(w),
                 target,
                 wire: row_of.and_then(|r| r.wire_number.clone()),
@@ -984,6 +868,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 continue;
             }
             let cell = SideCell {
+                clamp: on,
                 conductor: None,
                 target: Some(format!("{name} >")),
                 wire: None,
@@ -1017,16 +902,6 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             d.no_rating += 1;
         }
         let names = names_of.entry(ty.key).or_insert_with(|| tt::level_names(doc, c, ty)).clone();
-        if ty.multi() {
-            if !own(crate::defaults::terminal_blocks::SEPARATOR.key) {
-                inherits.insert(crate::defaults::terminal_blocks::SEPARATOR.key.to_string());
-            }
-            if let Some(e) = crate::defaults::terminal_blocks::levels_entry(ty.key_word())
-                && !own(e.key)
-            {
-                inherits.insert(e.key.to_string());
-            }
-        }
         let rating = ty.breaks.then_some(fuse_rating).flatten();
         let mut seen_levels: BTreeSet<u32> = BTreeSet::new();
         // One row per level, free levels included; a level drawn twice adds a row (and a Checks row).
@@ -1075,9 +950,6 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     None => (None, false, None),
                 };
                 let page = rid.and_then(|r| doc.representations().get(&r)).map(|r| r.page);
-                if let Some(p) = page {
-                    d.pages.insert(p);
-                }
                 let mut row = BlockRow::blank(pos.label.clone(), ty, n, level_name.clone());
                 row.connection_point = Some(t);
                 row.pe = pe || ty.pe_level == Some(n);
@@ -1091,7 +963,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 });
                 row.go = page.zip(at);
                 for x in &points {
-                    cells(*x, &mut row, &mut d);
+                    cells(*x, &mut row);
                 }
                 // A level needs two clamps: one drawn with fewer is an error, not a guess.
                 let drawn_clamps: BTreeSet<u8> = points.iter().map(|x| tt::level_of(doc, *x).1).collect();
@@ -1104,6 +976,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                         *p = potential_at(doc, *x);
                     }
                 }
+                row.open = open_lines(doc, &points);
                 row.points = points;
                 if k > 0 || !seen_levels.insert(n) {
                     d.twice.push((row.shown.clone(), t));
@@ -1139,28 +1012,16 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     }
     d.drawn = positions.len();
     d.drawn_pe = drawn_by_type.get(1).copied().unwrap_or(0);
-    // Spare positions: labels 1…n no drawn position has, given to the offer's types in its
-    // order (feed-through first), each with its type's levels.
+    // Spare positions, each with its type's levels.
     let mut spare_by_type: [usize; tt::TYPE_COUNT] = [0; tt::TYPE_COUNT];
     if let Some(off) = d.offer {
         let at: Vec<(&str, &'static tt::BlockType)> = positions.iter().map(|p| (p.label.as_str(), p.ty)).collect();
-        for (n, ty) in spare_positions(&off, &at) {
-            // Spare multi-level positions read the separator and level names too.
-            if ty.multi() {
-                if !own(crate::defaults::terminal_blocks::SEPARATOR.key) {
-                    inherits.insert(crate::defaults::terminal_blocks::SEPARATOR.key.to_string());
-                }
-                if let Some(e) = crate::defaults::terminal_blocks::levels_entry(ty.key_word())
-                    && !own(e.key)
-                {
-                    inherits.insert(e.key.to_string());
-                }
-            }
+        for (n, ty) in spare_positions(&off, &at, &listed(&typed)) {
             let names = names_of.entry(ty.key).or_insert_with(|| tt::level_names(doc, c, ty));
             for lvl in 1..=ty.count() {
                 let name = names.get(usize::try_from(lvl - 1).unwrap_or(0)).cloned().unwrap_or_else(|| lvl.to_string());
-                let mut r = BlockRow::blank(n.to_string(), ty, lvl, name.clone());
-                r.shown = if ty.multi() { format!("{n}{separator}{name}") } else { n.to_string() };
+                let mut r = BlockRow::blank(n.clone(), ty, lvl, name.clone());
+                r.shown = if ty.multi() { format!("{n}{separator}{name}") } else { n.clone() };
                 rows.push(r);
             }
             if let Some(x) = spare_by_type.get_mut(tt::index_of(ty)) {
@@ -1169,7 +1030,36 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         }
         d.spare = spare_by_type.iter().sum();
         d.spare_pe = spare_by_type.get(1).copied().unwrap_or(0);
-        rows.sort_by_cached_key(|r| (crate::references::devices::table::natural_key(&r.label), r.level, r.connection_point));
+        let rail = crate::terminal_strips::items::rail(doc, c);
+        rows.sort_by_cached_key(|r| (rail.key(&r.label), r.level, r.connection_point));
+    }
+    // The terminals with a part of their own, together by type and part.
+    let own: BTreeMap<&str, &PartLine> = typed.blocks().filter_map(|(_, b)| Some((b.label.as_str(), b.part.as_deref()?))).collect();
+    let mut own_by_type: [usize; tt::TYPE_COUNT] = [0; tt::TYPE_COUNT];
+    if !own.is_empty() {
+        let mut group_of: BTreeMap<(usize, String), usize> = BTreeMap::new();
+        let mut last: Option<String> = None;
+        for r in &mut rows {
+            let Some(line) = own.get(r.label.as_str()) else { continue };
+            let line = line.over(&type_part(doc, &strip, r.ty));
+            if last.as_ref() != Some(&r.label) {
+                let (i, spare) = (tt::index_of(r.ty), usize::from(r.connection_point.is_none()));
+                if let Some(n) = own_by_type.get_mut(i) {
+                    *n += 1;
+                }
+                let at = *group_of.entry((i, part_key(&line))).or_insert(d.own_parts.len());
+                if at == d.own_parts.len() {
+                    d.own_parts.push(OwnPart { positions: Vec::new(), bought: bought_as(doc, r.ty, line.clone(), None, [0, 0, 0]) });
+                }
+                if let Some(g) = d.own_parts.get_mut(at) {
+                    g.positions.push(r.label.clone());
+                    g.bought.spare += spare;
+                    g.bought.drawn += 1 - spare;
+                }
+                last = Some(r.label.clone());
+            }
+            r.part = Some(Box::new(line));
+        }
     }
     // Part data per type: strip, then project, then the registry's description.
     for (i, ty) in tt::TYPES.iter().enumerate() {
@@ -1177,14 +1067,19 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         if dn + sp == 0 {
             continue;
         }
-        d.types.push(type_parts(doc, &strip, ty, dn, sp, &mut inherits));
+        let main = (ty.key == crate::symbols::StarterKey::TerminalBlock).then(|| clean(strip.description.as_ref())).flatten();
+        d.types.push(bought_as(doc, ty, type_part(doc, &strip, ty), main, [dn, sp, own_by_type.get(i).copied().unwrap_or(0)]));
     }
-    // Each row's position index.
+    // Each row's position index, and the positions a new sheet starts at.
+    let sheets_at: BTreeSet<&str> = typed.blocks().filter(|(_, b)| b.new_sheet).map(|(_, b)| b.label.as_str()).collect();
+    let mut last: Option<String> = None;
     let mut n = 0usize;
-    for (i, r) in rows.iter().enumerate() {
-        if i > 0 && rows.get(i - 1).is_some_and(|p| p.label != r.label) {
+    for r in &mut rows {
+        if last.as_ref().is_some_and(|l| *l != r.label) {
             n += 1;
+            r.new_sheet = sheets_at.contains(r.label.as_str());
         }
+        last = Some(r.label.clone());
         d.pos_of_row.push(n);
     }
     // Jumper bars naming levels their positions lack (`level-missing`).
@@ -1192,7 +1087,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let order: Vec<String> = positions.iter().map(|p| p.label.clone()).collect();
     for (n, j) in &typed.jumper_bars {
         let mut items = Vec::new();
-        for item in &j.positions.0 {
+        for item in &typed.positions_of(j).0 {
             let missing = match &item.span() {
                 ecad_model::connectivity::jumper_bars::Span::Levels { position, hi, .. } => count_of.get(position.as_str()).is_some_and(|c| hi > c),
                 ecad_model::connectivity::jumper_bars::Span::Positions { level, .. } => {
@@ -1210,7 +1105,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     }
     d.rows = rows;
     d.acc = crate::terminal_strips::accessories::strip_acc(doc, &typed, &d.rows);
-    d.acc.inherits.extend(inherits);
+    d.acc.lacking = crate::terminal_strips::rule::lacking(doc, c, &typed, &d.rows, &d.acc.jumper_bars);
     d.finish();
     d
 }
@@ -1233,44 +1128,53 @@ pub fn type_part(
     }
 }
 
-/// One type's BOM part data on `strip` ([`type_part`]); a description none of them gives is feed-through's device
-/// description, else the registry's (recorded in `inherits`).
-fn type_parts(
-    doc: &Document, strip: &ecad_model::Device, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, drawn: usize, spare: usize,
-    inherits: &mut BTreeSet<String>,
+/// What tells one part from another on the BOM, as one text.
+fn part_key(l: &PartLine) -> String {
+    let said = [l.maker(), l.part_number(), l.supplier(), l.order_code(), l.description.as_ref().map(|d| d.as_str())];
+    let on = l.on_bom.map(ecad_model::naming::words::Word::word);
+    said.into_iter().chain([on, Some(l.packs.to_string().as_str())]).map(Option::unwrap_or_default).collect::<Vec<_>>().join("\u{1f}")
+}
+
+/// The BOM part data of `[drawn, spare, own]` positions of type `ty` bought as `line`; a description the line does not give
+/// is `strip_says` (feed-through's: the strip's own), else the registry's.
+fn bought_as(
+    doc: &Document, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, line: PartLine, strip_says: Option<String>,
+    [drawn, spare, own]: [usize; 3],
 ) -> TypeCount {
-    let line = type_part(doc, strip, ty);
     let part_number = clean(line.part_number());
     let maker = clean(line.maker());
     let article_number = clean(line.order_code());
     let supplier = clean(line.supplier());
     let part_says = clean(line.description.as_ref().map(|d| d.as_str()));
     let described = part_says.is_some();
-    let own_description =
-        part_says.or_else(|| if ty.key == crate::symbols::StarterKey::TerminalBlock { clean(strip.description.as_ref()) } else { None });
-    let description = own_description.unwrap_or_else(|| {
+    let own_description = part_says.or(strip_says);
+    let worked = own_description.is_none().then(|| {
         let e = crate::defaults::terminal_blocks::description_entry(ty.key_word());
-        if let Some(e) = e {
-            inherits.insert(e.key.to_string());
-        }
-        e.map_or_else(|| ty.name.to_string(), |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text())
+        e.map_or_else(|| Sentence::new(ty.name), |e| crate::language::setting(doc, e, Sentence::new, Sentence::subject))
     });
-    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description, described }
+    let description = own_description.or_else(|| worked.as_ref().map(Sentence::english)).unwrap_or_default();
+    TypeCount {
+        ty,
+        drawn,
+        spare,
+        each: Qty(line.count().0),
+        part_number,
+        maker,
+        article_number,
+        supplier,
+        description,
+        worked,
+        described,
+        packs: line.packs.clone(),
+        on_bom: line.on_bom,
+        own,
+        line,
+    }
 }
 
 impl StripData {
-    /// Its kept sheet and BOM row counts, from its rows and accessories.
+    /// Its kept sheet count, from its rows and accessories.
     fn finish(&mut self) {
-        self.lines = plan_lines(self);
-        self.bom_rows = self.types.iter().filter(|t| t.on_bom()).count() + self.acc.bom.len();
-    }
-
-    /// Recompute its part data per type (a project default changed).
-    fn refresh_types(&mut self, doc: &Document, strip: &ecad_model::Device) -> BTreeSet<String> {
-        let mut inherits = BTreeSet::new();
-        for t in &mut self.types {
-            *t = type_parts(doc, strip, t.ty, t.drawn, t.spare, &mut inherits);
-        }
-        inherits
+        (self.lines, self.breaks) = plan_lines(self);
     }
 }

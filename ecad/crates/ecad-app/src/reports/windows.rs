@@ -3,6 +3,7 @@
 use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
+use ecad_electrical::language::{Language, Prints};
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
@@ -94,19 +95,24 @@ impl App {
         });
     }
 
-    /// Bring the Reports window's copy up to date with the project's kept models. Until the report
-    /// models and the Checks list are built (on the background pool, first show) the window says
-    /// "Running…" and nothing is read.
-    pub(crate) fn refresh_reports(&mut self) {
+    /// Bring the lists shown up to date with the project. The report models are worked out on the background pool: until
+    /// they first are the window says "Running…", and after an edit it shows the lists as they were until then.
+    pub fn refresh_reports(&mut self) {
         let serial = self.seen.project_serial;
         let writable = !self.header().read_only;
         if let (Some(r), Some(p)) = (&mut self.dialogs.reports, self.project.clone()) {
             r.writable = writable;
-            let warm = &mut self.warm;
+            let inline = self.builds_inline;
             let _ = p.configure(&mut self.cad.session, |p| {
-                r.building = !warm.pump(p);
-                if !r.building {
+                p.warm.inline = inline;
+                let checks = p.pump_checks();
+                let current = p.pump_reports();
+                r.building = !checks || p.last_reports().is_none();
+                if checks {
                     r.sync(serial, p);
+                }
+                if current {
+                    r.sync_reports(serial, p);
                 }
             });
         }
@@ -132,6 +138,7 @@ impl App {
                 }
             }
             Some(crate::reports::panel::Out::GotoAt(page, at)) => self.goto_place(page, at),
+            Some(crate::reports::panel::Out::JoinEnd(open)) => self.join_open_end(open),
             // Double-clicking a cable shows its cores.
             Some(crate::reports::panel::Out::Select(crate::reports::panel::Tab::Cables, i))
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_none()) =>
@@ -141,17 +148,34 @@ impl App {
             Some(crate::reports::panel::Out::Goto(tab, i) | crate::reports::panel::Out::Select(tab, i)) => self.goto_report_row(tab, i),
             None => {}
         }
+        self.bom_setup_window(ctx);
         self.print_window(ctx);
         self.release_window(ctx);
+    }
+
+    /// The BOM setup dialog, and what its buttons do.
+    fn bom_setup_window(&mut self, ctx: &egui::Context) {
+        let out = self.dialogs.reports.as_mut().and_then(|r| r.setup.as_mut()).and_then(|d| d.show(ctx));
+        let refusal = match out {
+            None => return,
+            Some(crate::reports::bom_setup::Out::Cancel) => None,
+            Some(crate::reports::bom_setup::Out::Run(line)) => self.run_line(&line),
+        };
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.setup = None;
+            r.note = refusal;
+        }
     }
 
     /// Write the Reports tab as shown to `path` as CSV.
     pub fn export_report(&mut self, path: &str) {
         let path = self.report_path(path);
+        let project = self.project.clone();
+        let lang = project.and_then(|p| p.read(&mut self.cad.session, |p, _| Language::of(p.ledger.document())).ok()).unwrap_or_default();
         let Some(r) = &mut self.dialogs.reports else { return };
         let t = r.shown_table();
-        let flagged = t.flagged();
-        let text = ecad_electrical::reports::csv(&t, true);
+        let (rows, flagged) = (t.rows.len(), t.flagged());
+        let text = ecad_electrical::reports::csv(&lang.table(t), true);
         match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
             Ok(path) => {
                 let marked = if flagged == 1 {
@@ -161,7 +185,7 @@ impl App {
                 };
                 let m = tr!(
                     "reports.windows.wrote_count_rows_to_path_marked",
-                    count = t.rows.len().to_string(),
+                    count = rows.to_string(),
                     path = path.to_string(),
                     marked = marked.to_string()
                 );
@@ -190,10 +214,7 @@ impl App {
         if let Some(r) = &mut self.dialogs.reports {
             r.tab = crate::reports::panel::Tab::TerminalBlocks;
             // Terminals ▸ Strips shows the strip its list has selected (the first when none is).
-            match strip {
-                Some(c) => r.strip_list.table.selection.set([c]),
-                None => r.strip_list.table.selection.set([]),
-            }
+            r.strip_list.pick(strip.into_iter().collect());
             r.strip = strip;
             r.cores_of = None;
             r.invalidate();
@@ -205,7 +226,7 @@ impl App {
         self.open_reports();
         self.show_list(shell::ListsView::Cables);
         if let Some(r) = &mut self.dialogs.reports {
-            r.cables.pending_select = Some(cable);
+            r.cables.pending_select = vec![cable];
             r.invalidate();
         }
     }
@@ -272,11 +293,12 @@ impl App {
         let Some(p) = self.project.clone() else { return };
         let Some(d) = &self.dialogs.release else { return };
         let (rev, accept, key) = (d.rev.clone(), d.accept, d.key);
-        let (warm, jobs, asked) = (&mut self.warm, &mut self.release_build, &mut self.release_asked);
+        let (inline, jobs, asked) = (self.builds_inline, &mut self.release_build, &mut self.release_asked);
         let r = p.configure(&mut self.cad.session, |p| {
             // The kept Checks and report models the pending view reads are built on the
             // background pool; the dialog says "Running…" until they are (issue 48).
-            if rev.is_none() && !warm.pump(p) {
+            p.warm.inline = inline;
+            if rev.is_none() && !(p.pump_checks() & p.pump_reports()) {
                 return Ok(None);
             }
             // An issued revision's view is built once (its state never changes); the pending one
@@ -292,7 +314,7 @@ impl App {
             // another rev, tick or state is dropped.
             let key_now =
                 |p: &ecad_engine::Project| if rev.is_some() { 0 } else { ecad_engine::releases::release::dialog_key(p, accept).unwrap_or(0) };
-            if !warm.inline() {
+            if !inline {
                 let now = p.at();
                 for (r, a, v) in jobs.take(now).into_iter().flatten() {
                     if r == rev && a == accept {

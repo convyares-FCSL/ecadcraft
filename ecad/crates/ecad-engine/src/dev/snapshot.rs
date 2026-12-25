@@ -108,7 +108,7 @@ fn index(doc: &Document) -> Vec<Value> {
             "loose_part",
             format!("{:032x}", id.0),
             id.short(),
-            format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string(),
+            format!("loose part {}", p.description().unwrap_or_default()).trim_end().to_string(),
         );
     }
     for (id, e) in doc.enclosures() {
@@ -119,6 +119,12 @@ fn index(doc: &Document) -> Vec<Value> {
     }
     for (id, u) in doc.underlays() {
         push("underlay", format!("{:032x}", id.0), id.short(), crate::dev::objects::underlay_label(doc, u));
+    }
+    for (id, i) in doc.images() {
+        push("image", format!("{:032x}", id.0), id.short(), crate::dev::objects::image_label(i));
+    }
+    for (id, x) in doc.placed_images() {
+        push("placed_image", format!("{:032x}", id.0), id.short(), crate::dev::objects::placed_image_label(doc, x));
     }
     for (id, r) in doc.representations() {
         push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
@@ -246,6 +252,7 @@ mod tests {
             label: Some(label.parse().unwrap()),
             key: None,
             accepts: Default::default(),
+            polarity: None,
             protective_earth: false,
             role: None,
         };

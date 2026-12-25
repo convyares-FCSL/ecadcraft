@@ -46,7 +46,7 @@ Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<oth
 ## Style catalogues
 
 Settings ▸ Standards lists the catalogues on the left under **All defaults**: **Text styles**,
-**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Gland types**, **Rating tables** and **Heat transfer**
+**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Gland types**, **Part types**, **Rating tables** and **Heat transfer**
 (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
 **New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
 limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)
@@ -54,7 +54,7 @@ limit, starts) are under **All defaults**, area Power. (Page types are in **Sett
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
 **New style from this** makes your own copy; your own styles can be renamed and deleted
-(**Delete…** asks for a replacement when the style is in use); **Promote to standard** moves a
+(**Delete…** asks for a replacement when the style is in use; the accessories of a part type keep its name instead); **Promote to standard** moves a
 project style into the standard.
 
 An object may choose its own style: a device a text style per kind, a location box its box style, a
@@ -181,7 +181,8 @@ A wire type gives a wire its **potential** (the type is that potential's default
 **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
 colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
 **label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
-description, **allowance** in metres per wire).
+description, **allowance** in metres per wire with no length typed, **pack size** as the reels it is sold in, and **Include in
+BOM**, which wins over the BOM's setup; see [reports.md](reports.md#how-it-is-bought)).
 
 Built-in types:
 
@@ -199,6 +200,12 @@ potential is its net's, else the project's or standard's default type, else none
 colour and size override its type's; with none of its own it shows the type's, named in grey.
 Choosing a type on a net with no potential also sets the type's potential; a net with another
 potential keeps it.
+
+**Custom**, at the end of the **Wire category** list (Draw ▸ **Device**, with a wire selected), is for a wire on no list: its size, colours,
+insulation, part and ratings are typed under it, for that wire alone. What is left blank gives no result where it would be
+used, and no check asks for it. **Save as type** keeps the values as a wire type for the next wire. Typed:
+`category {"wire":"<id>","value":"custom"}`, `customtype {"wire":"<id>","fields":{"size":"2.5","colours":"BU"}}`,
+`customtype {"wire":"<id>","save_as":"Control 2.5"}`.
 
 The Wire tool asks `[Potential/Category/Join]`; **Category** chooses the type for new wires for
 that run of the tool.

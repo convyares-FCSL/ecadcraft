@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::file::ProjectFileError;
+use crate::project::autosave::Standing;
 use crate::project::*;
 
 /// Injected failures for tests (never set in normal use).
@@ -104,9 +105,12 @@ impl MemoryStore {
     }
 }
 
-/// What Save and Save As report when the project has no persistence.
+/// What Save As reports when the project has no persistence.
 pub const SAVE_UNAVAILABLE: &str = "Saving is not available in the ECAD desktop app: project persistence is not implemented. \
 Nothing was written and the project is still unsaved. Closing it discards the design.";
+
+/// What Save As says when the new file has no history: the old one is damaged, cannot be read, or is somebody else's.
+const WITHOUT_HISTORY: &str = "The new file holds the drawing as it is now, without its earlier history, which could not be copied.";
 
 /// What a paste needs of the page objects were put on the clipboard from, taken then: that page's objects
 /// ([`crate::translate::ClipPage`]), the page, and how its drawing's entities map to them.
@@ -123,7 +127,7 @@ impl Project {
         self.storage.file.status()
     }
 
-    /// Save now, as Ctrl+S does (the release's save step), whatever the persistence: the file,
+    /// Write now (the release's save step), whatever the persistence: the file,
     /// the test store, or the refusal when there is none.
     ///
     /// # Errors
@@ -136,8 +140,8 @@ impl Project {
                 let head = self.ledger.head();
                 let r = self.storage.store.save(self.id, &mut self.ledger, &writer());
                 match &r {
-                    Ok(n) => self.events.record(EventKind::Saved, Some("qsave"), head, None, format!("persisted through seq {n}")),
-                    Err(e) => self.events.record(EventKind::SaveFailed, Some("qsave"), head, None, e.to_string()),
+                    Ok(n) => self.events.record(EventKind::Saved, Some("write"), head, None, format!("persisted through seq {n}")),
+                    Err(e) => self.events.record(EventKind::SaveFailed, Some("write"), head, None, e.to_string()),
                 }
                 self.sync_saved(pg);
                 r.map(|_| ()).map_err(|e| ProjectError::refused(format!("{} was not saved: {e}", self.name)))
@@ -145,13 +149,14 @@ impl Project {
         }
     }
 
-    /// Save the pending transactions to the bound file (Save, as the branch actions
-    /// need before they write: "Save and switch").
+    /// Write what the bound file does not have, as the branch actions need before they write.
     ///
     /// # Errors
     /// As [`Project::save_to_file`], with the project's name: "`<name>` was not saved: …".
     pub(crate) fn save_pending(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectFileError> {
-        if !self.unsaved() {
+        self.settle_write(pg);
+        // A branch action writes to the file itself, so the lock is asked for even with nothing to save.
+        if !self.unsaved() && self.storage.file.lock().is_none_or(|(_, l)| l.held()) {
             return Ok(());
         }
         self.save_to_file(pg, None, false).map(|_| ()).map_err(|e| e.not_saved(&self.name))
@@ -167,8 +172,15 @@ impl Project {
         let head = self.ledger.head();
         self.events.record(EventKind::ProjectOpened, Some("switchbranch"), head, None, "another branch shown");
         self.counts.branch_gen += 1;
+        self.storage.started.entry(crate::history::current(self)).or_insert(head);
         self.journal_rebase();
         Ok(())
+    }
+
+    /// The file's project, for a branch action: after the write under way, if any.
+    pub(crate) fn file_mut(&mut self, pg: &mut Pages<'_>) -> Option<&mut ecad_file::Project> {
+        self.settle_write(pg);
+        self.storage.file.project_mut()
     }
 
     /// Show `ledger` in place of the project's: every view rebuilds once as on open, the active
@@ -190,6 +202,7 @@ impl Project {
         self.derived.rebuild(self.ledger.document());
         self.indexes.tag_high = ecad_electrical::devices::tags::TagHigh::starting_at(tag_high);
         self.catch_up_tags();
+        self.find_lost_images();
         self.indexes.designation_uses.reset();
         self.conflicts.clear();
         self.display.views.retain(|c| cables.contains(c));
@@ -248,6 +261,11 @@ impl Project {
         Ok(())
     }
 
+    /// The step `branch` was at when this session opened the project, or first showed the branch since.
+    pub fn session_start(&self, branch: ecad_file::schema::BranchId) -> Option<u64> {
+        self.storage.started.get(&branch).copied()
+    }
+
     /// How many branch actions this session has seen ([`Project`]'s `branch_gen`).
     pub fn branch_gen(&self) -> u64 {
         self.counts.branch_gen
@@ -272,7 +290,7 @@ impl Project {
         }
     }
 
-    /// Save or Save As to disk (`Persistence::File`), as the `qsave` and `saveas` commands reply.
+    /// Write to `path` or, with none, the project's own file (`Persistence::File`), as `saveas` replies.
     pub(super) fn save_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> ecad_canvas::Result<Value> {
         self.save_to_file(pg, path, save_as).map_err(|e| EngineError::Other(format!("{} was not saved: {e}", self.name)))
     }
@@ -281,23 +299,26 @@ impl Project {
     /// [`EventKind::SaveFailed`] event either way.
     ///
     /// # Errors
-    /// [`ProjectFileError`]: Save As while unsaved work from the last session waits, Save As with no path, a refused path, a read-only project, a file replaced since it
+    /// [`ProjectFileError`]: Save As with no path, a refused path, a read-only project, a file replaced since it
     /// was opened, a Save As target another session holds, a write that could not be confirmed, or another
     /// failure to write.
     pub(crate) fn save_to_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> Result<Value, ProjectFileError> {
+        self.settle_write(pg);
         let head = self.ledger.head();
-        let what = if save_as { "saveas" } else { "qsave" };
+        let what = if save_as { "saveas" } else { "write" };
         let target = path.filter(|p| !p.trim().is_empty());
-        // Save As would move the project away from the file the offered journal continues.
-        if (save_as || target.is_some())
-            && let Some(r) = self.recovery_refusal()
-        {
-            return Err(ProjectFileError::Refused(r.into()));
-        }
+        let last = |p: &Self| p.ledger.log().last().map(|t| t.id);
+        let was = last(self);
+        let mut standing = Standing::There;
         let r: Result<(Option<String>, Option<String>), ProjectFileError> = match target {
             None if save_as => Err(ecad_file::binding::PathError::Empty.into()),
-            None => self.storage.file.save(&mut self.ledger).map(|()| (None, None)).map_err(ProjectFileError::from),
+            None => self.save_own_file().map(|()| (None, None)).map_err(|e| {
+                standing = Standing::of(&e);
+                e.into()
+            }),
             Some(p) => crate::file::normalize(p).map_err(ProjectFileError::from).and_then(|p| {
+                self.storage.history_check.stop();
+                self.storage.autosave.forget_check();
                 let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms())?;
                 Ok((
                     Some(p),
@@ -313,9 +334,21 @@ impl Project {
                 if let Some(p) = &new_path {
                     self.bind(pg, p);
                 }
+                if was != last(self) {
+                    // The new file's history is one step: undo and every view start from it.
+                    pg.echo(WITHOUT_HISTORY.to_string());
+                    self.adopt_branch(pg, self.ledger.clone(), Default::default()).map_err(|e| ProjectFileError::Other(e.to_string()))?;
+                }
+                if new_path.is_some() {
+                    self.journal_follows_file(pg);
+                }
                 match unconfirmed {
                     None => Ok(()),
-                    Some(m) => Err(ProjectFileError::Unconfirmed(m)),
+                    Some(m) => {
+                        // The next write confirms it; until then it is not in the file for certain.
+                        self.write_failed(pg, &m, Standing::There, std::time::Instant::now());
+                        Err(ProjectFileError::Unconfirmed(m))
+                    }
                 }
             }
             Err(e) => Err(e),
@@ -323,11 +356,12 @@ impl Project {
         let shown = self.path.clone().unwrap_or_default();
         let result = match r {
             Ok(()) => {
-                // The journal now continues the saved file: it is deleted, later commits start a new one.
-                self.journal_rebase();
-                let n = self.ledger.persisted();
-                self.events.record(EventKind::Saved, Some(what), head, None, format!("{shown} through transaction {n}"));
-                Ok(json!({"saved": true, "persisted": n, "path": shown}))
+                self.file_written(pg, what);
+                Ok(json!({"saved": true, "persisted": self.ledger.persisted(), "path": shown}))
+            }
+            Err(e) if target.is_none() && self.storage.file.writable() => {
+                self.write_failed(pg, &e.to_string(), standing, std::time::Instant::now());
+                Err(e)
             }
             Err(e) => {
                 self.events.record(EventKind::SaveFailed, Some(what), head, None, e.to_string());
@@ -338,10 +372,10 @@ impl Project {
         result
     }
 
-    /// Keep each open page's `saved` pointer in step with the project's unsaved state, so the
-    /// engine's own pointer comparison agrees with the ledger's own unsaved state.
+    /// Keep each open page's `saved` pointer in step with whether closing would lose work, so the
+    /// engine's own pointer comparison agrees with the project.
     pub(crate) fn sync_saved(&self, pg: &mut Pages<'_>) {
-        let unsaved = self.unsaved();
+        let unsaved = self.closing_loses_work();
         for v in self.pages.values() {
             if let Some(st) = v.uid.and_then(|u| pg.doc_mut(u)) {
                 st.saved = if unsaved { self.storage.unsaved_marker.clone() } else { st.doc.clone() };

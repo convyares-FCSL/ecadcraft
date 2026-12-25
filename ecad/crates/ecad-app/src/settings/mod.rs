@@ -5,18 +5,19 @@
 //! never touched while it is open; choosing a workspace in the top bar closes it too.
 //!
 //! The list: Back to Draw (Esc), then five folding groups ([`Group`]), each heading with its item count, only the
-//! open page's group unfolded: Project (Project info, Standards, Agent access), Drawing (Sheet and frame, Page types,
+//! open page's group unfolded: Project (Project info, Standards, User fields, Agent access), Drawing (Sheet and frame, Page types,
 //! Text styles, Tags and numbering, References and contacts), Content (Wires and cables, Terminals and connectors,
 //! Parts list, PLC, Panel, power and ratings), Release (Revisions, Checks) and This computer (Appearance, Shortcuts).
 //! A topic page is where an engineer sets what that word covers; Standards is where a default's origin and chain
 //! are seen, and keeps every default. Sections: [`project`] (Project info, Text styles), [`pages`] (Page types),
 //! [`topic`] (the topic pages: the project's own rows and the topic's defaults), [`standards`] (every default with
-//! its origin and chain), [`checks`] (required fields and the names fields are shown by), [`agent`] (the Agent
+//! its origin and chain), [`checks`] (required fields and the names fields are shown by), [`user_fields`] (the names of the user fields), [`agent`] (the Agent
 //! access), [`display`] (Appearance, with the developer switch from [`developer`]) and [`later`] (Shortcuts: every
 //! key, changeable).
 
 pub mod agent;
 pub mod checks;
+pub mod custom_type;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
@@ -33,6 +34,7 @@ pub mod strip_defaults;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 pub mod topic;
+pub mod user_fields;
 
 use ecad_model::objects::checks::CheckGroup;
 use ecad_text_macros::tr;
@@ -89,6 +91,8 @@ pub enum Section {
     Revisions,
     /// Checks: required fields and the names fields are shown by.
     Checks,
+    /// The names of the user fields.
+    UserFields,
     /// Appearance.
     Display,
     /// Appearance, at its developer switch.
@@ -136,7 +140,7 @@ impl Group {
     /// The pages under the heading, in display order.
     pub fn sections(self) -> &'static [Section] {
         match self {
-            Group::Project => &[Section::Project, Section::Standards, Section::AgentAccess],
+            Group::Project => &[Section::Project, Section::Standards, Section::UserFields, Section::AgentAccess],
             Group::Drawing => &[Section::Sheet, Section::PageTypes, Section::TextStyles, Section::Tags, Section::References],
             Group::Content => &[Section::Wires, Section::Terminals, Section::PartsList, Section::Plc, Section::Panel],
             Group::Release => &[Section::Revisions, Section::Checks],
@@ -147,9 +151,10 @@ impl Group {
 
 impl Section {
     /// The list, in display order: every group's pages.
-    pub const ALL: [Section; 17] = [
+    pub const ALL: [Section; 18] = [
         Section::Project,
         Section::Standards,
+        Section::UserFields,
         Section::AgentAccess,
         Section::Sheet,
         Section::PageTypes,
@@ -199,6 +204,7 @@ impl Section {
             Section::Panel => tr!("settings.topic.panel_power_and_ratings"),
             Section::Revisions => tr!("inspector.page.revisions"),
             Section::Checks => tr!("cables.list.checks"),
+            Section::UserFields => tr!("settings.user_fields.user_fields"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
             Section::Shortcuts => tr!("settings.shortcuts"),
         }
@@ -222,6 +228,7 @@ impl Section {
             Section::Panel => tr!("settings.topic.panel_about"),
             Section::Revisions => tr!("settings.topic.revisions_about"),
             Section::Checks => tr!("settings.checks.about"),
+            Section::UserFields => tr!("settings.user_fields.about"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
@@ -245,6 +252,7 @@ impl Section {
             Section::Panel => "settings.panel",
             Section::Revisions => "settings.revisions",
             Section::Checks => "settings.checks",
+            Section::UserFields => "settings.user_fields",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
             Section::Shortcuts => "settings.shortcuts",
@@ -274,6 +282,8 @@ pub struct Settings {
     pub panel_tab: crate::inspector::panel_page::PanelTab,
     /// The right panel's parts for a drawing from 3D.
     pub underlay_tab: crate::inspector::underlay_page::UnderlayTab,
+    /// The Device card on an image picked on the page.
+    pub images_tab: crate::inspector::images::ImagesTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,
@@ -287,6 +297,8 @@ pub struct Settings {
     pub potentials: potentials::Potentials,
     /// Checks' field table.
     pub checks: checks::ChecksView,
+    /// User fields' names being typed.
+    pub user_fields: user_fields::UserFieldsView,
 }
 
 impl App {
@@ -477,6 +489,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             | Section::Panel
             | Section::Revisions => topic::show(t, ui, sec),
             Section::Checks => checks::show(t, ui),
+            Section::UserFields => user_fields::show(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),

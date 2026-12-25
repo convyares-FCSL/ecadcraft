@@ -17,7 +17,7 @@
 pub mod commands;
 pub(crate) mod view;
 use crate::checks::{Fill, Sentence};
-use ecad_model::objects::fields::FieldId;
+use ecad_model::objects::fields::{FieldId, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Word;
@@ -140,8 +140,8 @@ pub struct Row {
     pub varies: bool,
     /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
     pub choices: Vec<String>,
-    /// Beside each choice, in its order: a function's or location's description (empty: none).
-    pub choice_notes: Vec<String>,
+    /// A function's or location's entries, in tree order: what `choices` are the full designations of.
+    pub entries: Vec<crate::locations::designations::Entry>,
     /// An unset function or location's proposal from the selected
     /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
@@ -173,6 +173,8 @@ pub enum DevicePlace {
     /// Read rows the tab shows from its own copy of the device (this symbol, where it is, its coil
     /// or contacts).
     Shown,
+    /// The user fields that have a name, of a device as of any other object.
+    User,
     /// Notes and attributes.
     #[default]
     Notes,
@@ -205,7 +207,7 @@ impl Row {
             inherited: false,
             varies: false,
             choices: Vec::new(),
-            choice_notes: Vec::new(),
+            entries: Vec::new(),
             proposal: None,
             tag_state: None,
             kind: RowKind::Value,
@@ -260,7 +262,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        (r.choices, r.choice_notes) = codes(doc, key);
+        (r.choices, r.entries) = codes(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -273,6 +275,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     );
     sheet.choices = sheet_choices(doc);
     rows.push(sheet);
+    rows.extend(user_rows(doc, Object::Page, &pg.map(|x| &x.user).into_iter().collect::<Vec<_>>()));
     // The page's Texts group.
     text_rows(doc, registry, TextsAt::Page(page), &mut rows);
     Section {
@@ -285,11 +288,22 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     }
 }
 
-/// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
-fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
-    crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.code, e.description.unwrap_or_default())).unzip())
-        .unwrap_or_default()
+/// The user fields of `object` that have a name, each with the one value `of` (the objects shown) say, or `*varies*`.
+fn user_rows(doc: &Document, object: Object, of: &[&ecad_model::UserValues]) -> Vec<Row> {
+    let row = |(n, name): (ecad_model::UserFieldNo, String)| {
+        let values: BTreeSet<_> = of.iter().map(|u| u.get(&n)).collect();
+        let varies = values.len() > 1;
+        let value = if varies { "*varies*".into() } else { values.into_iter().flatten().next().map(ToString::to_string).unwrap_or_default() };
+        Row { place: DevicePlace::User, varies, ..Row::rw(crate::user_fields::key(n), &name, value) }
+    };
+    crate::user_fields::named(doc, object).into_iter().map(row).collect()
+}
+
+/// The full designations of `key`'s aspect in the project's list, offered as completions, and their entries.
+fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
+    let entries = crate::locations::designations::Aspect::of_property(key).map(|a| crate::locations::designations::entries(doc, a));
+    let entries = entries.unwrap_or_default();
+    (entries.iter().map(|e| e.designation.clone()).collect(), entries)
 }
 
 /// A location box: Function and Location (editable, either may
@@ -308,7 +322,7 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        (r.choices, r.choice_notes) = codes(doc, key);
+        (r.choices, r.entries) = codes(doc, key);
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
@@ -543,11 +557,11 @@ pub fn device_section(
         // A sub-part's tag is its device's and its name: set them below.
         let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, &label, value) } else { Row::rw(key, &label, value) };
         r.varies = varies;
-        // A sub-part with no location set by hand is where its device is: its device's, shown as inherited.
-        if key == LOCATION_KEY
+        // A sub-part with no function or location set by hand has its device's, shown as inherited.
+        if let Some(a) = crate::locations::designations::Aspect::of_property(key)
             && one
             && let Some(c) = devices.iter().next().copied()
-            && let located = crate::locations::resolve(doc, c)
+            && let located = crate::locations::resolve_in(doc, c, a)
             && matches!(located.source, crate::locations::Source::Parent(_))
         {
             r.value = located.value.unwrap_or_else(|| "?".into());
@@ -558,9 +572,9 @@ pub fn device_section(
             r.tag_state = devices.iter().next().and_then(|c| doc.devices().get(c)).and_then(|d| d.tag.state());
         }
         // An unset function or location is `?`, with the selected
-        // symbol's context offered as **Use +CP1**. Only a sub-part's location is inherited (above).
+        // symbol's context offered as **Use +CP1**. Only a sub-part's is inherited (above).
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            (r.choices, r.choice_notes) = codes(doc, key);
+            (r.choices, r.entries) = codes(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -590,6 +604,7 @@ pub fn device_section(
     if one && let Some((id, c)) = devices.iter().next().and_then(|c| Some((*c, doc.devices().get(c)?))) {
         rows.extend(datasheet_rows(doc, id, c));
     }
+    rows.extend(user_rows(doc, Object::Device, &devices.iter().filter_map(|c| doc.devices().get(c)).map(|d| &d.user).collect::<Vec<_>>()));
     let title = if one {
         let c = devices.iter().next().copied();
         let tag = c.and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into());
@@ -661,10 +676,16 @@ pub fn device_section(
     }
 }
 
+/// After a figure of a motor that is worked out from the others.
+pub const WORKED_OUT: &str = " (worked out)";
+/// After a motor's voltage that is not typed: its supply's.
+pub const SUPPLIED: &str = " (its supply)";
+
 /// A row per rating field of device `c`'s group (`rating.<word>`), the nameplate and design fields
 /// first, then the datasheet's: a field this kind of device does not have is left out, and one
 /// written only through the whole rating is read only and shown when set. A motor's empty Rated voltage offers its
-/// supply's voltage as **Use 400 V**, which the person takes (never written by itself).
+/// supply's voltage as **Use 400 V**, which the person takes (never written by itself), and a figure it lacks that the
+/// others give is shown faint, as inherited.
 fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
     use ecad_model::objects::devices::fields::FieldError;
     use ecad_model::objects::devices::{DeviceGroup, FieldSource, RATING_OF_PREFIX};
@@ -672,6 +693,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
     let group = d.device_type.group();
     let mut fields: Vec<_> = group.rating_fields().iter().collect();
     fields.sort_by_key(|f| f.source == FieldSource::Datasheet);
+    // What a motor lacks and the rest of its plate gives.
+    let figures = crate::circuits::motor_figures::of(doc, c);
+    let filled = figures.as_ref().map(|f| ecad_model::DeviceType::Motor(f.motor.clone()));
     for f in fields {
         // A kind without the field refuses to clear it.
         if (f.set)(&mut d.device_type.clone(), None) == Err(FieldError::NotHere) {
@@ -685,6 +709,16 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             unit => format!("{} ({unit})", f.label),
         };
         let mut r = Row::rw(&key, &label, value);
+        if group == DeviceGroup::Sensor {
+            r.choices = shown_choices(f, &d.device_type);
+        }
+        if r.value.is_empty()
+            && let Some(v) = filled.as_ref().and_then(|t| (f.get)(t))
+        {
+            let from = if f.word == "voltage" && figures.as_ref().is_some_and(|x| x.supplied) { SUPPLIED } else { WORKED_OUT };
+            r.value = format!("{v}{from}");
+            r.inherited = true;
+        }
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)
@@ -692,6 +726,15 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         rows.push(r);
     }
+}
+
+/// What the list of rating field `f` offers, each as it is shown once picked.
+fn shown_choices(f: &ecad_model::objects::devices::RatingField, t: &ecad_model::DeviceType) -> Vec<String> {
+    let shown = |c: &&'static str| {
+        let mut t = t.clone();
+        (f.set)(&mut t, Some(c)).ok().and_then(|()| (f.get)(&t))
+    };
+    f.ty.choices().iter().filter_map(shown).collect()
 }
 
 /// The proposal for an unset aspect `a`: the selected symbol's context.
@@ -719,7 +762,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(id) => Row::rw(key, label, crate::locations::designations::display(doc, key, &id.hex())),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        (r.choices, r.choice_notes) = codes(doc, LOCATION_KEY);
+        (r.choices, r.entries) = codes(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };
@@ -738,10 +781,14 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
 /// (`refgoto:<source>:<target>:<label>` buttons).
 fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::RepresentationId>, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
     use crate::references::devices;
-    let offered = devices::parse::contacts_of(doc, c).map(|s| s.to_string()).unwrap_or_default();
-    rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    // The parts' own list shows faint until one is typed here, which then wins.
+    let parts = devices::parse::from_its_parts(doc, c);
+    let inherited = parts.is_some();
+    let offered = parts.or_else(|| devices::parse::contacts_of(doc, c).map(|s| s.to_string())).unwrap_or_default();
+    rows.push(Row { place: DevicePlace::Drawn, inherited, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
-    if dev.head.is_some() {
+    if devices::classify::takes_contact_table(doc, &dev) {
         let project = doc.settings().contact_mirror.word();
         let said = Sentence::new("Project default ({value})").with("value", Fill::Word(project));
         let default = said.english();
@@ -765,6 +812,14 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         let value = own.map_or_else(|| "project".to_string(), |t| ecad_model::Word::word(t).to_string());
         let mut r = Row::rw(devices::parse::DESCRIPTIONS_KEY, "Contact descriptions", value);
         r.choices = vec!["project".into(), "shown".into(), "hidden".into()];
+        rows.push(r);
+        // Which contacts it lists: the used ones, all, or the project's choice.
+        let value = match devices::parse::rows_listed(doc, c) {
+            (own, true) => ecad_model::Word::word(own).to_string(),
+            (_, false) => "project".to_string(),
+        };
+        let mut r = Row::rw(devices::parse::ROWS_KEY, "Contact table rows", value);
+        r.choices = vec!["project".into(), "used".into(), "all".into()];
         rows.push(r);
     }
     let Some(sym) = symbol else { return };
@@ -908,7 +963,7 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         if let Some(t) = point.filter(|t| !terminal_strips::terminal_blocks::type_of_connection_point(doc, *t).breaks)
             && let Some(l) = doc.connection_points().get(&t).and_then(|x| x.label.as_ref())
         {
-            let own = s.numbering_at.iter().find(|(p, _)| p.as_str() == l.as_str()).map(|(_, n)| n.word());
+            let own = s.block(l.as_str()).and_then(|b| b.numbering).map(|n| n.word());
             let mut words = vec![terminal_strips::numbering::AS_STRIP];
             words.extend(<ecad_model::objects::devices::TerminalNumbering as Word>::WORDS);
             let key = format!("{}{}", terminal_strips::numbering::NUMBERING_PREFIX, l.as_str());
@@ -916,10 +971,16 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         }
     }
     rows.push(Row::ro("acc.placed", "Accessories placed", placed_words(strip)));
-    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part).
-    for slot in parts::panel_slots(doc, c) {
-        let line = parts::resolved(doc, c, slot);
-        let inherited = parts::inherited(doc, c, slot);
+    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part), then
+    // the picked terminal's own.
+    let picked = symbol.and_then(|r| doc.representations().get(&r)).and_then(|r| r.connection_points.keys().next());
+    let picked = picked
+        .and_then(|t| doc.connection_points().get(t))
+        .and_then(|t| t.label.as_ref())
+        .filter(|l| strip.is_some_and(|s| s.block(l.as_str()).is_some()));
+    for slot in parts::panel_slots(doc, c).into_iter().chain(picked.map(|l| parts::Slot::Terminal(l.as_str()))) {
+        let line = parts::resolved(doc, c, &slot);
+        let inherited = parts::inherited(doc, c, &slot);
         let words = slot.words();
         for (field, name, v) in [
             (ecad_model::objects::parts::PartField::PartNumber, FieldId::PartNumber, line.part_number()),
@@ -930,7 +991,7 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
             if let Some(f) = label.get_mut(0..1) {
                 f.make_ascii_uppercase();
             }
-            let key = parts::part_row(slot, field);
+            let key = parts::part_row(&slot, field);
             rows.push(Row { inherited: inherited.contains(&field), ..Row::rw(&key, &label, v.unwrap_or_default().to_string()) });
         }
     }
@@ -947,21 +1008,34 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
 
 /// `start: end stop · after 4: partition · end: end plate, end stop · markers: 12`.
 fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> String {
-    use ecad_model::naming::words::Word;
     let Some(s) = strip else { return String::new() };
-    let items = |v: &[ecad_model::objects::devices::GapItem]| v.iter().map(|i| i.word().replace('_', " ")).collect::<Vec<_>>().join(", ");
-    let mut parts = Vec::new();
-    if !s.accessories.start.is_empty() {
-        parts.push(format!("start: {}", items(&s.accessories.start)));
+    let mut parts: Vec<String> = Vec::new();
+    // The accessories at one place follow each other.
+    let mut place: Option<String> = None;
+    let mut label: Option<&str> = None;
+    for i in &s.items {
+        let Some(a) = i.as_accessory() else {
+            label = i.as_block().map(|b| b.label.as_str()).or(label);
+            continue;
+        };
+        let here = match label {
+            _ if a.closes => "end".to_string(),
+            Some(l) => format!("after {l}"),
+            None => "start".to_string(),
+        };
+        let words = a.item.words() + if a.by_rule { " (by rule)" } else { "" };
+        match parts.last_mut().filter(|_| place.as_ref() == Some(&here)) {
+            Some(p) => {
+                p.push_str(", ");
+                p.push_str(&words);
+            }
+            None => parts.push(format!("{here}: {words}")),
+        }
+        place = Some(here);
     }
-    for (label, v) in &s.accessories.after {
-        parts.push(format!("after {label}: {}", items(v)));
-    }
-    if !s.accessories.end.is_empty() {
-        parts.push(format!("end: {}", items(&s.accessories.end)));
-    }
-    if !s.accessories.markers.is_empty() {
-        parts.push(format!("markers: {}", s.accessories.markers.len()));
+    let markers = s.blocks().filter(|(_, b)| b.marker).count();
+    if markers > 0 {
+        parts.push(format!("markers: {markers}"));
     }
     if parts.is_empty() { "No accessories placed.".into() } else { parts.join(" \u{b7} ") }
 }
@@ -1143,6 +1217,7 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
         None => format!("{members} / ? (set the cable's cores or type to count spares)"),
     };
     rows.push(Row::ro("usedspare", "Used / Spare", used));
+    rows.extend(user_rows(doc, Object::Cable, &cable.map(|c| &c.user).into_iter().collect::<Vec<_>>()));
     Section {
         title: format!("ECAD · CABLE {}", crate::cables::cable_title(doc, k)),
         kind: SectionKind::Cable,
@@ -1172,11 +1247,11 @@ pub fn reference_section(doc: &Document, r: ecad_model::RepresentationId) -> Sec
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([k]));
     let this = references.iter().find(|x| x.reference == r);
-    let others: Vec<String> = references.iter().filter(|x| x.reference != r).map(|x| x.locator()).collect();
+    let others = this.filter(|x| !x.orphan).map(|x| x.text.clone());
     let rows = vec![
         Row::ro("cable", "Cable", crate::cables::cable_title(doc, k)),
         Row::ro("this", "This end", this.map_or_else(|| "?".into(), |x| x.locator())),
-        Row::ro("others", "Other ends", if others.is_empty() { "none".into() } else { others.join(", ") }),
+        Row::ro("others", "Other ends", others.unwrap_or_else(|| "none".into())),
     ];
     Section { title: "ECAD · CABLE REFERENCE".into(), kind: SectionKind::Reference, target: None, rows, note: None, buttons: vec![Button::GoTo(r)] }
 }
@@ -1283,7 +1358,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     {
         return line;
     }
-    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumper`.
+    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumperbar`.
     if let Target::Devices(cs) = target
         && let [c] = cs.as_slice()
         && let Some(line) = crate::terminal_strips::parts::edit_line(*c, key, value)
@@ -1314,7 +1389,10 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             } else {
                 v
             };
-            m.insert(key.into(), v);
+            match key.strip_prefix(crate::user_fields::PREFIX) {
+                Some(n) => m.insert("user".into(), serde_json::json!({ n: v })),
+                None => m.insert(key.into(), v),
+            };
             ("pageprops", serde_json::Value::Object(m))
         }
         Target::Project => {
@@ -1356,13 +1434,13 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
 pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usize>) -> Section {
     use crate::terminal_strips::parts::{self, Slot};
     use ecad_model::objects::parts::PartField;
-    let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n)).map(|j| j.positions.text()).unwrap_or_default();
+    let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some(s.positions_of(s.jumper_bars.get(&n)?).text())).unwrap_or_default();
     let slot = Slot::Jumper(n);
-    let line = parts::resolved(doc, c, slot);
-    let inherited = parts::inherited(doc, c, slot);
+    let line = parts::resolved(doc, c, &slot);
+    let inherited = parts::inherited(doc, c, &slot);
     let part = |field: PartField, name: FieldId, v: Option<&str>| Row {
         inherited: inherited.contains(&field),
-        ..Row::rw(&parts::part_row(slot, field), &crate::required_fields::heading(doc, name, name.label()), v.unwrap_or_default().to_string())
+        ..Row::rw(&parts::part_row(&slot, field), &crate::required_fields::heading(doc, name, name.label()), v.unwrap_or_default().to_string())
     };
     let rows = vec![
         Row::rw(&parts::jumper_row(n), "Positions", positions.clone()),

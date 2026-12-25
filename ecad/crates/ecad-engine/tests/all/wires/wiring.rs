@@ -62,7 +62,8 @@ fn connection_point(h: &mut H, at: (f64, f64), tag: &str) -> ecad_model::Connect
 }
 
 fn rows(doc: &Document, ch: &Checks) -> Vec<String> {
-    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which(), c.locator(doc))).collect()
+    let mut places = ecad_model::naming::numbering::Places::new(doc);
+    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which(), c.locator(&mut places))).collect()
 }
 
 /// A T drawn with join off is a line with a free end and a Checks row with Join; joined (the row's
@@ -297,7 +298,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     assert_eq!(count(Kind::NoWireYet), 3, "{listing:#?}");
     assert!([open, loose, tee].into_iter().all(|r| has(Kind::NoWireYet, Object::Route(r))), "{listing:#?}");
     assert_eq!(count(Kind::LonelyContinuation), 1, "{listing:#?}");
-    assert_eq!(count(Kind::MixedPotentials), 1, "{listing:#?}");
+    assert_eq!(count(Kind::MixedPotentials), 0, "{listing:#?}");
+    assert_eq!(count(Kind::PotentialsToCheck), 1, "L1 and 24V: {listing:#?}");
     assert_eq!(count(Kind::UnknownName), 0, "24V and 0V are in the table: {listing:#?}");
     assert_eq!(count(Kind::JoinsPotentials), 1, "{listing:#?}");
     assert_eq!(count(Kind::TwoFixed), 1, "{listing:#?}");
@@ -310,7 +312,7 @@ fn each_seeded_fault_appears_once_where_it_is() {
     let lamp = all.iter().find(|c| c.kind == Kind::Unconnected).unwrap();
     assert_eq!(lamp.page, Some(page));
     // Places read page-column-row on the page's sheet.
-    assert_eq!(lamp.locator(&doc), "1/D4");
+    assert_eq!(lamp.locator(&mut ecad_model::naming::numbering::Places::new(&doc)), "1/D4");
     assert_eq!(all.first().map(|c| c.severity()), Some(ecad_electrical::checks::Severity::Error));
     // Put the drawn-away end back (written past the commands, it is undone the same way).
     h.cfg(|p| p.ledger.undo(Author::User).unwrap());
@@ -437,7 +439,7 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     let before = h.cfg(|p| p.checks().clone());
     let lamp = h.doc().devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-H02")).map(|(k, _)| *k);
     if let Some(lamp) = lamp {
-        h.run("setprop", json!({"device": lamp.hex(), "key": "description", "value": "Spare"})).unwrap();
+        h.run("setprop", json!({"device": lamp.hex(), "key": "note", "value": "Spare"})).unwrap();
     }
     let after = h.cfg(|p| p.checks().clone());
     let doc = h.doc();
@@ -1125,17 +1127,15 @@ fn slash_reps(doc: &Document, k: CableId) -> Vec<(ecad_model::RepresentationId, 
 }
 
 fn same_reports_as_built(h: &mut H) {
-    let (kept, built, kept_checks, built_checks) = h.cfg(|p| {
+    let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
         let doc = p.ledger.document();
         let built = ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
-        let kc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &kept).iter().map(|c| c.to_json(doc).to_string()).collect();
-        let bc: Vec<String> = ecad_engine::checks::all_with(doc, p.tolerance, &built).iter().map(|c| c.to_json(doc).to_string()).collect();
-        (kept, built, kc, bc)
+        (kept, built)
     });
     assert_eq!(kept.cable_table(), built.cable_table(), "kept cable table = rebuild");
     assert_eq!(kept.wire_table(), built.wire_table(), "kept wire table = rebuild");
-    assert_eq!(kept_checks, built_checks, "Checks from kept outputs = from a rebuild");
+    h.checks_as_built("wiring");
 }
 
 /// Each core is one wire connected at both ends, so `cablecontinue` has nothing to continue and is

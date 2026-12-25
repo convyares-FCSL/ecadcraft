@@ -115,7 +115,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     let greyed: Vec<&str> =
         ToolGroup::ALL.iter().flat_map(|g| g.tools()).filter(|a| matches!((a.enabled)(&cx), Enabled::Greyed { .. })).map(|a| a.id).collect();
     // Function box is a tool now.
-    assert_eq!(greyed, ["text.note", "terminal_block.swap", "terminal_block.reorder", "box.both", "box.outline"]);
+    assert_eq!(greyed, ["text.note", "box.both", "box.outline"]);
 
     let dir = temp("flyouts");
     let mut h = window(None);
@@ -508,7 +508,7 @@ fn the_maker_records_answers_typed_at_the_command_line() {
     h.run_steps(2);
 }
 
-/// Draw a jumper bar runs `jumper` (a part on the strip) and lights Terminal; Bridge runs `bridge` (a
+/// Draw a jumper bar runs `jumperbar` (a part on the strip) and lights Terminal; Bridge runs `bridge` (a
 /// wire) and lights Wire.
 #[test]
 fn draw_a_jumper_bar_runs_jumper_and_bridge_runs_bridge() {
@@ -519,7 +519,7 @@ fn draw_a_jumper_bar_runs_jumper_and_bridge_runs_bridge() {
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("terminal_block.jumper_bar").unwrap());
     h.run_steps(2);
-    assert_eq!(running(&h).as_deref(), Some("jumper"));
+    assert_eq!(running(&h).as_deref(), Some("jumperbar"));
     assert_eq!(h.state().lit_group(), gi(ToolGroup::TerminalBlock));
     h.state_mut().cad.session.cancel();
     h.run_steps(2);

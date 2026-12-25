@@ -46,8 +46,9 @@ pub const TOPICS: &[(Section, &[&str])] = &[
     (Section::Revisions, &["Revisions"]),
 ];
 
-/// Defaults that sit on another topic than their group's: the printed date format is read with the revisions.
-const MOVED: &[(&str, Section)] = &[("print.date_format", Section::Revisions)];
+/// Defaults that sit on another topic than their group's: the printed date format is read with the revisions, which
+/// contacts the contact tables list with where those tables go.
+const MOVED: &[(&str, Section)] = &[("print.date_format", Section::Revisions), ("print.contact_table_rows", Section::References)];
 
 /// Defaults a topic's own rows already set (the project settings copy): left out of its Defaults, so nothing is set
 /// in two places on one page.

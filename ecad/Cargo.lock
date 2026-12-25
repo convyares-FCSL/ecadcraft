@@ -1831,6 +1831,7 @@ version = "0.2.7"
 dependencies = [
  "chrono",
  "craft-host",
+ "craft-image-codecs",
  "craft-ui",
  "craft-window",
  "ecad-canvas",
@@ -1856,13 +1857,16 @@ dependencies = [
 name = "ecad-bench"
 version = "0.2.7"
 dependencies = [
+ "ecad-app",
  "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",
+ "ecad-mcp",
  "ecad-model",
  "ecad-store",
+ "egui",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -1939,6 +1943,7 @@ dependencies = [
 name = "ecad-electrical"
 version = "0.2.7"
 dependencies = [
+ "calamine",
  "chrono",
  "ecad-file",
  "ecad-model",
@@ -1957,6 +1962,7 @@ dependencies = [
  "chrono",
  "craft-control",
  "craft-dxf",
+ "craft-image-codecs",
  "craft-pdf",
  "ecad-canvas",
  "ecad-drawing-style",
@@ -1966,6 +1972,7 @@ dependencies = [
  "ecad-model",
  "ecad-store",
  "rayon",
+ "redb",
  "schemars",
  "serde",
  "serde_json",
@@ -2057,6 +2064,7 @@ name = "ecad-store"
 version = "0.2.7"
 dependencies = [
  "chrono",
+ "ecad-store",
  "redb",
  "same-file",
  "tempfile",

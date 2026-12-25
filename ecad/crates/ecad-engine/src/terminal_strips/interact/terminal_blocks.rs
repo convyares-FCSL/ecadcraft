@@ -11,7 +11,7 @@ use ecad_model::{ConnectionPointId, DeviceId, Pt};
 use serde_json::{Value, json};
 
 use crate::pointer::pick::{can_start, connection_point_for, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, RING_PX, cursor_words, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips;
@@ -39,7 +39,7 @@ pub(crate) fn terminal_blocks(s: &Session) -> R<Box<dyn Interactive>> {
     })
     .unwrap_or((None, None));
     let ty = last_type.unwrap_or_else(tt::feedthrough);
-    Ok(Box::new(Safe(PlaceTerminalBlocks { stage: Stage::Strip, last, strip: None, pe: false, ty, level: Some(1), position: None, first: None })))
+    Ok(Box::new(Safe(PlaceTerminalBlocks { stage: Stage::Strip, last, strip: None, ty, level: Some(1), position: None, first: None })))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,7 +63,6 @@ struct PlaceTerminalBlocks {
     last: Option<(DeviceId, String)>,
     /// The chosen strip (`None`: a new one).
     strip: Option<DeviceId>,
-    pe: bool,
     /// The type, its level (`None`: whole terminals), and a typed position.
     ty: &'static tt::BlockType,
     level: Option<u32>,
@@ -77,10 +76,11 @@ const NEW_STRIP: [&str; 2] = ["new", "n"];
 impl PlaceTerminalBlocks {
     fn choose(&mut self, s: &Session, text: &str) -> R<Step> {
         let t = text.trim();
+        // `PE` at the strip prompt is a shortcut: a PE terminal, no type prompt.
+        let pe = t.eq_ignore_ascii_case("pe");
         if NEW_STRIP.iter().any(|w| t.eq_ignore_ascii_case(w)) {
             self.strip = None;
-        } else if t.eq_ignore_ascii_case("pe") {
-            self.pe = true;
+        } else if pe {
             self.strip = self.last.as_ref().map(|(c, _)| *c);
         } else {
             let found = read(s, |p, _| {
@@ -96,8 +96,7 @@ impl PlaceTerminalBlocks {
                 }
             }
         }
-        // `PE` at the strip prompt is a shortcut: a PE terminal, no type prompt.
-        if self.pe {
+        if pe {
             self.ty = tt::by_key(ecad_electrical::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough);
             self.stage = Stage::Line;
         } else {
@@ -120,7 +119,7 @@ impl PlaceTerminalBlocks {
         self.level = Some(1);
         self.stage = if t.multi() {
             Stage::Level
-        } else if t.legacy() {
+        } else if t.passes_through() {
             Stage::Line
         } else {
             Stage::Position
@@ -158,29 +157,21 @@ impl PlaceTerminalBlocks {
             if n == 0 {
                 return Ok(Some((Vec::new(), "-> no wires".into(), true)));
             }
-            let rings: Vec<(Pt, String)> = if self.ty.legacy() {
-                let next = self.strip.map_or(1, |c| tt::highest_number(doc, c) + 1);
-                found.members.iter().take(MAX_FENCE).zip(next..).map(|(m, n)| (m.at, n.to_string())).collect()
-            } else {
-                // The label each crossing would get, by the strip's numbering rule.
-                let mut chooser = tt::Chooser::new(doc, self.strip);
-                let mut named = self.position.clone();
-                let mut out = Vec::new();
-                for m in found.members.iter().take(MAX_FENCE) {
-                    let Ok(pos) = chooser.choose(doc, self.strip, self.ty, self.level, named.take().as_deref()) else { break };
-                    let label = match (self.strip, self.level) {
-                        (Some(c), Some(n)) => tt::derived_label(doc, c, self.ty, &pos, n),
-                        (None, Some(n)) if self.ty.multi() => format!(
-                            ".{}",
-                            self.ty.levels.get(n.saturating_sub(1) as usize).copied().unwrap_or("?")
-                        )
-                        .replacen('.', &format!("{pos}."), 1),
-                        _ => pos,
-                    };
-                    out.push((m.at, label));
-                }
-                out
-            };
+            // The label each crossing would get, by the strip's numbering rule.
+            let mut chooser = tt::Chooser::new(doc, self.strip);
+            let mut named = self.position.clone();
+            let mut rings: Vec<(Pt, String)> = Vec::new();
+            for m in found.members.iter().take(MAX_FENCE) {
+                let Ok(pos) = chooser.choose(doc, self.ty, self.level, named.take().as_deref()) else { break };
+                let label = match (self.strip, self.level) {
+                    (Some(c), Some(n)) => tt::derived_label(doc, c, self.ty, &pos, n),
+                    (None, Some(n)) if self.ty.multi() => {
+                        format!(".{}", self.ty.levels.get(n.saturating_sub(1) as usize).copied().unwrap_or("?")).replacen('.', &format!("{pos}."), 1)
+                    }
+                    _ => pos,
+                };
+                rings.push((m.at, label));
+            }
             let words = if n == 1 { "1 wire".to_string() } else { format!("{n} wires") };
             Ok(Some((rings, format!("-> {words}"), false)))
         })
@@ -189,17 +180,13 @@ impl PlaceTerminalBlocks {
     }
 
     fn finish(&mut self, s: &mut Session, from: Pt, to: Pt) -> R<Step> {
-        let mut params = json!({"from": [from.x, from.y], "to": [to.x, to.y], "pe": self.pe});
+        let level = self.level.map_or_else(|| "All".to_string(), |n| n.to_string());
+        let mut params = json!({"from": [from.x, from.y], "to": [to.x, to.y], "type": self.ty.key_word(), "level": level});
         if let Some(c) = self.strip {
             params["strip"] = Value::String(c.hex());
         }
-        // The type, level and position (a legacy type keeps the plain call).
-        if !self.ty.legacy() {
-            params["type"] = json!(self.ty.key_word());
-            params["level"] = json!(self.level.map_or_else(|| "All".to_string(), |n| n.to_string()));
-            if let Some(p) = &self.position {
-                params["position"] = json!(p);
-            }
+        if let Some(p) = &self.position {
+            params["position"] = json!(p);
         }
         commit(s, "terminalblocks", &params)?;
         Ok(Step::Done)
@@ -318,8 +305,7 @@ impl Interactive for PlaceTerminalBlocks {
             out.push(preview_entity(s, ring_kind(at, RING_PX, px), ATTACHED_ACI));
             out.push(preview_text(s, Pt::new(at.x + 6.0 * px, at.y + 6.0 * px), px, label, ATTACHED_ACI));
         }
-        let at = Pt::new(cursor.x + 10.0 * px, cursor.y + 10.0 * px);
-        out.push(preview_text(s, at, px, text, if refused { REFUSE_ACI } else { ATTACHED_ACI }));
+        out.push(cursor_words(s, pt(cursor), px, text, refused));
         out
     }
 }

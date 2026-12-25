@@ -48,7 +48,7 @@ fn make_them_one_re_points_the_cards_too() {
     // Make them one (a branch merge's tag clash) runs `plan_merge`: the same ops.
     let (mut h, cpu, cards, k) = rack_and_contact(4582);
     let d = h.doc();
-    let ops = h.cfg(|p| ecad_electrical::devices::merge::plan_merge(&d, &mut p.ids, cpu, k)).unwrap();
+    let ops = h.cfg(|p| ecad_electrical::devices::merge::plan_merge(&d, &mut p.ids, cpu, k)).unwrap().ops;
     for c in &cards {
         let repointed = ops.iter().any(|op| {
             matches!(op, ecad_model::Op::ModifyDevice { id, after, .. }
@@ -89,21 +89,16 @@ fn targets(h: &mut H) -> Vec<String> {
 }
 
 #[test]
-fn review_2_renumbering_a_strip_patches_the_cards_io_rows() {
-    let (mut h, di, strip, _page) = wired_through_a_strip(4583);
+fn review_2_renumbering_a_strip_shows_on_the_cards_io_rows() {
+    let (mut h, _, strip, _page) = wired_through_a_strip(4583);
     let stag = crate::plc::contracts::tag(&mut h, strip);
     assert!(targets(&mut h).contains(&format!("{stag}:1")), "{:?}", targets(&mut h));
-    h.cfg(|p| {
-        p.reports();
-    });
     h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "start": 5})).unwrap();
-    let changed = h.cfg(|p| p.reports().plc.rows_changed.clone());
-    assert!(changed.contains(&di), "the card's rows are patched");
     assert!(targets(&mut h).contains(&format!("{stag}:5")), "{:?}", targets(&mut h));
 }
 
 #[test]
-fn review_2_renaming_a_continuation_patches_the_cards_io_rows() {
+fn review_2_renaming_a_continuation_shows_on_the_cards_io_rows() {
     let mut h = H::new(4584);
     placed(&mut h, "plccpu", 50.0, 400.0);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
@@ -117,12 +112,7 @@ fn review_2_renaming_a_continuation_patches_the_cards_io_rows() {
     h.wire_pp(&[(300.0, 250.0), (300.0, 165.0)]).unwrap();
     h.run("newpage", json!({"generated": "iolist"})).unwrap();
     assert!(!targets(&mut h).iter().any(|t| t.ends_with(":X1")), "{:?}", targets(&mut h));
-    h.cfg(|p| {
-        p.reports();
-    });
     h.run("setprop", json!({"aids": [b.hex()], "key": "name", "value": "A"})).unwrap();
-    let changed = h.cfg(|p| p.reports().plc.rows_changed.clone());
-    assert!(changed.contains(&di), "the card's rows are patched");
     assert!(targets(&mut h).iter().any(|t| t.ends_with(":X1")), "the lamp is a target now: {:?}", targets(&mut h));
 }
 
@@ -137,9 +127,6 @@ fn review_3_kept_model_paths_walk_no_project() {
         h.wire_pp(&[(x, 250.0), (x, 150.0)]).unwrap();
     }
     h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [175.0, 200.0]})).unwrap();
-    h.cfg(|p| {
-        p.reports();
-    });
     // A channel's text (its page with cells redrawn) and a card's channel count (its rack's pages).
     // Run straight on the session: the harness's own check projects pages without the kept model.
     h.s.execute("plcchannel", &json!({"card": di.hex(), "channel": 0, "text": "Pump"})).unwrap();
@@ -171,8 +158,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
     for n in ["16", "64", "120"] {
         h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": n})).unwrap();
         let (kept, laid) = h.cfg(|p| {
-            p.reports();
-            let o = p.kept_reports().unwrap();
+            let o = p.reports();
             // The packing of the rows as made from scratch.
             let d = p.ledger.document();
             let made = ecad_electrical::plc::kept::Plc::build_with(d, &ecad_engine::styles::draw::LOOK);

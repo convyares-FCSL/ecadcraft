@@ -8,7 +8,7 @@
 //! IDs use the model's ID types, whose serialised form (32 hex digits) is itself part of this
 //! schema and fixed by the golden-file test.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model as m;
 use ecad_model::{
@@ -47,6 +47,10 @@ pub struct Page {
     pub location: Option<m::LocationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<m::FunctionId>,
+    #[serde(default, skip_serializing_if = "m::PanelLabels::is_default")]
+    pub panel_labels: m::PanelLabels,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: m::UserValues,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
@@ -220,6 +224,13 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
+    /// Pictures of it kept in the project, in order; left out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<m::ImageId>,
+    /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
+    /// symbol says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_polarity: Option<bool>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -227,9 +238,9 @@ pub struct Device {
     /// What the device is: the model's own type, whose words and fields are
     /// strict.
     pub device_type: m::DeviceType,
-    /// Its values of the project's user fields; left out while empty.
+    /// Its values of a device's user fields, by number (`"1"` to `"5"`); left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub user: BTreeMap<m::UserFieldId, m::UserValue>,
+    pub user: m::UserValues,
     /// Its datasheet values: the model's strict struct; left out while empty.
     #[serde(default, skip_serializing_if = "m::Datasheet::is_empty")]
     pub datasheet: Box<m::Datasheet>,
@@ -250,6 +261,9 @@ pub struct ConnectionPoint {
     /// Its side of a device that passes power through (`supply`, `output`); left out when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<m::PointRole>,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none or it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -286,13 +300,17 @@ pub enum RouteEnd {
     Free,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Form {
     Drawn,
     Symbol,
     /// A footprint on a panel layout page: the model's strict placement.
     Footprint(m::PanelPlacement),
+    /// A cable's slash, and the cores it shows.
+    Slash {
+        cores: BTreeSet<m::CoreId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -352,6 +370,8 @@ pub struct Wire {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Core {
+    /// The core's own id in its cable: what a slash names it by.
+    pub id: m::CoreId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<m::CoreLabel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -441,6 +461,9 @@ pub struct Cable {
     pub offer: Option<m::objects::styles::cable::CoreOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<m::StyleRef>,
+    /// Bought ready made or cut from a reel; left out when its type says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplied: Option<m::objects::styles::cable::Supplied>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<m::objects::styles::cable::Shield>,
     #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
@@ -458,9 +481,10 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<m::objects::loose_part::Qty>,
     #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
-    pub ends: m::CableEnds,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub designation: Option<m::CableDesignation>,
+    pub ends: Box<m::CableEnds>,
+    /// Its values of a cable's user fields, by number; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub user: m::UserValues,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_text: Option<m::document::doc::cable::CableTypeText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -489,6 +513,9 @@ pub struct ConnectionPointDef {
     /// definition without it is written, and hashed, exactly as before.
     #[serde(default, skip_serializing_if = "m::Accepts::is_two")]
     pub accepts: m::Accepts,
+    /// The + or the − of a DC device (`plus`, `minus`); left out when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<m::Polarity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -555,8 +582,7 @@ pub enum LengthUnit {
 }
 
 /// Project settings. `tag_padding` and `tag_prefixes` are
-/// left out while they hold their defaults, so a project that never changes them is written
-/// exactly as before; a file that sets them is refused by older builds.
+/// left out while they hold their defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectSettings {
@@ -574,8 +600,7 @@ pub struct ProjectSettings {
     /// The busbar tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
-    /// Wire numbering and potential defaults: left out at its default, so a
-    /// project that never changes them is written exactly as before.
+    /// Wire numbering and potential defaults: left out at its default.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
     pub wiring: WiringSettings,
     /// Written only when the project chose a sheet.
@@ -667,6 +692,9 @@ pub struct PotentialDef {
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fed_by: Option<DeviceId>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<m::connectivity::wiring::PotentialText>,
 }
 
 /// Wiring settings. `colour_style` is left out at its default; the label height, rule
@@ -728,6 +756,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
+                    description: p.description.clone(),
                 })
                 .collect(),
             colour_style: w.colour_style,
@@ -789,6 +818,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     checked: p.checked,
                     kind: p.kind,
                     fed_by: p.fed_by,
+                    description: p.description,
                 })
                 .collect(),
             colour_style: w.colour_style,
@@ -839,7 +869,7 @@ pub enum TxKind {
     Undo(TxId),
     Redo(TxId),
     /// A merge: `{"merge": {"source": hex, "source_head": {seq, chain},
-    /// "ancestor": {branch, seq, chain}}}`. An older reader refuses the unknown kind.
+    /// "ancestor": {branch, seq, chain}}}`.
     Merge(MergeKind),
 }
 
@@ -1092,11 +1122,25 @@ pub enum Op {
         before: Option<bool>,
         after: Option<bool>,
     },
+    /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
+    SetBomOrder {
+        row: Box<m::objects::bom::BomRowId>,
+        before: Option<m::objects::bom::OrderQty>,
+        after: Option<m::objects::bom::OrderQty>,
+    },
     /// A finding ignored, its reason changed, or put back (`null`: not ignored); the model's strict records.
     SetIgnore {
         finding: m::objects::checks::Finding,
         before: Option<m::objects::checks::Ignore>,
         after: Option<m::objects::checks::Ignore>,
+    },
+    /// A location or function added, taken out, or changed (renamed, described, put under another parent); the
+    /// model's strict records.
+    AddDesignation(m::DesignationEntry),
+    RemoveDesignation(m::DesignationEntry),
+    ModifyDesignation {
+        before: m::DesignationEntry,
+        after: m::DesignationEntry,
     },
     /// The project's own data, the model's strict record.
     ModifyProject {
@@ -1181,6 +1225,34 @@ pub enum Op {
         id: m::UnderlayId,
         before: Box<m::Underlay>,
         after: Box<m::Underlay>,
+    },
+    /// An image kept in the project, made, removed or changed: its bytes are named by their hash.
+    CreateImage {
+        id: m::ImageId,
+        image: Box<m::Image>,
+    },
+    DeleteImage {
+        id: m::ImageId,
+        image: Box<m::Image>,
+    },
+    ModifyImage {
+        id: m::ImageId,
+        before: Box<m::Image>,
+        after: Box<m::Image>,
+    },
+    /// An image placed on a page, put there, removed or changed.
+    CreatePlacedImage {
+        id: m::PlacedImageId,
+        placed: Box<m::PlacedImage>,
+    },
+    DeletePlacedImage {
+        id: m::PlacedImageId,
+        placed: Box<m::PlacedImage>,
+    },
+    ModifyPlacedImage {
+        id: m::PlacedImageId,
+        before: Box<m::PlacedImage>,
+        after: Box<m::PlacedImage>,
     },
 }
 
@@ -1283,6 +1355,8 @@ impl From<&m::Device> for Device {
             function: c.function,
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
+            images: c.images.clone(),
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1300,6 +1374,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             label: t.label.clone(),
             key: t.key.clone(),
             accepts: t.accepts,
+            polarity: t.polarity,
             protective_earth: t.protective_earth,
             role: t.role,
         }
@@ -1317,10 +1392,11 @@ impl From<&m::Representation> for Representation {
                 m::Subject::Aid(c) => Subject::Aid(c),
             },
             page: r.page,
-            form: match r.form {
+            form: match &r.form {
                 m::Form::Drawn => Form::Drawn,
                 m::Form::Symbol => Form::Symbol,
-                m::Form::Footprint(p) => Form::Footprint(p),
+                m::Form::Footprint(p) => Form::Footprint(*p),
+                m::Form::Slash { cores } => Form::Slash { cores: cores.clone() },
             },
             role: r.role,
             items: r.items.clone(),
@@ -1391,6 +1467,7 @@ impl From<Route> for m::Route {
 impl From<&m::Core> for Core {
     fn from(c: &m::Core) -> Self {
         Core {
+            id: c.id,
             label: c.label.clone(),
             colours: c.colours.clone(),
             purpose: c.purpose.into(),
@@ -1411,6 +1488,7 @@ impl From<&m::Cable> for Cable {
             cores: c.cores.iter().map(Into::into).collect(),
             offer: c.offer.clone(),
             cable_type: c.cable_type.clone(),
+            supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
             load: c.load,
@@ -1419,7 +1497,7 @@ impl From<&m::Cable> for Cable {
             part: c.part.clone(),
             length: c.length,
             ends: c.ends.clone(),
-            designation: c.designation.clone(),
+            user: c.user.clone(),
             type_text: c.type_text.clone(),
             type_cores: c.type_cores.clone(),
             form: c.form,
@@ -1436,7 +1514,7 @@ impl From<&m::Definition> for Definition {
             connection_points: d
                 .connection_points
                 .iter()
-                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts })
+                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1460,6 +1538,8 @@ impl From<&m::Page> for Page {
             title_block: p.title_block.clone(),
             location: p.location,
             function: p.function,
+            panel_labels: p.panel_labels.clone(),
+            user: p.user.clone(),
             display: p.display.clone(),
         }
     }
@@ -1477,6 +1557,8 @@ impl From<Page> for m::Page {
             title_block: p.title_block,
             location: p.location,
             function: p.function,
+            panel_labels: p.panel_labels,
+            user: p.user,
             display: p.display,
         }
     }
@@ -1587,8 +1669,12 @@ impl From<&m::Op> for Op {
             m::Op::SetFieldRule { at, field, before, after } => {
                 Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
             }
+            m::Op::AddDesignation(e) => Op::AddDesignation(e.clone()),
+            m::Op::RemoveDesignation(e) => Op::RemoveDesignation(e.clone()),
+            m::Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: before.clone(), after: after.clone() },
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
+            m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
             m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
@@ -1607,6 +1693,12 @@ impl From<&m::Op> for Op {
             m::Op::CreateUnderlay { id, underlay } => Op::CreateUnderlay { id: *id, underlay: underlay.clone() },
             m::Op::DeleteUnderlay { id, underlay } => Op::DeleteUnderlay { id: *id, underlay: underlay.clone() },
             m::Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreateImage { id, image } => Op::CreateImage { id: *id, image: image.clone() },
+            m::Op::DeleteImage { id, image } => Op::DeleteImage { id: *id, image: image.clone() },
+            m::Op::ModifyImage { id, before, after } => Op::ModifyImage { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreatePlacedImage { id, placed } => Op::CreatePlacedImage { id: *id, placed: placed.clone() },
+            m::Op::DeletePlacedImage { id, placed } => Op::DeletePlacedImage { id: *id, placed: placed.clone() },
+            m::Op::ModifyPlacedImage { id, before, after } => Op::ModifyPlacedImage { id: *id, before: before.clone(), after: after.clone() },
         }
     }
 }
@@ -1708,6 +1800,8 @@ impl From<Device> for m::Device {
             function: c.function,
             part_of: c.part_of,
             symbol_links: c.symbol_links,
+            images: c.images,
+            has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,
@@ -1720,7 +1814,15 @@ impl From<Device> for m::Device {
 
 impl From<ConnectionPoint> for m::ConnectionPoint {
     fn from(t: ConnectionPoint) -> Self {
-        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth, role: t.role }
+        m::ConnectionPoint {
+            owner: t.owner,
+            label: t.label,
+            key: t.key,
+            accepts: t.accepts,
+            polarity: t.polarity,
+            protective_earth: t.protective_earth,
+            role: t.role,
+        }
     }
 }
 
@@ -1739,6 +1841,7 @@ impl From<Representation> for m::Representation {
                 Form::Drawn => m::Form::Drawn,
                 Form::Symbol => m::Form::Symbol,
                 Form::Footprint(p) => m::Form::Footprint(p),
+                Form::Slash { cores } => m::Form::Slash { cores },
             },
             role: r.role,
             items: r.items,
@@ -1775,6 +1878,7 @@ impl From<Wire> for m::Wire {
 impl From<Core> for m::Core {
     fn from(c: Core) -> Self {
         m::Core {
+            id: c.id,
             label: c.label,
             colours: c.colours,
             purpose: c.purpose.into(),
@@ -1795,6 +1899,7 @@ impl From<Cable> for m::Cable {
             cores: c.cores.into_iter().map(Into::into).collect(),
             offer: c.offer,
             cable_type: c.cable_type,
+            supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
             load: c.load,
@@ -1803,7 +1908,7 @@ impl From<Cable> for m::Cable {
             part: c.part,
             length: c.length,
             ends: c.ends,
-            designation: c.designation,
+            user: c.user,
             type_text: c.type_text,
             type_cores: c.type_cores,
             form: c.form,
@@ -1820,7 +1925,7 @@ impl From<Definition> for m::Definition {
             connection_points: d
                 .connection_points
                 .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts })
+                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity })
                 .collect(),
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1919,8 +2024,12 @@ impl TryFrom<Op> for m::Op {
             Op::SetStyle { layer: l, catalogue, id, before, after } => m::Op::SetStyle { layer: mlayer(l), catalogue, id, before, after },
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
             Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
+            Op::AddDesignation(e) => m::Op::AddDesignation(e),
+            Op::RemoveDesignation(e) => m::Op::RemoveDesignation(e),
+            Op::ModifyDesignation { before, after } => m::Op::ModifyDesignation { before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
+            Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },
             Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },
@@ -1939,6 +2048,12 @@ impl TryFrom<Op> for m::Op {
             Op::CreateUnderlay { id, underlay } => m::Op::CreateUnderlay { id, underlay },
             Op::DeleteUnderlay { id, underlay } => m::Op::DeleteUnderlay { id, underlay },
             Op::ModifyUnderlay { id, before, after } => m::Op::ModifyUnderlay { id, before, after },
+            Op::CreateImage { id, image } => m::Op::CreateImage { id, image },
+            Op::DeleteImage { id, image } => m::Op::DeleteImage { id, image },
+            Op::ModifyImage { id, before, after } => m::Op::ModifyImage { id, before, after },
+            Op::CreatePlacedImage { id, placed } => m::Op::CreatePlacedImage { id, placed },
+            Op::DeletePlacedImage { id, placed } => m::Op::DeletePlacedImage { id, placed },
+            Op::ModifyPlacedImage { id, before, after } => m::Op::ModifyPlacedImage { id, before, after },
         })
     }
 }

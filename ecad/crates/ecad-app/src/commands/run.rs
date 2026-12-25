@@ -6,7 +6,7 @@ use crate::shell::app::*;
 use crate::{developer, settings, shell};
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
-use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
 use eframe::egui::{self};
@@ -421,11 +421,8 @@ impl App {
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
             A::OpenProject => self.open_project_dialog(),
-            A::Save => {
-                let _ = self.save();
-            }
             A::SaveAs => self.request_save_as(),
-            A::CloseProject => self.close_project(),
+            A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
@@ -574,8 +571,11 @@ impl App {
             A::AccessoryFix(fix, i) => {
                 let cmd: Option<String> = self.project.clone().and_then(|p| {
                     p.configure(&mut self.cad.session, |p| {
-                        let o = p.reports();
-                        ecad_electrical::reports::accessory_fix_commands(o, fix).into_iter().nth(i).map(|(_, c, v)| format!("{c} {v}"))
+                        let doc = p.ledger.document();
+                        ecad_electrical::reports::accessory_fix_commands(doc, p.derived().plc(doc), fix)
+                            .into_iter()
+                            .nth(i)
+                            .map(|(_, c, v)| format!("{c} {v}"))
                     })
                     .ok()
                     .flatten()
@@ -733,23 +733,12 @@ impl App {
         self.refresh_panel();
     }
 
-    /// Show branch `branch` (named `name`) as the Branch list does: straight away with nothing
-    /// unsaved, else through Save and switch (or Save As on a read-only file).
-    pub fn ask_switch(&mut self, branch: &str, name: &str) {
-        let (unsaved, read_only) = match self.status() {
-            Some(s) => (s.unsaved, s.file.read_only.is_some()),
-            None => return,
-        };
-        if unsaved == 0 {
-            self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
-            return;
+    /// Show branch `branch` (its ID or name); a refusal shows in the History card.
+    pub fn switch_branch(&mut self, branch: &str) {
+        self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string())));
+        if self.panel.history.note.is_some() {
+            self.open_card(crate::shell::cards::Card::History);
         }
-        self.open_card(crate::shell::cards::Card::History);
-        self.panel.history.dialog = Some(if read_only {
-            crate::history::panel::Dialog::SwitchReadOnly
-        } else {
-            crate::history::panel::Dialog::Switch { branch: branch.to_string(), name: name.to_string() }
-        });
     }
 
     /// Act on what the History tab asked for: each write runs its history command.
@@ -929,17 +918,15 @@ impl App {
         r.map_err(AppError::from)
     }
 
-    /// Show sheet `sheet` (0-based) of `page`, as a click on its row under the page does:
-    /// `openpage` with that sheet (a command waiting at a prompt is cancelled first). Returns
-    /// whether it is shown; a refusal is echoed.
+    /// Show sheet `sheet` (0-based) of `page`, as a click on its row under the page does (a command waiting at a prompt
+    /// is cancelled first): its rows as last worked out, followed from there ([`App::follow_lists`]). Returns whether it is
+    /// shown; a refusal is echoed.
     pub fn show_sheet(&mut self, page: PageId, sheet: usize) -> bool {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let r = ecad_engine::commands::call::<Openpage>(
-            &mut self.cad.session,
-            OpenpageParams { page, sheet: std::num::NonZeroUsize::new(sheet.saturating_add(1)) },
-        );
+        let Some(p) = self.project.clone() else { return false };
+        let r = p.open_sheet(&mut self.cad.session, page, sheet);
         if let Err(e) = &r {
             self.cad.session.echo(e.to_string());
         }
@@ -953,7 +940,7 @@ impl App {
     /// when the page cannot be shown (echoed).
     fn show_page_at(&mut self, page: PageId, at: ecad_model::Pt) -> Option<ecad_model::Pt> {
         let p = self.project.clone()?;
-        let (sheet, local) = p.configure(&mut self.cad.session, |p| p.sheet_at(page, at)).ok()?;
+        let (sheet, local) = p.read(&mut self.cad.session, |p, _| p.sheet_at(page, at)).ok()?;
         self.show_sheet(page, sheet).then_some(local)
     }
 

@@ -352,13 +352,22 @@ impl<'a> Places<'a> {
         Order { none: false, page: pos, column, row, ny: -at.y, x: at.x }
     }
 
+    /// The number `page` is shown with ([`Book::number`]).
+    pub fn page_number(&mut self, page: PageId) -> String {
+        let doc = self.doc;
+        self.book().number(doc, page)
+    }
+
+    /// Where `at` lies on `page`, as [`crate::connectivity::wiring::place`] answers it.
+    pub fn place(&mut self, page: PageId, at: Pt) -> Option<crate::connectivity::derive::Place> {
+        let label = self.page_number(page);
+        crate::connectivity::derive::place_on(self.grid(page), &label, at)
+    }
+
     /// `101-A-2` for `at` on `page`, in the project's reference style.
     pub fn text(&mut self, page: PageId, at: Pt) -> String {
-        let doc = self.doc;
-        let label = self.book().number(doc, page);
         let style = self.doc.settings.reference_style();
-        let g = self.grid(page);
-        crate::connectivity::derive::place_on(g, &label, at).map_or(label, |p| p.text(style))
+        self.place(page, at).map_or_else(|| self.page_number(page), |p| p.text(style))
     }
 
     /// The anchor of a representation: its symbol's origin, its path's midpoint, its point.
@@ -412,6 +421,19 @@ impl<'a> Places<'a> {
         let (page, at) = crate::connectivity::derive::wire_start(self.doc, first)?;
         let o = self.order(page, at);
         Some((page, at, o))
+    }
+
+    /// The first place in drawing order where a line lands on an end of one of `wires`. For two groups of wires with
+    /// nothing else between them: an id differs from run to run, the drawing does not.
+    pub(crate) fn first_landing(&mut self, wires: &BTreeSet<WireId>) -> Order {
+        let doc = self.doc;
+        let ends = wires.iter().filter_map(|w| doc.wires.get(w)).flat_map(|w| w.ends);
+        let lands = ends.flat_map(|t| doc.routes_at(t).map(move |r| (t, r))).filter_map(|(t, r)| {
+            let r = doc.routes.get(&r)?;
+            let at = if r.ends[0].point() == Some(t) { r.points.first() } else { r.points.last() }?;
+            Some((r.page, *at))
+        });
+        lands.map(|(page, at)| self.order(page, at)).min().unwrap_or_else(Order::unplaced)
     }
 
     /// Whether `page` lies in `folder` or one of its subfolders (bounded depth).

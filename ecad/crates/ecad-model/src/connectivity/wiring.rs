@@ -15,7 +15,7 @@
 //! | Merge, both automatic | the lower number wins, one of the net's own potential before any other ([`kept_of`]) |
 //! | Merge, one fixed | the fixed number wins, written fixed on all |
 //! | Merge, two different fixed | nothing is rewritten (a Checks error); the net shows the lower |
-//! | Split, automatic | the part with more conductors keeps it (tie: the lowest conductor ID); the other gets the next free |
+//! | Split, automatic | the part with more conductors keeps it (tie: the part first in drawing order); the other gets the next free |
 //! | Split, fixed | both keep it (a Checks error) |
 //! | Its potential changed and the automatic number has another prefix | the next free of the new potential |
 //! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
@@ -38,6 +38,7 @@
 //! This module reads the document and returns ops; it changes nothing itself.
 
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_merge_derive::Merge3;
@@ -139,7 +140,13 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+    /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<PotentialText>,
 }
+
+/// What a person says of a potential, one line.
+pub type PotentialText = crate::naming::text::Text<255>;
 
 crate::word_enum! {
     /// What a potential is in a circuit.
@@ -327,6 +334,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         checked: true,
         kind: Some(kind),
         fed_by: None,
+        description: None,
     }
 }
 
@@ -697,6 +705,21 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
     u
 }
 
+/// The number each wire of `net` shows ([`wire_number`]), the net's groups worked out once for all of them.
+pub fn shown_on(doc: &Document, net: &NetData) -> Vec<(WireId, String)> {
+    let run = |c: &WireId| doc.wires.get(c).is_some_and(|w| w.busbar.is_some());
+    match doc.settings.wiring.number_by {
+        NumberBy::Net => units(doc, net)
+            .into_iter()
+            .filter_map(|u| Some((net_number(doc, &u)?, u)))
+            .flat_map(|(n, u)| u.wires.iter().filter(|c| !run(c)).map(|c| (*c, n.clone())).collect::<Vec<_>>())
+            .collect(),
+        NumberBy::Conductor => {
+            net.wires.iter().filter(|c| !run(c)).filter_map(|c| Some((*c, doc.wires.get(c)?.number_text()?.to_string()))).collect()
+        }
+    }
+}
+
 /// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
 /// net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has none.
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
@@ -732,7 +755,8 @@ fn page_column_scope(prefix: &str, page: &str, col: &str) -> String {
     if col.chars().next().is_some_and(|c| c.is_ascii_digit()) { format!("{prefix}{page}.{col}.") } else { format!("{prefix}{page}{col}.") }
 }
 
-fn format_in(doc: &Document, scope: &str, n: u64) -> String {
+/// Number `n` of sequence scope `scope`, as the project writes numbers.
+pub fn format_in(doc: &Document, scope: &str, n: u64) -> String {
     format_digits(doc, scope, n, None)
 }
 
@@ -836,7 +860,7 @@ fn carries(net: &NetData, number: &str, fixed: bool) -> bool {
 fn numbering_changed(before: &crate::Device, after: &crate::Device) -> bool {
     use crate::objects::devices::DeviceType;
     match (&before.device_type, &after.device_type) {
-        (DeviceType::TerminalStrip(a), DeviceType::TerminalStrip(b)) => a.numbering != b.numbering || a.numbering_at != b.numbering_at,
+        (DeviceType::TerminalStrip(a), DeviceType::TerminalStrip(b)) => a.numbering != b.numbering || a.own_numbering() != b.own_numbering(),
         _ => false,
     }
 }
@@ -876,9 +900,8 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
             // A jumper bar edit touches the nets of its old and new terminals, so the
             // numbering pass merges or splits their numbers in the same transaction.
             Op::ModifyDevice { id, before, after } => {
-                let bars = crate::connectivity::jumper_bars::changed(before, after)
-                    .into_iter()
-                    .chain(crate::connectivity::jumper_bars::changed(after, before));
+                let mut bars = crate::connectivity::jumper_bars::changed(before, after);
+                bars.extend(crate::connectivity::jumper_bars::changed(after, before));
                 for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, bars) {
                     add(Node::ConnectionPoint(t), &mut nets);
                 }
@@ -945,15 +968,20 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
     (nets, potential)
 }
 
-/// What [`net_rank`] orders nets carrying one number by: fixed first, then more conductors,
-/// then the lower first conductor.
-fn net_rank(net: &NetData, number: &str) -> (bool, usize, std::cmp::Reverse<Option<WireId>>) {
-    (net.fixed.contains_key(number), net.wires.len(), std::cmp::Reverse(net.first_conductor()))
+/// What orders nets carrying one number: fixed first, then more conductors. Two alike go by [`drawn_before`].
+fn net_rank(net: &NetData, number: &str) -> (bool, usize) {
+    (net.fixed.contains_key(number), net.wires.len())
+}
+
+/// Whether the wires `a` come before `b` in drawing order; at one place, or drawn nowhere, the lower first ID.
+fn drawn_before(doc: &Document, a: &BTreeSet<WireId>, b: &BTreeSet<WireId>) -> bool {
+    let mut places = crate::naming::numbering::Places::new(doc);
+    (places.first_landing(a), a.first()) < (places.first_landing(b), b.first())
 }
 
 /// Whether `unit` (a group of net `id`, [`units`]) keeps `number` among every group carrying it:
-/// per net, against the other nets ([`net_rank`]); per conductor, against every other wire
-/// carrying it (fixed first, then the earlier in its net's order, then the lower ID).
+/// per net, against the other nets ([`net_rank`], then the drawing); per conductor, against every other wire
+/// carrying it (fixed first, then the earlier in its net's order, then the drawing).
 fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
     let conn = doc.connectivity();
     match doc.settings.wiring.number_by {
@@ -962,16 +990,25 @@ fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
             let mine = net_rank(me, number);
             // A net that only just got a wire carrying it, and keeps its own number, has no claim.
             let claims = |o: &NetData| units(doc, o).iter().any(|u| net_number(doc, u).as_deref() == Some(number));
-            conn.nets_numbered(number).filter(|(n, _)| *n != id).filter_map(|(n, _)| conn.net(n)).all(|o| net_rank(o, number) < mine || !claims(o))
+            conn.nets_numbered(number).filter(|(n, _)| *n != id).filter_map(|(n, _)| conn.net(n)).all(|o| match net_rank(o, number).cmp(&mine) {
+                Ordering::Less => true,
+                Ordering::Equal => drawn_before(doc, &me.wires, &o.wires) || !claims(o),
+                Ordering::Greater => !claims(o),
+            })
         }
         NumberBy::Conductor => {
-            let rank = |w: WireId| doc.wires.get(&w).map(|x| (x.number_fixed(), std::cmp::Reverse((x.net_order, w))));
-            let Some(mine) = unit.first_conductor().and_then(rank) else { return true };
+            let rank = |w: WireId| doc.wires.get(&w).map(|x| (x.number_fixed(), std::cmp::Reverse(x.net_order)));
+            let Some((me, mine)) = unit.first_conductor().and_then(|w| Some((w, rank(w)?))) else { return true };
             conn.nets_numbered(number)
                 .filter_map(|(n, _)| conn.net(n))
                 .flat_map(|n| n.wires.iter().copied())
                 .filter(|w| !unit.wires.contains(w) && doc.wires.get(w).and_then(|x| x.number_text()) == Some(number))
-                .all(|w| rank(w).is_none_or(|o| o < mine))
+                .all(|w| {
+                    rank(w).is_none_or(|o| match o.cmp(&mine) {
+                        Ordering::Equal => drawn_before(doc, &BTreeSet::from([me]), &BTreeSet::from([w])),
+                        other => other.is_lt(),
+                    })
+                })
         }
     }
 }
@@ -1110,7 +1147,7 @@ pub(crate) fn unnumbered(doc: &Document, c: WireId) -> bool {
     doc.wires.get(&c).is_some_and(|x| x.number.is_none())
 }
 
-/// How many nets with conductors carry no number at all (projects saved before numbering existed).
+/// How many nets with conductors carry no number at all.
 pub fn unnumbered_nets(doc: &Document) -> usize {
     doc.connectivity().nets().filter(|(_, n)| !n.wires.is_empty() && n.numbers.is_empty() && !units(doc, n).is_empty()).count()
 }

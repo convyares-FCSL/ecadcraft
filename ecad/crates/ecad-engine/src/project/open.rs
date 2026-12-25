@@ -79,14 +79,18 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                autosave: Default::default(),
+                history_check: Default::default(),
                 store: MemoryStore::default(),
                 file: ecad_file::binding::Binding::default(),
                 open_report: None,
                 persistence,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
+                images: Default::default(),
                 journal: super::journal::Link::default(),
-                recovery: None,
+                started: Default::default(),
+                open_plain: true,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -107,10 +111,13 @@ impl Project {
                 change_count: 0,
                 page_list_version: 0,
                 frame_builds: 0,
+                checks_compared: 0,
                 projections: 0,
+                spent: Default::default(),
                 branch_gen: 0,
             },
-            frame: super::parts::FrameCache { drawn: None, stale: false, pending: false, pending_known: false },
+            warm: crate::warm::Warm::default(),
+            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), pending: false, pending_known: false },
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::default(),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
@@ -134,6 +141,7 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
+        p.find_lost_images();
         p.pages = pages.iter().map(|p| (*p, PageView::default())).collect();
         if let Some(first) = pages.first() {
             p.open_page(&mut Pages(s), *first)?;
@@ -180,14 +188,18 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                autosave: Default::default(),
+                history_check: Default::default(),
                 store: MemoryStore { backend, project: Some(Box::new(file)) },
                 file: ecad_file::binding::Binding::default(),
                 open_report: Some(report),
                 persistence: Persistence::TestStore,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
+                images: Default::default(),
                 journal: super::journal::Link::default(),
-                recovery: None,
+                started: Default::default(),
+                open_plain: true,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -208,10 +220,13 @@ impl Project {
                 change_count: 0,
                 page_list_version: 0,
                 frame_builds: 0,
+                checks_compared: 0,
                 projections: 0,
+                spent: Default::default(),
                 branch_gen: 0,
             },
-            frame: super::parts::FrameCache { drawn: None, stale: false, pending: false, pending_known: false },
+            warm: crate::warm::Warm::default(),
+            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), pending: false, pending_known: false },
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(tag_high),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
@@ -235,6 +250,7 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
+        p.find_lost_images();
         if let Some(first) = pages.first() {
             p.open_page(&mut Pages(s), *first)?;
         }
@@ -250,7 +266,7 @@ impl Project {
     ///
     /// # Errors
     /// [`crate::file::ProjectFileError`]: the path is refused, there is no file, it is not a project, it is too
-    /// damaged to show anything, it is of another format version this build cannot read to its head, another
+    /// damaged to show anything, it is of another version, another
     /// session holds it so it cannot be read, or the system refuses access.
     pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
         Self::open_file_in(s, path, seed, crate::cables::views::Settings::none())
@@ -295,17 +311,30 @@ impl Project {
             ecad_file::binding::Binding::open_read_only(&path, seed, &writer())
         } else {
             ecad_file::binding::Binding::open(&path, seed, &writer())
-        }?;
-        let ledger = o.ledger;
+        }
+        .map_err(|e| {
+            // Work that never reached a file that is lost is still in the journal beside it.
+            let beside = ecad_file::journal::beside(std::path::Path::new(&path));
+            match E::from(e) {
+                E::Damaged(m) if ecad_store::disk::is_file(&beside) => {
+                    E::Damaged(format!("{m}. The changes not yet in it are kept in {}: leave that file where it is", beside.display()))
+                }
+                e => e,
+            }
+        })?;
+        let mut ledger = o.ledger;
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
+        // Work the file did not get is put back from the journal before anything is shown.
+        let back = super::journal::bring_back(&o.binding, settings.dir(), &mut ledger, seed.rotate_left(32));
         let default_layer = ledger.document().drawing_layer().ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
         let baseline = ledger.head();
         let mut summary = vec![format!("Opened {path} at transaction {}.", ledger.head())];
-        if o.report.damage.is_some() || o.report.repaired {
+        let damaged = o.report.damaged_sentence(|t| crate::history::full_time(Some(t)));
+        if damaged.is_none() && (o.report.damage.is_some() || o.report.repaired) {
             summary.push(o.report.describe());
         }
         if let Some(r) = &o.reclaimed_lock {
@@ -313,7 +342,9 @@ impl Project {
                 "A lock left by a session that ended without closing the project ({r}) was reclaimed; nothing else is editing the file."
             ));
         }
-        if let Some(r) = o.binding.status().read_only {
+        if let Some(said) = damaged {
+            summary.push(said);
+        } else if let Some(r) = o.binding.status().read_only {
             summary.push(format!("Opened read-only: {r}. Save As can save a copy."));
         }
         // Cable views remembered by this user; IDs not at the head are ignored.
@@ -343,14 +374,18 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                autosave: Default::default(),
+                history_check: Default::default(),
                 store: MemoryStore::default(),
                 file: o.binding,
                 open_report: Some(o.report),
                 persistence: Persistence::File,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
+                images: Default::default(),
                 journal: super::journal::Link::default(),
-                recovery: None,
+                started: Default::default(),
+                open_plain: true,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -371,10 +406,13 @@ impl Project {
                 change_count: 0,
                 page_list_version: 0,
                 frame_builds: 0,
+                checks_compared: 0,
                 projections: 0,
+                spent: Default::default(),
                 branch_gen: 0,
             },
-            frame: super::parts::FrameCache { drawn: None, stale: false, pending: false, pending_known: false },
+            warm: crate::warm::Warm::default(),
+            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), pending: false, pending_known: false },
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(std::mem::take(&mut o.tag_high)),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
@@ -398,15 +436,20 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
+        p.find_lost_images();
         p.display.views = views;
         p.display.view_settings = settings;
-        // Unsaved work a session left in the journal beside the file: offered before anything changes.
         let mut summary = summary;
-        if !reading && let Some(line) = p.check_journal() {
+        p.storage.open_plain = !summary.contains('\n') && back.problems.is_empty();
+        for line in back.line.iter().chain(&back.problems) {
             summary.push('\n');
-            summary.push_str(&line);
+            summary.push_str(line);
         }
+        p.journal_resume(back);
+        p.start_history_check();
         let head = p.ledger.head();
+        let branch = crate::history::current(&p);
+        p.storage.started.insert(branch, head);
         p.events.record(EventKind::ProjectOpened, None, head, None, summary.clone());
         drop(p);
         Ok(Opening { project, summary, first: pages.first().copied() })

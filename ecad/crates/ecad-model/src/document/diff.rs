@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::invariant::Touched;
 use crate::document::op::{ObjectRef, Op};
 use crate::naming::id::{FolderId, PageId};
+use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
 use crate::objects::fields::{FieldRules, RuleLevel};
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRef};
@@ -181,6 +182,22 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::CreateUnderlay { id, underlay: Box::new(b.clone()) }),
         }
     }
+    for id in ids(&from.images, &to.images, scope.map(|s| &s.images)) {
+        match (from.images.get(&id), to.images.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyImage { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeleteImage { id, image: Box::new(a.clone()) }),
+            (None, Some(b)) => adds.push(Op::CreateImage { id, image: Box::new(b.clone()) }),
+        }
+    }
+    for id in ids(&from.placed_images, &to.placed_images, scope.map(|s| &s.placed_images)) {
+        match (from.placed_images.get(&id), to.placed_images.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyPlacedImage { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeletePlacedImage { id, placed: Box::new(a.clone()) }),
+            (None, Some(b)) => adds.push(Op::CreatePlacedImage { id, placed: Box::new(b.clone()) }),
+        }
+    }
     // Representations change in place.
     for id in ids(&from.representations, &to.representations, scope.map(|s| &s.representations)) {
         match (from.representations.get(&id), to.representations.get(&id)) {
@@ -333,6 +350,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             }
         }
         ignores(&from.ignored, &to.ignored, &mut link_adds);
+        orders(&from.bom_orders, &to.bom_orders, &mut link_adds);
     }
 
     // The project.
@@ -343,9 +361,7 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
         if !keep_project_key(crate::document::project::REVISIONS_KEY) {
             target.revisions = from.project.revisions.clone();
         }
-        if from.project != target {
-            changes.push(Op::ModifyProject { before: from.project.clone(), after: target });
-        }
+        changes.extend(Op::of_project(&from.project, &target));
         if from.settings != to.settings {
             changes.push(Op::SetProjectSettings { before: from.settings.clone(), after: to.settings.clone() });
         }
@@ -443,6 +459,16 @@ fn ignores(from: &Ignored, to: &Ignored, out: &mut Vec<Op>) {
     }
 }
 
+/// The typed BOM orders from `from` to `to`.
+fn orders(from: &BomOrders, to: &BomOrders, out: &mut Vec<Op>) {
+    for row in from.keys().chain(to.keys()).collect::<BTreeSet<_>>() {
+        let (before, after) = (from.get(row).cloned(), to.get(row).cloned());
+        if before != after {
+            out.push(Op::SetBomOrder { row: Box::new(row.clone()), before, after });
+        }
+    }
+}
+
 /// The objects `ops` name, by kind and ID (for counting what a restore changes).
 pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
     let mut out = BTreeMap::new();
@@ -465,6 +491,8 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::CreateEnclosure { id, .. } | Op::DeleteEnclosure { id, .. } | Op::ModifyEnclosure { id, .. } => ("enclosure", id.0),
             Op::CreatePanelItem { id, .. } | Op::DeletePanelItem { id, .. } | Op::ModifyPanelItem { id, .. } => ("panel item", id.0),
             Op::CreateUnderlay { id, .. } | Op::DeleteUnderlay { id, .. } | Op::ModifyUnderlay { id, .. } => ("underlay", id.0),
+            Op::CreateImage { id, .. } | Op::DeleteImage { id, .. } | Op::ModifyImage { id, .. } => ("image", id.0),
+            Op::CreatePlacedImage { id, .. } | Op::DeletePlacedImage { id, .. } | Op::ModifyPlacedImage { id, .. } => ("placed image", id.0),
             Op::CreateCable { id, .. } | Op::DeleteCable { id, .. } | Op::ModifyCable { id, .. } => ("cable", id.0),
             Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => ("definition", id.0),
             Op::AddFolder { id, .. } | Op::RemoveFolder { id, .. } | Op::ModifyFolder { id, .. } => ("folder", id.0),
@@ -480,11 +508,13 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::SetFieldRule { .. } => ("field_rule", 0),
             Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),
             Op::SetIgnore { .. } => ("ignored_check", 0),
+            Op::SetBomOrder { .. } => ("bom_order", 0),
             Op::SetStyle { id, .. } => match id {
                 StyleRef::Own(n) => ("style", *n),
                 StyleRef::Builtin(w) => ("style", w.bytes().fold(0u128, |h, b| h.wrapping_mul(31).wrapping_add(u128::from(b)))),
             },
             Op::SetProjectSettings { .. } => ("settings", 0),
+            Op::AddDesignation(e) | Op::RemoveDesignation(e) | Op::ModifyDesignation { after: e, .. } => ("designation", e.raw_id()),
             Op::ModifyProject { .. } => ("project", 0),
             Op::AddDeviceLink { id, .. } | Op::RemoveDeviceLink { id, .. } => ("device link", id.0),
             Op::NameVersion { .. } | Op::UnnameVersion { .. } => continue,

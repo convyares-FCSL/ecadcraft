@@ -302,6 +302,69 @@ fn halves_reference_each_other_across_pages() {
     assert!(connectors::hover_words(&d, c, Side::Socket).unwrap().contains("mates with"));
 }
 
+/// The place of the other half never lies over the pin numbers of its half, however it is turned, and two halves drawn
+/// against each other need none.
+#[test]
+fn a_halfs_reference_is_clear_of_its_pin_numbers() {
+    use ecad_electrical::references::devices::table::Shape;
+    use ecad_engine::references::draw::devices::parts_on_page;
+    let mut h = H::new(4413);
+    let p1 = h.first_page();
+    let both: DeviceId = id(&row(&mut h, json!({"at": [50, 200]})), "device");
+    let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
+    for (n, turn) in [0, 90, 180, 270].into_iter().enumerate() {
+        let at = json!([50 + 60 * n, 100]);
+        h.activate(p1);
+        let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "at": at, "rotation": turn})), "device");
+        h.activate(p2);
+        row(&mut h, json!({"halves": "plug", "device": c.hex(), "at": at, "rotation": turn}));
+    }
+    let d = h.doc();
+    // Upright texts near enough: 0.6 of their height for each character.
+    let clear = |a: Pt, wa: f64, ha: f64, b: Pt, wb: f64, hb: f64| (a.x - b.x).abs() > (wa + wb) / 2.0 || (a.y - b.y).abs() > (ha + hb) / 2.0;
+    let mut seen = 0;
+    for page in [p1, p2] {
+        let labels: Vec<_> = ecad_engine::devices::draw::texts_on_page(&d, page)
+            .into_iter()
+            .filter(|t| matches!(t.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
+            .collect();
+        for part in parts_on_page(&d, page) {
+            let Shape::Text { at, value, height, halign, valign, .. } = &part.shape else { continue };
+            seen += 1;
+            assert_ne!(d.representations()[&part.rep].subject, Subject::Device(both), "two halves drawn together show no reference");
+            // The middle of a text of width `w` at its anchor.
+            let mid = |at: Pt, w: f64, h: f64, across: String, up: String| {
+                let dx = if across == "Left" {
+                    w / 2.0
+                } else if across == "Right" {
+                    -w / 2.0
+                } else {
+                    0.0
+                };
+                let dy = if up == "Top" {
+                    -h / 2.0
+                } else if up == "Middle" {
+                    0.0
+                } else {
+                    h / 2.0
+                };
+                Pt::new(at.x + dx, at.y + dy)
+            };
+            let w = 0.6 * height * value.chars().count() as f64;
+            let r = mid(*at, w, *height, format!("{halign:?}"), format!("{valign:?}"));
+            for l in labels.iter().filter(|l| l.rep == part.rep) {
+                let lw = 0.6 * l.height * l.value.chars().count() as f64;
+                assert!(
+                    clear(r, w, *height, mid(l.at, lw, l.height, format!("{:?}", l.halign), format!("{:?}", l.valign)), lw, l.height),
+                    "{value} lies over pin {}",
+                    l.value
+                );
+            }
+        }
+    }
+    assert_eq!(seen, 8, "each half on its own page shows its mate's place");
+}
+
 #[test]
 fn pinlabel_renames_a_pin_on_both_halves() {
     let mut h = H::new(4411);
@@ -735,7 +798,8 @@ fn same_as_built(h: &mut H) {
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "kept BOM differs from a rebuild");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "kept BOM by part differs from a rebuild");
     assert_eq!(kept.wire_table(), built.wire_table(), "kept wire list differs from a rebuild");
-    assert!(kept.strips.same_as(&built.strips), "kept strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "kept strips differ from a rebuild");
+    h.checks_as_built("connectors");
 }
 
 fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {
@@ -1161,6 +1225,34 @@ fn pins_on_one_wire() {
     assert_eq!(side_labels(&d, x, ".p"), ["1"]);
 }
 
+/// A pin placed by `place` lies along its wire whatever rotation is asked for, down the page or across it: both its
+/// points are on the wire, and a half turn puts the other half first.
+#[test]
+fn a_placed_pin_lies_along_its_wire_at_every_rotation() {
+    let mut c = fixture_c(0x7044_0024);
+    c.h.activate(c.p100);
+    for (i, across) in [false, true].into_iter().enumerate() {
+        let mut first = Vec::new();
+        for (j, rotation) in [0, 90, 180, 270].into_iter().enumerate() {
+            let k = 200.0 + (i * 60 + j * 15) as f64;
+            let line = if across { [(200.0, k - 160.0), (300.0, k - 160.0)] } else { [(k, 250.0), (k, 150.0)] };
+            let at = if across { [250.0, k - 160.0] } else { [k, 200.0] };
+            c.h.points_at(&line);
+            c.h.run("wire", json!({"points": pts(&line)})).unwrap();
+            let v = step(&mut c.h, "place", json!({"symbol": "pinpair", "at": at, "rotation": rotation}));
+            let x = conn_of(&v);
+            let d = c.h.doc();
+            let [s, p] = [".s", ".p"].map(|side| shown_at(&d, c.p100, pin_json(&d, x, side, "1")).unwrap());
+            let off = |q: Pt| if across { (q.y - at[1]).abs() } else { (q.x - at[0]).abs() };
+            assert!(off(s) < 0.01 && off(p) < 0.01, "across {across}, {rotation}: {s:?} {p:?}");
+            first.push(if across { s.x < p.x } else { s.y > p.y });
+        }
+        assert_eq!(first[0], first[1]);
+        assert_eq!(first[2], first[3]);
+        assert_ne!(first[0], first[2], "a half turn turns it end for end");
+    }
+}
+
 /// A one-side pin on a wire: both parts of the wire land on its one point, so the circuit runs on through it (a half
 /// is drawing, never a break) and the two parts are one net.
 #[test]
@@ -1318,7 +1410,7 @@ fn family_or_size_mismatch_is_a_warning_not_a_refusal() {
 }
 
 /// `connector-over` and `connector-lone-pin`: a plug pin past `pins` (numbers) is a new pin with
-/// an Info row and its fix (`Set pins_json to 5`); a lone half raises nothing.
+/// a Note row and its fix (`Set pins_json to 5`); a lone half raises nothing.
 #[test]
 fn over_and_lone_pin_rows_and_quiet_lone_halves() {
     let mut c = fixture_c(0x7044_0041);
@@ -1331,7 +1423,7 @@ fn over_and_lone_pin_rows_and_quiet_lone_halves() {
     step(&mut c.h, "place", json!({"symbol": "pinp", "device": x.hex(), "at": [300, 200]}));
     assert_eq!(side_labels(&c.h.doc(), x, ".p"), ["1", "2", "3", "4", "5"], "numbers: a new pin 5");
     let over = checks_of(&mut c.h, "connector-over");
-    assert!(over.iter().any(|r| row_words(r).contains("-X01 has pin 5 beyond its 4 pins") && s(&r["severity"]).to_lowercase() == "info"), "{over:?}");
+    assert!(over.iter().any(|r| row_words(r).contains("-X01 has pin 5 beyond its 4 pins") && s(&r["severity"]).to_lowercase() == "note"), "{over:?}");
     rows_have(&mut c.h, "connector-over", true);
     let lone = checks_of(&mut c.h, "connector-lone-pin");
     assert!(lone.iter().any(|r| row_words(r).contains("-X01: 1 pin") && row_words(r).contains("P:5")), "{lone:?}");
@@ -2043,6 +2135,7 @@ fn hand_made_connectors_never_panic() {
                 label: label.and_then(|l| l.parse().ok()),
                 key: key.and_then(|k| k.parse().ok()),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -2056,6 +2149,7 @@ fn hand_made_connectors_never_panic() {
                 label: Some(format!("{}", 100 + i).parse().unwrap()),
                 key: Some(".p".parse().unwrap()),
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },

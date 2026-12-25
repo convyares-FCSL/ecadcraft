@@ -47,7 +47,7 @@ fn fit(s: &Starter) -> Fit {
     } else if matches!(k, K::Rcbo2 | K::Rcd2 | K::Rcd4) || k.fuse_bank_ways().is_some() {
         // An RCBO or RCD keeps its 20 mm length, a fuse bank its 35 mm height; poles and outputs 5 mm apart.
         Fit { sy: 1.0, ..HALF }
-    } else if matches!(k, K::Co | K::Swco | K::Prox3 | K::Tc) {
+    } else if matches!(k, K::Co | K::Swco | K::Prox3 | K::Tc | K::Photo3 | K::Pressuretx | K::Flowtx | K::Leveltx | K::Gastx | K::Rtd3) {
         // Points 5 mm apart across stay so.
         Fit { sx: 1.0, ..HALF }
     } else if k == K::Power4 {
@@ -134,7 +134,13 @@ fn edges(c: &[ConnectionPointDef]) -> Vec<ConnectionPointDef> {
     let r = TERMINAL_RADIUS;
     [(Compass::N, 0.0, r), (Compass::E, r, 0.0), (Compass::S, 0.0, -r), (Compass::W, -r, 0.0)]
         .into_iter()
-        .map(|(side, x, y)| ConnectionPointDef { key: PointKey::Edge(side), label: label.clone(), at: Pt::new(x, y), accepts: Default::default() })
+        .map(|(side, x, y)| ConnectionPointDef {
+            key: PointKey::Edge(side),
+            label: label.clone(),
+            at: Pt::new(x, y),
+            accepts: Default::default(),
+            polarity: None,
+        })
         .collect()
 }
 

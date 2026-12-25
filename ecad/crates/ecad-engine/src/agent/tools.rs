@@ -130,9 +130,9 @@ pub fn agent_commands(list: Value, all: bool) -> Value {
 /// The ECAD tool definitions (`live`: a `--connect` server, which also lists `screenshot`).
 pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
     let save = if writes {
-        "Save the project to its .ecad file (QSAVE). Save As, open, new and close stay with the person who started the server."
+        "Answers once the project's .ecad file has every change. Changes go into the file by themselves shortly after each call, so this is only needed before you hand the file to another program. Save As, open, new and close stay with the person who started the server."
     } else {
-        "Save the project to its .ecad file. Refused now: writes are off (start the server with --write)."
+        "Answers once the project's .ecad file has every change. Refused now: writes are off (start the server with --write)."
     };
     let mut v = vec![
         json!({"name": "ecad_project", "description": "The open project's file facts: name, file, why it is read-only, whether this agent may write, the agent name, head and unsaved changes. What is in the project is read with commands through execute: project (pages, folders, counts), devices (with their connection points), nets, references, cablelist.",
@@ -162,6 +162,21 @@ pub fn text(v: &Value) -> Value {
 /// An `isError` tool result.
 pub fn err_text(e: &str) -> Value {
     json!({"content": [{"type": "text", "text": e}], "isError": true})
+}
+
+/// Add to `reply`, the answer to a call, that the project's changes are only in ECAD's memory, because neither a recovery
+/// journal nor the file takes them (`why`): one more text of a tool's result, or `not_saved` in a command's reply. An error
+/// stays as it is.
+pub fn say_not_kept(reply: &mut Value, why: &str) {
+    let said =
+        format!("Not saved: the changes are only in ECAD's memory, because they could not be written ({why}). Tell the person; ECAD tries again.");
+    let Some(result) = reply.get_mut("result").and_then(Value::as_object_mut) else { return };
+    match result.get_mut("content").and_then(Value::as_array_mut) {
+        Some(content) => content.push(json!({"type": "text", "text": said})),
+        None => {
+            result.insert("not_saved".into(), json!(said));
+        }
+    }
 }
 
 /// The arguments as an object, with each named integer argument checked (absent or `null` is not
@@ -260,7 +275,7 @@ fn describe(id: &str) -> Result<Value, ProjectError> {
 fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
     gate::may_write(st.session, st.project, &st.call)?;
     gate::focus_project(st.session)?;
-    st.session.execute("qsave", &json!({})).map_err(|e| ProjectError::refused(e.to_string()))?;
+    crate::write_project(st.session)?;
     st.project.read(st.session, |p, _| {
         json!({
             "saved": true,
@@ -279,7 +294,7 @@ fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
 pub struct ProjectSession {
     /// The project's name.
     pub name: String,
-    /// Its file (none: a project in memory that cannot be saved).
+    /// Its file (none: a project in memory, with no file).
     pub path: Option<String>,
     /// Why it opened read-only (none: it did not).
     pub read_only: Option<String>,
@@ -289,9 +304,9 @@ pub struct ProjectSession {
     pub agent: String,
     /// The sequence number of the last transaction (0: none yet).
     pub head: u64,
-    /// Whether it has changes not saved to its file.
+    /// Whether its file does not have every change yet (they are in the recovery journal).
     pub unsaved: bool,
-    /// How many transactions are not saved.
+    /// How many changes the file does not have yet.
     pub unsaved_transactions: u64,
 }
 

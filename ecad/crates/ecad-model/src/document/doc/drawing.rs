@@ -15,6 +15,7 @@ use crate::naming::text::Text;
 
 use super::Properties;
 use super::text_places::TextPlaces;
+use crate::objects::panel_labels::PanelLabels;
 use crate::objects::role::Role;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::End;
@@ -63,6 +64,14 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::page_function)]
     pub function: Option<crate::naming::id::FunctionId>,
+    /// A panel layout page's labels; a page of any other kind has none of its own.
+    #[serde(default, skip_serializing_if = "PanelLabels::is_default")]
+    #[merge(with = crate::merge::fields::panel_labels)]
+    pub panel_labels: PanelLabels,
+    /// Its values of a page's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
+    pub user: crate::objects::user::UserValues,
     /// Presentation choices and registry values at page level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -82,6 +91,8 @@ impl Page {
             title_block: None,
             location: None,
             function: None,
+            panel_labels: PanelLabels::default(),
+            user: Default::default(),
             display: Properties::new(),
         }
     }
@@ -105,6 +116,7 @@ impl Page {
             title_block: self.title_block != after.title_block,
             location: self.location != after.location,
             function: self.function != after.function,
+            panel_labels: self.panel_labels != after.panel_labels,
             display,
         }
     }
@@ -129,6 +141,7 @@ pub struct PageChange<'a> {
     pub title_block: bool,
     pub location: bool,
     pub function: bool,
+    pub panel_labels: bool,
     /// The display keys whose value changed.
     pub display: Vec<&'a str>,
 }
@@ -328,7 +341,7 @@ pub enum Primitive {
     },
     /// Single-line text in the standard style. `at` is its alignment point: the left end of the
     /// baseline unless `halign`/`valign` say otherwise (both are left out of the
-    /// file at left/baseline, so older files read and save the same).
+    /// file at left/baseline).
     Text {
         at: Pt,
         height: f64,
@@ -448,7 +461,7 @@ pub enum Subject {
 }
 
 /// The representation forms.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Form {
     /// Page items in page coordinates; terminal positions stored as connection points.
     Drawn,
@@ -457,6 +470,10 @@ pub enum Form {
     /// A device's footprint on a panel layout page: no items and no connection points; its outline is
     /// computed from the device's datasheet values at this placement.
     Footprint(crate::objects::panel::PanelPlacement),
+    /// A cable's slash: a line in page coordinates, and the cores it shows. They are set when it is drawn, never read
+    /// from what the line crosses, and a core that goes, or leaves the page, leaves them
+    /// ([`crate::connectivity::wire_order::slashes`]).
+    Slash { cores: std::collections::BTreeSet<crate::naming::id::CoreId> },
 }
 
 impl Form {
@@ -464,7 +481,15 @@ impl Form {
     pub fn footprint(&self) -> Option<&crate::objects::panel::PanelPlacement> {
         match self {
             Form::Footprint(p) => Some(p),
-            Form::Drawn | Form::Symbol => None,
+            Form::Drawn | Form::Symbol | Form::Slash { .. } => None,
+        }
+    }
+
+    /// The cores it shows, if it is a cable's slash.
+    pub fn slash(&self) -> Option<&std::collections::BTreeSet<crate::naming::id::CoreId>> {
+        match self {
+            Form::Slash { cores } => Some(cores),
+            Form::Drawn | Form::Symbol | Form::Footprint(_) => None,
         }
     }
 }

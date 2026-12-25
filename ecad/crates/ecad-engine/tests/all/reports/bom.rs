@@ -68,7 +68,14 @@ fn same_as_built(h: &mut H) {
     });
     for article in [false, true] {
         for nested in [false, true] {
-            let v = BomView { article, ratings: vec!["current", "power"], nested };
+            let v = BomView {
+                article,
+                part_type: article,
+                ratings: vec!["current", "power"],
+                user: kept.view.user.clone(),
+                nested,
+                setup: kept.view.setup,
+            };
             for g in [Group::Location, Group::Part] {
                 assert_eq!(kept.bom_table_with(g, v.clone(), false), built.bom_table_with(g, v.clone(), false), "{g:?} {v:?}");
                 assert_eq!(kept.bom_table_with(g, v.clone(), true), built.bom_table_with(g, v.clone(), true), "{g:?} {v:?} csv");
@@ -77,12 +84,7 @@ fn same_as_built(h: &mut H) {
     }
     assert_eq!(kept.bom_count(Group::Location), built.bom_count(Group::Location));
     assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
-    assert_eq!(kept.check_counts(), built.check_counts());
-    let mut a = kept.checks();
-    let mut b = built.checks();
-    a.sort_by_key(|c| format!("{c:?}"));
-    b.sort_by_key(|c| format!("{c:?}"));
-    assert_eq!(a, b);
+    h.checks_as_built("BOM");
 }
 
 fn hexes(cs: &[DeviceId]) -> Vec<String> {
@@ -124,9 +126,9 @@ fn items_add_up_in_metres_and_undo() {
     assert!(r["entries"][0]["item"].is_string(), "an item is named by its loose part's id: {r}");
     // The window shows metres in Qty; items after the tagged rows of their location.
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    let last = t.rows.iter().position(|c| c[5].text == "TR-5075").unwrap();
+    let last = t.rows.iter().position(|c| c[6].text == "TR-5075").unwrap();
     assert_eq!(t.rows[last][1].text, "5.6 m");
-    assert!(t.rows.iter().position(|c| c[2].text.contains("-K03")).unwrap() < last);
+    assert!(t.rows.iter().position(|c| c[3].text.contains("-K03")).unwrap() < last);
     same_as_built(&mut f.h);
     f.h.cmdline("u");
     let rows = bom(&mut f.h, json!({}));
@@ -316,7 +318,7 @@ fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_bl
     same_as_built(&mut f.h);
     // The strip's own order code, a jumper bar's own part.
     part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "order_code": "A-0202"}));
-    f.h.run("jumper", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
     part(&mut f.h, json!({"strip": f.x05.hex(), "jumper_bar": 1, "part_number": "JB-1", "order_code": "A-0300"}));
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "EP-2")["article_number"], "A-0202");
@@ -380,7 +382,7 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(r["article_number"], Value::Null, "flagged cells read null: {r}");
     assert!(r["flags"].as_array().unwrap().contains(&json!("article_number")));
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[7].clone();
+    let cell = t.rows.iter().find(|c| c[6].text == "AB-1NO").unwrap()[8].clone();
     assert_eq!(cell.text, "?", "a value only when all agree");
     assert_eq!(cell.flag.as_deref(), Some("Supplier Part No differs: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
     let c = checks(&mut f.h, "article-conflict");
@@ -389,9 +391,9 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(c[0]["severity"], "warning");
     same_as_built(&mut f.h);
     let fixes = f.h.cfg(|p| {
-        let o = p.reports();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::ArticleConflict).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p.checks().sorted(&doc).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::ArticleConflict).and_then(|c| c.fix).unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes.len(), 1);
     assert_eq!(fixes[0].0, "Use A-0110 for all");
@@ -412,7 +414,7 @@ fn article_numbers_column_command_and_conflict() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
         text.starts_with(
-            "\u{feff}Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
+            "\u{feff}Item,Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Supplier,Supplier Part No,Consumable,Stock length,Cut lengths\r\n"
         ),
         "{text}"
     );
@@ -421,7 +423,7 @@ fn article_numbers_column_command_and_conflict() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
         text.starts_with(
-            "\u{feff}Location,Function,Qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
+            "\u{feff}Item,Location,Function,Qty,Order qty,Unit,Pack size,Tags,Description,Manufacturer,Manufacturer Part No,Consumable,Stock length,Cut lengths\r\n"
         ),
         "{text}"
     );
@@ -490,9 +492,9 @@ fn missing_for_names_are_checked_and_fixed() {
     assert_eq!(c.len(), 1, "{c:?}");
     assert_eq!(c[0]["which"], "-F01 line 1 names fuse 9, which -F01 does not have");
     let fixes = f.h.cfg(|p| {
-        let o = p.reports();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::PartForMissing).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p.checks().sorted(&doc).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::PartForMissing).and_then(|c| c.fix).unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes[0].0, "Remove 9");
     f.h.run(fixes[0].1, fixes[0].2.clone()).unwrap();
@@ -511,29 +513,18 @@ fn a_part_on_lines_for_other_fuses_is_no_repeat() {
     f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "1"}})).unwrap();
     f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "2"}})).unwrap();
     assert!(checks(&mut f.h, "part-twice").is_empty());
-    let warnings = f.h.cfg(|p| p.reports().check_counts().1);
+    let warnings = f.h.cfg(|p| p.checks().counts().1);
     f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "2"}})).unwrap();
     assert_eq!(checks(&mut f.h, "part-twice").len(), 1);
-    assert_eq!(f.h.cfg(|p| p.reports().check_counts().1), warnings + 1, "the badge counts it");
+    assert_eq!(f.h.cfg(|p| p.checks().counts().1), warnings + 1, "the badge counts it");
     same_as_built(&mut f.h);
 }
 
-/// A part line edit recomputes only its device; an unrelated edit leaves the BOM entries alone.
+/// A new BOM item takes the unit the project sets.
 #[test]
-fn a_part_line_edit_recomputes_one_device() {
+fn a_new_bom_item_takes_the_projects_unit() {
     let mut f = fixture(0x47_0b);
-    f.h.run("partline", json!({"devices": hexes(&f.k), "add": {"part_number": "AB-1NO"}})).unwrap();
-    let _ = f.h.cfg(|p| p.reports().bom_count(Group::Location));
-    f.h.run("partline", json!({"device": f.k[1].hex(), "line": 1, "set": {"part_number": "AB-1NC"}})).unwrap();
-    let work = f.h.cfg(|p| p.reports().last_work);
-    assert_eq!(work, 1, "only -K04");
-    same_as_built(&mut f.h);
-    let revision = f.h.cfg(|p| p.reports().revision);
     f.h.run("setdefault", json!({"key": "bom.item.unit", "level": "project", "value": "m"})).unwrap();
-    let (work, rev) = f.h.cfg(|p| (p.reports().last_work, p.reports().revision));
-    assert_eq!(work, 0, "a report setting recomputes no row");
-    assert!(rev > revision);
-    // The new item takes the registry's unit.
     f.h.run("bomitem", json!({"description": "Cable tray", "qty": "1.5"})).unwrap();
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(rows.iter().find(|r| r["description"] == "Cable tray").unwrap()["unit"], "m");
@@ -698,7 +689,9 @@ fn rating_columns_follow_the_article_column() {
     assert_eq!((row(&rows, "M-7K5")["rating.current"].clone(), row(&rows, "M-7K5")["rating.power"].clone()), (json!("15.2 A"), Value::Null));
     assert_eq!(h.head(), head, "a call's columns write nothing");
     // A device without the value disagrees too; the flag names who has which.
-    let t = h.cfg(|p| p.reports().bom_table_with(Group::Location, BomView { article: false, ratings: vec!["power"], nested: false }, false));
+    let t = h.cfg(|p| {
+        p.reports().bom_table_with(Group::Location, BomView { article: false, ratings: vec!["power"], nested: false, ..BomView::default() }, false)
+    });
     let cell = t.rows.iter().find(|c| c.iter().any(|x| x.text == "M-7K5")).and_then(|c| c.last()).unwrap().clone();
     assert_eq!((cell.text.as_str(), cell.flag.as_deref()), ("?", Some("Rated power differs: 7.5 kW (-M01), none (-M02).")));
     // Two values: flagged.
@@ -715,6 +708,45 @@ fn rating_columns_follow_the_article_column() {
         assert!(h.run("bom", bad.clone()).is_err(), "{bad}");
     }
     assert!(h.run("setdefault", json!({"key": "bom.column.rating", "level": "project", "value": "current, torque"})).is_err());
+}
+
+/// A user field is a column of the BOM once it is ticked, one for each name: every type's field of that name fills it. The
+/// cable report has its own ticks. A rename keeps the tick; no name, no column.
+#[test]
+fn user_fields_are_columns_of_the_bom_and_the_cable_report() {
+    let mut h = H::new(0x00d4_0411);
+    let ms: Vec<DeviceId> = [(60.0, 100.0), (160.0, 100.0)].iter().map(|at| id(&crate::common::place(&mut h, "motor3", *at), "device")).collect();
+    for (m, code) in ms.iter().zip(["C200", "C100"]) {
+        h.run("partset", json!({"device": m.hex(), "made_by": {"company": "Maker", "part_number": "M-7K5"}})).unwrap();
+        h.run("setprop", json!({"device": m.hex(), "key": "user.1", "value": code})).unwrap();
+    }
+    h.run("bomitem", json!({"description": "Sealant", "part_number": "SEAL", "user": {"3": "C300"}})).unwrap();
+    let k = h.run("cablenew", json!({"tag": "-W1"})).unwrap();
+    h.run("setprop", json!({"cable": k["cable"], "key": "user.2", "value": "Drum 7"})).unwrap();
+    for (field, name) in [("device.user_1", "Cost code"), ("item.user_3", "cost code"), ("cable.user_2", "Drum")] {
+        h.run("fieldrule", json!({"field": field, "name": name})).unwrap();
+    }
+    assert!(row(&bom(&mut h, json!({})), "SEAL").get("device.user_1").is_none(), "off by default");
+    let rows = bom(&mut h, json!({"columns": ["user.cost code"]}));
+    let said = |rows: &[Value], pn: &str| row(rows, pn)["device.user_1"].clone();
+    assert_eq!((said(&rows, "M-7K5"), said(&rows, "SEAL")), (json!("C100, C200"), json!("C300")));
+    assert!(h.run("bom", json!({"columns": ["user.Cost centre"]})).is_err());
+
+    h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "device.user_1, item.user_3"})).unwrap();
+    h.run("setdefault", json!({"key": "bom.column.cable_user", "level": "project", "value": "cable.user_2"})).unwrap();
+    h.run("fieldrule", json!({"field": "device.user_1", "name": "Cost centre"})).unwrap();
+    h.run("fieldrule", json!({"field": "item.user_3", "name": "Cost centre"})).unwrap();
+    let headings = |t: &ecad_electrical::reports::Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
+    let t = h.cfg(|p| p.reports().bom_table(Group::Location));
+    assert_eq!(headings(&t).iter().filter(|x| *x == "Cost centre").count(), 1, "one column for one name");
+    let t = h.cfg(|p| p.reports().cable_table());
+    let at = headings(&t).iter().position(|x| x == "Drum").unwrap();
+    assert_eq!(t.rows[0][at].text, "Drum 7");
+    same_as_built(&mut h);
+    h.run("fieldrule", json!({"field": "cable.user_2", "name": ""})).unwrap();
+    let t = h.cfg(|p| p.reports().cable_table());
+    assert!(!t.headers.contains(&"cable.user_2"), "no name, no column");
+    assert!(h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "Cost centre"})).is_err());
 }
 
 /// How many `pn` the BOM lists, in all rows: `(qty, unit)` of each.
@@ -792,6 +824,35 @@ fn a_nested_line_of_a_half_elsewhere_is_listed_where_the_half_is() {
     }
 }
 
+/// One part number in upper and lower case is one part in every layout: a row of two connector halves says that only one
+/// of them has a supplier, and jumper bars are cut from one bar.
+#[test]
+fn a_part_number_in_two_cases_is_one_part() {
+    let F { mut h, x05, .. } = fixture(0xb0_1007);
+    let x = id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap(), "device");
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+    let bought = json!({"company": "Shop", "part_number": "S-1"});
+    h.run("partset", json!({"device": format!("{tag}.S"), "made_by": {"company": "Generic", "part_number": "HALF-1"}, "bought_from": bought}))
+        .unwrap();
+    h.run("partset", json!({"device": format!("{tag}.P"), "made_by": {"company": "GENERIC", "part_number": "half-1"}})).unwrap();
+    for (n, positions, pn) in [(1, "1-2", "BAR-1"), (2, "4-5", "bar-1")] {
+        h.run("jumperbar", json!({"strip": x05.hex(), "positions": positions})).unwrap();
+        h.run("strippart", json!({"strip": x05.hex(), "jumper_bar": n, "part_number": pn})).unwrap();
+    }
+    h.cfg(|p| {
+        for nested in [false, true] {
+            let rows = p.reports().bom_with(Group::Location, nested);
+            let of = |pn: &str| -> Vec<_> { rows.iter().filter(|r| r.part_number.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(pn))).collect() };
+            let [half] = of("HALF-1")[..] else { panic!("one row, nested {nested}: {rows:#?}") };
+            assert_eq!((half.qty.to_string().as_str(), half.tags.len()), ("2", 2));
+            let differ = |v: &Option<ecad_electrical::reports::Agreed>| matches!(v, Some(ecad_electrical::reports::Agreed::Differ(_)));
+            assert!(differ(&half.supplier) && differ(&half.article), "nested {nested}: {half:#?}");
+            let [bar] = of("BAR-1")[..] else { panic!("one row, nested {nested}: {rows:#?}") };
+            assert_eq!(bar.qty.to_string(), "1", "two short bars are cut from one, nested {nested}");
+        }
+    });
+}
+
 /// A strip's parts are bought by the same rule as every other part: a manufacturer, manufacturer part number, supplier
 /// or supplier part number each names something to buy.
 #[test]
@@ -799,17 +860,21 @@ fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
     let F { mut h, x05, .. } = fixture(0xb0_1004);
     h.run("accessory", json!({"strip": x05.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     h.run("accessory", json!({"strip": x05.hex(), "at": ["1", "2", "3"], "items": ["marker"], "on": true})).unwrap();
-    h.run("jumper", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
-    for (item, part) in
-        [("end_stop", json!({"supplier": "Stop shop"})), ("marker", json!({"maker": "Marker maker"})), ("jumper", json!({"supplier": "Jumper shop"}))]
-    {
+    h.run("jumperbar", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
+    for (item, part) in [
+        ("end_stop", json!({"supplier": "Stop shop"})),
+        ("marker", json!({"maker": "Marker maker"})),
+        ("jumper_bar", json!({"supplier": "Jumper shop"})),
+    ] {
         let mut p = json!({"strip": x05.hex(), "item": item});
         p.as_object_mut().unwrap().extend(part.as_object().unwrap().clone());
         h.run("strippart", p).unwrap();
     }
     let rows = h.cfg(|p| p.reports().bom_with(Group::Location, false));
-    let qty = |accessory: &str| rows.iter().filter(|r| r.accessory == Some(accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>();
-    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
+    let qty = |accessory: &str| {
+        rows.iter().filter(|r| r.accessory.as_ref().is_some_and(|a| a.to_string() == accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper_bar")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
 }
 
 /// Two rails of two manufacturers, with no part number yet, are two things to buy: neither is added to the other's row.

@@ -32,7 +32,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::connectivity::jumper_bars;
+use ecad_model::connectivity::jumper_bars::{self, JumperBar};
 use ecad_model::{DeviceId, Document, PageId, Pt, Subject};
 
 use crate::terminal_strips::strip_model::BarSide;
@@ -77,8 +77,8 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
     for c in strips {
         let Some(comp) = doc.devices().get(&c) else { continue };
         // A hidden jumper bar draws nothing (it still joins its nets).
-        let found: Vec<(u32, &jumper_bars::Positions)> = jumper_bars::of(comp).filter(|(_, j)| j.shown).map(|(n, j)| (n, &j.positions)).collect();
-        if found.is_empty() || crate::terminal_strips::strip_of(doc, c).is_none() {
+        let found: Vec<(u32, &JumperBar)> = jumper_bars::of(comp).filter(|(_, j)| j.shown).collect();
+        if found.is_empty() {
             continue;
         }
         add_to_rows(doc, page, c, &mut rows);
@@ -288,11 +288,13 @@ impl Unit {
 }
 
 /// The units of strip `c`'s jumper bars `found`.
-fn units_of(doc: &Document, c: DeviceId, found: &[(u32, &jumper_bars::Positions)]) -> Vec<Unit> {
+fn units_of(doc: &Document, c: DeviceId, found: &[(u32, &JumperBar)]) -> Vec<Unit> {
     let order = crate::terminal_strips::accessories::positions(doc, c);
     let breaks: BTreeMap<String, bool> =
         crate::terminal_strips::terminal_blocks::positions(doc, c).into_iter().map(|p| (p.label, p.ty.breaks)).collect();
-    let named: Vec<(u32, &jumper_bars::Positions, Vec<Key>)> = found.iter().map(|(n, p)| (*n, *p, named_ends(p, &order, &breaks))).collect();
+    let label_of: BTreeMap<ecad_model::StripItemId, String> =
+        crate::terminal_strips::strip_of(doc, c).map(|s| s.blocks().map(|(id, b)| (id, b.label.to_string())).collect()).unwrap_or_default();
+    let named: Vec<(u32, &JumperBar, Vec<Key>)> = found.iter().map(|(n, j)| (*n, *j, named_ends(j, &label_of, &order, &breaks))).collect();
     let lane = lanes(&named, &order);
     // What each bar joins, terminal to terminal: the ends it names (each item's positions on its own level, or its
     // levels of one position) in strip order, then level, each to the next. The later one is to the right, and
@@ -451,21 +453,15 @@ struct Join {
     right: bool,
 }
 
-/// The terminals a jumper bar names, as position, level and side of the break, in strip order then level, each once: a
-/// run's positions on its own level and clamp, a range of levels each level of its position. Never a level the bar does
-/// not name. A position no page draws may be of any type (absent from `breaks`), so its clamps are kept apart.
-fn named_ends(p: &jumper_bars::Positions, order: &[String], breaks: &BTreeMap<String, bool>) -> Vec<Key> {
-    let key = |l: &String, level: u32, clamp: u8| (l.clone(), level, breaks.get(l).is_none_or(|b| *b).then(|| side_of(clamp)));
-    let mut ends: Vec<Key> = Vec::new();
-    for (item, sp) in p.0.iter().zip(p.spans()) {
-        match sp {
-            jumper_bars::Span::Levels { position, lo, hi } => ends.extend((lo..=hi).map(|l| key(&position, l, 1))),
-            jumper_bars::Span::Positions { level, point, .. } => {
-                let one = jumper_bars::Positions(vec![item.clone()]);
-                ends.extend(one.select(order).into_iter().map(|l| key(l, level, point.unwrap_or(1))));
-            }
-        }
-    }
+/// The terminals of positions `order` a jumper bar joins, as position, level and side of the break, in strip order then
+/// level, each once. Never a level the bar does not name. A position no page draws may be of any type (absent from
+/// `breaks`), so its clamps are kept apart.
+fn named_ends(j: &JumperBar, label_of: &BTreeMap<ecad_model::StripItemId, String>, order: &[String], breaks: &BTreeMap<String, bool>) -> Vec<Key> {
+    let key = |e: &jumper_bars::BarEnd| {
+        let l = label_of.get(&e.item).filter(|l| order.contains(l))?;
+        Some((l.clone(), u32::from(e.level), breaks.get(l).is_none_or(|b| *b).then(|| side_of(e.clamp))))
+    };
+    let mut ends: Vec<Key> = j.ends.iter().filter_map(key).collect();
     ends.sort_by_key(|(l, lv, side)| (order.iter().position(|o| o == l).unwrap_or(usize::MAX), *lv, *side));
     ends.dedup();
     ends
@@ -483,12 +479,16 @@ fn root(group: &BTreeMap<Key, Key>, k: &Key) -> Key {
 /// Each bar on one level's lane over the whole strip: greedy by level, first position, then number, a lane whose last bar
 /// ends where it starts before any other. Bars on different clamps of the terminals that break the net are apart already and
 /// share a lane. A bar on more than one level takes lane 0.
-fn lanes(named: &[(u32, &jumper_bars::Positions, Vec<Key>)], order: &[String]) -> BTreeMap<u32, usize> {
+fn lanes(named: &[(u32, &JumperBar, Vec<Key>)], order: &[String]) -> BTreeMap<u32, usize> {
     let mut spans: Vec<(u32, usize, usize, u32, BTreeSet<Option<BarSide>>)> = named
         .iter()
-        .filter_map(|(n, p, ends)| {
+        .filter_map(|(n, j, ends)| {
+            let level = j.ends.first()?.level;
+            if j.ends.iter().any(|e| e.level != level) {
+                return None;
+            }
             let at = |k: &Key| order.iter().position(|o| *o == k.0);
-            Some((p.level()?, at(ends.first()?)?, at(ends.last()?)?, *n, ends.iter().map(|k| k.2).collect()))
+            Some((u32::from(level), at(ends.first()?)?, at(ends.last()?)?, *n, ends.iter().map(|k| k.2).collect()))
         })
         .collect();
     spans.sort_by_key(|(lv, f, _, n, _)| (*lv, *f, *n));
@@ -517,8 +517,15 @@ fn centre(pts: &[Pt]) -> Pt {
     Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
 }
 
+/// How many bars jumper bar `n` of strip `c` takes.
+pub fn bars(doc: &Document, c: DeviceId, n: u32) -> Option<usize> {
+    crate::terminal_strips::checks::strip(doc, c)?.acc.jumper_bars.iter().find(|l| l.n == n).map(|l| l.bars)
+}
+
 /// The hover line of a jumper bar: `-X01 jumper bar 1-4 (4 positions, 1 bar JB-10)`.
-pub fn hover(doc: &Document, data: Option<&crate::terminal_strips::strip_model::StripData>, c: DeviceId, n: u32) -> String {
+pub fn hover(doc: &Document, c: DeviceId, n: u32) -> String {
+    let data = crate::terminal_strips::checks::strip(doc, c);
+    let data = data.as_ref();
     let tag = crate::devices::tags::tag_words(doc, c);
     let Some(l) = data.and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)) else { return format!("{tag} jumper bar {n}") };
     let bars = if l.bars == 1 { "1 bar".to_string() } else { format!("{} bars", l.bars) };

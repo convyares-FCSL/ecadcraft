@@ -8,7 +8,7 @@ use ecad_electrical::pages::generated::{Laid, TRow, kind_of, sheets_of};
 use ecad_electrical::reports::BomRow;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::objects::panel::PanelItemKind;
-use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::parts::{OnBom, PartLine};
 use ecad_model::{GenKind, PanelItemId};
 use serde_json::{Value, json};
 
@@ -80,15 +80,15 @@ fn a_rails_tick_and_stock_length_are_typed_in_properties() {
         h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
     }
     crate::panel::right_panel::select_item(&mut h, &r.hex());
-    assert!(bought(&mut h, "TS35-2M")[0].consumable, "a rail is one by what it is");
+    assert!(bought(&mut h, "TS35-2M")[0].consumable(), "a rail is one by what it is");
     type_into(&mut h, "ecad.panel.rail.part.stock_length", "2");
     let b = &bought(&mut h, "TS35-2M")[0];
     assert_eq!((b.qty_text().as_str(), b.stock.as_ref().unwrap().cuts_text().as_str()), ("1 \u{d7} 2 m", "cut 0.45 m"));
     tick(&mut h, "ecad.panel.rail.part.consumable");
-    assert_eq!(part(&mut h, r).consumable, Some(false), "the tick can be cleared for a rail");
-    assert!(!bought(&mut h, "TS35-2M")[0].consumable);
+    assert_eq!(part(&mut h, r).on_bom, Some(OnBom::Listed), "the tick can be cleared for a rail");
+    assert!(!bought(&mut h, "TS35-2M")[0].consumable());
     tick(&mut h, "ecad.panel.rail.part.consumable");
-    assert!(bought(&mut h, "TS35-2M")[0].consumable);
+    assert!(bought(&mut h, "TS35-2M")[0].consumable());
 }
 
 #[test]
@@ -108,15 +108,15 @@ fn a_devices_part_and_a_loose_item_are_ticked_in_properties() {
     };
     pick(&mut h);
     tick(&mut h, "ecad.project.detail.part.0.consumable");
-    assert_eq!(doc(&mut h).loose_parts()[&item].part.consumable, Some(true));
-    assert!(bought(&mut h, "TAPE-9")[0].consumable);
+    assert_eq!(doc(&mut h).loose_parts()[&item].part.on_bom, Some(OnBom::Consumables));
+    assert!(bought(&mut h, "TAPE-9")[0].consumable());
     // Its row has moved among the Consumables; Properties still shows it. A length is then sold by the piece.
     type_into(&mut h, "ecad.project.detail.part.0.qty", "3 m");
     type_into(&mut h, "ecad.project.detail.part.0.stock_length", "8");
     assert_eq!(bought(&mut h, "TAPE-9")[0].qty_text(), "1 \u{d7} 8 m");
-    assert!(!bought(&mut h, "FERRULE-1")[0].consumable, "nothing else is ticked with it");
-    run(&mut h, "partline", json!({"device": k, "line": 1, "set": {"consumable": true}}));
-    assert!(bought(&mut h, "FERRULE-1")[0].consumable);
+    assert!(!bought(&mut h, "FERRULE-1")[0].consumable(), "nothing else is ticked with it");
+    run(&mut h, "partline", json!({"device": k, "line": 1, "set": {"on_bom": "consumables"}}));
+    assert!(bought(&mut h, "FERRULE-1")[0].consumable());
 }
 
 /// The laid BOM page and how many sheets it is said to take.
@@ -139,7 +139,7 @@ fn the_printed_bom_has_the_consumables_after_the_devices_and_before_what_has_no_
             json!({"location": "+CP1", "from": [20, 100 + l / 3], "length": l, "part_number": "TS35-2M", "maker": "Generic", "stock_length": 2});
         run(&mut h, "rail", more);
     }
-    run(&mut h, "bomitem", json!({"description": "Cable ties", "part_number": "TIE-100", "consumable": true}));
+    run(&mut h, "bomitem", json!({"description": "Cable ties", "part_number": "TIE-100", "on_bom": "consumables"}));
     run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9"}}));
     for form in ["list", "ruled"] {
         for by in [PageGroup::None, PageGroup::Location, PageGroup::Function, PageGroup::Type] {
@@ -156,8 +156,7 @@ fn the_printed_bom_has_the_consumables_after_the_devices_and_before_what_has_no_
             }
             // The technician reads what to cut by the rail.
             let words: String = rows[at("TS35-2M")..none].iter().flat_map(|r| r.cells.clone()).collect::<Vec<_>>().join(" ");
-            let pieces = if form == "ruled" { "2 length of 2 m" } else { "2 \u{d7} 2 m" };
-            for cut in [pieces, "1.2 m", "0.7 m", "0.45 m", "0.3 m"] {
+            for cut in ["2 \u{d7} 2 m", "1.2 m", "0.7 m", "0.45 m", "0.3 m"] {
                 assert!(words.contains(cut), "{form} {by:?}: {cut} in {words}");
             }
             assert_eq!(sheets, counted, "{form} {by:?}: the sheets counted are the sheets drawn");
