@@ -312,6 +312,24 @@ Typed: `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
 `cableedit {"cable":"-W01","set":{"length":12,"shield":"overall"}}` (`null` clears a field),
 `cableremove {"cable":"-W01"}`.
 
+## Import a cable list
+
+A cable list kept in Excel comes in as cables, before or after anything is drawn: **Import** on the ribbon of **Wiring ▸
+Cables**, or **File ▸ Import a list…** with **One row is ▸ A cable**. It is looked at first and imported in one step to undo,
+as a [device list](devices.md#import-a-device-list) is.
+
+What a list can have: **Tag** (the one column it must have), Description, Type, Cores, Size, Length, Shield, From location,
+To location, Manufacturer, Manufacturer Part No, Supplier and Supplier Part No.
+
+- **A cable the project has** is changed only where the row has a value; a tag it has not is a new cable, not drawn yet.
+- **Type** is read as it is typed on the cable: the cable type of that name, else a new one of that name, with the cores and
+  size the name says (`H07RN-F 4G1.5`).
+- **Size** goes with **Cores**: `4G` and `1.5` are `4G1.5`; `5` and `1.5` are `5x1.5`, which does not say whether one is the
+  earth. Cores that say their own size keep it.
+- **From** and **To** are locations. A device there is said and left: a cable's end goes to a device when it is drawn.
+
+Typed: `importlist {"path": "C:/lists/cables.xlsx", "kind": "cables", "dry_run": true}`.
+
 ## Which end is which
 
 A cable has two ends, From and To, each the devices its cores land on at that end; the cable lists show each end
@@ -386,7 +404,7 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 
 The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
-**Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
+**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and

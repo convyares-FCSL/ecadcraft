@@ -289,7 +289,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-3 ✓ | Renumber wires from the Wires table | Built | Design |
 | WIR-4 W | Other wire-numbering styles: point to point, or the customer's own | Built | Owner |
 | WIR-5 W | Choose what a wire label and a cable tag show | Built | Use |
-| WIR-6 | Import a cable or wire list | Greyed | Design |
+| WIR-6 W | Import a cable or wire list | Built | Design |
 | WIR-7 ✓ | Add to cable lets you choose the cable | Built | Design |
 | WIR-8 ✓ | A warning when a moved wire leaves its cable | Built | Design |
 | WIR-9 | Cable screens: a shield per pair or group, which end is earthed, a drain tick, one mark round several cores | Partly: two cores or the whole cable | Owner |

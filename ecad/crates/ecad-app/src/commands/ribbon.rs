@@ -883,7 +883,15 @@ const WIRES: &[Group] = &[
     ROWS,
     g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
     g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    g(
+        "Data",
+        2,
+        &[
+            b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))),
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
     REPORT_GROUP,
     GO_TO,
     EDITORS,
@@ -906,7 +914,15 @@ const CABLES: &[Group] = &[
     ),
     g("Detail", 3, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    g(
+        "Data",
+        1,
+        &[
+            b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))),
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
     REPORT_GROUP,
     GO_TO,
     EDITORS,

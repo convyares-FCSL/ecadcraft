@@ -351,6 +351,22 @@ one sequence per page and column), `digits`, `colour_style` (`code2`, `code3`, `
 `conductor`). The three numbering switches are project settings: `setdefault {"key":"wiring.number_auto","value":"yes"}`,
 `wiring.number_cores` (`yes`, `no`) and `wiring.number_order` (`columns`, `rows`).
 
+## Import a wire list
+
+A wire list fills in the wires that are drawn: **Import** on the ribbon of **Wiring ▸ Wires**, or **File ▸ Import a list…**
+with **One row is ▸ A wire**. It is looked at first and imported in one step to undo, as a
+[device list](devices.md#import-a-device-list) is.
+
+What a list can have: Wire number, From, To, Type, Size, Colour and Length.
+
+- **Which wire:** the one drawn between its **From** and **To** (`-K1:A1`, either way round), or, where the list has not both,
+  the one with its number. A wire runs between two connection points, so a row with no such wire makes none: it is **Not
+  read**, and says to draw it.
+- **A number** beside a From and To is given to that wire's net, fixed as if typed. A number another net has is said and left.
+- **Type** is a wire type of the project by its name. A blank cell changes nothing.
+
+Typed: `importlist {"path": "C:/lists/wires.csv", "kind": "wires", "dry_run": true}`.
+
 ## Checks about wires
 
 Among the rows Checks lists ([Checks](checks.md)): **Open end**, **Loose wire**, **Looks connected**
