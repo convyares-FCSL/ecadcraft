@@ -680,14 +680,40 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
         }
         Effect::Prop { object: ObjectRef::Standard, .. } => return Touch::All("a standard's registry value may be a sheet or grid"), // all
         Effect::Designation { .. } => return Touch::All("a location or function may be named in a reference"),
-        Effect::Project { .. } => return Touch::All("the project record may carry the reference style or sheet"), // all
-        Effect::Aid { .. } => return Touch::All("a drawing aid may stand where a reference does"),                // all
+        Effect::Project { before, after } => {
+            if what_references_read(before) != what_references_read(after) {
+                return Touch::All("a location or function may be named in a reference"); // all
+            }
+        }
+        Effect::Aid { .. } => return Touch::All("a drawing aid may stand where a reference does"), // all
         // A loose part is drawn on no page and no reference reads it.
         Effect::LoosePart { .. } => {}
         // A panel record is drawn only on its panel layout page, where no cable reference stands.
         Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } | Effect::Image { .. } | Effect::PlacedImage { .. } => {}
     }
     Touch::Cables
+}
+
+/// The locations, and the functions, of a project, each with the default of every page that sets none.
+type Places<'a> = (&'a [ecad_model::Location], Option<ecad_model::LocationId>, &'a [ecad_model::Function], Option<ecad_model::FunctionId>);
+
+/// What of the project's own data a cable reference may read: its locations and functions. Every field is named, so a new
+/// one does not compile until it is said here whether a reference reads it.
+fn what_references_read(p: &ecad_model::document::project::Project) -> Places<'_> {
+    let ecad_model::document::project::Project {
+        locations,
+        location,
+        functions,
+        function,
+        // The title block's values, the revision rows and their scheme, the user fields and the tag numbers' high-water
+        // marks: none is drawn in a reference or at a reference end, nor moves a page's grid.
+        info: _,
+        revisions: _,
+        rev_scheme: _,
+        user_fields: _,
+        numbering_high: _,
+    } = p;
+    (locations, *location, functions, *function)
 }
 
 /// The cables line `id` (as `route`) reaches, through the indexes: those with a core on it or on
