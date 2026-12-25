@@ -601,6 +601,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 - every item of the 0.2.x releases above has its `✓`, or was moved by the owner;
 - the owner has done a real job in it from start to finish;
 - the reference pack is redrawn once more, and the full test gate passes;
+- every step still slower than its [recorded figure](reference/benchmarks.md) has been reviewed with the owner (TOOL-18);
 - the branch that leaves CADCraft is merged, and the repository is reorganised once: no seam, ECAD at the root, without the CADCraft
   workspace or its documents, licence and copyright notices kept. Full testing follows;
 - [the format freezes](#the-format-freeze), with room for what 0.4.0 and 0.5.0 add.
@@ -609,13 +610,15 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-3 | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Partly: CADCraft is out, the repository is still to be reorganised | Owner |
+| TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
 | TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
 | TOOL-6 | A licence check on every dependency | Not built | Design |
 | TOOL-13 | The field reference lists every stored field and the settled words, and a test keeps the two together | Ten objects missing, four lines wrong | Review |
 | TOOL-14 | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Told apart by the label (`writes_a_difference`) | Design |
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
+| TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more | Owner |
+| TOOL-19 | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | On a busy Windows machine some give up; the group takes about five times as long there as on Linux, cause unknown | Use |
 
 **Files, history and format**
 
