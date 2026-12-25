@@ -164,6 +164,10 @@ and the cables for each missing value:
   figure reads high. It says so under it: **Worked out at** `4 A`, `-Q03 rating`. Give the loads their currents for the real figure.
 - Otherwise, and always for a wire, there is no figure and `load current not known`.
 
+**Over the limit.** The row in Checks names the next size that would be within it, with its figure: `(4 mm² would drop
+3.1 %)`. Only sizes up to 16 mm² are worked out, so when none of those is within it the row says so, and offers none:
+work the larger ones out with their reactance.
+
 **The supply** is what the potentials give, from the supplies typed in the potentials table ([Wires](wires.md)).
 Every voltage is one you typed: none is fixed in ECAD, and none is worked out from another. With `400/230 V 3~`
 typed for `L1`, `L2` and `L3`, for example:

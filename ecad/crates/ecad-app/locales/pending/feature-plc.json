@@ -346,7 +346,10 @@
     "wires.rating.system_ac1": "Single-phase AC",
     "wires.rating.system_ac3": "Three-phase AC",
     "wires.rating.system_dc": "DC",
-    "wires.rating.typed_supply_how": "The cable's own supply for its volt drop. Give both the voltage and the system; with neither, the potentials its cores are on say it."
+    "wires.rating.typed_supply_how": "The cable's own supply for its volt drop. Give both the voltage and the system; with neither, the potentials its cores are on say it.",
+    "checks.which.who_would_drop_at_device_rating_none_worked_out": "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % (no size up to 16 mm² is within it; larger ones are not worked out)",
+    "checks.which.who_drops_in_line_none_worked_out": "{who} drops {percent} % at {amps} A in {line}; limit {limit} % (no size up to 16 mm² is within it; larger ones are not worked out)",
+    "checks.which.who_drops_none_worked_out": "{who} drops {percent} % at {amps} A; limit {limit} % (no size up to 16 mm² is within it; larger ones are not worked out)"
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -695,7 +698,10 @@
     "wires.rating.system_ac1": "Einphasig AC",
     "wires.rating.system_ac3": "Dreiphasig AC",
     "wires.rating.system_dc": "DC",
-    "wires.rating.typed_supply_how": "Die eigene Versorgung des Kabels für seinen Spannungsfall. Spannung und System zusammen angeben; ohne beides sagen es die Potenziale seiner Adern."
+    "wires.rating.typed_supply_how": "Die eigene Versorgung des Kabels für seinen Spannungsfall. Spannung und System zusammen angeben; ohne beides sagen es die Potenziale seiner Adern.",
+    "checks.which.who_would_drop_at_device_rating_none_worked_out": "{who} hätte {percent} % Spannungsfall bei {amps} A, dem Bemessungsstrom von {device} (Laststrom nicht bekannt); Grenze {limit} % (kein Querschnitt bis 16 mm² hält sie ein; größere werden nicht berechnet)",
+    "checks.which.who_drops_in_line_none_worked_out": "{who} verliert {percent} % bei {amps} A in {line}; Grenze {limit} % (kein Querschnitt bis 16 mm² hält sie ein; größere werden nicht berechnet)",
+    "checks.which.who_drops_none_worked_out": "{who} verliert {percent} % bei {amps} A; Grenze {limit} % (kein Querschnitt bis 16 mm² hält sie ein; größere werden nicht berechnet)"
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -1044,6 +1050,9 @@
     "wires.rating.system_ac1": "Monophasé CA",
     "wires.rating.system_ac3": "Triphasé CA",
     "wires.rating.system_dc": "CC",
-    "wires.rating.typed_supply_how": "L'alimentation propre au câble pour sa chute de tension. Indiquer la tension et le système ; sans les deux, les potentiels de ses conducteurs la donnent."
+    "wires.rating.typed_supply_how": "L'alimentation propre au câble pour sa chute de tension. Indiquer la tension et le système ; sans les deux, les potentiels de ses conducteurs la donnent.",
+    "checks.which.who_would_drop_at_device_rating_none_worked_out": "{who} aurait une chute de {percent} % à {amps} A, le calibre de {device} (courant de charge inconnu) ; limite {limit} % (aucune section jusqu'à 16 mm² ne la respecte ; les plus grandes ne sont pas calculées)",
+    "checks.which.who_drops_in_line_none_worked_out": "{who} chute de {percent} % à {amps} A dans {line} ; limite {limit} % (aucune section jusqu'à 16 mm² ne la respecte ; les plus grandes ne sont pas calculées)",
+    "checks.which.who_drops_none_worked_out": "{who} chute de {percent} % à {amps} A ; limite {limit} % (aucune section jusqu'à 16 mm² ne la respecte ; les plus grandes ne sont pas calculées)"
   }
 }

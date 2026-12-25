@@ -115,7 +115,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
             }
             Issue::VoltDropOver => {
                 let Ok(v) = &r.voltdrop else { continue };
-                use super::circuit::RestsOn;
+                use super::circuit::{Larger, RestsOn};
                 // The device whose rating it rests on is the one that protects it.
                 let protects = |tag: &String| Fill::names(dev.map(|d| About::Device(d.component)), tag.clone());
                 let said = match (&v.rests_on, v.larger) {
@@ -126,19 +126,29 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                         Sentence::new("{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} %")
                             .with("device", protects(d))
                     }
-                    (RestsOn::Device(d), Some((sz, p))) => Sentence::new(
+                    (RestsOn::Device(d), Some(Larger::NotWorkedOut)) => Sentence::new(
+                        "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                    )
+                    .with("device", protects(d)),
+                    (RestsOn::Device(d), Some(Larger::Within { size: sz, percent: p })) => Sentence::new(
                         "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % ({size} mm\u{b2} would drop {then} %)",
                     )
                     .with("device", protects(d))
                     .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                     .with("then", fmt_percent(p)),
-                    (RestsOn::Load(_), Some((sz, p))) if v.line.is_some() => {
+                    (RestsOn::Load(_), Some(Larger::NotWorkedOut)) if v.line.is_some() => Sentence::new(
+                        "{who} drops {percent} % at {amps} A in {line}; limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                    ),
+                    (RestsOn::Load(_), Some(Larger::NotWorkedOut)) => Sentence::new(
+                        "{who} drops {percent} % at {amps} A; limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                    ),
+                    (RestsOn::Load(_), Some(Larger::Within { size: sz, percent: p })) if v.line.is_some() => {
                         Sentence::new("{who} drops {percent} % at {amps} A in {line}; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
                             .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                             .with("then", fmt_percent(p))
                     }
                     (RestsOn::Load(_), None) if v.line.is_some() => Sentence::new("{who} drops {percent} % at {amps} A in {line}; limit {limit} %"),
-                    (RestsOn::Load(_), Some((sz, p))) => {
+                    (RestsOn::Load(_), Some(Larger::Within { size: sz, percent: p })) => {
                         Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
                             .with("size", crate::devices::ratings::dataset::fmt_num(sz))
                             .with("then", fmt_percent(p))
