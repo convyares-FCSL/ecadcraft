@@ -824,6 +824,35 @@ fn a_nested_line_of_a_half_elsewhere_is_listed_where_the_half_is() {
     }
 }
 
+/// One part number in upper and lower case is one part in every layout: a row of two connector halves says that only one
+/// of them has a supplier, and jumper bars are cut from one bar.
+#[test]
+fn a_part_number_in_two_cases_is_one_part() {
+    let F { mut h, x05, .. } = fixture(0xb0_1007);
+    let x = id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [60, 60]})).unwrap(), "device");
+    let tag = ecad_electrical::devices::tags::tag_shown_of(&h.doc(), x).unwrap();
+    let bought = json!({"company": "Shop", "part_number": "S-1"});
+    h.run("partset", json!({"device": format!("{tag}.S"), "made_by": {"company": "Generic", "part_number": "HALF-1"}, "bought_from": bought}))
+        .unwrap();
+    h.run("partset", json!({"device": format!("{tag}.P"), "made_by": {"company": "GENERIC", "part_number": "half-1"}})).unwrap();
+    for (n, positions, pn) in [(1, "1-2", "BAR-1"), (2, "4-5", "bar-1")] {
+        h.run("jumper", json!({"strip": x05.hex(), "positions": positions})).unwrap();
+        h.run("strippart", json!({"strip": x05.hex(), "jumper_bar": n, "part_number": pn})).unwrap();
+    }
+    h.cfg(|p| {
+        for nested in [false, true] {
+            let rows = p.reports().bom_with(Group::Location, nested);
+            let of = |pn: &str| -> Vec<_> { rows.iter().filter(|r| r.part_number.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(pn))).collect() };
+            let [half] = of("HALF-1")[..] else { panic!("one row, nested {nested}: {rows:#?}") };
+            assert_eq!((half.qty.to_string().as_str(), half.tags.len()), ("2", 2));
+            let differ = |v: &Option<ecad_electrical::reports::Agreed>| matches!(v, Some(ecad_electrical::reports::Agreed::Differ(_)));
+            assert!(differ(&half.supplier) && differ(&half.article), "nested {nested}: {half:#?}");
+            let [bar] = of("BAR-1")[..] else { panic!("one row, nested {nested}: {rows:#?}") };
+            assert_eq!(bar.qty.to_string(), "1", "two short bars are cut from one, nested {nested}");
+        }
+    });
+}
+
 /// A strip's parts are bought by the same rule as every other part: a manufacturer, manufacturer part number, supplier
 /// or supplier part number each names something to buy.
 #[test]

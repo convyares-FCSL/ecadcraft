@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::reports::Agreed;
 use crate::reports::bom::Qty;
+use crate::reports::same_text;
 use ecad_model::connectivity::jumper_bars::{self, BarEnd, Positions};
 use ecad_model::objects::devices::{GapItem, StripDefaults, StripItem, StripItemKind, StripPart, TerminalStrip};
 use ecad_model::objects::fields::FieldId;
@@ -817,7 +818,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     // (a piece one position long) are cut from the rows' offcuts, then from new bars ([`bars_for`]).
     // Bars with no part number are one part only where they are bought at one place under one code. Bars listed in
     // different places, or taking another number of the part each, are cut apart.
-    type PartKey = (Option<String>, Option<String>, Option<(Option<String>, Option<String>)>, Option<OnBom>, Qty);
+    type PartKey = (String, String, Option<(Option<String>, Option<String>)>, Option<OnBom>, Qty);
     let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
     let mut pieces: BTreeMap<PartKey, usize> = BTreeMap::new();
     let mut shown: BTreeMap<PartKey, Vec<(u32, Part)>> = BTreeMap::new();
@@ -826,7 +827,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             continue;
         }
         let p = shown_part(&l.part);
-        let key = (p.number.clone(), p.maker.clone(), p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone())), p.on_bom, p.each);
+        let unnumbered = p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone()));
+        let key = (same_text(p.number.as_deref()), same_text(p.maker.as_deref()), unnumbered, p.on_bom, p.each);
         shown.entry(key.clone()).or_default().push((l.n, p));
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;

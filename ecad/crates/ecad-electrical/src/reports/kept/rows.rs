@@ -361,11 +361,11 @@ impl ReportModels {
         }
         // One row per drawn half, grouped like devices, each followed by its part lines (`part.<n>.half`).
         self.half_groupings.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        for r in group_halves(self.connectors.values().flatten().map(|r| self.gathered_row(r.clone()))) {
+        for (r, halves) in group_halves(self.connectors.values().flatten().map(|r| self.gathered_row(r.clone()))) {
             let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
             let sort = (false, first, Owner::Device(r.devices.first().copied().unwrap_or(DeviceId(0))), 0);
             let mut rows = vec![r.clone()];
-            for (c, tag) in r.devices.iter().zip(&r.tags) {
+            for (c, tag) in &halves {
                 rows.extend(self.line_rows_of_half(*c, tag, &r.location));
             }
             v.push((r.loc_key(), sort, rows));
@@ -492,17 +492,17 @@ impl ReportModels {
     pub(super) fn number(&self, doc: &Document, rows: &mut [BomRow]) {
         let page = self.page_rows(doc, &crate::reports::bom::PageView::of(doc));
         let mut by_entry: BTreeMap<(Owner, u8), usize> = BTreeMap::new();
-        let mut by_part: BTreeMap<Option<&str>, Vec<(usize, &BomRow)>> = BTreeMap::new();
+        let mut by_part: BTreeMap<String, Vec<(usize, &BomRow)>> = BTreeMap::new();
         for (item, (_, r)) in (1..).zip(&page) {
             by_entry.extend(r.entries.iter().map(|e| (*e, item)));
-            by_part.entry(r.part_number.as_deref()).or_default().push((item, r));
+            by_part.entry(same_text(r.part_number.as_deref())).or_default().push((item, r));
         }
         for r in rows {
             let same = |o: &BomRow| {
                 let shared = if r.devices.is_empty() { o.devices.is_empty() } else { r.devices.iter().any(|d| o.devices.contains(d)) };
-                o.maker == r.maker && o.accessory == r.accessory && o.line == r.line && shared
+                same_text(o.maker.as_deref()) == same_text(r.maker.as_deref()) && o.accessory == r.accessory && o.line == r.line && shared
             };
-            let alike = by_part.get(&r.part_number.as_deref()).into_iter().flatten().filter(|(_, o)| same(o)).map(|(i, _)| *i);
+            let alike = by_part.get(&same_text(r.part_number.as_deref())).into_iter().flatten().filter(|(_, o)| same(o)).map(|(i, _)| *i);
             let items: BTreeSet<usize> = r.entries.iter().filter_map(|e| by_entry.get(e).copied()).chain(alike).collect();
             r.items = items.into_iter().collect();
         }
