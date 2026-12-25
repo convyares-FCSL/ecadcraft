@@ -526,4 +526,8 @@ pub struct ConnectionPointDef {
     /// Whether it is the + or the − of a DC device; copied to each [`ConnectionPoint`] made from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<Polarity>,
+    /// Which side of its device it is on, for a device that passes power through: what each [`ConnectionPoint`] made
+    /// from it starts with. `None`: the symbol does not say, and the point's marking does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<PointRole>,
 }

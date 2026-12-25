@@ -636,6 +636,12 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ec
     Some(if supply { PointRole::Supply } else { PointRole::Output })
 }
 
+/// The side a point made from `td`, labelled `label`, starts on: the symbol's own, else what its marking says
+/// ([`seeds_role`]).
+pub(crate) fn starts_on(ty: Option<&ecad_model::DeviceType>, td: &ecad_model::ConnectionPointDef, label: &str) -> Option<ecad_model::PointRole> {
+    td.role.or_else(|| seeds_role(ty, label))
+}
+
 /// One starter symbol in the catalogue.
 #[derive(Debug, Clone)]
 pub struct Starter {

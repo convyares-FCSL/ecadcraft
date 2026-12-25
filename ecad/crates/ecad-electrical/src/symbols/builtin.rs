@@ -47,6 +47,7 @@ pub fn builtin_coil() -> Result<Definition, CmdError> {
                 at: Pt::new(0.0, 5.0),
                 accepts: Default::default(),
                 polarity: Some(ecad_model::Polarity::Plus),
+                role: None,
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
@@ -54,6 +55,7 @@ pub fn builtin_coil() -> Result<Definition, CmdError> {
                 at: Pt::new(0.0, -5.0),
                 accepts: Default::default(),
                 polarity: Some(ecad_model::Polarity::Minus),
+                role: None,
             },
         ],
         ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Two-point coil"))

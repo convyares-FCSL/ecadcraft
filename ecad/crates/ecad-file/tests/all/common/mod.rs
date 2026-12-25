@@ -50,6 +50,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
@@ -57,6 +58,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -212,6 +214,7 @@ pub(crate) fn fixture() -> Fixture {
     let (c2, t2) = f.place(d1, Pt::new(150.0, 0.0), 0.0);
     let mut newer_def = coil(4.0);
     newer_def.defaults.family = Some(ecad_model::SymbolFamily::Contacts);
+    newer_def.connection_points[1].role = Some(PointRole::Output);
     let newer = from_library(newer_def, DefinitionId(0x77), 9);
     f.commit("Embed newer", vec![Op::EmbedDefinition { id: d2, definition: newer }]);
     let (c3, t3) = f.place(d2, Pt::new(200.0, 0.0), std::f64::consts::PI);

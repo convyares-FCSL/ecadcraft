@@ -594,3 +594,31 @@ fn a_points_polarity_is_set_in_the_builder_and_goes_with_the_symbol() {
     let b = h.state().library.builder.as_ref().unwrap();
     assert!(b.draft.has_polarity && b.draft.shape.points.iter().any(|p| p.polarity == Some(Polarity::Minus)));
 }
+
+/// The side of a point is part of the symbol: a new version brings it to the copies, except one whose side was set by
+/// hand, and a copy placed later starts with it.
+#[test]
+fn a_points_side_is_set_in_the_builder_and_every_copy_starts_with_it() {
+    use ecad_model::PointRole;
+    let mut h = shell(None);
+    let (reps, comps) = three_copies(&mut h);
+    run(&mut h, "pointrole", json!({"device": comps[2].hex(), "point": "BU", "role": "supply"}));
+    h.state_mut().edit_placed(reps[1]).unwrap();
+    h.run_steps(3);
+    h.get_by_id("library.details.points.side.2").click();
+    h.run_steps(3);
+    h.get_by_label("Output").click();
+    h.run_steps(3);
+    h.get_by_id(details::SAVE).click();
+    h.run_steps(4);
+    let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
+    assert!(rows[0].line().contains("2 is an output"), "the review says what changes: {:?}", rows[0].changes);
+    h.get_by_id(review::SAVE).click();
+    h.run_steps(4);
+    let v = run(&mut h, "place", json!({"symbol": "float1", "at": [250.0, 100.0]}));
+    let later = DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap());
+    let d = doc(&mut h);
+    let side = |c: &DeviceId| d.connection_points_of(*c).find(|(_, x)| x.label.as_deref() == Some("BU")).unwrap().1.role;
+    assert_eq!(comps.iter().map(side).collect::<Vec<_>>(), [Some(PointRole::Output), Some(PointRole::Output), Some(PointRole::Supply)]);
+    assert_eq!(side(&later), Some(PointRole::Output));
+}

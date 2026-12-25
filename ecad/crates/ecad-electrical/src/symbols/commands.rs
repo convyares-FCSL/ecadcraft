@@ -113,6 +113,7 @@ pub(crate) struct PointInput {
     pub at: Option<Pt>,
     pub wires: Option<u64>,
     pub polarity: Option<ecad_model::Polarity>,
+    pub role: Option<ecad_model::PointRole>,
 }
 
 /// A text slot as given.
@@ -158,7 +159,7 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
         let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
         let accepts = p.wires.map(|n| crate::devices::commands::point_wires::wires_taken(&format!("Point {key}"), n)).transpose()?;
-        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default(), polarity: p.polarity });
+        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default(), polarity: p.polarity, role: p.role });
     }
     for s in input.slots {
         let word = s.text.map(|t| t.trim().to_string()).ok_or(CmdError::refused("Each slot needs a `text`."))?;
@@ -520,6 +521,13 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                         None => format!("{k} is neither + nor -"),
                     });
                 }
+                if nd.role != td.role && t.is_some() {
+                    changes.push(match nd.role {
+                        Some(ecad_model::PointRole::Supply) => format!("{k} is on the supply side"),
+                        Some(ecad_model::PointRole::Output) => format!("{k} is an output"),
+                        None => format!("{k} has no side"),
+                    });
+                }
                 if nd.label != td.label {
                     let (a, b) = (
                         td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
@@ -623,12 +631,20 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     cps.remove(&t);
                 }
                 Some(nd) => {
-                    // A label or a number of wires set on the device itself stays; which is + and - is the symbol's.
+                    // A label, a number of wires or a side set on the device itself stays; which is + and - is the symbol's.
                     let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
                     let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
                     let polarity = nd.polarity;
-                    if (*label != term.label || accepts != term.accepts || polarity != term.polarity) && rewritten.insert(t) {
-                        let after = ConnectionPoint { label: label.clone(), accepts, polarity, ..term.clone() };
+                    let side = |d: &ConnectionPointDef| {
+                        crate::symbols::starts_on(
+                            Some(&comp.device_type),
+                            d,
+                            &d.label.as_ref().map_or_else(|| d.key.to_string(), ToString::to_string),
+                        )
+                    };
+                    let role = if nd.role != td.role && term.role == side(td) { side(nd) } else { term.role };
+                    if (*label != term.label || accepts != term.accepts || polarity != term.polarity || role != term.role) && rewritten.insert(t) {
+                        let after = ConnectionPoint { label: label.clone(), accepts, polarity, role, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
                         ops.push(Op::AddConnectionPoint { id: t, connection_point: after });
                     }
@@ -658,8 +674,9 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     accepts: nd.accepts,
                     polarity: nd.polarity,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
-                    role: crate::symbols::seeds_role(
+                    role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
+                        nd,
                         &nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
                     ),
                 },
@@ -1193,6 +1210,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             at: Pt::new(at.x - origin.x, at.y - origin.y),
             accepts: term.accepts,
             polarity: term.polarity,
+            role: term.role,
         });
     }
     content.points = points;
@@ -1320,7 +1338,7 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(device_type, &label),
+                        role: crate::symbols::starts_on(device_type, td, &label),
                     },
                 });
                 cps.insert(t, td.at);
@@ -1389,8 +1407,9 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(
+                        role: crate::symbols::starts_on(
                             Some(&device_type),
+                            td,
                             &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
                         ),
                     },

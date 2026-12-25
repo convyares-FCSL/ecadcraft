@@ -378,7 +378,8 @@
     "printed.pair_shields_at_only": "Pair shields earthed at {a} only",
     "printed.pair_shields_at_one": "Pair shields earthed at {a}",
     "printed.pair_shields_none": "Pair shields not earthed",
-    "printed.pair_shields_open": "Pair shields not earthed at {a}"
+    "printed.pair_shields_open": "Pair shields not earthed at {a}",
+    "library.details.side_of_a_supply": "The side of a power supply or a transformer this point is on. Left as not set, the point's marking says it."
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -759,7 +760,8 @@
     "printed.pair_shields_at_only": "Paarschirme nur an {a} geerdet",
     "printed.pair_shields_at_one": "Paarschirme geerdet an {a}",
     "printed.pair_shields_none": "Paarschirme nicht geerdet",
-    "printed.pair_shields_open": "Paarschirme nicht geerdet an {a}"
+    "printed.pair_shields_open": "Paarschirme nicht geerdet an {a}",
+    "library.details.side_of_a_supply": "Die Seite eines Netzteils oder Transformators, an der dieser Punkt liegt. Ohne Angabe bestimmt sie die Bezeichnung des Punkts."
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -1140,6 +1142,7 @@
     "printed.pair_shields_at_only": "Blindages de paires mis à la terre à {a} seulement",
     "printed.pair_shields_at_one": "Blindages de paires mis à la terre à {a}",
     "printed.pair_shields_none": "Blindages de paires non mis à la terre",
-    "printed.pair_shields_open": "Blindages de paires non mis à la terre à {a}"
+    "printed.pair_shields_open": "Blindages de paires non mis à la terre à {a}",
+    "library.details.side_of_a_supply": "Le côté de l'alimentation ou du transformateur où se trouve ce point. Sans indication, le repère du point le détermine."
   }
 }

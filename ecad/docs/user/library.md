@@ -73,7 +73,9 @@ its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overlo
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
    for none. In Details, each point's row also says how many wires it takes (two unless you change it) and
-   whether it is the + or the - of a DC device. Switch **Has polarity** on when a device of the symbol works one way round
+   whether it is the + or the - of a DC device, and, for a power supply or a transformer, whether it is on the supply
+   side or is an output: every copy you place starts with that side (left as **not set**, the point's marking says it,
+   as for the built-in symbols). Switch **Has polarity** on when a device of the symbol works one way round
    only ([Which points are + and -](wires.md#which-points-are--and--)).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
    manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
@@ -142,8 +144,8 @@ and built-ins you edited into project symbols, are not touched: update those wit
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
-Each of `points` is `{key, label?, at, wires?, polarity?}`; `wires` is how many wires it takes, two when left out, and
-`polarity` is `plus` or `minus` on a DC device's point.
+Each of `points` is `{key, label?, at, wires?, polarity?, role?}`; `wires` is how many wires it takes, two when left out,
+`polarity` is `plus` or `minus` on a DC device's point, and `role` is `supply` or `output`, the side of its device it is on.
 
 A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: its type,
 one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is

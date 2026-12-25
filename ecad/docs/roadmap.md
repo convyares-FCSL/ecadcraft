@@ -294,7 +294,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-10 W | Cable text and stubs: move the length text, a stub for each core, one label per route, a cable mark button | Built. A stub is drawn for each core a cable takes to another page | Use |
 | WIR-11 | Potentials table: line pattern, the load against its supply, and the name at open ends | Columns show a dash | Design |
 | WIR-12 ✓ | Continuation arrows take the new name when a potential is renamed | Built | Use |
-| WIR-13 | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Set on each device in Properties; a new copy takes it from the point's marking. Agreed: a new field on a symbol's stored point, made with the other file changes. | Design |
+| WIR-13 W | A connection point's side (supply or output) kept in a symbol of your own, so every copy starts with it | Built. Set in the symbol builder and kept when a symbol is made from a device; an updated symbol moves the side of its copies unless one was set on the device | Design |
 | WIR-15 | Volt drop added up from the incoming supply to each load, starting again at a power supply or transformer | Each cable and each wire on its own. Above the first breaker Power gives no current, so those wires need a typed load | Use |
 | WIR-18 ✓ | Joining two numbered wires keeps the same number every time, and says which | Built | Use |
 | WIR-19 W | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Built | Use |

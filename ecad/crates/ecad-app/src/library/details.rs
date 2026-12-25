@@ -22,9 +22,11 @@ const WARNING_BAR: [egui::Vec2; 2] = [egui::vec2(0.0, -1.5), egui::vec2(0.0, 1.5
 const WARNING_PX: f32 = 1.3;
 
 /// The width of a point's label entry.
-const LABEL_WIDTH: f32 = 120.0;
+const LABEL_WIDTH: f32 = 72.0;
 /// The width of the entry for how many wires a point takes.
 const WIRES_WIDTH: f32 = 64.0;
+/// The width of the list of a point's side.
+const SIDE_WIDTH: f32 = 96.0;
 
 /// Stable ids (author ids); the panel's own is its area's id.
 pub const DETAILS: &str = "library.details";
@@ -235,6 +237,12 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             let polarity_id = format!("library.details.points.polarity.{}", p.key);
             if let Some(polarity) = crate::inspector::points::polarity_list(ui, (&p.key.to_string(), &polarity_id), p.polarity, !fixed) {
                 b.draft.set_polarity(i, polarity);
+            }
+            let side_id = format!("library.details.points.side.{}", p.key);
+            let side = ui.scope(|ui| crate::inspector::points::side_list(ui, (&p.key.to_string(), &side_id), p.role, !fixed, SIDE_WIDTH));
+            side.response.on_hover_text(tr!("library.details.side_of_a_supply"));
+            if let Some(side) = side.inner {
+                b.draft.set_role(i, side);
             }
             ui.label(RichText::new(format!("{}, {}", draft::fmt_mm(p.at.x), draft::fmt_mm(p.at.y))).small().color(c32(s.text_3)));
             if !fixed

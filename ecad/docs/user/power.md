@@ -56,7 +56,8 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
 - A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
   point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
   are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
-  side. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
+  side. A symbol of your own can say it for each point in the symbol builder ([Draw a new symbol](library.md#draw-a-new-symbol)),
+  and then every copy starts with it. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
   device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.

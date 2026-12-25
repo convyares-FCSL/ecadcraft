@@ -978,7 +978,14 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
 /// of each deck.
 pub fn connection_points(key: StarterKey) -> Option<Vec<ConnectionPointDef>> {
     let (t, n) = of_starter(key).filter(|(t, _)| !t.passes_through())?;
-    let d = |k: PointKey, x: f64, y: f64| ConnectionPointDef { key: k, label: None, at: p(x, y), accepts: Default::default(), polarity: None };
+    let d = |k: PointKey, x: f64, y: f64| ConnectionPointDef {
+        key: k,
+        label: None,
+        at: p(x, y),
+        accepts: Default::default(),
+        polarity: None,
+        role: None,
+    };
     let clamp = |n: u32, c: u8| PointKey::Level { level: u8::try_from(n).unwrap_or(u8::MAX), clamp: c };
     Some(match (t.breaks, n) {
         (true, _) => vec![d(clamp(1, 1), 0.0, 10.0), d(clamp(1, 2), 0.0, -10.0)],

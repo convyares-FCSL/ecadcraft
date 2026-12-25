@@ -519,6 +519,9 @@ pub struct ConnectionPointDef {
     /// The + or the − of a DC device (`plus`, `minus`); left out when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<m::Polarity>,
+    /// The side of its device it is on (`supply`, `output`); left out when the symbol does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<m::PointRole>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1519,7 +1522,14 @@ impl From<&m::Definition> for Definition {
             connection_points: d
                 .connection_points
                 .iter()
-                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity })
+                .map(|t| ConnectionPointDef {
+                    key: t.key.clone(),
+                    label: t.label.clone(),
+                    at: pt(t.at),
+                    accepts: t.accepts,
+                    polarity: t.polarity,
+                    role: t.role,
+                })
                 .collect(),
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1930,7 +1940,7 @@ impl From<Definition> for m::Definition {
             connection_points: d
                 .connection_points
                 .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity })
+                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role })
                 .collect(),
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),

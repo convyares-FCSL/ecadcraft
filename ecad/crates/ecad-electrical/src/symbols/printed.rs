@@ -140,6 +140,7 @@ fn edges(c: &[ConnectionPointDef]) -> Vec<ConnectionPointDef> {
             at: Pt::new(x, y),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         })
         .collect()
 }
