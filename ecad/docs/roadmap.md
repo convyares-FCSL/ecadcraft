@@ -352,7 +352,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-9 | The circuit checks reach further: a supply with every pole left open, loads with more than two points, strips that feed only sensors or PLC cards, a dead end on a line that also feeds a load, a pole bypassed through another device, and joined outputs on a supply with more than two | Left out, so an unfinished drawing is not full of warnings | Use |
 | CHK-10 W | Checks say Note, not Info, and their words match the settled names | Built, in the lists, the commands' answers and the release files | Review |
 | CHK-11 W | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | Built: an error, or a warning where they may be one supply | Use |
-| CHK-12 | The Release button's error and warning counts are those of the Checks screen | They leave out the PLC rows and the arrows' rows, until a check is off or a row ignored; the Checks screen and the release itself have them | Review |
+| CHK-12 W | The Release button's error and warning counts are those of the Checks screen | Built: one list keeps both, the PLC rows and the arrows' rows with them | Review |
 
 **Project and tests**
 
