@@ -41,6 +41,7 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
         article_number: clean(comp.article_number()),
         location,
         function: locations::resolve_function(doc, c),
+        user: comp.user.clone(),
         goto,
     };
     // A connector has one BOM row per half, kept apart; a part of its own (both halves under one number) and

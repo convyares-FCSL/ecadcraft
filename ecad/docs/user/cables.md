@@ -60,19 +60,21 @@ Right-click the slash for the cable's wheel:
 - **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
   type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's
   next spare core. Resting on a cable opens its spare cores beside it, with their colours; click one to take
-  that core. A core marked **Spare** is not offered. A cable with none spare is listed but can't be picked. A
-  click on the slot itself makes a new cable with the wire. On a wire already in a cable the slot is greyed and
-  says which cable. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
+  that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
+  picks. A core marked **Spare** is left open on purpose: it is never
+  offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
+  click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
-- **Take a wire off:** click the greyed **Add to cable** on its wheel, then **Take off cable**; also in Ctrl+K. The wire,
+- **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+K. The wire,
   its number and its lines stay; its core is spare again and leaves the slash. Typed:
-  `cabletakeoff {"wires":["<id>"]}`. A wire that goes on to another page with the cable is refused until the cable's
-  reference there is deleted.
+  `cabletakeoff {"wires":["<id>"]}`. A wire that goes on to another page with the cable stays in it until the cable's
+  reference there is deleted: the slot is greyed and says so.
 - **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
   slashes also takes off the cores only that page shows, unless another slash there shows them too. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
 - **Hover** the slash: the cable's tag and view, and the wires of the cores this slash shows (`Shows 2 of its 5 cores`
-  when the cable has more). On a wire: `In cable …`, with its core.
+  when the cable has more). On a wire: `In cable …`, with its core. A wire with no number is named by where it runs
+  (`wire -K1:A1 to -X1:3`), here and in every answer, and a cable with no tag reads `(no tag)`.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
   `H07RN-F 4G1.5`; with no type, its cores as typed).
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
@@ -93,6 +95,9 @@ connector, runs between its own cable's two ends: the wire list, the core table 
 connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
 wire that is no drain keeps the nearer end of the line it lands on. With arrows, any of the lines takes the
 slash, also the one between the arrow and the T.
+
+Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
+it.
 
 ## Screen, pairs and length
 

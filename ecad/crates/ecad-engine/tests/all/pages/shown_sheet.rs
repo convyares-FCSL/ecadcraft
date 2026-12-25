@@ -42,6 +42,8 @@ fn three_sheets(seed: u64) -> (H, PageId) {
         // Bought, so each coil has its BOM row.
         h.s.execute("partset", &json!({"device": c["device"], "made_by": {"part_number": format!("CT-{i}")}})).unwrap();
     }
+    // Opening shows the rows as they last were: they are brought up to date first.
+    h.cfg(|p| _ = p.reports());
     h.activate(bom);
     assert_eq!(h.p(|p| p.shown_sheet(bom)), (0, 3));
     (h, bom)

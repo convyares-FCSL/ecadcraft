@@ -5,10 +5,7 @@ use std::path::PathBuf;
 
 use crate::common::{PROJECT, SEED, WRITER};
 use ecad_file::Store;
-use ecad_model::naming::text::Text;
-use ecad_model::{
-    Author, Device, DeviceId, DeviceLink, IdAllocator, Ledger, LinkId, LinkKind, Op, Project, UserFieldDef, UserFieldId, UserFieldKind, UserValue,
-};
+use ecad_model::{Author, Device, DeviceId, DeviceLink, IdAllocator, Ledger, LinkId, LinkKind, Op, UserFieldNo};
 
 struct TempDir(PathBuf);
 
@@ -32,13 +29,10 @@ impl Drop for TempDir {
 fn ledger() -> Ledger {
     let mut l = Ledger::new(SEED);
     let mut ids = IdAllocator::seeded(72);
-    let (a, b, link, f): (DeviceId, DeviceId, LinkId, UserFieldId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
-    let def = UserFieldDef { id: f, name: Text::new("Panel row").unwrap(), kind: UserFieldKind::Text };
-    let project = Project { user_fields: vec![def], ..Project::default() };
+    let (a, b, link): (DeviceId, DeviceId, LinkId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let mut with_value = Device::default();
-    with_value.user.insert(f, UserValue::Text(Text::new("top").unwrap()));
+    with_value.user.insert(UserFieldNo::Two, "top".parse().unwrap());
     let ops = vec![
-        Op::ModifyProject { before: Project::default(), after: project },
         Op::CreateDevice { id: a, device: with_value },
         Op::CreateDevice { id: b, device: Device::default() },
         Op::AddDeviceLink { id: link, link: DeviceLink { kind: LinkKind::AuxiliaryBlock, a, b } },
@@ -71,12 +65,20 @@ fn the_link_record_is_strict() {
     let l = ledger();
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
     let v = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
-    assert_eq!(v["ops"][3]["link"]["kind"], "auxiliary_block", "{v}");
+    assert_eq!(v["ops"][2]["link"]["kind"], "auxiliary_block", "{v}");
     assert_eq!(ecad_file::record::decode_tx(&v).unwrap().ops, tx.ops);
     let mut bad = v.clone();
-    bad["ops"][3]["link"]["kind"] = "glued".into();
+    bad["ops"][2]["link"]["kind"] = "glued".into();
     assert!(ecad_file::record::decode_tx(&bad).is_err());
-    let mut bad = v;
-    bad["ops"][1]["device"]["user"] = serde_json::json!({"x": {"text": "top"}});
-    assert!(ecad_file::record::decode_tx(&bad).is_err(), "a user value under a key that is not a field id");
+    assert_eq!(v["ops"][0]["device"]["user"], serde_json::json!({"2": "top"}), "a value under its field's number");
+    for (user, why) in [
+        (serde_json::json!({"6": "top"}), "there are five"),
+        (serde_json::json!({"Panel row": "top"}), "a name is not a number"),
+        (serde_json::json!({"2": ""}), "a blank value is left out"),
+        (serde_json::json!({"2": 3}), "a value is text"),
+    ] {
+        let mut bad = v.clone();
+        bad["ops"][0]["device"]["user"] = user;
+        assert!(ecad_file::record::decode_tx(&bad).is_err(), "{why}");
+    }
 }

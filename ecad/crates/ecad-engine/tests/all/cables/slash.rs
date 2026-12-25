@@ -397,7 +397,7 @@ fn cableadd_refuses_a_wire_already_in_a_cable() {
     let other = wire(&mut f.h, json!([[0, 60], [60, 60]]), "W60");
     let head = f.h.head();
     let e = f.h.run("cableadd", json!({"wires": [other.hex(), other.hex()]})).expect_err("listed twice");
-    assert!(e.contains(&format!("`wires` lists wire {} twice", other.hex())), "{e}");
+    assert!(e.contains("`wires` lists wire W60 twice"), "{e}");
     assert_eq!(f.h.head(), head);
     f.h.run("cableadd", json!({"wires": [other.hex()]})).unwrap();
 }
@@ -420,7 +420,7 @@ fn erasing_the_slash_keeps_the_cable_and_deleting_the_cable_keeps_the_wires() {
     let head = f.h.head();
     let r = f.h.run("ecaddelete", json!({"cable": k.hex()})).unwrap();
     assert_eq!(f.h.head(), head + 1);
-    assert_eq!(r["message"], json!(format!("Cable {} deleted; its 3 wires are kept.", k.hex())));
+    assert_eq!(r["message"], json!("Cable -W01 deleted; its 3 wires are kept."));
     let d = f.h.doc();
     assert!(d.cables().is_empty());
     assert!(!d.items().contains_key(&item) && !d.representations().contains_key(&rid), "the slash goes with it");
@@ -781,7 +781,7 @@ fn the_echo_reports_ignored_lines() {
     let log = f.h.s.log.join("\n");
     let d = f.h.doc();
     let k = *d.cables().keys().next().unwrap();
-    assert!(log.contains(&format!("Cable {} created with 3 wires: ", k.hex())), "{log}");
+    assert!(log.contains(&format!("Cable {} created with 3 wires: ", d.cables()[&k].tag().unwrap())), "{log}");
     // A wire is named by its number.
     for w in [f.w0, f.w5, f.w10] {
         let n = d.wires()[&w].number_text().unwrap().to_string();
@@ -1707,7 +1707,7 @@ fn cableadd_refuses_a_wire_listed_twice() {
     let k = r["cable"].as_str().unwrap().to_string();
     let (head, before) = (f.h.head(), f.h.doc());
     let e = f.h.run("cableadd", json!({"cable": k, "wires": [w5, w5]})).unwrap_err();
-    assert!(e.contains(&format!("`wires` lists wire {w5} twice; nothing was changed")), "{e}");
+    assert!(e.contains(&format!("`wires` lists wire {} twice; nothing was changed", before.wires()[&f.w5].number_text().unwrap())), "{e}");
     assert_eq!((f.h.head(), f.h.doc()), (head, before));
     // Adding a member again (already in this cable) is refused too.
     assert!(f.h.run("cableadd", json!({"cable": k, "wires": [w0]})).is_err());
@@ -1748,4 +1748,37 @@ fn cableadd_cap_holds_for_the_whole_cable() {
     assert_eq!(h.doc().cables()[&kid].cores.len(), max, "exactly max via an existing cable");
     let e = refused(&mut h, json!({"cable": k, "wires": hx(max..max + 1)}), "full + 1");
     assert_eq!(e, format!("a cable holds at most {max} wires; nothing was changed"));
+}
+
+/// Hover cards, refusals and answers name a wire, a line and a cable that have no number and no tag by where they run,
+/// never by a part of an id.
+#[test]
+fn no_part_of_an_id_names_a_wire_line_or_cable() {
+    let mut h = H::new(0x38);
+    h.points_at(&[(0.0, 0.0), (60.0, 0.0), (0.0, 10.0)]);
+    let w = h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap()["wire"].clone();
+    h.run("wire", json!({"points": [[0, 10], [60, 10]]})).unwrap();
+    let k = h.run("cableslash", json!({"from": [30, -3], "to": [30, 13]})).unwrap()["cable"].clone();
+    h.run("setprop", json!({"cable": k, "key": "tag", "value": null})).unwrap();
+    let doc = h.doc();
+    let (cable, wire) = (*doc.cables().keys().next().unwrap(), *doc.wires().keys().next().unwrap());
+    let page = doc.page_order()[0];
+    let mut said: Vec<String> = Vec::new();
+    let mut hover = |lines: Vec<ecad_electrical::hover::HoverLine>| said.extend(lines.into_iter().map(|l| l.text).filter(|t| !t.starts_with("id ")));
+    hover(ecad_electrical::cables::hover::cable_lines(&doc, page, cable, None));
+    hover(ecad_electrical::wires::hover::wire_lines(&doc, Some(wire), None, page));
+    for t in doc.connection_points().keys() {
+        hover(ecad_electrical::devices::hover::connection_point_lines(&doc, *t));
+    }
+    said.push(h.run("cableslash", json!({"from": [40, -3], "to": [40, 3]})).unwrap_err());
+    said.push(h.run("cableslash", json!({"from": [40, 7], "to": [40, 13]})).unwrap_err());
+    said.push(h.run("cableadd", json!({"wires": [w]})).unwrap_err());
+    said.push(h.run("ecaddelete", json!({"cable": k})).unwrap()["message"].as_str().unwrap_or_default().to_string());
+    let ids = doc.wires().keys().map(|x| x.hex()).chain(doc.routes().keys().map(|x| x.hex())).chain([cable.hex()]);
+    for id in ids.chain(doc.devices().keys().map(|x| x.hex())) {
+        for line in &said {
+            assert!(!line.contains(&id[..8]), "{line}");
+        }
+    }
+    assert!(said.iter().any(|l| l.contains(":1 to ") || l.contains(" to ")), "a wire is named by its ends: {said:?}");
 }

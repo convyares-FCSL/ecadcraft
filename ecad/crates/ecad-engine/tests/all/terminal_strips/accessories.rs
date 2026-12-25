@@ -1448,3 +1448,94 @@ fn a_hidden_jumper_bar_still_joins_its_nets() {
     assert_eq!(net_number(&mut a.h, a.t[0]), net_number(&mut a.h, a.t[1]), "still one net");
     a.h.check();
 }
+
+/// The strip-rule-not-followed row's sentences, and the commands its button runs.
+fn rule_rows(h: &mut H) -> Vec<(String, Vec<(String, &'static str, Value)>)> {
+    h.cfg(|p| {
+        let doc = p.ledger.document().clone();
+        let rows = p.checks().sorted(&doc).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StripRuleNotFollowed);
+        rows.map(|c| (c.said.english(), ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), c.fix.unwrap()))).collect()
+    })
+}
+
+fn rule(h: &mut H, what: &str, value: &str) {
+    h.run("setdefault", json!({"key": format!("terminal_block.rule.{what}"), "level": "project", "value": value})).unwrap();
+}
+
+/// A strip gets what the rule says when asked, a person's own accessories count and stay, and asked again only the rule's move.
+#[test]
+fn a_strip_gets_its_ends_and_partitions_by_rule() {
+    let mut f = fixture(0x30_51);
+    let s = f.strip.hex();
+    f.acc(json!({"at": "start", "items": ["end_stop"]}));
+    f.acc(json!({"at": "3", "items": ["partition"]}));
+    let ask = json!({"strips": [s]});
+    assert!(rule_rows(&mut f.h).is_empty(), "no rule, nothing lacking");
+    let e = f.h.run("placebyrule", ask.clone()).unwrap_err();
+    assert!(e.contains("No rule is set for -X01"), "{e}");
+    for what in ["end_stops", "end_plates", "between_types"] {
+        rule(&mut f.h, what, "yes");
+    }
+    f.same_as_built();
+    let own = kinds(&f.plan());
+    assert_eq!(own.iter().filter(|k| k.contains('@')).count(), 2, "a rule places nothing by itself: {own:?}");
+    let rows = rule_rows(&mut f.h);
+    assert_eq!(rows.len(), 1);
+    let (said, fix) = &rows[0];
+    assert!(said.contains("1 end stop") && said.contains("3 end plates") && said.contains("2 partitions"), "{said}");
+
+    let (before, head) = (f.h.doc(), f.h.head());
+    f.h.run(fix[0].1, fix[0].2.clone()).unwrap();
+    assert_eq!(f.h.head(), head + 1);
+    let k = kinds(&f.plan());
+    let placed: Vec<&str> = k.iter().map(String::as_str).filter(|k| k.contains('@')).collect();
+    assert_eq!(
+        placed,
+        ["end_stop@start", "partition@3", "end_plate@6", "partition@6", "end_plate@8", "partition@8", "end_plate@14", "end_stop@end"],
+        "the PE terminals are 7 and 8: {k:?}"
+    );
+    assert!(rule_rows(&mut f.h).is_empty(), "nothing lacks now");
+    let one = std::collections::BTreeSet::from([f.strip]);
+    let section = ecad_electrical::properties::device_section(&f.h.doc(), &ecad_drawing_style::REGISTRY, None, &one, None);
+    let words = section.rows.iter().find(|r| r.key == "acc.placed").unwrap().value.clone();
+    assert!(words.contains("end stop (by rule)") && words.contains("after 3: partition \u{b7}"), "{words}");
+    f.same_as_built();
+    let after = f.h.doc();
+    f.h.run("placebyrule", ask.clone()).unwrap();
+    assert!(f.h.doc() == after, "asked again it changes nothing");
+
+    // A rule taken away takes its own with it, and leaves the partition a person placed.
+    for what in ["end_stops", "end_plates", "between_types"] {
+        rule(&mut f.h, what, "no");
+    }
+    let v = f.h.run("placebyrule", ask).unwrap();
+    assert!(v["message"].as_str().unwrap().contains("Taken off -X01"), "{v}");
+    assert!(f.h.doc().devices()[&f.strip] == before.devices()[&f.strip], "the strip is as the person left it");
+}
+
+/// A partition goes between two potentials that are known and differ, and never where a jumper bar passes.
+#[test]
+fn a_partition_by_rule_parts_potentials_and_no_jumper_bar() {
+    let mut h = H::numbered(0x30_52);
+    h.first_page();
+    for (i, p) in ["L1", "L1", "24V", "24V", "0V"].iter().enumerate() {
+        let x = 50.0 + 40.0 * f64::from(u32::try_from(i).unwrap());
+        let line = h.wire_pp(&[(x, 220.0), (x, 100.0)]).unwrap()["route"].clone();
+        h.run("potential", json!({"line": line, "value": p})).unwrap();
+    }
+    h.wire_pp(&[(250.0, 220.0), (250.0, 100.0)]).unwrap();
+    let v = h.run("terminalblocks", json!({"from": [30, 160], "to": [280, 160]})).unwrap();
+    let s = id::<DeviceId>(&v, "strip").hex();
+    rule(&mut h, "between_potentials", "yes");
+    let parted = |h: &mut H| {
+        h.run("placebyrule", json!({"strips": [s]})).unwrap();
+        let plan = h.run("stripplan", json!({"strip": s})).unwrap()["strips"][0].clone();
+        kinds(&plan).into_iter().filter(|k| k.contains('@')).collect::<Vec<_>>()
+    };
+    assert_eq!(parted(&mut h), ["partition@2", "partition@4"], "the last terminal's potential is not known");
+    rule(&mut h, "between_types", "yes");
+    h.run("strip", json!({"strip": s, "offer": "6+1DIS"})).unwrap();
+    assert_eq!(parted(&mut h), ["partition@2", "partition@4", "partition@6"]);
+    h.run("jumper", json!({"strip": s, "positions": "6-7"})).unwrap();
+    assert_eq!(parted(&mut h), ["partition@2", "partition@4"]);
+}

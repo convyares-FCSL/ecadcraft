@@ -3,7 +3,7 @@
 use ecad_model::{Document, End, PageId, RouteEnd, RouteId, WireId};
 
 use crate::hover::HoverLine;
-use crate::terminal_strips::terminal_blocks::{connection_point_name, short};
+use crate::terminal_strips::terminal_blocks::connection_point_name;
 
 /// A wire's lens: wire `w` (the one a clicked line stands for, when it has one) and the open ends
 /// of route `route` (the line clicked, or the wire's line on `page`).
@@ -17,10 +17,7 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
         None => vec!["Wire line (no connection points yet)".into()],
     };
     if let Some((w, k)) = w.and_then(|w| doc.cables_of(w).first().map(|k| (w, *k))) {
-        let name = match doc.cables().get(&k).and_then(|x| x.tag_shown()) {
-            Some(t) => t,
-            None => format!("{}\u{2026}", short(&k.hex())),
-        };
+        let name = crate::cables::cable_title(doc, k);
         match crate::cables::hover::core_of(doc, k, w) {
             Some(c) => lines.push(format!("In cable {name}, core {c}").into()),
             None => lines.push(format!("In cable {name}").into()),
@@ -39,11 +36,8 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
                     }
                 }
                 Some(x) => {
-                    let of = x
-                        .device()
-                        .and_then(|c| doc.devices().get(&c))
-                        .and_then(|c| c.tag_shown())
-                        .unwrap_or_else(|| short(&x.owner.subject_hex()).to_string());
+                    let tag = x.device().and_then(|c| doc.devices().get(&c)).and_then(|c| c.tag_shown());
+                    let of = tag.unwrap_or_else(|| "(no tag)".into());
                     format!("End {end:?}: connection point {} of {of}", connection_point_name(doc, t)).into()
                 }
                 None => HoverLine::quiet(format!("End {end:?}: not connected")),

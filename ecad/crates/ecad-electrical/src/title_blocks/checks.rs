@@ -34,6 +34,7 @@ pub const MAX_PAGES: usize = 10_000;
 pub fn touches(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
+        Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => field.user_no().is_some(),
         Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
         Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_), .. } => true,
@@ -187,6 +188,7 @@ fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId) -> F
     };
     inp.function = shown(crate::locations::designations::Aspect::Function);
     inp.location = shown(crate::locations::designations::Aspect::Location);
+    inp.user = crate::title_blocks::bind::user(doc, page, &inp.block.layout);
     inp
 }
 

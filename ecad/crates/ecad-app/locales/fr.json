@@ -294,7 +294,6 @@
   "cmd.undoissue": "Annuler l'émission",
   "cmd.undomerge": "Annuler la fusion",
   "cmd.unlinkdevices": "Délier les appareils",
-  "cmd.userfield": "Champ utilisateur",
   "cmd.checkpoint": "Nouvelle version",
   "cmd.wirelist": "Liste des fils",
   "cmd.wiresettings": "Paramètres des fils",

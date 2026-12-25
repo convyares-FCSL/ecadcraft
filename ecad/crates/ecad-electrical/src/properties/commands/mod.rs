@@ -135,6 +135,11 @@ pub static PROP_RULES: &[PropRule] = &[
             None => Err(CmdError::NotFound(ecad_model::Noun::Device)),
         }),
     },
+    PropRule {
+        what: "a user field, by the name shown",
+        claims: |doc, o, k| crate::user_fields::is_named(doc, o, k),
+        build: Build::Record(crate::user_fields::setprop),
+    },
     PropRule { what: "free text", claims: |_, o, _| is_component(o), build: Build::Value(free_text) },
     FREE_TEXT,
 ];
@@ -747,7 +752,8 @@ pub struct SetpropParams {
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
-    /// The property's key.
+    /// The property's key. A user field of a device or cable is `user.` and its number, 1 to 5, or the name shown
+    /// (`user.1`, `user.Panel row`).
     pub key: String,
     /// The value, or null to clear the property.
     #[serde(deserialize_with = "nullable")]

@@ -788,69 +788,19 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
     assert_eq!(serde_json::from_value::<Definition>(v).unwrap(), head);
 }
 
-/// A device's user values must name a field the project defines and be
-/// of its kind; removing a field a device still uses is refused; a file holding a bad value is an
-/// invariant breach.
+/// A user field's rule gives it a name and nothing else, on the op and in a document read back.
 #[test]
-fn user_values_name_a_defined_field_of_its_kind() {
-    use ecad_model::naming::text::Text;
-    use ecad_model::{Project, UserFieldDef, UserFieldId, UserFieldKind, UserValue};
+fn a_user_field_has_a_name_and_is_never_required() {
+    use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+    let rule = |required| FieldRule { required, name: Some(FieldName::new("Panel row").unwrap()) };
+    let set = |r| Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::DeviceUser1, before: None, after: Some(r) };
     let mut l = Ledger::new(31);
-    let mut ids = IdAllocator::seeded(31);
-    let (c, f, g): (DeviceId, UserFieldId, UserFieldId) = (ids.fresh(), ids.fresh(), ids.fresh());
-    let side = UserFieldKind::Choice { options: vec![Text::new("Left").unwrap(), Text::new("Right").unwrap()] };
-    let defs = vec![
-        UserFieldDef { id: f, name: Text::new("Row").unwrap(), kind: UserFieldKind::Number { unit: None } },
-        UserFieldDef { id: g, name: Text::new("Side").unwrap(), kind: side.clone() },
-    ];
-    let project = Project { user_fields: defs, ..Project::default() };
-    l.commit(Author::User, "fields", vec![Op::ModifyProject { before: Project::default(), after: project.clone() }]).unwrap();
-    l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: Device::default() }]).unwrap();
-    let set = |user: Vec<(UserFieldId, UserValue)>| {
-        let mut d = Device::default();
-        d.user.extend(user);
-        Op::ModifyDevice { id: c, before: Device::default(), after: d }
-    };
-    let cases: Vec<(&str, Vec<(UserFieldId, UserValue)>, bool)> = vec![
-        ("a number", vec![(f, UserValue::Number(3.0))], true),
-        ("an offered choice", vec![(g, UserValue::Choice(Text::new("Left").unwrap()))], true),
-        ("text in a number field", vec![(f, UserValue::Text(Text::new("3").unwrap()))], false),
-        ("a choice not offered", vec![(g, UserValue::Choice(Text::new("Up").unwrap()))], false),
-        ("not a finite number", vec![(f, UserValue::Number(f64::NAN))], false),
-        ("an unknown field", vec![(ids.fresh(), UserValue::Flag(true))], false),
-    ];
-    for (name, user, ok) in cases {
-        let r = l.commit(Author::User, name, vec![set(user)]);
-        assert_eq!(r.is_ok(), ok, "{name}: {r:?}");
-        if ok {
-            l.undo(Author::User).unwrap();
-        }
-    }
-    // A field a device uses cannot go while the value is there.
-    l.commit(Author::User, "value", vec![set(vec![(f, UserValue::Number(3.0))])]).unwrap();
-    let mut fewer = project.clone();
-    fewer.user_fields.retain(|d| d.id != f);
-    assert!(l.commit(Author::User, "drop", vec![Op::ModifyProject { before: project.clone(), after: fewer.clone() }]).is_err());
-    // Read back: the value survives a JSON round trip, and the parser reads each kind.
-    let doc = l.document();
-    let back: ecad_model::Document = serde_json::from_str(&serde_json::to_string(doc).unwrap()).unwrap();
-    assert_eq!(&back, doc);
-    assert!(back.check().is_ok());
-    assert!(
-        matches!(UserValue::parse(&UserFieldKind::Number { unit: Some(Text::new("mm").unwrap()) }, "12.5 mm"), Ok(UserValue::Number(n)) if n == 12.5)
-    );
-    assert!(UserValue::parse(&side, "right").is_ok_and(|v| v == UserValue::Choice(Text::new("Right").unwrap())));
-    assert!(UserValue::parse(&side, "up").is_err());
-    assert!(UserValue::parse(&UserFieldKind::Flag, "maybe").is_err());
-    // Two fields of one name, or a choice field with no choices, are not a project.
-    let mut twice = project.clone();
-    twice.user_fields.push(UserFieldDef { id: ids.fresh(), name: Text::new("row").unwrap(), kind: UserFieldKind::Flag });
-    assert!(twice.problem().is_some_and(|p| p.contains("twice")), "{:?}", twice.problem());
-    let none = Project {
-        user_fields: vec![UserFieldDef { id: ids.fresh(), name: Text::new("X").unwrap(), kind: UserFieldKind::Choice { options: vec![] } }],
-        ..Project::default()
-    };
-    assert!(none.problem().is_some());
+    assert!(l.commit(Author::User, "required", vec![set(rule(Some(true)))]).is_err());
+    l.commit(Author::User, "named", vec![set(rule(None))]).unwrap();
+    let mut v = serde_json::to_value(l.document()).unwrap();
+    assert!(serde_json::from_value::<ecad_model::Document>(v.clone()).unwrap().check().is_ok());
+    v["settings"]["fields"]["device.user_1"]["required"] = true.into();
+    assert!(serde_json::from_value::<ecad_model::Document>(v).unwrap().check().is_err());
 }
 
 /// `AddDeviceLink`/`RemoveDeviceLink` join two different devices once,

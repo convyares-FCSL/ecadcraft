@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{CableId, CoreLabel, CorePosition, Op, WireId};
+use ecad_model::{CableId, CoreLabel, CorePosition, Document, Op, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -71,9 +71,7 @@ impl Generic for Cabletakeoff {
                     continue;
                 };
                 if !core.through.is_empty() {
-                    let tag = cable_title(doc, *k);
-                    let words = format!("{} goes on to another page with {tag}: delete the cable's reference there first.", capital(&name(w)));
-                    return Err(CmdError::refused(format!("{words} Nothing was changed.")));
+                    return Err(CmdError::refused(format!("{} Nothing was changed.", goes_on(doc, *k, w))));
                 }
                 after.cores.extend(core.off_line(&[]).filter(|c| c.label.as_ref().is_none_or(|l| spare.insert(l.clone()))));
             }
@@ -85,6 +83,19 @@ impl Generic for Cabletakeoff {
         let answer = CabletakeoffReply { cables: cables.into_iter().collect(), message };
         Ok(Outcome::edit("Take off cable", ops, answer).echo_message())
     }
+}
+
+/// Why wire `w` can't come off its cable, if it can't.
+pub fn kept_by(doc: &Document, w: WireId) -> Option<String> {
+    let goes = |k: &CableId| doc.cables().get(k).is_some_and(|c| c.cores.iter().any(|c| c.wire() == Some(w) && !c.through.is_empty()));
+    let k = doc.cables_of(w).iter().copied().find(goes)?;
+    Some(goes_on(doc, k, w))
+}
+
+/// Wire `w` goes on to another page as a core of cable `k`.
+fn goes_on(doc: &Document, k: CableId, w: WireId) -> String {
+    let name = capital(&position_name(doc, CorePosition::Wire(w)));
+    format!("{name} goes on to another page with {}: delete the cable's reference there first.", cable_title(doc, k))
 }
 
 /// `text` with a capital first letter.

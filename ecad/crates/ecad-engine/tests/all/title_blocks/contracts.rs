@@ -152,6 +152,27 @@ fn a_bound_project_key_redraws_and_an_unread_one_does_not() {
     assert!(v["keys"].as_array().unwrap().contains(&json!("job_no")), "{v}");
 }
 
+/// A field filled from a page's user field shows that page's value while the field has a name.
+#[test]
+fn a_title_block_shows_a_page_s_user_field() {
+    let mut h = H::new(0x0554);
+    let page = h.first_page();
+    let id = new_frame(&mut h, "A3");
+    let mut body = body_of(&mut h, &id);
+    body["items"].as_array_mut().unwrap().push(json!({
+        "kind": "field", "at": {"x": 2, "y": 2, "w": 40, "h": 8}, "bind": "page:user_2", "label": "Zone", "draw": {"size": 2.5}
+    }));
+    h.run("titleblock", json!({"id": id, "body": body})).unwrap();
+    h.run("setdefault", json!({"key": "print.frame.style", "level": "project", "value": id})).unwrap();
+    h.run("pageprops", json!({"user": {"2": "North"}})).unwrap();
+    let shows = |h: &mut H| text_values(h, page).contains(&"North".to_string());
+    assert!(!shows(&mut h), "no name yet");
+    h.run("fieldrule", json!({"field": "page.user_2", "name": "Zone"})).unwrap();
+    assert!(shows(&mut h));
+    h.run("pageprops", json!({"user": {"zone": "South"}})).unwrap();
+    assert!(!shows(&mut h) && text_values(&mut h, page).contains(&"South".to_string()));
+}
+
 /// Row E: an own A2 frame gives its pages A2 paper and zones; a page whose own sheet is A3 gets a
 /// warning whose fix clears it.
 #[test]

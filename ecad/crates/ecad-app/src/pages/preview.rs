@@ -4,7 +4,9 @@
 //!
 //! It is drawn when it opens and again only on a resize, a zoom or pan inside it, or a change that
 //! could touch its page (the project's change log, [`ecad_engine::Project::changes_since`]); it
-//! is never redrawn per frame. The project is held only while the page is projected; the display
+//! is never redrawn per frame. A page drawn from the reports shows them as they were last worked out and is drawn again
+//! when the next are there ([`crate::shell::app::App::follow_lists`]): no frame works them out for it, except the first
+//! time. The project is held only while the page is projected; the display
 //! list is built and rasterised with the project released. It records nothing and never touches
 //! the active page's selection, view or history.
 //!
@@ -15,7 +17,7 @@ use std::sync::Arc;
 
 use ecad_canvas::doc::Drawing;
 use ecad_engine::ProjectHandle;
-use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, preview_drawing, rasterise};
+use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, rasterise, window_drawing};
 use ecad_model::{PageId, Pt};
 use eframe::egui::{self, Rect, RichText, Sense, Stroke, pos2, vec2};
 
@@ -54,6 +56,8 @@ pub struct Preview {
     drawing: Option<Arc<Drawing>>,
     /// The project change count the projection was made at.
     projected_at: Option<u64>,
+    /// The reports it was projected from ([`ecad_engine::Project::shown_as_of`]).
+    projected_from: (Option<u64>, u64),
     /// The sheet the project is shown on, as the projection was made for it: the image's
     /// background and colours.
     sheet: &'static ecad_model::palette::Sheet,
@@ -86,6 +90,7 @@ impl Preview {
             ring,
             drawing: None,
             projected_at: None,
+            projected_from: (None, 0),
             sheet: &ecad_model::palette::sheet::PAPER,
             drawn: None,
             texture: None,
@@ -141,7 +146,7 @@ impl Preview {
             }
             return true;
         }
-        let (since, shown_on) = (self.projected_at, self.sheet);
+        let (since, from, shown_on) = (self.projected_at, self.projected_from, self.sheet);
         // One short read: the change count, whether anything since touches this page or the sheet
         // changed, and (only then) the projection, its sheet and the title.
         let read = project.read(s, |p, _| {
@@ -158,13 +163,15 @@ impl Preview {
             let stale = *p.display.sheet != *shown_on
                 || match since {
                     None => true,
-                    Some(n) => p.shown_changes_since(n).is_none_or(|t| t.contains(&page)),
+                    Some(n) => p.shown_as_of(page) != from || p.changes_since(n).is_none_or(|t| t.contains(&page)),
                 };
-            let drawing = stale.then(|| preview_drawing(p, page));
-            Some((count, title, drawing, p.display.sheet))
+            let drawing = stale.then(|| window_drawing(p, page));
+            // Read after the drawing: the first one may have worked the reports out.
+            Some((count, p.shown_as_of(page), title, drawing, p.display.sheet))
         });
         let Ok(read) = read else { return true }; // busy: try again next frame
-        let Some((count, title, drawing, sheet)) = read else { return false };
+        let Some((count, from, title, drawing, sheet)) = read else { return false };
+        self.projected_from = from;
         self.title = title;
         self.sheet = sheet;
         match drawing {

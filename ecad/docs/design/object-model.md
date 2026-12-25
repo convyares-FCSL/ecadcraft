@@ -52,7 +52,7 @@ materials) is answered from stored data, so it is in ecad-model.
 | Cable | `Cable` | its cores, each naming the wire it carries; its cable type |
 | Page | `Page`, with a `PageKind` | its folder, page type, sheet; its location and function |
 | Folder | `Folder` | its parent; the number its pages start from |
-| Project | `Project` | the location and function lists, revisions, user fields, the revision scheme |
+| Project | `Project` | the location and function lists, revisions, the revision scheme |
 | Drawing aid | `Aid`: a continuation or a location box | drawn by a representation; a continuation has a connection point |
 | Loose part | `LoosePart` | its location and function; on the BOM, not drawn |
 | Enclosure | `Enclosure` | one location entry; its outer size, plate and door; its panel layout page (`PageKind::PanelLayout`); its heat conditions (`EnclosureHeat`) |
@@ -69,7 +69,7 @@ materials) is answered from stored data, so it is in ecad-model.
 
 A device holds its tag (a `TagSlot`: none, automatic, fixed or provisional, the state holding the
 tag), its location and function (each a `Place`: unset, manual or proposed, the state holding the
-entry), its description and part data, its rating note, its values of the project's user fields,
+entry), its description and part data, its rating note, its values of its [user fields](#user-fields),
 and its `DeviceType`.
 
 `DeviceType` has twelve groups, starting from IEC 81346-2's top-level classes: power supply,
@@ -91,6 +91,30 @@ which takes each value to a field by the field's type, the same words a field se
 defaults alike, and draws the rating line. Ambiguous input is refused naming what is missing;
 text that is no rating at all goes to the device's rating note with the fields left empty. Checks
 read only the typed fields.
+
+## User fields
+
+A company has things to say about its devices that ECAD has no field for: a panel row, an asset number, who owns it. Each
+type of object that a person fills in (device, cable, enclosure, loose item, page) has **five user fields**.
+
+- **A value belongs to a number, never to a name.** An object holds `user: {"1": "Row 3"}`: a map from the field's number
+  (`UserFieldNo`, 1 to 5) to text of at most 256 characters. A blank field is not in the map. So a rename changes no
+  object, and clearing a name loses nothing.
+- **The name is a field's display name**, as for every other field. The five of each type are `FieldId`s
+  (`device.user_1`, `page.user_5`), and their names are in the same rules (`FieldRules`): the company's in the standard,
+  the project's own over it, the project's winning. There is no second list of names to keep in step. A user field's rule
+  holds a name only: it is never required.
+- **No name, not shown.** A field with no name is on no panel, list or report, and Settings says how many objects still
+  have a value in it.
+- **All are text.** A number or a choice that ECAD must read, sum or check is a field of its own type, not a user field.
+- **Commands** name a field by its number or its name: `setprop` with the key `user.1` or `user.Panel row` on a device or
+  a cable, and `user: {"1": …}` in `pageprops`, `enclosure` and `bomitem`. A list or report column keeps the field's
+  word (`device.user_1`), so a rename keeps the columns that were chosen. So does a title block's field
+  (`page:user_1`).
+- **A merge** of two branches takes each number on its own. Two devices, or two cables, made one keep the values of the
+  one that stays and take the other's where it has none.
+
+Wires and locations have none.
 
 ## One device, many representations
 

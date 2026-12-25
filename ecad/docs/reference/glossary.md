@@ -167,7 +167,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | Means |
 | --- | --- |
 | **item** | One thing on a strip's rail: a terminal block, an end stop, an end plate, a partition or a strip label. The strip is the ordered list of them (`TerminalStrip.items`). |
-| **accessory** | A part on the rail that is not a terminal block: end stop, end plate, partition plate, marker, strip label, jumper bar. Placed by you; nothing is added by a rule. |
+| **accessory** | A part on the rail that is not a terminal block: end stop, end plate, partition plate, marker, strip label, jumper bar. Placed by you, or by the strip's rule when you ask. |
 | **end stop** | The clamp that holds a strip on the rail (an "end clamp"). |
 | **end plate** | The cover on a terminal block's open side. |
 | **partition** | A partition plate between two positions: separates groups and stops a jumper bar. |

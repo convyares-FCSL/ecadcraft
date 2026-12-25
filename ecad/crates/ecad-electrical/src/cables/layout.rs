@@ -429,19 +429,29 @@ impl Marker {
 /// The reference ends of `cable` on `page`, in ID order: each with the point of its first Point
 /// (or Text) item. Ends whose point is not finite are left out.
 fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look) -> Vec<Marker> {
-    idx.cable_reps(cable)
+    let place = |r: &ecad_model::Representation| {
+        r.items.iter().find_map(|i| match doc.items().get(i).map(|x| &x.kind) {
+            Some(ItemKind::Primitive(Primitive::Point { at } | Primitive::Text { at, .. })) => Some(*at),
+            _ => None,
+        })
+    };
+    let references: Vec<(RepresentationId, &ecad_model::Representation, Pt)> = idx
+        .cable_reps(cable)
         .iter()
         .filter(|(_, r)| r.role == ecad_model::Role::Reference)
-        .filter_map(|(id, r)| {
-            let at = r.items.iter().find_map(|i| match doc.items().get(i).map(|x| &x.kind) {
-                Some(ItemKind::Primitive(Primitive::Point { at } | Primitive::Text { at, .. })) => Some(*at),
-                _ => None,
-            })?;
+        .filter_map(|(id, r)| Some((*id, *r, place(r)?)))
+        .collect();
+    // Where the references no core goes on through yet are: a loose end belongs to the nearest.
+    let open: Vec<Pt> = references.iter().filter(|(_, r, _)| r.connection_points.is_empty()).map(|(_, _, at)| *at).collect();
+    references
+        .iter()
+        .filter_map(|(id, r, at)| {
+            let at = *at;
             let (text, orphan, side) = reference_marker_side(doc, *id);
             let text = shorten(&text, 64);
             let h = label_height(doc, look);
             let width = measure(&text) * h;
-            let through = cores_through(doc, idx, cable, at);
+            let through = cores_through(doc, idx, cable, at, (references.len() > 1).then_some((*r, open.as_slice())));
             // Away from the way the cores arrive, whatever bends their lines take on the page.
             let back = through.iter().fold(Pt::new(0.0, 0.0), |a, (_, _, d)| add(a, *d));
             let side = if back.x.hypot(back.y) > 1e-6 { FlagSide::away(mul(back, -1.0)) } else { side };
@@ -454,7 +464,11 @@ fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, measure: &dyn
 /// The cores of `cable` that go on through its reference end at `at`: where each one's line on this page stops, and the
 /// unit direction the line leaves that end in. A core goes on when its line stops there at nothing, at the point that
 /// names the core across the pages, or leaves for another page; one wired on this page between two devices does not.
-fn cores_through(doc: &Document, idx: &PageIndex<'_>, cable: CableId, at: Pt) -> Vec<(CorePosition, Pt, Pt)> {
+/// Where the cable has more references on this page, `among` is this one and where those no core goes on through yet are:
+/// a core goes on through its own one, and a loose end through the nearest open one.
+fn cores_through(
+    doc: &Document, idx: &PageIndex<'_>, cable: CableId, at: Pt, among: Option<(&ecad_model::Representation, &[Pt])>,
+) -> Vec<(CorePosition, Pt, Pt)> {
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     let path_on = |r: RouteId| -> Option<Vec<Pt>> {
         let item = idx.route_reps(r).first()?.items.first()?;
@@ -471,10 +485,28 @@ fn cores_through(doc: &Document, idx: &PageIndex<'_>, cable: CableId, at: Pt) ->
         let is_name = |e: &RouteEnd| e.point().is_some_and(|p| m.through.contains(&p));
         let mut last = path.len() - 1;
         let Some((a, b)) = path.first().copied().zip(path.get(last).copied()) else { continue };
-        let which = match (is_name(&route.ends[0]), is_name(&route.ends[1])) {
-            (true, false) => 0,
-            (false, true) => 1,
-            _ => usize::from(a.dist(at) > b.dist(at)),
+        let named_end = |named: &dyn Fn(&RouteEnd) -> bool| match (named(&route.ends[0]), named(&route.ends[1])) {
+            (true, false) => Some(0),
+            (false, true) => Some(1),
+            _ => None,
+        };
+        let near = usize::from(a.dist(at) > b.dist(at));
+        let which = match among {
+            None => named_end(&is_name).unwrap_or(near),
+            Some((r, _)) if !r.connection_points.is_empty() => {
+                let own = |e: &RouteEnd| e.point().is_some_and(|p| r.connection_points.contains_key(&p));
+                let Some(end) = named_end(&own) else { continue };
+                end
+            }
+            Some((_, open)) => {
+                // The end another reference does not have, where the line stops at nothing.
+                let end = named_end(&is_name).map_or(near, |other| 1 - other);
+                let stop = if end == 0 { a } else { b };
+                if route.ends[end] != RouteEnd::Free || open.iter().any(|o| o.dist(stop) < at.dist(stop)) {
+                    continue;
+                }
+                end
+            }
         };
         let goes_on = is_name(&route.ends[which])
             || route.ends[which] == RouteEnd::Free

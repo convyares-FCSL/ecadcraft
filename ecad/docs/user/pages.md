@@ -90,7 +90,9 @@ properties; nothing is drawn by hand.
   blank, for A3 to A0. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
-  field…** for a project property of your own, **Logo**). The tools are in the ribbon: Select, Line, Text,
+  field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers
+  the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
+  nothing. The tools are in the ribbon: Select, Line, Text,
   Field, Logo, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.

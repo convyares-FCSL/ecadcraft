@@ -53,8 +53,8 @@ row, column and cell of one becomes. How to do it is in [Devices](../user/device
 
 ## What has no place
 
-A column with no field in ECAD goes nowhere, and is named. A device's own fields would be the place for it: a column is
-matched to one variant of `ListField`, so an own field is one more variant.
+A column with no field in ECAD goes nowhere, and is named. A device's [user field](object-model.md#user-fields) would
+be the place for it: a column is matched to one variant of `ListField`, so a user field is one more variant.
 
 ## Limits
 

@@ -184,7 +184,7 @@ the revisions are in **Release ▸ Revisions** and in History.
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
   first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has five folding groups,
-  each heading with its count of pages: **Project** (Project info, Standards, Agent access), **Drawing** (Sheet and
+  each heading with its count of pages: **Project** (Project info, Standards, [User fields](properties.md#user-fields), Agent access), **Drawing** (Sheet and
   frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
   Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
   [required fields](checks.md#required-fields)) and **This computer** (Appearance, Shortcuts). Only the open page's

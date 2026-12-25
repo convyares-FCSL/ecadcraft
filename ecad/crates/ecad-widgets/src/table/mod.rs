@@ -158,6 +158,8 @@ pub struct Table<K: Ord> {
     /// The column chooser is open: a tick per column, which ones the table shows. Opened from the
     /// ribbon's Columns or a right-click on a column title; what is hidden is remembered per person.
     pub columns_open: bool,
+    /// The columns ticked on among those hidden until then ([`Column::off`]), read as each frame starts.
+    ticked: Vec<u16>,
     /// The Columns button at the header row's right end, as last drawn: the chooser drops from it.
     chooser_button: Option<Rect>,
     /// The row menu item last picked (the row and the item's index), until [`Table::take_menu`] takes it.
@@ -185,9 +187,27 @@ pub struct Band {
 }
 
 impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
-    /// The columns the person hid, kept per table across sessions.
-    fn hidden(&self, ctx: &egui::Context) -> Vec<u16> {
-        ctx.data_mut(|d| d.get_persisted::<Vec<u16>>(self.id.with("hidden"))).unwrap_or_default()
+    /// The columns of `cols` not shown: those the person hid, and those off until ticked that are not ticked. Both
+    /// choices are kept per table across sessions.
+    fn hidden(&mut self, ctx: &egui::Context, cols: &[Column]) -> Vec<u16> {
+        let kept = |key: &str| ctx.data_mut(|d| d.get_persisted::<Vec<u16>>(self.id.with(key))).unwrap_or_default();
+        let (hidden, ticked) = (kept("hidden"), kept("ticked"));
+        self.ticked = ticked;
+        let off = |c: &&Column| if c.off { !self.ticked.contains(&c.id.0) } else { hidden.contains(&c.id.0) };
+        cols.iter().filter(off).map(|c| c.id.0).collect()
+    }
+
+    /// Show or hide column `c`, for this person.
+    fn show_column(&self, ctx: &egui::Context, c: &Column, on: bool) {
+        let key = self.id.with(if c.off { "ticked" } else { "hidden" });
+        ctx.data_mut(|d| {
+            let mut kept = d.get_persisted::<Vec<u16>>(key).unwrap_or_default();
+            kept.retain(|x| *x != c.id.0);
+            if on == c.off {
+                kept.push(c.id.0);
+            }
+            d.insert_persisted(key, kept);
+        });
     }
 
     /// The column chooser, dropping from the Columns button at the header row's right end: a tick
@@ -195,8 +215,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// button again.
     fn chooser<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, area: Rect) {
         let s = crate::SHELL;
-        let key = self.id.with("hidden");
-        let mut hidden = self.hidden(ui.ctx());
+        let hidden = self.hidden(ui.ctx(), src.columns());
         let titled: Vec<&Column> = src.columns().iter().filter(|c| !c.title.is_empty()).collect();
         let shown = titled.iter().filter(|c| !hidden.contains(&c.id.0)).count();
         let name = crate::i18n::t(ui.ctx(), "Columns");
@@ -219,12 +238,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             let last = on && shown <= 1;
                             let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { &c.title } else { c.long });
                             if ui.add_enabled(!last, egui::Checkbox::new(&mut on, title)).changed() {
-                                if on {
-                                    hidden.retain(|h| *h != c.id.0);
-                                } else {
-                                    hidden.push(c.id.0);
-                                }
-                                ui.data_mut(|d| d.insert_persisted(key, hidden.clone()));
+                                self.show_column(ui.ctx(), c, on);
                             }
                         }
                         ui.add_space(space::XS);
@@ -266,6 +280,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             rows_drawn: 0,
             bands: Vec::new(),
             columns_open: false,
+            ticked: Vec::new(),
             chooser_button: None,
             menu: None,
             row_drag: false,
@@ -590,7 +605,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The rows shown, as CSV (the toolbar's Copy as CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
         let keys = self.view.visible_keys();
-        export::csv(src, src.columns(), &keys, self.view.words())
+        let cols: Vec<Column> = src.columns().iter().filter(|c| !c.off || self.ticked.contains(&c.id.0)).cloned().collect();
+        export::csv(src, &cols, &keys, self.view.words())
     }
 
     /// The toolbar: search, chips, group, export, the row count. The row count and Copy as CSV keep the right end of the
@@ -819,7 +835,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let pointer = ui.input(|i| i.pointer.interact_pos()).filter(|_| self.dropping.is_some());
         let mut over: Option<(K, Rect)> = None;
         // The columns the person shows (the chooser hides the others); widths are kept per set shown.
-        let hidden = self.hidden(ui.ctx());
+        let hidden = self.hidden(ui.ctx(), src.columns());
         let cols: Vec<Column> = src.columns().iter().filter(|c| !hidden.contains(&c.id.0)).cloned().collect();
         // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
         // so a longer heading in another language is not cut off.

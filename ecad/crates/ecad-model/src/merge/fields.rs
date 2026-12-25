@@ -140,7 +140,7 @@ pub(crate) fn device_type(f: &mut Fields<'_, '_, '_>, a: &crate::DeviceType, t: 
     super::conflicts::merge_device_type(f.ctx(), obj, &what, &docs, a, t, s)
 }
 
-/// A device's user fields (`with`): field by field.
+/// An object's user fields (`with`): each number on its own.
 pub(crate) fn user(
     f: &mut Fields<'_, '_, '_>, a: &super::conflicts::UserFields, t: &super::conflicts::UserFields, s: &super::conflicts::UserFields,
 ) -> super::conflicts::UserFields {

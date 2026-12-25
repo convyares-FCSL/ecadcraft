@@ -160,7 +160,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
     let sh = &mut *cx.sh;
     let mut folded = std::mem::take(&mut cx.insp.folded);
     let insp = &mut *cx.insp;
-    let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().partition(|r| is_text(r));
+    let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().filter(|r| r.place != DevicePlace::User).partition(|r| is_text(r));
     w::section(ui, &mut folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
         for row in rows {
             fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
@@ -173,6 +173,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
         }
         fields::buttons(ui, sh, &s.buttons);
     });
+    user_fields(ui, &mut folded, full, sh, s, s.kind.word());
     if !texts.is_empty() {
         let set = texts.iter().filter(|r| !r.inherited).count();
         let summary = if set == 0 { tr!("power.detail.default").to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
@@ -184,6 +185,20 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
         });
     }
     insp.folded = folded;
+}
+
+/// The user fields that have a name, a section of their own; none has one: no section.
+fn user_fields(ui: &mut egui::Ui, folded: &mut w::Folds, full: egui::Rangef, sh: &mut crate::settings::sheets::PropsShared, s: &Section, word: &str) {
+    let rows: Vec<&Row> = s.rows.iter().filter(|r| r.place == DevicePlace::User).collect();
+    if rows.is_empty() {
+        return;
+    }
+    let summary = rows.iter().map(|r| r.value.as_str()).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+    w::section(ui, folded, full, &format!("{word}-user"), tr!("settings.user_fields.user_fields"), &summary, false, |ui| {
+        for row in rows {
+            fields::prop(ui, sh, &s.target, word, row, &row.label, "");
+        }
+    });
 }
 
 /// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `inherited` for a
@@ -290,6 +305,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             }
         });
     }
+    user_fields(ui, &mut folded, full, sh, s, "device");
     // Notes and attributes: everything else about the device.
     let rest: Vec<&Row> = s
         .rows
