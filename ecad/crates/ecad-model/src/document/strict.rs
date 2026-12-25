@@ -62,6 +62,9 @@ pub enum UnknownWord {
     },
     /// A property bag holds `key`, which became a struct field ([`crate::naming::keys::RESERVED`]).
     ReservedKey { place: WordPlace, key: String },
+    /// A device's or cable's property bag holds `key`, which nothing reads: what is known of one is a typed field, and
+    /// a note for people is a user field.
+    UnknownKey { place: WordPlace, key: String },
     /// The file's `meta` table holds a name this build does not read (it is not ignored). Its place is [`WordPlace::File`].
     MetaName { name: String },
 }
@@ -70,7 +73,7 @@ impl UnknownWord {
     /// Where it was found.
     pub fn place(&self) -> WordPlace {
         match self {
-            UnknownWord::Value { place, .. } | UnknownWord::ReservedKey { place, .. } => *place,
+            UnknownWord::Value { place, .. } | UnknownWord::ReservedKey { place, .. } | UnknownWord::UnknownKey { place, .. } => *place,
             UnknownWord::MetaName { .. } => WordPlace::File,
         }
     }
@@ -88,6 +91,7 @@ impl fmt::Display for UnknownWord {
             UnknownWord::ReservedKey { place, key } => {
                 write!(f, "property `{key}` of {place} is no longer a property; this build stores it as a field")
             }
+            UnknownWord::UnknownKey { place, key } => write!(f, "property `{key}` of {place} is not one this build knows"),
             UnknownWord::MetaName { name } => write!(f, "unknown meta name `{name}` in {}", WordPlace::File),
         }
     }

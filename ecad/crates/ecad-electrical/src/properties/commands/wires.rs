@@ -52,7 +52,7 @@ pub(crate) static RULES: &[PropRule] = &[
 
 /// A cable's value by `setprop`: one `ModifyCable`. `cores` stores the cores it
 /// offers, `unused.<label>` and `drain.<label>` a core's purpose, `group.<label>` the pair or group it is in, `shield` and `cable_type` the typed fields; any other
-/// key is stored as typed.
+/// key is refused.
 ///
 /// # Errors
 /// A cable that is not there; a bad offer; a shield that is not a word of [`ecad_model::objects::styles::cable::Shield`];
@@ -74,7 +74,17 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
             .filter(|f| {
                 matches!(
                     f,
-                    F::Maker | F::PartNumber | F::Supplier | F::ArticleNumber | F::Length | F::Gland(_) | F::ShieldInside(_) | F::ShieldEarthed(_)
+                    F::Maker
+                        | F::PartNumber
+                        | F::Supplier
+                        | F::ArticleNumber
+                        | F::Pack
+                        | F::Supplied
+                        | F::OnBom
+                        | F::Length
+                        | F::Gland(_)
+                        | F::ShieldInside(_)
+                        | F::ShieldEarthed(_)
                 )
             })
             .find(|f| f.key() == key);
@@ -133,16 +143,12 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         ));
     }
     if key == crate::cables::cores::CORES_KEY {
-        after.offer = value.map(str::trim).filter(|v| !v.is_empty()).map(crate::cables::cores::parse_core_offer).transpose()?;
-    } else {
-        // The description is a field; any other key is a property.
-        after.set_value(key, value).map_err(|e| CmdError::refused(e.to_string()))?;
-    }
-    if key == crate::cables::CableField::Type.key() {
-        crate::cables::cores::set_type_cores(&mut after);
-    }
-    if key == crate::cables::cores::CORES_KEY || key == crate::cables::CableField::Type.key() {
+        after.offer = value.map(crate::cables::cores::parse_core_offer).transpose()?;
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
+    } else if key == crate::cables::CableField::Description.key() {
+        after.set_value(key, value).map_err(|e| CmdError::refused(e.to_string()))?;
+    } else {
+        return Err(crate::properties::commands::no_such_key(key));
     }
     Ok(Op::modify_cable(k, cab, after))
 }

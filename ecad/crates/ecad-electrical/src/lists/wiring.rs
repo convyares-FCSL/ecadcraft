@@ -226,7 +226,7 @@ impl<'a> WiringRows<'a> {
         let c = self.work.cables().get(&id)?;
         match field {
             F::Description => c.description().map(ToString::to_string),
-            F::Type => c.value(ecad_model::document::doc::cable::TYPE_KEY),
+            F::Type => c.cable_type.as_ref().map(|t| ecad_model::registry::styles::name(&self.work, &crate::styles::cable::CATALOGUE, t)),
             F::Cores => c.offer.as_ref().map(ToString::to_string),
             F::Length => c.length.map(|l| format!("{l} m")),
             F::Shield => c.shield.map(|s| ecad_model::Word::word(s).to_string()),

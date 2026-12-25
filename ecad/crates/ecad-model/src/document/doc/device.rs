@@ -17,8 +17,8 @@ use crate::objects::devices::DeviceType;
 /// # Semantics
 /// What the device is lives in [`Device::device_type`], copied from its symbol's
 /// [`Definition::device_type`] when the symbol is placed as a new device; it is never worked out
-/// from the symbol, the tag or a property. The fields not yet typed
-/// are still in [`Device::properties`].
+/// from the symbol, the tag or a property. [`Device::properties`] holds only how
+/// it is shown and its own values of the defaults registry.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Device {
@@ -36,9 +36,6 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[merge(skip)]
     pub accessories: Vec<crate::objects::parts::Accessory>,
-    /// Its type text (`type`): a terminal strip's type notation reads it.
-    #[merge(skip)]
-    pub type_text: Option<crate::objects::devices::PartText>,
     /// Its location (an entry of the project's list) and how it came to be: manual
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
     /// page or a box), or unset. One field: the state holds the entry.
@@ -155,7 +152,7 @@ impl Device {
     /// Whether `other` differs from this device in its text fields only ([`crate::TextField`]):
     /// what a view that reads none of them (rating, connectivity) can skip.
     pub fn only_text_differs(&self, other: &Device) -> bool {
-        let bare = |d: &Device| Device { description: None, main: None, accessories: Vec::new(), type_text: None, ..d.clone() };
+        let bare = |d: &Device| Device { description: None, main: None, accessories: Vec::new(), ..d.clone() };
         bare(self) == bare(other)
     }
 
@@ -254,7 +251,6 @@ impl Device {
         use crate::TextField as F;
         match f {
             F::Description => self.description.as_ref().map(|t| t.as_str()),
-            F::TypeText => self.type_text.as_ref().map(|t| t.as_str()),
         }
     }
 
@@ -264,12 +260,10 @@ impl Device {
     /// The [`crate::naming::text::TextError`] of a value that is too long or holds a hidden character.
     pub fn set_text(&mut self, f: crate::TextField, value: Option<&str>) -> std::result::Result<(), crate::naming::text::TextError> {
         use crate::TextField as F;
-        use crate::objects::devices::{Description, PartText};
+        use crate::objects::devices::Description;
         let value = value.map(str::trim).filter(|v| !v.is_empty());
-        let part = |v: Option<&str>| v.map(PartText::new).transpose();
         match f {
             F::Description => self.description = value.map(Description::new).transpose()?,
-            F::TypeText => self.type_text = part(value)?,
         }
         Ok(())
     }

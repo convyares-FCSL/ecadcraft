@@ -87,7 +87,7 @@ fn fixture(right: bool) -> Fx {
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("setprop", json!({"cable": c1.hex(), "key": "type", "value": "4/C #10"})).unwrap();
+    h.run("cableedit", json!({"cable": c1.hex(), "set": {"cable_type": "4/C #10"}})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-20, -30], "p2": [140, 50]})).unwrap();
     let wires = [wires[0], wires[1], wires[2], wires[3]];
     Fx { h, page, c1, wires }
@@ -952,7 +952,7 @@ fn fixture_on(mut h: H, left: bool, right: bool) -> FxCores {
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("setprop", json!({"cable": c1.hex(), "key": "type", "value": "4/C #10"})).unwrap();
+    h.run("cableedit", json!({"cable": c1.hex(), "set": {"cable_type": "4/C #10"}})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-30, -30], "p2": [140, 50]})).unwrap();
     FxCores { h, page, c1, wires }
 }
@@ -1527,9 +1527,9 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     store_core_raw(&mut f.h, f.c1, 2, Some("   "));
     store_core_raw(&mut f.h, f.c1, 3, Some(""));
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "tag", "value": ""})).ok();
-    // The longest type a cable holds (a longer one is refused).
-    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "type", "value": "D".repeat(ecad_model::document::doc::cable::MAX_TYPE_TEXT)})).unwrap();
-    assert!(f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "type", "value": "D".repeat(1000)})).is_err());
+    // The longest name a cable type takes (a longer one is refused).
+    f.h.run("cableedit", json!({"cable": f.c1.hex(), "set": {"cable_type": "D".repeat(64)}})).unwrap();
+    assert!(f.h.run("cableedit", json!({"cable": f.c1.hex(), "set": {"cable_type": "D".repeat(1000)}})).is_err());
     f.h.run("wirenumber", json!({"wire": f.wires[1].hex(), "value": ""})).ok();
     f.h.run("wirenumber", json!({"wire": f.wires[2].hex(), "value": "T".repeat(24)})).unwrap();
     f.h.check();

@@ -1,7 +1,7 @@
 //! A cable's cores: the core offer, its notation (`7G1.5`), and the used, spare and
 //! over count of its members.
 //!
-//! A cable's **core offer** is its own, else its cable type's, else read from its `type` text (`7G1.5`).
+//! A cable's **core offer** is its own, else its cable type's.
 //! Members are matched to it by label first, then in member order: **used**, **spare** and
 //! **over**.
 
@@ -260,7 +260,7 @@ pub fn parse_core_offer(text: &str) -> Result<CoreOffer, CmdError> {
     Ok(offer)
 }
 
-/// The core offer a cable type's name or a cable's `type` text names (`YSLY-JZ 7G1.5` → `7G1.5`,
+/// The core offer a cable type's name or a typed offer names (`YSLY-JZ 7G1.5` → `7G1.5`,
 /// `4x2x0.25` → 4 pairs of 0.25 mm²), with the size its notation gives.
 pub fn type_offer(kind: &str) -> Option<CoreOffer> {
     let n = type_notation(kind)?;
@@ -274,7 +274,7 @@ pub fn type_offer(kind: &str) -> Option<CoreOffer> {
     })
 }
 
-/// Where a cable's offer comes from; written as its word ([`OfferSource::word`]).
+/// Where a cable's offer comes from: its own cores, or its cable type; written as its word ([`OfferSource::word`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum OfferSource {
@@ -289,18 +289,6 @@ impl OfferSource {
             OfferSource::Type => "type",
         }
     }
-}
-
-/// A cable's core offer from its type as written ([`ecad_model::Cable::type_cores`]), where it has no offer of
-/// its own or from its cable type.
-pub fn cable_offer(cab: &ecad_model::Cable) -> Option<(CoreOffer, OfferSource)> {
-    Some((cab.type_cores.clone()?, OfferSource::Type))
-}
-
-/// Set cable `cab`'s [`ecad_model::Cable::type_cores`] from its type as written: the offer its notation names, or
-/// none. Run by the commands that write the type; reading never parses it.
-pub fn set_type_cores(cab: &mut ecad_model::Cable) {
-    cab.type_cores = cab.type_text.as_ref().and_then(|t| type_offer(t.as_str()));
 }
 
 /// How one core of a cable stands against its offer.

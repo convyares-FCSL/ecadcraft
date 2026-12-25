@@ -66,12 +66,14 @@ pub struct TagTaken {
     pub noun: &'static str,
     /// `device` or `cable`: what holds the tag.
     pub holder_noun: &'static str,
+    /// Whether the two can be made one: two cables, or two devices of which both or neither is a terminal strip.
+    pub can_merge: bool,
     /// The next free tag of the same prefix, when there is one.
     pub next: Option<String>,
 }
 
 impl TagTaken {
-    /// Whether the holder is of the same kind, so swap and merge are ways forward too.
+    /// Whether the holder is of the same kind, so the two can swap tags.
     pub fn same_kind(&self) -> bool {
         self.noun == self.holder_noun
     }
@@ -84,9 +86,11 @@ impl TagTaken {
 
 impl std::fmt::Display for TagTaken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let TagTaken { tag, holder, noun, holder_noun, next } = self;
+        let TagTaken { tag, holder, noun, holder_noun, next, .. } = self;
         let next = next.as_deref().unwrap_or("another tag");
-        if self.same_kind() {
+        if self.same_kind() && !self.can_merge {
+            write!(f, "{tag} is used by {holder}. Give conflict: \"swap\" (exchange the two tags) or \"next\" (use {next}).")
+        } else if self.same_kind() {
             write!(
                 f,
                 "{tag} is used by {holder}. Give conflict: \"swap\" (exchange the two tags), \"merge\" (make this the same {noun}) or \"next\" (use {next})."

@@ -45,16 +45,36 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
     }
 }
 
+/// Whether two devices can be one: both are terminal strips, or neither is.
+pub(crate) fn of_one_kind(doc: &Document, a: DeviceId, b: DeviceId) -> bool {
+    let strip = |c| crate::terminal_strips::strip_of(doc, c).is_some();
+    strip(a) == strip(b)
+}
+
+/// Why a terminal strip and a device that is none are not made one, and what to do instead.
+fn strip_and_other(doc: &Document, from: DeviceId, into: DeviceId) -> String {
+    let (strip, other) = if crate::terminal_strips::strip_of(doc, from).is_some() { (from, into) } else { (into, from) };
+    let fuse = crate::terminal_strips::fuse_terminal_block_of(doc, other).is_some();
+    let (strip, other) = (tag_words(doc, strip), tag_words(doc, other));
+    if fuse {
+        return format!("{other} is a fuse terminal of its own: Make strip position (`toposition`) makes it a terminal of {strip}.");
+    }
+    format!(
+        "{strip} is a terminal strip and {other} is not, so they cannot be one device: the connection points of {other} are no terminals. \
+         Give each its own tag; to show that they belong together, link them under Linked devices in the Device panel."
+    )
+}
+
 /// Plan merging device `from` into device `into`: every
 /// representation and terminal of `from` moves to `into` (contacts, terminals and PLC channels
 /// are renumbered as when joining), wires stay attached, and `from` is deleted. `into` keeps its
 /// tag and properties, and has the parts of both ([`parts`]). Two connectors become one that mates: each pin keeps its half
 /// and its name, and the halves of `from` keep their part and their place ([`connector_halves`]). Two terminal strips become
-/// one with the terminals of both ([`strips`]). A device may join a strip; a strip joins only a strip, as its terminals and
-/// what they are bought as have no place on another device.
+/// one with the terminals of both ([`strips`]). A strip and any other device do not merge: a coil's A1 and A2 are no terminals
+/// of a strip, which would buy a terminal block for each, and a strip's terminals have no place on a coil.
 ///
 /// # Errors
-/// A strip into a device that is none. A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
+/// A strip and a device that is none. A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
 /// device holds, or more positions or jumper bars than a strip has.
 pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Merged, CmdError> {
     if from == into {
@@ -70,9 +90,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             tag_words(doc, from)
         )));
     }
-    if from_c.device_type.as_strip().is_some() && into_c.device_type.as_strip().is_none() {
-        let (from, into) = (tag_words(doc, from), tag_words(doc, into));
-        return Err(CmdError::refused(format!("{from} is a terminal strip and {into} is not: merge {into} into {from} instead.")));
+    if !of_one_kind(doc, from, into) {
+        return Err(CmdError::refused(strip_and_other(doc, from, into)));
     }
     let mut assigned: BTreeSet<String> = BTreeSet::new();
     let mut new_connection_point: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();

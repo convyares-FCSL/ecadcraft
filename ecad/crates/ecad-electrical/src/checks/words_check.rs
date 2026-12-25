@@ -4,7 +4,7 @@
 //! words inside values that stay text: a stored value of a defaults choice that is not one of its
 //! words, a defaults switch ([`Kind::Flag`]) or a yes/no key ([`keys::ValueSpec::Flag`]) holding anything but `yes` or `no`, a
 //! `tag_prefixes` key that is not a built-in symbol, and a property that became a struct field
-//! ([`ecad_model::naming::keys::RESERVED`]). Typed input may say `true`, `1` or `on`; a file holds only the
+//! ([`ecad_model::naming::keys::RESERVED`]), and a device's or cable's key that nothing reads. Typed input may say `true`, `1` or `on`; a file holds only the
 //! words the program writes. Anything found opens the project read-only, naming the
 //! word, the setting and where it is; the file is never changed.
 //!
@@ -44,12 +44,14 @@ pub fn check(doc: &Document, registry: &Registry) -> Vec<UnknownWord> {
     }
     for (id, c) in doc.devices() {
         bag(registry, &c.properties, WordPlace::Device(*id), Level::Object, &mut out);
+        unknown(registry, &c.properties, WordPlace::Device(*id), &mut out);
     }
     for (id, c) in doc.wires() {
         bag(registry, &c.display, WordPlace::Wire(*id), Level::Object, &mut out);
     }
     for (id, c) in doc.cables() {
         reserved(&c.properties, WordPlace::Cable(*id), &mut out);
+        unknown(registry, &c.properties, WordPlace::Cable(*id), &mut out);
     }
     // A prefix's symbol is a starter of the catalogue or a project symbol the project holds, by
     // identity (the row's form is read strictly with the file).
@@ -97,6 +99,11 @@ fn flags(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
 
 /// A property that became a struct field.
 fn reserved(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
+    out.extend(props.keys().filter(|k| is_field(place, k)).map(|k| UnknownWord::ReservedKey { place, key: k.clone() }));
+}
+
+/// Whether `key` became a struct field of what is at `place`.
+fn is_field(place: WordPlace, key: &str) -> bool {
     let holder = match place {
         WordPlace::Project => Some(keys::Holder::Project),
         WordPlace::Page(_) => Some(keys::Holder::Page),
@@ -105,8 +112,15 @@ fn reserved(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
         WordPlace::Cable(_) => Some(keys::Holder::Cable),
         WordPlace::Settings | WordPlace::Standard | WordPlace::File => None,
     };
-    let reserved = |k: &str| holder.map_or_else(|| keys::is_reserved(k), |h| keys::is_reserved_on(h, k));
-    out.extend(props.keys().filter(|k| reserved(k)).map(|k| UnknownWord::ReservedKey { place, key: k.clone() }));
+    holder.map_or_else(|| keys::is_reserved(key), |h| keys::is_reserved_on(h, key))
+}
+
+/// A device's or cable's key that is neither how a text of it is shown nor its own value of the defaults registry: no
+/// rule reads it.
+fn unknown(registry: &Registry, props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
+    let known = |k: &str| ecad_model::look::is_reserved_key(k) || entry_of(registry, k, Level::Object).is_some_and(|(e, _)| e.allows(Level::Object));
+    let left = props.keys().filter(|k| !known(k) && !is_field(place, k));
+    out.extend(left.map(|k| UnknownWord::UnknownKey { place, key: k.clone() }));
 }
 
 /// The registry entry stored under `key` at `level`: the entry itself, or on an object a

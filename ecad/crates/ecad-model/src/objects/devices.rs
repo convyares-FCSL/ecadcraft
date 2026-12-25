@@ -749,25 +749,21 @@ pub const MAKER_KEY: &str = "maker";
 pub const ARTICLE_KEY: &str = "article_number";
 /// The `setprop` key of a device's supplier (who it is ordered from).
 pub const SUPPLIER_KEY: &str = "supplier";
-/// The `setprop` key of a device's type text (a strip's type notation reads it).
-pub(crate) const TYPE_KEY: &str = "type";
 
 /// One of a device's text fields ([`crate::Device`]), named by the `setprop` key that routes to it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TextField {
     Description,
-    TypeText,
 }
 
 impl TextField {
     /// Every text field, in the device's order.
-    pub const ALL: [TextField; 2] = [TextField::Description, TextField::TypeText];
+    pub const ALL: [TextField; 1] = [TextField::Description];
 
     /// The `setprop` key that names it.
     pub fn key(self) -> &'static str {
         match self {
             TextField::Description => DESCRIPTION_KEY,
-            TextField::TypeText => TYPE_KEY,
         }
     }
 
@@ -780,7 +776,6 @@ impl TextField {
     pub fn max_chars(self) -> usize {
         match self {
             TextField::Description => Description::MAX,
-            TextField::TypeText => PartText::MAX,
         }
     }
 
@@ -788,7 +783,6 @@ impl TextField {
     pub fn label(self) -> &'static str {
         match self {
             TextField::Description => "description",
-            TextField::TypeText => "type",
         }
     }
 }

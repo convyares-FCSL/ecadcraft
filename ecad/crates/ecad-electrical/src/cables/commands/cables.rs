@@ -17,9 +17,7 @@ use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef};
 
-use crate::cables::{
-    CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned, read, type_notation,
-};
+use crate::cables::{CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -79,7 +77,7 @@ pub(crate) fn bad_value(field: CableField, value: &str, reason: &BadReason) -> C
     let shown = clip(value);
     said(match (field, reason) {
         (CableField::Length, _) => format!("Length must be a number of metres from {MIN_LENGTH} to {MAX_LENGTH}."),
-        (CableField::Cores | CableField::Type | CableField::Tag, BadReason::BadOffer(why)) => {
+        (CableField::Cores | CableField::Tag, BadReason::BadOffer(why)) => {
             format!("{}: {}", field.label(), clip_quoted(&why.replace(value, &shown)))
         }
         (CableField::Tag, BadReason::Empty) => "A cable always has a tag. Type a new tag (such as -W05) instead of clearing it.".to_string(),
@@ -126,7 +124,6 @@ pub struct EndInput {
 pub struct CableInput {
     pub tag: Option<Option<String>>,
     pub cable_type: Option<Option<String>>,
-    pub kind: Option<Option<String>>,
     pub cores: Option<Option<String>>,
     pub length: Option<Option<String>>,
     pub shield: Option<Option<String>>,
@@ -178,7 +175,6 @@ impl CableInput {
         }
         push(&mut v, CableField::Tag, &self.tag);
         push(&mut v, CableField::CableType, &self.cable_type);
-        push(&mut v, CableField::Type, &self.kind);
         push(&mut v, CableField::Cores, &self.cores);
         push(&mut v, CableField::Shield, &self.shield);
         push(&mut v, CableField::Maker, &self.maker);
@@ -256,12 +252,7 @@ fn checked(
         CableField::Shield | CableField::ShieldEarthed(_) => {
             <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord))
         }
-        CableField::Maker
-        | CableField::PartNumber
-        | CableField::Supplier
-        | CableField::ArticleNumber
-        | CableField::Description
-        | CableField::Type => {
+        CableField::Maker | CableField::PartNumber | CableField::Supplier | CableField::ArticleNumber | CableField::Description => {
             if t.chars().count() > MAX_TEXT {
                 return Err(bad(BadReason::TooLong(MAX_TEXT)));
             }
@@ -325,11 +316,8 @@ fn with_new_styles(doc: &Document, ops: &[Op]) -> Option<Document> {
 /// # Errors
 /// A name a style cannot take.
 fn new_cable_type(doc: &Document, ids: &mut IdAllocator, name: &str, ops: &mut Vec<Op>) -> Result<StyleRef, CmdError> {
-    use crate::styles::commands::styles::{FieldInput, StyleEdit, plan_style};
-    let fields = crate::cables::cores::type_offer(name)
-        .map(|o| vec![(cable::TYPE_CORES.to_string(), FieldInput::Value(crate::cables::cores::offer_record(&o)))])
-        .unwrap_or_default();
-    let plan = plan_style(doc, ids, &cable::CATALOGUE, StyleEdit { new: true, name: Some(name.to_string()), fields, ..StyleEdit::default() })?;
+    use crate::styles::commands::styles::{StyleEdit, plan_style};
+    let plan = plan_style(doc, ids, &cable::CATALOGUE, StyleEdit { new: true, name: Some(name.to_string()), ..StyleEdit::default() })?;
     ops.extend(plan.ops);
     Ok(plan.id)
 }
@@ -453,19 +441,12 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
         .and_then(|d| ecad_model::objects::devices::Description::new(&d).ok());
     // The planned ends: their fields (the inputs are checked before).
     cable.ends = Box::default();
-    let moved: Vec<(String, String)> = cable
-        .properties
-        .iter()
-        .filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.") || k.as_str() == ecad_model::document::doc::cable::TYPE_KEY)
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-    cable.type_text = None;
+    let moved: Vec<(String, String)> =
+        cable.properties.iter().filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.")).map(|(k, v)| (k.clone(), v.clone())).collect();
     for (k, v) in moved {
         cable.properties.remove(&k);
         let _ = cable.set_value(&k, Some(&v));
     }
-    // The cores its type's notation names: read here, once, never on a read.
-    crate::cables::cores::set_type_cores(&mut cable);
     cable
 }
 
@@ -560,13 +541,6 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
     // A cable type made here is read from a copy holding it.
     let scratch = with_new_styles(doc, &ops);
     let doc = scratch.as_ref().unwrap_or(doc);
-    // A cable type fills `type` when none was given.
-    if !props.contains_key(CableField::Type.key())
-        && let Some(id) = props.get(CableField::CableType.key()).and_then(|v| StyleRef::parse(v))
-        && let Some(n) = type_notation(doc, &id)
-    {
-        props.insert(CableField::Type.key().to_string(), n);
-    }
     if let Some(t) = typed_tag.as_deref() {
         refuse_taken(doc, t, None)?;
     }
@@ -613,7 +587,6 @@ pub(crate) fn edit_ops(
             after.extend(cab.value(f.key()).map(|v| (f.key().to_string(), v)));
         }
     }
-    after.extend(cab.type_text.as_ref().map(|d| (ecad_model::document::doc::cable::TYPE_KEY.to_string(), d.to_string())));
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
     let mut changed = Vec::new();
@@ -667,21 +640,6 @@ pub(crate) fn edit_ops(
     // A cable type made here is read from a copy holding it.
     let scratch = with_new_styles(doc, &ops);
     let doc = scratch.as_ref().unwrap_or(doc);
-    // Choosing a cable type sets `type` from its notation when `type` was empty or
-    // came from the old type (and `type` was not given here).
-    if set.cable_type.is_some() && set.kind.is_none() {
-        let old_type = cab.cable_type.clone();
-        let old_notation = old_type.as_ref().and_then(|id| type_notation(doc, id));
-        let current = cab.get(CableField::Type.key()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-        if current.is_none() || current == old_notation {
-            let new = after.get(CableField::CableType.key()).and_then(|v| StyleRef::parse(v)).and_then(|id| type_notation(doc, &id));
-            match new {
-                Some(n) => after.insert(CableField::Type.key().to_string(), n),
-                None if current.is_some() => after.remove(CableField::Type.key()),
-                None => None,
-            };
-        }
-    }
     // Never fewer cores than those in use.
     check_offer(doc, k, &take_fields(ecad_model::Cable { properties: after.clone(), ..cab.clone() }, state))?;
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
@@ -911,7 +869,7 @@ pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
             plan_words(doc, *k, Side::From).unwrap_or_else(|| dash.into()),
             plan_words(doc, *k, Side::To).unwrap_or_else(|| dash.into())
         );
-        let kind = read(doc, *k, CableField::Type);
+        let kind = crate::cables::kind_words(doc, *k);
         let line = match &kind {
             Some(t) => format!("{tag}  {t} \u{b7} {ends}"),
             None => format!("{tag}  {ends}"),
@@ -962,9 +920,6 @@ pub struct CablenewParams {
     /// types them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<Option<TextOrNumber>>,
-    /// The type notation (H07RN-F 4G1.5).
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", rename = "type")]
-    pub kind: Option<Option<TextOrNumber>>,
     /// The cores offered (4G, 7X, or a list).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub cores: Option<Option<TextOrNumber>>,
@@ -1015,7 +970,6 @@ impl CablenewParams {
         match field {
             CableField::Tag => p.tag = Some(v),
             CableField::CableType => p.cable_type = Some(v),
-            CableField::Type => p.kind = Some(v),
             CableField::Cores => p.cores = Some(v),
             CableField::Length => p.length = Some(v),
             CableField::Shield => p.shield = Some(Shield::ALL.iter().copied().find(|s| s.word() == text.trim())),
@@ -1170,7 +1124,6 @@ impl From<CablenewParams> for CableInput {
         CableInput {
             tag: TextOrNumber::nullable_text(p.tag),
             cable_type: TextOrNumber::nullable_text(p.cable_type),
-            kind: TextOrNumber::nullable_text(p.kind),
             cores: TextOrNumber::nullable_text(p.cores),
             length: TextOrNumber::nullable_text(p.length),
             shield: p.shield.map(|s| s.map(|s| s.word().to_string())),

@@ -147,8 +147,8 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 
-A device's tag, description, manufacturer part number, manufacturer, supplier part number and type text are fields of the
-device: a part number, manufacturer or type text is at most 64 characters, a description
+A device's tag, description, manufacturer part number, manufacturer and supplier part number are fields of the
+device: a part number or manufacturer is at most 64 characters, a description
 at most 256, and a part's own description (on the BOM, a strip part, a cable type or a loose item)
 at most 255.
 

@@ -163,7 +163,7 @@ back.
 
 **A tag another device has** is never a dead end. Under the field ECAD says who holds it and
 offers **Swap** (both tags change in one step), **Make it the same device** (merge; refused with
-the reason when the result would have two heads) and **Use -K0n** (the next free one). Typed:
+the reason when the result would have two heads, and not offered between a terminal strip and another device) and **Use -K0n** (the next free one). Typed:
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
@@ -173,8 +173,9 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 - A part both have, main part or accessory, is listed once, with the larger quantity.
 - Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
 - Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
-- A device that joins a terminal strip keeps its part as an accessory of the strip; the strip's terminals keep the part they had.
-  The other way round, a strip into a coil or a breaker, is refused: merge the device into the strip instead.
+A terminal strip and a coil, a breaker or any other device do not become one: a coil's A1 and A2 are no terminals, and the BOM
+would buy a terminal block for each. Give each its own tag, and use [Linked devices](properties.md#device-links) to show that they belong together. A fuse
+terminal that is a device of its own becomes a terminal of a strip with **Make strip position**.
 
 Two terminal strips become one the same way: see [One strip out of two](terminal-strips.md#one-strip-out-of-two).
 

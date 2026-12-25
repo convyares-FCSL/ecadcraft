@@ -151,9 +151,6 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     let mut c = Copy { cable: Some(k), tag: ecad_electrical::cables::cable_title(doc, k), drawn: cables::is_drawn(doc, k), ..Copy::default() };
     c.values.insert(CableField::Tag, (c.tag.clone(), ""));
     c.names = ecad_electrical::required_fields::renamed(doc);
-    if let Some(v) = cables::read(doc, k, CableField::Type) {
-        c.values.insert(CableField::Type, (v, Source::Here.hint()));
-    }
     if let Some((v, s)) = cables::cores_shown(doc, k) {
         c.values.insert(CableField::Cores, (v, s.hint()));
     }

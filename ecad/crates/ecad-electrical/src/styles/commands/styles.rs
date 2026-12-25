@@ -579,6 +579,14 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             }
         }
         copied.extend(fields.iter().cloned());
+        // A cable type whose name says its cores (`H07RN-F 4G1.5`) starts with them.
+        let cores = crate::styles::cable::TYPE_CORES;
+        if cat.catalogue == ecad_model::StyleCatalogue::Cable
+            && !copied.iter().any(|(k, _)| k == cores)
+            && let Some(offer) = crate::cables::cores::type_offer(&name)
+        {
+            copied.push((cores.to_string(), Some(crate::cables::cores::offer_record(&offer))));
+        }
         let (copied, copied_row) = potential_ids(doc, cat, copied)?;
         let rec = styles::with_fields(cat, None, Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;

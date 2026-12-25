@@ -76,8 +76,9 @@ Right-click the slash for the cable's wheel:
   when the cable has more). On a wire: `In cable …`, with its core. A wire with no number is named by where it runs
   (`wire -K1:A1 to -X1:3`), here and in every answer, and a cable with no tag reads `(no tag)`.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
-  `H07RN-F 4G1.5`; with no type, its cores as typed). Where the slash ends close to its last core, the texts move up (or
-  down) so that they are over no core and no core number.
+  `H07RN-F 4G1.5`; a type whose name does not say its cores is shown by its cores and size, and so is a cable with
+  no type). Where the slash ends close to its last core, the texts move up (or down) so that they are over no core and
+  no core number.
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
   there, or with `setprop {"cable":"<id>","key":"tag","value":"-W5"}`.
 
@@ -253,10 +254,9 @@ are on the ribbon.
    the cores by name. Typed, `cableedit` still sets the cores: a count (`7`, `7G` with a green/yellow earth,
    `5X` without), with its size (`7G1.5`, `3x2.5`), pairs or triples (`4x2x0.25`), or the cores by name
    (`BN, BK, GY, BU`). A bare number is always a count; one core named `2` is `{"listed": ["2"]}`. Each core
-   takes its size from its wire's own, else its own, else the offer's, else the cable type's. A cable's **Type**
-   as you write it (`YSLY-JZ 7G1.5`) is shown on the cable list and beside its slash; when it holds a core
-   notation, the cores and size it names are read once, as you type it, and are the cable's cores when it has none
-   of its own or from its cable type (Cores then shows `from notation`).
+   takes its size from its wire's own, else its own, else the offer's, else the cable type's. What a
+   cable is (`YSLY-JZ 7G1.5`) is its cable type: type the name as the **Cable type** and ECAD makes one, with the
+   cores the name says.
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
    cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
@@ -312,7 +312,7 @@ with them, and the cable reads as before. Choosing another type drops the values
 `customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
-type's. A type in use cannot be deleted. See [Styles](styles.md).
+type's. A new type whose name says its cores (`H07RN-F 4G1.5`) starts with them. A type in use cannot be deleted. See [Styles](styles.md).
 
 **Rated voltage, sheath and approval.** A cable type keeps the **Rated voltage** on its datasheet (`300/500 V`: a core to
 earth, then between cores; `0.6/1 kV`; or one voltage, `600 V`), its **Sheath** (`PVC`, `PUR`) and its **Approval** (`VDE`,

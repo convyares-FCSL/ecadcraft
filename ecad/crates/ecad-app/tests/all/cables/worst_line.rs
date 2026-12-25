@@ -89,7 +89,7 @@ pub(crate) fn board_on(h: &mut H, named: bool, lines: [&str; 3]) -> (PageId, Cab
         serde_json::from_value(run(h, "cableslash", json!({"from": [x - 4.0, 210.0], "to": [144.0, 210.0], "tag": "-W90"}))["cable"].clone())
             .unwrap();
     assert_eq!(doc(h).cables()[&k].cores.iter().filter(|c| c.wire().is_some()).count(), 4, "three lines and the neutral");
-    for (key, v) in [("type", "H07RN-F 5G1.5"), ("length", "20 m")] {
+    for (key, v) in [("cores", "5G1.5"), ("length", "20 m")] {
         run(h, "setprop", json!({"cable": k.hex(), "key": key, "value": v}));
     }
     (page, k)

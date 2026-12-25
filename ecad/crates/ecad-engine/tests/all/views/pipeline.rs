@@ -118,8 +118,8 @@ fn the_tree_feed_reaches_the_change_log() {
     h.run("renamepage", serde_json::json!({ "page": page, "title": "Pumps" })).unwrap();
     let v1 = h.p(|p| p.page_list_version());
     assert!(v1 > v0, "a rename moves the list version");
-    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
-    assert_eq!(h.p(|p| p.page_list_version()), v1, "a device note leaves the list");
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "description", "value": "x" })).unwrap();
+    assert_eq!(h.p(|p| p.page_list_version()), v1, "a device's description leaves the list");
 }
 
 /// `DevicesFeed`'s update map: which ops reach the Devices list, through `Views::begin` and
@@ -191,7 +191,7 @@ fn the_devices_feed_reaches_the_change_log() {
     let k1 = b.device("K1");
     let mut h = crate::common::H::from_built(b);
     let n = h.p(|p| p.change_count());
-    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "description", "value": "x" })).unwrap();
     let t = h.p(|p| p.device_changes_since(n)).unwrap();
     assert!(t.devices.contains(&k1), "{t:?}");
     let n = h.p(|p| p.change_count());
@@ -266,7 +266,7 @@ fn the_props_feed_reaches_the_change_log() {
     let k1 = b.device("K1");
     let mut h = crate::common::H::from_built(b);
     let n = h.p(|p| p.change_count());
-    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "description", "value": "x" })).unwrap();
     let t = h.p(|p| p.props_changes_since(n)).unwrap();
     assert!(t.contains(&ObjectRef::Device(k1)), "{t:?}");
 }

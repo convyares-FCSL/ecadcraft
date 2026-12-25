@@ -229,7 +229,7 @@ fn two_lines_joined_by_a_wire_alone_are_judged_as_at_a_bar() {
         let more = (after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len());
         assert_eq!((more, after.notes), ((errors, warnings), before.notes), "{after:?}");
         let rows = if one_feed { &after.warnings } else { &after.errors };
-        assert!(rows.iter().any(|r| r.contains("L1") && r.contains("L3") && r.contains("wire")), "{rows:?}");
+        assert!(rows.iter().any(|r| r.contains("L1, L3") && r.contains("wire")), "in the order a person reads: {rows:?}");
         d.run("u", json!({}));
         assert_eq!(said(&mut d), before, "the wire gone, the row goes");
     }

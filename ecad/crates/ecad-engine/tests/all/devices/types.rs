@@ -122,7 +122,7 @@ fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
     assert!(ecad_electrical::checks::words_check::check(&h.doc(), &ecad_drawing_style::REGISTRY).is_empty());
 }
 
-/// A device's description and type text, and its main part, are written as one `ModifyDevice` (`setprop`, `partset`,
+/// A device's description and its main part, are written as one `ModifyDevice` (`setprop`, `partset`,
 /// `article`), never into its bag; the old part keys are refused, naming `partset`.
 #[test]
 fn text_fields_are_written_as_modify_device() {

@@ -208,7 +208,7 @@ pub fn type_text(doc: &Document, id: &StyleRef, key: &str) -> Option<String> {
 }
 
 /// Cable `k`'s core offer and where it comes from: its own offer,
-/// else its cable type's `cores`, else its `type` notation; `None` when unknown.
+/// else its cable type's `cores`; `None` when unknown.
 pub fn offer(doc: &Document, k: CableId) -> Option<(Vec<String>, crate::cables::cores::OfferSource, String)> {
     offer_of(doc, doc.cables().get(&k)?)
 }
@@ -225,10 +225,7 @@ pub fn offer_value(doc: &Document, cab: &ecad_model::Cable) -> Option<(CoreOffer
         return Some((o.clone(), crate::cables::cores::OfferSource::Cores));
     }
     let ty = cab.cable_type.as_ref().filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id));
-    if let Some(o) = ty.and_then(|id| type_offer(doc, id)) {
-        return Some((o, crate::cables::cores::OfferSource::Cores));
-    }
-    crate::cables::cores::cable_offer(cab)
+    Some((type_offer(doc, ty?)?, crate::cables::cores::OfferSource::Type))
 }
 
 /// The core offer cable type `id` holds in its `cores` field.
@@ -240,7 +237,7 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
 }
 
 /// The cross-section of core `core` of cable `cab`: its wire's own size (what the wire list shows and a technician
-/// builds from), else the core's own, else its offer's (its own, its cable type's or its type notation's), else its
+/// builds from), else the core's own, else its offer's (its own or its cable type's), else its
 /// cable type's `size`.
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
     let wire = core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size);
