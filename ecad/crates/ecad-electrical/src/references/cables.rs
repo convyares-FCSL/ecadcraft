@@ -214,9 +214,8 @@ pub fn reference_at_measured(doc: &Document, page: PageId, p: Pt, radius: f64, m
     if let Some((_, r)) = near {
         return Some(r);
     }
-    let h = crate::cables::words::label_height(doc, m);
     let cables: BTreeSet<CableId> = markers.iter().map(|x| x.cable).collect();
-    let boxes = crate::cables::layout::flag_boxes(doc, page, &cables, &|t| m.stroke_width(t, h) / h, m);
+    let boxes = crate::cables::layout::flag_boxes(doc, page, &cables, m);
     let holds = |(lo, hi): &(Pt, Pt)| p.x >= lo.x - radius && p.x <= hi.x + radius && p.y >= lo.y - radius && p.y <= hi.y + radius;
     boxes.into_iter().find(|(_, b)| holds(b)).map(|(r, _)| r)
 }

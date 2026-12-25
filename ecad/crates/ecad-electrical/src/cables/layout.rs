@@ -9,7 +9,8 @@
 //!   and `type`, the conductors' `tag`, the routes, the slashes and the cable's `reference`
 //!   representations (one Point item each).
 //! - Sizes are drawing units, laid out from the `CableText` text style's height ([`label_height`],
-//!   the cable look has no text size of its own). Text widths are measured by the `measure` function passed in (per
+//!   the cable look has no text size of its own); a reference end's flag from the height its reference is drawn at.
+//!   Text widths are measured by the `measure` function passed in (per
 //!   unit of height): the engine passes the drafting font the canvas draws text with.
 //! - Hostile values never panic: any value that is not finite makes the fan fall back to the
 //!   traditional drawing on that page, and text is shortened before it is measured.
@@ -22,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::cables::slash::ShownSlash;
 use crate::cables::words::{FlagShape, FlagSide, MAX_CORE_CHARS, flag_shape, label_height, shorten};
 use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
+use ecad_model::look::TextKind;
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteEnd, RouteId, Subject, WireId};
 
 // ---------------------------------------------------------------- vectors
@@ -408,7 +410,7 @@ struct Marker {
     side: FlagSide,
     /// Where the cores it stands for stop.
     cores: Vec<(CorePosition, Pt)>,
-    /// The text height the flag is laid out for ([`label_height`]).
+    /// The height of its text, as references are drawn.
     h: f64,
 }
 
@@ -428,7 +430,7 @@ impl Marker {
 
 /// The reference ends of `cable` on `page`, in ID order: each with the point of its first Point
 /// (or Text) item. Ends whose point is not finite are left out.
-fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look) -> Vec<Marker> {
+fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Marker> {
     let place = |r: &ecad_model::Representation| {
         r.items.iter().find_map(|i| match doc.items().get(i).map(|x| &x.kind) {
             Some(ItemKind::Primitive(Primitive::Point { at } | Primitive::Text { at, .. })) => Some(*at),
@@ -449,8 +451,8 @@ fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, measure: &dyn
             let at = *at;
             let (text, orphan, side) = reference_marker_side(doc, *id);
             let text = shorten(&text, 64);
-            let h = label_height(doc, look);
-            let width = measure(&text) * h;
+            let h = look.text_style(doc, TextKind::Reference).height;
+            let width = look.text_width(doc, TextKind::Reference, &text);
             let through = cores_through(doc, idx, cable, at, (references.len() > 1).then_some((*r, open.as_slice())));
             // Away from the way the cores arrive, whatever bends their lines take on the page.
             let back = through.iter().fold(Pt::new(0.0, 0.0), |a, (_, _, d)| add(a, *d));
@@ -530,14 +532,12 @@ fn cores_through(
 }
 
 /// The box each reference end's flag covers on `page`, its point included: what a pick of the marker hits.
-pub fn flag_boxes(
-    doc: &Document, page: PageId, cables: &BTreeSet<CableId>, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
-) -> Vec<(RepresentationId, (Pt, Pt))> {
+pub fn flag_boxes(doc: &Document, page: PageId, cables: &BTreeSet<CableId>, look: &dyn ecad_model::look::Look) -> Vec<(RepresentationId, (Pt, Pt))> {
     if cables.is_empty() {
         return Vec::new();
     }
     let idx = PageIndex::new(doc, page);
-    cables.iter().flat_map(|c| markers_of(doc, &idx, *c, measure, look)).map(|m| (m.id, m.shape().covers())).collect()
+    cables.iter().flat_map(|c| markers_of(doc, &idx, *c, look)).map(|m| (m.id, m.shape().covers())).collect()
 }
 
 /// One fanned end's spine (with a movable join): origin O (the reference
@@ -904,7 +904,7 @@ fn length_beside(
 ) -> Option<Part> {
     if crate::defaults::wires::cable_form(doc, cable) != ecad_model::CableForm::Text
         || crate::defaults::wires::slash_length(doc) != crate::defaults::wires::SlashLength::Show
-        || look.shown(doc, ecad_model::look::TextTarget::cable(cable), ecad_model::look::TextKind::CableLength) == ecad_model::look::Shown::Off
+        || look.shown(doc, ecad_model::look::TextTarget::cable(cable), TextKind::CableLength) == ecad_model::look::Shown::Off
     {
         return None;
     }
@@ -914,7 +914,7 @@ fn length_beside(
     let theta = crate::wires::labels::reading_angle(a, b);
     let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
     let value = format!("LEN = {}m", crate::cables::marks::metres(m));
-    let h = look.text_style(doc, ecad_model::look::TextKind::CableLength).height;
+    let h = look.text_style(doc, TextKind::CableLength).height;
     let w = measure(&value) * h;
     // The core line sits above the wire (its gap); this text's baseline is a gap and a text height below it.
     let off = -(crate::wires::gap(h) + h);
@@ -957,7 +957,7 @@ fn cable_unfiltered(
             members.push(Member { position: m.position, route: idx.route_id(m.position), core: m.label_str().map(str::to_string), path });
         }
     }
-    let markers = markers_of(doc, idx, cable, measure, look);
+    let markers = markers_of(doc, idx, cable, look);
     let sides = sides(&members);
     // Ends of each side and their centroids.
     let side_ends: [Vec<Pt>; 2] = match &sides {
