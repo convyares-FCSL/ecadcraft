@@ -497,6 +497,8 @@ check_kinds! {
     PowerLoadMissing = "power-load-missing", Power, Info, "Supply not checked against its load (a load's current is not known)";
     /// A load fed by more than one source.
     PowerTwoSources = "power-two-sources", Power, Warning, "Load fed by two sources";
+    /// A load with a wire on it that no source reaches: it counts nowhere.
+    PowerLoadUnreached = "power-load-unreached", Power, Info, "Load reached by no source";
     /// A source with loads and no rated current.
     PowerNoCapacity = "power-no-capacity", Power, Info, "Supply with loads but no rated current";
     /// Loads under sources with no current, power or supply current (one count row).

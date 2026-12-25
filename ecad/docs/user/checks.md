@@ -423,6 +423,7 @@ can lose 226.9 W at 40 °C`.
 | Supply peak over its limit | `power-peak-over` | Warning |
 | Supply not checked against its load (a load's current is not known) | `power-load-missing` | Note |
 | Load fed by two sources | `power-two-sources` | Warning |
+| Load reached by no source | `power-load-unreached` | Note |
 | Supply with loads but no rated current | `power-no-capacity` | Note |
 | Loads with no current data | `power-no-load-data` | Note (one count row) |
 | Motor with no rated current | `power-motor-no-current` | Note |

@@ -102,3 +102,24 @@ fn what_a_potential_feeds_through_a_breaker_elsewhere_counts() {
     at_least(&mut h, "-G93", 1.0);
     at_least(&mut h, "-G94", 1.0);
 }
+
+/// The loads `power` says no source reaches, of those on the page added, each with why.
+fn unreached(h: &mut H) -> Vec<(String, Option<String>)> {
+    let all: Vec<Value> = serde_json::from_value(run(h, "power", json!({}))["unreached"].clone()).unwrap();
+    let own = |v: &Value| Some((v["device"].as_str().filter(|t| t.contains("H9"))?.to_string(), v["why"].as_str().map(str::to_string)));
+    all.iter().filter_map(own).collect()
+}
+
+/// The lamp -H92 has only its lead to N, so it counts nowhere until a wire from the breaker leads to it.
+#[test]
+fn a_load_that_no_source_reaches_is_named() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    rated(&mut h, "Q92", Some("C13"));
+    let own = lamp(&mut h, page, "H92", [60.0, 150.0], "1");
+    run(&mut h, "place", json!({"symbol": "lamp", "at": [120.0, 150.0], "tag": "H93"}));
+    assert_eq!(unreached(&mut h), [("-H92".to_string(), None)], "one with no wire on it is only placed");
+    assert_eq!(of(&mut h, "power-load-unreached", "-H92").len(), 1);
+    line(&mut h, &[out, own], None);
+    assert_eq!((unreached(&mut h), of(&mut h, "power-load-unreached", "-H92")), (vec![], vec![]));
+}

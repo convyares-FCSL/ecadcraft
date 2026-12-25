@@ -170,7 +170,11 @@
     "settings.user_fields.user_field_4": "User field 4",
     "settings.user_fields.user_field_5": "User field 5",
     "settings.standards.user_columns": "User field columns",
-    "settings.standards.cable_user_columns": "User field columns of the cable report"
+    "settings.standards.cable_user_columns": "User field columns of the cable report",
+    "checks.kind.power_load_unreached": "Load reached by no source",
+    "checks.which.tag_is_reached_by_no_source": "{tag} is reached by no source: its current counts in no supply or breaker",
+    "power.list.unreached": "no source reaches {tags}",
+    "power.list.unreached_more": "no source reaches {tags} and {n} more"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -342,7 +346,11 @@
     "settings.user_fields.user_field_4": "Champ utilisateur 4",
     "settings.user_fields.user_field_5": "Champ utilisateur 5",
     "settings.standards.user_columns": "Colonnes des champs utilisateur",
-    "settings.standards.cable_user_columns": "Colonnes des champs utilisateur du rapport des câbles"
+    "settings.standards.cable_user_columns": "Colonnes des champs utilisateur du rapport des câbles",
+    "checks.kind.power_load_unreached": "Charge atteinte par aucune source",
+    "checks.which.tag_is_reached_by_no_source": "{tag} n’est atteint par aucune source : son courant ne compte dans aucune alimentation ni aucun disjoncteur",
+    "power.list.unreached": "aucune source n’atteint {tags}",
+    "power.list.unreached_more": "aucune source n’atteint {tags} et {n} autres"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -514,6 +522,10 @@
     "settings.user_fields.user_field_4": "Benutzerfeld 4",
     "settings.user_fields.user_field_5": "Benutzerfeld 5",
     "settings.standards.user_columns": "Spalten der Benutzerfelder",
-    "settings.standards.cable_user_columns": "Spalten der Benutzerfelder im Kabelbericht"
+    "settings.standards.cable_user_columns": "Spalten der Benutzerfelder im Kabelbericht",
+    "checks.kind.power_load_unreached": "Last, die keine Quelle erreicht",
+    "checks.which.tag_is_reached_by_no_source": "{tag} wird von keiner Quelle erreicht: sein Strom zählt in keiner Versorgung und keinem Schutzschalter",
+    "power.list.unreached": "keine Quelle erreicht {tags}",
+    "power.list.unreached_more": "keine Quelle erreicht {tags} und {n} weitere"
   }
 }

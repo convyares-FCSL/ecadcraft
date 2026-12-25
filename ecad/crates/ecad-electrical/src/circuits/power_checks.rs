@@ -1,5 +1,5 @@
 //! The Power and Heat rows of the Checks list: a source over its capacity, above the warn level or past
-//! its peak limit, or not checked against them as a load's current is not known; a load fed by two sources; a
+//! its peak limit, or not checked against them as a load's current is not known; a load fed by two sources, or reached by none; a
 //! source with loads and no rated current; loads with no current data; a motor with power and no rated current; a potential with no supply typed or no source
 //! reaching it; a `fed_by` naming a device that is gone; a power supply or transformer with no supply side;
 //! a trace stopped at its bound; and each enclosure with heat conditions whose heat is over or near what it
@@ -25,7 +25,7 @@ use ecad_model::{DeviceId, Document, Subject};
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind, Object, Sentence};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
-use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType};
+use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType, Unreached};
 use crate::panel::heat::EnclosureBudget;
 
 /// Whether `effect` may change the Power or Heat rows (the module's update map). A wire, its route and the points it lands on
@@ -375,6 +375,16 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             *d,
             Sentence::new("{tag} leads on to loads that no source counts: what feeds it runs at least what is given")
                 .with("tag", Fill::own(crate::devices::tags::tag_words(doc, *d))),
+        ));
+    }
+    // One past a device that is not followed, or on a potential no supply gives, has its row already.
+    for d in tree.unreached.iter().filter(|(_, why)| **why == Unreached::NothingLeads).map(|(d, _)| *d) {
+        out.push(device_row(
+            doc,
+            Kind::PowerLoadUnreached,
+            d,
+            Sentence::new("{tag} is reached by no source: its current counts in no supply or breaker")
+                .with("tag", Fill::own(crate::devices::tags::tag_words(doc, d))),
         ));
     }
     let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();

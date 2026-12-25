@@ -21,6 +21,7 @@
 //! - **Through a potential:** nets of a potential that no walk reached are attached to its typed `fed
 //!   by` device's source, else to the one topmost source whose walk reached that potential, else they
 //!   are unfed ([`LoadTree::unfed`]).
+//! - A load with a wire on it that no walk reached is named, with what is known of why ([`LoadTree::unreached`]).
 //!
 //! This module finds the tree; it computes no current ([`super::budget`] does).
 
@@ -146,6 +147,19 @@ pub struct LoadTree {
     pub unfed: BTreeMap<String, usize>,
     /// The devices with a way on that is not followed, to something no source counts.
     pub not_followed: BTreeSet<DeviceId>,
+    /// The loads with a wire on them that no source reaches, so that they count nowhere, and what is known of why.
+    pub unreached: BTreeMap<DeviceId, Unreached>,
+}
+
+/// Why no source reaches a load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unreached {
+    /// Nothing drawn leads to it from a source.
+    NothingLeads,
+    /// It is past this device, which is not followed ([`LoadTree::not_followed`]).
+    Past(DeviceId),
+    /// It is on this potential, which no one supply gives ([`LoadTree::unfed`]).
+    Potential(String),
 }
 
 impl LoadTree {
@@ -436,8 +450,7 @@ fn may_lead_to(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
         | DeviceType::Busbar(_)
         | DeviceType::General => {
             // A PLC's channel leads nowhere: its supply points do.
-            let input = doc.connection_points().get(&t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.channel().is_some());
-            if input {
+            if is_channel(doc, t) {
                 return Vec::new();
             }
             others().map(|(x, _)| x).collect()
@@ -602,6 +615,7 @@ pub fn tree(doc: &Document) -> LoadTree {
 /// only what each source reached from its outputs.
 pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
     let conn = doc.connectivity();
+    let mut unfed: BTreeMap<NetKey, String> = BTreeMap::new();
     let walked: BTreeSet<NetKey> = t.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
     let mut loose: BTreeMap<String, Loose> = BTreeMap::new();
     let mut on: BTreeMap<String, BTreeSet<SourceKey>> = BTreeMap::new();
@@ -649,6 +663,7 @@ pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
         let Some(key) = chosen else {
             if !loads.is_empty() {
                 t.unfed.insert(name.clone(), loads.len());
+                unfed.extend(loads.iter().map(|n| (*n, name.clone())));
             }
             // One of these feeds them, and which is not known. A breaker does not feed one beside it.
             let feeding: Vec<SourceKey> = tops
@@ -682,7 +697,49 @@ pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
             }
         }
     }
-    note_left_out(doc, t);
+    let past = note_left_out(doc, t);
+    t.unreached = unreached(doc, t, &unfed, &past);
+}
+
+/// The loads of `doc` that a wire leads to and no source of `t` reaches; `unfed` are the nets on a potential no one supply
+/// gives, `past` the loads past a device that is not followed, with the device.
+fn unreached(doc: &Document, t: &LoadTree, unfed: &BTreeMap<NetKey, String>, past: &BTreeMap<DeviceId, DeviceId>) -> BTreeMap<DeviceId, Unreached> {
+    let conn = doc.connectivity();
+    // A slot's backplane does not give what the slot draws at its supply points.
+    let walks = t.sources.values().filter(|(ty, _)| *ty != SourceType::PlcBackplane);
+    let fed: BTreeSet<DeviceId> = walks.flat_map(|(_, w)| w.loads.keys().copied()).collect();
+    let mut out = BTreeMap::new();
+    for (c, d) in doc.devices() {
+        // A volt-free contact and a thermocouple draw nothing.
+        let draws = match &d.device_type {
+            DeviceType::Sensor(s) => s.output.is_powered() || s.no_load_current.is_some() || d.datasheet.power.usable().supply_current.is_some(),
+            _ => is_load(doc, *c),
+        };
+        if !draws || fed.contains(c) {
+            continue;
+        }
+        let points =
+            doc.connection_points_of(*c).filter(|(p, x)| !x.protective_earth && !is_channel(doc, *p) && matches!(reach(doc, *p), Reach::Load(_)));
+        let on: Vec<NetKey> = points
+            .filter_map(|(p, _)| conn.net_of(&Node::ConnectionPoint(p)))
+            .filter(|n| conn.net(*n).is_some_and(|net| !net.wires.is_empty()))
+            .collect();
+        if on.is_empty() {
+            continue;
+        }
+        let why = match (on.iter().find_map(|n| unfed.get(n)), past.get(c)) {
+            (Some(p), _) => Unreached::Potential(p.clone()),
+            (None, Some(d)) => Unreached::Past(*d),
+            (None, None) => Unreached::NothingLeads,
+        };
+        out.insert(*c, why);
+    }
+    out
+}
+
+/// Whether connection point `t` is a PLC's channel.
+fn is_channel(doc: &Document, t: ConnectionPointId) -> bool {
+    doc.connection_points().get(&t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.channel().is_some())
 }
 
 /// The nets of a line potential that no walk reached.
@@ -695,8 +752,9 @@ struct Loose {
 }
 
 /// Note where a walk of `t` ends at a device that may lead on to something no source counts, and at a power supply whose
-/// supply side is not told.
-fn note_left_out(doc: &Document, t: &mut LoadTree) {
+/// supply side is not told. The loads past such a device that no source counts, with the first device that leads to each.
+fn note_left_out(doc: &Document, t: &mut LoadTree) -> BTreeMap<DeviceId, DeviceId> {
+    let mut behind: BTreeMap<DeviceId, DeviceId> = BTreeMap::new();
     let conn = doc.connectivity();
     let loads: BTreeSet<DeviceId> = t.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
     let under: BTreeSet<SourceKey> = t.sources.values().flat_map(|(_, w)| w.branches.iter().cloned()).collect();
@@ -707,7 +765,12 @@ fn note_left_out(doc: &Document, t: &mut LoadTree) {
         *known.entry((c, n)).or_insert_with(|| {
             let mut past = Walk::default();
             walk_from(doc, &SourceKey::of(c), &[], &[], [n], &mut past);
-            past.bounded || past.loads.keys().any(|d| !loads.contains(d)) || past.branches.iter().any(|k| !under.contains(k) && !feeds(k, n))
+            let mut loads = past.loads.keys().filter(|d| !loads.contains(d)).peekable();
+            let some = loads.peek().is_some();
+            loads.for_each(|d| {
+                behind.entry(*d).or_insert(c);
+            });
+            past.bounded || some || past.branches.iter().any(|k| !under.contains(k) && !feeds(k, n))
         })
     };
     let mut found: Vec<(SourceKey, ConnectionPointId, NetKey, Option<DeviceId>)> = Vec::new();
@@ -752,4 +815,5 @@ fn note_left_out(doc: &Document, t: &mut LoadTree) {
             walk.at.entry(n).or_default().push((p, To::LeftOut));
         }
     }
+    behind
 }

@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::budget::{Budget, Options, SourceBudget};
-use super::load_tree::{LoadTree, SourceKey, tree};
+use super::load_tree::{LoadTree, SourceKey, Unreached, tree};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
@@ -16,7 +16,7 @@ use crate::error::CmdError;
 const PAGE: usize = 200;
 
 /// The project's power budget: every source with what it gives and what its loads draw, in tree order
-/// (a source under the source that feeds it), a page of 200 at a time; or one source with its loads.
+/// (a source under the source that feeds it), a page of 200 at a time, and the loads no source reaches; or one source with its loads.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PowerParams {
@@ -96,6 +96,14 @@ pub struct GroupRow {
     pub saves: f64,
 }
 
+/// A load no source reaches.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct UnreachedRow {
+    pub device: String,
+    /// `past -T01, which is not followed`, `on 24V, which no one supply gives`; absent when nothing drawn leads to it from a source.
+    pub why: Option<String>,
+}
+
 /// What `power` answers.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct PowerReply {
@@ -104,6 +112,8 @@ pub struct PowerReply {
     pub loads: Vec<LoadRow>,
     /// With `source`: its diversity groups.
     pub groups: Vec<GroupRow>,
+    /// The loads no source reaches, which count nowhere: with the first page of every source only.
+    pub unreached: Vec<UnreachedRow>,
     /// The project's warn level, percent.
     pub warn_level: f64,
     /// Every source.
@@ -196,6 +206,19 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
     }
 }
 
+/// The loads of `t` that no source reaches, in tag order.
+pub fn unreached_rows(doc: &Document, t: &LoadTree) -> Vec<UnreachedRow> {
+    let tag = |d| crate::devices::tags::tag_words(doc, d);
+    let why = |w: &Unreached| match w {
+        Unreached::NothingLeads => None,
+        Unreached::Past(d) => Some(format!("past {}, which is not followed", tag(*d))),
+        Unreached::Potential(p) => Some(format!("on {p}, which no one supply gives")),
+    };
+    let mut out: Vec<UnreachedRow> = t.unreached.iter().map(|(d, w)| UnreachedRow { device: tag(*d), why: why(w) }).collect();
+    out.sort_by(|a, b| a.device.cmp(&b.device));
+    out
+}
+
 /// The source `text` names.
 fn named(doc: &Document, t: &LoadTree, text: &str) -> Result<SourceKey, CmdError> {
     let (device, output) = match text.trim().rsplit_once(':') {
@@ -238,6 +261,7 @@ impl Generic for Power {
                 sources: rows_of(&page),
                 loads: Vec::new(),
                 groups: Vec::new(),
+                unreached: if after == 0 { unreached_rows(doc, &t) } else { Vec::new() },
                 warn_level: warn * 100.0,
                 total,
                 next,
@@ -277,6 +301,7 @@ impl Generic for Power {
             sources: vec![row(doc, &key, depth, s, warn, peak)],
             loads,
             groups,
+            unreached: Vec::new(),
             warn_level: warn * 100.0,
             total,
             next: None,

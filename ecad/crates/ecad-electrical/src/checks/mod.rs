@@ -339,6 +339,7 @@ impl Check {
             | Kind::PowerPeakOver
             | Kind::PowerLoadMissing
             | Kind::PowerTwoSources
+            | Kind::PowerLoadUnreached
             | Kind::PowerNoCapacity
             | Kind::PowerNoLoadData
             | Kind::PowerMotorNoCurrent

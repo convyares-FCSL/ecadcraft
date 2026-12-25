@@ -114,6 +114,12 @@ power supplies between, are of the loads whose current is known: **Load** and **
 4 A`). Within the rating, or with no known load at all, the check is not made, and Checks says so in
 one note for the source.
 
+**A load that no source reaches** counts nowhere, so it is named: over the table (`no source reaches -H91, -M02`), in
+`power {}` under `unreached`, and in Checks, one row for each (`-H91 is reached by no source: its current counts in no supply
+or breaker`). It is a load with a wire on it: one just placed is not named, nor a contact that draws nothing. A load past a
+device that is not followed, or on a potential no one supply gives, is in the list with that as its `why`; Checks names that
+device or potential instead.
+
 **Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every
 source above and the wires between and above read `at least` too. The wire that brings the draw left
 out has no load given. A lamp's own lead still reads the lamp.
