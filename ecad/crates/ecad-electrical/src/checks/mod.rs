@@ -656,6 +656,9 @@ pub struct Scope {
     stored: stored::Touched,
     /// What the project buys, its strips, its cores and its PLC nodes and slots.
     bought: bought::Scope,
+    /// The codes, with no sign, of the locations and functions that read otherwise: a row whose text holds one names it,
+    /// whatever the row is about.
+    renamed: BTreeSet<String>,
 }
 
 impl Scope {
@@ -688,6 +691,63 @@ impl Scope {
         self.stored.all |= other.stored.all;
         self.stored.holders.extend(other.stored.holders);
         self.bought.extend(other.bought);
+        self.renamed.extend(other.renamed);
+    }
+
+    /// Read again whatever has a row under `key`, whose text names something that is called otherwise now.
+    fn reread(&mut self, key: Key) {
+        match key {
+            Key::Net(id) => _ = self.old_nets.insert(id),
+            Key::Wire(w) => _ = self.wires.insert(w),
+            Key::Route(r) => _ = self.routes.insert(r),
+            Key::ConnectionPoint(t) => _ = self.connection_points.insert(t),
+            Key::Device(c) => _ = self.devices.insert(c),
+            Key::Aid(a) => _ = self.aids.insert(a),
+            Key::CableReferences(k) => _ = self.cable_references.insert(k),
+            Key::Cable(k) => _ = self.cables.insert(k),
+            Key::Styles => self.styles = true,
+            Key::TitleBlocks => self.title_blocks = true,
+            Key::Panel | Key::Underlays => self.panel = true,
+            Key::Power => self.power = true,
+            Key::Images => self.images = true,
+            Key::Stored(h) => _ = self.stored.holders.insert(h),
+            Key::Bought(c) | Key::Strip(c) => _ = self.bought.devices.insert(c),
+            Key::Item(i) => _ = self.bought.loose.insert(i),
+            Key::Enclosure(e) => _ = self.bought.enclosures.insert(e),
+            Key::Cores(k) => _ = self.bought.cables.insert(k),
+            Key::Boxes(p) => _ = self.bought.boxes.insert(p),
+            // Traced rows and rating rows are read again by their key ([`kept::Checks::update`]); the others name no
+            // location or function, or are read again whenever the list is.
+            Key::Miswired(_)
+            | Key::DeadEnd(_)
+            | Key::Reversed(_)
+            | Key::StripLinks(_)
+            | Key::Rating(_)
+            | Key::RatingSummary
+            | Key::Project
+            | Key::Page(_)
+            | Key::ReportPages
+            | Key::Article(..)
+            | Key::BoughtCounts
+            | Key::Required
+            | Key::Plc(_)
+            | Key::PlcProject => {}
+        }
+    }
+
+    /// Devices with another shown name: their rows, those of the nets at their points, and those of the cables with a core
+    /// on a line there, which say where it is landed.
+    fn renamed_with(&mut self, doc: &Document, devices: impl IntoIterator<Item = DeviceId>) {
+        let conn = doc.connectivity();
+        for c in devices {
+            self.component(doc, c);
+            self.stored.holders.insert(stored::Holder::Device(c));
+            for (t, _) in doc.connection_points_of(c) {
+                self.cables.extend(doc.routes_at(t).flat_map(|r| doc.cables_on_route(r)));
+                self.old_nets.extend(conn.net_of_connection_point(t));
+                self.nodes.insert(ecad_model::Node::ConnectionPoint(t));
+            }
+        }
     }
 
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
@@ -763,6 +823,15 @@ impl Scope {
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
                     node(self, Node::ConnectionPoint(t));
+                }
+                // Its name is its tag, or its name in the device or the slot it is in; its sub-parts and the cards in its
+                // slots are named by its tag.
+                if let (Some(before), Some(after)) = (before, after) {
+                    if before.tag != after.tag {
+                        self.renamed_with(doc, std::iter::once(*id).chain(crate::devices::tags::named_by(doc, *id)));
+                    } else if before.part_of != after.part_of || before.device_type != after.device_type {
+                        self.renamed_with(doc, std::iter::once(*id).chain(doc.all_sub_parts_of(*id)));
+                    }
                 }
                 // A device's location and function are fields, where the cables
                 // at its points are drawn (as the property arm below).
@@ -925,6 +994,12 @@ impl Scope {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());
             }
+            // How a sub-part and a card in a slot are named.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if crate::devices::tags::names_by_device(key.raw) => {
+                self.relocate = true;
+                let named = |d: &ecad_model::Device| d.part_of.is_some() || matches!(d.device_type, ecad_model::DeviceType::PlcModule(_));
+                self.renamed_with(doc, doc.devices().iter().filter(|(_, d)| named(d)).map(|(c, _)| *c));
+            }
             // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.
             Effect::Page { before: None, .. }
@@ -962,8 +1037,11 @@ impl Scope {
                 }
             }
             // The objects storing an entry that reads otherwise, with their boxes.
-            Effect::Designation { .. } => {
+            Effect::Designation { before, after } => {
                 use crate::locations::designations::{Aspect, changed_entries};
+                if let Some(b) = before.filter(|b| !after.is_some_and(|a| b.reads_as(a))) {
+                    self.renamed.insert(b.code().as_str().trim_start_matches(['+', '=']).to_string());
+                }
                 for a in Aspect::ALL {
                     let changed = changed_entries(doc, effect, a);
                     if !changed.is_empty() {

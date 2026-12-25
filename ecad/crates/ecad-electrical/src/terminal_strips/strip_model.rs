@@ -268,12 +268,11 @@ pub struct StripData {
     pos_of_row: Vec<usize>,
     /// The type word of each `mixed` terminal's own symbol.
     mixed_types: BTreeMap<ConnectionPointId, &'static str>,
-    /// Lines of its terminal plan section (its heading first) and rows of its BOM: kept with the strip, so
-    /// sheet counts never walk the rows ([`StripData::sheets`]).
+    /// Lines of its terminal plan section (its heading first): kept with the strip, so sheet counts never walk the
+    /// rows ([`StripData::sheets`]).
     pub lines: usize,
     /// The lines of that section, counted after its heading, at which it goes on to a new sheet.
     pub breaks: Vec<usize>,
-    pub bom_rows: usize,
     /// The accessories placed and the jumper bars.
     pub acc: crate::terminal_strips::accessories::StripAcc,
 }
@@ -553,8 +552,6 @@ pub const BLANK_FIELDS: [ecad_model::objects::fields::FieldId; 6] = {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Strips {
     pub strips: BTreeMap<DeviceId, StripData>,
-    /// BOM rows per location.
-    pub bom_rows: BTreeMap<Option<String>, usize>,
 }
 
 impl Strips {
@@ -563,9 +560,6 @@ impl Strips {
         let mut s = Strips::default();
         for c in doc.devices().keys().filter(|c| strip_of(doc, **c).is_some()) {
             let d = strip_data(doc, *c, o, cx);
-            if d.bom_rows > 0 {
-                *s.bom_rows.entry(d.location.clone()).or_default() += d.bom_rows;
-            }
             s.strips.insert(*c, d);
         }
         s
@@ -727,7 +721,6 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
         mixed_types: BTreeMap::new(),
         lines: 1,
         breaks: Vec::new(),
-        bom_rows: 0,
         acc: crate::terminal_strips::accessories::StripAcc::default(),
     };
     let drawn = drawn_at(doc, c);
@@ -1124,9 +1117,8 @@ fn bought_as(
 }
 
 impl StripData {
-    /// Its kept sheet and BOM row counts, from its rows and accessories.
+    /// Its kept sheet count, from its rows and accessories.
     fn finish(&mut self) {
         (self.lines, self.breaks) = plan_lines(self);
-        self.bom_rows = self.bought().filter(|t| t.on_bom()).count() + self.acc.bom.len();
     }
 }

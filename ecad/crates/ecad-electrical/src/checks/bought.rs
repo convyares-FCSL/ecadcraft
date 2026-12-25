@@ -592,9 +592,7 @@ impl Scope {
                 self.all_wires |= [WIRE_CATEGORY, NUMBER_CORES_KEY].contains(&key.raw);
                 self.all_strips |= key.area == Area::TerminalBlock;
                 // How a connector's halves, a sub-part and a card in a slot are named.
-                self.all_devices |= key.area == Area::Connector
-                    || [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key]
-                        .contains(&key.raw);
+                self.all_devices |= key.area == Area::Connector || crate::devices::tags::names_by_device(key.raw);
             }
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, .. } => self.all_wires = true,
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {

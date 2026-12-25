@@ -196,6 +196,25 @@ pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
     d.tag_shown()
 }
 
+/// The devices whose shown tag has the tag of `c` in it ([`tag_shown_of`]): the cards in its slots, and every sub-part of
+/// it and of them.
+pub(crate) fn named_by(doc: &Document, c: DeviceId) -> Vec<DeviceId> {
+    let mut out: Vec<DeviceId> = doc.all_sub_parts_of(c);
+    if crate::plc::card_type_of(doc, c).is_some_and(crate::plc::rack::CardType::is_rack) {
+        let slotted = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::PlcModule(m) if m.rack == Some(c));
+        for (id, _) in doc.devices().iter().filter(|(_, d)| slotted(d)) {
+            out.push(*id);
+            out.extend(doc.all_sub_parts_of(*id));
+        }
+    }
+    out
+}
+
+/// Whether the project's value `key` says how a device named by another's tag is named ([`tag_shown_of`]).
+pub(crate) fn names_by_device(key: &str) -> bool {
+    [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key].contains(&key)
+}
+
 /// A component's tag as drawn, or `(no tag)`.
 pub fn tag_words(doc: &Document, c: DeviceId) -> String {
     tag_shown_of(doc, c).unwrap_or_else(|| "(no tag)".into())
