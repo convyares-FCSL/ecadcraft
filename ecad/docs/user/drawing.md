@@ -88,7 +88,7 @@ change it. An empty slot stays empty.
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Fix number | Add to cable | Show net | – | Delete | Set potential | Join | Wire settings |
+| Wire | Fix number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Join | Wire settings |
 | Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
 | Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
 | Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |

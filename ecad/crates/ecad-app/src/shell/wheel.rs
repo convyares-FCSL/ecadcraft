@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use crate::shell::{LeftTab, ListsView, Workspace};
 
-/// The step a wire in a cable has where one in none has **Add to cable**.
+/// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
 
 /// The open wheel: its widget state, the object and its eight slots.
@@ -131,7 +131,15 @@ impl crate::shell::app::App {
 
     /// Open the wheel at screen point `at` for `target` (`held`: a right press opened it).
     pub fn open_wheel(&mut self, at: egui::Pos2, target: Target, held: bool) {
-        let slots = actions::wheel_for(&target);
+        let mut slots = actions::wheel_for(&target);
+        // A wire in a cable has the way off it where one in none has **Add to cable**.
+        let in_cable = self.in_a_cable(&target);
+        let to_cable = |a: &&'static Action| a.command == "cableadd";
+        if in_cable.is_some()
+            && let Some(slot) = slots.iter_mut().find(|s| s.as_ref().is_some_and(to_cable))
+        {
+            *slot = actions::find(TAKE_OFF);
+        }
         let writable = self.writable();
         let cx = Context { target: Some(&target), writable };
         let mut specs: [Option<SlotSpec>; 8] = Default::default();
@@ -142,9 +150,8 @@ impl crate::shell::app::App {
             if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
                 spec.greyed = Some(why);
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
-            } else if let Some(why) = self.in_a_cable(a, &target) {
-                spec.greyed = Some(why);
-                spec.next = actions::find(TAKE_OFF).map(|n| crate::text::label(n.label).to_string());
+            } else if a.id == TAKE_OFF {
+                spec.greyed = in_cable.clone().flatten();
             } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
                 let list = self.choices(c, &target);
                 spec.quick = matches!(a.params, Params::IdOrChoose(..));
@@ -188,11 +195,15 @@ impl crate::shell::app::App {
         self.open_wheel(at, t, false);
     }
 
-    /// Why **Add to cable** cannot take the wire of `target`: it is in a cable already.
-    fn in_a_cable(&mut self, a: &Action, target: &Target) -> Option<String> {
-        let w = target.conductor.filter(|_| a.command == "cableadd")?;
+    /// The wire of `target` is in a cable; and why it can't come off it, if it can't.
+    fn in_a_cable(&mut self, target: &Target) -> Option<Option<String>> {
+        let w = target.conductor?;
         let p = self.project.clone()?;
-        p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::slash::in_a_cable(p.ledger.document(), w)).ok().flatten()
+        let state = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            (!doc.cables_of(w).is_empty()).then(|| ecad_electrical::cables::commands::take_off::kept_by(doc, w))
+        });
+        state.ok().flatten()
     }
 
     /// The project's cables as rows (tag, type, spare cores), those planned at this page's location first; one with
@@ -296,8 +307,7 @@ impl crate::shell::app::App {
                 let cx = Context { target: Some(&target), writable: true };
                 let next = slots.get(i).copied().flatten().and_then(|a| match (a.enabled)(&cx) {
                     Enabled::Greyed { next, .. } => next.and_then(actions::find),
-                    // A wire in a cable already ([`Self::in_a_cable`]).
-                    Enabled::Ok => (a.command == "cableadd").then(|| actions::find(TAKE_OFF)).flatten(),
+                    Enabled::Ok => None,
                 });
                 run(self, next, None);
             }
