@@ -415,7 +415,7 @@ pub enum StripPart {
     Partition,
     Marker,
     StripLabel,
-    Jumper,
+    JumperBar,
     TestPlug,
     ShieldClamp,
     /// Every accessory of this name.
@@ -433,7 +433,7 @@ impl StripPart {
         (StripPart::Partition, "partition"),
         (StripPart::Marker, "marker"),
         (StripPart::StripLabel, "strip_label"),
-        (StripPart::Jumper, "jumper"),
+        (StripPart::JumperBar, "jumper_bar"),
         (StripPart::TestPlug, "test_plug"),
         (StripPart::ShieldClamp, "shield_clamp"),
     ];

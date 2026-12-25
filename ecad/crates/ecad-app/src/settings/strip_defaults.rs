@@ -115,7 +115,7 @@ fn part_name(p: &StripPart) -> Cow<'static, str> {
         StripPart::Partition => tr!("settings.strip_defaults.partition"),
         StripPart::Marker => tr!("settings.strip_defaults.marker"),
         StripPart::StripLabel => tr!("settings.strip_defaults.strip_label"),
-        StripPart::Jumper => tr!("settings.strip_defaults.jumper"),
+        StripPart::JumperBar => tr!("settings.strip_defaults.jumper"),
         StripPart::TestPlug => tr!("settings.strip_defaults.test_plug"),
         StripPart::ShieldClamp => tr!("settings.strip_defaults.shield_clamp"),
     })

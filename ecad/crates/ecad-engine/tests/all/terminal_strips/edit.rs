@@ -72,7 +72,7 @@ impl F {
 fn dressed(seed: u64) -> F {
     let mut f = fixture(seed);
     let s = f.strip.hex();
-    f.h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "1-4"})).unwrap();
     f.h.run("accessory", json!({"strip": s, "at": "3", "items": ["partition"]})).unwrap();
     f.h.run("accessory", json!({"strip": s, "at": "4", "on": true, "items": ["marker"]})).unwrap();
     f.h.run("partline", json!({"device": s, "add": {"part_number": "SL-1", "for": "2, 4"}})).unwrap();
@@ -398,7 +398,7 @@ fn a_bar_on_swapped_fuse_terminals_keeps_the_circuit() {
     let s = f.strip.hex();
     f.h.run("strip", json!({"strip": s, "offer": null})).unwrap();
     f.h.run("terminalblocks", json!({"strip": s, "type": "FUSE", "from": [290, 160], "to": [350, 160]})).unwrap();
-    f.h.run("jumper", json!({"strip": s, "positions": "7-8"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "7-8"})).unwrap();
     let nets = |h: &mut H| {
         let d = h.doc();
         let mut n: Vec<Vec<_>> = Vec::new();
@@ -519,7 +519,7 @@ fn a_fuse_terminal_becomes_a_device_and_goes_back() {
     f.h.run("toposition", json!({"device": d.hex(), "strip": s})).unwrap();
     f.same_as_built();
     assert_eq!(f.held("rating.8").as_deref(), Some("4 A"));
-    f.h.run("jumper", json!({"strip": s, "positions": "7-8"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": s, "positions": "7-8"})).unwrap();
     refused(&mut f.h, "todevice", json!({"strip": s, "position": "7"}), &["umper bar"]);
     refused(&mut f.h, "todevice", json!({"strip": s, "position": "1"}), &["fuse"]);
 }

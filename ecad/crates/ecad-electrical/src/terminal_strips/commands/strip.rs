@@ -31,7 +31,7 @@ pub struct StrippartParams {
     /// The project's default for every strip, in place of a strip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<bool>,
-    /// The accessory (end_stop, end_plate, end_plate_pe, partition, marker, strip_label, jumper, test_plug,
+    /// The accessory (end_stop, end_plate, end_plate_pe, partition, marker, strip_label, jumper_bar, test_plug,
     /// shield_clamp, or custom: and its name) or terminal type (PE, x2, x3, …).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,

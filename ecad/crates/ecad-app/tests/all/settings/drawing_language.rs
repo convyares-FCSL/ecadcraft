@@ -55,7 +55,7 @@ fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let every: Vec<&str> = GapItem::BUILT_IN.iter().map(|(_, word)| *word).collect();
     run(&mut h, "accessory", json!({"strip": strip, "at": "1", "add": every}));
     run(&mut h, "accessory", json!({"strip": strip, "at": "1", "on": true, "add": [Acc::Marker.to_string()]}));
-    run(&mut h, "jumper", json!({"strip": strip, "positions": "1-2"}));
+    run(&mut h, "jumperbar", json!({"strip": strip, "positions": "1-2"}));
     for kind in GenKind::WORDS {
         if !doc(&mut h).pages().values().any(|p| p.kind.generated_kind().is_some_and(|k| k.word() == *kind)) {
             run(&mut h, "newpage", json!({"generated": kind}));

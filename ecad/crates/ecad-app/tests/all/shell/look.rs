@@ -254,7 +254,7 @@ fn look_check_other_tables() {
                 crate::canvas::mouse::ok(&mut h, &format!(r#"accessory {{"strip":"{x}","at":"start","items":"end_stop"}}"#));
                 crate::canvas::mouse::ok(&mut h, &format!(r#"accessory {{"strip":"{x}","at":"end","items":"end_plate,end_stop"}}"#));
                 crate::canvas::mouse::ok(&mut h, &format!(r#"accessory {{"strip":"{x}","at":["1","2"],"on":true,"items":"marker"}}"#));
-                crate::canvas::mouse::ok(&mut h, &format!(r#"jumper {{"strip":"{x}","positions":"1-2"}}"#));
+                crate::canvas::mouse::ok(&mut h, &format!(r#"jumperbar {{"strip":"{x}","positions":"1-2"}}"#));
                 h.run_steps(6);
             }
         }
@@ -879,7 +879,7 @@ fn look_check_turned_texts_and_strip_line() {
     // A fourth -X02 position drawn away from the row, joined by the same bar: the row joins, the far one shows a stub.
     t.show_page(page).unwrap();
     t.cad.run("place", serde_json::json!({"symbol": "terminal_block", "at": [95, 200], "device": x02})).unwrap();
-    t.cad.run("jumper", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
+    t.cad.run("jumperbar", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
     let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "code": "JB1", "description": "Junction box"}));
     let d = doc(&mut h);
     if let Some(b) = ecad_electrical::locations::boxes_on(&d, page).into_iter().next() {

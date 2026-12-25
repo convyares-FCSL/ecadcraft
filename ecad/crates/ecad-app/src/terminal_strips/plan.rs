@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use ecad_electrical::reports::kept::ReportModels;
-use ecad_electrical::terminal_strips::commands::accessories::{Jumper, JumperBarParam, JumperParams, WordsParam};
+use ecad_electrical::terminal_strips::commands::accessories::{JumperBarParam, JumperParams, Jumperbar, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
@@ -301,7 +301,7 @@ impl TerminalStripPlanSource {
             };
             let jumper_bar = Some(JumperBarParam { strip: Some(k.0), n: Some(u64::from(b.n)) });
             let params = JumperParams { jumper_bar, shown: Some(!b.shown), ..JumperParams::default() };
-            out.extend(ecad_engine::commands::line::<Jumper>(&params).ok().map(|l| (words, ListAction::Run(l))));
+            out.extend(ecad_engine::commands::line::<Jumperbar>(&params).ok().map(|l| (words, ListAction::Run(l))));
         }
         if let Some(on) = new_sheet {
             let (words, edit) = if *on {

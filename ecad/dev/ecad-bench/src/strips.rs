@@ -23,7 +23,7 @@
 //!   on 50 strips, markers on every position of 50 others, and 2 links (`1-4` and the skip link
 //!   `7, 9, 11`) on every strip. **accset**: a partition after 4 (`accessory`); **accmany**:
 //!   markers on 20 positions in one call; **accproj**: the project's end plate part number changed (`strippart`) (every
-//!   strip inherits it); **linkset**: a 10-position link made with `jumper` (the numbering pass in
+//!   strip inherits it); **linkset**: a 10-position link made with `jumperbar` (the numbering pass in
 //!   its transaction, the page redrawn); **linkpage**: the link lines of page 1 worked out. Each
 //!   committed and updated, then undone.
 //!
@@ -389,7 +389,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         };
         out.accset_ms = timed(&mut s, "accessory", json!({"strip": strip.hex(), "at": "3", "add": ["partition"]}))?;
         out.accmany_ms = timed(&mut s, "accessory", json!({"strip": strip.hex(), "at": "all", "on": true, "items": ["marker"]}))?;
-        out.linkset_ms = timed(&mut s, "jumper", json!({"strip": strip.hex(), "positions": "11-20"}))?;
+        out.linkset_ms = timed(&mut s, "jumperbar", json!({"strip": strip.hex(), "positions": "11-20"}))?;
         let mut proj = Vec::new();
         for i in 0..runs {
             let t = Instant::now();
@@ -441,8 +441,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             "terminalblocks",
             json!({"strip": lv.hex(), "type": "LNPE", "level": "N", "from": [X0 - 5.0, 60.0], "to": [X0 + PITCH * TERMINAL_BLOCKS as f64, 60.0]}),
         )?;
-        run(&mut s, "jumper", json!({"strip": lv.hex(), "positions": "1-10"}))?;
-        run(&mut s, "jumper", json!({"strip": lv.hex(), "positions": "1.2-10.2"}))?;
+        run(&mut s, "jumperbar", json!({"strip": lv.hex(), "positions": "1-10"}))?;
+        run(&mut s, "jumperbar", json!({"strip": lv.hex(), "positions": "1.2-10.2"}))?;
         let mut lt = Vec::new();
         for i in 0..runs {
             let t = Instant::now();

@@ -64,7 +64,7 @@ fn fixture(seed: u64) -> G {
     let fuse_label = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     let s = x1.hex();
     h.run("strip", json!({"strip": s, "offer": "12+2PE+3LNPE+2FUSE"})).unwrap();
-    h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
+    h.run("jumperbar", json!({"strip": s, "positions": "1-4"})).unwrap();
     h.run("setprop", json!({"device": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
     h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]})).unwrap();
@@ -174,7 +174,7 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
     let s = g.x1.hex();
     g.h.run("strip", json!({"strip": s, "offer": "45"})).unwrap();
-    g.h.run("jumper", json!({"strip": s, "positions": "30-45"})).unwrap();
+    g.h.run("jumperbar", json!({"strip": s, "positions": "30-45"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let doc = g.h.doc();

@@ -130,7 +130,7 @@ pub struct BomRowIds {
     pub row: Option<ecad_model::objects::bom::BomRowId>,
     /// The devices it lists.
     pub devices: Vec<DeviceId>,
-    /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
+    /// An accessory row: the accessory it counts (`end_stop`, `jumper_bar`…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<String>,
     /// An accessory row: its strip, when the row is one strip's (else `devices`).

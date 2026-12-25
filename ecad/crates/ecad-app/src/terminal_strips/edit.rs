@@ -7,7 +7,7 @@ use eframe::egui;
 
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
-use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, Jumper, JumperBarParam, JumperParams, WordsParam};
+use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, JumperBarParam, JumperParams, Jumperbar, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripnew, StripnewParams, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::strip_model::OpenLine;
 use ecad_electrical::terminal_strips::terminal_blocks::jumper_bar_text;
@@ -270,9 +270,9 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Run `jumper`; a refusal shows at the row picked.
+    /// Run `jumperbar`; a refusal shows at the row picked.
     fn jumper_bar_edited(&mut self, row: Option<BlockKey>, params: JumperParams) {
-        let done = self.call::<Jumper>(params);
+        let done = self.call::<Jumperbar>(params);
         self.position_edited(row, done.err().map(|e| e.to_string()));
     }
 

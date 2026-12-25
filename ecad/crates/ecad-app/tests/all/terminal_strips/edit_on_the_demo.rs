@@ -180,13 +180,13 @@ fn a_jumper_bar_typed_on_a_level_goes_to_it_or_says_why_not() {
     let s = super::strip_tags_on_the_demo::terminals(&mut h, [90, 160], [170, 160], json!({"type": "LNPE", "level": "All"}));
     // A new bar on a level its terminals lack names nothing: refused with the reason, and none is made.
     for (typed, why) in [("1.4-3.4", "no level 4"), ("1, 2.4", "position 2 has no level 4"), ("1.1-1.4", "position 1 has no level 4")] {
-        let said = h.state_mut().cad.run("jumper", json!({"strip": s, "positions": typed})).map_err(|e| e.to_string());
+        let said = h.state_mut().cad.run("jumperbar", json!({"strip": s, "positions": typed})).map_err(|e| e.to_string());
         assert!(said.as_ref().is_err_and(|e| e.contains(why)), "{typed}: {said:?}");
         assert!(bars(&mut h, s).is_empty(), "{typed}");
     }
-    h.state_mut().cad.run("jumper", json!({"strip": s, "positions": "1-3"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": s, "positions": "1-3"})).unwrap();
     let edit = |h: &mut H, what: &str, text: &str| {
-        let said = h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, what: text})).map_err(|e| e.to_string());
+        let said = h.state_mut().cad.run("jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, what: text})).map_err(|e| e.to_string());
         (said, bars(h, s)[0].1.clone())
     };
     // To a level by number or by name, and back to level 1 written out; with no level the bar keeps its own.

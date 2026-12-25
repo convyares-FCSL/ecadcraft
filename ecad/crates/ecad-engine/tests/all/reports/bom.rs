@@ -318,7 +318,7 @@ fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_bl
     same_as_built(&mut f.h);
     // The strip's own order code, a jumper bar's own part.
     part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "order_code": "A-0202"}));
-    f.h.run("jumper", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
+    f.h.run("jumperbar", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
     part(&mut f.h, json!({"strip": f.x05.hex(), "jumper_bar": 1, "part_number": "JB-1", "order_code": "A-0300"}));
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "EP-2")["article_number"], "A-0202");
@@ -836,7 +836,7 @@ fn a_part_number_in_two_cases_is_one_part() {
         .unwrap();
     h.run("partset", json!({"device": format!("{tag}.P"), "made_by": {"company": "GENERIC", "part_number": "half-1"}})).unwrap();
     for (n, positions, pn) in [(1, "1-2", "BAR-1"), (2, "4-5", "bar-1")] {
-        h.run("jumper", json!({"strip": x05.hex(), "positions": positions})).unwrap();
+        h.run("jumperbar", json!({"strip": x05.hex(), "positions": positions})).unwrap();
         h.run("strippart", json!({"strip": x05.hex(), "jumper_bar": n, "part_number": pn})).unwrap();
     }
     h.cfg(|p| {
@@ -860,10 +860,12 @@ fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
     let F { mut h, x05, .. } = fixture(0xb0_1004);
     h.run("accessory", json!({"strip": x05.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     h.run("accessory", json!({"strip": x05.hex(), "at": ["1", "2", "3"], "items": ["marker"], "on": true})).unwrap();
-    h.run("jumper", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
-    for (item, part) in
-        [("end_stop", json!({"supplier": "Stop shop"})), ("marker", json!({"maker": "Marker maker"})), ("jumper", json!({"supplier": "Jumper shop"}))]
-    {
+    h.run("jumperbar", json!({"strip": x05.hex(), "positions": "2-3"})).unwrap();
+    for (item, part) in [
+        ("end_stop", json!({"supplier": "Stop shop"})),
+        ("marker", json!({"maker": "Marker maker"})),
+        ("jumper_bar", json!({"supplier": "Jumper shop"})),
+    ] {
         let mut p = json!({"strip": x05.hex(), "item": item});
         p.as_object_mut().unwrap().extend(part.as_object().unwrap().clone());
         h.run("strippart", p).unwrap();
@@ -872,7 +874,7 @@ fn a_strip_part_known_only_by_its_supplier_or_its_maker_is_listed() {
     let qty = |accessory: &str| {
         rows.iter().filter(|r| r.accessory.as_ref().is_some_and(|a| a.to_string() == accessory)).map(|r| r.qty.to_string()).collect::<Vec<_>>()
     };
-    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
+    assert_eq!((qty("end_stop"), qty("marker"), qty("jumper_bar")), (vec!["1".into()], vec!["3".into()], vec!["1".into()]), "{rows:#?}");
 }
 
 /// Two rails of two manufacturers, with no part number yet, are two things to buy: neither is added to the other's row.

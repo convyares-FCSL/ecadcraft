@@ -495,7 +495,7 @@ Each field is left out while empty.
 - `jumper_bars`, by number (1 to 999): `{"ends": [{"item": "<item id>", "level"?, "clamp"?}], "part"?, "shown"?}`,
   `level` and `clamp` left out when 1, at most 999 ends, each a block of the strip. `shown` is `false` for a hidden bar,
   else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
-- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper"|"test_plug"|"shield_clamp"|"custom:<name>":
+- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
   <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
 - `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
   (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.

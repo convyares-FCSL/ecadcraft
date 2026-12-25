@@ -40,7 +40,7 @@ pub(super) fn strip(tag: &str, types: &[&str], bars: &[&str]) -> (tempfile::Temp
         run("setprop", json!({"device": s.hex(), "key": format!("rating.{}", i + 1), "value": "6.3A"}));
     }
     for b in bars {
-        run("jumper", json!({"strip": strip, "positions": b}));
+        run("jumperbar", json!({"strip": strip, "positions": b}));
     }
     h.run_steps(2);
     (tmp, h, s)
@@ -210,7 +210,7 @@ fn a_clamp_typed_on_a_bar_moves_the_bar_to_it() {
     for (typed, clamps) in
         [("1.1/2-3.1/2", [2, 2, 2]), ("1.1/1-3.1/1", [1, 1, 1]), ("1.1/2-3.1/2", [2, 2, 2]), ("1, 2.1/2, 3", [1, 2, 1]), ("1.1/1-3.1/1", [1, 1, 1])]
     {
-        h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": typed})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": typed})).unwrap();
         assert_eq!(on(&mut h), clamps.map(|c| vec![c]), "{typed}");
     }
 }

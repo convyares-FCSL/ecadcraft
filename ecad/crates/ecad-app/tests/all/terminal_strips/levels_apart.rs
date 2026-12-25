@@ -87,7 +87,7 @@ fn a_bridged_three_level_terminal_is_one_net_with_no_jumper_pieces() {
     assert!(levels_joined(&mut h, s), "the levels are joined inside the block, on two pages");
     let data = strip_data(&mut h, s);
     assert_eq!(data.acc.bar_count, 0, "no jumper bar pieces");
-    assert!(data.acc.bom.iter().all(|a| a.accessory != ecad_model::objects::devices::StripPart::Jumper), "no jumper bar on the BOM");
+    assert!(data.acc.bom.iter().all(|a| a.accessory != ecad_model::objects::devices::StripPart::JumperBar), "no jumper bar on the BOM");
     // The plan marks every level of the position as bridged inside, the drawn ones and the one not drawn.
     let bridged: Vec<(String, Option<usize>)> = data.rows.iter().map(|r| (r.shown.clone(), r.internal_bridge)).collect();
     assert_eq!(bridged.len(), 3, "{bridged:?}");
@@ -102,7 +102,7 @@ fn a_jumper_bar_ending_on_an_undrawn_level_joins_that_levels_bridged_position() 
         let (_tmp, mut h, s, labels) = placed(ty, [("1", "2"), ("3", "3")]);
         assert_eq!(labels, ["2.1", "3.3"]);
         let strip = serde_json::to_value(s).unwrap();
-        h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "2-3"})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"strip": strip, "positions": "2-3"})).unwrap();
         h.run_steps(2);
         let d = doc(&mut h);
         let ps = positions(&d, s);

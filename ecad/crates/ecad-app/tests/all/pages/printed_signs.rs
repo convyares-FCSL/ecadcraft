@@ -30,7 +30,7 @@ fn every_sign_on_the_demos_printed_pages_is_in_its_font() {
         let every: Vec<&str> = GapItem::BUILT_IN.iter().map(|(_, word)| *word).collect();
         run("accessory", json!({"strip": x01, "at": "1", "add": every}));
         run("accessory", json!({"strip": x01, "at": "1", "on": true, "add": [Acc::Marker.to_string()]}));
-        run("jumper", json!({"strip": x01, "positions": "1-2"}));
+        run("jumperbar", json!({"strip": x01, "positions": "1-2"}));
         run("partline", json!({"device": d.components_tagged("-K01")[0], "add": {"part_number": "AB-1NO", "description": "Aux block 1NO"}}));
         let motor = d.devices().iter().find(|(_, x)| matches!(x.device_type, DeviceType::Motor(_))).map(|(id, _)| *id).expect("a motor");
         run("setprop", json!({"device": motor, "key": "rating", "value": "7.5 kW, 400 V, cos phi 0.85"}));

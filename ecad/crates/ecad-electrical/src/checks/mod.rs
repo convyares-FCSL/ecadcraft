@@ -129,7 +129,7 @@ pub enum Fix {
     /// Open Reports on the Cables tab with Only ? on.
     ShowCables,
     /// Jumper bar `n` crossing the partition after position index `at`: **Split jumper bar at**
-    /// (`jumper split_at`) or **Remove partition** (`accessory remove [partition]`).
+    /// (`jumperbar split_at`) or **Remove partition** (`accessory remove [partition]`).
     JumperBarAcrossPartition(DeviceId, u16, u16),
     /// Place what the strip's rule asks for (`placebyrule`).
     PlaceByRule(DeviceId),
@@ -363,7 +363,7 @@ impl Check {
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
             | Kind::Reversed
-            | Kind::StripNotLinked
+            | Kind::StripNotJoined
             | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice

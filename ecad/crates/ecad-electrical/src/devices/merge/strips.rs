@@ -219,7 +219,7 @@ impl Join {
                     said.extend(taken((&bought, &their_bought, lost), &slot.words(), from, who));
                     slots::put(ours, &slot, *line);
                 }
-                Shared::Two if part == StripPart::Jumper => {
+                Shared::Two if part == StripPart::JumperBar => {
                     for j in theirs.jumper_bars.values_mut() {
                         j.part = Some(j.part.take().map_or_else(|| their_bought.clone(), |p| p.over(&their_bought)));
                     }

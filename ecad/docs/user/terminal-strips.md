@@ -292,7 +292,7 @@ To keep a jumper bar but stop drawing it on the schematic pages, hide it: right-
 or right-click one of its terminals in Project ▸ Terminals and pick **Hide jumper bar 1-4 on the pages**. **Hide** in the
 Jumper bar tool does it before you finish. A hidden jumper bar still joins its positions into one net and is still on the
 parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
-**1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumper {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
+**1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumperbar {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper bar** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
@@ -317,7 +317,7 @@ A jumper bar joins the terminals it was made on and no others, whatever their nu
 between two of them is not on the bar until you extend it, and the bar then reads `1, 3` where it read `1-3`.
 
 A jumper bar is strip data: typed positions may name a level that no page draws. To join 2.1 on one page to 3.2 on
-another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
+another through 3.1, which is drawn nowhere, type `jumperbar {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
 two bars (`2-3` and `3.1-3.2`): bars that meet in one level join through it, drawn or not. On a bridged type
 (`x2B`, `x3B`) a level no page draws is still part of its position, so `2-3` alone joins position 3 there. One range cannot run
 across both positions and levels (`2.1-3.2` is refused), because it would not say which level joins them.
@@ -416,9 +416,9 @@ accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
 accessory {"strip": "<id>", "at": "4", "add": ["shield_clamp", "custom:Cable foot"]}
-jumper {"connection_points": ["<id>", "<id>"]}
-jumper {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
-jumper {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
+jumperbar {"connection_points": ["<id>", "<id>"]}
+jumperbar {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
+jumperbar {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
 strip {"strip": "<strip id>", "bar_length": 4, "marker_card": 10}
 strippart {"strip": "<strip id>", "item": "PE", "part_number": "PE-4", "maker": "Acme"}
 strippart {"strip": "<strip id>", "at": "5", "part_number": "WDU 4"}
@@ -430,7 +430,7 @@ newpage {"generated": "terminal_blocks", "style": "graphic", "strip": "<strip id
 renumber {"kind": "terminal_blocks", "preview": true}
 ```
 
-`terminalblocks` takes at most 200 crossings. `jumper` edits also take `remove`, `split_at` and
+`terminalblocks` takes at most 200 crossings. `jumperbar` edits also take `remove`, `split_at` and
 `delete`. `stripplan` only reads: each row has a `kind`, `terminal_block` or `accessory` (accessory rows only
 with accessories, the default). Each edit is one transaction.
 

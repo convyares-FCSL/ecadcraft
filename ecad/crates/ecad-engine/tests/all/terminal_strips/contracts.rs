@@ -169,9 +169,9 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let bridge: WireId = id(&b, "wire");
     let plan = strip_plan(&mut t.h);
     let rows = plan["strips"][0]["rows"].as_array().unwrap();
-    assert_eq!(rows[2]["bridge_group"], json!(1), "{plan}");
-    assert_eq!(rows[3]["bridge_group"], json!(1));
-    assert_eq!(rows[0]["bridge_group"], Value::Null);
+    assert_eq!(rows[2]["bridge"], json!(1), "{plan}");
+    assert_eq!(rows[3]["bridge"], json!(1));
+    assert_eq!(rows[0]["bridge"], Value::Null);
     let wl = t.h.run("wirelist", json!({})).unwrap();
     let row = wl["rows"].as_array().unwrap().iter().find(|r| r["wire"] == json!(bridge.hex())).unwrap().clone();
     assert_eq!(row["cable"], "Bridge -X01", "{row}");
@@ -598,7 +598,7 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     assert_eq!(c["strips"][0]["rows"].as_array().unwrap().len(), 2);
     assert!(c.get("next").is_none(), "{c}");
     let row0 = &a["strips"][0]["rows"][0];
-    assert!(row0.get("bridge_group").is_none(), "{row0}");
+    assert!(row0.get("bridge").is_none(), "{row0}");
     assert!(row0["clamps"][0][0].get("cable").is_none(), "a wire in no cable has no cable key");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     let spare = cores["cores"].as_array().unwrap().iter().find(|c| c["state"] == "spare").unwrap().clone();
@@ -717,7 +717,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
     // Sanity on what is being kept.
     let plan = &before_reads["stripplan"]["strips"][0];
     assert_eq!(plan["offered"], "12+2PE", "{plan}");
-    assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge_group"].is_number()), "{plan}");
+    assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge"].is_number()), "{plan}");
     let pe_row = before_reads["bom"]["rows"].as_array().unwrap().iter().find(|r| r["tags"] == "-X01" && r["qty"] == 2).cloned();
     assert!(pe_row.as_ref().is_some_and(|r| r.to_string().contains("PE-2.5")), "PE BOM row carries part_number.terminal_block_pe: {pe_row:?}");
     assert_eq!(before_reads["cablecores"]["source"], "cores");

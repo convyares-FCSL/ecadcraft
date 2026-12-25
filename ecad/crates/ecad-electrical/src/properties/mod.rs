@@ -1346,7 +1346,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     {
         return line;
     }
-    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumper`.
+    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumperbar`.
     if let Target::Devices(cs) = target
         && let [c] = cs.as_slice()
         && let Some(line) = crate::terminal_strips::parts::edit_line(*c, key, value)

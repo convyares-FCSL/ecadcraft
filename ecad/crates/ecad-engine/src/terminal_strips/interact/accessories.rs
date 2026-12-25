@@ -1,6 +1,6 @@
 //! The interactive forms: Strip Accessory and Jumper. Like
 //! every ECAD form they only collect and resolve values; each commit runs the command's JSON form
-//! (`accessory`, `jumper`).
+//! (`accessory`, `jumperbar`).
 
 use ecad_canvas::doc::EntityKind;
 use ecad_canvas::geom::Vec2;
@@ -178,7 +178,7 @@ impl Interactive for StripAccessory {
 
 // ---------------------------------------------------------------- Jumper
 
-/// `jumper`: a terminal (one already in a jumper bar extends it), then the next terminals; ranges
+/// `jumperbar`: a terminal (one already in a jumper bar extends it), then the next terminals; ranges
 /// between picks unless Skip; Hide makes or leaves the jumper bar hidden (it joins its positions, not drawn); Enter writes one transaction, Esc nothing.
 pub(crate) fn jumper(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
@@ -224,7 +224,7 @@ impl Jumper {
                 if self.hide {
                     params["shown"] = json!(false);
                 }
-                commit(s, "jumper", &params)
+                commit(s, "jumperbar", &params)
             }
             None => {
                 let mut params = json!({"strip": c.hex(), "connection_points": picks, "skip": self.skip});
@@ -234,7 +234,7 @@ impl Jumper {
                 if self.hide {
                     params["shown"] = json!(false);
                 }
-                commit(s, "jumper", &params)
+                commit(s, "jumperbar", &params)
             }
         };
         r.map(|_| Step::Done)
@@ -304,7 +304,7 @@ impl Jumper {
 
 impl Interactive for Jumper {
     fn name(&self) -> &'static str {
-        "JUMPER"
+        "JUMPERBAR"
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         match (&self.strip, self.picks.last()) {
@@ -326,7 +326,7 @@ impl Interactive for Jumper {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        safely(s, "jumper", |s| self.step(s, i))
+        safely(s, "jumperbar", |s| self.step(s, i))
     }
     /// The jumper bar as picked so far, and a rubber band to the terminal under the cursor (else the
     /// cursor).

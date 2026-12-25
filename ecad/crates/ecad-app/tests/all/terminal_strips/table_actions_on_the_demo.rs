@@ -99,7 +99,7 @@ fn a_jumper_bar_is_hidden_and_shown_by_a_right_click() {
     let (_tmp, mut h, page) = demo_page();
     wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
     let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
-    h.state_mut().cad.run("jumper", json!({"strip": strip.hex(), "positions": "1-2"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": strip.hex(), "positions": "1-2"})).unwrap();
     let bar = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().jumper_bars[&1].clone();
     let lines = |h: &mut H| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc(h), page).len();
     assert!(bar(&mut h).shown && lines(&mut h) > 0);

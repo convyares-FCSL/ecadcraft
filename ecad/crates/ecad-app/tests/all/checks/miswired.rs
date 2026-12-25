@@ -190,15 +190,15 @@ fn two_zero_volts(d: &mut Drawn) -> Value {
 #[test]
 fn terminals_of_one_potential_with_no_link_are_a_warning_until_a_bar_joins_them() {
     let mut d = Drawn::new("not-linked");
-    assert!(d.rows(Kind::StripNotLinked).is_empty(), "the demo is wired right");
+    assert!(d.rows(Kind::StripNotJoined).is_empty(), "the demo is wired right");
     let strip = two_zero_volts(&mut d);
-    let rows = d.rows(Kind::StripNotLinked);
+    let rows = d.rows(Kind::StripNotJoined);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].contains("-X97: 2 (0V)"), "the terminal nothing feeds, not the fed one: {rows:?}");
-    d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
-    assert!(d.rows(Kind::StripNotLinked).is_empty());
+    d.run("jumperbar", json!({"strip": strip, "positions": "1-2"}));
+    assert!(d.rows(Kind::StripNotJoined).is_empty());
     d.run("u", json!({}));
-    assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
+    assert_eq!(d.rows(Kind::StripNotJoined).len(), 1);
 }
 
 /// One potential fed twice, each part through a fuse of its own, is two circuits on purpose.
@@ -206,12 +206,12 @@ fn terminals_of_one_potential_with_no_link_are_a_warning_until_a_bar_joins_them(
 fn terminals_with_a_fuse_of_their_own_are_quiet() {
     let mut d = Drawn::new("not-linked-quiet");
     two_zero_volts(&mut d);
-    assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
+    assert_eq!(d.rows(Kind::StripNotJoined).len(), 1);
     d.place("mcb1", "Q97", [135.0, 260.0]);
     d.live(&[[135.0, 255.0], [135.0, 230.0]], "0V");
-    assert!(d.rows(Kind::StripNotLinked).is_empty(), "its own fuse feeds it");
+    assert!(d.rows(Kind::StripNotJoined).is_empty(), "its own fuse feeds it");
     d.run("u", json!({}));
-    assert_eq!(d.rows(Kind::StripNotLinked).len(), 1);
+    assert_eq!(d.rows(Kind::StripNotJoined).len(), 1);
 }
 
 /// A supply -G98 with + and - each on a terminal of strip -X98, its wires carrying `named` potentials or none; then a bar
@@ -228,7 +228,7 @@ fn joined_by_a_bar(d: &mut Drawn, named: Option<[&str; 2]>) {
         };
     }
     assert!(d.rows(Kind::SupplyShorted).is_empty(), "each output on its own terminal");
-    d.run("jumper", json!({"strip": strip, "positions": "1-2"}));
+    d.run("jumperbar", json!({"strip": strip, "positions": "1-2"}));
 }
 
 #[test]
@@ -274,9 +274,9 @@ fn a_terminal_going_on_to_a_breaker_shows_the_strip_is_fed() {
     d.place("mcb1", "Q96", [100.0, 200.0]);
     d.place("lamp", "H96", [130.0, 200.0]);
     d.live(&[[130.0, 230.0], [130.0, 205.0]], "24V");
-    assert!(d.rows(Kind::StripNotLinked).is_empty());
+    assert!(d.rows(Kind::StripNotJoined).is_empty());
     d.live(&[[100.0, 230.0], [100.0, 210.0]], "24V");
-    let rows = d.rows(Kind::StripNotLinked);
+    let rows = d.rows(Kind::StripNotJoined);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].contains("-X96: 2 (24V)"), "{rows:?}");
 }

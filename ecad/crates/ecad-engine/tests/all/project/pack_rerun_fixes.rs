@@ -521,7 +521,7 @@ fn a_row_joined_across_levels_and_positions_is_one_line_through_every_terminal()
     }
     let strip = strip.expect("the strip");
     for positions in ["4.2-4.3", "5.2-5.3", "5.1-5.2", "4.2, 5.2"] {
-        h.run("jumper", json!({"strip": strip.hex(), "positions": positions})).unwrap_or_else(|e| panic!("{positions}: {e}"));
+        h.run("jumperbar", json!({"strip": strip.hex(), "positions": positions})).unwrap_or_else(|e| panic!("{positions}: {e}"));
     }
     let parts = h.p(|p| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(p.ledger.document(), page));
     let (first, last) = (row[0].0, row[row.len() - 1].0);

@@ -151,7 +151,7 @@ fn jumper_bars_of_one_part_from_two_suppliers_say_both() {
     h.run("stripnew", json!({"offer": "8"})).unwrap();
     let strip = h.doc().devices().keys().next().unwrap().hex();
     for (n, positions, supplier) in [(1, "1-2", "Shop"), (2, "4-5", "Depot")] {
-        h.run("jumper", json!({"strip": strip, "positions": positions})).unwrap();
+        h.run("jumperbar", json!({"strip": strip, "positions": positions})).unwrap();
         h.run("strippart", json!({"strip": strip, "jumper_bar": n, "part_number": "JB-10", "supplier": supplier, "pack": "1"})).unwrap();
     }
     use super::consumables::bom;

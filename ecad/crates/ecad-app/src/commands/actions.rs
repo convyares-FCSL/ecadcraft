@@ -650,7 +650,7 @@ pub const ACTIONS: &[Action] = &[
     ),
     tool(
         "terminal_block.jumper_bar",
-        "jumper",
+        "jumperbar",
         "Draw a jumper bar",
         Icon::Connect,
         ToolGroup::TerminalBlock,
@@ -919,14 +919,14 @@ pub const ACTIONS: &[Action] = &[
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
     slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
-    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
+    slot("terminal_block.jumper", "jumperbar", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
     // On a jumper bar's line only ([`wheel_for`]).
     Action {
         id: "jumper.hide",
-        command: "jumper",
+        command: "jumperbar",
         params: Params::Id(IdOf::HideJumperBar),
         label: "Hide jumper bar",
         icon: Icon::Eye,

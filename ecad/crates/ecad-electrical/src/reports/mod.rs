@@ -644,7 +644,7 @@ pub struct BomRow {
     /// Nested layout: the part line this row lists under its device, and its kit.
     pub line: Option<u8>,
     pub kit: Option<String>,
-    /// The accessory a strip's row counts (`end_stop`, `jumper`…); `None` for devices
+    /// The accessory a strip's row counts (`end_stop`, `jumper_bar`…); `None` for devices
     /// and terminals.
     pub accessory: Option<StripPart>,
     /// Its Item numbers on the BOM page, once numbered ([`kept::ReportModels::bom_table_numbered`]).

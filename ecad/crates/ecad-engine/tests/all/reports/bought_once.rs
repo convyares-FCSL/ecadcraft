@@ -846,7 +846,7 @@ impl Hand {
                     "partition",
                     "marker",
                     "strip_label",
-                    "jumper",
+                    "jumper_bar",
                 ]);
                 let mut p = self.r.fields();
                 if let Some(o) = p.as_object_mut()
@@ -883,7 +883,7 @@ impl Hand {
             }
             19 => {
                 let Some(s) = self.strip(h) else { return };
-                self.log.run(h, "jumper", json!({"strip": s.hex(), "positions": self.r.one(&["1-2", "1-3", "2-4"])}));
+                self.log.run(h, "jumperbar", json!({"strip": s.hex(), "positions": self.r.one(&["1-2", "1-3", "2-4"])}));
             }
             20 => {
                 let mut p = self.r.fields();

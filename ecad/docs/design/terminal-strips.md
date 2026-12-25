@@ -163,10 +163,10 @@ sides, and a wire bridge runs the same way, next inside the bars. Where a bar co
 blocks shown on a page, a short stub runs on, as the reference convention does. Erasing a line deletes
 its jumper bar, saying so.
 
-**Made where you draw.** The Jumper tool (`jumper`) feels like drawing a wire: each pick adds the
+**Made where you draw.** The Jumper tool (`jumperbar`) feels like drawing a wire: each pick adds the
 positions from the previous pick on its level (or only the pick, with Skip); a pick on another level adds only
 that level, never the levels between, and a first pick on an existing bar
-extends it. The same `jumper` command takes typed positions too, so scripts and agents make the same
+extends it. The same `jumperbar` command takes typed positions too, so scripts and agents make the same
 bar. Making bars only from a table was considered and rejected: the designer could not make or
 see a bar where they draw.
 

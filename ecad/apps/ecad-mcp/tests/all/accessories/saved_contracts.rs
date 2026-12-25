@@ -59,14 +59,14 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
             ("accessory", json!({"strip": strip, "at": "4", "items": ["partition"]}), &["acc.after.4"]),
             ("accessory", json!({"strip": strip, "at": "4", "on": true, "items": ["marker"]}), &["acc.on.4"]),
             ("strippart", json!({"strip": strip, "item": "partition", "part_number": "TP-1"}), &["partition.part_number"]),
-            ("jumper", json!({"connection_points": [terms[0], terms[1]]}), &["jumper_bar.1"]),
-            ("jumper", json!({"strip": strip, "positions": "3-4"}), &["jumper_bar.2"]),
-            ("jumper", json!({"connection_points": [terms[0], terms[2]], "skip": true}), &["jumper_bar.3"]),
-            ("jumper", json!({"jumper_bar": {"strip": strip, "n": 2}, "add": ["5", "6", "7", "8"]}), &["jumper_bar.2"]),
-            ("jumper", json!({"jumper_bar": {"strip": strip, "n": 2}, "remove": ["8"]}), &["jumper_bar.2"]),
-            ("jumper", json!({"jumper_bar": {"strip": strip, "n": 2}, "split_at": "4"}), &["jumper_bar.2"]),
-            ("jumper", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), &["jumper_bar.3"]),
-            ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "1-3"}), &["jumper_bar.1"]),
+            ("jumperbar", json!({"connection_points": [terms[0], terms[1]]}), &["jumper_bar.1"]),
+            ("jumperbar", json!({"strip": strip, "positions": "3-4"}), &["jumper_bar.2"]),
+            ("jumperbar", json!({"connection_points": [terms[0], terms[2]], "skip": true}), &["jumper_bar.3"]),
+            ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 2}, "add": ["5", "6", "7", "8"]}), &["jumper_bar.2"]),
+            ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 2}, "remove": ["8"]}), &["jumper_bar.2"]),
+            ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 2}, "split_at": "4"}), &["jumper_bar.2"]),
+            ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), &["jumper_bar.3"]),
+            ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "1-3"}), &["jumper_bar.1"]),
             ("strip", json!({"strip": strip, "bar_length": 4}), &["jumper.bar"]),
             ("strippart", json!({"strip": strip, "jumper_bar": 1, "part_number": "JB-RD"}), &["jumper_bar.1.part_number"]),
             // Renumber with accessory keys and links: labels 1…8 become 5…12.
@@ -95,7 +95,7 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
         assert!(links.contains(&"5-7".to_string()), "link 1-3 → 5-7: {links:?}");
         // A link that joins two nets records the numbering pass's ops in the same transaction.
         let n = c.log().len();
-        c.exec("jumper", json!({"connection_points": [terms[3], terms[2]]}));
+        c.exec("jumperbar", json!({"connection_points": [terms[3], terms[2]]}));
         let Transaction { label: _, ops, .. } = assert_one_by_agent(&mut c, n, "jumper 4-3");
         assert!(
             ops.iter().any(|o| matches!(o, Op::ModifyDevice { before, after, .. } if before.device_type.as_strip().map(|s| s.jumper_bars.len()) != after.device_type.as_strip().map(|s| s.jumper_bars.len()))),
@@ -125,18 +125,18 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
         ("accessory", json!({"strip": strip, "at": "5", "items": ["partition"]})),
         ("strippart", json!({"strip": strip, "item": "end_stop", "part_number": "X"})),
         ("strip", json!({"strip": strip, "marker_card": 5})),
-        ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "5-8"})),
+        ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "5-8"})),
         ("strippart", json!({"strip": strip, "jumper_bar": 1, "maker": "X"})),
         ("strip", json!({"strip": strip, "bar_length": 10})),
         ("strippart", json!({"project": true, "item": "end_plate", "part_number": "EP-1"})),
         ("strip", json!({"project": true, "bar_length": 8})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 1})),
-        ("jumper", json!({"connection_points": [terms[0], terms[3]]})),
-        ("jumper", json!({"strip": strip, "positions": "11-12"})),
-        ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "add": ["9"]})),
-        ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["6"]})),
-        ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "split_at": "6"})),
-        ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})),
+        ("jumperbar", json!({"connection_points": [terms[0], terms[3]]})),
+        ("jumperbar", json!({"strip": strip, "positions": "11-12"})),
+        ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "add": ["9"]})),
+        ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["6"]})),
+        ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "split_at": "6"})),
+        ("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");

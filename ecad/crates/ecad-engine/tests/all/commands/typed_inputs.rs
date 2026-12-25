@@ -1541,9 +1541,9 @@ fn the_accessory_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("accessory", json!({"strip": "zz"}), "No device -ZZ."),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "on": "yes"}), "`on` must be true or false, or null"),
-        ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
-        ("jumper", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
-        ("jumper", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
+        ("jumperbar", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
+        ("jumperbar", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
+        ("jumperbar", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
     ];
     let mut h = H::new(7057);
     for (cmd, params, says) in rows {
@@ -1558,9 +1558,9 @@ fn the_accessory_commands_keep_their_rule_words() {
         ("accessory", json!({"at": "start"}), "`strip` or `connection_point` (hex id) is required"),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "at": "start", "add": ["end_stop"]}), "No such strip."),
         ("accessory", json!({"connection_point": "00000000000000000000000000000001", "at": "start", "add": ["end_stop"]}), "No such terminal block."),
-        ("jumper", json!({}), "`strip` with `positions`, or `connection_points`, is required"),
-        ("jumper", json!({"jumper_bar": {"n": 1}}), "`strip` (hex id) is required"),
-        ("jumper", json!({"strip": "00000000000000000000000000000001", "positions": "1-2"}), "No such strip."),
+        ("jumperbar", json!({}), "`strip` with `positions`, or `connection_points`, is required"),
+        ("jumperbar", json!({"jumper_bar": {"n": 1}}), "`strip` (hex id) is required"),
+        ("jumperbar", json!({"strip": "00000000000000000000000000000001", "positions": "1-2"}), "No such strip."),
     ];
     let mut h = H::new(7058);
     for (cmd, params, says) in rows {
@@ -1584,11 +1584,11 @@ fn the_typed_accessory_commands_still_work() {
     assert_eq!(m["places"].as_array().map(Vec::len), Some(3), "{m}");
     let none = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": null})).unwrap_or_else(|e| json!(e));
     assert_eq!(none["places"][0]["items"], json!([]), "{none}");
-    let l = h.run("jumper", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
+    let l = h.run("jumperbar", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
     assert_eq!((l["jumper_bar"].clone(), l["changed"].clone()), (json!(1), json!(true)), "{l}");
-    let e = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
+    let e = h.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
     assert_eq!(e["positions"], json!("1-2"), "{e}");
-    let d = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})).unwrap_or_else(|e| json!(e));
+    let d = h.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})).unwrap_or_else(|e| json!(e));
     assert_eq!((d["positions"].clone(), d["changed"].clone()), (Value::Null, json!(true)), "{d}");
 }
 

@@ -205,7 +205,7 @@ check_kinds! {
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
-    StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
+    StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
     /// A DC device's + on a return, or its - on a line.
