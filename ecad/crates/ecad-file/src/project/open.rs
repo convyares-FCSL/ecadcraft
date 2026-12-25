@@ -7,7 +7,7 @@ use std::sync::Arc;
 use ecad_model::{Base, Document, History, Ledger, ProjectId, Rev};
 use serde_json::{Value, json};
 
-use super::lineage::{Line, Lineage, StackState, StoreHistory, encode_tx, line_high, line_state, lineage, load_snapshot, read_rows};
+use super::lineage::{Line, Lineage, StackState, StoreHistory, encode_tx, line_high, line_state, lineage, load_checked, read_rows};
 use super::report::{Damage, OpenError, Report, SaveError, Saved};
 use super::salvage::{self, Again};
 use super::save::revision_of;
@@ -318,12 +318,10 @@ impl Start<'_> {
         }
     }
 
-    /// The state snapshot `v` holds, every invariant checked, at every open: tens of milliseconds on the large
-    /// project. Whether the history gives this snapshot is asked beside the open project (`HistoryCheck`).
+    /// The state snapshot `v` holds, every invariant checked, at every open. Whether the history gives this snapshot is
+    /// asked beside the open project (`HistoryCheck`).
     fn load(&self, v: &VersionRecord) -> Result<(Document, Option<ModelMeta>), FileError> {
-        let (doc, meta) = load_snapshot(self.r, v)?;
-        doc.check()?;
-        Ok((doc, meta))
+        load_checked(self.r, v)
     }
 
     /// Whether the point of `v` is one of this branch: the chain value of its step, or, when that step does not read,

@@ -24,6 +24,8 @@ pub(super) struct Health {
     pub(super) diagnostics: Vec<String>,
     /// How often the kept nets were found wrong and built again ([`Ledger::nets_renewed`]).
     pub(super) nets_renewed: u32,
+    /// How often they were compared with a fresh build ([`Ledger::nets_compared`]).
+    pub(super) nets_compared: u32,
     /// A failed rollback could not be repaired by replaying the log, so the document may be
     /// corrupt: the ledger refuses further changes.
     pub(super) broken: bool,

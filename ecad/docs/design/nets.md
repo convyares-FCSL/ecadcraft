@@ -92,10 +92,11 @@ Nets are kept up to date with every op, never rebuilt per edit:
 A full build happens on open, reload, branch switch, merge and Restore. A merge and a Restore write the difference of
 two states, not one edit: after either, after its undo or redo, and after the steps since the last snapshot are read
 back on opening, the kept nets are compared with a full build, which replaces them if they differ, so no missed update
-leaves a wrong net there. Every other step (an edit, its undo and redo) and a look at an older version keep to the
-updates per op: the comparison costs in proportion to the project, which one edit must not. Tests compare the kept nets
-with a full build, and the full build with nets worked out the slow, plain way, after each step of random edits, undos,
-refusals, Restores and merges.
+leaves a wrong net there. Steps that changed nothing the nets are built from (`Connectivity::reads`: texts, places, pages,
+styles and the project's properties join nothing) leave nothing to compare, and nothing is built. Every other step (an
+edit, its undo and redo) and a look at an older version keep to the updates per op: the comparison costs in proportion to
+the project, which one edit must not. Tests compare the kept nets with a full build, and the full build with nets worked
+out the slow, plain way, after each step of random edits, undos, refusals, Restores and merges.
 
 ## Wire numbers
 

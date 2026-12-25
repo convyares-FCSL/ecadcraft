@@ -47,6 +47,12 @@ impl Ledger {
         self.health.nets_renewed
     }
 
+    /// How often the kept nets were compared with a fresh build, a pass over the whole project: once after a merge, a
+    /// Restore or the steps read back on opening, and not at all when they changed nothing the nets are built from.
+    pub fn nets_compared(&self) -> u32 {
+        self.health.nets_compared
+    }
+
     /// The current document.
     pub fn document(&self) -> &Document {
         &self.doc
