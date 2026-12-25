@@ -1762,13 +1762,14 @@ fn bridged_sticks_and_a_closed_window_is_said_in_words() {
     a.wire(&mut live, 0.0);
     // The app closes with a call in flight (never pumped again).
     a.send_line(&json!({"jsonrpc": "2.0", "id": 4242, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": "wire", "params": {"points": [[0, 5], [60, 5]]}}}}).to_string());
+    std::thread::sleep(Duration::from_millis(300));
     live.hard_close = true;
     drop(live);
     let r = a.wait(None, Duration::from_secs(75));
     assert_eq!(r["id"], json!(4242));
     let m = r["result"]["content"][0]["text"].as_str().or(r["error"]["message"].as_str()).unwrap_or_default().to_string();
     assert!(r["result"]["isError"] == json!(true) || r.get("error").is_some(), "{r}");
-    assert!(m.contains("The ECAD window at") || m.contains("check ecad_history"), "{m} | full reply: {r}");
+    assert!(m.contains("The ECAD window at") && m.contains("nothing was changed"), "{m} | full reply: {r}");
     // The next call after a real close (the process gone, the socket closed) cannot be made
     // in-process: the listener thread outlives the dropped window. By hand.
     assert_eq!(a.connection(None)["mode"], json!("bridged"));

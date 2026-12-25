@@ -57,6 +57,12 @@ pub fn not_run(why: &str) -> Value {
     json!({"ok": false, "error": why, "state": "not-run"})
 }
 
+/// The answer to a request the window on `port` closed before it began.
+#[must_use]
+pub fn closed(port: u16) -> Value {
+    not_run(&format!("The ECAD window at 127.0.0.1:{port} closed before it did this; nothing was changed."))
+}
+
 /// A client's request, waiting for the window.
 pub struct Request {
     pub method: String,
@@ -139,7 +145,7 @@ fn serve(listener: TcpListener, port: u16, issued: &OnceLock<String>, window: &S
             // Woken only now, when the window can see it.
             Ok(()) => wake(),
             Err(TrySendError::Full(r)) => r.reply(not_run("busy: too many queued requests")),
-            Err(TrySendError::Disconnected(r)) => r.reply(not_run(&format!("The ECAD window at 127.0.0.1:{port} is closing; nothing was changed."))),
+            Err(TrySendError::Disconnected(r)) => r.reply(closed(port)),
         }
     }
     Ok(())

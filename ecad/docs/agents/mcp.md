@@ -65,7 +65,8 @@ A headless server holds the project file's writer lock, so the app opens that fi
 server opens its headless project only at the first headless call, and closes the file after every request until
 headless has recorded something, so it does not lock a file the person is about to open in the window. Once
 bridged, it stays bridged; if the window closes, calls answer "The ECAD window at 127.0.0.1:<port> is not
-answering (closed?)…" until it is back.
+answering (closed?)…" until it is back. A window that closes during a call says so: that nothing was changed where it had
+not begun, else that the change may or may not have been made, and to read `ecad_history` once it is open again.
 
 ## Tools
 
