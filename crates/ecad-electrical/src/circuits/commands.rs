@@ -128,7 +128,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
             ["ac1", "ac3", "dc"].into_iter().find(|w| w.eq_ignore_ascii_case(v)).map(str::to_string).ok_or_else(|| no("system is ac1, ac3 or dc."))
         }
         "vd_limit" => crate::devices::ratings::parse::percent(v).map(|_| v.to_string()).ok_or_else(|| no("vd_limit is 0.5 to 20 %.")),
-        "cable_type" => styles::find(doc, &styles::cable::CATALOGUE, v).map(|id| id.text()),
+        "cable_type" => styles::cable::named(doc, v).map(|id| id.text()),
         _ => Err(CmdError::refused(format!("{key} is not a rating key."))),
     }
 }

@@ -262,6 +262,9 @@ agent gets it as `from_supply` in `ratings`, and for each load of one source in 
 - A cable that goes out to a button and comes back in the same cable counts once: its two-wire figure already is there and
   back. If the line then goes out again in that cable to a load at its far end, the cable counts twice: once for the button and
   once for the load. A three-phase cable counts each time it is passed.
+- A line that goes out in one cable and comes back in another counts one way of each, half of its two-wire figure. ECAD knows
+  that it comes back when both cables end on the same device there, such as a terminal strip, or on devices with the same
+  **Location**. Where neither says so each cable counts in full, and the figure reads high: give the devices their locations.
 - Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
   terminals or cable.
 - A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.
