@@ -434,7 +434,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor | Three separate sets | Owner |
 | DRW-9 | Measure a distance or an area | Not built | Owner |
 | DRW-10 | Find and replace in free text | Not built | Owner |
-| DRW-11 | Draw a potential as a line you hang things from | Greyed; set from a wire | Design |
+| DRW-11 W | Draw a potential as a line you hang things from | Built | Design |
 | DRW-12 W | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
 | DRW-13 | Selection filters, and zoom to what is selected | Greyed | Design |
 | DRW-14 | One box for function and location, drawn by dragging, and an outline box for a device or PLC | Greyed | Design |

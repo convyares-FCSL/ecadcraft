@@ -158,6 +158,20 @@ lines carrying different potentials are not joined, as for wires. Select such a 
 **Line**: its potential, which you can change there, and what each end lands on. Typed:
 `potential {"line":"<id>","value":"24V"}`.
 
+### Draw a potential as a line
+
+**Draw ▸ Connect ▸ Potential** draws a potential as one line across the page (or up it), to hang things from:
+
+1. Pick the potential, or type a new name.
+2. Click where the line starts and where it ends. It is always straight. The next line is of the same potential;
+   **Potential** at the prompt (or `P`) asks again, and Enter or Esc ends.
+3. End wires on it, or on its end, as on any line: each is a [T](#draw-a-wire), and joins the potential.
+
+What hangs from it is wired terminal to terminal in the net's wire order, as at any T, and the strokes there show which way
+each wire goes. The line may
+stop where you drew it to: from the second wire on it Checks does not call its ends open. Typed:
+`potentialline {"potential": "24V", "from": [50, 260], "to": [250, 260]}`.
+
 ### The potentials table
 
 The project keeps one table of potentials. Each row has a name, a wire-number prefix, whether its

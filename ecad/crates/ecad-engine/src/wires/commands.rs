@@ -27,7 +27,7 @@ use ecad_electrical::commands::input::{Bounded, Point};
 use ecad_electrical::symbols::Starter;
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<Wire>(), Typed::of::<Joinwires>()];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Wire>(), Typed::of::<Joinwires>(), Typed::of::<Potentialline>()];
 
 /// `auto` (any case) or nothing: leave it to the net.
 fn not_auto(v: Option<String>) -> Option<String> {
@@ -237,6 +237,44 @@ impl Command for Wire {
                 kept_number: numbers.kept(doc),
             })
         })
+    }
+}
+
+// ---------------------------------------------------------------- potentialline
+
+/// A potential drawn as one straight line, level or upright, for wires to hang from: a wire ending on it joins the potential.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PotentiallineParams {
+    /// The potential's name (`24V`).
+    pub potential: String,
+    /// Where it starts.
+    pub from: Point,
+    /// Where it ends; the longer way across or up is taken.
+    pub to: Point,
+}
+
+/// `potentialline`: draw a potential as a line.
+pub enum Potentialline {}
+impl Request for Potentialline {
+    const ID: &'static str = "potentialline";
+    type Params = PotentiallineParams;
+    type Reply = WireReply;
+}
+
+/// Where a potential's line from `from` towards `to` ends: straight across or straight up, whichever is longer.
+pub(crate) fn squared(from: Pt, to: Pt) -> Pt {
+    if (to.x - from.x).abs() >= (to.y - from.y).abs() { Pt::new(to.x, from.y) } else { Pt::new(from.x, to.y) }
+}
+
+impl Command for Potentialline {
+    fn run(params: PotentiallineParams, s: &mut Session) -> Result<WireReply, CmdError> {
+        let name = params.potential.trim().to_owned();
+        if name.is_empty() || name.eq_ignore_ascii_case("auto") {
+            return Err(CmdError::refused("Name the potential to draw (24V)."));
+        }
+        let points = Bounded(vec![params.from, Point(squared(params.from.0, params.to.0))]);
+        Wire::run(WireParams { points, potential: Some(name), join: None, category: None }, s)
     }
 }
 

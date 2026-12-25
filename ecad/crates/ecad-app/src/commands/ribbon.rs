@@ -432,7 +432,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 }
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
-pub const WHY_POTENTIAL: &str = "Draw a potential: set it from a wire's wheel instead.";
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
 pub const WHY_DUPLICATE_PAGE: &str = "Duplicating a page comes later.";
@@ -491,7 +490,7 @@ const SCHEMATIC: &[Group] = &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
             b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
             b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
-            off("Potential", Icon::Line, WHY_POTENTIAL),
+            b("Potential", Icon::Line, None, Run::Action("wire.potentialline")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],

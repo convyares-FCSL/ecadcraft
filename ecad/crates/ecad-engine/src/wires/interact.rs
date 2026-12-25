@@ -1,4 +1,4 @@
-//! The click-based forms: Join Wires, Fix Wire Number and Renumber Wires.
+//! The click-based forms: Draw a Potential, Join Wires, Fix Wire Number and Renumber Wires.
 //! Each resolves its values from clicks and typed text, then commits the command's JSON form.
 
 use crate::ProjectError;
@@ -88,6 +88,100 @@ impl Interactive for JoinWires {
     }
     fn preview(&self, _s: &Session, _cursor: Vec2) -> Vec<EntityKind> {
         Vec::new()
+    }
+}
+
+// ---------------------------------------------------------------- Draw a Potential
+
+/// `potentialline`: pick the potential, then click where its line starts and where it ends; the next line is of the same
+/// potential until **Potential** asks again. Enter or Esc ends.
+pub(crate) fn potentialline(s: &Session) -> R<Box<dyn Interactive>> {
+    can_start(s)?;
+    Ok(Box::new(Safe(PotentialLine::default())))
+}
+
+#[derive(Default)]
+struct PotentialLine {
+    /// The potential to draw; none while it is asked.
+    potential: Option<String>,
+    from: Option<Pt>,
+}
+
+impl PotentialLine {
+    fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        let Some(potential) = self.potential.clone() else {
+            let (Input::Keyword(k) | Input::Text(k)) = &i else {
+                return Ok(if matches!(i, Input::Enter | Input::Cancel) { Step::Done } else { Step::Continue });
+            };
+            let name = ecad_model::connectivity::wiring::valid_text("potential", Some(k.trim())).map_err(|e| other(e.to_string()))?;
+            // A name in the table is written as the table spells it.
+            self.potential = match name {
+                Some(n) => Some(
+                    read(s, |p, _| Ok(p.ledger.document().settings().wiring.potential(&n).map(|r| r.name.to_string()))).ok().flatten().unwrap_or(n),
+                ),
+                None => None,
+            };
+            return Ok(Step::Continue);
+        };
+        match i {
+            Input::Keyword(k) if k == "Potential" => {
+                (self.potential, self.from) = (None, None);
+                Ok(Step::Continue)
+            }
+            Input::Point(p) => {
+                if !in_range(p) {
+                    return Err(other(OUT_OF_RANGE));
+                }
+                let at = crate::pointer::pick::connection_point_for(s, p).map_or(pt(p), |(_, at, _)| at);
+                let Some(from) = self.from else {
+                    self.from = Some(at);
+                    return Ok(Step::Continue);
+                };
+                if from.near(at, 1e-9) {
+                    return Ok(Step::Continue);
+                }
+                match commit(s, "potentialline", &json!({"potential": potential, "from": [from.x, from.y], "to": [at.x, at.y]})) {
+                    Ok(_) => {
+                        self.from = None;
+                        s.echo(format!("{potential} drawn. End wires on it to join them."));
+                    }
+                    // Nothing is drawn; its start stays for another end.
+                    Err(e) => s.echo(e.to_string()),
+                }
+                Ok(Step::Continue)
+            }
+            Input::Enter | Input::Cancel => Ok(Step::Done),
+            Input::Text(t) => Err(not_a_point(&t)),
+            _ => Ok(Step::Continue),
+        }
+    }
+}
+
+impl Interactive for PotentialLine {
+    fn name(&self) -> &'static str {
+        "POTENTIALLINE"
+    }
+    fn prompt(&self, s: &Session) -> Prompt {
+        match (&self.potential, self.from) {
+            (None, _) => {
+                let names = read(s, |p, _| Ok(crate::wires::commands::potential_choices(p))).unwrap_or_default();
+                let keys: Vec<&str> = names.iter().map(String::as_str).filter(|n| *n != "auto").collect();
+                Prompt::new("Potential to draw (pick one, or type a new name)", Accept::TEXT).kw(&keys)
+            }
+            (Some(p), from) => {
+                let text = if from.is_none() { "Specify where the line starts" } else { "Specify where the line ends" };
+                let mut prompt = Prompt::new(text, Accept::POINT).kw(&["Potential"]);
+                prompt.default = Some(p.clone());
+                if let Some(from) = from { prompt.base(crate::pointer::pick::v2(from)) } else { prompt }
+            }
+        }
+    }
+    fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        safely(s, "potentialline", |s| self.step(s, i))
+    }
+    fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
+        let Some(from) = self.from.filter(|_| in_range(cursor)) else { return Vec::new() };
+        vec![crate::pointer::preview::line_kind(from, crate::wires::commands::squared(from, pt(cursor)))]
     }
 }
 
