@@ -67,8 +67,8 @@ pub(crate) mod wire_loads;
 mod worst_line;
 
 use circuit::{
-    BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code, sheet,
-    subjects, wire_is_rated,
+    BoxTemp, Context, Rating, Temp, box_temp, box_temps, cable_is_rated, evaluate, fmt_amps, fmt_percent, is_panel_wire, location_code,
+    net_rates_wires, sheet, subjects, wire_is_rated,
 };
 use protection::{Device, device_of};
 use std::collections::{BTreeMap, BTreeSet};
